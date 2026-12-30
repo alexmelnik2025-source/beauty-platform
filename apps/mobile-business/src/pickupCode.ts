@@ -20,9 +20,10 @@ export function findPickup<T extends Pickup>(orders: T[], input: string) {
   const code = normalizeCode(input);
   let match: T | undefined;
   for (const order of orders) {
+    if (!order) return;
     if (!order.pickupAt) continue;
     // An unreadable id prevents confirming that the ticket is unique.
-    if (typeof order.id !== 'string') return;
+    if (typeof order.id !== 'string' || !/^[0-9a-f]{8}/i.test(order.id)) return;
     if (order.id.slice(0, 8).toUpperCase() !== code) continue;
     if (match) return;
     match = order;

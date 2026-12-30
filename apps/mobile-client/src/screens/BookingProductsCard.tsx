@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import type { Locale } from '../api';
@@ -99,6 +100,10 @@ function Selection({
     </View>
   );
 
+  function stockNotice(p: BookingProduct) {
+    return remaining(p) <= 0 ? <Text style={styles.muted}>{t.shop.soldOut}</Text> : null;
+  }
+
   function counter(p: BookingProduct, tile = false) {
     const quantity = quantities.get(p.id) ?? 0;
     const full =
@@ -118,7 +123,9 @@ function Selection({
               onPress={() => change(p, -1)}
               style={styles.center}
             >
-              <Text style={styles.sign}>−</Text>
+              <Text allowFontScaling={false} style={styles.sign}>
+                −
+              </Text>
             </Pressable>
             <Text adjustsFontSizeToFit numberOfLines={1} style={styles.quantity}>
               {quantity}
@@ -132,7 +139,9 @@ function Selection({
           onPress={() => change(p, 1)}
           style={[styles.center, !quantity && styles.full, full && styles.dim]}
         >
-          <Text style={[styles.sign, !quantity && styles.dark]}>+</Text>
+          <Text allowFontScaling={false} style={[styles.sign, !quantity && styles.dark]}>
+            +
+          </Text>
         </Pressable>
       </View>
     );
@@ -158,6 +167,7 @@ function Selection({
             <View style={styles.details}>
               <Text style={styles.name}>{productLabel(p, locale)}</Text>
               <Text style={styles.price}>{money(p.priceGrosze)}</Text>
+              {stockNotice(p)}
             </View>
             {counter(p)}
           </View>
@@ -166,7 +176,7 @@ function Selection({
     );
   }
 
-  function tile(p: BookingProduct) {
+  function tile(p: BookingProduct, columns: number) {
     const title = productName(p, locale);
     const volume = title.match(/(?:^|[\s·,(-]+)(\d+(?:[.,]\d+)?)\s*(ml|мл)\)?$/i);
     const name = volume?.index ? title.slice(0, volume.index).trim() : title;
@@ -174,7 +184,7 @@ function Selection({
       .filter(Boolean)
       .join(' · ');
     return (
-      <View style={styles.cell}>
+      <View style={[styles.cell, { width: columns === 1 ? '100%' : '50%' }]}>
         <View style={styles.tile}>
           <View style={styles.image}>
             <ProductPhoto id={p.photoId} name={title} />
@@ -184,6 +194,7 @@ function Selection({
           </Text>
           {!!details && <Text style={styles.brand}>{details}</Text>}
           <Text style={styles.tilePrice}>{money(p.priceGrosze)}</Text>
+          {stockNotice(p)}
           {counter(p, true)}
         </View>
       </View>
@@ -236,8 +247,10 @@ function ProductPicker({
   close: () => void;
   summary: ReactNode;
   previous: (products: BookingProduct[]) => ReactNode;
-  tile: (product: BookingProduct) => React.ReactElement;
+  tile: (product: BookingProduct, columns: number) => React.ReactElement;
 }) {
+  const { width, fontScale } = useWindowDimensions();
+  const columns = width < 360 || fontScale > 1.3 ? 1 : 2;
   const labels = bookingProductsWords[locale];
   const words = visitProductsWords[locale];
   const [query, setQuery] = useState('');
@@ -318,9 +331,9 @@ function ProductPicker({
             )}
           </View>
           <FlatList
-            key={search}
+            key={columns + '-' + search}
             keyboardShouldPersistTaps="handled"
-            numColumns={2}
+            numColumns={columns}
             style={{ flex: 1 }}
             contentContainerStyle={styles.grid}
             data={other}
@@ -342,7 +355,7 @@ function ProductPicker({
                 </Text>
               ) : undefined
             }
-            renderItem={({ item }) => tile(item)}
+            renderItem={({ item }) => tile(item, columns)}
           />
           {!keyboard && (
             <View style={styles.footer}>
@@ -416,7 +429,7 @@ const styles = StyleSheet.create({
     outlineWidth: 0,
   },
   grid: { paddingHorizontal: 14, paddingBottom: 8 },
-  cell: { width: '50%', paddingHorizontal: 6, paddingBottom: 12 },
+  cell: { paddingHorizontal: 6, paddingBottom: 12 },
   tile: {
     flex: 1,
     borderWidth: 1,
@@ -436,11 +449,11 @@ const styles = StyleSheet.create({
     width: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    height: 44,
+    minHeight: 44,
     borderRadius: 22,
     backgroundColor: colors.background,
   },
-  selected: { backgroundColor: colors.ink, width: 112 },
+  selected: { backgroundColor: colors.ink, width: 136 },
   full: { flex: 1 },
   dim: { opacity: 0.45 },
   sign: { fontSize: 22, color: colors.card },

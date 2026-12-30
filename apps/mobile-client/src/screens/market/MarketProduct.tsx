@@ -66,11 +66,32 @@ export function MarketProduct(
   const [locating, setLocating] = useState(false);
   const [distanceError, setDistanceError] = useState(false);
   const radios = useRef(new Map<string, ComponentRef<typeof View>>());
+  const lastAdd = useRef<{ id: string; time: number } | null>(null);
+  function add(offer: ShopOffer) {
+    const now = Date.now();
+    if (lastAdd.current?.id === offer.productId && now - lastAdd.current.time < 350) return;
+    lastAdd.current = { id: offer.productId, time: now };
+    props.onAdd(offer);
+  }
+
+  const productOffers = useMemo(
+    () =>
+      (p.offers ?? []).filter(
+        (o) =>
+          o?.productId &&
+          o.salon?.slug &&
+          o.salon.name &&
+          o.currency &&
+          Number.isFinite(o.priceGrosze),
+      ),
+    [p.offers],
+  );
   const chosen =
-    p.offers.find((o) => o.productId === choice || o.marketOfferId === choice) ?? p.offers[0];
+    productOffers.find((o) => o.productId === choice || o.marketOfferId === choice) ??
+    productOffers[0];
   const offers = useMemo(
-    () => p.offers.filter((o) => o.variantLabel === chosen?.variantLabel),
-    [p.offers, chosen?.variantLabel],
+    () => productOffers.filter((o) => o.variantLabel === chosen?.variantLabel),
+    [productOffers, chosen?.variantLabel],
   );
   const multi = offers.length > 1;
   const cheapest = offers.find((o) => o.available);
@@ -180,7 +201,12 @@ export function MarketProduct(
           )}
           {!!type && <Text style={styles.type}>{type}</Text>}
           <Heading>{p.name}</Heading>
-          <Sizes offers={p.offers} current={current} choose={choose} soldOut={t.shop.soldOut} />
+          <Sizes
+            offers={productOffers}
+            current={current}
+            choose={choose}
+            soldOut={t.shop.soldOut}
+          />
           {!multi && current && <OldPrice offer={current} locale={locale} />}
           {!multi && current && <Text style={styles.price}>{price(current)}</Text>}
           {multi && (
@@ -328,7 +354,7 @@ export function MarketProduct(
             <Button
               kind="secondary"
               label={cartText[locale].pickup}
-              onPress={() => props.onAdd(selected)}
+              onPress={() => add(selected)}
             />
           )}
           {!!p.description && <Text style={styles.description}>{p.description}</Text>}
@@ -339,7 +365,7 @@ export function MarketProduct(
           <View style={large ? { width: '100%' } : { flex: 1 }}>
             <Button
               label={(inCart ? words.added : words.add) + ' · ' + price(selected)}
-              onPress={() => props.onAdd(selected)}
+              onPress={() => add(selected)}
             />
           </View>
         )}

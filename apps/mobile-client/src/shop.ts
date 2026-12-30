@@ -31,9 +31,13 @@ export const SHOP_CATEGORIES: ShopCategory[] = [
   'other',
 ];
 
+function productOffers(product: ShopProduct) {
+  return Array.isArray(product.offers) ? product.offers : [];
+}
+
 /** Offers the client can pick up now: available ones only, cheapest first (as the API sends). */
 export function availableOffers(product: ShopProduct): ShopOffer[] {
-  return product.offers.filter((o) => o.available);
+  return productOffers(product).filter((o) => o?.available);
 }
 
 type StockPrice = Pick<ShopOffer, 'available' | 'priceGrosze'>;
@@ -49,9 +53,9 @@ function byStockAndPrice(a: StockPrice, b: StockPrice) {
 
 /** Reflect a rejected pickup in both the detail view and the catalog summary. */
 export function markOfferSoldOut(product: ShopProduct, offerId: string): ShopProduct {
-  const offers = product.offers.map((offer) =>
-    offer.productId === offerId ? { ...offer, available: false } : offer,
-  );
+  const offers = productOffers(product)
+    .filter(Boolean)
+    .map((offer) => (offer.productId === offerId ? { ...offer, available: false } : offer));
   offers.sort(byStockAndPrice);
   return { ...product, offers, fromPriceGrosze: offers[0]?.priceGrosze ?? 0 };
 }
@@ -63,7 +67,7 @@ export function markOfferSoldOut(product: ShopProduct, offerId: string): ShopPro
 export function sellersLine(
   product: ShopProduct,
 ): { kind: 'one'; salon: string } | { kind: 'many'; n: number } | null {
-  const offers = availableOffers(product);
+  const offers = availableOffers(product).filter((o) => o.salon?.slug && o.salon.name);
   const first = offers[0];
   if (!first) return null;
   const salonCount = new Set(offers.map((o) => o.salon.slug)).size;
@@ -74,7 +78,7 @@ export function sellersLine(
 
 /** The currency of the cheapest available offer (the API's `fromPriceGrosze` is in it). */
 export function fromCurrency(product: ShopProduct): string {
-  return (availableOffers(product)[0] ?? product.offers[0])?.currency ?? 'PLN';
+  return (availableOffers(product)[0] ?? product.offers?.[0])?.currency ?? 'PLN';
 }
 
 /**
@@ -274,12 +278,15 @@ export function filterMarketProducts(
 ) {
   const visible = items.filter(
     (item) =>
+      item != null &&
       (!filters.brand || item.brand === filters.brand) &&
-      (!filters.salon || item.offers.some(({ salon }) => salon.slug === filters.salon)) &&
+      (!filters.salon || productOffers(item).some((o) => o?.salon?.slug === filters.salon)) &&
       (!category || item.category === category) &&
-      [item.name, item.brand, item.offers[0]?.salon.name].some((value) =>
-        value?.toLocaleLowerCase(locale).includes(search),
-      ),
+      ([item.name, item.brand].some((value) => value?.toLocaleLowerCase(locale).includes(search)) ||
+        productOffers(item)
+          .find((o) => o?.salon?.name)
+          ?.salon.name.toLocaleLowerCase(locale)
+          .includes(search)),
   );
   if (filters.price)
     visible.sort(
@@ -291,7 +298,7 @@ export function filterMarketProducts(
 }
 
 export function marketCategories(items: Pick<ShopProduct, 'category'>[]) {
-  const present = new Set(items.map((item) => item.category));
+  const present = new Set(items.map((item) => item?.category));
   return SHOP_CATEGORIES.filter((category) => present.has(category));
 }
 
@@ -324,7 +331,11 @@ export function marketPrice(
   settings?: Pick<MarketCountry, 'currency' | 'currencyPrecision' | 'defaultLanguage'>,
 ) {
   // A different market must never relabel an existing offer.
-  if ((settings && settings.currency !== currency) || !/^[A-Z]{3}$/.test(currency))
+  if (
+    !Number.isFinite(amount) ||
+    (settings && settings.currency !== currency) ||
+    !/^[A-Z]{3}$/.test(currency)
+  )
     return formatPrice(amount, currency, locale);
   // Unconfigured legacy offers are denominated in hundredths by the shop API.
   const precision = settings?.currencyPrecision ?? 2;
@@ -333,16 +344,22 @@ export function marketPrice(
     minimumFractionDigits: amount % scale ? precision : 0,
     maximumFractionDigits: precision,
   });
-  return (
-    number.format(amount / scale) + ' ' + marketSymbol(currency, settings?.defaultLanguage ?? 'en')
-  );
+  // As in formatPrice, keep minor units separate when division could lose digits.
+  const remainder = amount % scale;
+  const formatted =
+    remainder && Number.isSafeInteger(amount) && Math.abs(amount) > 2 ** 32
+      ? number.format((amount - remainder) / scale).slice(0, -precision) +
+        String(Math.abs(remainder)).padStart(precision, '0')
+      : number.format(amount / scale);
+  return formatted + ' ' + marketSymbol(currency, settings?.defaultLanguage ?? 'en');
 }
 
 export function basketTotals(items: ShopProduct[]) {
   const totals = new Map<string, number>();
   for (const product of items) {
-    const offer = product.offers[0];
-    if (offer) totals.set(offer.currency, (totals.get(offer.currency) ?? 0) + offer.priceGrosze);
+    const offer = product?.offers?.[0];
+    if (offer?.currency && Number.isFinite(offer.priceGrosze))
+      totals.set(offer.currency, (totals.get(offer.currency) ?? 0) + offer.priceGrosze);
   }
   return totals;
 }

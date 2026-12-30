@@ -25,7 +25,7 @@ test.beforeEach(async ({ page }) => {
         },
       ],
       activeBalanceGrosze: 5000,
-      expiringSoon: { count: 0 },
+      expiringSoon: { until: '2027-01-20', count: 0, balanceGrosze: 0 },
     },
   }))
     await page.route('**' + auditBase + '/' + path, (r) => r.fulfill({ json }));

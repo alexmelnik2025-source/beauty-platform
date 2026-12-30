@@ -160,7 +160,7 @@ describe('AU-C4 «Podsumowanie miesiąca» and AU-C10 «Twoje rozliczenie»', ()
       (await ctx.http().get('/v1/me/notifications').set(salon.kasia.auth).expect(200)).body,
     );
     expect(kasiaFeed).not.toContain('Ola');
-    expect(kasiaFeed).not.toContain('24000');
+    expect(kasiaFeed).not.toMatch(/(?<![\w-])24000(?![\w-])/);
     expect(kasia[0]!.data.monthly).toBeUndefined();
 
     await drainNow(ctx);

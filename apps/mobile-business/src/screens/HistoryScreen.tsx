@@ -138,6 +138,10 @@ function checkedPage(page: AuditLog): AuditLog {
     if (
       typeof entry?.id !== 'string' ||
       !entry.id.trim() ||
+      typeof entry.action !== 'string' ||
+      !entry.action.trim() ||
+      (entry.entityName != null && typeof entry.entityName !== 'string') ||
+      (entry.actor != null && (typeof entry.actor.name !== 'string' || !entry.actor.name.trim())) ||
       typeof entry.at !== 'string' ||
       !isScheduleDate(entry.at.slice(0, 10)) ||
       !Number.isFinite(Date.parse(entry.at)) ||

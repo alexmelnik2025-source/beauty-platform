@@ -41,7 +41,9 @@ export const productFields = (d?: ProductFormBody) => ({
   cost: amount(d?.purchasePriceGrosze),
   costHasVat: false,
   variants: d?.variants ?? [],
-  track: d ? d.stockQuantity != null || d.variants.some((v) => v.stockQuantity != null) : true,
+  track: d
+    ? d.stockQuantity != null || (d.variants ?? []).some((v) => v.stockQuantity != null)
+    : true,
   stock: numberText(d?.stockQuantity),
   barcode: d?.barcode ?? d?.ean ?? '',
   low: numberText(d?.lowStockAt),

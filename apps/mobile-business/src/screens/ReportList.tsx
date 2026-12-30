@@ -14,6 +14,7 @@ function Preview<T>({
 }) {
   const [all, setAll] = useState(false);
   const label = useContext(ShowAllLabel);
+  if (!Array.isArray(rows)) return null;
   const more = !all && rows.length > 5;
   return (
     <>

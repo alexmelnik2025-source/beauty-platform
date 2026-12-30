@@ -202,6 +202,67 @@ describe('the balance under the code', () => {
 });
 
 describe('settling with a voucher', () => {
+  it('F009 rejects a voucher charge when the service discount leaves nothing to pay', async () => {
+    await voucher(8_000);
+    const v = await visit();
+    const free = { discountGrosze: 12_000, totalGrosze: 0 };
+    const refused = await settle(v, { ...free, voucherGrosze: 1 }).expect(409);
+    expectError(refused.body, 'VOUCHER_BALANCE_CHANGED');
+    expect(await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: v.id } })).toEqual(v);
+    expect(await balance()).toBe(8_000);
+    expect(await uses()).toEqual([]);
+
+    // Older apps can still settle a zero bill without asking for a voucher debit.
+    await settle(v, free).expect(200);
+    expect(await balance()).toBe(8_000);
+    expect(await uses()).toEqual([]);
+  });
+
+  it('F009 checks the specialist’s extra service price before taking the voucher', async () => {
+    await voucher(30_000);
+    const v = await visit();
+    const extra = await ctx.prisma.service.create({
+      data: {
+        locationId: salon.locationId,
+        name: 'Broda',
+        durationMinutes: 15,
+        priceGrosze: 2_000,
+      },
+    });
+    await ctx.prisma.staffService.create({
+      data: { staffId: kasiaId, serviceId: extra.id, priceGrosze: 2_500 },
+    });
+    const pay = (totalGrosze: number) =>
+      settle(v, { serviceIds: [extra.id], totalGrosze, voucherGrosze: totalGrosze });
+    expectError((await pay(14_000).expect(409)).body, 'VERSION_CONFLICT');
+    expect(await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: v.id } })).toEqual(v);
+    expect(await balance()).toBe(30_000);
+    expect(await uses()).toEqual([]);
+
+    await pay(14_500).expect(200);
+    expect(await balance()).toBe(15_500);
+    expect(await uses()).toMatchObject([{ appointmentId: v.id, amountGrosze: 14_500 }]);
+  });
+
+  it('F009 refuses another salon’s visit even when the amount matches', async () => {
+    const otherOwner = await signUp(ctx, 'other@example.com');
+    const other = await createOrgWithLocation(ctx, otherOwner, 'Other');
+    const card = await voucher(12_000, { locationId: other.locationId });
+    const v = await visit();
+    const path = `/v1/organizations/${other.orgId}/locations/${other.locationId}`;
+    await ctx
+      .http()
+      .post(`${path}/appointments/${v.id}/payment`)
+      .set(otherOwner.auth)
+      .send(body(v, { voucherGrosze: 12_000 }))
+      .expect(404);
+    expect(await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: v.id } })).toEqual(v);
+    expect(await ctx.prisma.giftVoucher.findUniqueOrThrow({ where: { id: card.id } })).toEqual(
+      card,
+    );
+    expect(await uses()).toEqual([]);
+  });
+
   it('takes the visit from a voucher with enough on it', async () => {
     await voucher(30_000);
     await settle(await visit(), { voucherGrosze: 12_000 }).expect(200);

@@ -30,6 +30,8 @@ function checkedWaitlist(list: SalonWaitlist, date: string) {
   for (const entry of list.items) {
     if (!entry) throw new ApiError(200, 'Missing waitlist entry');
     if (entry.date !== date) continue;
+    if (typeof entry.id !== 'string' || !entry.id.trim())
+      throw new ApiError(200, 'Missing waitlist entry id');
     if (
       (canBookEntry(entry) && !validTimestamp(entry.createdAt)) ||
       (entry.status === 'notified' && entry.notifiedAt && !validTimestamp(entry.notifiedAt)) ||

@@ -5,7 +5,7 @@ import {
   type CounterVisit,
   type CustomerDetail,
 } from './api';
-import { INTL_LOCALE, salonFormatter, type DayLocale } from './day';
+import { shortDay, type DayLocale } from './day';
 
 /**
  * "Sprzedaż" over the counter: what was chosen, who buys and what is sent to the server. No React
@@ -36,7 +36,8 @@ export type PayChoice = CounterMethod | 'onBill';
 const MAX_PIECES = 99;
 const MAX_PRODUCTS = 50;
 
-function limitOf({ priceGrosze, available }: CounterProduct): number {
+function limitOf({ id, priceGrosze, available }: CounterProduct): number {
+  if (typeof id !== 'string' || !id.trim()) return 0;
   if (!Number.isSafeInteger(priceGrosze) || priceGrosze < 0) return 0;
   // Only an explicit null means that stock is not tracked.
   if (available === null) return MAX_PIECES;
@@ -65,7 +66,7 @@ export function keepChoice(cart: Cart, products: readonly CounterProduct[]): Car
 }
 
 export function cartLines(cart: Cart, products: readonly CounterProduct[]) {
-  const known = new Map(products.map((p) => [p.id, p]));
+  const known = new Map(products.filter((p) => p != null).map((p) => [p.id, p]));
   // The refreshed products can render before the cart update takes effect.
   return Object.entries(cart).flatMap(([id, count]) => {
     const product = known.get(id);
@@ -164,23 +165,11 @@ export function boughtBefore(
   locale: DayLocale,
   now = new Date(),
 ): { name: string; date: string }[] {
-  const thisYear = now.getUTCFullYear();
+  if (!Array.isArray(products?.purchases)) return [];
   return products.purchases
-    .filter((p) => p.appointmentId !== appointmentId)
-    .map((p) => {
-      const at = new Date(p.start);
-      return {
-        name: p.quantity > 1 ? `${p.name} × ${p.quantity}` : p.name,
-        date:
-          salonFormatter(
-            timeZone,
-            {
-              day: 'numeric',
-              month: 'long',
-              ...(at.getUTCFullYear() === thisYear ? {} : { year: 'numeric' }),
-            },
-            INTL_LOCALE[locale],
-          )?.format(at) ?? '',
-      };
-    });
+    .filter((p) => p?.name && p.appointmentId !== appointmentId)
+    .map((p) => ({
+      name: p.quantity > 1 ? `${p.name} × ${p.quantity}` : p.name,
+      date: shortDay(p.start, timeZone, locale, now),
+    }));
 }

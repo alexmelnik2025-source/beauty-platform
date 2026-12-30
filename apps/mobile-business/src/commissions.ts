@@ -20,8 +20,11 @@ export function parsePercent(text: string): number | null | undefined {
 const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
 
 /** 45.5 → "45,5" (pl, uk, ru) / "45.5" (en): as the owner would type it. */
-export function percentInput(percent: number | null, locale: keyof typeof INTL_LOCALE): string {
-  if (percent === null) return '';
+export function percentInput(
+  percent: number | null | undefined,
+  locale: keyof typeof INTL_LOCALE,
+): string {
+  if (percent == null) return '';
   return new Intl.NumberFormat(INTL_LOCALE[locale], {
     maximumFractionDigits: 1,
     useGrouping: false,
@@ -29,8 +32,11 @@ export function percentInput(percent: number | null, locale: keyof typeof INTL_L
 }
 
 /** 45.5 → "45,5%". */
-export function percentText(percent: number | null, locale: keyof typeof INTL_LOCALE): string {
-  return percent === null ? '—' : `${percentInput(percent, locale)}%`;
+export function percentText(
+  percent: number | null | undefined,
+  locale: keyof typeof INTL_LOCALE,
+): string {
+  return percent == null ? '—' : `${percentInput(percent, locale)}%`;
 }
 
 type Rates = Pick<

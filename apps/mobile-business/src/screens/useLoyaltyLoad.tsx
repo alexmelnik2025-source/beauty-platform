@@ -10,12 +10,15 @@ import type { SalonChoice } from './SalonsScreen';
 
 function section<T>(
   fetch: (signal: AbortSignal) => Promise<T>,
+  valid: (data: T) => boolean,
   afterSave?: (previous: T | null, saved: T) => void,
   version?: (data: T) => number,
 ) {
   let value: T | null = null;
   let expires = 0;
   let invalidations = 0;
+  let lastRead = 0;
+  let publishedRead = 0;
   let lastWrite = 0;
   let committed = 0;
   const onSaved = new Set<(data: T) => void>();
@@ -37,12 +40,18 @@ function section<T>(
     async read(signal: AbortSignal) {
       const cached = fresh();
       if (cached !== null) return cached;
+      const readId = ++lastRead;
       const start = committed;
       const generation = invalidations;
       try {
         const data = await withNetworkTimeout(fetch(signal), signal);
+        if (!valid(data)) throw new Error('Invalid loyalty response');
         const order = compareVersion(data);
-        if (!signal.aborted && (order > 0 || (order === 0 && start === committed))) {
+        if (
+          !signal.aborted &&
+          (order > 0 || (order === 0 && start === committed && readId > publishedRead))
+        ) {
+          publishedRead = Math.max(readId, publishedRead);
           publish(data);
           if (generation !== invalidations) expires = 0;
         }
@@ -69,10 +78,14 @@ function section<T>(
 }
 
 function createSections(api: BusinessApi, { orgId, locationId }: SalonChoice) {
-  const history = section((signal) => api.loyaltyTransactions(orgId, 100, signal));
+  const history = section((signal) => api.loyaltyTransactions(orgId, 100, signal), Array.isArray);
   return {
     program: section(
       (signal) => api.loyaltyProgram(orgId, signal),
+      (data) =>
+        Number.isSafeInteger(data?.version) &&
+        data.version >= 0 &&
+        typeof data.enabled === 'boolean',
       (previous, saved) => {
         // Transactions can start immediately after activation, even from another device.
         if (previous?.enabled !== saved.enabled) history.invalidate();
@@ -80,13 +93,23 @@ function createSections(api: BusinessApi, { orgId, locationId }: SalonChoice) {
       (program) => program.version,
     ),
     history,
-    services: section(async (signal) =>
-      (await api.services(orgId, locationId, signal)).filter((s) => s.active),
+    services: section(
+      async (signal) => (await api.services(orgId, locationId, signal)).filter((s) => s.active),
+      Array.isArray,
     ),
-    products: section(async (signal) => (await api.products(orgId, locationId, signal)).products),
-    tiers: section(() => api.loyaltyTiers(orgId)),
-    promos: section(() => api.loyaltyBonusRules(orgId)),
-    team: section((signal) => api.staff(orgId, locationId, signal)),
+    products: section(
+      async (signal) => (await api.products(orgId, locationId, signal)).products,
+      Array.isArray,
+    ),
+    tiers: section(
+      () => api.loyaltyTiers(orgId),
+      (data) => Array.isArray(data?.tiers),
+    ),
+    promos: section(
+      () => api.loyaltyBonusRules(orgId),
+      (data) => Array.isArray(data?.rules),
+    ),
+    team: section((signal) => api.staff(orgId, locationId, signal), Array.isArray),
   };
 }
 
@@ -123,7 +146,13 @@ export function useLoyaltyLoad<T>(
   useEffect(() => {
     let active = true;
     pending.current = true;
-    const controller = screenRead(refresh);
+    // Reconnect can arrive before the rejected read releases the pending guard.
+    let retryRequested = false;
+    const controller = screenRead(() => {
+      if (!active) return;
+      if (pending.current) retryRequested = true;
+      else refresh();
+    });
     load.onSaved.add(setData);
     void load
       .read(controller.signal)
@@ -141,7 +170,8 @@ export function useLoyaltyLoad<T>(
       .finally(() => {
         if (active) {
           pending.current = false;
-          setRefreshing(false);
+          if (retryRequested) refresh();
+          else setRefreshing(false);
         }
       });
     return () => {

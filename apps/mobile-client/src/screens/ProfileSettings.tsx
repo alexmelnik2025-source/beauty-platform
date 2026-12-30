@@ -1,6 +1,15 @@
 import { wrapText } from './profile/text';
 import { MarketAddress } from './MarketAddress';
-import { memo, useEffectEvent, useId, useState, useCallback, useEffect, useRef } from 'react';
+import {
+  memo,
+  useEffectEvent,
+  useId,
+  useState,
+  useCallback,
+  useLayoutEffect,
+  useEffect,
+  useRef,
+} from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Switch, Text, View } from 'react-native';
 import { ApiError, myDataFileName, type ClientApi, type ClientPerson, type Locale } from '../api';
 import { withNetworkTimeout } from '../withNetworkTimeout';
@@ -79,20 +88,34 @@ export const ProfileSettings = memo(function ProfileSettings(props: SettingsProp
   const { api, t, locale, onSessionEnded, busy, runAction } = props;
   // Task 97: "Download my data" (GDPR), as on the site.
   const [downloadError, setDownloadError] = useState<{ cause: unknown } | null>(null);
+  const activeExport = useRef<symbol | null>(null);
+  useLayoutEffect(
+    () => () => {
+      activeExport.current = null;
+    },
+    [api],
+  );
+
   const downloadData = useCallback(async () => {
+    if (activeExport.current) return;
+    const request = Symbol();
+    activeExport.current = request;
     const session = api.sessionId;
     try {
       const data = await withNetworkTimeout(api.exportData());
-      if (api.sessionId !== session || !api.signedIn) return;
+      if (activeExport.current !== request || api.sessionId !== session || !api.signedIn) return;
       await saveMyData(
         JSON.stringify(data, null, 2),
         myDataFileName(data),
         t.visits.downloadDataTitle,
       );
-      setDownloadError(null);
+      if (activeExport.current === request && api.sessionId === session) setDownloadError(null);
     } catch (e) {
+      if (activeExport.current !== request) return;
       if (!api.signedIn) return onSessionEnded();
-      setDownloadError({ cause: e });
+      if (api.sessionId === session) setDownloadError({ cause: e });
+    } finally {
+      if (activeExport.current === request) activeExport.current = null;
     }
   }, [api, t, onSessionEnded]);
 
@@ -203,6 +226,9 @@ export const ProfileSettings = memo(function ProfileSettings(props: SettingsProp
   );
 });
 
+// Opening favorites can remount settings while the previous switch is still saving.
+const summaryWrites = new WeakMap<ClientApi, { session: number; result: Promise<ClientPerson> }>();
+
 // Adding the refresh control on the first profile tab remounts the web scroll
 // content. Hand off only a confirmed value during that same React commit.
 const remountSummary = new WeakMap<ClientApi, { session: number; value: boolean }>();
@@ -221,9 +247,15 @@ const SummarySetting = memo(function SummarySetting({
   const current = useRef<AbortController | null>(null);
   const [pending, setPending] = useState(false);
   const session = api.sessionId;
-  const loadSummary = useEffectEvent((signal: AbortSignal) =>
-    readSummary(api, signal, locale, 'load'),
-  );
+  const loadSummary = useEffectEvent(async (signal: AbortSignal) => {
+    const write = summaryWrites.get(api);
+    if (write?.session === session) {
+      // Even if the reply was lost, read the current preference after the write settles.
+      await write.result.catch(() => undefined);
+      if (signal.aborted || api.sessionId !== session) return;
+    }
+    return readSummary(api, signal, locale, 'load');
+  });
   const endSession = useEffectEvent(onSessionEnded);
   const confirmedSummary = useEffectEvent(() => (pending || summaryError ? undefined : summary));
   useEffect(() => {
@@ -278,7 +310,13 @@ const SummarySetting = memo(function SummarySetting({
     setSummaryError(undefined);
     setSummary(next);
     try {
-      await withNetworkTimeout(api.setReceiveVisitSummary(next));
+      const write = { session, result: withNetworkTimeout(api.setReceiveVisitSummary(next)) };
+      summaryWrites.set(api, write);
+      const saved = await write.result.finally(() => {
+        if (summaryWrites.get(api) === write) summaryWrites.delete(api);
+      });
+      if (saved?.receiveVisitSummary !== next)
+        throw new ApiError(502, 'Unconfirmed visit summary preference');
     } catch (cause) {
       if (request.signal.aborted) return;
       if (sessionEnded(api, cause)) return onSessionEnded();

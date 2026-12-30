@@ -1,5 +1,14 @@
-import { useRef, useState, type ComponentRef } from 'react';
-import { Animated, type PressableProps, type ScrollViewProps, type View } from 'react-native';
+import { Children, cloneElement, isValidElement, useRef, useState, type ComponentRef } from 'react';
+import {
+  Animated,
+  Platform,
+  Text,
+  StyleSheet,
+  type TextProps,
+  type PressableProps,
+  type ScrollViewProps,
+  type View,
+} from 'react-native';
 import { colors, Pressable } from './ui';
 import type { CalendarViewport } from './CalendarGrid';
 
@@ -49,6 +58,35 @@ export function CalendarColumnHeader({
   accessibilityLabel,
   ...props
 }: PressableProps & { offset?: Animated.Value; offDuty: string | null }) {
+  // The expanded grid puts initials first. Let them widen instead of wrapping
+  // and squeezing the name and hours out of the fixed-height header.
+  const children =
+    props['aria-expanded'] && typeof props.children !== 'function'
+      ? Children.map(props.children, (child, index) => {
+          if (index !== 0 || !isValidElement<TextProps>(child) || child.type !== Text) return child;
+          const style = StyleSheet.flatten(child.props.style);
+          const width = style?.width;
+          if (typeof width !== 'number') return child;
+          return cloneElement(child, {
+            numberOfLines: 1,
+            style: {
+              ...style,
+              minWidth: width,
+              width: 'auto',
+              maxWidth: '100%',
+              // Browser text autosizing also doubles a pixel line height.
+              ...(Platform.OS === 'web' && {
+                lineHeight: undefined,
+                height: width,
+                flexShrink: 0,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }),
+            },
+          });
+        })
+      : props.children;
   return (
     <Animated.View
       style={{
@@ -60,7 +98,9 @@ export function CalendarColumnHeader({
       <Pressable
         {...props}
         accessibilityLabel={[accessibilityLabel, offDuty].filter(Boolean).join(' · ') || undefined}
-      />
+      >
+        {children}
+      </Pressable>
     </Animated.View>
   );
 }

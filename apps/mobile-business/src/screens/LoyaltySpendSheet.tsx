@@ -16,6 +16,17 @@ import {
   styles,
 } from './LoyaltyControls';
 
+function catalog(items: EarnService[] | null) {
+  if (!Array.isArray(items)) return null;
+  return items.filter(
+    (item) =>
+      typeof item?.id === 'string' &&
+      item.id.trim() &&
+      typeof item.name === 'string' &&
+      item.name.trim(),
+  );
+}
+
 export function LoyaltySpendSheet(props: {
   t: Dictionary;
   locale: Locale;
@@ -36,7 +47,9 @@ export function LoyaltySpendSheet(props: {
   const current = { ...form, ...changes };
   const enable = products ? 'spendProducts' : 'spendServices';
   const ids = products ? 'spendProductIds' : 'spendServiceIds';
-  const items = products ? props.products : props.services;
+  const services = useMemo(() => catalog(props.services), [props.services]);
+  const goods = useMemo(() => catalog(props.products), [props.products]);
+  const items = products ? goods : services;
   const selected = current[ids];
   const checked = useMemo(() => new Set(selected), [selected]);
   const toggle = useCallback(
@@ -65,15 +78,15 @@ export function LoyaltySpendSheet(props: {
         </>
       }
     >
-      {props.services && props.products && (
+      {services && goods && (
         <Segments
           labels={[
             t.services.title +
               ' · ' +
-              count(current.spendServices, current.spendServiceIds, props.services.length),
+              count(current.spendServices, current.spendServiceIds, services.length),
             t.products.title +
               ' · ' +
-              count(current.spendProducts, current.spendProductIds, props.products.length),
+              count(current.spendProducts, current.spendProductIds, goods.length),
           ]}
           second={products}
           disabled={busy}

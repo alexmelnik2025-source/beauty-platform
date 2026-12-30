@@ -143,31 +143,32 @@ export function visitsOfDay(calendar: Calendar, date: string): DayVisit[] {
   // The same local start can occur twice even when neither visit spans the rollback.
   const firstOffset = new Map<string, string>();
   const repeated = new Set<string>();
-  const visits = calendar.appointments
+  const visits = (calendar.appointments ?? [])
     .filter((a) => a.date === date && !['held', 'expired', 'cancelled'].includes(a.status))
     .map((a) => {
       const start = Date.parse(a.start);
+      const time = a.time || (clock && Number.isFinite(start) ? clock.format(start) : '—');
       const startZone = offset(start);
       if (startZone) {
-        const first = firstOffset.get(a.time);
-        if (!first) firstOffset.set(a.time, startZone);
-        else if (first !== startZone) repeated.add(a.time);
+        const first = firstOffset.get(time);
+        if (!first) firstOffset.set(time, startZone);
+        else if (first !== startZone) repeated.add(time);
       }
-      return { a, start: Number.isFinite(start) ? start : Infinity, startZone };
+      return { a, time, start: Number.isFinite(start) ? start : Infinity, startZone };
     });
   return visits
     .sort((a, b) => a.start - b.start)
-    .map(({ a, startZone }) => {
+    .map(({ a, time, startZone }) => {
       const end = Date.parse(a.end);
       const endTime = clock && Number.isFinite(end) ? clock.format(end) : '—';
       const endZone = offset(end);
-      const showOffset = startZone && endZone && (startZone !== endZone || repeated.has(a.time));
+      const showOffset = startZone && endZone && (startZone !== endZone || repeated.has(time));
       return {
         id: a.id,
-        start: showOffset ? `${a.time} ${startZone}` : a.time,
+        start: showOffset ? `${time} ${startZone}` : time,
         end: showOffset ? `${endTime} ${endZone}` : endTime,
         status: a.status,
-        service: a.service.name,
+        service: a.service?.name ?? '—',
         staff: a.staff?.displayName ?? '—',
         staffId: a.staff?.id ?? null,
         customer: a.customer?.name ?? null,
@@ -184,9 +185,9 @@ export function staffOfDay(
   date: string,
   staffId: string | null = null,
 ): { name: string; hours: string }[] {
-  return calendar.staff.flatMap((s) => {
+  return (calendar.staff ?? []).flatMap((s) => {
     if (staffId && s.id !== staffId) return [];
-    const intervals = s.days.find((d) => d.date === date)?.intervals ?? [];
+    const intervals = s.days?.find((d) => d.date === date)?.intervals ?? [];
     if (intervals.length === 0) return [];
     return [{ name: s.displayName, hours: intervals.map((i) => `${i.start}–${i.end}`).join(', ') }];
   });
