@@ -20,13 +20,11 @@ export function windowOpen(state: {
 }) {
   const { settle, closed, settling, held } = state;
   if (!settle || held || settling === settle.date || !isScheduleDate(settle.date)) return false;
+  // Without the count or the sum the window still opens: it only leaves them out.
   if (
     typeof settle.staffId !== 'string' ||
     !settle.staffId.trim() ||
-    typeof settle.required !== 'boolean' ||
-    !Number.isSafeInteger(settle.missing) ||
-    settle.missing < 0 ||
-    !Number.isSafeInteger(settle.missingGrosze)
+    typeof settle.required !== 'boolean'
   )
     return false;
   if (settle.required) return true;

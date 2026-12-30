@@ -129,7 +129,7 @@ function editor(note: string, save?: (value: string | null) => Promise<unknown>)
     return [
       state[slot],
       (value) => {
-        state[slot] = value;
+        state[slot] = typeof value === 'function' ? value(state[slot]) : value;
       },
     ];
   });

@@ -24,6 +24,7 @@ vi.mock('../src/ui', async () => ({
   colors: {},
   Button: () => null,
   Disclosure: () => null,
+  ErrorText: () => null,
   Pressable: () => null,
 }));
 vi.mock('../src/FormScrollView', () => ({
@@ -73,12 +74,12 @@ it('writes the terminal and cash only once for two presses before the next rende
     close: null,
   } as unknown as TillClose;
   const setTillCheckCard = vi.fn(async () => ({ date, card: { countedGrosze: 0 } }));
-  const closeTill = vi.fn(async () => view);
+  const authed = vi.fn(async () => view);
   const api = {
     tillClose: async () => view,
     tillCheck: async () => ({ date, card: { countedGrosze: 100 } }),
     setTillCheckCard,
-    closeTill,
+    authed,
   } as unknown as BusinessApi;
   try {
     await act(async () =>
@@ -111,7 +112,17 @@ it('writes the terminal and cash only once for two presses before the next rende
       await Promise.all([save(), save()]);
     });
     expect(setTillCheckCard).toHaveBeenCalledExactlyOnceWith('o', 'l', date, 0);
-    expect(closeTill).toHaveBeenCalledExactlyOnceWith('o', 'l', date, 1234, null, undefined);
+    expect(authed).toHaveBeenCalledExactlyOnceWith(
+      'PUT',
+      '/v1/organizations/o/locations/l/reports/till-close',
+      {
+        date,
+        countedCashGrosze: 1234,
+        note: null,
+        nonCashChecked: undefined,
+        expectedClosedAt: null,
+      },
+    );
   } finally {
     act(() => root.unmount());
     vi.unstubAllGlobals();
