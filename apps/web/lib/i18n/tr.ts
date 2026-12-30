@@ -183,6 +183,7 @@ export const tr: Dict = {
   auth: {
     email: 'E-posta',
     password: 'Şifre',
+    passwordTooLong: 'En fazla 128 karakter',
     noAccount: 'Henüz hesabınız yok mu?',
     registerTitle: 'Yeni hesap',
     name: 'Ad soyad',
