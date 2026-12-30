@@ -1,3 +1,4 @@
+import { useSingleTap } from './profile/useSingleTap';
 import { useLargeText } from './useLargeText';
 import { useId } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -25,6 +26,7 @@ export function ServiceCard({
   onPress: () => void;
 }) {
   const large = useLargeText();
+  const press = useSingleTap(onPress);
   const detailId = useId();
   if (typeof s?.id !== 'string' || !s.id.trim() || typeof s.name !== 'string' || !s.name.trim())
     return null;
@@ -59,7 +61,7 @@ export function ServiceCard({
         aria-pressed={selected}
         accessibilityHint={selected === undefined && details ? details : undefined}
         aria-describedby={selected === undefined && details ? detailId : undefined}
-        onPress={onPress}
+        onPress={press}
         style={[styles.serviceRow, large && { flexDirection: 'column', alignItems: 'stretch' }]}
       >
         {s.photoUrl ? <PhotoThumbnail url={s.photoUrl} size="service" /> : null}
