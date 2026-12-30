@@ -202,6 +202,23 @@ export function usedProductOrder(api: ClientApi, visitId: string) {
   };
 }
 
+function checkVisitProducts(data: VisitProducts) {
+  if (
+    !Array.isArray(data?.reservations) ||
+    !Array.isArray(data.available) ||
+    data.reservations.some((r) => !r?.id || typeof r.name !== 'string') ||
+    data.available.some((p) => !p?.id || typeof p.name !== 'string')
+  ) {
+    throw new TypeError('Incomplete visit products');
+  }
+  return data;
+}
+
+// Reject incomplete responses before they enter the shared cache.
+async function readVisitProducts(this: VisitProductsApi, visitId: string) {
+  return checkVisitProducts(await this.visitProducts(visitId));
+}
+
 type Props = {
   api: ClientApi;
   t: Dictionary;
@@ -226,7 +243,7 @@ function VisitProductsContent(props: Props) {
     visitId,
     t,
     visitProductLists,
-    api.visitProducts,
+    readVisitProducts,
   );
   const quantity = useVisitQuantity({ client: api, api, t, visitId, data, setData });
   const total = data?.totalGrosze;
@@ -295,8 +312,11 @@ function VisitProductsContent(props: Props) {
               label={s.giveBack}
               a11yLabel={`${s.giveBack}: ${r.name}`}
               action={async (retry) => {
-                const current = retry ? await withNetworkTimeout(api.visitProducts(visitId)) : data;
-                setData(await removeReservations(api, visitId, current, r.ids, setData));
+                const current = retry
+                  ? await withNetworkTimeout(readVisitProducts.call(api, visitId))
+                  : data;
+                const update = (list: VisitProducts) => setData(checkVisitProducts(list));
+                setData(await removeReservations(api, visitId, current, r.ids, update));
               }}
             />
           ) : null}
@@ -344,10 +364,14 @@ export function useVisitQuantity(options: {
     const operation = pending ?? quantityChange(data, productId, direction);
     let failure: QuantityFailure | undefined;
     try {
-      const current = pending ? await withNetworkTimeout(api.visitProducts(visitId)) : data;
-      setData(await operation.run(api, visitId, current));
+      const current = pending
+        ? await withNetworkTimeout(readVisitProducts.call(api, visitId))
+        : data;
+      setData(checkVisitProducts(await operation.run(api, visitId, current)));
     } catch (e) {
-      const current = await withNetworkTimeout(api.visitProducts(visitId)).catch(() => null);
+      const current = await withNetworkTimeout(readVisitProducts.call(api, visitId)).catch(
+        () => null,
+      );
       if (current) setData(current);
       if (!current || !operation.done(current)) {
         const soldOut =

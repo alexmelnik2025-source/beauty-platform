@@ -4,11 +4,20 @@ import type { ClientVoucher, Locale } from '../../api';
 import { shareSalon } from '../../share';
 import { Button, colors } from '../../ui';
 import { spacedCode, voucherShare } from '../../voucherBuy';
+import { voucherLookupCode } from '../../voucherCode';
 import { shareTools } from '../shareTools';
+import { voucherExpiry, voucherText } from './GiftCard';
 import { buyWords } from './buyWords';
 
-/** "Send the card" with the phone's share sheet, and "Copy the code". */
-export function ShareVoucher({ voucher, locale }: { voucher: ClientVoucher; locale: Locale }) {
+type Props = { voucher: ClientVoucher; locale: Locale };
+
+export function ShareVoucher(props: Props) {
+  const { code } = props.voucher;
+  if (typeof code !== 'string' || !voucherLookupCode(code)) return null;
+  return <VoucherActions key={`${props.voucher.id}:${code}`} {...props} />;
+}
+
+function VoucherActions({ voucher, locale }: Props) {
   const words = buyWords[locale];
   const [info, setInfo] = useState<'copied' | 'copyFailed' | 'shareFailed'>();
   const pending = useRef(false);
@@ -23,7 +32,23 @@ export function ShareVoucher({ voucher, locale }: { voucher: ClientVoucher; loca
     try {
       const tools = shareTools();
       if (action === 'send') {
-        const result = await shareSalon(voucherShare(voucher, locale), tools, 'message');
+        const { gift } = voucher;
+        const content = voucherShare(
+          {
+            ...voucher,
+            salonName: voucherText(voucher.salonName) || '—',
+            validUntil: voucherExpiry(voucher.validUntil),
+            gift: gift
+              ? {
+                  to: voucherText(gift.to) || '—',
+                  from: voucherText(gift.from) || null,
+                  message: voucherText(gift.message) || null,
+                }
+              : null,
+          },
+          locale,
+        );
+        const result = await shareSalon(content, tools, 'message');
         if (result === 'copied') setInfo('copied');
         else if (result === 'failed') setInfo('shareFailed');
       } else if (tools.copy) {

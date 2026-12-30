@@ -106,6 +106,12 @@ export function catalogEmptyMessage(search: string, openNow: boolean, languages:
   return languages.length ? 'empty' : 'noMatch';
 }
 
+// A filter can lose its last page between reads (for example, when salons close).
+export function catalogPageAction(page: number, pageCount: number) {
+  if (page === 1 || pageCount === 0) return 'replace';
+  return page > pageCount ? 'restart' : 'append';
+}
+
 // A salon may move across a page boundary between reads. Keep its original position.
 export function mergeSalons(previous: DirectorySalon[], incoming: DirectorySalon[]) {
   const salons = new Map(previous.map((salon) => [salon.slug, salon]));
@@ -224,7 +230,7 @@ export function CatalogScreen(props: {
   const covered = useRef(false);
   const [mapVisible, setMapVisible] = useState(true);
   const [mapHeld, setMapHeld] = useState(false);
-  const pending = useRef<{ nextPage: number; append: boolean; refresh: boolean } | null>(null);
+  const pending = useRef<{ nextPage: number; refresh: boolean } | null>(null);
   const tRef = useRef(t);
   tRef.current = t;
 
@@ -248,13 +254,13 @@ export function CatalogScreen(props: {
     choose(chosen.includes(l) ? chosen.filter((x) => x !== l) : [...chosen, l]);
 
   const load = useCallback(
-    async (nextPage: number, append: boolean, refresh = false) => {
+    async (nextPage: number, refresh = false): Promise<void> => {
       if (languages === null || typing) return;
-      pending.current = { nextPage, append, refresh };
+      pending.current = { nextPage, refresh };
       if (covered.current) return;
       setBusy(true);
       setError('');
-      if (!append) setItems((old) => (old.length ? [] : old));
+      if (nextPage === 1) setItems((old) => (old.length ? [] : old));
       await readCatalogPage(
         request,
         (signal) =>
@@ -280,10 +286,15 @@ export function CatalogScreen(props: {
             return;
           }
           const res = result.data;
+          const action = catalogPageAction(nextPage, res.pageCount);
+          if (action === 'restart') {
+            void load(1, true);
+            return;
+          }
           setLanguageCounts(res.languageCounts);
           setSpecialtyCounts(res.specialtyCounts);
           setOpenNowCount(res.openNowCount);
-          setItems((old) => mergeSalons(append ? old : [], res.items));
+          setItems((old) => mergeSalons(action === 'append' ? old : [], res.items));
           setPage(res.page);
           setPageCount(res.pageCount);
           setTotal(res.total);
@@ -295,7 +306,7 @@ export function CatalogScreen(props: {
   );
 
   useEffect(() => {
-    void load(1, false);
+    void load(1);
     return () => request.current?.abort();
   }, [load, request]);
 
@@ -383,7 +394,7 @@ export function CatalogScreen(props: {
           covered.current = false;
           setMapVisible(true);
           const interrupted = pending.current;
-          if (interrupted) void load(interrupted.nextPage, interrupted.append, interrupted.refresh);
+          if (interrupted) void load(interrupted.nextPage, interrupted.refresh);
         }}
         ListHeaderComponent={
           <View style={styles.group}>
@@ -526,16 +537,12 @@ export function CatalogScreen(props: {
                 <Button
                   kind="secondary"
                   label={t.retry}
-                  onPress={() => load(failedPage.current, failedPage.current > 1, true)}
+                  onPress={() => load(failedPage.current, true)}
                 />
               </View>
             ) : null}
             {showResults && !busy && !error && page < pageCount ? (
-              <Button
-                kind="secondary"
-                label={t.catalog.more}
-                onPress={() => load(page + 1, true)}
-              />
+              <Button kind="secondary" label={t.catalog.more} onPress={() => load(page + 1)} />
             ) : null}
             <LanguageRow label={t.language} locale={props.locale} onLocale={props.onLocale} />
           </View>

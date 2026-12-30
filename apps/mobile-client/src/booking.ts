@@ -49,9 +49,13 @@ export function checkContact(
   };
 }
 
+function offersService(staff: PublicLocation['staff'][number], serviceId: string): boolean {
+  return !!staff?.id && Array.isArray(staff.serviceIds) && staff.serviceIds.includes(serviceId);
+}
+
 /** Specialists who do this service (the "any specialist" choice comes first on the screen). */
 export function staffFor(salon: PublicLocation, serviceId: string): PublicLocation['staff'] {
-  return salon.staff.filter((s) => s.serviceIds.includes(serviceId));
+  return (salon.staff ?? []).filter((s) => offersService(s, serviceId));
 }
 
 type SpokenLanguage = PublicLocation['staff'][number]['languages'][number];
@@ -106,12 +110,12 @@ export function priceRows(
   serviceId: string,
   staff: PublicLocation['staff'] = salon.staff,
 ): PriceRow[] {
-  const service = salon.services.find((s) => s.id === serviceId);
+  const service = salon.services?.find((s) => s?.id === serviceId);
   if (!service) return [];
   const rows: PriceRow[] = [];
-  for (const s of staff) {
-    if (!s.serviceIds.includes(serviceId)) continue;
-    const own = s.prices.find((p) => p.serviceId === serviceId);
+  for (const s of staff ?? []) {
+    if (!offersService(s, serviceId)) continue;
+    const own = s.prices?.find((p) => p?.serviceId === serviceId);
     const priceGrosze = own?.priceGrosze ?? service.priceGrosze;
     const durationMinutes = own?.durationMinutes ?? service.durationMinutes;
     const row = rows.find(
@@ -156,12 +160,12 @@ export function bookingStart(
 } {
   if (!preset) return { step: 'service', serviceId: '' };
   if (!preset.serviceId) {
-    const qr = salon.staff.find((s) => s.id === preset.staffId);
+    const qr = salon.staff?.find((s) => s?.id === preset.staffId);
     return qr
       ? { step: 'service', serviceId: '', qrStaffId: qr.id }
       : { step: 'service', serviceId: '' };
   }
-  if (!salon.services.some((s) => s.id === preset.serviceId)) {
+  if (!salon.services?.some((s) => s?.id === preset.serviceId)) {
     return { step: 'service', serviceId: '', gone: 'service' };
   }
   const who = staffFor(salon, preset.serviceId);
@@ -189,7 +193,9 @@ export function dayParts(
   const afternoon: Slot[] = [];
   const evening: Slot[] = [];
   for (const slot of slots) {
-    const hour = Number.parseInt(slot.time, 10);
+    const time = slot?.time;
+    if (typeof time !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) continue;
+    const hour = Number.parseInt(time, 10);
     const group = hour < 12 ? morning : hour < 18 ? afternoon : evening;
     group.push(slot);
   }

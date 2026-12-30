@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
 import type { ClientTab } from './TabBar';
 import { PagerSurface } from './PagerSurface';
@@ -18,6 +18,11 @@ export function ClientTabPager({
   swipeEnabled: boolean;
   children: Record<ClientTab, ReactNode>;
 }) {
+  // Two quick gestures can finish before the parent commits the first choice.
+  const lastSelection = useRef(selected);
+  useLayoutEffect(() => {
+    lastSelection.current = selected;
+  }, [selected]);
   const [reduced, setReduced] = useState(true);
   useEffect(() => {
     let pending = true;
@@ -43,7 +48,9 @@ export function ClientTabPager({
       reduced={reduced}
       onSelect={(index) => {
         const tab = tabs[index];
-        if (tab !== undefined) onSelect(tab);
+        if (tab === undefined || tab === lastSelection.current) return;
+        lastSelection.current = tab;
+        onSelect(tab);
       }}
     >
       {tabs.map((tab) => (

@@ -1,12 +1,23 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ClientVoucher, Locale } from '../../api';
-import { formatPrice } from '../../format';
+import { formatPrice, parseInstant } from '../../format';
 import { DICTIONARIES, fill } from '../../i18n';
 import { colors } from '../../ui';
 import { spacedCode, voucherDay } from '../../voucherBuy';
+import { compactVoucherCode } from '../../voucherCode';
 import { wrapText } from '../profile/text';
 import { buyWords } from './buyWords';
+
+export function voucherText(value: unknown) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+export function voucherExpiry(value?: string | null) {
+  return typeof value === 'string' && Number.isFinite(parseInstant(`${value}T00:00:00Z`))
+    ? value
+    : null;
+}
 
 /** The black card: a preview while buying, and the finished card with its code. */
 export function GiftCard(props: {
@@ -18,10 +29,13 @@ export function GiftCard(props: {
   code?: string;
   validUntil?: string | null;
 }) {
-  const { locale, gift, code, validUntil } = props;
+  const { locale, gift } = props;
+  const code = compactVoucherCode(voucherText(props.code));
+  const validUntil = voucherExpiry(props.validUntil);
+  const message = voucherText(gift?.message);
   const words = buyWords[locale];
-  const name = gift?.to.trim();
-  const from = gift?.from?.trim();
+  const name = voucherText(gift?.to);
+  const from = voucherText(gift?.from);
   return (
     <View style={styles.card}>
       <Text style={styles.quiet}>{name ? fill(words.forName, { name }) : words.gift}</Text>
@@ -30,7 +44,7 @@ export function GiftCard(props: {
           ? '—'
           : formatPrice(props.amountGrosze, props.currency, locale)}
       </Text>
-      {gift?.message?.trim() ? <Text style={styles.wish}>{gift.message.trim()}</Text> : null}
+      {message ? <Text style={styles.wish}>{message}</Text> : null}
       {code ? (
         <>
           <View style={styles.cut} />
@@ -45,7 +59,7 @@ export function GiftCard(props: {
       ) : null}
       <Text style={gift || code ? styles.quiet : styles.salon}>
         {[
-          props.salonName,
+          voucherText(props.salonName),
           code
             ? validUntil && fill(words.until, { date: voucherDay(validUntil, locale) })
             : from && fill(words.fromName, { name: from }),

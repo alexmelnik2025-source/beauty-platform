@@ -6,6 +6,7 @@ import {
   useCallback,
   useMemo,
   useEffect,
+  useEffectEvent,
   useId,
   useRef,
   useState,
@@ -23,7 +24,7 @@ import { HomeIcon } from './home/HomeIcon';
 import { HomeSalonCard } from './home/HomeSalonCard';
 import { homeDistrict } from './home/homeDistrict';
 import { LocationPill } from './home/LocationPill';
-import { fallbackCity, placesFor } from './home/homePlaces';
+import { fallbackCity, hasPlaceName, placesFor } from './home/homePlaces';
 import { homePosition } from './home/homePosition';
 import { useRecentDetails } from './home/useRecentDetails';
 import { homeWords } from './homeWords';
@@ -116,8 +117,11 @@ export function HomeScreen(props: {
   const [located, setLocated] = useState(false);
   const [popup, setPopup] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const nearbyCity = nearby[0]?.city;
   const gps = located
-    ? district || (Platform.OS === 'web' && nearby[0]?.city) || t.catalog.near
+    ? district ||
+      (Platform.OS === 'web' && hasPlaceName(nearbyCity) && nearbyCity.trim()) ||
+      t.catalog.near
     : null;
   const [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -128,6 +132,17 @@ export function HomeScreen(props: {
   const [favoriteFailure, setFavoriteFailure] = useState('');
   const signedIn = api.signedIn;
   const [loadedLocale, setLoadedLocale] = useState<Locale>();
+  // Switching tabs keeps the same directory read alive. Only publish it on the home tab.
+  const deferred = useRef<(() => void) | null>(null);
+  const publish = useEffectEvent((apply: () => void) => {
+    if (visible) apply();
+    else deferred.current = apply;
+  });
+  useEffect(() => {
+    if (!visible) return;
+    deferred.current?.();
+    deferred.current = null;
+  }, [visible]);
   const refreshLocation = useCallback(() => setRefresh((n) => n + 1), []);
   const suggestions = useMemo(() => {
     const local =
@@ -149,22 +164,31 @@ export function HomeScreen(props: {
       ),
     )
       .then((res) => {
-        if (!controller.signal.aborted) {
-          setOpenCount(res.openNowCount);
-          const items = homeSalons(res.items);
-          const list = manual ? items.filter((s) => placesFor(s).includes(manual)) : items;
-          setRecommended(list.slice(0, 6));
+        if (controller.signal.aborted) return;
+        publish(() => {
+          try {
+            setOpenCount(res.openNowCount);
+            const items = homeSalons(res.items);
+            const list = manual ? items.filter((s) => placesFor(s).includes(manual)) : items;
+            setRecommended(list.slice(0, 6));
+          } catch (err) {
+            setFailure(errorText(err, t));
+          }
           setLoadedLocale(locale);
-        }
+        });
       })
       .catch((err) => {
-        if (!controller.signal.aborted) {
-          controller.abort();
+        if (controller.signal.aborted) return;
+        controller.abort();
+        publish(() => {
           setFailure(errorText(err, t));
           setLoadedLocale(locale);
-        }
+        });
       });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      deferred.current = null;
+    };
   }, [api, locale, t, attempt, manual]);
   useEffect(() => {
     if (!visible) return;
@@ -183,7 +207,10 @@ export function HomeScreen(props: {
       setNearby((old) => (old.length ? [] : old));
       if (!place) return;
       const res = await withNetworkTimeout(
-        api.directory({ near: place, pageSize: 4 }, { locale, signal: controller.signal }),
+        api.directory(
+          { near: place, pageSize: 4 },
+          { locale, signal: controller.signal, refresh: attempt > 0 },
+        ),
       );
       if (!controller.signal.aborted) setNearby(nearestSalons(homeSalons(res.items), 4));
     }
@@ -196,11 +223,11 @@ export function HomeScreen(props: {
       controller.abort();
       subscription.remove();
     };
-  }, [api, locale, visible, refresh, refreshLocation]);
+  }, [api, locale, visible, refresh, refreshLocation, attempt]);
   const recentDetails = useRecentDetails(
     api,
     locale,
-    loadedLocale === locale,
+    visible && loadedLocale === locale,
     recent,
     recommended,
     nearby,
