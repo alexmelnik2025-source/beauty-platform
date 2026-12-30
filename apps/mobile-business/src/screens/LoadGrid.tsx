@@ -183,6 +183,7 @@ export const LoadGrid = memo(function LoadGrid({
         ) : (
           (split ? [0, 3, 5] : [0]).map((start) => {
             const group = split ? days.slice(start, start + (start === 0 ? 3 : 2)) : days;
+            if (!group.length) return null;
             return (
               <View key={start} style={{ gap: 3 }}>
                 <View style={[s.row, { paddingLeft: axis }]}>

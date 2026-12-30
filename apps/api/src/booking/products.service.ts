@@ -18,6 +18,7 @@ import { AppointmentsService } from './appointments.service';
 import { creditedStaff, saleStaffSelect, saleStaffView } from './sale-staff';
 import { movement, returnStock, takeStock } from './sale-stock';
 import { stockCsv, toOrder } from './stock-csv';
+import { finishMarkedShift } from '../reports/settlement';
 import { vatHistory } from '../reports/vat';
 import type { CsvLocale } from '../reports/visits-csv';
 import type {
@@ -765,10 +766,11 @@ export class ProductsService {
     reservationId?: string,
   ): Promise<VisitProductSalesResponse> {
     if (input.saleStaffId !== undefined && m.role !== 'owner') throw forbidden();
-    await this.saleVisit(m, userId, locationId, appointmentId);
+    const visit = await this.saleVisit(m, userId, locationId, appointmentId);
     await this.prisma.$transaction((tx) =>
       this.sellAtVisit(tx, m, userId, locationId, appointmentId, input, reservationId),
     );
+    await finishMarkedShift(this.prisma, m, userId, visit);
     return this.view(appointmentId, m, userId);
   }
 
@@ -886,7 +888,7 @@ export class ProductsService {
     appointmentId: string,
     saleId: string,
   ): Promise<VisitProductSalesResponse> {
-    await this.appointments.changeable(m, userId, locationId, appointmentId);
+    const appointment = await this.appointments.changeable(m, userId, locationId, appointmentId);
     await this.prisma.$transaction(async (tx) => {
       const [visit] = await tx.$queryRaw<
         { checkout_method: string | null; bonus_product_grosze: number; paid_at: Date | null }[]
@@ -920,6 +922,7 @@ export class ProductsService {
       if (!sale || result.count !== 1) throw notFound('Product sale');
       await returnStock(tx, sale, userId);
     });
+    await finishMarkedShift(this.prisma, m, userId, appointment);
     return this.view(appointmentId, m, userId);
   }
 

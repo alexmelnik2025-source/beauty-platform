@@ -7,7 +7,13 @@ import { useFormDraft } from '../formDrafts';
 import { loyaltySections, useLoyaltyLoad } from './useLoyaltyLoad';
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, type ScrollViewInstance, Text, View } from 'react-native';
-import { ApiError, type BusinessApi, type Locale } from '../api';
+import {
+  ApiError,
+  type BusinessApi,
+  type Locale,
+  type LoyaltyProgram,
+  type LoyaltyProgramSave,
+} from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import {
@@ -21,8 +27,23 @@ import {
 import { BonusRulesSection } from './BonusRulesSection';
 import { EarnRulesSection } from './EarnRulesSection';
 import { TiersSection } from './TiersSection';
-import { Button, Card, colors, Heading, Pressable } from '../ui';
+import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
+
+function hasProgramSettings(program: LoyaltyProgram) {
+  return (
+    typeof program?.enabled === 'boolean' &&
+    Number.isInteger(program.version) &&
+    Array.isArray(program.earnRules) &&
+    program.earnRules.every(
+      (rule) =>
+        typeof rule?.serviceId === 'string' &&
+        typeof rule.locationId === 'string' &&
+        typeof rule.serviceName === 'string' &&
+        Number.isInteger(rule.points),
+    )
+  );
+}
 
 type LoyaltyProps = {
   api: BusinessApi;
@@ -44,7 +65,7 @@ function LoyaltyContent(props: LoyaltyProps) {
   const l = t.loyalty;
   const sections = loyaltySections(api, salon);
   const rules = useLoyaltyLoad(sections.program, t, l.title);
-  const { data: program } = rules;
+  const program = rules.data && hasProgramSettings(rules.data) ? rules.data : null;
   const history = useLoyaltyLoad(sections.history, t, l.history);
   const services = useLoyaltyLoad(sections.services, t, t.services.title);
   const products = useLoyaltyLoad(sections.products, t, t.products.title);
@@ -98,6 +119,14 @@ function LoyaltyContent(props: LoyaltyProps) {
     setInfo('');
     if (problem && Object.hasOwn(patch, problem)) setProblem(undefined);
   }
+  function saveProgram(body: LoyaltyProgramSave) {
+    return rules.commit(
+      api.saveLoyaltyProgram(salon.orgId, body).then((saved) => {
+        if (!hasProgramSettings(saved)) throw new ApiError(502, 'Incomplete loyalty program');
+        return saved;
+      }),
+    );
+  }
   async function save(values: CashbackForm) {
     if (!program || !form || rules.blocked || pending.current) return;
     const result = cashbackToSave(values, program.version);
@@ -117,7 +146,7 @@ function LoyaltyContent(props: LoyaltyProps) {
     setBusy(true);
     setInfo('');
     try {
-      if (!(await rules.commit(api.saveLoyaltyProgram(salon.orgId, result.body)))) return;
+      if (!(await saveProgram(result.body))) return;
       if (!active.current) return;
       if (expanded && !spend) sections.program.invalidate();
       setError('');
@@ -187,6 +216,17 @@ function LoyaltyContent(props: LoyaltyProps) {
       </View>
       <Heading>{main ? l.title : section === 'tiers' ? l.tiers : w.promos}</Heading>
       {rules.notice}
+      {rules.data && !program && !rules.notice && (
+        <>
+          <ErrorText>{t.error.generic}</ErrorText>
+          <Button
+            kind="secondary"
+            label={t.day.refresh}
+            a11yLabel={t.day.refresh + ' · ' + l.title}
+            onPress={rules.refresh}
+          />
+        </>
+      )}
       {program && form && (
         <>
           {main && (
@@ -254,7 +294,7 @@ function LoyaltyContent(props: LoyaltyProps) {
                     program.version,
                   ).body;
                   if (!body) throw new Error();
-                  if (!(await rules.commit(api.saveLoyaltyProgram(salon.orgId, body)))) return;
+                  if (!(await saveProgram(body))) return;
                   if (!active.current) return;
                   setInfo(l.rulesSaved);
                 }}

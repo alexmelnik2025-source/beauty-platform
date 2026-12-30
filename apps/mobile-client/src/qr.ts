@@ -88,6 +88,7 @@ function bit(value: number, i: number): boolean {
 let lastQr: { text: string; code: QrCode } | undefined;
 
 export function encodeQr(text: string): QrCode {
+  if (typeof text !== 'string') throw new TypeError('Expected a string for QR encoding');
   if (lastQr?.text === text) return lastQr.code;
   // UTF-8 uses at least one byte per UTF-16 code unit. Version 40-M fits 2331 bytes.
   if (text.length > 2331) throw new RangeError('Text too long for a QR code');
