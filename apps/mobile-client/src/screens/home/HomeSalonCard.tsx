@@ -1,5 +1,5 @@
 import { useLargeText } from '../useLargeText';
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Image, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { DirectorySalon, Locale } from '../../api';
 import { API_URL } from '../../config';
@@ -30,10 +30,9 @@ export function HomeSalonCard(props: {
   const locationId = useId();
   const infoId = useId();
   const { width } = useWindowDimensions();
-  const [failedPhoto, setFailedPhoto] = useState<string>();
   const compact = variant === 'recent';
   const cardWidth = Math.min(width - 40, compact && !large ? 184 : 280);
-  const photo = details?.photoUrl;
+  const photo = typeof details?.photoUrl === 'string' ? details.photoUrl.trim() : '';
   const count = details?.reviewCount != null && reviewCount(locale, details.reviewCount);
   const rating =
     count &&
@@ -102,16 +101,7 @@ export function HomeSalonCard(props: {
             { minHeight: cardWidth / (compact ? 1.8 : 280 / 180) },
           ]}
         >
-          {photo && failedPhoto !== photo ? (
-            <Image
-              accessible={false}
-              aria-hidden
-              source={{ uri: API_URL + photo }}
-              resizeMode="cover"
-              style={styles.photo}
-              onError={() => setFailedPhoto(photo)}
-            />
-          ) : (
+          <SalonPhoto key={photo} photo={photo}>
             <Text
               numberOfLines={badge && !large ? 2 : undefined}
               style={[
@@ -122,7 +112,7 @@ export function HomeSalonCard(props: {
             >
               {salon.name}
             </Text>
-          )}
+          </SalonPhoto>
           {!!badge && (
             <View aria-hidden style={[styles.badge, large && styles.flowBadge]}>
               <Text nativeID={variant === 'ranked' ? scoreId : undefined} style={styles.badgeText}>
@@ -176,6 +166,21 @@ export function HomeSalonCard(props: {
         </Pressable>
       )}
     </View>
+  );
+}
+
+function SalonPhoto({ photo, children }: { photo: string; children: ReactNode }) {
+  const [failed, setFailed] = useState(false);
+  if (!photo || failed) return children;
+  return (
+    <Image
+      accessible={false}
+      aria-hidden
+      source={{ uri: API_URL + photo }}
+      resizeMode="cover"
+      style={styles.photo}
+      onError={() => setFailed(true)}
+    />
   );
 }
 
