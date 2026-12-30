@@ -30,6 +30,8 @@ import {
   changedSinceClose,
   expectedParts,
   movementReady,
+  movementKey,
+  saveTillCount,
   movementAppeared,
   type PendingMovement,
   otherPaymentsLine,
@@ -361,6 +363,13 @@ function TillMovements(props: PartProps & { reload: () => void }) {
     `tillMovement.${date}.pending`,
     null,
   );
+  // Allocate on opening, so even a snapshot taken before the POST has the key.
+  const [key, setKey] = useFormDraft(`tillMovement.${date}.key`, '');
+  const retry =
+    pending &&
+    pending.kind === kind &&
+    pending.amountGrosze === parsed &&
+    pending.note === note.trim();
   const [removeError, setRemoveError] = useState<{ id: string; text: string } | null>(null);
   const begin = useDayRead();
   const active = useRef(true);
@@ -385,12 +394,11 @@ function TillMovements(props: PartProps & { reload: () => void }) {
     if (!ready || parsed === null) return;
     setError('');
     const movement = { kind, amountGrosze: parsed, note: note.trim() };
-    let posting = false;
     try {
       await write(
         async () => {
           let before = view;
-          if (pending) {
+          if (pending && retry) {
             const { signal } = begin(props.reload);
             before = await dayRead(
               signal,
@@ -400,9 +408,15 @@ function TillMovements(props: PartProps & { reload: () => void }) {
             if (movementAppeared(before.movements, pending)) return before;
           }
           // Persist before sending so leaving the day cannot lose an uncertain write.
+          const requestKey = key && (!pending || retry) ? key : movementKey();
+          setKey(requestKey);
           setPending({ ...movement, ids: before.movements.map((row) => row.id) });
-          posting = true;
-          return api.addTillMovement(salon.orgId, salon.locationId, { date, ...movement });
+          return api.addTillMovement(
+            salon.orgId,
+            salon.locationId,
+            { date, ...movement },
+            requestKey,
+          );
         },
         () => {
           setPending(null);
@@ -410,14 +424,15 @@ function TillMovements(props: PartProps & { reload: () => void }) {
         },
       );
     } catch (e) {
-      if (posting && e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408)
-        setPending(null);
+      // A rejected retry (e.g. 429) says nothing about an earlier interrupted POST.
+      // Keep the key until the user changes the movement or starts a new one.
       setError(errorText(e, t) || t.error.network);
     }
   };
 
   const start = () => {
     setPending(null);
+    setKey(movementKey());
     setKind('out');
     setAmount('');
     setNote('');
@@ -476,8 +491,8 @@ function TillMovements(props: PartProps & { reload: () => void }) {
                 accessibilityLabel={k === 'in' ? d.tillMoveIn : d.tillMoveOut}
                 key={k}
                 accessibilityRole="radio"
-                accessibilityState={{ checked: kind === k, disabled: busy || !!pending }}
-                disabled={busy || !!pending}
+                accessibilityState={{ checked: kind === k, disabled: busy }}
+                disabled={busy}
                 aria-checked={kind === k}
                 onPress={() => setKind(k)}
                 style={[styles.chip, kind === k && styles.chipOn]}
@@ -500,7 +515,7 @@ function TillMovements(props: PartProps & { reload: () => void }) {
             accessibilityLabel={fill(d.tillMoveAmount, { currency: currencySign(view.currency) })}
             placeholder="0"
             keyboardType="decimal-pad"
-            editable={!busy && !pending}
+            editable={!busy}
             value={amount}
             onChangeText={setAmount}
             style={styles.input}
@@ -511,12 +526,12 @@ function TillMovements(props: PartProps & { reload: () => void }) {
             accessibilityLabel={d.tillMoveNote}
             placeholder={d.tillMoveHint}
             maxLength={200}
-            editable={!busy && !pending}
+            editable={!busy}
             value={note}
             onChangeText={setNote}
             style={styles.input}
           />
-          {error || (pending && !busy) ? <ErrorText>{error || t.error.network}</ErrorText> : null}
+          {error || (retry && !busy) ? <ErrorText>{error || t.error.network}</ErrorText> : null}
           <View style={styles.row}>
             <FormButton label={d.tillSave} busy={busy} onPress={save} />
             <Button
@@ -555,6 +570,19 @@ function TillCount(props: PartProps & { reload: () => void }) {
   const money = (hundredths: number) => formatPrice(hundredths, view.currency, props.locale);
   const parsed = parseCash(amount);
   const close = view.close;
+  // A background refresh or a restart must not silently rebase a count in progress.
+  const [version, setVersion] = useFormDraft<string | null>(`tillClose.${date}.version`, null);
+  const [conflict, setConflict] = useFormDraft(`tillClose.${date}.conflict`, false);
+  const closedBy =
+    close &&
+    fill(d.tillClosedBy, {
+      name: close.closedByName,
+      time: new Date(close.closedAt).toLocaleTimeString(props.locale, {
+        timeZone: props.timeZone,
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    });
   // Task 554: "Sprawdzono z terminalem i kontem" only when the day brought something not in cash.
   const nonCash = view.otherPayments.length > 0;
   const [checked, setChecked] = useFormDraft(`tillClose.${date}.checked`, false);
@@ -590,6 +618,9 @@ function TillCount(props: PartProps & { reload: () => void }) {
   }, [api, salon.orgId, salon.locationId, date, close, open, props.reloads, checkAttempt]);
 
   const start = () => {
+    setVersion(close?.closedAt ?? null);
+    setConflict(false);
+    setUncertain(false);
     setAmount(close ? cashInput(close.countedCashGrosze) : '');
     setCardDraft(null);
     setCardError('');
@@ -635,15 +666,17 @@ function TillCount(props: PartProps & { reload: () => void }) {
             if (signal.aborted || fresh.date !== date) throw new Error('Stale till');
             if (matchesClose(fresh.close, input)) return fresh;
           }
+          const expectedClosedAt = conflict && close ? close.closedAt : version;
+          setVersion(expectedClosedAt);
+          setConflict(false);
           setUncertain(true);
-          return api.closeTill(
-            salon.orgId,
-            salon.locationId,
+          return saveTillCount(api, salon, {
             date,
-            input.cash,
-            input.note,
-            input.checked,
-          );
+            countedCashGrosze: input.cash,
+            note: input.note,
+            nonCashChecked: input.checked,
+            expectedClosedAt,
+          });
         },
         () => {
           setUncertain(false);
@@ -651,7 +684,17 @@ function TillCount(props: PartProps & { reload: () => void }) {
         },
       );
     } catch (e) {
-      const message = errorText(e, t) || t.error.network;
+      const stale =
+        reportError === setError &&
+        e instanceof ApiError &&
+        e.status === 409 &&
+        e.code === 'VERSION_CONFLICT';
+      if (stale) {
+        setUncertain(false);
+        setConflict(true);
+        props.reload();
+      }
+      const message = stale ? d.tillClosed : errorText(e, t) || t.error.network;
       reportError(
         terminalSaved
           ? `${t.tillCheck.card} — ${t.touch.saved}\n${d.tillClose}: ${message}`
@@ -723,7 +766,15 @@ function TillCount(props: PartProps & { reload: () => void }) {
             <Text style={styles.checkLabel}>{d.tillNonCashChecked}</Text>
           </Pressable>
         ) : null}
-        {error ? <ErrorText>{error}</ErrorText> : null}
+        {conflict ? (
+          <ErrorText>
+            {[error || d.tillClosed, close?.closedAt !== version && closedBy]
+              .filter(Boolean)
+              .join(' · ')}
+          </ErrorText>
+        ) : error ? (
+          <ErrorText>{error}</ErrorText>
+        ) : null}
         <View style={styles.row}>
           <FormButton label={d.tillSave} busy={busy} onPress={save} />
           <Button kind="link" label={d.tillCancel} disabled={busy} onPress={() => setOpen(false)} />
@@ -758,16 +809,7 @@ function TillCount(props: PartProps & { reload: () => void }) {
           ✓ {d.tillNonCashCheckedDone}
         </Text>
       ) : null}
-      <Text style={styles.muted}>
-        {fill(d.tillClosedBy, {
-          name: close.closedByName,
-          time: new Date(close.closedAt).toLocaleTimeString(props.locale, {
-            timeZone: props.timeZone,
-            hour: '2-digit',
-            minute: '2-digit',
-          }),
-        })}
-      </Text>
+      <Text style={styles.muted}>{closedBy}</Text>
       {changedSinceClose(view) ? (
         <Text role="status" accessibilityLiveRegion="polite" style={styles.changed}>
           {fill(d.tillChanged, { sum: money(view.expectedCashGrosze) })}
