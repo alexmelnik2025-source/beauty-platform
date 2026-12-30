@@ -211,6 +211,7 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
       if (reconcile) {
         const { items } = await photoList(api.holdPhotos(hold));
         if (signal.aborted) return;
+        reconcile = false;
         setPhotos(items);
         // A lost response may have hidden a successful upload of the first pending photo.
         pending = remainingWishUploads(pending, knownIds, items);
@@ -231,20 +232,20 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
           await photoRequest(uploader.addHoldPhoto(hold, blob, type), abort),
         );
         if (signal.aborted) return;
+        if (knownIds.includes(saved.id)) throw new TypeError('Repeated wish photo ID');
         pending = pending.slice(1);
         knownIds.push(saved.id);
         setPhotos((list) => [...list, saved]);
       }
     } catch (err) {
       if (signal.aborted) return;
+      const retry = () =>
+        void run((retrySignal) => upload(retrySignal, pending, knownIds, postStarted));
       setFailedUpload({
         asset: pending[0]!,
-        failure: formFailure(
-          err,
-          t,
-          () => void run((retrySignal) => upload(retrySignal, pending, knownIds, postStarted)),
-          problem(err),
-        ),
+        failure: reconcile
+          ? photoListFailure(err, t, retry)
+          : formFailure(err, t, retry, problem(err)),
       });
     } finally {
       signal.removeEventListener('abort', abort);
