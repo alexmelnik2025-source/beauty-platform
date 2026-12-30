@@ -25,7 +25,15 @@ export function WaitlistOfferCard({
   onResult: (result: OfferResult) => void;
   onSessionEnded: () => void;
 }) {
-  const offer = entry.offer;
+  const { offer: slot } = entry;
+  const offer =
+    slot &&
+    entry.salon?.timezone &&
+    Number.isFinite(parseInstant(slot.date + 'T00:00:00Z')) &&
+    typeof slot.time === 'string' &&
+    /^([01]\d|2[0-3]):[0-5]\d$/.test(slot.time)
+      ? slot
+      : null;
   const expiresAt = offer?.expiresAt ?? '';
   const words = waitlistOfferWords[locale];
   const [left, setLeft] = useState(() => minutesLeft(expiresAt));
@@ -37,11 +45,14 @@ export function WaitlistOfferCard({
   const sending = useRef<symbol | null>(null);
   const title = useMemo(
     () => (offer ? offerTitle(offer, entry.salon.timezone, locale) : ''),
-    [offer, entry.salon.timezone, locale],
+    [offer, entry.salon?.timezone, locale],
   );
   const expired = useEffectEvent(() => onResult('offerGone'));
   useEffect(() => {
     setBusy(false);
+    setFailure(undefined);
+    setBadPhone(false);
+    setPhone('');
     let timer: ReturnType<typeof setTimeout>;
     let displayed: number | undefined;
     const deadline = parseInstant(expiresAt);
@@ -61,7 +72,7 @@ export function WaitlistOfferCard({
       clearTimeout(timer);
       sending.current = null;
     };
-  }, [api, entry.id, expiresAt]);
+  }, [api, entry.id, offer?.date, offer?.time, expiresAt]);
   useEffect(() => {
     if (!left) expired();
   }, [left]);
