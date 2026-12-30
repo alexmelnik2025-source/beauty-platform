@@ -15,7 +15,7 @@ export function SoftButton(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={props.a11yLabel ?? props.label}
+      accessibilityLabel={props.a11yLabel?.trim() || props.label}
       accessibilityState={{ disabled, busy: props.busy }}
       aria-busy={props.busy}
       disabled={disabled}
@@ -43,6 +43,7 @@ const styles = StyleSheet.create({
   button: {
     // Neighbours in a row keep one height when only one label takes two lines.
     flexGrow: 1,
+    maxWidth: '100%',
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 10,
