@@ -19,17 +19,25 @@ export function loadSalon(api: ClientApi, slug: string) {
   if (pending) return pending;
   const request = withNetworkTimeout(api.salon(slug))
     .then((salon) => {
-      const lists = [salon?.services, salon?.staff, salon?.categories];
       if (
         typeof salon?.slug !== 'string' ||
         !salon.slug.trim() ||
-        salon.slug !== slug.toLowerCase() ||
-        (lists.some((list) => list !== undefined) &&
-          lists.some((list) => !Array.isArray(list) || list.some((item) => !item)))
+        salon.slug !== slug.toLowerCase()
       ) {
         throw new ApiError(502, 'Invalid salon response');
       }
-      return salon;
+      const { services, staff, categories = [] } = salon;
+      if (services === undefined && staff === undefined && salon.categories === undefined) {
+        return salon;
+      }
+      if (
+        [services, staff, categories].some(
+          (list) => !Array.isArray(list) || list.some((item) => !item),
+        )
+      ) {
+        throw new ApiError(502, 'Invalid salon response');
+      }
+      return salon.categories === undefined ? { ...salon, categories } : salon;
     })
     .finally(() => requests.delete(slug));
   requests.set(slug, request);

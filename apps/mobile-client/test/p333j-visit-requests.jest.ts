@@ -178,3 +178,18 @@ it('rejects broken booking lists and releases the failed request for a double re
   expect(onLoaded).toHaveBeenCalledTimes(1);
   expect(onLoaded).toHaveBeenCalledWith(salon);
 });
+
+it('opens booking without category groups when the salon omits categories', async () => {
+  const salon = { slug: 'studio', services: [{ id: 'cut' }], staff: [] };
+  jest.spyOn(api, 'salon').mockResolvedValueOnce(salon as unknown as PublicLocation);
+  await book();
+  expect(onLoaded).toHaveBeenCalledWith({ ...salon, categories: [] });
+});
+
+it.each([null, {}, [null]])('rejects malformed salon categories %j', async (categories) => {
+  const salon = { slug: 'studio', services: [], staff: [], categories };
+  jest.spyOn(api, 'salon').mockResolvedValueOnce(salon as unknown as PublicLocation);
+  await book();
+  expect(onLoaded).not.toHaveBeenCalled();
+  expect(button(t.retry)).toBeDefined();
+});
