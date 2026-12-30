@@ -59,6 +59,23 @@ describe('new visits at salon midnight', () => {
 });
 
 describe('incomplete service responses', () => {
+  it('keeps rescheduling slots for the requested specialist and day without service metadata', () => {
+    const response = { slots: midnight.slots } as Availability;
+    expect(freeTimes(response, 'ola', date)).toEqual([
+      { time: '00:00', start: '2026-12-31T23:00:00Z' },
+    ]);
+    expect(freeTimes(response, 'other', date)).toEqual([]);
+    expect(freeTimes(response, 'ola', '2026-12-31')).toEqual([]);
+  });
+
+  it.each([0, -1, NaN, Infinity])(
+    'rejects an explicit duration of %s even without service metadata',
+    (durationMinutes) => {
+      const response = { slots: midnight.slots, durationMinutes } as Availability;
+      expect(freeTimes(response, 'ola', date)).toEqual([]);
+    },
+  );
+
   it('offers no times when availability omits the duration but includes slots', () => {
     const { timezone, serviceId, slots } = midnight;
     expect(freeTimes({ timezone, serviceId, slots } as Availability, 'ola', date)).toEqual([]);
