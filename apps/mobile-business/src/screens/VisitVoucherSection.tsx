@@ -26,6 +26,30 @@ import { PendingVisitWrites, VisitReadError } from './VisitCouponsSection';
 /** Kept with its key until the visit's list shows the payment: a retry never takes money twice. */
 type UnconfirmedPayment = VoucherPaymentAttempt & PendingRequest & { clearDraft: () => void };
 const unconfirmedPayments = new WeakMap<SalonChoice, Map<string, UnconfirmedPayment>>();
+
+function validAmount(value: number) {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
+function checkedPayments(data: VisitVoucherPayments) {
+  if (
+    !validAmount(data?.totalGrosze) ||
+    !Array.isArray(data.payments) ||
+    !data.payments.every(
+      (item) =>
+        typeof item?.id === 'string' &&
+        item.id.trim() &&
+        typeof item.code === 'string' &&
+        item.code.trim() &&
+        validAmount(item.amountGrosze) &&
+        (item.byName == null || typeof item.byName === 'string'),
+    )
+  ) {
+    throw new Error('Incomplete voucher payments');
+  }
+  return data;
+}
+
 const voucherCache = new SalonReadCache<VisitVoucherPayments>();
 export function invalidateVisitVoucherPayments(salon: SalonChoice) {
   voucherCache.clear(salon);
@@ -116,7 +140,10 @@ function VoucherPayments(props: Props) {
         if (signal.aborted) return;
         const data = await voucherCache.read(
           salon,
-          () => withNetworkTimeout(api.visitVoucherPayments(orgId, locationId, appointmentId)),
+          () =>
+            withNetworkTimeout(api.visitVoucherPayments(orgId, locationId, appointmentId)).then(
+              checkedPayments,
+            ),
           appointmentId,
         );
         if (signal.aborted) return;
@@ -176,6 +203,15 @@ function VoucherPayments(props: Props) {
         lookup.abort();
       });
       if (signal.aborted) return;
+      if (
+        typeof found?.voucher?.id !== 'string' ||
+        !found.voucher.id.trim() ||
+        (found.uses != null &&
+          (!Array.isArray(found.uses) ||
+            !found.uses.every((use) => typeof use?.id === 'string' && use.id.trim())))
+      ) {
+        throw new Error('Incomplete voucher lookup');
+      }
       const attempts = unconfirmedPayments.get(salon) ?? new Map<string, UnconfirmedPayment>();
       unconfirmedPayments.set(salon, attempts);
       const previous = attempts.get(appointmentId);
@@ -231,6 +267,9 @@ function VoucherPayments(props: Props) {
             sent.key,
           )
           .then((result) => {
+            if (!validAmount(result?.voucher?.balanceGrosze)) {
+              throw new Error('Incomplete voucher receipt');
+            }
             attempts.delete(appointmentId);
             clearSubmittedDraft();
             return result;
@@ -288,7 +327,7 @@ function VoucherPayments(props: Props) {
         {confirmation}
         <VisitReadError
           title={v.title}
-          message={voucherErrorText(loadFailure.cause, t)}
+          message={voucherErrorText(loadFailure.cause, t) || t.error.network}
           refresh={t.day.refresh}
           retrying={busy || loadFailure.attempt !== readAttempt}
           onRetry={() => setReadAttempt(readAttempt + 1)}
@@ -443,7 +482,8 @@ const PaymentHistory = memo(function PaymentHistory({
           <Text style={[styles.name, p.undoneDate ? styles.undone : null]}>
             {printedCode(p.code)}
             <Text style={styles.muted}>
-              {` · ${p.time}${p.byName ? ` · ${p.byName}` : ''}`}
+              {p.time ? ` · ${p.time}` : ''}
+              {p.byName ? ` · ${p.byName}` : ''}
               {p.undoneDate ? ` · ${fill(v.undoneMark, { date: p.undoneDate })}` : ''}
             </Text>
           </Text>
