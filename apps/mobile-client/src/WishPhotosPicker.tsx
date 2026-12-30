@@ -171,13 +171,23 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
       quality: 0.6,
     }).catch(() => null);
     if (signal.aborted) return;
-    if (!picked) {
+    if (!picked || (!picked.canceled && !Array.isArray(picked.assets))) {
       setFailedUpload(null);
       setFailure({ message: w.photosNoAccess });
       return;
     }
     const assets = selectedWishPhotos(picked, left);
-    if (assets.length) await upload(signal, assets);
+    if (!assets.length) {
+      // Opening the gallery resolves a previous access error even if the user cancels.
+      if (failure?.message === w.photosNoAccess) setFailure(null);
+      return;
+    }
+    if (assets.some((asset) => typeof asset?.uri !== 'string' || !asset.uri.trim())) {
+      setFailedUpload(null);
+      setFailure({ message: w.photosBadType });
+      return;
+    }
+    await upload(signal, assets);
   }
 
   async function upload(
