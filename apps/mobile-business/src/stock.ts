@@ -6,14 +6,19 @@ export function needsReorder(
 ): boolean {
   return (
     product.active &&
-    (product.lowStock || (product.stockQuantity != null && product.stockQuantity <= 0))
+    (product.lowStock || (product.stockQuantity != null && product.stockQuantity < 1))
   );
 }
 
 export type VisitSaleProduct = Product & { reserved: number };
 
+// Only whole pieces can be sold or subtracted from a supplier order.
+function wholeStock(quantity: number): number {
+  return Number.isFinite(quantity) ? Math.max(0, Math.floor(quantity)) : 0;
+}
+
 function freeStock(stockQuantity: number, reserved: number): number {
-  return stockQuantity - Math.max(0, reserved);
+  return wholeStock(stockQuantity - Math.max(0, reserved));
 }
 
 /** Both the button and the scanner sell one piece. Null means stock is not counted. */
@@ -27,7 +32,9 @@ export function visitSaleProducts(list: ProductList): VisitSaleProduct[] {
     if (row?.quantity > 0) reserved.set(row.productId, row.quantity);
   }
   return list.products
-    .filter((product) => product?.active)
+    .filter(
+      (product) => product?.active === true && typeof product.id === 'string' && product.id.trim(),
+    )
     .map((product) => ({ ...product, reserved: reserved.get(product.id) ?? 0 }));
 }
 
@@ -43,10 +50,10 @@ export function visitStockLabel(
   if (stockQuantity === null) return '';
   const free = freeStock(stockQuantity, reserved);
   const parts: string[] = [];
-  if (stockQuantity < 1) parts.push(labels.stockNone);
+  if (!wholeStock(stockQuantity)) parts.push(labels.stockNone);
   else if (free > 0) parts.push(fill(labels.stockLeft, { n: String(free) }));
   if (reserved > 0) parts.push(fill(labels.stockHeld, { n: String(reserved) }));
-  if (lowStock && stockQuantity > 0) parts.push(labels.lowBadge);
+  if (lowStock && wholeStock(stockQuantity) > 0) parts.push(labels.lowBadge);
   return parts.join(' · ');
 }
 
@@ -62,7 +69,7 @@ export function saleStockNote(
   const free = freeStock(product.stockQuantity, product.reserved);
   if (free > 0)
     return free <= (product.effectiveLowStockAt ?? 2) ? fill(words.left, { n: String(free) }) : '';
-  return product.stockQuantity > 0 ? words.held : words.none;
+  return wholeStock(product.stockQuantity) > 0 ? words.held : words.none;
 }
 
 /**
@@ -129,7 +136,7 @@ export function orderQuantity(
   item: { stockQuantity: number | null; effectiveLowStockAt: number | null },
   sold30: number,
 ): number {
-  const stock = Math.max(item.stockQuantity ?? 0, 0);
+  const stock = wholeStock(item.stockQuantity ?? 0);
   const target = Math.max(sold30, (item.effectiveLowStockAt ?? 0) + 1, 1);
   return Math.max(target - stock, 1);
 }

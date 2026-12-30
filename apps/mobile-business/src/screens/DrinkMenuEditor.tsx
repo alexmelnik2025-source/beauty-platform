@@ -10,6 +10,7 @@ import type { SalonDraft } from './SalonDraft';
 
 // The section can unmount between edits. Each save supplies a new errors object.
 const correctedPhotos = new WeakMap<Record<string, string>, Set<string>>();
+const maxNameLength = 30;
 let nextKey = 0;
 export function DrinkMenuEditor({
   draft,
@@ -81,7 +82,9 @@ export function DrinkMenuEditor({
       {menu.map((row, i) => {
         const photo =
           row.photo === undefined ? row.photoUrl && api.absoluteUrl(row.photoUrl) : row.photo?.uri;
-        const name = row.name.trim() || String(i + 1);
+        const trimmed = row.name.trim();
+        const duplicate = menu.some((other, index) => index !== i && other.name.trim() === trimmed);
+        const name = trimmed ? (duplicate ? trimmed + ' · ' + (i + 1) : trimmed) : String(i + 1);
         const errorId = `drink-error-${row.key}`;
         const error = correctedPhotos.get(errors)?.has(row.key) ? undefined : errors[row.key];
         const photoOffline = error === t.error.network;
@@ -94,7 +97,9 @@ export function DrinkMenuEditor({
           (photoOffline && t.error.network) ||
           (Platform.OS !== 'web' && formatError && error);
         const issue =
-          validate && !row.name.trim() ? s.drinkNameError : !photoOffline && !formatError && error;
+          validate && (!trimmed || trimmed.length > maxNameLength)
+            ? s.drinkNameError
+            : !photoOffline && !formatError && error;
         return (
           <View key={row.key} style={{ gap: 4 }}>
             {photo ? (
@@ -112,7 +117,7 @@ export function DrinkMenuEditor({
                 multiline={wrap}
                 submitBehavior="blurAndSubmit"
                 scrollEnabled={!wrap}
-                maxLength={30}
+                maxLength={maxNameLength}
                 aria-invalid={Boolean(issue)}
                 aria-describedby={issue || (formatError && !accessError) ? errorId : undefined}
                 accessibilityHint={issue || undefined}

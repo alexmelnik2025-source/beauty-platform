@@ -1,4 +1,5 @@
-import type { TillClose } from './api';
+import type { paths } from '@beauty/api-client';
+import type { BusinessApi, TillClose } from './api';
 import { fill, type Dictionary } from './i18n';
 
 /**
@@ -112,5 +113,28 @@ export function movementAppeared(rows: TillClose['movements'], pending: PendingM
       row.kind === pending.kind &&
       row.amountGrosze === pending.amountGrosze &&
       row.note.trim() === pending.note,
+  );
+}
+
+export function movementKey() {
+  return (
+    globalThis.crypto?.randomUUID?.() ??
+    `till-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+  );
+}
+
+type CountBody =
+  paths['/v1/organizations/{orgId}/locations/{locationId}/reports/till-close']['put']['requestBody']['content']['application/json'];
+
+// BusinessApi.closeTill is also used for fiscal settlements and omits the version.
+export function saveTillCount(
+  api: BusinessApi,
+  salon: { orgId: string; locationId: string },
+  body: CountBody & { expectedClosedAt: string | null },
+) {
+  return api['authed']<TillClose>(
+    'PUT',
+    `/v1/organizations/${encodeURIComponent(salon.orgId)}/locations/${encodeURIComponent(salon.locationId)}/reports/till-close`,
+    body,
   );
 }

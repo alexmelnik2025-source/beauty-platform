@@ -62,8 +62,8 @@ export function staffChip(staff: PublicReviews['staff'][number], locale: Locale)
     staff.average == null || !Number.isFinite(staff.average)
       ? ''
       : ` ★ ${oneDecimal(staff.average, locale)}`;
-  const count = Number.isInteger(staff.count) ? ` (${staff.count})` : '';
-  return `${staff.displayName}${avg}${count}`;
+  const count = Number.isInteger(staff.count) && staff.count >= 0 ? ` (${staff.count})` : '';
+  return `${staff.displayName ?? ''}${avg}${count}`.trim();
 }
 
 /** "Kasia · Strzyżenie · 5 lis 2026" — with whom, what and when the review was written. */
@@ -125,7 +125,8 @@ export function starChips(
   chosen: number | null,
 ): { rating: number; label: string }[] {
   if (!stars) return [];
-  const shown = [5, 4, 3, 2, 1].filter((n) => (stars[n - 1] ?? 0) > 0 || n === chosen);
+  const counts = stars.map((count) => (Number.isInteger(count) && count > 0 ? count : 0));
+  const shown = [5, 4, 3, 2, 1].filter((n) => (counts[n - 1] ?? 0) > 0 || n === chosen);
   if (shown.length < 2 && chosen === null) return [];
-  return shown.map((n) => ({ rating: n, label: `★ ${n} (${stars[n - 1] ?? 0})` }));
+  return shown.map((n) => ({ rating: n, label: `★ ${n} (${counts[n - 1] ?? 0})` }));
 }

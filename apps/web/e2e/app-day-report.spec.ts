@@ -38,9 +38,15 @@ async function openDay(
     (value) => localStorage.setItem('beauty.business.locale', value),
     locale,
   );
-  await page.route('**' + auditBase + '/reports/day-report?*', (route) =>
-    route.fulfill({ status: served.status, json: served.report }),
-  );
+  await page.route('**' + auditBase + '/reports/day-report?*', (route) => {
+    // The server answers for the day that was asked.
+    const asked = new URL(route.request().url()).searchParams.get('date')!;
+    const { net } = served.report;
+    return route.fulfill({
+      status: served.status,
+      json: { ...served.report, date: asked, net: net && { ...net, date: asked } },
+    });
+  });
   await page.route('**' + auditBase + '/reports/settlement?*', (route) =>
     route.fulfill({
       json: {
@@ -48,6 +54,8 @@ async function openDay(
         scope: role === 'staff' ? 'own' : 'location',
         controlled: true,
         countCash: true,
+        servicesGrosze: 0,
+        productsGrosze: 0,
         staff: [],
       },
     }),

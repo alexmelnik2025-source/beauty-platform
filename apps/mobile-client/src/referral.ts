@@ -1,8 +1,8 @@
 import type { ClientLoyaltyCard, Locale } from './api';
 import { formatPercent, formatPrice, LOCALE_TAGS } from './format';
-import { fill } from './i18n';
+import { DICTIONARIES, fill } from './i18n';
 import { referralWords } from './referralWords';
-import type { ShareMessage } from './share';
+import { shareMessage, type ShareMessage } from './share';
 
 /**
  * "Refer a friend" (owner 26.12.2026): what the card in "My bonuses" says. No React Native here,
@@ -32,11 +32,18 @@ export function referralShare(
   url: string,
   locale: Locale,
 ): ShareMessage {
+  const code = typeof referral.code === 'string' ? referral.code.trim() : '';
+  // Match referralCodeText on the server. Never promise a discount with an unusable code.
+  if (!/^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/i.test(code)) {
+    return url
+      ? shareMessage(DICTIONARIES[locale].salon.shareText, salon, url)
+      : { message: salon, title: salon, url };
+  }
   const w = referralWords[locale];
   const percent = referralPercent(referral.friendPercent, locale);
   const message = fill(percent ? w.shareText : w.shareWithoutPercent, {
     salon,
-    code: referral.code,
+    code: code.toUpperCase(),
     percent,
     url,
   });

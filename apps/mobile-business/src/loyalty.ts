@@ -132,7 +132,8 @@ export function newReward(
 /** "Naliczenie za wizytę · Jan Kowalski". */
 export function operationTitle(entry: LoyaltyTransaction, t: Dictionary): string {
   const type = t.loyalty.types[entry.type] ?? entry.type;
-  return `${type} · ${entry.customer.name}`;
+  const name = entry.customer?.name;
+  return name ? `${type} · ${name}` : type;
 }
 
 /** "+1 · saldo: 3 · 5 lis 2026, 14:05" — the time in the salon's time zone. */
@@ -143,20 +144,32 @@ export function operationLine(
   timeZone: string,
   currency = 'PLN',
 ): string {
-  const when = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
-    timeZone,
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(entry.createdAt));
   const money = (amount: number) => formatPrice(Math.round(amount * 100), currency, locale);
-  return [
-    `${entry.points > 0 ? '+' : ''}${money(entry.points)}`,
-    fill(t.loyalty.balanceAfter, { count: money(entry.balanceAfter) }),
-    when,
-  ].join(' · ');
+  const parts: string[] = [];
+  if (Number.isFinite(entry.points)) {
+    parts.push(`${entry.points > 0 ? '+' : ''}${money(entry.points)}`);
+  }
+  if (Number.isFinite(entry.balanceAfter)) {
+    parts.push(fill(t.loyalty.balanceAfter, { count: money(entry.balanceAfter) }));
+  }
+  // A partial response must not turn a missing date into 1970 or use the device zone.
+  if (entry.createdAt && timeZone) {
+    try {
+      parts.push(
+        new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+          timeZone,
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }).format(new Date(entry.createdAt)),
+      );
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+    }
+  }
+  return parts.join(' · ');
 }
 
 /**
@@ -209,9 +222,10 @@ function whole(text: string, min: number, max: number): number | null {
 
 /** "50" or "50,50" → 5050 grosze; null when it is not an amount. */
 function grosze(text: string, min: number): number | null {
-  const t = text.replace(/\s/g, '').replace(',', '.');
-  if (!/^\d{1,6}(\.\d{1,2})?$/.test(t)) return null;
-  const n = Math.round(Number(t) * 100);
+  const t = text.trim().replace(',', '.');
+  // Spaces can separate thousands, never individual digits or fractional parts.
+  if (!/^(?:\d{1,6}|\d{1,3}[ \u00a0\u202f]\d{3})(?:\.\d{1,2})?$/.test(t)) return null;
+  const n = Math.round(Number(t.replace(/\s/, '')) * 100);
   return n >= min && n <= 10_000_000 ? n : null;
 }
 
@@ -325,7 +339,7 @@ export function replaceEarnGroup(
   const next = { ...overrides };
   if (previous !== null) {
     for (const [id, value] of Object.entries(next)) {
-      if (value === String(previous)) delete next[id];
+      if (value && Number(value) === previous) delete next[id];
     }
   }
   for (const id of ids) next[id] = rate;
