@@ -9,7 +9,7 @@ import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
-import { ApiError, type BusinessApi, type Locale } from '../api';
+import { ApiError, type BusinessApi, type Invitation, type Locale } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { dialForTimeZone } from '../phone';
@@ -38,9 +38,42 @@ import { StaffLanguagesField } from './StaffLanguagesField';
 import { PermissionsScreen } from './PermissionsScreen';
 import type { SalonChoice } from './SalonsScreen';
 
-async function readTeamList<T>(request: Promise<T[]>): Promise<T[]> {
+function hasId(value: unknown) {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+// A string also has .includes(), but would match a different salon by substring.
+function validAccess(entry: Member | Invitation) {
+  return (
+    Array.isArray(entry?.locationIds) &&
+    entry.locationIds.every(hasId) &&
+    ['owner', 'manager', 'staff'].includes(entry.role)
+  );
+}
+
+function validMember(member: Member) {
+  return (
+    validAccess(member) &&
+    hasId(member.membershipId) &&
+    hasId(member.user?.id) &&
+    typeof member.user.name === 'string' &&
+    typeof member.user.email === 'string'
+  );
+}
+
+function validInvitation(invitation: Invitation) {
+  return (
+    validAccess(invitation) &&
+    hasId(invitation.id) &&
+    typeof invitation.email === 'string' &&
+    (invitation.phone == null || typeof invitation.phone === 'string') &&
+    ['pending', 'accepted', 'revoked', 'expired'].includes(invitation.status)
+  );
+}
+
+async function readTeamList<T>(request: Promise<T[]>, valid: (entry: T) => boolean): Promise<T[]> {
   const list = await withNetworkTimeout(request);
-  if (!Array.isArray(list)) throw new ApiError(200, 'Invalid team list');
+  if (!Array.isArray(list) || !list.every(valid)) throw new ApiError(200, 'Invalid team list');
   return list;
 }
 
@@ -82,19 +115,34 @@ export function TeamScreen(props: {
   const canManageAccess = salon.role === 'owner' || salon.role === 'manager';
 
   const staff = useTeamRead(
-    useCallback(() => readTeamList(api.staff(salon.orgId, salon.locationId)), [api, salon]),
+    useCallback(
+      () =>
+        readTeamList(
+          api.staff(salon.orgId, salon.locationId),
+          (entry) =>
+            hasId(entry?.id) &&
+            typeof entry.displayName === 'string' &&
+            typeof entry.active === 'boolean' &&
+            (entry.locationId === undefined || entry.locationId === salon.locationId),
+        ),
+      [api, salon],
+    ),
     t,
   );
   const members = useTeamRead(
     useCallback(
-      () => (canManageAccess ? readTeamList(api.members(salon.orgId)) : Promise.resolve([])),
+      () =>
+        canManageAccess ? readTeamList(api.members(salon.orgId), validMember) : Promise.resolve([]),
       [api, salon, canManageAccess],
     ),
     t,
   );
   const invitations = useTeamRead(
     useCallback(
-      () => (canManageAccess ? readTeamList(api.invitations(salon.orgId)) : Promise.resolve([])),
+      () =>
+        canManageAccess
+          ? readTeamList(api.invitations(salon.orgId), validInvitation)
+          : Promise.resolve([]),
       [api, salon, canManageAccess],
     ),
     t,

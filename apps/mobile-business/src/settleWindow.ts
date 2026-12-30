@@ -20,7 +20,20 @@ export function windowOpen(state: {
 }) {
   const { settle, closed, settling, held } = state;
   if (!settle || held || settling === settle.date || !isScheduleDate(settle.date)) return false;
+  if (
+    typeof settle.staffId !== 'string' ||
+    !settle.staffId.trim() ||
+    typeof settle.required !== 'boolean'
+  )
+    return false;
+  // A required shift opens even without the count or the sum: the window only leaves them out.
   if (settle.required) return true;
+  if (
+    !Number.isSafeInteger(settle.missing) ||
+    settle.missing < 0 ||
+    !Number.isSafeInteger(settle.missingGrosze)
+  )
+    return false;
   return !settling && closed !== settleKey(settle);
 }
 

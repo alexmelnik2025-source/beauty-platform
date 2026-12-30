@@ -26,7 +26,7 @@ export function ProductName({ name, expanded = false }: { name: string; expanded
 }
 
 export function ProductPhoto({ id, name }: { id: string | null; name?: string }) {
-  return id ? (
+  return typeof id === 'string' && id.trim() ? (
     <Image
       resizeMethod="resize"
       resizeMode="contain"
@@ -75,6 +75,21 @@ export function productType(t: Dictionary, locale: Locale, p: ShopProduct) {
     .toLocaleUpperCase(locale);
 }
 
+export function hasCompleteOffers(offers: ShopProduct['offers']) {
+  return (
+    Array.isArray(offers) &&
+    offers.every(
+      (o) =>
+        o?.productId &&
+        o.salon?.slug &&
+        o.salon.name &&
+        Number.isSafeInteger(o.priceGrosze) &&
+        o.priceGrosze >= 0 &&
+        o.currency,
+    )
+  );
+}
+
 export function ProductCard({
   product: p,
   expanded,
@@ -102,14 +117,15 @@ export function ProductCard({
 } & ({ basket: string[]; selected?: never } | { selected: boolean; basket?: never })) {
   const surface = useProductSurface();
   const marketPrice = useMarketPrice();
-  const offer = p.offers[0];
-  const sellers = new Set(p.offers.map((o) => o.salon.slug)).size;
-  const multi = p.offers.length > 1;
+  const offers = hasCompleteOffers(p.offers) ? p.offers : [];
+  const offer = offers[0];
+  const sellers = new Set(offers.map((o) => o.salon.slug)).size;
+  const multi = offers.length > 1;
   const labels = marketText[locale];
   const words = marketWords[locale];
   const price = offer ? marketPrice(offer.priceGrosze, offer.currency, locale) : '';
   const from =
-    multi && p.offers.every((o) => o.currency === offer?.currency)
+    multi && offers.every((o) => o.currency === offer?.currency)
       ? fill(t.shop.from, { price })
       : price;
   const pickup = !offer?.available

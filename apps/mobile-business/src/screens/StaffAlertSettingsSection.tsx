@@ -143,7 +143,10 @@ export function StaffAlertSettingsSection({
         ...changes,
         version: settings.version,
       });
-      if (!validSettings(current, settings)) {
+      if (
+        !validSettings(current, settings) ||
+        Object.keys(pendingChanges(current, changes)).length > 0
+      ) {
         // The write may have succeeded. Reconcile the draft before sending it again.
         setNeedsRefresh(true);
         setError(t.error.network);
@@ -162,7 +165,7 @@ export function StaffAlertSettingsSection({
                 .map(({ path }) => path)
                 .filter(
                   (path) =>
-                    switches.some((key) => key === path) ||
+                    availableSwitches.some((key) => key === path) ||
                     path === 'tillDifferenceGrosze' ||
                     (path === 'awaitingApprovalHours' &&
                       (changes.awaitingApproval ?? settings.awaitingApproval)),

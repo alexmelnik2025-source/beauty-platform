@@ -62,7 +62,7 @@ export function visibleServiceGroups(
     const rows = group.services.flatMap((service, index) => {
       const matches =
         (!activeOnly || service.active) &&
-        (!search || service.name.toLocaleLowerCase().includes(search));
+        (!search || service.name?.toLocaleLowerCase().includes(search));
       return matches || pinnedIds.includes(service.id) ? [{ service, index }] : [];
     });
     return rows.length ? [{ group, groupIndex, rows }] : [];
@@ -110,7 +110,7 @@ export function movedCategoryOrder(
 /** Why clients cannot book the service online, if they cannot. */
 export function bookingProblem(service: Service): 'hidden' | 'nobody' | null {
   if (!service.active) return 'hidden';
-  if (service.staffIds.length === 0) return 'nobody';
+  if (!service.staffIds?.length) return 'nobody';
   return null;
 }
 
@@ -239,7 +239,7 @@ export function copyName(template: string, name: string): string {
 /** The form of a copy, filled as the source (the owner checks it before "Zapisz"). */
 export function copyForm(source: Service, template: string): CopyForm {
   return {
-    name: copyName(template, source.name),
+    name: source.name == null ? '' : copyName(template, source.name),
     price: priceInput(source.priceGrosze),
     duration: durationInput(source.durationMinutes),
     active: source.active,
@@ -273,7 +273,7 @@ export function serviceCopy(
       categoryId: form.categoryId,
       color: source.color,
       wishPhotos: source.wishPhotos,
-      staffIds: [...source.staffIds],
+      staffIds: [...(source.staffIds ?? [])],
     },
   };
 }
@@ -340,9 +340,8 @@ export function staffChoices(staff: StaffList, staffIds: string[]): StaffList {
 
 /** Task 312: the new list when the specialist was changed; null = the same people. */
 export function staffChange(service: Service, staffIds: string[]): string[] | null {
-  const same =
-    staffIds.length === service.staffIds.length &&
-    staffIds.every((id) => service.staffIds.includes(id));
+  const current = service.staffIds ?? [];
+  const same = staffIds.length === current.length && staffIds.every((id) => current.includes(id));
   return same ? null : staffIds;
 }
 
@@ -367,7 +366,7 @@ export function editServiceForm(
   fields: Partial<NewServiceForm> = {},
 ): NewServiceForm {
   return {
-    name: service.name,
+    name: service.name ?? '',
     description: service.description ?? '',
     buffer: String(service.bufferMinutes),
     wishPhotos: service.wishPhotos,
@@ -375,7 +374,7 @@ export function editServiceForm(
     duration: durationInput(service.durationMinutes),
     active: service.active,
     categoryId: service.categoryId,
-    staffIds: service.staffIds,
+    staffIds: service.staffIds ?? [],
     ...fields,
   };
 }
@@ -585,8 +584,10 @@ export async function saveOrder<T>(
       rows = await read();
       const actual = idsOf(rows);
       const wanted = latest();
-      const known = new Set(wanted);
-      if (actual.length !== wanted.length || actual.some((id) => !known.has(id))) throw error;
+      // Each expected ID must occur exactly once before retrying a queued move.
+      const remaining = new Set(wanted);
+      if (actual.length !== wanted.length || actual.some((id) => !remaining.delete(id)))
+        throw error;
       if (actual.every((id, i) => id === wanted[i])) return rows;
       if (sent.every((id, i) => id === wanted[i])) throw error;
       continue;

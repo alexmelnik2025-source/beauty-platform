@@ -25,6 +25,49 @@ import { BusinessNetworkContext, Button, Card, colors, ErrorText } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
 
+function validVisitAmount(value: number | null) {
+  return value === null || (Number.isSafeInteger(value) && value >= 0);
+}
+
+function checkedOffers(data: VisitCoupons) {
+  const validCoupon = (item: VisitCoupons['applied'][number]) =>
+    typeof item?.id === 'string' &&
+    item.id.trim() &&
+    typeof item.code === 'string' &&
+    item.code.trim() &&
+    typeof item.name === 'string' &&
+    validVisitAmount(item.discountGrosze);
+  const { tier, applied, available } = data;
+  if (
+    !Array.isArray(applied) ||
+    !applied.every(validCoupon) ||
+    !Array.isArray(available) ||
+    !available.every(
+      (item) => validCoupon(item) && (item.problem === null || typeof item.problem === 'string'),
+    ) ||
+    (tier !== null &&
+      (typeof tier?.name !== 'string' ||
+        typeof tier.applied !== 'boolean' ||
+        !Number.isFinite(tier.discountPercent) ||
+        !validVisitAmount(tier.discountGrosze) ||
+        (tier.problem !== null && typeof tier.problem !== 'string')))
+  ) {
+    throw new Error('Incomplete visit coupons');
+  }
+  return data;
+}
+
+function checkVisit(next: AppointmentDetail, id: string) {
+  if (
+    next?.id !== id ||
+    !Number.isSafeInteger(next.version) ||
+    !validVisitAmount(next.priceGrosze) ||
+    !validVisitAmount(next.discountGrosze)
+  ) {
+    throw new Error('Incomplete visit');
+  }
+}
+
 const couponCache = new SalonReadCache<VisitCoupons>();
 const uncertainCoupons = new WeakMap<SalonChoice, Map<string, string | undefined>>();
 const completedWhileAway = new WeakMap<SalonChoice, Map<string, AppointmentDetail>>();
@@ -103,11 +146,13 @@ function VisitCouponsCard(props: Props) {
         if (pending?.has(visit.id)) {
           const latest = await withNetworkTimeout(api.appointment(orgId, locationId, visit.id));
           if (!alive) return;
+          checkVisit(latest, visit.id);
           acceptVisit(latest);
         }
         const data = await couponCache.read(
           salon,
-          () => withNetworkTimeout(api.visitCoupons(orgId, locationId, visit.id)),
+          () =>
+            withNetworkTimeout(api.visitCoupons(orgId, locationId, visit.id)).then(checkedOffers),
           offersKey,
         );
         if (!alive) return;
@@ -160,6 +205,7 @@ function VisitCouponsCard(props: Props) {
         salon,
         visit.id,
         action().then((updated) => {
+          checkVisit(updated, visit.id);
           couponCache.clear(salon);
           if (applied) setCode((current) => (couponCode(current) === applied.code ? '' : current));
           // A reopened card may have loaded the previous visit version while this write was pending.

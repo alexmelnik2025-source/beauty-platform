@@ -42,12 +42,38 @@ export function voucherAmount(text: string, operation: 'sale' | 'payment'): numb
 /** "Ważny", "Wykorzystany"… */
 export function voucherStatus(voucher: Pick<GiftVoucher, 'status'>, t: Dictionary): string {
   const v = t.vouchers;
-  return {
+  const label = {
     active: v.statusActive,
     used: v.statusUsed,
     expired: v.statusExpired,
     cancelled: v.statusCancelled,
   }[voucher.status];
+  return typeof label === 'string' ? label : '—';
+}
+
+function voucherPrice(value: number, currency: string, locale: DayLocale): string {
+  return Number.isSafeInteger(value) && value >= 0 ? formatPrice(value, currency, locale) : '—';
+}
+
+function voucherBalance(
+  voucher: Pick<GiftVoucher, 'balanceGrosze' | 'amountGrosze'>,
+  t: Dictionary,
+  currency: string,
+  locale: DayLocale,
+): string {
+  return fill(t.vouchers.left, {
+    left: voucherPrice(voucher.balanceGrosze, currency, locale),
+    amount: voucherPrice(voucher.amountGrosze, currency, locale),
+  });
+}
+
+function isVoucherDay(value: unknown): value is string {
+  return typeof value === 'string' && !!value && parseValidUntil(value) === value;
+}
+
+function voucherExpiry(value: string | null, t: Dictionary, locale: DayLocale): string {
+  if (value === null) return t.vouchers.noEnd;
+  return isVoucherDay(value) ? fill(t.vouchers.validUntil, { date: dayTitle(value, locale) }) : '—';
 }
 
 /** "Zostało 80,00 zł z 200,00 zł · Ważny do piątek, 31 grudnia" (or "Bez terminu ważności"). */
@@ -57,15 +83,8 @@ export function voucherLine(
   currency: string,
   locale: DayLocale,
 ): string {
-  const v = t.vouchers;
-  const left = fill(v.left, {
-    left: formatPrice(voucher.balanceGrosze, currency, locale),
-    amount: formatPrice(voucher.amountGrosze, currency, locale),
-  });
-  const until = voucher.validUntil
-    ? fill(v.validUntil, { date: dayTitle(voucher.validUntil, locale) })
-    : v.noEnd;
-  return `${left} · ${until}`;
+  const left = voucherBalance(voucher, t, currency, locale);
+  return `${left} · ${voucherExpiry(voucher.validUntil, t, locale)}`;
 }
 
 /** Task 501: may be used now and ends by `until` (30 days from the salon's today, from the API). */
@@ -76,7 +95,8 @@ export function endsSoon(
   // The API sets the cutoff to 30 calendar days after today in the salon's time zone.
   return (
     voucher.status === 'active' &&
-    voucher.validUntil !== null &&
+    isVoucherDay(voucher.validUntil) &&
+    isVoucherDay(until) &&
     voucher.validUntil <= until &&
     voucher.validUntil >= addDays(until, -30)
   );
@@ -108,12 +128,13 @@ export function typedVoucher(text: string): string | null {
 
 /** Why nothing can be paid with a voucher that exists. */
 export function voucherProblem(status: GiftVoucher['status'], t: Dictionary): string {
-  return {
+  const problem = {
     active: '',
     used: t.checkout.voucherEmpty,
     expired: t.vouchers.errorExpired,
     cancelled: t.vouchers.errorCancelled,
   }[status];
+  return typeof problem === 'string' ? problem : t.error.generic;
 }
 
 const REFUSED = [
@@ -133,6 +154,7 @@ export function voucherRefusal(error: unknown, t: Dictionary): string {
 
 /** "ABCD-EFGH": easier to read and type; the dash does not matter when the code is checked. */
 export function printedCode(code: string): string {
+  if (typeof code !== 'string' || !code.trim()) return '—';
   return code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
 }
 
@@ -157,23 +179,19 @@ export function voucherText(
   return [
     fill(v.shareTitle, { salon: salonName }),
     // Part already paid with: what is left of how much.
-    voucher.balanceGrosze === voucher.amountGrosze
-      ? fill(v.shareAmount, { amount: formatPrice(voucher.amountGrosze, currency, locale) })
-      : fill(v.left, {
-          left: formatPrice(voucher.balanceGrosze, currency, locale),
-          amount: formatPrice(voucher.amountGrosze, currency, locale),
-        }),
+    voucher.balanceGrosze === voucher.amountGrosze && Number.isSafeInteger(voucher.amountGrosze)
+      ? fill(v.shareAmount, { amount: voucherPrice(voucher.amountGrosze, currency, locale) })
+      : voucherBalance(voucher, t, currency, locale),
     ...(voucher.recipient ? [fill(v.forWhom, { name: voucher.recipient })] : []),
     fill(v.shareCode, { code: printedCode(voucher.code) }),
-    voucher.validUntil
-      ? fill(v.validUntil, { date: dayTitle(voucher.validUntil, locale) })
-      : v.noEnd,
+    voucherExpiry(voucher.validUntil, t, locale),
     ...(checkUrl ? [fill(v.shareCheck, { url: checkUrl })] : []),
   ].join('\n');
 }
 
 /** Task 539: the salon page with the voucher code filled in — the client sees what is left. */
 export function voucherCheckLink(bookingPage: string, code: string): string {
+  if (typeof code !== 'string' || !code.trim()) return '';
   return `${bookingPage}?bon=${encodeURIComponent(code)}`;
 }
 
@@ -288,9 +306,15 @@ export interface VoucherAttempt {
 
 /** The newest voucher of the amount; the list starts with the newest and an amount never changes. */
 export function newestSale(list: GiftVoucherList | null, amountGrosze: number) {
-  return list
-    ? (list.vouchers.find((x) => x.amountGrosze === amountGrosze)?.id ?? null)
-    : undefined;
+  if (!Array.isArray(list?.vouchers)) return undefined;
+  for (const voucher of list.vouchers) {
+    // An incomplete snapshot cannot establish that no matching sale existed.
+    if (!Number.isSafeInteger(voucher?.amountGrosze)) return undefined;
+    if (voucher.amountGrosze === amountGrosze) {
+      return typeof voucher.id === 'string' && voucher.id.trim() ? voucher.id : undefined;
+    }
+  }
+  return null;
 }
 
 /** The list shows a voucher the unfinished sale may have made. */
