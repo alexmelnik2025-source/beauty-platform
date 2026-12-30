@@ -316,6 +316,7 @@ const mockedApps = [
   'ou-visit-summary',
   'ov-booking-mood',
   'ow-team-languages',
+  'p330m-cart-pickup',
   'pa-cancel-12h',
   'pb-products-on-booking',
   'ref-business-referral',
