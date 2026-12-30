@@ -58,7 +58,14 @@ export function PagerSurface(props: PagerProps) {
             userDrag.current = scrollEnabled && !blocked.current;
         }}
         onPageSelected={({ nativeEvent: { position: page } }) => {
-          if (!userDrag.current || blocked.current || !scrollEnabled || !children[page]) return;
+          if (!children[page]) return;
+          // A swipe can settle after scrolling is disabled. Keep the visible
+          // page aligned with the panel that accepts touches and focus.
+          if (!scrollEnabled) {
+            if (page !== index) pager.current?.setPageWithoutAnimation(index);
+            return;
+          }
+          if (!userDrag.current || blocked.current) return;
           // A previous tab press can be acknowledged after the next drag starts.
           if (page === position.current) return;
           userDrag.current = false;
