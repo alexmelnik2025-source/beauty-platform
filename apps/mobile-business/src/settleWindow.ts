@@ -20,6 +20,15 @@ export function windowOpen(state: {
 }) {
   const { settle, closed, settling, held } = state;
   if (!settle || held || settling === settle.date || !isScheduleDate(settle.date)) return false;
+  if (
+    typeof settle.staffId !== 'string' ||
+    !settle.staffId.trim() ||
+    typeof settle.required !== 'boolean' ||
+    !Number.isSafeInteger(settle.missing) ||
+    settle.missing < 0 ||
+    !Number.isSafeInteger(settle.missingGrosze)
+  )
+    return false;
   if (settle.required) return true;
   return !settling && closed !== settleKey(settle);
 }
