@@ -37,7 +37,7 @@ export const BonusesView = memo(function BonusesView(props: {
   return (
     <View style={{ gap: 16 }}>
       {items.length === 0 && <ProfileEmpty message={t.bonuses.empty} action={t.catalog.title} />}
-      <CouponHint t={t} visible={items.some((card) => card.coupons.length > 0)} />
+      <CouponHint t={t} visible={items.some((card) => !!card.coupons?.length)} />
       {items.map((card) => (
         <BonusCard
           key={card.organization.id}
@@ -119,7 +119,7 @@ const BonusCard = memo(function BonusCard({
           <Text style={styles.muted}>{t.bonuses.programOff}</Text>
         )}
 
-        {card.coupons.length ? (
+        {card.coupons?.length ? (
           <View style={{ gap: 6, marginTop: 10 }}>
             <Text role="heading" aria-level={3} style={styles.section}>
               {t.bonuses.coupons}
@@ -163,7 +163,7 @@ const BonusCard = memo(function BonusCard({
                 <Text style={styles.muted}>{tier.detail}</Text>
               </View>
             ) : null}
-            {card.bonuses.length > 0 && <BonusDetails t={t} card={card} locale={locale} />}
+            {!!card.bonuses?.length && <BonusDetails t={t} card={card} locale={locale} />}
           </View>
         ) : null}
 
@@ -217,7 +217,7 @@ function Spending({ card, locale }: { card: ClientLoyaltyCard; locale: Locale })
             })}
           />
         </View>
-      ) : spending && share > 0 && card.balance > 0 ? (
+      ) : spending?.missing === 0 && share > 0 && card.balance > 0 ? (
         <Text style={styles.muted}>{words.canSpend}</Text>
       ) : null}
       {rules.length ? <Text style={styles.rules}>{rules.join(' ')}</Text> : null}
@@ -259,7 +259,7 @@ function BonusHistory({
   locale: Locale;
 }) {
   const [showHistory, setShowHistory] = useState(false);
-  if (!card.history.length) return null;
+  if (!card.history?.length) return null;
   const label = showHistory ? t.bonuses.hideHistory : t.bonuses.showHistory;
   return (
     <View style={{ gap: 6, marginTop: 10 }}>

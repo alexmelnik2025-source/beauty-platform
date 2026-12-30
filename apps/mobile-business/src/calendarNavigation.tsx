@@ -69,8 +69,16 @@ export function useCalendarJump(calendar: Calendar | null, date: string, staffId
       // Measure in content coordinates even if the user has already started scrolling.
       strip.current?.measureLayout(content, (_, y, _width, height) => {
         if (!active || jump.current !== target || view !== target.viewport.current) return;
+        let offset: number;
+        try {
+          offset = hourOffset(calendar, date, staffId, target.hour, fontScale);
+        } catch (error) {
+          // Incomplete day data or an invalid time zone can prevent layout. Retry on reload.
+          if (error instanceof TypeError || error instanceof RangeError) return;
+          throw error;
+        }
+        if (!Number.isFinite(offset)) return;
         jump.current = null;
-        const offset = hourOffset(calendar, date, staffId, target.hour, fontScale);
         view.scrollTo({ y: y + height + offset, animated: false });
       });
     });

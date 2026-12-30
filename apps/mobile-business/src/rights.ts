@@ -195,7 +195,7 @@ export function isCustom(
   return (
     rights.categoryId !== null ||
     catalog.permissions.some(
-      ({ key, default: value }) => (rights.overrides[key] ?? value) !== value,
+      ({ key, default: value }) => permissionValue(rights.overrides, key, value) !== value,
     )
   );
 }

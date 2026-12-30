@@ -131,6 +131,7 @@ function Detail({
   onPress?: () => void;
   disabled?: boolean;
 }) {
+  const description = [label, value].filter(Boolean).join(' · ');
   const content = (
     <>
       <Text style={styles.key}>{label}</Text>
@@ -144,14 +145,14 @@ function Detail({
     <Pressable
       style={styles.detail}
       accessibilityRole="button"
-      accessibilityLabel={label + ' · ' + value}
+      accessibilityLabel={description}
       disabled={disabled}
       onPress={onPress}
     >
       {content}
     </Pressable>
   ) : (
-    <View accessible style={styles.detail}>
+    <View accessible accessibilityLabel={description} style={styles.detail}>
       {content}
     </View>
   );
@@ -178,21 +179,27 @@ export function OrderDetails({
   const o = t.businessMenu.orders;
   return (
     <>
-      {items.map((item, index) => (
-        <View
-          key={index}
-          style={[
-            styles.product,
-            fontScale >= 1.5 && { flexDirection: 'column', alignItems: 'stretch' },
-          ]}
-        >
-          <OrderPhoto api={api} id={item.photoId} />
-          <View style={fontScale >= 1.5 ? undefined : { flex: 1 }}>
-            <Text style={styles.name}>{item.name}</Text>
-            <Text style={styles.note}>{fill(o.quantity, { n: String(item.quantity) })}</Text>
+      {items.map((item, index) => {
+        const name = typeof item.name === 'string' ? item.name.trim() : '';
+        const quantity = fill(o.quantity, { n: String(item.quantity) });
+        return (
+          <View
+            key={index}
+            accessible
+            accessibilityLabel={[name, quantity].filter(Boolean).join(' · ')}
+            style={[
+              styles.product,
+              fontScale >= 1.5 && { flexDirection: 'column', alignItems: 'stretch' },
+            ]}
+          >
+            <OrderPhoto api={api} id={item.photoId} />
+            <View style={fontScale >= 1.5 ? undefined : { flex: 1 }}>
+              <Text style={styles.name}>{name}</Text>
+              <Text style={styles.note}>{quantity}</Text>
+            </View>
           </View>
-        </View>
-      ))}
+        );
+      })}
       <Detail label={o.client} value={client} />
       {when && <Detail label={pickup ? o.pickup : o.visit} value={when} />}
       <Detail label={o.pays} value={amount} />
