@@ -177,7 +177,8 @@ export function noticeKind(n: Notice) {
 
 export function opensVisit(n: Notice): boolean {
   return (
-    !!n.appointmentId?.trim() &&
+    typeof n.appointmentId === 'string' &&
+    !!n.appointmentId.trim() &&
     (n.type === 'appointment.booked' ||
       n.type === 'appointment.created' ||
       n.type === 'appointment.rescheduled' ||

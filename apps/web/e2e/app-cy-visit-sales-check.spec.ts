@@ -90,7 +90,14 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
               versions: number[] = [];
             const sales = () => ({
               sales: [
-                { id: 'one', productId: '0', name: 'Krem', quantity, totalGrosze: quantity * 2500 },
+                {
+                  id: 'one',
+                  productId: '0',
+                  name: 'Krem',
+                  quantity,
+                  unitPriceGrosze: 2500,
+                  totalGrosze: quantity * 2500,
+                },
               ],
               totalGrosze: quantity * 2500,
               usedProductIds: used,

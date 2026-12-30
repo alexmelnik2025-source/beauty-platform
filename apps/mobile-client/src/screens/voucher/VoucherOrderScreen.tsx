@@ -12,6 +12,7 @@ import { formatPrice } from '../../format';
 import { fill, type Dictionary } from '../../i18n';
 import { Button, colors, ErrorText, Heading } from '../../ui';
 import { voucherDay } from '../../voucherBuy';
+import { compactVoucherCode } from '../../voucherCode';
 import { withNetworkTimeout } from '../../withNetworkTimeout';
 import { wrapText } from '../profile/text';
 import { buyWords } from './buyWords';
@@ -20,6 +21,26 @@ import { ShareVoucher } from './ShareVoucher';
 
 /** How often the phone at the till asks whether the salon took the money. */
 const ASK_EVERY_MS = 5_000;
+
+function hasOrderId(id: unknown) {
+  return typeof id === 'string' && id.trim() !== '';
+}
+
+function canShowVoucher(voucher: ClientVoucher, order: ClientVoucherOrder) {
+  const { code, gift, salonName, amountGrosze, currency } = voucher;
+  return (
+    typeof code === 'string' &&
+    compactVoucherCode(code) !== null &&
+    typeof salonName === 'string' &&
+    salonName.trim() !== '' &&
+    amountGrosze === order.amountGrosze &&
+    currency === order.currency &&
+    (gift == null ||
+      (typeof gift.to === 'string' &&
+        (gift.from == null || typeof gift.from === 'string') &&
+        (gift.message == null || typeof gift.message === 'string')))
+  );
+}
 
 /** "Waiting for payment": the number to say at the till; after the payment, the voucher itself. */
 export function VoucherOrderScreen(props: {
@@ -50,15 +71,25 @@ export function VoucherOrderScreen(props: {
   const refresh = useCallback(async () => {
     try {
       const list = await withNetworkTimeout(api.vouchers());
-      if (!live.current) return;
-      const paid = list.items.find((item) => item.orderId === order.id);
-      if (paid) setVoucher(paid);
-      else setGone(!list.orders?.some((waiting) => waiting.id === order.id));
+      if (!live.current || !Array.isArray(list?.items)) return;
+      const paid = list.items.find((item) => item?.orderId === order.id);
+      if (paid) {
+        if (canShowVoucher(paid, order)) setVoucher(paid);
+        return;
+      }
+      // Only a complete wallet can confirm that the order has disappeared.
+      if (
+        Array.isArray(list.orders) &&
+        list.items.every((item) => item?.orderId === null || hasOrderId(item?.orderId)) &&
+        list.orders.every((waiting) => hasOrderId(waiting?.id) && waiting.id !== order.id)
+      ) {
+        setGone(true);
+      }
     } catch {
       // The next try, in a few seconds, may work. The number on the screen stays right.
       if (live.current && !api.signedIn) ended();
     }
-  }, [api, order.id]);
+  }, [api, order]);
 
   useEffect(() => {
     if (voucher || gone) return;
@@ -88,7 +119,13 @@ export function VoucherOrderScreen(props: {
     setBusy(true);
     setFailure(null);
     try {
-      await withNetworkTimeout(api.cancelVoucherOrder(order.id));
+      const result = await withNetworkTimeout(api.cancelVoucherOrder(order.id));
+      if (
+        result?.id !== order.id ||
+        (result.status !== 'cancelled' && result.status !== 'expired')
+      ) {
+        throw new ApiError(502, 'Unconfirmed voucher order cancellation');
+      }
       if (live.current) onBack();
     } catch (cause) {
       if (!live.current) return;

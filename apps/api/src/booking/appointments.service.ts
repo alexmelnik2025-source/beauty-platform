@@ -30,6 +30,8 @@ import {
 import { LocationAccessService } from '../organizations/location-access.service';
 import { worksWithAllVisits } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
+import { finishMarkedShift } from '../reports/settlement';
+import { refundVisitVouchers } from '../vouchers/voucher-refund';
 import { shiftReminder } from '../reports/shift-reminders';
 import { AvailabilityService } from '../scheduling/availability.service';
 import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
@@ -245,12 +247,13 @@ export class AppointmentsService {
     const firsts = await this.firstCompleted([appointment]);
     const coupons = await this.visitCoupons.usedOn(this.prisma, [appointment]);
     const rights = await this.visitRights(m, userId, locationId);
+    const prices = showsPrices(m, appointment, rights);
     return {
       ...this.toResponse(appointment, m, firsts, coupons, rights),
       ...(appointment.autoCompletedAt
         ? { autoCompletedAt: appointment.autoCompletedAt.toISOString() }
         : {}),
-      ...(appointment.status === 'completed' && showsPrices(m, appointment, rights)
+      ...(appointment.status === 'completed' && prices
         ? {
             paidBonusGrosze: appointment.bonusServiceGrosze + appointment.bonusProductGrosze,
             ...(appointment.tipMethod
@@ -285,11 +288,11 @@ export class AppointmentsService {
         appointment.status === 'completed' &&
         !appointment.paidAt &&
         !appointment.bonusServiceGrosze &&
-        showsPrices(m, appointment, rights)
+        prices
           ? await this.ledger.availableForVisit(this.prisma, appointment)
           : 0,
       history: (rights.full(appointment.staffId) ? events : []).map((e) => ({
-        ...toHistory(e),
+        ...toHistory(e, prices),
         ...(e.actorUserId && authors.has(e.actorUserId)
           ? { actorName: authors.get(e.actorUserId) }
           : {}),
@@ -432,6 +435,7 @@ export class AppointmentsService {
       await this.notifyClient(tx, appointment, 'client_confirmation');
       return appointment;
     });
+    if (input.alreadyHappened) await finishMarkedShift(this.prisma, m, userId, created);
     return this.get(m, userId, locationId, created.id);
   }
 
@@ -550,12 +554,14 @@ export class AppointmentsService {
           data: { bonusServiceGrosze: 0 },
         });
       }
+      const voucherRefundGrosze = await refundVisitVouchers(tx, appointment, userId);
       // The coupons were not used after all: the client gets them back.
       const couponsReturned = await this.visitCoupons.releaseForVisit(tx, appointment.id);
       await this.writer.event(tx, appointment.id, 'cancelled', 'staff', userId, {
         reason: input.reason,
         ...(correct ? { from: appointment.status, to: 'cancelled' } : {}),
         ...(couponsReturned > 0 ? { couponsReturned } : {}),
+        ...(voucherRefundGrosze > 0 ? { voucherRefundGrosze } : {}),
       });
       if (appointment.status === 'confirmed' && appointment.customer?.email) {
         await this.outbox.enqueue(tx, 'client_cancelled', {
@@ -713,6 +719,7 @@ export class AppointmentsService {
         Object.keys(data).length > 0 ? data : undefined,
       );
     });
+    await finishMarkedShift(this.prisma, m, userId, appointment);
     return this.get(m, userId, locationId, appointmentId);
   }
 
@@ -779,6 +786,7 @@ export class AppointmentsService {
             to: input.method ?? null,
           });
         });
+        await finishMarkedShift(this.prisma, m, userId, appointment);
       }
       return this.get(m, userId, locationId, appointmentId);
     }
@@ -864,6 +872,7 @@ export class AppointmentsService {
         });
       }
     });
+    await finishMarkedShift(this.prisma, m, userId, appointment);
     return this.get(m, userId, locationId, appointmentId);
   }
 
@@ -904,6 +913,7 @@ export class AppointmentsService {
         to: input.tipGrosze,
       });
     });
+    await finishMarkedShift(this.prisma, m, userId, appointment);
     return this.get(m, userId, locationId, appointmentId);
   }
 
@@ -1491,13 +1501,13 @@ export class AppointmentsService {
       holdExpiresAt: a.holdExpiresAt?.toISOString() ?? null,
       clientConfirmedAt: a.clientConfirmedAt?.toISOString() ?? null,
       awaitingApproval: a.status === 'confirmed' && a.approvalRequestedAt !== null,
-      owedGrosze: full ? a.owedGrosze : null,
+      owedGrosze: prices ? a.owedGrosze : null,
       cancelledAt: a.cancelledAt?.toISOString() ?? null,
       cancelledBy: a.cancelledBy,
       cancelReason: a.cancelReason,
       paidAt: (full && a.paidAt?.toISOString()) || null,
       paymentMethod: full && a.paidAt ? a.paymentMethod : null,
-      tipGrosze: full ? a.tipGrosze : 0,
+      tipGrosze: prices ? a.tipGrosze : 0,
       paymentNote:
         full && (m.role !== 'staff' || rights.mayChange(a.staffId)) ? a.paymentNote : null,
       reservedProducts: (full ? a.productReservations : []).map((r) => ({
@@ -1552,8 +1562,50 @@ function showsPrices(
   );
 }
 
-function toHistory(e: AppointmentEvent): AppointmentDetailResponse['history'][number] {
-  return { type: e.type, actor: e.actor, at: e.createdAt.toISOString(), data: e.data };
+function toHistory(
+  e: AppointmentEvent,
+  prices: boolean,
+): AppointmentDetailResponse['history'][number] {
+  return {
+    type: e.type,
+    actor: e.actor,
+    at: e.createdAt.toISOString(),
+    data: prices ? e.data : historyWithoutPrices(e),
+  };
+}
+
+// A payment can contain the entire checkout, and even plain "from"/"to" can be tip or discount amounts.
+function historyWithoutPrices({ type, data }: AppointmentEvent) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  switch (type) {
+    case 'created':
+    case 'rescheduled':
+    case 'cancelled':
+    case 'payment_method':
+      return data;
+    case 'coupon_applied':
+    case 'coupon_removed':
+      return { couponId: data.couponId, code: data.code, name: data.name };
+    case 'tier_discount_applied':
+    case 'tier_discount_removed':
+      return { name: data.name, discountPercent: data.discountPercent };
+    case 'confirmed':
+      return {
+        source: data.source,
+        awaitingApproval: data.awaitingApproval,
+        payNotice: data.payNotice,
+      };
+    case 'completed':
+    case 'no_show':
+      return {
+        automatic: data.automatic,
+        from: data.from,
+        to: data.to,
+        couponsReturned: data.couponsReturned,
+      };
+    default:
+      return null;
+  }
 }
 
 function toCouponVisit(a: Loaded, version: number): CouponVisit {

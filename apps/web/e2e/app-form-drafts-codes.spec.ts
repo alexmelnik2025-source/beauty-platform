@@ -46,7 +46,14 @@ async function mockSalon(page: Page, slowRetry?: Promise<void>) {
   const failOnce = new Set(
     slowRetry ? [firstPath + '/coupons', firstPath + '/products', redeem] : [],
   );
-  const sale = { id: 'sale', name: product.name, quantity: 1, totalGrosze: product.priceGrosze };
+  const sale = {
+    id: 'sale',
+    productId: product.id,
+    name: product.name,
+    quantity: 1,
+    unitPriceGrosze: product.priceGrosze,
+    totalGrosze: product.priceGrosze,
+  };
   const payment = { id: 'payment', code: 'ABCD1234', amountGrosze: 1250, time: '12:00' };
   const pendingWrites = new Set<string>();
   const holdResponse = (path: string) => {

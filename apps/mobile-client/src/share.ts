@@ -77,7 +77,8 @@ async function send(
     nativeSheetOpen = true;
     try {
       const result = await tools.native(content);
-      return result.action === 'dismissedAction' ? 'cancelled' : 'shared';
+      if (result?.action === 'dismissedAction') return 'cancelled';
+      return result?.action === 'sharedAction' ? 'shared' : 'failed';
     } catch (error) {
       if (isShareCancellation(error)) return 'cancelled';
       // The device could not open the share sheet. Try the remaining tools.

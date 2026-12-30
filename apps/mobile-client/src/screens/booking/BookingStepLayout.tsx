@@ -1,6 +1,8 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, type ComponentRef } from 'react';
+import { AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useKeyboardFooter } from '../../KeyboardSafe';
 import { Button, colors } from '../../ui';
+import { useLargeText } from '../useLargeText';
 
 export function StepHeader(props: {
   title: string;
@@ -11,6 +13,13 @@ export function StepHeader(props: {
   onBack: () => void;
   onClose: () => void;
 }) {
+  const heading = useRef<ComponentRef<typeof Text>>(null);
+  useEffect(() => {
+    const target = heading.current;
+    if (!target) return;
+    if (Platform.OS === 'web') target.focus();
+    else AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
+  }, [props.title]);
   return (
     <View style={styles.header}>
       <View style={styles.nav}>
@@ -28,7 +37,15 @@ export function StepHeader(props: {
           onPress={props.onClose}
         />
       </View>
-      <Text role="heading" aria-live="polite" aria-level={1} style={styles.title}>
+      <Text
+        ref={heading}
+        accessible
+        {...(Platform.OS === 'web' && { tabIndex: -1 })}
+        role="heading"
+        aria-live="polite"
+        aria-level={1}
+        style={styles.title}
+      >
         {props.title}
       </Text>
     </View>
@@ -50,6 +67,7 @@ export function StepFooter(props: {
   onNext?: () => void;
 }) {
   const { footer, inset } = useKeyboardFooter();
+  const large = useLargeText();
   const action = props.onNext && (
     <Button
       label={props.label}
@@ -73,7 +91,7 @@ export function StepFooter(props: {
           )}
           {props.paymentHint ? (
             <View style={styles.summaryRow}>
-              <View style={styles.payment}>
+              <View style={large ? styles.fullPayment : styles.payment}>
                 <Text
                   role={props.priceLabel ? 'group' : undefined}
                   accessibilityLabel={props.priceLabel}
@@ -118,6 +136,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   summaryRow: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', gap: 10 },
+  fullPayment: { width: '100%', gap: 2 },
   payment: { maxWidth: '39%', gap: 2 },
   summaryPrice: { fontSize: 22, fontWeight: '800', color: colors.ink },
   oldPrice: {

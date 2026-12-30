@@ -20,7 +20,7 @@ export function shippingSaveErrors(cause: unknown, enabled: boolean, t: Dictiona
     for (const { path } of cause.details) {
       if (path === 'shippingPriceGrosze' || path === 'freeShippingFromGrosze')
         fields[path] = t.shipping.invalidAmount;
-      if (path === 'shippingNote') fields[path] = errorText(cause, t);
+      if (path === 'shippingNote') fields[path] = t.error.generic;
     }
   }
   return Object.keys(fields).length ? fields : { form: errorText(cause, t) || t.error.network };

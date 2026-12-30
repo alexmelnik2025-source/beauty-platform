@@ -36,9 +36,9 @@ export function drinkChoices(q: WishQuestions): VisitDrink[] {
 
 /** After a tap, continue once every choice offered by this salon has an answer. */
 export function answeredWishChoices(w: VisitWishes, q: WishQuestions): boolean {
-  const { drink, drinkId } = wishesToSend(w, q);
+  const { mood, drink, drinkId } = wishesToSend(w, q);
   const hasDrink = !drinkChoices(q).length || Boolean(drink || drinkId);
-  return (!q.mood || Boolean(w.mood)) && hasDrink;
+  return (!q.mood || Boolean(mood)) && hasDrink;
 }
 
 /** The chosen answers in one line: "Coffee, in silence" — the drink, the mood, the note. */
@@ -49,7 +49,7 @@ export function wishesSummary(
   if (!wishes) return '';
   const { drink, drinkId, drinkName, mood, note } = wishes;
   const cup =
-    drinkName ||
+    drinkName?.trim() ||
     wishQuestions?.drinkMenu?.find((item) => item.id === drinkId)?.name ||
     (drink ? t.wishStep.drink[drink] : '');
   const manner = mood ? t.wishStep.bookingMood[mood] : '';
@@ -80,7 +80,7 @@ export function wishesToSend(w: VisitWishes, q: WishQuestions): VisitWishes {
     .replace(/[\uD800-\uDBFF]$/, '')
     .trimEnd();
   return {
-    mood: q.mood ? w.mood : null,
+    mood: q.mood && w.mood && MOODS.includes(w.mood) ? w.mood : null,
     ...(w.drinkId && q.drinkMenu?.some((d) => d.id === w.drinkId) ? { drinkId: w.drinkId } : {}),
     drink: !w.drinkId && w.drink && drinkChoices(q).includes(w.drink) ? w.drink : null,
     note: q.note && note ? note : null,
@@ -132,5 +132,7 @@ export function remainingWishUploads(
   knownIds: string[],
   refreshed: Pick<VisitPhoto, 'id'>[],
 ) {
-  return refreshed.some((photo) => !knownIds.includes(photo.id)) ? pending.slice(1) : pending;
+  return refreshed.some((photo) => photo?.id?.trim() && !knownIds.includes(photo.id))
+    ? pending.slice(1)
+    : pending;
 }
