@@ -26,6 +26,17 @@ export function invalidateVisitReservations(salon: SalonChoice) {
   reservationCache.clear(salon);
 }
 
+function checkedReservations(data: VisitReservations) {
+  if (
+    !Array.isArray(data?.reservations) ||
+    data.reservations.some(
+      (row) => !row?.id || !['reserved', 'handed', 'cancelled', 'expired'].includes(row.status),
+    )
+  )
+    throw new ApiError(200, 'Incomplete visit reservations');
+  return data;
+}
+
 function hasVisibleReservations(data: VisitReservations) {
   return data.reservations.some((row) => row.status === 'reserved' || row.status === 'handed');
 }
@@ -90,7 +101,7 @@ export function ToHandSection(props: {
         () =>
           withNetworkTimeout(
             api.visitReservations(salon.orgId, salon.locationId, appointmentId, signal),
-          ),
+          ).then(checkedReservations),
         appointmentId,
       ),
     [api, salon, appointmentId],
@@ -156,13 +167,8 @@ export function ToHandSection(props: {
     setError(null);
     try {
       if (action === 'hand-over') await props.prepare?.();
-      const updated = await reservationAction(
-        api,
-        salon,
-        appointmentId,
-        reservationId,
-        action,
-        saleStaffId,
+      const updated = checkedReservations(
+        await reservationAction(api, salon, appointmentId, reservationId, action, saleStaffId),
       );
       if (hasVisibleReservations(updated)) reservationCache.set(salon, updated, appointmentId);
       else reservationCache.clear(salon);
