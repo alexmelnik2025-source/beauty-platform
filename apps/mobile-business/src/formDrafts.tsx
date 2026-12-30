@@ -103,8 +103,11 @@ function isEntry(value: unknown): value is DraftEntry {
     value !== null &&
     !Array.isArray(value) &&
     ('value' in value ||
+      // JSON omits an explicitly undefined value, leaving only the optional revision.
       Object.keys(value).length === 0 ||
-      ('revision' in value && typeof value.revision === 'string'))
+      (Object.keys(value).length === 1 &&
+        'revision' in value &&
+        typeof value.revision === 'string'))
   );
 }
 
@@ -122,9 +125,9 @@ function browserDrafts(prefix: string) {
   try {
     for (const key of keys()) {
       const field = key.slice(prefix.length);
-      const record = globalThis.localStorage.getItem(key);
-      if (!record) continue;
       try {
+        const record = globalThis.localStorage.getItem(key);
+        if (!record) continue;
         const entry: unknown = JSON.parse(record);
         if (isEntry(entry)) {
           entries.set(field, { value: entry.value });

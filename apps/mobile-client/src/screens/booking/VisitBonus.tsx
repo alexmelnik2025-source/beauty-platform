@@ -23,6 +23,19 @@ const words = {
   sq: { pay: 'Paguaj me bonuse', cancel: 'Hiq bonuset', paid: 'Paguar me bonuse' },
 };
 
+function checkedVisit(before: ClientAppointment, result: ClientAppointment) {
+  if (
+    result?.id !== before.id ||
+    !result.status ||
+    !Number.isFinite(Date.parse(result.start)) ||
+    (before.service && !Number.isSafeInteger(result.service?.priceGrosze)) ||
+    (before.currency && !result.currency) ||
+    (before.discountGrosze != null && !Number.isSafeInteger(result.discountGrosze))
+  )
+    throw new TypeError('Incomplete appointment response');
+  return result;
+}
+
 export async function selectVisitBonus(
   api: ClientApi,
   visit: ClientAppointment,
@@ -31,7 +44,7 @@ export async function selectVisitBonus(
 ) {
   if (retry) {
     // A lost response may have already applied the change. Never toggle the refreshed state.
-    const fresh = await withNetworkTimeout(api.appointment(visit.id));
+    const fresh = checkedVisit(visit, await withNetworkTimeout(api.appointment(visit.id)));
     if (
       (fresh.reservedBonusGrosze ?? 0) !== (visit.reservedBonusGrosze ?? 0) ||
       fresh.paidBonusGrosze ||
@@ -41,7 +54,7 @@ export async function selectVisitBonus(
     )
       return fresh;
   }
-  return withNetworkTimeout(api.reserveBonus(visit.id, amount));
+  return checkedVisit(visit, await withNetworkTimeout(api.reserveBonus(visit.id, amount)));
 }
 
 export function VisitBonus({
@@ -96,7 +109,12 @@ export function VisitBonus({
     setLoadError(undefined);
     withNetworkTimeout(api.visitBonus(hold)).then(
       (result) => {
-        if (live) setAvailable(result.availableGrosze);
+        if (!live) return;
+        if (!Number.isSafeInteger(result?.availableGrosze) || result.availableGrosze < 0) {
+          setLoadError(new TypeError('Invalid bonus quote'));
+          return;
+        }
+        setAvailable(result.availableGrosze);
       },
       (e: unknown) => {
         if (!live) return;

@@ -279,6 +279,7 @@ export const ru: Dict = {
     loginLead: 'Календарь, клиенты и онлайн-запись в одном месте.',
     email: 'E-mail',
     password: 'Пароль',
+    passwordTooLong: 'Не больше 128 символов',
     signIn: 'Войти',
     noAccount: 'Нет аккаунта?',
     createAccount: 'Создать аккаунт',

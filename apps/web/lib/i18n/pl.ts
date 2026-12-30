@@ -281,6 +281,7 @@ export const pl = {
     loginLead: 'Kalendarz, klienci i rezerwacje online w jednym miejscu.',
     email: 'E-mail',
     password: 'Hasło',
+    passwordTooLong: 'Maksymalnie 128 znaków',
     signIn: 'Zaloguj się',
     noAccount: 'Nie masz konta?',
     createAccount: 'Załóż konto',

@@ -1,4 +1,5 @@
 import type { Locale } from './api';
+import { pickLocale } from './i18n';
 import { SPOKEN, type SpokenLanguage } from './profile';
 
 const words = {
@@ -40,7 +41,7 @@ export function staffLanguageCodes(languages: readonly string[], locale: Locale)
   if (!Array.isArray(languages)) return null;
   const selected = SPOKEN.filter(({ code }) => languages.includes(code));
   if (!selected.length) return null;
-  const names = words[locale];
+  const names = words[pickLocale(locale)];
   return {
     text: selected
       .map(({ code }) => (code === 'uk' ? 'UA' : code === 'be' ? 'BY' : code.toUpperCase()))
