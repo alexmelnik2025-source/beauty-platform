@@ -28,18 +28,32 @@ function checkedSales(value: VisitProductSales): VisitProductSales {
   if (
     !Array.isArray(value?.sales) ||
     !Number.isSafeInteger(value.totalGrosze) ||
-    value.sales.some(
-      (row) =>
-        !row ||
-        typeof row.id !== 'string' ||
-        typeof row.name !== 'string' ||
-        !Number.isSafeInteger(row.quantity) ||
-        !Number.isSafeInteger(row.totalGrosze),
-    ) ||
-    value.sales.reduce((sum, row) => sum + row.totalGrosze, 0) !== value.totalGrosze ||
     (value.usedProductIds !== undefined && !Array.isArray(value.usedProductIds))
   )
     throw new Error('Invalid visit product sales');
+  const ids = new Set<string>();
+  let total = 0;
+  for (const row of value.sales) {
+    if (
+      !row ||
+      typeof row.id !== 'string' ||
+      !row.id.trim() ||
+      ids.has(row.id) ||
+      typeof row.name !== 'string' ||
+      !row.name.trim() ||
+      (row.productId !== null && (typeof row.productId !== 'string' || !row.productId.trim())) ||
+      !Number.isSafeInteger(row.quantity) ||
+      row.quantity <= 0 ||
+      !Number.isSafeInteger(row.unitPriceGrosze) ||
+      row.unitPriceGrosze < 0 ||
+      !Number.isSafeInteger(row.totalGrosze) ||
+      row.totalGrosze !== row.quantity * row.unitPriceGrosze
+    )
+      throw new Error('Invalid visit product sale');
+    ids.add(row.id);
+    total += row.totalGrosze;
+  }
+  if (total !== value.totalGrosze) throw new Error('Invalid visit product sales total');
   return value;
 }
 
