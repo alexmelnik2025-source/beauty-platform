@@ -229,6 +229,7 @@ export function CatalogScreen(props: {
   const [request] = useState<CatalogRequest>(() => ({ current: null }));
   const covered = useRef(false);
   const [mapVisible, setMapVisible] = useState(true);
+  const [mapHeld, setMapHeld] = useState(false);
   const pending = useRef<{ nextPage: number; refresh: boolean } | null>(null);
   const tRef = useRef(t);
   tRef.current = t;
@@ -384,6 +385,7 @@ export function CatalogScreen(props: {
         renderItem={renderSalon}
         keyExtractor={salonKey}
         windowSize={5}
+        scrollEnabled={!mapHeld}
         contentContainerStyle={styles.screen}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
@@ -485,6 +487,7 @@ export function CatalogScreen(props: {
                 languages={chosen}
                 visible={mapVisible}
                 onOpen={openSalon}
+                onHold={setMapHeld}
               />
             ) : null}
             {showResults && !error && !busy ? (

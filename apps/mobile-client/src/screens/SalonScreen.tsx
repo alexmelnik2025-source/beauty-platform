@@ -77,6 +77,10 @@ import { SalonMap } from '../SalonMap';
 import { hasCoordinates } from '../location';
 import { Button, Card, colors, ErrorText, Heading, Pressable, useProductSurface } from '../ui';
 
+function hasText(value: unknown): boolean {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
 /**
  * A salon's page: photos, address, languages, description, opening hours, price list and
  * specialists. "Book" starts the booking in the app. A signed-in client can save the salon to
@@ -196,8 +200,13 @@ export function SalonScreen(props: {
       .then(([loaded, chosen]) => {
         if (signal.aborted) return;
         if (
+          !hasText(loaded?.slug) ||
+          loaded.slug.toLowerCase() !== slug.toLowerCase() ||
+          !hasText(loaded.name) ||
           !Array.isArray(loaded.services) ||
+          !loaded.services.every((service) => hasText(service?.id) && hasText(service.name)) ||
           !Array.isArray(loaded.staff) ||
+          !loaded.staff.every((member) => hasText(member?.id) && hasText(member.displayName)) ||
           !Array.isArray(loaded.categories) ||
           !Array.isArray(loaded.languages)
         )

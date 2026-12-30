@@ -4,7 +4,7 @@ import { useFormDraft } from '../formDrafts';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useRef, useState } from 'react';
 import { Image, StyleSheet, Switch, Text, View } from 'react-native';
-import { ApiError, type BusinessApi } from '../api';
+import { ApiError, type BusinessApi, type StaffList } from '../api';
 import { useTeamRead, uncertainWrite } from '../team';
 import { sameSelection } from '../profile';
 import { errorText } from '../errors';
@@ -53,6 +53,26 @@ function editChoice<T>(
   return [...other, { id, selected }];
 }
 
+// A roster summary is not an editable profile. Check write responses before replacing the draft.
+function checkedProfile(person: StaffList[number], staffId: string) {
+  if (
+    !person ||
+    person.id !== staffId ||
+    typeof person.displayName !== 'string' ||
+    !person.displayName.trim() ||
+    typeof person.active !== 'boolean' ||
+    (person.bio != null && typeof person.bio !== 'string') ||
+    (person.customSpecialty != null && typeof person.customSpecialty !== 'string') ||
+    !Array.isArray(person.specialties) ||
+    !person.specialties.every((code) => SPECIALTIES.includes(code)) ||
+    !Array.isArray(person.serviceIds) ||
+    !person.serviceIds.every((id) => typeof id === 'string' && id.trim())
+  ) {
+    throw new ApiError(502, 'Incomplete staff profile');
+  }
+  return person;
+}
+
 /**
  * Task 326: the top of a specialist's page in "Grafik zespołu" (owner or manager) — the name
  * clients see, a description, the specialties and "Przyjmuje klientów"; task 327: which services
@@ -80,18 +100,8 @@ export function StaffProfileSection(props: {
         api.staff(salon.orgId, salon.locationId),
         lifetime.current?.signal,
       );
-      const person = list.find((entry) => entry.id === staffId);
-      // A roster summary is not an editable profile. Do not invent empty selections.
-      if (
-        person &&
-        (typeof person.displayName !== 'string' ||
-          !person.displayName.trim() ||
-          !Array.isArray(person.specialties) ||
-          !Array.isArray(person.serviceIds))
-      ) {
-        throw new ApiError(502, 'Incomplete staff profile');
-      }
-      return person ?? null;
+      const person = list.find((entry) => entry?.id === staffId);
+      return person ? checkedProfile(person, staffId) : null;
     }, [api, salon, staffId, lifetime]),
     t,
   );
@@ -174,9 +184,13 @@ export function StaffProfileSection(props: {
       if (checked.change) {
         // A successful GET dismisses the offline banner, so verify a lost PATCH
         // on the next save. A changed version needs review unless our fields match.
-        if (verifyProfile.current) {
+        if (verifyProfile.current || !Number.isSafeInteger(staff.version)) {
           const fresh = await profile.reload();
           if (!fresh) return;
+          if (!Number.isSafeInteger(fresh.version)) {
+            setError(t.error.generic);
+            return;
+          }
           verifyProfile.current = false;
           if (appliedProfileChange(fresh, checked.change)) saved = fresh;
           else if (fresh.version !== staff.version) {
@@ -187,13 +201,14 @@ export function StaffProfileSection(props: {
         }
         if (saved === staff) {
           try {
-            saved = await api.updateStaff(
+            const updated = await api.updateStaff(
               salon.orgId,
               salon.locationId,
               staffId,
               staff.version,
               checked.change,
             );
+            saved = checkedProfile(updated, staffId);
           } catch (e) {
             if (!(e instanceof ApiError && e.code === 'VERSION_CONFLICT')) {
               verifyProfile.current = uncertainWrite(e);
@@ -214,18 +229,22 @@ export function StaffProfileSection(props: {
         // PUT replaces all assignments without checking a version. A successful PATCH
         // already returned the latest list. For service-only saves (including retries),
         // read it first and apply only the choices touched on this phone.
+        let baseline = saved;
         if (!checked.change) {
           const fresh = await profile.reload();
           if (!fresh) return;
-          saved = fresh;
+          baseline = fresh;
         }
-        if (saved.active !== form.active) {
+        if (baseline.active !== form.active) {
           setError(p.changedMeanwhile);
           return;
         }
-        const ids = editedChoices(saved.serviceIds, draft?.serviceIds);
-        if (!sameSelection(ids, saved.serviceIds)) {
-          saved = await api.setStaffServices(salon.orgId, salon.locationId, staffId, ids);
+        const ids = editedChoices(baseline.serviceIds, draft?.serviceIds);
+        if (sameSelection(ids, baseline.serviceIds)) {
+          saved = baseline;
+        } else {
+          const updated = await api.setStaffServices(salon.orgId, salon.locationId, staffId, ids);
+          saved = checkedProfile(updated, staffId);
         }
       }
       setStaff(saved);

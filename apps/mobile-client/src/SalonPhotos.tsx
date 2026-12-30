@@ -19,7 +19,8 @@ const ViewerContainer = Platform.OS === 'ios' ? SafeAreaView : View;
 type Staff = PublicLocation['staff'][number];
 
 function hasPhotoUrl(url: unknown): url is string {
-  return typeof url === 'string' && url.trim().length > 0;
+  // Photos are paths relative to the API root, including when API_URL is empty on web.
+  return typeof url === 'string' && /^\/[^/\\\s?#][^\\\s]*$/.test(url);
 }
 
 export const PhotoThumbnail = memo(function PhotoThumbnail({
@@ -114,8 +115,8 @@ export const StaffPortfolio = memo(function StaffPortfolio({
     .filter((work) => hasPhotoUrl(work?.url))
     .map((work) => ({
       ...work,
-      caption: typeof work.caption === 'string' ? work.caption : '',
-      serviceName: typeof work.serviceName === 'string' ? work.serviceName : '',
+      caption: typeof work.caption === 'string' ? work.caption.trim() : '',
+      serviceName: typeof work.serviceName === 'string' ? work.serviceName.trim() : '',
     }));
   if (!works.length) return null;
   const photo = active === null ? undefined : works[active];

@@ -12,9 +12,20 @@ export function offerState(offer: RebookOffer | null) {
   return offer?.enabled && offer.available ? 'available' : 'hidden';
 }
 
+// Date.parse alone accepts a bare year and normalizes dates such as February 31.
+function isSentAt(value: unknown) {
+  if (
+    typeof value !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+  )
+    return false;
+  const day = value.slice(0, 10);
+  return Number.isFinite(Date.parse(value)) && new Date(day).toISOString().startsWith(day);
+}
+
 // Only an explicit null confirms that the offer has not been sent.
 function checkedOffer(offer: RebookOffer) {
-  if (typeof offer?.sentAt === 'string' && Number.isFinite(Date.parse(offer.sentAt))) return offer;
+  if (isSentAt(offer?.sentAt)) return offer;
   if (
     offer?.sentAt === null &&
     typeof offer.enabled === 'boolean' &&
@@ -53,17 +64,22 @@ export function RebookOfferSection(props: Props) {
 function VisitOffer({ api, orgId, locationId, id, t }: Props) {
   const [attempt, setAttempt] = useState(0);
   const [alreadySent, setAlreadySent] = useState(false);
-  const [offer, setOffer] = useState<RebookOffer | null>(null);
+  const [loaded, setLoaded] = useState<{ offer: RebookOffer; isActive: () => boolean } | null>(
+    null,
+  );
   const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
+    setLoaded(null);
+    setFailure(null);
+    setBusy(false);
     api
       .rebookOffer(orgId, locationId, id)
       .then(checkedOffer)
       .then(
         (result) => {
-          if (active) setOffer(result);
+          if (active) setLoaded({ offer: result, isActive: () => active });
         },
         (cause) => {
           if (!active || (cause instanceof ApiError && [403, 404].includes(cause.status))) return;
@@ -76,7 +92,7 @@ function VisitOffer({ api, orgId, locationId, id, t }: Props) {
   }, [api, orgId, locationId, id, attempt]);
 
   const words = t.visit.rebookOffer;
-  const state = offerState(offer);
+  const state = offerState(loaded?.offer ?? null);
   if (state === 'hidden')
     return failure ? (
       <View style={section}>
@@ -100,13 +116,15 @@ function VisitOffer({ api, orgId, locationId, id, t }: Props) {
     );
 
   async function send() {
+    if (!loaded?.isActive()) return;
     setBusy(true);
     setFailure(null);
     try {
       const result = checkedOffer(await api.sendRebookOffer(orgId, locationId, id));
       if (!result.sentAt) throw new Error('Unconfirmed rebooking offer');
-      setOffer(result);
+      if (loaded.isActive()) setLoaded({ ...loaded, offer: result });
     } catch (cause) {
+      if (!loaded.isActive()) return;
       if (cause instanceof ApiError && cause.status === 409 && cause.code === 'ALREADY_SENT') {
         setAlreadySent(true);
       } else if (
@@ -120,15 +138,17 @@ function VisitOffer({ api, orgId, locationId, id, t }: Props) {
         // A lost response can hide a successful send. Check before allowing another POST.
         try {
           const current = checkedOffer(await api.rebookOffer(orgId, locationId, id));
-          setOffer(current);
+          if (!loaded.isActive()) return;
+          setLoaded({ ...loaded, offer: current });
           if (offerState(current) === 'available') setFailure({ cause });
         } catch (checkError) {
-          setOffer(null);
+          if (!loaded.isActive()) return;
+          setLoaded(null);
           setFailure({ cause: checkError });
         }
       }
     } finally {
-      setBusy(false);
+      if (loaded.isActive()) setBusy(false);
     }
   }
 

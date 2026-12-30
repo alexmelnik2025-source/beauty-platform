@@ -36,9 +36,13 @@ export interface Team {
   invitations: Invitation[];
 }
 
-const pending = (i: Invitation) => i.status === 'pending';
+const hasId = (id: unknown) => typeof id === 'string' && id.trim().length > 0;
+const includesSalon = (ids: string[], locationId: string) =>
+  Array.isArray(ids) && ids.includes(locationId);
 const ofSalon = (locationId: string) => (m: Member) =>
-  m.role === 'owner' || m.locationIds.includes(locationId);
+  hasId(m?.user?.id) &&
+  (m.role === 'owner' ||
+    ((m.role === 'manager' || m.role === 'staff') && includesSalon(m.locationIds, locationId)));
 
 /** Puts the three lists of the API together for one salon. */
 export function teamOf(
@@ -48,7 +52,9 @@ export function teamOf(
   locationId: string,
 ): Team {
   const salonMembers = members.filter(ofSalon(locationId));
-  const waiting = invitations.filter((i) => pending(i) && i.locationIds.includes(locationId));
+  const waiting = invitations.filter(
+    (i) => i?.status === 'pending' && hasId(i.id) && includesSalon(i.locationIds, locationId),
+  );
   const byUser = new Map(salonMembers.map((m) => [m.user.id, m]));
   const invitedProfiles = new Set(waiting.map((invitation) => invitation.staffMemberId));
   const specialists: SpecialistRow[] = staff
@@ -89,6 +95,7 @@ export function mayCancelInvitation(
   myRole: Member['role'],
   invitedRole: Invitation['role'],
 ): boolean {
+  if (invitedRole !== 'staff' && invitedRole !== 'manager' && invitedRole !== 'owner') return false;
   return myRole === 'owner' || (myRole === 'manager' && invitedRole === 'staff');
 }
 
@@ -104,7 +111,11 @@ export function canMoveSpecialist(
 
 /** Only the owner removes managers and specialists. */
 export function mayRemove(myRole: 'owner' | 'manager' | 'staff', member: Member): boolean {
-  return myRole === 'owner' && (member.role === 'manager' || member.role === 'staff');
+  return (
+    myRole === 'owner' &&
+    hasId(member?.membershipId) &&
+    (member.role === 'manager' || member.role === 'staff')
+  );
 }
 
 export type InviteProblem = 'email' | 'phone';

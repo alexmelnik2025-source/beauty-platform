@@ -8,6 +8,8 @@ import { ApiError, type BusinessApi, type StaffList } from './api';
 
 export type SpokenLanguage = StaffList[number]['languages'][number];
 
+type SavedLanguages = SpokenLanguage[] | null | undefined;
+
 /** In the order clients see them; the names are written in the language itself. */
 export const SPOKEN: { code: SpokenLanguage; flag: string; name: string }[] = [
   { code: 'pl', flag: '🇵🇱', name: 'Polski' },
@@ -18,20 +20,21 @@ export const SPOKEN: { code: SpokenLanguage; flag: string; name: string }[] = [
 ];
 
 /** Tap a language: on if it was off, off if it was on; always in the clients' order. */
-export function toggleLanguage(list: SpokenLanguage[], code: SpokenLanguage): SpokenLanguage[] {
-  const next = list.includes(code) ? list.filter((c) => c !== code) : [...list, code];
+export function toggleLanguage(list: SavedLanguages, code: SpokenLanguage): SpokenLanguage[] {
+  const current = list ?? [];
+  const next = current.includes(code) ? current.filter((c) => c !== code) : [...current, code];
   return SPOKEN.map((l) => l.code).filter((c) => next.includes(c));
 }
 
 /** Only edited checkboxes override a fresh profile when the specialist returns. */
 export type LanguageEdits = Partial<Record<SpokenLanguage, boolean>>;
 
-export function selectedLanguages(saved: SpokenLanguage[], edits: LanguageEdits): SpokenLanguage[] {
-  return SPOKEN.map(({ code }) => code).filter((code) => edits[code] ?? saved.includes(code));
+export function selectedLanguages(saved: SavedLanguages, edits: LanguageEdits): SpokenLanguage[] {
+  return SPOKEN.map(({ code }) => code).filter((code) => edits[code] ?? saved?.includes(code));
 }
 
 export function toggleLanguageEdit(
-  saved: SpokenLanguage[],
+  saved: SavedLanguages,
   edits: LanguageEdits,
   code: SpokenLanguage,
 ): LanguageEdits {
@@ -51,13 +54,13 @@ export function sameSelection(a: readonly string[], b: readonly string[]): boole
 }
 
 /** Did anything change compared with what was saved? (Order does not matter.) */
-export function languagesChanged(saved: SpokenLanguage[], chosen: SpokenLanguage[]): boolean {
-  return !sameSelection(saved, chosen);
+export function languagesChanged(saved: SavedLanguages, chosen: SpokenLanguage[]): boolean {
+  return !sameSelection(saved ?? [], chosen);
 }
 
 /** "🇵🇱 🇬🇧" for the profile line; "" when none is chosen. */
-export function flags(list: SpokenLanguage[]): string {
-  return SPOKEN.filter((l) => list.includes(l.code))
+export function flags(list: SavedLanguages): string {
+  return SPOKEN.filter((l) => list?.includes(l.code))
     .map((l) => l.flag)
     .join(' ');
 }
@@ -75,7 +78,8 @@ export async function saveLanguages(
   } catch (error) {
     if (error instanceof ApiError && error.status < 500) throw error;
     const staff = await api.staff(org, location);
-    const mine = staff.find((row) => row.id === staffId);
+    if (!Array.isArray(staff)) throw error;
+    const mine = staff.find((row) => row?.id === staffId);
     if (!Array.isArray(mine?.languages) || languagesChanged(mine.languages, chosen)) throw error;
     return mine;
   }
