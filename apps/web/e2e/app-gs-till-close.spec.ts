@@ -104,7 +104,7 @@ for (const [locale, t] of [
       await counted.fill(raw);
       const note = till.getByRole('textbox', { name: d.tillNote });
       await note.fill('GS');
-      const body = { date, countedCashGrosze: 123407, note: 'GS' };
+      const body = { date, countedCashGrosze: 123407, note: 'GS', expectedClosedAt: null };
       for (const attempt of [0, 1]) {
         await save.evaluate((el: HTMLElement) => {
           el.click();

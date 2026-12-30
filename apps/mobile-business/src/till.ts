@@ -1,4 +1,5 @@
 import type { SalonReport, TillClose } from './api';
+import { isTillAmount } from './tillCheck';
 
 type TillPayment = {
   method: SalonReport['payments'][number]['method'] | 'bonusy';
@@ -18,13 +19,28 @@ export interface Till {
   tipsGrosze: number;
 }
 
-function closingPayments(close: TillClose, payments: SalonReport['payments']): TillPayment[] {
+function closingPayments(
+  close: TillClose,
+  payments: SalonReport['payments'],
+): TillPayment[] | null {
+  if (
+    !isTillAmount(close.visitsCashGrosze) ||
+    !isTillAmount(close.vouchersCashGrosze) ||
+    (close.bonusesGrosze !== undefined && !isTillAmount(close.bonusesGrosze)) ||
+    !Array.isArray(close.otherPayments)
+  )
+    return null;
   const rows: TillPayment[] = [];
   const cash = close.visitsCashGrosze + close.vouchersCashGrosze;
   if (cash > 0 || payments.some((row) => row.method === 'cash')) {
     rows.push({ method: 'cash', revenueGrosze: cash });
   }
   for (const row of close.otherPayments) {
+    if (
+      !isTillAmount(row?.totalGrosze) ||
+      !['card', 'blik', 'transfer', 'other'].includes(row.method)
+    )
+      return null;
     rows.push({ method: row.method, revenueGrosze: row.totalGrosze });
   }
   rows.sort((a, b) => b.revenueGrosze - a.revenueGrosze);
@@ -39,25 +55,48 @@ export function tillOf(
   close?: TillClose | null,
 ): Till | null {
   if (!report || report.from !== date || report.to !== date) return null;
+  const { totals, location, payments, tips } = report;
+  if (
+    (report.scope !== 'own' && report.scope !== 'location') ||
+    typeof location?.currency !== 'string' ||
+    !/^[A-Za-z]{3}$/.test(location.currency) ||
+    !isTillAmount(totals?.revenueGrosze) ||
+    !isTillAmount(tips?.totalGrosze) ||
+    !Number.isSafeInteger(totals.paid) ||
+    !Number.isSafeInteger(totals.completed) ||
+    totals.paid < 0 ||
+    totals.completed < totals.paid ||
+    !Array.isArray(payments) ||
+    !payments.every(
+      (row) =>
+        isTillAmount(row?.revenueGrosze) &&
+        ['cash', 'card', 'blik', 'transfer', 'other', 'unknown'].includes(row.method),
+    )
+  )
+    return null;
+
   const closing =
-    report.scope === 'location' && close?.date === date
+    report.scope === 'location' && close?.date === date && close.currency === location.currency
       ? closingPayments(close, report.payments)
       : null;
   const methods: TillPayment[] = [...(closing ?? report.payments)];
   const bonus = report.bonusPayment;
-  const amount =
-    closing && close?.bonusesGrosze !== undefined
-      ? close.bonusesGrosze
-      : bonus
-        ? bonus.serviceGrosze + bonus.productsGrosze
-        : 0;
+  let amount = closing ? close?.bonusesGrosze : undefined;
+  if (amount === undefined && bonus) {
+    if (!isTillAmount(bonus.serviceGrosze) || !isTillAmount(bonus.productsGrosze)) return null;
+    amount = bonus.serviceGrosze + bonus.productsGrosze;
+    if (!isTillAmount(amount)) return null;
+  }
+  amount ??= 0;
   if (amount > 0) methods.push({ method: 'bonusy', revenueGrosze: amount });
   const unpaid = report.totals.completed - report.totals.paid;
   if (report.totals.paid === 0 && unpaid === 0 && !closing?.length) return null;
+  const revenueGrosze = closing
+    ? methods.reduce((sum, row) => sum + row.revenueGrosze, 0)
+    : totals.revenueGrosze;
+  if (!isTillAmount(revenueGrosze)) return tillOf(report, date);
   return {
-    revenueGrosze: closing
-      ? methods.reduce((sum, row) => sum + row.revenueGrosze, 0)
-      : report.totals.revenueGrosze,
+    revenueGrosze,
     currency: report.location.currency,
     own: report.scope === 'own',
     methods,

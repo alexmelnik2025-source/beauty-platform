@@ -127,7 +127,7 @@ export function ProductListSection(props: {
 
   /** Task 461: pieces sold at the visits of the last 30 days, by product. */
   const sold30 = useMemo(
-    () => new Map(inventory?.sold30Days.map((x) => [x.productId, x.quantity])),
+    () => new Map(inventory?.sold30Days?.map((x) => [x.productId, x.quantity])),
     [inventory?.sold30Days],
   );
   const [editId, setEditId] = useFormDraft<string | null>('products.editId', null);
@@ -420,13 +420,13 @@ export function ProductListSection(props: {
       ? counted.reduce((sum, x) => sum + (x.stockQuantity ?? 0) * (x.purchasePriceGrosze ?? 0), 0)
       : null;
     /** Task 464: the suppliers written at the products, each once (any letter case), by name. */
-    const suppliers = [
-      ...new Map(
-        (products ?? [])
-          .filter((x) => x.supplier !== null)
-          .map((x) => [x.supplier!.toLocaleLowerCase(), x.supplier!]),
-      ).values(),
-    ].sort((a, b) => a.localeCompare(b));
+    const byName = new Map<string, string>();
+    for (const { supplier } of products ?? []) {
+      if (typeof supplier === 'string' && supplier) {
+        byName.set(supplier.toLocaleLowerCase(), supplier);
+      }
+    }
+    const suppliers = [...byName.values()].sort((a, b) => a.localeCompare(b));
     const toOrder = (products ?? []).filter(needsReorder);
     return { countedSize: counted.length, stockPieces, stockValue, stockCost, suppliers, toOrder };
   }, [products]);
@@ -1088,7 +1088,7 @@ export function ProductListSection(props: {
                             {`${vat ? p.costNet : p.cost}: ${money(x.purchasePriceGrosze)}`}
                           </Text>
                         )}
-                        {x.supplier === null ? null : (
+                        {!x.supplier ? null : (
                           <Text style={styles.muted} testID="product-supplier">
                             {`${p.supplier}: ${x.supplier}`}
                           </Text>

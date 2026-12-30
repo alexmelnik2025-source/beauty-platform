@@ -30,7 +30,11 @@ for (const width of [320, 1280]) {
       await installAuditSession(page, 'owner');
       await page.route(path, (route) =>
         route.fulfill({
-          json: { vouchers: [], activeBalanceGrosze: 0, expiringSoon: { count: 0 } },
+          json: {
+            vouchers: [],
+            activeBalanceGrosze: 0,
+            expiringSoon: { until: '2027-01-20', count: 0, balanceGrosze: 0 },
+          },
         }),
       );
       await page.route(path + '/code/ABCD1234', (route) =>
@@ -74,7 +78,11 @@ for (const width of [320, 1280]) {
           return route.fulfill({ json: voucher });
         }
         return route.fulfill({
-          json: { vouchers, activeBalanceGrosze: 0, expiringSoon: { count: 0 } },
+          json: {
+            vouchers,
+            activeBalanceGrosze: 0,
+            expiringSoon: { until: '2027-01-20', count: 0, balanceGrosze: 0 },
+          },
         });
       });
       await field(v.amount).fill('10,01');
@@ -94,7 +102,11 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
       await installAuditSession(page, 'owner');
       await page.route('**' + auditBase + '/gift-vouchers', (route) =>
         route.fulfill({
-          json: { vouchers: [], activeBalanceGrosze: 0, expiringSoon: { count: 0 } },
+          json: {
+            vouchers: [],
+            activeBalanceGrosze: 0,
+            expiringSoon: { until: '2027-01-20', count: 0, balanceGrosze: 0 },
+          },
         }),
       );
       await page.goto(app.url);

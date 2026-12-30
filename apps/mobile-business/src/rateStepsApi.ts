@@ -18,32 +18,59 @@ const reports = (salon: Salon) =>
   encodeURIComponent(salon.locationId) +
   '/reports/';
 
+function validPercent(value: number) {
+  return typeof value === 'number' && Number.isInteger(value * 10) && value >= 0 && value <= 100;
+}
+
+export function validRatePlan(plan: RatePlan) {
+  const { wholeMonth, steps } = plan;
+  return (
+    typeof wholeMonth === 'boolean' &&
+    Array.isArray(steps) &&
+    steps.length >= 2 &&
+    steps.every(
+      (step, i) =>
+        Number.isInteger(step?.fromGrosze) &&
+        step.fromGrosze <= 2147483647 &&
+        validPercent(step.percent) &&
+        (i === 0
+          ? step.fromGrosze === 0
+          : step.fromGrosze > steps[i - 1]!.fromGrosze && step.percent > steps[i - 1]!.percent),
+    )
+  );
+}
+
 // Never let an incomplete plan become an editable fixed rate or an empty editor.
 function checkedRates(data: TeamRatesData): TeamRatesData {
   if (!Array.isArray(data?.staff)) throw new ApiError(502, 'Missing staff rates');
-  for (const { ratePlan } of data.staff) {
-    if (ratePlan == null) continue;
-    const { steps, wholeMonth } = ratePlan;
+  const ids = new Set<string>();
+  for (const row of data.staff) {
     if (
-      typeof wholeMonth !== 'boolean' ||
-      !Array.isArray(steps) ||
-      steps.length < 2 ||
-      !steps.every(
-        (step, i) =>
-          Number.isInteger(step?.fromGrosze) &&
-          step.fromGrosze <= 2147483647 &&
-          typeof step.percent === 'number' &&
-          Number.isInteger(step.percent * 10) &&
-          step.percent >= 0 &&
-          step.percent <= 100 &&
-          (i === 0
-            ? step.fromGrosze === 0
-            : step.fromGrosze > steps[i - 1]!.fromGrosze && step.percent > steps[i - 1]!.percent),
-      )
+      typeof row?.staffId !== 'string' ||
+      !row.staffId.trim() ||
+      ids.has(row.staffId) ||
+      typeof row.displayName !== 'string' ||
+      typeof row.active !== 'boolean' ||
+      (row.commissionPercent !== null && !validPercent(row.commissionPercent)) ||
+      !validPercent(row.productCommissionPercent)
     )
+      throw new ApiError(502, 'Invalid staff rates');
+    ids.add(row.staffId);
+    if (row.ratePlan !== undefined && (!row.ratePlan || !validRatePlan(row.ratePlan)))
       throw new ApiError(502, 'Invalid commission steps');
   }
   return data;
+}
+
+// A partial acknowledgement must trigger the editor's existing re-read.
+function checkedSave(data: TeamRatesData, ids: string[], stepped: boolean) {
+  const rates = checkedRates(data);
+  const saved = new Map(rates.staff.map((row) => [row.staffId, row]));
+  for (const id of ids) {
+    const row = saved.get(id);
+    if (!row || (stepped && !row.ratePlan)) throw new ApiError(502, 'Missing saved rates');
+  }
+  return rates;
 }
 
 export async function readRates(api: BusinessApi, salon: Salon): Promise<TeamRatesData> {
@@ -86,7 +113,7 @@ export function saveRates(
     'PATCH',
     reports(salon) + 'commissions/' + encodeURIComponent(id),
     change,
-  ).then(checkedRates);
+  ).then((data) => checkedSave(data, [id], !!change.ratePlan));
 }
 
 /** One rule: of services (fixed or by revenue) or of products sold. */
@@ -105,7 +132,13 @@ export function shareRate(
   return api['authed']<TeamRatesData>('PATCH', reports(salon) + 'commissions', {
     rule,
     staff,
-  }).then(checkedRates);
+  }).then((data) =>
+    checkedSave(
+      data,
+      staff.map((row) => row.staffId),
+      'ratePlan' in rule,
+    ),
+  );
 }
 
 export function readDayMoney(api: BusinessApi, salon: Salon, date: string) {

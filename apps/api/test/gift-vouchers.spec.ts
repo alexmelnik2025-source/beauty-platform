@@ -264,6 +264,7 @@ describe('gift vouchers (task 490)', () => {
     // More than is left is refused and nothing changes.
     expectError((await redeem(8001).expect(409)).body, 'VOUCHER_BALANCE');
     await redeem(0).expect(400);
+    await redeem(-1).expect(400);
 
     // Two payments at the same moment never use more than is left.
     const both = await Promise.all([redeem(5000), redeem(5000)]);
@@ -1291,6 +1292,68 @@ describe('"Zapłać kartą podarunkową" in the visit card (task 540)', () => {
       .expect(200);
     expect(after.body).toMatchObject({ voucher: { balanceGrosze: 8000 }, uses: [] });
   });
+
+  it.each(['checkout', 'undo'] as const)(
+    'F007 keeps the bill and voucher in sync when %s gets the visit lock first',
+    async (first) => {
+      const where = { id: kasiaVisit };
+      const { version } = await ctx.prisma.appointment.update({
+        where,
+        data: { status: 'completed' },
+      });
+      const { id, code } = (
+        await ctx.http().post(base).set(owner.auth).send({ amountGrosze: 8000 }).expect(201)
+      ).body as Voucher;
+      const partial = await ctx
+        .http()
+        .post(`${base}/${id}/redeem`)
+        .set(owner.auth)
+        .send({ appointmentId: kasiaVisit, amountGrosze: 3000 })
+        .expect(200);
+      const undo = () =>
+        ctx.http().post(`${base}/${id}/uses/${partial.body.uses[0].id}/undo`).set(owner.auth);
+      const payment = `${locBase}/appointments/${kasiaVisit}/payment`;
+      const checkout = ctx
+        .http()
+        .post(payment)
+        .set(owner.auth)
+        .send({
+          version,
+          paid: true,
+          checkout: { method: 'voucher', voucherCode: code, totalGrosze: 5000, tipGrosze: 0 },
+        });
+      const [winner, loser] = await queueOnRow(
+        'appointment',
+        kasiaVisit,
+        first === 'checkout' ? [checkout, undo()] : [undo(), checkout],
+      );
+      expect(winner!.status).toBe(200);
+      expect(loser!.status).toBe(409);
+      expectError(loser!.body, first === 'checkout' ? 'VISIT_ALREADY_PAID' : 'VERSION_CONFLICT');
+      const active = () =>
+        ctx.prisma.giftVoucherUse.findMany({ where: { voucherId: id, undoneAt: null } });
+      const balance = async () =>
+        (await ctx.prisma.giftVoucher.findUniqueOrThrow({ where: { id } })).balanceGrosze;
+      const visit = await ctx.prisma.appointment.findUniqueOrThrow({ where });
+      if (first === 'checkout') {
+        expect(visit.checkoutMethod).toBe('voucher');
+        expect(await balance()).toBe(0);
+        expect((await active()).map((u) => u.amountGrosze).sort()).toEqual([3000, 5000]);
+        await ctx
+          .http()
+          .post(payment)
+          .set(owner.auth)
+          .send({ version: visit.version, paid: false })
+          .expect(200);
+        expect(await balance()).toBe(5000);
+        await Promise.all([undo().expect(200), undo().expect(200)]);
+      } else {
+        expect(visit.paidAt).toBeNull();
+      }
+      expect(await balance()).toBe(8000);
+      expect(await active()).toEqual([]);
+    },
+  );
 
   it('C01 charges and refunds once across two managers, returning the tip on the next till day', async () => {
     await ctx.prisma.membership.updateMany({

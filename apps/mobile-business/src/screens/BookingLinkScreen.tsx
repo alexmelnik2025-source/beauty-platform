@@ -97,11 +97,25 @@ interface Props {
   onBack: () => void;
 }
 
+async function readLocation(api: BusinessApi, salon: SalonChoice) {
+  const value = await api.location(salon.orgId, salon.locationId);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('Invalid location');
+  }
+  return value;
+}
+
+function salonName(location: Location, salon: SalonChoice) {
+  return (typeof location.name === 'string' && location.name.trim()) || salon.locationName;
+}
+
 function salonLinks({ slug, defaultLocale }: Location) {
   // Match the booking site's fallback when the location response omits its language.
+  const language = typeof defaultLocale === 'string' ? defaultLocale.trim() : '';
+  const supported = ['pl', 'en', 'uk', 'ru', 'tr', 'sq'] as const;
   return bookingLinks(WEB_URL, {
     slug,
-    defaultLocale: defaultLocale?.trim() ? defaultLocale : 'pl',
+    defaultLocale: supported.find((locale) => locale === language) ?? 'pl',
   });
 }
 
@@ -134,9 +148,7 @@ export function MenuBookingLink({
     const calendarLocation = menuLocationCache.peek(salon, salonSelectionKey(salon));
     const request = calendarLocation
       ? Promise.resolve(calendarLocation)
-      : readWhileOpen(locationCache, salon, scope.signal, () =>
-          api.location(salon.orgId, salon.locationId),
-        );
+      : readWhileOpen(locationCache, salon, scope.signal, () => readLocation(api, salon));
     request.then(
       (value) => {
         if (!scope.signal.aborted) setLocation(value);
@@ -154,7 +166,7 @@ export function MenuBookingLink({
     setPending(true);
     setResult(null);
     try {
-      setResult(await shareBooking(t, location.name, url));
+      setResult(await shareBooking(t, salonName(location, salon), url));
     } finally {
       sharing.current = false;
       setPending(false);
@@ -242,7 +254,7 @@ function BookingLinks(props: Props) {
       locationCache,
       salon,
       scope.signal,
-      () => api.location(orgId, locationId),
+      () => readLocation(api, salon),
       salonSelectionKey(salon),
     ).then(
       (loc) => {
@@ -301,6 +313,7 @@ function BookingLinks(props: Props) {
   }
 
   const links = useMemo(() => location && salonLinks(location), [location]);
+  const name = location ? salonName(location, salon) : '';
   const specialist = staff.find((s) => s.id === qrStaff);
   const specialistLink = links && specialist ? links.staffQr(specialist.id) : null;
   const selectStaff = useCallback((id: string) => {
@@ -323,14 +336,14 @@ function BookingLinks(props: Props) {
   const share = async () => {
     if (!location || !links) return;
     setInfo(null);
-    const result = await shareBooking(t, location.name, links.booking);
+    const result = await shareBooking(t, name, links.booking);
     setInfo(result);
   };
 
   const shareShort = async () => {
     if (!location || !links) return;
     setShortInfo(null);
-    setShortInfo(await shareBooking(t, location.name, links.short));
+    setShortInfo(await shareBooking(t, name, links.short));
   };
 
   const copyShort = async () => {
@@ -352,7 +365,7 @@ function BookingLinks(props: Props) {
     if (!location || !specialist || !specialistLink) return;
     const url = specialistLink;
     const content = {
-      message: fill(b.staffQrMessage, { name: specialist.displayName, salon: location.name, url }),
+      message: fill(b.staffQrMessage, { name: specialist.displayName, salon: name, url }),
       url,
       title: specialist.displayName,
     };
@@ -396,7 +409,7 @@ function BookingLinks(props: Props) {
             </Text>
             <Button
               label={t.businessMenu.share}
-              a11yLabel={`${t.businessMenu.share}: ${location.name}`}
+              a11yLabel={`${t.businessMenu.share}: ${name}`}
               disabled={sharePending}
               onPress={() => void shareOnce(shareShort)}
             />
@@ -429,12 +442,12 @@ function BookingLinks(props: Props) {
               <Button
                 kind="secondary"
                 label={b.share}
-                a11yLabel={`${b.share}: ${location.name}`}
+                a11yLabel={`${b.share}: ${name}`}
                 disabled={sharePending}
                 onPress={() => void shareOnce(share)}
               />
               <ShareFeedback t={t} result={info} copied={b.copied} failed={b.failed} />
-              <SalonQr link={links.qr} name={location.name} t={t} />
+              <SalonQr link={links.qr} name={name} t={t} />
               {staffFailure ? readError(staffFailure, () => retryStaff((n) => n + 1)) : null}
               {staff.length > 0 ? (
                 <Card>
@@ -461,7 +474,7 @@ function BookingLinks(props: Props) {
                     >
                       <SalonQr
                         link={specialistLink}
-                        name={location.name}
+                        name={name}
                         staffName={specialist.displayName}
                         t={t}
                       />
@@ -529,12 +542,12 @@ export function MyLinkScreen({
     const scope = new AbortController();
     setFailure(null);
     // Always fresh: online booking may have been turned off since the menu was opened.
-    withNetworkTimeout(api.location(orgId, locationId), scope.signal).then(
+    withNetworkTimeout(readLocation(api, salon), scope.signal).then(
       (value) => !scope.signal.aborted && setLocation(value),
       (cause: unknown) => !scope.signal.aborted && setFailure({ cause }),
     );
     return () => scope.abort();
-  }, [api, orgId, locationId, attempt]);
+  }, [api, salon, orgId, locationId, attempt]);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       onBack();
@@ -562,7 +575,7 @@ export function MyLinkScreen({
       {
         message: fill(t.bookingLink.staffQrMessage, {
           name: staff.displayName,
-          salon: location!.name,
+          salon: salonName(location!, salon),
           url: link,
         }),
         url: link,
@@ -611,7 +624,7 @@ export function MyLinkScreen({
               testID="my-qr"
             >
               <Text style={styles.qrName}>{staff.displayName}</Text>
-              <Text style={[styles.muted, styles.qrCaption]}>{location.name}</Text>
+              <Text style={[styles.muted, styles.qrCaption]}>{salonName(location, salon)}</Text>
               <Text selectable testID="my-link" style={[styles.smallLink, styles.qrCaption]}>
                 {url}
               </Text>

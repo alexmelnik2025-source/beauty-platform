@@ -159,7 +159,10 @@ export function FormScrollView({
   const height = useRef(0);
   const offset = useRef(0);
 
+  const measurement = useRef(0);
   const reveal = useCallback(() => {
+    // Layout callbacks can arrive out of order as the keyboard resizes the same field.
+    const request = ++measurement.current;
     const view = scroll.current;
     const group = focused.current?.current;
     if (!view) return;
@@ -185,6 +188,7 @@ export function FormScrollView({
     if (!field || !content || !height.current) return;
     field.measureLayout(content, (_, top, _width, size) => {
       if (
+        request !== measurement.current ||
         view !== scroll.current ||
         field !== (focused.current?.current ?? TextInput.State.currentlyFocusedInput())
       )
@@ -196,6 +200,7 @@ export function FormScrollView({
         if (input) {
           input.measureLayout(content, (_, inputTop) => {
             if (
+              request !== measurement.current ||
               view !== scroll.current ||
               group !== focused.current?.current ||
               input !== TextInput.State.currentlyFocusedInput() ||
