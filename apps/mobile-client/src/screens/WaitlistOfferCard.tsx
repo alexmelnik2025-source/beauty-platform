@@ -28,7 +28,7 @@ export function WaitlistOfferCard({
   const { offer: slot } = entry;
   const offer =
     slot &&
-    entry.salon?.timezone &&
+    entry.salon &&
     Number.isFinite(parseInstant(slot.date + 'T00:00:00Z')) &&
     typeof slot.time === 'string' &&
     /^([01]\d|2[0-3]):[0-5]\d$/.test(slot.time)

@@ -121,7 +121,10 @@ const offer = {
   staffName: 'Anna',
   durationMinutes: 30,
 };
-const show = (changes: Partial<typeof offer> = {}) =>
+const show = (
+  changes: Partial<typeof offer> = {},
+  salon: { name: string; timezone?: string } = { name: 'Studio', timezone: 'Europe/Warsaw' },
+) =>
   act(async () =>
     root.render(
       createElement(WaitlistOfferCard, {
@@ -132,7 +135,7 @@ const show = (changes: Partial<typeof offer> = {}) =>
         onSessionEnded: ended,
         entry: {
           id: 'w',
-          salon: { name: 'Studio', timezone: 'Europe/Warsaw' },
+          salon,
           offer: { ...offer, ...changes },
         } as ClientWaitlistEntry,
       }),
@@ -186,4 +189,10 @@ it('stops recovery after leaving and keeps the full accessible labels at 320px a
   expect(visits).not.toHaveBeenCalled();
   expect(result).not.toHaveBeenCalled();
   expect(ended).not.toHaveBeenCalled();
+});
+
+it('keeps a valid time actionable when the salon omits its timezone', async () => {
+  await show({}, { name: 'Studio' });
+  expect(button('Confirm').accessibilityLabel).toContain('Studio');
+  expect(button('Decline').accessibilityLabel).toContain('12:00');
 });
