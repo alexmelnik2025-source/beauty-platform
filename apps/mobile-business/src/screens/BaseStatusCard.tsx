@@ -107,6 +107,14 @@ export function BaseStatusCard(props: {
       const run = await withNetworkTimeout(api.syncBase(salon.orgId, salon.locationId), signal);
       statusCache.clear(salon);
       if (signal.aborted) return;
+      if (
+        !run ||
+        (!runFailed(run) &&
+          ![run.checked, run.changed, run.missing].every(
+            (count) => Number.isSafeInteger(count) && count >= 0,
+          ))
+      )
+        throw new Error('Incomplete Base sync result');
       setResult(run);
       setAttempt((n) => n + 1);
       onSynced();
