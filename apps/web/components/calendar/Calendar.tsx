@@ -1,7 +1,7 @@
 'use client';
 import { PortfolioEditor } from '@/components/ProfileImages';
 import { ProfileSteps } from '@/components/ProfileSteps';
-import { DRINK_ICON, MOOD_ICON } from '@/components/wishes/wishes';
+import { DRINK_ICON, MOOD_ICON, visitDrinkLabel } from '@/components/wishes/wishes';
 
 import {
   useCallback,
@@ -1212,7 +1212,7 @@ function AppointmentBlock({
   const wishIcons = [
     w?.mood ? { key: 'mood', icon: MOOD_ICON[w.mood], label: t.wishes.mood[w.mood] } : null,
     w?.drink
-      ? { key: 'drink', icon: DRINK_ICON[w.drink], label: w.drinkName ?? t.wishes.drink[w.drink] }
+      ? { key: 'drink', icon: DRINK_ICON[w.drink], label: visitDrinkLabel(w, t.wishes.drink) }
       : w?.drinkName
         ? { key: 'drink', icon: '🥤', label: w.drinkName }
         : null,

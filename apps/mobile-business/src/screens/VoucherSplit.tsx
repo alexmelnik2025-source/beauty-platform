@@ -62,6 +62,7 @@ export function useVoucherBalance({
   // An answer about another code, or from before the refusal, says nothing about this one.
   if (!typed || answer?.key !== key) return { loading: !!typed };
   if (!answer.balance) return { error: answer.error ?? t.error.generic };
+  if (typeof answer.balance.status !== 'string') return { error: t.error.generic };
   const error = voucherProblem(answer.balance.status, t);
   if (typeof error !== 'string') return { error: t.error.generic };
   if (error) return { error };

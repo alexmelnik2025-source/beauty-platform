@@ -1,4 +1,4 @@
-import { salonFormatter, weekdayName, type DayLocale } from './day';
+import { isScheduleDate, salonFormatter, weekdayName, type DayLocale } from './day';
 import { fill } from './i18n';
 
 /**
@@ -124,7 +124,11 @@ type Schedule = Pick<PublicHours, 'openingHours' | 'todayHours'>;
 // Missing hours are unknown. Only an explicit empty schedule confirms a day off.
 function intervalsFor(salon: Schedule, weekday: number, today?: string): Interval[] | null {
   let intervals: Interval[];
-  if (today && !salon.todayHours?.date) return null;
+  if (
+    today &&
+    (typeof salon.todayHours?.date !== 'string' || !isScheduleDate(salon.todayHours.date))
+  )
+    return null;
   if (today && salon.todayHours.date === today) {
     intervals = salon.todayHours.intervals;
   } else {
@@ -135,7 +139,12 @@ function intervalsFor(salon: Schedule, weekday: number, today?: string): Interva
   if (!Array.isArray(intervals)) return null;
   const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
   return intervals.every(
-    (i) => i && clock.test(i.start) && (clock.test(i.end) || i.end === '24:00') && i.start < i.end,
+    (i) =>
+      typeof i?.start === 'string' &&
+      typeof i.end === 'string' &&
+      clock.test(i.start) &&
+      (clock.test(i.end) || i.end === '24:00') &&
+      i.start < i.end,
   )
     ? intervals
     : null;

@@ -57,6 +57,17 @@ import { VoucherPayment, VoucherSelling, WaitingOrders } from './VoucherOrdersSe
 
 export const voucherLists = new SalonReadCache<GiftVoucherList>();
 
+function readableVoucher(row: GiftVoucher) {
+  return (
+    !!row?.id &&
+    !!row.code &&
+    !!row.status &&
+    !!row.soldDate &&
+    Number.isSafeInteger(row.amountGrosze) &&
+    Number.isSafeInteger(row.balanceGrosze)
+  );
+}
+
 export function replaceVoucher(list: GiftVoucherList, next: GiftVoucher): GiftVoucherList {
   const old = list.vouchers.find((row) => row.id === next.id);
   if (!old) return list;
@@ -728,7 +739,21 @@ export function VouchersScreen(props: {
       try {
         await writes.waitFor(salon, 'list');
         if (request !== listRequest.current) return;
-        const read = () => api.giftVouchers(salon.orgId, salon.locationId);
+        const read = async () => {
+          const result = await api.giftVouchers(salon.orgId, salon.locationId);
+          // Reject incomplete totals before caching the ledger or comparing a pending sale.
+          if (
+            !Array.isArray(result?.vouchers) ||
+            !result.vouchers.every(readableVoucher) ||
+            !Number.isSafeInteger(result.activeBalanceGrosze) ||
+            !result.expiringSoon?.until ||
+            !Number.isSafeInteger(result.expiringSoon.count) ||
+            !Number.isSafeInteger(result.expiringSoon.balanceGrosze)
+          ) {
+            throw new ApiError(502, 'Incomplete voucher list');
+          }
+          return result;
+        };
         // A sale changes list membership. Show the receipt's ledger now and check
         // for sales from other counters on the next visit.
         const next = reuse ? await voucherLists.read(salon, read, selection) : await read();
@@ -826,6 +851,17 @@ export function VouchersScreen(props: {
     request.then(
       (details) => {
         if (!live) return;
+        if (
+          !readableVoucher(details?.voucher) ||
+          !Array.isArray(details.uses) ||
+          !details.uses.every(
+            (use) => use?.id && use.date && use.time && Number.isSafeInteger(use.amountGrosze),
+          )
+        ) {
+          setCheckError(t.error.generic);
+          setChecking(false);
+          return;
+        }
         // A lookup started before cancellation can finish after the receipt.
         const row = ledger.current?.vouchers.find((item) => item.id === details.voucher.id);
         setFound(row?.status === 'cancelled' ? { ...details, voucher: row } : details);

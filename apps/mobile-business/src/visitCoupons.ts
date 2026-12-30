@@ -14,7 +14,7 @@ export function mayUseCoupons(
 ): boolean {
   return (
     canChange &&
-    visit.customer !== null &&
+    !!visit.customer?.id &&
     visit.paidAt === null &&
     (visit.status === 'confirmed' || visit.status === 'completed')
   );
@@ -22,7 +22,13 @@ export function mayUseCoupons(
 
 /** Something to show: a tier, a coupon used, or one the client could use. */
 export function hasCoupons(c: VisitCoupons): boolean {
-  return c.tier !== null || c.applied.length > 0 || c.available.length > 0;
+  // The card checks this inside the read promise before rendering both lists with map().
+  // Reject a broken response there so the existing retry UI can recover.
+  for (const list of [c.applied, c.available]) {
+    if (!Array.isArray(list) || list.some((coupon) => !coupon?.id || !coupon.code))
+      throw new Error('Invalid visit coupon list');
+  }
+  return !!c.tier || c.applied.length > 0 || c.available.length > 0;
 }
 
 /** "K7QM-4XTB" as the client says it: spaces out, upper case; 4–20 characters (the server's limits). */

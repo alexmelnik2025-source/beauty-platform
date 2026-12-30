@@ -74,7 +74,7 @@ export function BusinessMenu({
   const mine = access.specialist;
   const unreadBadge = Number.isSafeInteger(unread) ? badge(unread) : '';
   function row(id: MenuDestination, label: string, visible = true, last = false) {
-    const count = id === 'myWaitlist' ? waiting : 0;
+    const count = id === 'myWaitlist' && Number.isSafeInteger(waiting) && waiting > 0 ? waiting : 0;
     return visible ? (
       <Pressable
         key={id}

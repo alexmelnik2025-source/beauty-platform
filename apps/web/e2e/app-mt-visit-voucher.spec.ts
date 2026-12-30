@@ -23,6 +23,7 @@ test('retry reads the visit ledger after a damaged payment receipt', async ({ pa
     start: date + 'T11:00:00Z',
     end: date + 'T11:30:00Z',
     status: 'completed',
+    paidAt: null,
     staff: { id: 'staff', displayName: 'Anna' },
     customer: { id: 'ewa', name: 'Ewa' },
     service: { id: 'cut', name: 'MT' },

@@ -157,12 +157,18 @@ function Reports() {
   const report = !invalid && loaded?.url === url ? loaded.report : null;
 
   useEffect(() => {
+    // Returning to a previously selected period must wait for its fresh figures.
+    setLoaded((previous) => (!invalid && previous?.url === url ? previous : null));
+    setError('');
     if (invalid) return;
     let live = true;
-    setError('');
     api<SalonReport>(url)
       .then((report) => live && setLoaded({ url, report }))
-      .catch((err: unknown) => live && setError(errorText(t, err)));
+      .catch((err: unknown) => {
+        if (!live) return;
+        setLoaded(null);
+        setError(errorText(t, err));
+      });
     return () => {
       live = false;
     };

@@ -122,10 +122,12 @@ const voucherRefused = (code: string, message: string) =>
 async function takeVoucher(
   tx: Tx,
   visit: Visit,
-  { voucherCode, voucherGrosze, totalGrosze }: z.infer<typeof checkoutSchema>,
+  { voucherCode, voucherGrosze, tipGrosze }: z.infer<typeof checkoutSchema>,
   due: number,
   userId: string,
 ): Promise<void> {
+  const totalGrosze = due + tipGrosze;
+  if (totalGrosze === 0 && voucherGrosze === undefined) return;
   if (!voucherCode) throw versionConflict();
   // Waiting for another payment can cross midnight on the voucher's last day.
   const [voucher] = await tx.$queryRaw<
@@ -140,19 +142,20 @@ async function takeVoucher(
   const expired = !!voucher?.validUntil && voucher.validUntil < today;
   // A bill with products can exceed the Int column. Compare under the lock before decrementing.
   const enough = !!voucher && voucher.balance >= totalGrosze;
+  let amountGrosze = totalGrosze;
   if (voucherGrosze === undefined || !voucher) {
     if (!enough || expired || voucher.cancelled)
       throw voucherRefused('VOUCHER_BALANCE', 'Check voucher code, expiry and balance');
   } else {
     if (voucher.cancelled) throw voucherRefused('VOUCHER_CANCELLED', 'The voucher was cancelled');
     if (expired) throw voucherRefused('VOUCHER_EXPIRED', 'The voucher has expired');
-    if (voucherGrosze !== (enough ? totalGrosze : Math.min(voucher.balance, due)))
+    if (!enough) amountGrosze = Math.min(voucher.balance, due);
+    if (voucherGrosze !== amountGrosze)
       throw voucherRefused(
         'VOUCHER_BALANCE_CHANGED',
         'The voucher has another balance than the one shown',
       );
   }
-  const amountGrosze = voucherGrosze ?? totalGrosze;
   await tx.giftVoucher.update({
     where: { id: voucher.id },
     data: { balanceGrosze: { decrement: amountGrosze } },
@@ -196,8 +199,7 @@ export async function checkout(
   const paymentMethod = method === 'mixed' ? 'card' : method === 'voucher' ? 'other' : method;
   const ask = tipGrosze > 0 && method !== 'cash';
   if (ask !== (input.payTipNow !== undefined)) throw versionConflict();
-  if (input.method === 'voucher' && input.totalGrosze)
-    await takeVoucher(tx, visit, input, due, userId);
+  if (input.method === 'voucher') await takeVoucher(tx, visit, input, due, userId);
   if (input.payTipNow) await movement(tx, visit, userId, tipGrosze, 'out');
   const data = {
     priceGrosze,

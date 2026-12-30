@@ -53,7 +53,7 @@ async function openReferral(page: Page, pending?: Promise<void>) {
     }
     await r.fulfill({
       json: {
-        version: 3,
+        version: 3 + puts.length,
         enabled: true,
         friendPercent: 15,
         rewardGrosze: 2000,

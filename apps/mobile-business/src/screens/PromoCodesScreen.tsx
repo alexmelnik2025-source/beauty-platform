@@ -36,6 +36,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
   const w = promoWords[locale];
   const h = t.happyHours;
   const [codes, setCodes] = useState<PromoCodeList>();
+  const [conflict, setConflict] = useState(false);
   const [attempt, retry] = useState(0);
   const [draft, setDraft] = useState<Draft>();
   const [pick, setPick] = useState<'services' | 'date'>();
@@ -49,7 +50,10 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
   const [largeText, setLargeText] = useState(false);
   const saving = useRef(false);
   useEffect(() => {
-    const controller = screenRead(() => retry((n) => n + 1));
+    const controller = screenRead(() => {
+      setError('');
+      retry((n) => n + 1);
+    });
     const { signal } = controller;
     void api
       .promoCodes(orgId, locationId, signal)
@@ -63,6 +67,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
   }, [api, orgId, locationId, t, attempt]);
 
   function show(next?: Draft) {
+    setConflict(false);
     setDraft(next);
     setConfirm(false);
     setProblem(undefined);
@@ -108,7 +113,13 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
       show();
     } catch (e) {
       if (e instanceof ApiError && e.code === 'PROMO_DUPLICATE') setProblem('duplicate');
-      else setError(errorText(e, t) || t.error.network);
+      else if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
+        // Reload the list without replaying the edit or stop against a newer version.
+        show();
+        setCodes(undefined);
+        setConflict(true);
+        retry((n) => n + 1);
+      } else setError(errorText(e, t) || t.error.network);
     } finally {
       saving.current = false;
       setBusy(false);
@@ -153,6 +164,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
         />
       </View>
       <Heading>{heading}</Heading>
+      {conflict && codes && <ErrorText>{t.rights.changedMeanwhile}</ErrorText>}
       {draft ? (
         <>
           {confirm ? (

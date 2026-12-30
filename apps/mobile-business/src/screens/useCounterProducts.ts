@@ -6,6 +6,19 @@ import { screenRead } from '../network';
 import { withNetworkTimeout } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
 
+function validProduct(product: CounterProduct): boolean {
+  return (
+    typeof product?.id === 'string' &&
+    product.id.trim() !== '' &&
+    typeof product.name === 'string' &&
+    product.name.trim() !== '' &&
+    Number.isSafeInteger(product.priceGrosze) &&
+    product.priceGrosze >= 0 &&
+    (product.available === null ||
+      (Number.isSafeInteger(product.available) && product.available >= 0))
+  );
+}
+
 /** The products of the salon on the screen, read when it opens and after every sale. */
 export function useCounterProducts(
   api: BusinessApi,
@@ -30,6 +43,11 @@ export function useCounterProducts(
           signal,
         );
         if (signal.aborted) return null;
+        // A partial list would silently drop cart lines during reconciliation.
+        if (!Array.isArray(list) || !list.every(validProduct)) {
+          setError(t.error.generic);
+          return null;
+        }
         setProducts(list);
         return list;
       } catch (cause) {
