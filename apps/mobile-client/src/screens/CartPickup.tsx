@@ -144,10 +144,20 @@ export function CartPickup(props: CartProps) {
   const separate = Array.from(groups).filter(
     ([key, group]) => !together.has(key) && !(merging && group.every(sharedOffer)),
   );
-  const single = shared?.basket?.parts.length === 1 && !separate.length;
+  const snapshot = shared?.basket;
+  const server =
+    snapshot && Array.isArray(snapshot.parts) && Array.isArray(snapshot.unavailable)
+      ? snapshot
+      : undefined;
+  const single = server?.parts.length === 1 && !separate.length;
+  const empty = server && !server.parts.length && !server.unavailable.length;
+  // A cached empty basket is not confirmation that the latest read succeeded.
+  const loading = shared && !shared.failure && (!server || empty) && shared.busy;
+  const retry =
+    shared?.failure?.retry ??
+    (shared && !server && !shared.busy ? () => void shared.actions.load() : undefined);
   const waiting = merging ? items.filter((row) => basket.has(row.id) && sharedOffer(row)) : [];
   const accepted = shared?.order;
-  const server = shared?.basket;
   const showForm = signingIn && !props.signedIn && !!props.onSignedIn;
   const busy = lock.busy || !!shared?.ordering;
   const title = accepted
@@ -318,15 +328,12 @@ export function CartPickup(props: CartProps) {
             ) : (
               <>
                 {soldOut && <ErrorText>{t.shop.soldOut}</ErrorText>}
-                {shared?.failure && (
+                {shared && retry && (
                   <View style={{ gap: 8 }}>
-                    <ErrorText>{errorText(shared.failure.error, t)}</ErrorText>
-                    <Button
-                      kind="secondary"
-                      label={t.retry}
-                      busy={shared.busy}
-                      onPress={shared.failure.retry}
-                    />
+                    <ErrorText>
+                      {shared.failure ? errorText(shared.failure.error, t) : t.error.generic}
+                    </ErrorText>
+                    <Button kind="secondary" label={t.retry} busy={shared.busy} onPress={retry} />
                   </View>
                 )}
                 {!!shared?.notice && <ErrorText>{noticeText(shared.notice, locale, t)}</ErrorText>}
@@ -335,9 +342,7 @@ export function CartPickup(props: CartProps) {
                     {fill(parts.skipped, { names: skippedNames(shared.skipped, items, locale) })}
                   </Text>
                 )}
-                {shared && !server && !shared.failure && (
-                  <ActivityIndicator accessibilityLabel={t.loading} color={colors.ink} />
-                )}
+                {loading && <ActivityIndicator accessibilityLabel={t.loading} color={colors.ink} />}
                 {waiting.length > 0 && (
                   <Card>
                     {waiting.map((row) => (
@@ -348,10 +353,14 @@ export function CartPickup(props: CartProps) {
                   </Card>
                 )}
                 {groups.size === 0 &&
-                  (!shared || (server && !server.parts.length && !server.unavailable.length)) && (
-                    <Text role="status">{market.empty}</Text>
+                  (!shared || (empty && !shared.busy && !shared.failure && !merging)) && (
+                    <Card>
+                      <Text role="status" style={styles.empty}>
+                        {market.empty}
+                      </Text>
+                    </Card>
                   )}
-                {shared && !merging && (
+                {shared && server && !merging && (
                   <SharedParts
                     shared={shared}
                     single={single}
@@ -679,6 +688,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     backgroundColor: colors.card,
   },
+  empty: { textAlign: 'center', color: colors.ink, fontSize: 16, paddingVertical: 12 },
   seller: { fontSize: 13, textTransform: 'uppercase', color: colors.muted, fontWeight: '600' },
   item: { gap: 2, marginTop: 8 },
   tabs: {

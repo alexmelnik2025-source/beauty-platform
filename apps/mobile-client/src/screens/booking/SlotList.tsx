@@ -1,5 +1,6 @@
 import { memo, useMemo } from 'react';
 import { useWindowDimensions, StyleSheet, Text, View } from 'react-native';
+import { useLargeText } from '../useLargeText';
 import type { Locale, Slot } from '../../api';
 import { dayParts } from '../../booking';
 import { formatPrice } from '../../format';
@@ -44,6 +45,7 @@ export const SlotList = memo(function SlotList({
   pickTime: (slot: Slot) => void;
 }) {
   const { fontScale } = useWindowDimensions();
+  const large = useLargeText() || fontScale > 1.4;
   const parts = useMemo(
     () => dayParts(slots ?? []).map((group) => ({ ...group, labels: slotLabels(group.slots) })),
     [slots],
@@ -71,10 +73,7 @@ export const SlotList = memo(function SlotList({
                 .filter(Boolean)
                 .join(' · ');
               return (
-                <View
-                  key={slot.start}
-                  style={[styles.slotCell, fontScale > 1.4 && { width: '100%' }]}
-                >
+                <View key={slot.start} style={[styles.slotCell, large && { width: '100%' }]}>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={label}

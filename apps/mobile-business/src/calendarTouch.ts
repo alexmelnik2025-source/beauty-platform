@@ -86,6 +86,7 @@ const SLOT_MINUTES = 60;
  * of two equally near). A range shorter than the block shortens it.
  */
 export function placeSlot(gaps: Span[], start: number, step: number): Span | null {
+  if (!Number.isFinite(start)) return null;
   const at = Math.round(start / step) * step;
   let best: Span | null = null;
   let nearest = Infinity;
@@ -106,6 +107,7 @@ export function placeSlot(gaps: Span[], start: number, step: number): Span | nul
  * cover the block and its time (owner, 28.12.2026). Free ranges are chosen as in `placeSlot`.
  */
 export function slotAbove(gaps: Span[], finger: number, step: number): Span | null {
+  if (!Number.isFinite(finger)) return null;
   const at = Math.round(finger / step) * step;
   let best: Span | null = null;
   let nearest = Infinity;
@@ -256,9 +258,14 @@ export function gridItems(
   return items;
 }
 
+type HoursItem = Span & Pick<GridItem, 'visit' | 'kind'> & { id?: string };
+
 /** An absence or a block that starts or ends at midnight: "all day", or one of several days. */
-const toMidnight = (item: Pick<GridItem, 'visit' | 'kind'> & Span) =>
-  item.kind !== 'visit' && !item.visit && (item.start === 0 || item.end === 1440);
+const toMidnight = (item: HoursItem) =>
+  item.kind !== 'visit' &&
+  !item.visit &&
+  !item.id?.endsWith(BUFFER) &&
+  (item.start === 0 || item.end === 1440);
 
 /**
  * The hours a day shows: work, visits and shorter blocks, in whole hours. A day off must not
@@ -266,7 +273,7 @@ const toMidnight = (item: Pick<GridItem, 'visit' | 'kind'> & Span) =>
  * usual working day is shown. Null when there is nothing at all.
  */
 export function gridHours(
-  columns: { shifts: Span[]; items: (Pick<GridItem, 'visit' | 'kind'> & Span)[] }[],
+  columns: { shifts: Span[]; items: HoursItem[] }[],
 ): { begin: number; finish: number } | null {
   const items = columns.flatMap((c) => c.items);
   const spans = [...columns.flatMap((c) => c.shifts), ...items.filter((item) => !toMidnight(item))];

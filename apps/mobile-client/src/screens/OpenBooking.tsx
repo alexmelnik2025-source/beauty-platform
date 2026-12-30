@@ -19,7 +19,11 @@ export function loadSalon(api: ClientApi, slug: string) {
   if (pending) return pending;
   const request = withNetworkTimeout(api.salon(slug))
     .then((salon) => {
-      if (typeof salon?.slug !== 'string' || !salon.slug.trim()) {
+      if (
+        typeof salon?.slug !== 'string' ||
+        !salon.slug.trim() ||
+        salon.slug !== slug.toLowerCase()
+      ) {
         throw new ApiError(502, 'Invalid salon response');
       }
       return salon;
@@ -41,19 +45,20 @@ export function OpenBooking(props: {
   onLoaded: (salon: PublicLocation) => void;
   onBack: () => void;
 }) {
-  const { api, slug, onLoaded } = props;
+  const { api, slug, onLoaded, onBack } = props;
   const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const leaving = useRef(false);
   const loaded = useEffectEvent(onLoaded);
 
   useEffect(() => {
     let live = true;
     loadSalon(api, slug).then(
       (salon) => {
-        if (live) loaded(salon);
+        if (live && !leaving.current) loaded(salon);
       },
       (e: unknown) => {
-        if (live) setFailure({ cause: e });
+        if (live && !leaving.current) setFailure({ cause: e });
       },
     );
     return () => {
@@ -61,19 +66,20 @@ export function OpenBooking(props: {
     };
   }, [api, slug, attempt]);
 
+  const back = useCallback(() => {
+    if (leaving.current) return;
+    leaving.current = true;
+    onBack();
+  }, [onBack]);
+
   const retry = useCallback(() => {
+    if (leaving.current) return;
     setFailure(null);
     setAttempt((n) => n + 1);
   }, []);
 
   return (
-    <BookingStatus
-      t={props.t}
-      name={props.name}
-      onBack={props.onBack}
-      failure={failure}
-      retry={retry}
-    />
+    <BookingStatus t={props.t} name={props.name} onBack={back} failure={failure} retry={retry} />
   );
 }
 
@@ -85,20 +91,11 @@ const BookingStatus = memo(function BookingStatus(props: {
   retry: () => void;
 }) {
   const { failure, retry } = props;
-  const leaving = useRef(false);
 
   return (
     <ScrollView contentContainerStyle={styles.screen}>
       <View style={styles.top}>
-        <Button
-          kind="link"
-          label={props.t.book.back}
-          onPress={() => {
-            if (leaving.current) return;
-            leaving.current = true;
-            props.onBack();
-          }}
-        />
+        <Button kind="link" label={props.t.book.back} onPress={props.onBack} />
       </View>
       <Heading>{props.name || props.t.book.title}</Heading>
       {failure ? (
