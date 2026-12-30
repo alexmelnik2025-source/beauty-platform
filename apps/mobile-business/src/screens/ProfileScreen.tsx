@@ -120,6 +120,7 @@ function StaffProfile(props: ProfileProps) {
       )
       .then((mine) => {
         if (signal.aborted) return;
+        setLoadError(null);
         setMe(mine);
       })
       .catch((cause: unknown) => !signal.aborted && setLoadError({ cause }));
