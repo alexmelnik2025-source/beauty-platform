@@ -20,13 +20,19 @@ import { useLargeText } from './useLargeText';
  * "Mój dzień urodzin" (owner 26.12.2026): one row in "Moje bonusy", for all salons — the client
  * types the day and the month (no year); the server writes it to the client's salon cards.
  */
-export const BirthdayRow = memo(function BirthdayRow(props: {
+type BirthdayRowProps = {
   api: ClientApi;
   t: Dictionary;
   locale: Locale;
   /** The signed-in client as the profile has it; the row reads nothing from the server. */
   person: { id: string; birthday?: string | null };
-}) {
+};
+
+export const BirthdayRow = memo(function BirthdayRow(props: BirthdayRowProps) {
+  return <BirthdayEditor key={props.person.id} {...props} />;
+});
+
+function BirthdayEditor(props: BirthdayRowProps) {
   const { api, t, locale } = props;
   const words = birthdayWords[locale];
   const large = useLargeText();
@@ -185,7 +191,7 @@ export const BirthdayRow = memo(function BirthdayRow(props: {
       </Card>
     </View>
   );
-});
+}
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },

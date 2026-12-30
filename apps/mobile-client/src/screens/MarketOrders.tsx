@@ -39,6 +39,17 @@ function orderError(error: unknown, t: Dictionary) {
     : errorText(error, t);
 }
 
+function checkedOrder(order: Ticket) {
+  if (
+    typeof order?.id !== 'string' ||
+    !order.id.trim() ||
+    !['new', 'accepted', 'shipped', 'delivered', 'cancelled'].includes(order.status)
+  ) {
+    throw new ApiError(502, 'Invalid order');
+  }
+  return order;
+}
+
 function canRefreshGuest(order: Ticket) {
   return !!order.statusToken && isActive(order);
 }
@@ -64,13 +75,16 @@ export function useMarketOrders(signedIn: boolean, t: Dictionary) {
         const result = await withNetworkTimeout(
           marketOrders(request.signal, { ttl: orderFreshMs, force }),
         );
+        result.orders.forEach(checkedOrder);
         if (!request.signal.aborted) setRows((old) => reuseOrders(old, result.orders));
         return;
       }
       const previous = guests.current;
       const results = await Promise.allSettled(
         previous.map((order) =>
-          isActive(order) ? withNetworkTimeout(refreshGuest(order, request.signal)) : order,
+          isActive(order)
+            ? withNetworkTimeout(refreshGuest(order, request.signal)).then(checkedOrder)
+            : order,
         ),
       );
       if (request.signal.aborted) return;
@@ -192,15 +206,18 @@ function when(o: Ticket, locale: Locale) {
     hourCycle: 'h23',
   });
 }
+function validQuantity(value: number) {
+  return Number.isSafeInteger(value) && value >= 0;
+}
 function summary(o: Ticket, locale: Locale) {
-  return (
-    productCount(
-      locale,
-      o.items.reduce((n, row) => n + row.quantity, 0),
-    ) +
-    ' · ' +
-    formatPrice(o.totalGrosze, o.currency, locale)
-  );
+  const count =
+    Array.isArray(o.items) && o.items.every((row) => validQuantity(row?.quantity))
+      ? productCount(
+          locale,
+          o.items.reduce((n, row) => n + row.quantity, 0),
+        )
+      : '—';
+  return count + ' · ' + formatPrice(o.totalGrosze, o.currency, locale);
 }
 function Badge({ order: o, locale, t }: Copy & { order: Ticket }) {
   const cancelled = o.status === 'cancelled';
@@ -339,6 +356,7 @@ function TicketForm({
   const active = useRef<AbortController | null>(null);
   const uncertain = useRef(false);
   useEffect(() => () => active.current?.abort(), []);
+  const items = Array.isArray(o.items) ? o.items.filter(Boolean) : [];
   const code = orderCode(o.id);
   const step = o.status === 'accepted' ? 1 : o.status === 'delivered' ? 2 : 0;
   const price = (n: number) => formatPrice(n, o.currency, locale);
@@ -385,6 +403,7 @@ function TicketForm({
         : await withNetworkTimeout(refreshGuest(o, signal));
       if (signal.aborted) return true;
       if (!current || (!signedIn && !o.statusToken)) throw new TypeError('Order unavailable');
+      checkedOrder(current);
       if (
         !isActive(current) ||
         (action === 'time' && current.pickupAt && Date.parse(current.pickupAt) === Date.parse(time))
@@ -411,6 +430,10 @@ function TicketForm({
           ),
         );
         if (signal.aborted) return;
+        // editPickup merges the response into the old ticket, even for an empty body.
+        if (action === 'cancel' && (changed.id !== o.id || changed.status !== 'cancelled')) {
+          throw new TypeError('Unconfirmed cancellation');
+        }
         uncertain.current = false;
         onChange(changed);
         setAction();
@@ -498,7 +521,7 @@ function TicketForm({
             <Text style={wrapText}>{address}</Text>
             {o.status === 'shipped' && (
               <>
-                <Text>
+                <Text style={wrapText}>
                   {carrierName(o.carrier, t)} {o.trackingNumber}
                 </Text>
                 {tracking && o.trackingNumber && (
@@ -524,16 +547,17 @@ function TicketForm({
         </Pressable>
         {expanded ? (
           <>
-            {o.items.map((row, i) => (
+            {items.map((row, i) => (
               <View key={row.productId ?? i} style={s.item}>
                 <View style={{ width: 48, height: 48 }}>
                   <ProductPhoto id={row.photoId ?? null} />
                 </View>
                 <View style={{ flex: 1 }}>
                   {!!row.brand && <Text style={s.caption}>{row.brand}</Text>}
-                  <Text style={wrapText}>{row.name}</Text>
+                  <Text style={wrapText}>{row.name || '—'}</Text>
                   <Text>
-                    {row.quantity} × {price(row.unitPriceGrosze)}
+                    {validQuantity(row.quantity) ? row.quantity : '—'} ×{' '}
+                    {price(row.unitPriceGrosze)}
                   </Text>
                 </View>
               </View>
@@ -548,9 +572,9 @@ function TicketForm({
             </Text>
           </>
         ) : (
-          o.items.map((row, i) => (
+          items.map((row, i) => (
             <Text key={row.productId ?? i} style={s.muted}>
-              {row.name} × {row.quantity}
+              {row.name || '—'} × {validQuantity(row.quantity) ? row.quantity : '—'}
             </Text>
           ))
         )}

@@ -89,6 +89,7 @@ async function openVisit(
     sales: sold.map((row) => ({
       ...row,
       quantity: 1,
+      unitPriceGrosze: row.totalGrosze,
       saleStaffId: null,
       saleStaffName: 'Ilian',
       earnsProductCommission: true,

@@ -71,7 +71,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
                   ...(sales ? [sold] : []),
                 ],
                 activeBalanceGrosze: 4000,
-                expiringSoon: { count: 0 },
+                expiringSoon: { until: '2027-01-20', count: 0, balanceGrosze: 0 },
               },
             });
           });

@@ -61,37 +61,55 @@ function Line({ line, salon, locale, busy }: PartLineProps) {
   const labels = cartText[locale];
   const { quantity } = line;
   const description = [line.name, line.details, salon].filter(Boolean).join(', ');
-  const step = (label: string, symbol: string, delta: 1 | -1) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label + ': ' + description}
-      disabled={busy || quantity + delta > 999}
-      style={[styles.step, delta > 0 && { alignItems: 'flex-end' }]}
-      onPress={() => line.onChange((now) => now + delta)}
-    >
-      <Text allowFontScaling={false} style={styles.symbol}>
-        {symbol}
-      </Text>
-    </Pressable>
-  );
-  return (
-    <View style={styles.line}>
+  const step = (label: string, symbol: string, delta: 1 | -1) => {
+    const disabled = busy || quantity + delta > 999;
+    return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={description + ', ' + line.price}
-        disabled={busy || !line.onOpen}
-        onPress={line.onOpen}
-        style={[styles.product, large && { flexBasis: '100%' }]}
+        accessibilityLabel={label + ': ' + description}
+        disabled={disabled}
+        accessibilityState={{ disabled }}
+        style={[styles.step, delta > 0 && { alignItems: 'flex-end' }, disabled && { opacity: 0.5 }]}
+        onPress={() => line.onChange((now) => now + delta)}
       >
-        <View style={styles.photo}>
-          <ProductPhoto id={line.photoId} />
-        </View>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={styles.title}>{line.name}</Text>
-          {!!line.details && <Text style={styles.small}>{line.details}</Text>}
-          <Text style={styles.price}>{line.price}</Text>
-        </View>
+        <Text allowFontScaling={false} style={styles.symbol}>
+          {symbol}
+        </Text>
       </Pressable>
+    );
+  };
+  const product = (
+    <>
+      <View style={styles.photo}>
+        <ProductPhoto id={line.photoId} />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={styles.title}>{line.name}</Text>
+        {!!line.details && <Text style={styles.small}>{line.details}</Text>}
+        <Text style={styles.price}>{line.price}</Text>
+      </View>
+    </>
+  );
+  const productStyle = [styles.product, large && { flexBasis: '100%' as const }];
+  const productLabel = description + ', ' + line.price;
+  return (
+    <View style={styles.line}>
+      {line.onOpen ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={productLabel}
+          accessibilityState={{ disabled: busy }}
+          disabled={busy}
+          onPress={line.onOpen}
+          style={productStyle}
+        >
+          {product}
+        </Pressable>
+      ) : (
+        <View accessible accessibilityLabel={productLabel} style={productStyle}>
+          {product}
+        </View>
+      )}
       <View style={[styles.stepper, large && { width: 150 }]}>
         <View style={styles.pill} />
         {step(quantity === 1 ? marketText[locale].remove : labels.decrease, '−', -1)}
