@@ -35,6 +35,8 @@ jest.mock('react-native', () => ({
   Platform: { OS: 'ios', select: (options: { default: unknown }) => options.default },
   BackHandler: { addEventListener: () => ({ remove: jest.fn() }) },
   useWindowDimensions: () => ({ width: 320, height: 640, fontScale: 2, scale: 1 }),
+  Modal: ({ children }: ElementProps) => children,
+  KeyboardAvoidingView: ({ children }: ElementProps) => children,
   View: ({ children }: ElementProps) => children,
   ScrollView: ({ children }: ElementProps) => children,
   TextInput: () => null,
@@ -156,12 +158,12 @@ it('requires an explicit choice when the selected specialist disappears', async 
   jest.spyOn(api, 'timeBlocks').mockResolvedValue([]);
   await block([anna, ola]);
   await block([ola]);
-  await act(async () => control(t.blocks.save).press());
+  await act(async () => control(t.salon.save).press());
   expect(write).not.toHaveBeenCalled();
   expect(control(ola.name).accessibilityState?.selected).toBe(false);
   await act(async () => control(ola.name).press());
   await act(async () => {
-    const save = control(t.blocks.save).press;
+    const save = control(t.salon.save).press;
     await Promise.all([save(), save()]);
   });
   expect(write).toHaveBeenCalledTimes(1);
@@ -170,7 +172,7 @@ it('requires an explicit choice when the selected specialist disappears', async 
 
 it('explains an empty target list and disables saving', async () => {
   await block([]);
-  expect(control(t.blocks.save).disabled).toBe(true);
+  expect(control(t.salon.save).disabled).toBe(true);
   expect(
     [...mockMounted].some((item) => String(item.children).includes(t.blocks.targetUnavailable)),
   ).toBe(true);

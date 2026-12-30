@@ -35,6 +35,8 @@ jest.mock('react-native', () => ({
   Platform: { OS: 'ios', select: (options: { default: unknown }) => options.default },
   BackHandler: { addEventListener: () => ({ remove: jest.fn() }) },
   useWindowDimensions: () => ({ width: 320, height: 640, fontScale: 2, scale: 1 }),
+  Modal: ({ children }: ElementProps) => children,
+  KeyboardAvoidingView: ({ children }: ElementProps) => children,
   View: mockElement,
   ScrollView: ({ children }: ElementProps) => children,
   TextInput: mockElement,
@@ -184,7 +186,7 @@ it.each(['pl', 'en', 'uk', 'ru'] as const)(
 it('sends one request through local midnight on two immediate taps and reuses its key after a lost reply', async () => {
   const { read, write, onSaved } = await open({ selection, timeZone: 'Asia/Kathmandu' });
   write.mockRejectedValueOnce(new TypeError('Network request failed'));
-  const save = control(t.blocks.save).press;
+  const save = control(t.salon.save).press;
   await act(async () => {
     await Promise.all([save(), save()]);
   });
@@ -195,7 +197,7 @@ it('sends one request through local midnight on two immediate taps and reuses it
     start: '2026-12-30T23:00:00+05:45',
     end: '2026-12-31T00:00:00+05:45',
   });
-  await press(t.blocks.save);
+  await press(t.salon.save);
   expect(write.mock.calls[1]).toEqual(write.mock.calls[0]);
   expect(onSaved).toHaveBeenCalledTimes(1);
 });
@@ -246,7 +248,7 @@ it('uses both Warsaw offsets on the 23-hour spring day', async () => {
   const day = '2027-03-28';
   const { write } = await open({ date: day, selection: { ...selection, date: day } });
   await press(t.touch.wholeDay);
-  await press(t.blocks.save);
+  await press(t.salon.save);
   expect(write.mock.calls[0]?.[2]).toMatchObject({
     start: '2027-03-28T00:00:00+01:00',
     end: '2027-03-29T00:00:00+02:00',
