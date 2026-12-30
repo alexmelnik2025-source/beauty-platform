@@ -42,6 +42,7 @@ export async function removeReservations(
   update: (data: VisitProducts) => void,
 ) {
   for (const id of ids) {
+    if (!data.canChange) break;
     if (!reserved(data, id)) continue;
     data = await withNetworkTimeout(cancelReservation(api, visitId, id));
     update(data);
@@ -52,14 +53,23 @@ export async function removeReservations(
 // Keep the identity of both sides of a change across a lost response or a closed picker.
 export function quantityChange(before: VisitProducts, productId: string, direction: 1 | -1) {
   const rows = before.reservations.filter(
-    (r) => r.productId === productId && r.status === 'reserved',
+    (r) =>
+      r.productId === productId &&
+      r.status === 'reserved' &&
+      Number.isSafeInteger(r.quantity) &&
+      r.quantity > 0,
   );
   const target = direction === -1 ? (rows.find((r) => r.quantity === 1) ?? rows[0]) : undefined;
   const quantity = target ? target.quantity - 1 : 1;
   const previous = new Set(before.reservations.map((r) => r.id));
   const created = (data: VisitProducts) =>
     data.reservations.find(
-      (r) => r.productId === productId && r.quantity === quantity && !previous.has(r.id),
+      (r) =>
+        r.productId === productId &&
+        r.quantity === quantity &&
+        !!r.id &&
+        !previous.has(r.id) &&
+        (r.status === 'reserved' || r.status === 'handed'),
     );
   function done(data: VisitProducts) {
     return target ? !reserved(data, target.id) : !!created(data);
@@ -76,7 +86,7 @@ export function quantityChange(before: VisitProducts, productId: string, directi
       if (!created(data)) throw new TypeError('Missing reservation');
       return data;
     }
-    if (!reserved(data, target.id)) return data;
+    if (!data.canChange || !reserved(data, target.id)) return data;
     if (quantity && created(data)?.status !== 'reserved')
       throw new TypeError('Missing replacement');
     try {
@@ -88,7 +98,7 @@ export function quantityChange(before: VisitProducts, productId: string, directi
       const current = await api.visitProducts(visitId);
       if (!reserved(current, target.id)) return current;
       const replacement = created(data);
-      if (replacement && reserved(current, replacement.id)) {
+      if (current.canChange && replacement && reserved(current, replacement.id)) {
         await api.unreserveProduct(visitId, replacement.id);
       }
       throw error;

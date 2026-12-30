@@ -46,12 +46,23 @@ export function sellerSubmission(
   accepted: boolean,
 ): SubmitSellerProfile | null {
   const sellerType = selectableType(values.sellerType);
-  if (!accepted || !sellerType || data.seller.status === 'blocked') return null;
+  const seller = data?.seller;
+  if (
+    !accepted ||
+    !sellerType ||
+    !seller ||
+    !['draft', 'pending', 'needs_data', 'verified', 'rejected'].includes(seller.status) ||
+    !Number.isSafeInteger(seller.version) ||
+    seller.version < 1 ||
+    typeof data.agreementVersion !== 'string' ||
+    !data.agreementVersion.trim()
+  )
+    return null;
   return {
     ...values,
     sellerType,
     vatId: values.vatId.trim() || null,
-    version: data.seller.version,
+    version: seller.version,
     agreementVersion: data.agreementVersion,
     acceptAgreement: true,
   };

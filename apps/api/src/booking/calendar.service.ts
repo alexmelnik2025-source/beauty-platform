@@ -138,6 +138,16 @@ export class CalendarService {
         ? blocks.filter((b) => b.staffId === null || visible.has(b.staffId))
         : blocks,
     };
+    // A deactivated profile has no working hours, but its confirmed visits still
+    // need a column. Use only visits already visible to this caller and range.
+    for (const visit of appointments) {
+      if (visit.status !== 'confirmed' || visible.has(visit.staff.id)) continue;
+      visible.add(visit.staff.id);
+      body.staff.push({
+        ...visit.staff,
+        days: dates.map((date) => ({ date, intervals: [] })),
+      });
+    }
     const etag = `"${createHash('sha256').update(JSON.stringify(body)).digest('base64url').slice(0, 27)}"`;
     return { body, etag };
   }

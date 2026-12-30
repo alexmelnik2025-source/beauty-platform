@@ -26,6 +26,14 @@ import { useScreenLifetime } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
 import { holdLabel, shopPolicyWords } from './shopPolicyWords';
 
+function validPolicy({ shopReservationDays: days, shopLowStockAt: stock, shopPaused }: Location) {
+  return (
+    (days === undefined || (Number.isInteger(days) && days >= 1 && days <= 90)) &&
+    (stock == null || (Number.isInteger(stock) && stock >= 0 && stock <= 100_000)) &&
+    (shopPaused === undefined || typeof shopPaused === 'boolean')
+  );
+}
+
 export function ShopPolicyRows({
   api,
   salon,
@@ -79,7 +87,8 @@ export function ShopPolicyRows({
       if (
         !Number.isSafeInteger(saved?.version) ||
         saved.version <= location.version ||
-        (saved.id !== undefined && saved.id !== salon.locationId)
+        (saved.id !== undefined && saved.id !== salon.locationId) ||
+        !validPolicy(saved)
       ) {
         setError({ message: t.error.generic });
         onRefresh();

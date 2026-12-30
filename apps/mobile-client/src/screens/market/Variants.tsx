@@ -23,7 +23,8 @@ export function Sizes({
     const key = o.variantLabel ?? o.salon.name;
     const previous = options.get(key);
     if (
-      !previous?.available ||
+      !previous ||
+      (!previous.available && o.available) ||
       o.productId === current?.productId ||
       (o.available &&
         o.salon.slug === current?.salon.slug &&

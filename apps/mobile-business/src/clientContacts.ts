@@ -39,9 +39,9 @@ export function emptyContacts(locale: Locale): ContactsForm {
 
 export function contactsForm(client: CustomerDetail): ContactsForm {
   return {
-    name: client.name ?? '',
-    phone: client.phone ?? '',
-    email: client.email ?? '',
+    name: typeof client.name === 'string' ? client.name : '',
+    phone: typeof client.phone === 'string' ? client.phone : '',
+    email: typeof client.email === 'string' ? client.email : '',
     locale: client.locale,
   };
 }
@@ -65,11 +65,12 @@ export function contactsChange(
   const checked = checkNewClient(form, dial);
   if (!checked.ok) return checked;
   const { name, phone, email } = checked.customer;
+  const original = contactsForm(client);
   const change: ContactsChange = {};
-  if (name !== client.name) change.name = name;
-  if (phone !== normalizePhone(client.phone ?? '', dial)) change.phone = phone;
-  if ((email ?? null) !== (client.email ?? null)) change.email = email ?? null;
-  if (form.locale !== client.locale) change.locale = form.locale;
+  if (name !== original.name) change.name = name;
+  if (phone !== normalizePhone(original.phone, dial)) change.phone = phone;
+  if ((email ?? '') !== original.email) change.email = email ?? null;
+  if (form.locale !== original.locale) change.locale = form.locale;
   return { ok: true, change: Object.keys(change).length > 0 ? change : null };
 }
 

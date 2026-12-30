@@ -40,7 +40,12 @@ export function revealGroup(
   let delta = Math.min(box.top - top, Math.max(0, box.bottom - bottom));
   if (box.bottom - delta > bottom && field && group.contains(field)) {
     const input = field.getBoundingClientRect();
-    delta = Math.max(delta, Math.min(input.top - top, input.bottom - bottom));
+    // If the input is already in view, also reveal the error and submit button when they fit.
+    if (input.bottom - delta <= bottom && box.bottom - input.top <= bottom - top) {
+      delta = box.bottom - bottom;
+    } else {
+      delta = Math.max(delta, Math.min(input.top - top, input.bottom - bottom));
+    }
   }
   if (delta) scroll.scrollTo({ y: Math.max(0, scroll.scrollTop + delta), animated: false });
 }

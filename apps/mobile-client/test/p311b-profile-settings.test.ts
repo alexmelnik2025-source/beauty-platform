@@ -119,3 +119,42 @@ it('does not confirm an interrupted opt-in from a profile missing the preference
   expect(save.mock.calls).toEqual([[true], [true]]);
   expect(toggle.value).toBe(true);
 });
+
+it.each([{}, person])(
+  'offers retry when the save response does not confirm the requested setting: %j',
+  async (reply) => {
+    vi.spyOn(api, 'me').mockResolvedValue(person);
+    const save = vi
+      .spyOn(api, 'setReceiveVisitSummary')
+      .mockResolvedValueOnce(reply as ClientPerson)
+      .mockResolvedValueOnce({ ...person, receiveVisitSummary: true });
+    await renderSettings();
+    await act(async () => toggle.onValueChange(true));
+    expect(toggle.value).toBe(false);
+    expect(retry).toBeDefined();
+    await act(async () => retry!());
+    expect(save.mock.calls).toEqual([[true], [true]]);
+    expect(toggle.value).toBe(true);
+  },
+);
+
+it('waits for an in-flight save before reading the setting on return to profile', async () => {
+  let saved = person;
+  const read = vi.spyOn(api, 'me').mockImplementation(async () => saved);
+  const pending = Promise.withResolvers<ClientPerson>();
+  vi.spyOn(api, 'setReceiveVisitSummary').mockReturnValue(pending.promise);
+  await renderSettings();
+  await act(async () => {
+    void toggle.onValueChange(true);
+  });
+  await act(async () => root.render(null));
+  await renderSettings();
+  expect(toggle.disabled).toBe(true);
+  expect(read).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    saved = { ...person, receiveVisitSummary: true };
+    pending.resolve(saved);
+  });
+  expect(toggle.disabled).toBe(false);
+  expect(toggle.value).toBe(true);
+});

@@ -78,7 +78,7 @@ export function WeekScreen({
       weeks: new Map<string, LoadDay[]>(),
       pending: new Map<string, Promise<LoadDay[]>>(),
     }),
-    [api, orgId, locationId, role, today, onlyStaffId],
+    [api, orgId, locationId, role, today, timeZone, onlyStaffId],
   );
   const [result, setResult] = useState<{
     selection: Selection;

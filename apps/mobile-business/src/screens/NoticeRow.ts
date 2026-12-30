@@ -36,8 +36,14 @@ function describeNotice(
   const when = localWhen(day, data.time);
   const details = () =>
     [data.customerName, data.serviceName, staffName].filter(Boolean).join(' · ');
-  const prepare = () =>
-    data.products?.length ? fill(w.prepare, { list: data.products.join(', ') }) : '';
+  const products = () =>
+    Array.isArray(data.products)
+      ? data.products.filter((item) => typeof item === 'string').join(', ')
+      : '';
+  const prepare = () => {
+    const list = products();
+    return list ? fill(w.prepare, { list }) : '';
+  };
   if (kind)
     return {
       title: n.kind[kind],
@@ -76,8 +82,8 @@ function describeNotice(
           Number.isFinite(s?.visits) ? fill(w.visitsCount, { n: String(s?.visits) }) : '',
           data.staffName
             ? staffName
-            : s?.byStaff
-                ?.filter((row) => row?.staffName && Number.isFinite(row.visits))
+            : (Array.isArray(s?.byStaff) ? s.byStaff : [])
+                .filter((row) => row?.staffName && Number.isFinite(row.visits))
                 .map((row) => [row.staffName, row.visits].join(' '))
                 .join(', '),
           s?.newClients ? fill(w.newClients, { n: String(s.newClients) }) : '',
@@ -178,7 +184,7 @@ function describeNotice(
       return {
         title: w.productAdded,
         when,
-        body: [data.products?.join(', '), details()].filter(Boolean).join(' · '),
+        body: [products(), details()].filter(Boolean).join(' · '),
       };
     default:
       return { title: w.unknown, when, body: '' };

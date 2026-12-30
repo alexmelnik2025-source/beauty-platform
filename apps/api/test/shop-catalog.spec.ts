@@ -1,5 +1,5 @@
 import type { Response } from 'supertest';
-import { waitForPhotoWrites } from './profile-image';
+import { sampleImage, waitForPhotoWrites } from './profile-image';
 import { verifiedSeller } from './seller-fixture';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createClientSession } from '../src/client/client-session';
@@ -34,13 +34,10 @@ let otherLocationId: string;
 
 const POMADE = { name: 'Reuzel Pink Pomade', brand: 'Reuzel', ean: '0859104005020' };
 
-/** A tiny file with PNG's first bytes: enough to pass the photo type check. */
-const PNG = Buffer.concat([
-  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-  Buffer.from('png'),
-]);
+let PNG: Buffer;
 
 beforeAll(async () => {
+  PNG = await sampleImage('png');
   ctx = await createTestApp();
 });
 
@@ -461,6 +458,22 @@ describe('What clients see', () => {
 });
 
 describe('The card’s picture (…/shop/catalog/:cardId/photo, part 2b)', () => {
+  it('keeps the previous picture if the replacement cannot be decoded (F010)', async () => {
+    const card = await createCard(POMADE);
+    const upload = (bytes: Buffer) =>
+      ctx
+        .http()
+        .put(`${base}/shop/catalog/${card.id}/photo`)
+        .set(owner.auth)
+        .set('Content-Type', 'image/png')
+        .send(bytes);
+    const first = await upload(PNG).expect(200);
+    const failed = await upload(PNG.subarray(0, PNG.length - 24)).expect(415);
+    expectError(failed.body, 'UNSUPPORTED_PHOTO');
+    const original = await ctx.http().get(first.body.url).buffer(true).expect(200);
+    expect(original.body).toEqual(PNG);
+  });
+
   it('is set by the maker or the first seller, is public, and is not a salon photo', async () => {
     const card = await createCard(POMADE);
     const put = (where: string, who: SignedInUser) =>

@@ -30,7 +30,14 @@ const reserved = {
 const catalogue = Array.from({ length: 20 }, (_, i) =>
   i === 0 ? product : { ...product, id: 'item-' + i, name: 'Produkt ' + i, barcode: null },
 );
-const sale = { id: 'sale', name: product.name, totalGrosze: 2500, quantity: 1 };
+const sale = {
+  id: 'sale',
+  name: product.name,
+  productId: product.id,
+  unitPriceGrosze: 2500,
+  totalGrosze: 2500,
+  quantity: 1,
+};
 
 async function mockSalon(page: Page, status: 'confirmed' | 'completed') {
   let visit = {

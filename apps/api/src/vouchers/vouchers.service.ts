@@ -535,12 +535,27 @@ export class VouchersService {
       throw new AppException(HttpStatus.CONFLICT, 'VOUCHER_CANCELLED', 'The voucher was cancelled');
     }
     await this.prisma.$transaction(async (tx) => {
+      // Checkout deducts earlier voucher payments from the bill. Serialize their reversal
+      // with checkout on the same visit row, before touching the use or the voucher.
+      const [visit] = use.appointmentId
+        ? await tx.$queryRaw<{ settled: boolean }[]>`
+            SELECT checkout_method IS NOT NULL AS settled FROM appointment
+            WHERE id = ${use.appointmentId}::uuid AND location_id = ${locationId}::uuid
+            FOR UPDATE`
+        : [];
+      if (use.appointmentId && !visit) throw notFound('Appointment');
       // Only the first of two undos at the same moment gives the amount back.
       const marked = await tx.giftVoucherUse.updateMany({
         where: { id: useId, voucherId, undoneAt: null },
         data: { undoneAt: new Date(), undoneByUserId: userId },
       });
       if (marked.count === 0) return;
+      if (visit?.settled)
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'VISIT_ALREADY_PAID',
+          'Refund the visit to undo this payment',
+        );
       const restored = await tx.giftVoucher.updateMany({
         where: { id: voucherId, locationId, cancelledAt: null },
         data: { balanceGrosze: { increment: use.amountGrosze } },
