@@ -43,10 +43,27 @@ export const ClientsNowCard = memo(function ClientsNowCard(props: {
     setHours(undefined);
     readSalonCard(hoursCache, salon, signal, async () => {
       const location = await api.location(salon.orgId, salon.locationId);
-      if (!signal.aborted) menuLocationCache.set(salon, location, salonSelectionKey(salon));
-      return !signal.aborted && location.onlineBookingEnabled
-        ? api.publicHours(location.slug)
-        : null;
+      if (signal.aborted) return null;
+      if (
+        typeof location?.onlineBookingEnabled !== 'boolean' ||
+        (location.onlineBookingEnabled &&
+          (typeof location.slug !== 'string' || !location.slug.trim()))
+      )
+        throw new Error('Incomplete booking settings');
+      menuLocationCache.set(salon, location, salonSelectionKey(salon));
+      if (!location.onlineBookingEnabled) return null;
+
+      const schedule = await api.publicHours(location.slug);
+      // Reject incomplete replies before caching. Only an explicit empty schedule means closed.
+      if (
+        typeof schedule?.timezone !== 'string' ||
+        !schedule.timezone.trim() ||
+        !Array.isArray(schedule.openingHours) ||
+        !Array.isArray(schedule.todayHours?.intervals) ||
+        openStatus(schedule, salonNow(Date.now(), schedule.timezone)).kind === 'unknown'
+      )
+        throw new Error('Incomplete opening hours');
+      return schedule;
     }).then(
       (next) => {
         if (!signal.aborted) {
