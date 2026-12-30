@@ -128,7 +128,7 @@ for (const locale of LOCALES) {
         await reply(atSalon + '/gift-vouchers', {
           vouchers: [],
           activeBalanceGrosze: 0,
-          expiringSoon: { count: 0 },
+          expiringSoon: { until: '2027-01-20', count: 0, balanceGrosze: 0 },
         });
         await reply(loyalty + '/program', program);
         await reply(atSalon + '/products', { products: [] });

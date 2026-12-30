@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { LOCALES } from '../auth/auth.schemas';
 import { localDateSchema } from '../scheduling/scheduling.schemas';
 import { addDays, daysBetween, isSupportedInstant, isValidLocalDate } from '../scheduling/time';
+import { queryInt } from '../common/query.schemas';
 import { paymentMethodSchema } from '../common/enums.schemas';
 
 /** An instant with an explicit offset, e.g. 2027-01-04T09:00:00.000Z — exactly as the slot list returns it. */
@@ -281,14 +282,8 @@ export const updateCustomerSchema = z.object({
   birthday: birthday.nullable().optional(),
 });
 
-const queryInt = (min: number, max: number) =>
-  z.preprocess(
-    (value) => (typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value),
-    z.number().int().min(min).max(max),
-  );
-
 export const listCustomersSchema = z.object({
-  search: z.string().trim().max(100).optional(),
+  search: z.string().trim().min(1).max(100).optional(),
   limit: queryInt(1, 100).default(50),
   /** Task 277: skip this many clients ("Pokaż więcej" asks for the next page). */
   offset: queryInt(0, 100_000).default(0),
@@ -343,7 +338,7 @@ export const listCustomersSchema = z.object({
 /** «Мои клиенты»: a page of the specialist's own clients, found by name only. */
 export const listMyClientsSchema = z
   .object({
-    search: z.string().trim().max(100).optional(),
+    search: z.string().trim().min(1).max(100).optional(),
     limit: queryInt(1, 100).default(30),
     offset: queryInt(0, 100_000).default(0),
   })

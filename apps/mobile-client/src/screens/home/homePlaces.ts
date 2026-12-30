@@ -2,6 +2,10 @@ import type { DirectorySalon } from '../../api';
 
 export const fallbackCity = 'Warszawa';
 
+export function hasPlaceName(value: unknown): value is string {
+  return typeof value === 'string' && /\p{L}/u.test(value);
+}
+
 function plain(value: string) {
   return value.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replaceAll('ł', 'l');
 }
@@ -12,7 +16,7 @@ export function placesFor(salon: Pick<DirectorySalon, 'city' | 'addressLine'>) {
   if (typeof salon?.city !== 'string') return [];
   const addressLine = typeof salon.addressLine === 'string' ? salon.addressLine : '';
   const [town, district] = salon.city.trim().split(/\s*[,(/]\s*|\s+[-–]\s+/);
-  if (!town?.trim()) return [];
+  if (!hasPlaceName(town)) return [];
   const places = [town.trim()];
   const components = [district, ...addressLine.split(/[,()]/)];
   for (const part of components) {
@@ -20,7 +24,7 @@ export function placesFor(salon: Pick<DirectorySalon, 'city' | 'addressLine'>) {
       ?.replace(/\)$/, '')
       .trim()
       .replace(/^dzielnica[: ]+/i, '');
-    if (!name || plain(name) === plain(town)) continue;
+    if (!hasPlaceName(name) || plain(name) === plain(town)) continue;
     if (
       /^[\p{L} -]+$/u.test(name) &&
       (part === district ||
@@ -51,5 +55,6 @@ export function matchingPlaces(
 }
 
 export function recentPlaces(previous: string[], selected: string) {
-  return [selected, ...previous.filter((name) => name !== selected)].slice(0, 2);
+  const places = [selected, ...previous].filter(hasPlaceName).map((name) => name.trim());
+  return [...new Set(places)].slice(0, 2);
 }

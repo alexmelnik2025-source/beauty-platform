@@ -6,7 +6,7 @@ import { hasText } from '../common/same-text';
 import type { CatalogProduct, Prisma, Product } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { photoUrl, readImageBody, type PhotoResponse } from '../scheduling/photos.service';
+import { photoUrl, readOriginalPhoto, type PhotoResponse } from '../scheduling/photos.service';
 import { locationCountries } from './country-settings';
 import { buyerMarket, offerWhere, type BuyerMarket } from './offer-visibility';
 import { ReservationsService } from './reservations.service';
@@ -308,14 +308,14 @@ export class ShopService {
     cardId: string,
     req: Request,
   ): Promise<PhotoResponse> {
-    return this.replacePhoto(m, locationId, cardId, () => readImageBody(req));
+    return this.replacePhoto(m, locationId, cardId, () => readOriginalPhoto(req));
   }
 
   async replacePhoto(
     m: MembershipContext,
     locationId: string,
     cardId: string,
-    load: () => ReturnType<typeof readImageBody>,
+    load: () => ReturnType<typeof readOriginalPhoto>,
     transaction?: Prisma.TransactionClient,
   ): Promise<PhotoResponse> {
     await this.access.writable(m, locationId, 'manageShop');

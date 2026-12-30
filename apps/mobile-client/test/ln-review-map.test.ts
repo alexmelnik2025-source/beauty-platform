@@ -255,9 +255,7 @@ it('retries failed tiles and ignores late errors from the discarded attempt', ()
   const { render } = openMap([salon]);
   render();
   function tileKeys() {
-    const map = vi
-      .mocked(View)
-      .mock.calls.find(([p]) => p['aria-label'] === t.catalog.mapTitle)![0];
+    const map = vi.mocked(View).mock.calls.find(([p]) => p.testID === 'map-ground')![0];
     return Children.toArray(map.children)
       .filter(isValidElement)
       .filter((child) => child.type === Image)

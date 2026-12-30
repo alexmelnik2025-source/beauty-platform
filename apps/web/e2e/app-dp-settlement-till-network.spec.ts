@@ -33,6 +33,7 @@ for (const role of ['staff', 'owner'] as const) {
             {
               id: 'anna',
               name: 'Anna',
+              snapshot: 'open',
               settled: false,
               missing: writes ? 0 : 1,
               clients: 1,
@@ -48,7 +49,10 @@ for (const role of ['staff', 'owner'] as const) {
                   version: 1 + writes,
                   amountGrosze: 10000,
                   dueGrosze: 10000,
+                  bonusGrosze: 0,
+                  voucherGrosze: 0,
                   tipGrosze: 0,
+                  tipPaidOut: false,
                   paid: !own || !!writes,
                   marked: !!writes,
                   completed: true,

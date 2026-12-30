@@ -1,5 +1,5 @@
 import type { BusinessApi, TimeBlock, PermissionCatalog, StaffList, TimeBlockList } from './api';
-import { addDays, timeIn, todayIn } from './day';
+import { addDays, isScheduleDate, salonFormatter, timeIn, todayIn } from './day';
 import { fill, type Dictionary } from './i18n';
 
 /** Blocked time of the day calendar (a break, a meeting, the salon closed) — plain functions. */
@@ -126,6 +126,7 @@ export function localToIso(date: string, time: string, timeZone: string): string
 export function blockRange(date: string, from: string, to: string, timeZone: string) {
   const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
   if (!clock.test(from) || (to !== '24:00' && !clock.test(to)) || from >= to) return null;
+  if (!isScheduleDate(date) || !timeZone || !salonFormatter(timeZone, {})) return null;
   const start = localToIso(date, from, timeZone);
   const end = localToIso(date, to, timeZone);
   return Date.parse(start) < Date.parse(end) ? { start, end } : null;

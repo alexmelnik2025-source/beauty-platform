@@ -236,6 +236,7 @@ for (const width of [320, 1280]) {
           date,
           countedCashGrosze: 0,
           note: 'LO',
+          expectedClosedAt: null,
         });
         if (attempt === 0) {
           await request.abort('internetdisconnected');

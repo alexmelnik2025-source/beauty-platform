@@ -42,7 +42,11 @@ for (const width of [320, 390]) {
           });
         }
         return route.fulfill({
-          json: { vouchers: [], activeBalanceGrosze: 0, expiringSoon: { count: 0 } },
+          json: {
+            vouchers: [],
+            activeBalanceGrosze: 0,
+            expiringSoon: { until: '2027-01-20', count: 0, balanceGrosze: 0 },
+          },
         });
       });
       await page.route(base + '/code/' + voucher.code, (route) =>
