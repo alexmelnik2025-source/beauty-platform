@@ -18,13 +18,29 @@ import type { SalonChoice } from './SalonsScreen';
 
 const ProductImportScreen = lazy(() => import('./ProductImportScreen'));
 
+function inRange(value: number, min: number, max: number) {
+  return Number.isSafeInteger(value) && value >= min && value <= max;
+}
+
 function validShopLocation(location: Location, salon: SalonChoice) {
   if (!location || typeof location !== 'object' || Array.isArray(location)) return false;
   const { id, organizationId, shopFulfillment, shopPaused } = location;
+  const {
+    shopReservationDays,
+    shopLowStockAt,
+    shippingPriceGrosze,
+    freeShippingFromGrosze,
+    shippingNote,
+  } = location;
   return (
     Object.keys(location).length > 0 &&
     (id === undefined || id === salon.locationId) &&
     (organizationId === undefined || organizationId === salon.orgId) &&
+    (shopReservationDays === undefined || inRange(shopReservationDays, 1, 90)) &&
+    (shopLowStockAt == null || inRange(shopLowStockAt, 0, 100_000)) &&
+    (shippingPriceGrosze === undefined || inRange(shippingPriceGrosze, 0, 10_000_000)) &&
+    (freeShippingFromGrosze == null || inRange(freeShippingFromGrosze, 0, 10_000_000)) &&
+    (shippingNote == null || typeof shippingNote === 'string') &&
     (shopPaused === undefined || typeof shopPaused === 'boolean') &&
     (shopFulfillment === undefined ||
       (Array.isArray(shopFulfillment) &&
@@ -95,8 +111,17 @@ export function ShopSettingsScreen({
     salon,
     t,
     location,
-    canEdit: canEdit && !loading && error === null && Number.isSafeInteger(location.version),
+    canEdit:
+      canEdit &&
+      !loading &&
+      error === null &&
+      Number.isSafeInteger(location.version) &&
+      location.version > 0,
     onSaved: (saved: Location) => {
+      if (!validShopLocation(saved, salon)) {
+        setError(t.error.generic);
+        return;
+      }
       setLoaded({ key, location: saved });
       if (saved.shopLowStockAt !== location.shopLowStockAt) onSynced?.();
     },

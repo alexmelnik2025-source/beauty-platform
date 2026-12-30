@@ -41,8 +41,9 @@ export function rewardChoices(
     (r) =>
       r != null &&
       typeof r.id === 'string' &&
-      r.id.length > 0 &&
+      r.id.trim().length > 0 &&
       typeof r.name === 'string' &&
+      r.name.trim().length > 0 &&
       Number.isInteger(r.cost) &&
       r.cost >= 1 &&
       r.cost <= 100_000 &&
@@ -50,7 +51,7 @@ export function rewardChoices(
   );
   return sortedRewards(offers).map((reward) => ({
     reward,
-    enough: Number.isSafeInteger(account.balance) && account.balance >= reward.cost,
+    enough: Number.isSafeInteger(account?.balance) && account.balance >= reward.cost,
   }));
 }
 
@@ -59,9 +60,18 @@ export function cancellableCoupons(
   account: Pick<LoyaltyAccount, 'coupons'>,
   now = new Date(),
 ): LoyaltyAccount['coupons'] {
+  if (!Array.isArray(account?.coupons)) return [];
   return account.coupons.filter(
     (c) =>
-      c.status === 'active' && (c.expiresAt === null || Date.parse(c.expiresAt) > now.getTime()),
+      c?.status === 'active' &&
+      typeof c.id === 'string' &&
+      c.id.trim() &&
+      typeof c.code === 'string' &&
+      c.code.trim() &&
+      Number.isSafeInteger(c.version) &&
+      c.version > 0 &&
+      (c.expiresAt === null ||
+        (typeof c.expiresAt === 'string' && Date.parse(c.expiresAt) > now.getTime())),
   );
 }
 
@@ -70,11 +80,22 @@ export function showBonusCard(
   account: Pick<LoyaltyAccount, 'balance' | 'lifetimeEarned' | 'coupons' | 'transactions'>,
   programEnabled: boolean,
 ): boolean {
+  // The card reads transaction IDs for adjustments and formats recent dates directly.
+  if (
+    !Array.isArray(account?.transactions) ||
+    account.transactions.some(
+      (entry, index) =>
+        typeof entry?.id !== 'string' ||
+        !entry.id.trim() ||
+        (index < 10 && !Number.isFinite(Date.parse(entry.createdAt))),
+    )
+  )
+    return false;
   return (
     programEnabled ||
     account.balance > 0 ||
     account.lifetimeEarned > 0 ||
-    account.coupons.length > 0 ||
+    (Array.isArray(account.coupons) && account.coupons.length > 0) ||
     account.transactions.length > 0
   );
 }
@@ -97,9 +118,16 @@ export type AdjustmentCheck = {
 };
 
 export function checkAdjustment(before: AdjustmentCheck, account: LoyaltyAccount) {
+  if (!Number.isFinite(account?.balance) || !Array.isArray(account.transactions)) return 'unknown';
   if (account.transactions.some((entry) => typeof entry?.id !== 'string' || !entry.id.trim()))
     return 'unknown';
   const known = new Set(before.ids);
+  // Repeated rows can mask a missing transaction even when the lengths match.
+  if (
+    known.size !== before.ids.length ||
+    new Set(account.transactions.map((entry) => entry.id)).size !== account.transactions.length
+  )
+    return 'unknown';
   const added = account.transactions.filter((entry) => !known.has(entry.id));
   const matches = added.filter(
     (entry) =>

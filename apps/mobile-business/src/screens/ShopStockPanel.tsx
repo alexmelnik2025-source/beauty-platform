@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
-import { stockChange } from '../../../shared/shopStock';
+import { stockChange, type Batch, type ShopStock } from '../../../shared/shopStock';
 import { closedStock, stockPanel } from '../../../shared/shopStockPanel';
 import { stockWords } from '../../../shared/shopStockWords';
 import type { BusinessApi, Locale } from '../api';
@@ -13,6 +13,39 @@ import { Button, colors, ErrorText } from '../ui';
 import { withNetworkTimeout } from './HistoryScreen';
 import { invalidateSaleStock } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
+
+function nonBlank(value: string) {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function completeLot(lot: Batch) {
+  return (
+    nonBlank(lot?.id) &&
+    nonBlank(lot.manufacturer) &&
+    nonBlank(lot.code) &&
+    Number.isSafeInteger(lot.quantity) &&
+    Number.isSafeInteger(lot.held) &&
+    (lot.expiresOn === null || nonBlank(lot.expiresOn)) &&
+    (lot.paoMonths === null || Number.isSafeInteger(lot.paoMonths)) &&
+    ['unchecked', 'pending', 'approved', 'rejected', 'expired', 'invalid', 'recalled'].includes(
+      lot.status,
+    )
+  );
+}
+
+function completeStock(stock: ShopStock) {
+  return (
+    nonBlank(stock?.version) &&
+    typeof stock.canAssign === 'boolean' &&
+    Number.isSafeInteger(stock.held) &&
+    Number.isSafeInteger(stock.priceGrosze) &&
+    [stock.stockQuantity, stock.free, stock.pending, stock.compareAtPriceGrosze].every(
+      (value) => value === null || Number.isSafeInteger(value),
+    ) &&
+    Array.isArray(stock.lots) &&
+    stock.lots.every(completeLot)
+  );
+}
 
 export function ShopStockPanel({
   api,
@@ -31,6 +64,13 @@ export function ShopStockPanel({
 }) {
   const [state, set] = useState(closedStock);
   const w = stockWords[locale];
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const pending = useRef(false);
   const refreshPrice = useRef(false);
   // Ignore a second tap before the busy state reaches the controls.
@@ -60,16 +100,18 @@ export function ShopStockPanel({
     (price) => formatPrice(price, salon.currency, locale),
     async (change) => {
       try {
-        return await withNetworkTimeout(
+        const stock = await withNetworkTimeout(
           api.shopStock(salon.orgId, salon.locationId, productId, change),
         );
+        if (!completeStock(stock)) throw new Error('Incomplete stock response');
+        return stock;
       } finally {
         if (change?.action === 'promotion') {
           invalidateSaleStock(salon, false);
           refreshPrice.current = true;
         }
         // A retry reads stock and refreshes the list without repeating the write.
-        if (refreshPrice.current) {
+        if (mounted.current && refreshPrice.current) {
           await withNetworkTimeout(onReload());
           refreshPrice.current = false;
         }

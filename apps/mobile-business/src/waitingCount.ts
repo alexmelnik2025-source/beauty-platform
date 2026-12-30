@@ -41,7 +41,12 @@ export function useWaitingCount(api: BusinessApi, salon: SalonChoice, enabled: b
     const controller = screenRead(() => setAttempt((n) => n + 1));
     const { signal } = controller;
     readMyWaitlist(api, salon, signal).then(
-      (value) => !signal.aborted && setBadge({ salon, count: value.items.length }),
+      () => {
+        if (signal.aborted) return;
+        // A screen refresh may have superseded the menu request.
+        const latest = cache.peek(salon);
+        if (latest) setBadge({ salon, count: latest.items.length });
+      },
       () => undefined,
     );
     return () => controller.abort();

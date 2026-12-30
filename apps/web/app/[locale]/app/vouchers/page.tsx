@@ -838,17 +838,26 @@ export default function VouchersPage() {
   const [search, setSearch] = useState('');
   const { busy, lock, unlock } = useSubmitLock();
 
+  // A refresh after an earlier sale can finish after the next one.
+  const listRequest = useRef(0);
   const load = useCallback(async () => {
     if (!manager) return;
+    const request = ++listRequest.current;
     try {
-      setList(await api<GiftVoucherList>(base));
+      const next = await api<GiftVoucherList>(base);
+      if (request !== listRequest.current) return;
+      setList(next);
+      setError('');
     } catch (err) {
-      setError(errorText(t, err));
+      if (request === listRequest.current) setError(errorText(t, err));
     }
   }, [base, manager, t]);
 
   useEffect(() => {
     void load();
+    return () => {
+      listRequest.current++;
+    };
   }, [load]);
 
   const [exporting, setExporting] = useState(false);

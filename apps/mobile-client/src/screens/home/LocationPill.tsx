@@ -1,5 +1,5 @@
 import { useLargeText } from '../useLargeText';
-import { type ComponentRef, memo, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Linking,
@@ -53,6 +53,12 @@ export const LocationPill = memo(function LocationPill(props: Props) {
   }, [gps, t.catalog.locationFailed]);
   const term = query.trim();
   const open = top !== undefined;
+  const settingsRequest = useRef(0);
+  useLayoutEffect(() => {
+    return () => {
+      settingsRequest.current++;
+    };
+  }, [open, term, gps, t.catalog.locationFailed]);
   useEffect(() => {
     void savedPlaces().then(setRecent);
   }, []);
@@ -114,7 +120,12 @@ export const LocationPill = memo(function LocationPill(props: Props) {
     if (Platform.OS === 'web') {
       setMessage(t.catalog.locationFailed);
       props.onRefresh();
-    } else void Linking.openSettings().catch(() => setMessage(t.catalog.locationFailed));
+    } else {
+      const request = ++settingsRequest.current;
+      void Linking.openSettings().catch(() => {
+        if (request === settingsRequest.current) setMessage(t.catalog.locationFailed);
+      });
+    }
   }
   const swipe = PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, g) =>

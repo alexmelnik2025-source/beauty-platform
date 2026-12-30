@@ -10,6 +10,7 @@ export function TierBadge({ t, tier }: { t: Dictionary; tier: ClientLoyaltyCard[
   if (!tier || !name) return null;
   return (
     <BadgeText
+      role="img"
       accessibilityLabel={fill(t.bonuses.tier, { name })}
       style={[styles.badge, tier.next ? styles.silver : styles.top]}
     >

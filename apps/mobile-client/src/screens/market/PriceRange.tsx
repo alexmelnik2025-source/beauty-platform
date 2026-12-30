@@ -4,7 +4,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { Locale } from '../../api';
 import { colors } from '../../ui';
 import { marketWords } from '../marketWords';
-import type { Filters } from './catalog';
+import { priceBounds, type Filters } from './catalog';
 
 const targetSize = 44;
 
@@ -20,6 +20,7 @@ export function PriceRange({
   locale: Locale;
 }) {
   const marketPrice = useMarketPrice();
+  const [crossed, setCrossed] = useState<'min' | 'max'>();
   const [width, setWidth] = useState(0);
   // Offset the two tracks by one target so equal values leave both thumbs reachable.
   const travel = Math.max(0, width - 2 * targetSize);
@@ -27,13 +28,15 @@ export function PriceRange({
   const { min, max, currency } = range;
   const span = max - min;
   if (span <= 0) return null;
-  const low = selection.min ?? min,
-    high = selection.max ?? max;
+  const bounds = priceBounds(selection);
+  const low = bounds.min ?? min,
+    high = bounds.max ?? max;
+  const error = (selection.min ?? min) > high ? 'min' : low === high ? crossed : undefined;
   const words = marketWords[locale];
   const format = (price: number) => marketPrice(price, currency, locale);
   const fraction = (value: number) => (value - min) / span;
   return (
-    <View style={{ gap: 6 }}>
+    <View style={[{ gap: 6 }, error && styles.invalid]}>
       <View style={styles.labels}>
         <Text>
           {words.min} {format(low)}
@@ -68,10 +71,10 @@ export function PriceRange({
           const value = key === 'min' ? low : high;
           const label = words.price + ' ' + words[key];
           const change = (next: number) => {
-            const bounded =
-              key === 'min'
-                ? Math.max(min, Math.min(next, high))
-                : Math.min(max, Math.max(next, low));
+            if (!Number.isFinite(next)) return;
+            const requested = Math.max(min, Math.min(max, next));
+            const bounded = key === 'min' ? Math.min(requested, high) : Math.max(requested, low);
+            setCrossed(bounded !== requested ? key : undefined);
             if (bounded === value) return;
             onChange({
               ...selection,
@@ -87,6 +90,7 @@ export function PriceRange({
                 type="range"
                 className="market-range"
                 aria-label={label}
+                aria-invalid={error === key || undefined}
                 aria-valuetext={format(value)}
                 aria-valuemin={key === 'min' ? min : low}
                 aria-valuemax={key === 'max' ? max : high}
@@ -94,7 +98,9 @@ export function PriceRange({
                 max={max}
                 value={value}
                 style={{ left: offset }}
-                onChange={(event) => change(Number(event.target.value))}
+                onChange={(event) =>
+                  change(event.target.value === '' ? range[key] : Number(event.target.value))
+                }
                 onKeyDown={(event) => {
                   if (['ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowDown'].includes(event.key)) {
                     event.preventDefault();
@@ -143,10 +149,16 @@ export function PriceRange({
           );
         })}
       </View>
+      {error && (
+        <Text accessibilityRole="alert" style={{ color: colors.danger }}>
+          ! {words.price} {words.min} ≤ {words.price} {words.max}
+        </Text>
+      )}
     </View>
   );
 }
 const styles = StyleSheet.create({
+  invalid: { borderWidth: 1, borderColor: colors.danger, borderRadius: 8 },
   labels: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'space-between' },
   target: {
     width: targetSize,

@@ -189,6 +189,7 @@ export const sq: Dict = {
   auth: {
     ...en.auth,
     password: 'Fjalëkalimi',
+    passwordTooLong: 'Maksimumi 128 karaktere',
     forgotLink: 'Harruat fjalëkalimin?',
     noAccount: 'Nuk keni ende llogari?',
     codeSignIn: 'Hyr me kod nga emaili',

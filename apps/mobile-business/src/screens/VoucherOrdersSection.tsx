@@ -24,6 +24,8 @@ import { Button, Card, colors, ErrorText, Heading, Pressable, switchTouchTarget 
 import {
   amountsText,
   ORDER_METHODS,
+  orderClient,
+  payableOrder,
   orderKey,
   orderLine,
   orderPayError,
@@ -48,11 +50,12 @@ export function WaitingOrders(props: {
   onPay: (order: GiftVoucherOrder) => void;
 }) {
   const { w, orders, count } = props;
-  const shown = orders.length === count ? String(count) : `${orders.length} / ${count}`;
+  const payable = orders.filter(payableOrder);
+  const shown = payable.length === count ? String(count) : `${payable.length} / ${count}`;
   const labels = new Map<string, number>();
-  const rows = orders.map((order) => {
+  const rows = payable.map((order) => {
     const amount = voucherMoney(order.amountGrosze, props.currency, props.locale);
-    const label = `${w.take}: ${w.item}, ${order.clientName}, ${amount}`;
+    const label = `${w.take}: ${w.item}, ${orderClient(order, w)}, ${amount}`;
     labels.set(label, (labels.get(label) ?? 0) + 1);
     return { order, amount, label };
   });
@@ -61,6 +64,7 @@ export function WaitingOrders(props: {
       <Text role="heading" aria-level={2} style={styles.subheading}>
         {fill(w.waiting, { n: shown })}
       </Text>
+      {payable.length !== orders.length ? <ErrorText>{w.ordersFailed}</ErrorText> : null}
       {rows.map(({ order, amount, label }) => {
         return (
           <Card key={order.id}>
@@ -68,7 +72,7 @@ export function WaitingOrders(props: {
               <Text style={styles.bold}>{w.item}</Text>
               <Text style={styles.bold}>{amount}</Text>
             </View>
-            <Text style={styles.text}>{order.clientName}</Text>
+            <Text style={styles.text}>{orderClient(order, w)}</Text>
             <Text style={styles.muted}>{orderLine(order, props.today, w)}</Text>
             <View style={styles.take}>
               <Button
@@ -102,39 +106,50 @@ export function VoucherPayment(props: {
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const paying = useRef(false);
   // One key for one payment: a repeated tap after a lost answer is the same payment.
   const attempt = useRef<{ method: OrderMethod; key: string } | null>(null);
   const amount = voucherMoney(order.amountGrosze, salon.currency, props.locale);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!busy) onBack();
+      if (!paying.current) onBack();
       return true;
     });
     return () => sub.remove();
-  }, [busy, onBack]);
+  }, [onBack]);
 
   async function pay() {
-    if (busy) return;
+    if (paying.current) return;
     if (!method) return setMissing(true);
+    paying.current = true;
     setBusy(true);
     setError('');
     if (attempt.current?.method !== method) attempt.current = { method, key: orderKey() };
     try {
-      await api.payVoucherOrder(
+      const result = await api.payVoucherOrder(
         salon.orgId,
         salon.locationId,
         order.id,
         method,
         attempt.current.key,
       );
-      props.onDone(true);
+      if (
+        result?.status !== 'paid' ||
+        result.id !== order.id ||
+        result.amountGrosze !== order.amountGrosze
+      ) {
+        throw new Error('Unconfirmed voucher payment');
+      }
     } catch (e) {
       const failure = orderPayError(e, t, w);
       if (failure.closed) return props.onDone(false, failure.text);
+      paying.current = false;
       setError(failure.text);
       setBusy(false);
+      return;
     }
+    props.onDone(true);
   }
 
   const stack = width <= 320 || fontScale >= 1.3;
@@ -152,7 +167,7 @@ export function VoucherPayment(props: {
       <View>
         <Heading>{w.payTitle}</Heading>
         <Text style={styles.muted}>
-          {order.clientName} · № {order.number}
+          {orderClient(order, w)} · № {order.number}
         </Text>
       </View>
       <Text style={styles.amount}>{amount}</Text>
@@ -216,6 +231,12 @@ function AmountField(props: {
   );
 }
 
+function validSettings(settings: GiftVoucherSettings) {
+  return (
+    typeof settings?.enabled === 'boolean' && !('wrong' in readSellingForm(sellingForm(settings)))
+  );
+}
+
 /** The owner's switch "Sprzedawaj karty podarunkowe w aplikacji" and the amounts the client sees. */
 export function VoucherSelling(props: {
   api: BusinessApi;
@@ -234,6 +255,7 @@ export function VoucherSelling(props: {
   const [wrong, setWrong] = useState<'amounts' | 'min' | 'max' | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
   const [hint, setHint] = useState(false);
 
   useEffect(() => {
@@ -241,6 +263,7 @@ export function VoucherSelling(props: {
     api.voucherSettings(orgId, locationId).then(
       (next) => {
         if (!live) return;
+        if (!validSettings(next)) return setFailed(true);
         setFailed(false);
         setSettings(next);
       },
@@ -253,15 +276,19 @@ export function VoucherSelling(props: {
   }, [api, orgId, locationId, tries]);
 
   async function save(next: GiftVoucherSettings) {
-    if (busy) return;
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true);
     setError('');
     try {
-      setSettings(await api.saveVoucherSettings(orgId, locationId, next));
+      const saved = await api.saveVoucherSettings(orgId, locationId, next);
+      if (!validSettings(saved)) return setError(t.error.generic);
+      setSettings(saved);
       setForm(null);
     } catch (e) {
       setError(errorText(e, t) || t.error.network);
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }

@@ -36,7 +36,9 @@ export function appendPage(shown: HistoryEntry[], page: HistoryEntry[]): History
 /** "Zmieniono usługę: Strzyżenie" — an action we do not know yet is shown as it is. */
 export function historyTitle(entry: HistoryEntry, t: Dictionary): string {
   const action = t.history.actions[entry.action] ?? entry.action;
-  return entry.entityName ? `${action}: ${entry.entityName}` : action;
+  return typeof entry.entityName === 'string' && entry.entityName.trim()
+    ? `${action}: ${entry.entityName}`
+    : action;
 }
 
 export function historyFormatters(locale: DayLocale, timeZone: string) {
@@ -71,7 +73,8 @@ export function historyLine(
   timeZone: string,
   formatters = historyFormatters(locale, timeZone),
 ): string {
-  const parts = [entry.actor?.name ?? t.history.system];
+  const actor = entry.actor?.name ?? t.history.system;
+  const parts = typeof actor === 'string' && actor.trim() ? [actor] : [];
   const when = Date.parse(entry.at);
   if (Number.isFinite(when)) parts.push(formatters.timestamp.format(when));
   if (entry.date && isScheduleDate(entry.date)) {

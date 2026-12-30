@@ -23,7 +23,7 @@ import { ApiError, type ClientApi, type Locale, type PublicLocation } from '../a
 import { waitlistWords } from './waitlistWords';
 import { errorText, formFailure, isNetworkError, validationField } from '../errors';
 import { FieldGroup, FormFeedback } from '../FormFeedback';
-import { dayChip, formatDay } from '../format';
+import { dayChip, formatDay, parseInstant } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { Button, colors, FieldInput, Pressable, switchTouchTarget } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
@@ -180,9 +180,13 @@ export function WaitlistPanel(props: {
         ? []
         : Array.from(props.days)
             .filter(
-              ([, day]) =>
+              ([date, day]) =>
+                Number.isFinite(parseInstant(date + 'T00:00:00Z')) &&
+                Array.isArray(day?.slots) &&
                 !day.slots.some(
                   (slot) =>
+                    typeof slot?.time !== 'string' ||
+                    !/^([01]\d|2[0-3]):[0-5]\d$/.test(slot.time) ||
                     !limited ||
                     (slot.time >= from &&
                       minutes(slot.time) + (day.durationMinutes ?? props.duration) <= minutes(to)),
@@ -283,6 +287,9 @@ export function WaitlistPanel(props: {
         if (submitting.current !== request) return;
         // An ambiguous response needs the same read-before-retry as a lost response.
         if (
+          !result ||
+          typeof result !== 'object' ||
+          Array.isArray(result) ||
           (result.alreadyWaiting !== undefined && typeof result.alreadyWaiting !== 'boolean') ||
           (result.date !== undefined && result.date !== date) ||
           (result.status !== undefined && result.status !== 'waiting')
