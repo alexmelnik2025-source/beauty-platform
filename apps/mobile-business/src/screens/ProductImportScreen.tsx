@@ -37,6 +37,10 @@ import { shopPolicyWords } from './shopPolicyWords';
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
+function validRow(row: ImportRow) {
+  return typeof row?.key === 'string' && row.key.trim().length > 0 && typeof row.name === 'string';
+}
+
 type Props = {
   api: BusinessApi;
   salon: SalonChoice;
@@ -84,7 +88,8 @@ export default function ProductImportScreen({ api, salon, t, locale, onClose, on
       (result) => {
         if (!signal.aborted) {
           setLoading(false);
-          show(result);
+          if (result.products.every(validRow)) show(result);
+          else setError(t.error.generic);
         }
       },
       (cause) => {
@@ -130,8 +135,19 @@ export default function ProductImportScreen({ api, salon, t, locale, onClose, on
         }
         const type = /\.xml$/i.test(asset.name) ? 'application/xml' : 'text/csv';
         const feed = await withNetworkTimeout(service.preview(file, type, signal), signal);
-        if (!feed.feedId || !Array.isArray(feed.products)) throw new Error('Invalid feed');
-        if (!signal.aborted) show(feed);
+        if (signal.aborted) return;
+        if (
+          typeof feed?.feedId !== 'string' ||
+          !feed.feedId.trim() ||
+          !Number.isSafeInteger(feed.unreadable) ||
+          feed.unreadable < 0 ||
+          !Array.isArray(feed.products) ||
+          !feed.products.every(validRow)
+        ) {
+          setError(w.invalid);
+          return;
+        }
+        show(feed);
       } finally {
         if (asset.file) URL.revokeObjectURL(asset.uri);
       }
@@ -290,7 +306,9 @@ export default function ProductImportScreen({ api, salon, t, locale, onClose, on
               ) : (
                 preview && (
                   <Text role="status" accessibilityLiveRegion="polite" style={styles.hint}>
-                    {foundProducts(locale, preview.products.length)}
+                    {preview.products.length
+                      ? foundProducts(locale, preview.products.length)
+                      : t.salon.choiceNone}
                   </Text>
                 )
               )}

@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, ClientLoyaltyCard, Locale } from '../api';
+import { useSingleTap } from './profile/useSingleTap';
 import { tierText } from '../bonus';
 import type { Dictionary } from '../i18n';
 import { TierBadge } from '../TierBadge';
@@ -22,6 +23,7 @@ export function SalonTierRow({
   locale: Locale;
   onPress: () => void;
 }) {
+  const open = useSingleTap(onPress);
   const detailId = useId();
   const [card, setCard] = useState<ClientLoyaltyCard>();
   useEffect(() => {
@@ -29,7 +31,7 @@ export function SalonTierRow({
     setCard(undefined);
     void withNetworkTimeout(api.loyalty())
       .then(({ items }) => {
-        if (live) setCard(items.find((item) => item.bookingSlug === slug));
+        if (live) setCard(items.find((item) => item?.bookingSlug === slug));
       })
       .catch(() => {
         // The optional loyalty summary should never block booking.
@@ -39,7 +41,18 @@ export function SalonTierRow({
     };
   }, [api, slug]);
 
-  if (!card?.enabled || card.bookingSlug !== slug || !card.tier?.current?.name?.trim()) return null;
+  if (!card?.enabled || card.bookingSlug !== slug) return null;
+  const name = card.tier?.current?.name;
+  if (typeof name !== 'string' || !name.trim()) return null;
+  const next = card.tier?.next;
+  if (
+    next != null &&
+    (typeof next.name !== 'string' ||
+      !next.name.trim() ||
+      !Number.isSafeInteger(next.missing) ||
+      next.missing < 0)
+  )
+    return null;
   const tier = tierText(t, card, locale);
   if (!tier) return null;
   return (
@@ -48,7 +61,7 @@ export function SalonTierRow({
       accessibilityLabel={tier.title}
       aria-describedby={detailId}
       accessibilityHint={`${tier.detail}. ${t.bonuses.tab}`}
-      onPress={onPress}
+      onPress={open}
       style={styles.row}
     >
       {!large && <TierBadge t={t} tier={card.tier} />}

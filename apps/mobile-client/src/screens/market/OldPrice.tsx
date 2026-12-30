@@ -12,7 +12,11 @@ export function OldPrice({
   const marketPrice = useMarketPrice();
   if (!offer.compareAtPriceGrosze || offer.compareAtPriceGrosze <= offer.priceGrosze) return null;
   return (
-    <Text style={{ textDecorationLine: 'line-through', color: colors.muted }}>
+    <Text
+      accessible={false}
+      aria-hidden={true}
+      style={{ textDecorationLine: 'line-through', color: colors.muted }}
+    >
       {marketPrice(offer.compareAtPriceGrosze, offer.currency, locale)}
     </Text>
   );

@@ -39,7 +39,14 @@ const states = {
     version: 3,
   },
 };
-const sale = { id: 's', productId: 'p', name: 'Pasta', quantity: 1, totalGrosze: 3995 };
+const sale = {
+  id: 's',
+  productId: 'p',
+  name: 'Pasta',
+  quantity: 1,
+  unitPriceGrosze: 3995,
+  totalGrosze: 3995,
+};
 
 /** The visit on a small mock server; every write is kept in the order it came. */
 async function openVisit(

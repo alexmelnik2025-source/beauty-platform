@@ -46,7 +46,7 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
 
-  function show(next: ReferralSettings, afterSave = false) {
+  function show(next: ReferralSettings, previousVersion?: number) {
     // Validate before replacing the draft. Missing amounts on read can still be corrected.
     if (
       !next ||
@@ -57,7 +57,10 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
           next.version < 0 ||
           (next.currency != null && typeof next.currency !== 'string') ||
           (next.friendsCame != null && !Number.isSafeInteger(next.friendsCame)))) ||
-      (afterSave && 'problem' in referralTerms(referralDraft(next)))
+      (previousVersion !== undefined &&
+        (!Number.isSafeInteger(next.version) ||
+          next.version <= previousVersion ||
+          'problem' in referralTerms(referralDraft(next))))
     )
       throw new ApiError(502, 'Invalid referral settings');
 
@@ -109,7 +112,10 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
     setError('');
     setNote('');
     try {
-      show(await api.saveReferral(orgId, { ...check.terms, version: settings.version }), true);
+      show(
+        await api.saveReferral(orgId, { ...check.terms, version: settings.version }),
+        settings.version,
+      );
       setNote(w.saved);
     } catch (e) {
       if (
@@ -277,7 +283,7 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
             <View testID="referral-counters">
               <View style={s.counter}>
                 <Text style={[s.text, s.grow]}>{w.friendsCame}</Text>
-                <Text style={s.number}>{settings.friendsCame}</Text>
+                <Text style={s.number}>{settings.friendsCame ?? '—'}</Text>
               </View>
               <View style={[s.counter, s.divided]}>
                 <Text style={[s.text, s.grow]}>{w.bonusesGiven}</Text>

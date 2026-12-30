@@ -156,7 +156,7 @@ for (const required of [false, true])
         required ? w.markAll : w.mark,
         pl.accounting.missing,
         '123 wizyty',
-        /^123\s?456,78\s*zł$/,
+        /^123[\s\u200b]*456,78[\s\u200b]*zł$/,
       ])
         await fits(page.getByText(text, { exact: true }));
       const later = button(page, w.later);

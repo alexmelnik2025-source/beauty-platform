@@ -80,13 +80,21 @@ export function AnalysisScreen(props: {
   const { orgId, locationId } = props.salon;
   const staffId = person?.id;
   const active = useTabPage();
-  const [attempt, setAttempt] = useState(0);
-  const [data, setData] = useState<MyAnalysis | null>(null);
-  const [error, setError] = useState<unknown>(null);
+  const [request, setRequest] = useState<{
+    api: BusinessApi;
+    orgId: string;
+    locationId: string;
+    staffId?: string;
+    attempt: number;
+  } | null>(null);
+  const attempt = request?.attempt ?? 0;
+  const [report, setData] = useState<MyAnalysis | null>(null);
+  const [failure, setError] = useState<unknown>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
+    setRequest({ api, orgId, locationId, staffId, attempt });
     setData(null);
     setError(null);
     withNetworkTimeout(api.myAnalysis(orgId, locationId, staffId, signal), signal)
@@ -111,6 +119,15 @@ export function AnalysisScreen(props: {
     return () => sub.remove();
   }, [active, onBack]);
 
+  // The heading changes before the loading effect clears the previous report.
+  const changing =
+    request &&
+    (request.api !== api ||
+      request.orgId !== orgId ||
+      request.locationId !== locationId ||
+      request.staffId !== staffId);
+  const data = changing ? null : report;
+  const error = changing ? null : failure;
   return (
     <ScrollView contentContainerStyle={styles.screen}>
       <View style={styles.back}>
@@ -124,7 +141,11 @@ export function AnalysisScreen(props: {
               ? t.analysis.denied
               : errorText(error, t) || t.error.network}
           </ErrorText>
-          <Button kind="secondary" label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
+          <Button
+            kind="secondary"
+            label={t.retry}
+            onPress={() => setRequest(request && { ...request, attempt: attempt + 1 })}
+          />
         </View>
       ) : data ? (
         <AnalysisCards data={data} t={t} locale={locale} voice={person ? 'person' : 'own'}>

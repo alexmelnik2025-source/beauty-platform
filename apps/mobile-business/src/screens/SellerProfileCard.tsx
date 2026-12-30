@@ -58,10 +58,21 @@ function hasWriteMetadata(seller: Seller) {
   return nonBlank(seller.organizationId) && Number.isInteger(seller.version);
 }
 
-function validProfile(data: SellerProfile, orgId: string, id: string, t: Dictionary) {
+function availableAt(seller: Seller, locationId: string) {
+  return !seller.locationIds.length || seller.locationIds.includes(locationId);
+}
+
+function validProfile(
+  data: SellerProfile,
+  orgId: string,
+  id: string,
+  locationId: string,
+  t: Dictionary,
+) {
   if (!data || !validSeller(data.seller, orgId) || data.seller.id !== id) return false;
   const { seller, profile, agreementVersion, countries, permittedCountries } = data;
   return (
+    availableAt(seller, locationId) &&
     (hasWriteMetadata(seller) || (seller.status === 'draft' && profile === null)) &&
     Object.hasOwn(t.sellerProfile.statuses, seller.status) &&
     nonBlank(agreementVersion) &&
@@ -99,16 +110,14 @@ function Shops({ api, salon, t }: Props) {
       if (id) {
         const result = await withNetworkTimeout(api.sellerProfile(orgId, id, signal), signal);
         if (signal.aborted) return;
-        if (!validProfile(result, orgId, id, t)) return setError(t.error.generic);
+        if (!validProfile(result, orgId, id, locationId, t)) return setError(t.error.generic);
         setData(result);
       } else {
         const list = await withNetworkTimeout(api.sellers(orgId, signal), signal);
         if (signal.aborted) return;
         if (!Array.isArray(list) || !list.every((shop) => validSeller(shop, orgId)))
           return setError(t.error.generic);
-        const available = list.filter(
-          (shop) => !shop.locationIds.length || shop.locationIds.includes(locationId),
-        );
+        const available = list.filter((shop) => availableAt(shop, locationId));
         setShops(available);
         if (available.length === 1 && available[0]!.locationIds.length) setId(available[0]!.id);
       }
@@ -168,6 +177,7 @@ function Shops({ api, salon, t }: Props) {
       {data && data.seller.id === id && (
         <ProfileForm
           key={id}
+          locationId={locationId}
           api={api}
           data={data}
           t={t}
@@ -182,6 +192,7 @@ function Shops({ api, salon, t }: Props) {
 }
 
 function ProfileForm({
+  locationId,
   api,
   data,
   t,
@@ -189,6 +200,7 @@ function ProfileForm({
   onSaved,
 }: {
   api: BusinessApi;
+  locationId: string;
   data: SellerProfile;
   t: Dictionary;
   reload: () => void;
@@ -226,7 +238,7 @@ function ProfileForm({
         api.submitSellerProfile(seller.organizationId, seller.id, body),
       );
       // A draft may have no profile on read, but a successful submission must return it.
-      if (!validProfile(result, seller.organizationId, seller.id, t) || !result.profile)
+      if (!validProfile(result, seller.organizationId, seller.id, locationId, t) || !result.profile)
         return setError(t.error.generic);
       setValues(sellerFields(result.profile));
       setAccepted(false);
@@ -238,9 +250,12 @@ function ProfileForm({
         cause instanceof ApiError &&
         cause.code === 'VALIDATION_ERROR' &&
         cause.details.length
-      )
-        setErrors(cause.details.map((detail) => detail.path));
-      else setError(errorText(cause, t));
+      ) {
+        const paths = cause.details.map((detail) => detail.path);
+        setErrors(paths);
+        const visibleFields: readonly string[] = [...fields, 'acceptAgreement'];
+        if (paths.some((path) => !visibleFields.includes(path))) setError(t.error.generic);
+      } else setError(errorText(cause, t));
     } finally {
       setSaving(false);
     }

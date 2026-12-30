@@ -7,6 +7,7 @@ import { errorText } from '../../errors';
 import { Button, ErrorText } from '../../ui';
 import { withNetworkTimeout } from '../../withNetworkTimeout';
 import { marketCard } from './marketStock';
+import { hasCompleteOffers } from './ProductCard';
 import { MarketProduct } from './MarketProduct';
 
 // Never fall back to a list or basket snapshot for a general Market card, even on a 404.
@@ -38,6 +39,10 @@ export function MarketCard({
     withNetworkTimeout(marketCard(api, id, signal, country)).then(
       (card) => {
         if (signal.aborted) return;
+        if (!hasCompleteOffers(card.offers)) {
+          setFailure(new Error('Incomplete product offers'));
+          return;
+        }
         setProduct(card);
         refresh(id, card);
       },

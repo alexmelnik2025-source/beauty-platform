@@ -34,7 +34,7 @@ export function SalonAction({
   return (
     <Pressable
       role="button"
-      accessibilityLabel={label ?? title}
+      accessibilityLabel={label?.trim() ? label : title}
       accessibilityHint={hint}
       aria-describedby={hintId}
       aria-expanded={expanded}
