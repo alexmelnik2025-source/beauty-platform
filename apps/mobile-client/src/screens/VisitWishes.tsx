@@ -66,7 +66,18 @@ export function WishesPage(props: {
   const words = visitCardWords[props.locale];
   const large = useLargeText();
   const [asking, setAsking] = useState(false);
-  const question = asking && changed;
+  const question = asking && changed && !busy;
+  const retry = props.failure?.retry;
+  const failure =
+    props.failure && retry
+      ? {
+          ...props.failure,
+          retry: () => {
+            setAsking(false);
+            return retry();
+          },
+        }
+      : props.failure;
 
   function back() {
     if (busy) return;
@@ -112,7 +123,7 @@ export function WishesPage(props: {
             props.onChange(value);
           }}
         />
-        <FormFeedback failure={props.failure} retryLabel={t.retry} busy={busy} />
+        <FormFeedback failure={failure} retryLabel={t.retry} busy={busy} />
         {question ? null : (
           <Button label={words.save} busy={busy} disabled={!changed} onPress={save} />
         )}
