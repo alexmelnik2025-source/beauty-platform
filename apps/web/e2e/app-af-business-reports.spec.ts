@@ -115,6 +115,8 @@ for (const [locale, language] of [
                 commissionPercent: 100,
                 commissionGrosze: 1234567891,
                 productsGrosze: 0,
+                productCommissionPercent: 0,
+                productCommissionGrosze: 0,
                 tipsGrosze: 0,
                 payoutGrosze: full ? 1234567891 : 0,
               },
