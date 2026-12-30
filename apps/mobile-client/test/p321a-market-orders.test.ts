@@ -66,7 +66,9 @@ afterEach(async () => {
   vi.resetAllMocks();
 });
 function List() {
-  const data = useMarketOrders(true, t);
+  return orderList(useMarketOrders(true, t));
+}
+function orderList(data: ReturnType<typeof useMarketOrders>) {
   return createElement(MarketOrders, {
     data,
     t,
@@ -124,11 +126,31 @@ it('keeps the previous list and offers retry for an order without status', async
   ).toBe(true);
   control(t.retry);
 });
-it('does not count missing quantities as products or crash on null items', async () => {
+it('offers retry when the server returns incomplete order items', async () => {
   fetchMock.mockResolvedValueOnce(Response.json({ orders: [{ ...order, items: [null, {}] }] }));
   await act(async () => root.render(createElement(List)));
-  const label = pressable.mock.calls.find(([p]) => p.accessibilityLabel.startsWith('Studio'))![0]
+  expect(shown(t.error.network)).toBe(true);
+  expect(shown(w.empty)).toBe(false);
+  control(t.retry);
+});
+it('does not count missing quantities as products or crash on null items', async () => {
+  // The API rejects incomplete items, so exercise the row fallback directly.
+  const partial = JSON.parse(JSON.stringify({ ...order, items: [null, {}] })) as Ticket;
+  await act(async () =>
+    root.render(
+      orderList({
+        rows: [partial],
+        count: 1,
+        loading: false,
+        failure: '',
+        refresh: undefined,
+        update: vi.fn(),
+      }),
+    ),
+  );
+  const label = pressable.mock.calls.find(([p]) => p.accessibilityLabel.startsWith('Studio'))?.[0]
     .accessibilityLabel;
+  expect(label).toBeDefined();
   expect(label).toContain('—');
   expect(label).not.toMatch(/NaN|undefined/);
 });

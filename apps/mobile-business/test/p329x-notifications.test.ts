@@ -1,15 +1,17 @@
 import React, { act, createElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { BusinessApi } from '../src/api';
+import type { BusinessApi, OpenVisits } from '../src/api';
 import { DICTIONARIES } from '../src/i18n';
 import type { NewsRow, Notice } from '../src/notifications';
 import type { NoticeCard } from '../src/screens/NoticeCard';
+import { OpenVisitsCard } from '../src/screens/OpenVisitsScreen';
 import { NotificationsScreen } from '../src/screens/NotificationsScreen';
 
 type Card = Parameters<typeof NoticeCard>[0];
 const cards = new Map<string, Card>();
 const visit = vi.fn((_props: { id: string }) => null);
 let empty: ReactNode;
+let openVisitsList: OpenVisits | undefined;
 let retry: (() => void) | undefined;
 const t = DICTIONARIES.en;
 
@@ -25,14 +27,19 @@ vi.mock('react-native', async () => ({
   }) => {
     empty = props.data.length ? undefined : props.ListEmptyComponent?.props.children;
     retry = undefined;
+    openVisitsList = undefined;
     function inspect(node: ReactNode) {
       React.Children.forEach(node, (child) => {
         if (
-          !React.isValidElement<{ children?: ReactNode; label?: string; onPress?: () => void }>(
-            child,
-          )
+          !React.isValidElement<{
+            children?: ReactNode;
+            list?: OpenVisits;
+            label?: string;
+            onPress?: () => void;
+          }>(child)
         )
           return;
+        if (child.type === OpenVisitsCard) openVisitsList = child.props.list;
         if (child.props.label === t.retry) retry = child.props.onPress;
         inspect(child.props.children);
       });
@@ -132,7 +139,23 @@ it('keeps the empty inbox visible when only the separate open visits request fai
 });
 
 it('hides the empty message when the open visits card has work to show', async () => {
-  await mount({ openVisits: async () => ({ ...noVisits, total: 1 }) });
+  const date = '2026-12-29';
+  const list: OpenVisits = {
+    total: 1,
+    days: [{ date, count: 1 }],
+    visits: [
+      {
+        date,
+        time: '13:00',
+        appointmentId: 'visit',
+        customerName: 'Ada',
+        staffName: 'Eva',
+        serviceName: 'Cut',
+      },
+    ],
+  };
+  await mount({ openVisits: async () => list });
+  expect(openVisitsList).toEqual(list);
   expect(empty).toBeUndefined();
 });
 

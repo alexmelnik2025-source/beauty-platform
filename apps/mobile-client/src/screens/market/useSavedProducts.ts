@@ -17,10 +17,12 @@ export function savedReducer(
 ): SavedState {
   if ('toggle' in action) return { ...state, ids: toggleId(state.ids, action.toggle), dirty: true };
   const list = Array.isArray(action.load) ? action.load : [];
-  const stored = [
-    ...new Set(list.filter((id): id is string => typeof id === 'string' && !!id.trim())),
-  ];
-  return { ...state, loaded: true, ids: state.ids.reduce(toggleId, stored) };
+  const stored = new Set<string>();
+  for (const id of list) {
+    const value = typeof id === 'string' ? id.trim() : '';
+    if (value) stored.add(value);
+  }
+  return { ...state, loaded: true, ids: state.ids.reduce(toggleId, [...stored]) };
 }
 
 // Product hearts belong to this device. The client favorites API stores salons only.
