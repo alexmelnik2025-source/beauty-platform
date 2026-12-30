@@ -1,10 +1,11 @@
-import { memo, useEffect, useId, useMemo, useState } from 'react';
+import { memo, useEffect, useId, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, DirectorySalon, Locale } from '../api';
 import { formatKm, formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { useOpenNow, salonRatingContent } from '../OpenNow';
 import { withNetworkTimeout } from '../withNetworkTimeout';
+import { useSingleTap } from './profile/useSingleTap';
 import { nearestSalons } from '../location';
 import { addressText } from '../salon';
 import { errorText } from '../errors';
@@ -42,8 +43,9 @@ export const NearbySalons = memo(function NearbySalons(props: {
         { locale, signal: controller.signal, refresh: attempt > 0 },
       ),
     )
-      .then(({ items }) => {
-        if (controller.signal.aborted) return;
+      .then((response) => {
+        if (controller.signal.aborted || !Array.isArray(response?.items)) return;
+        const { items } = response;
         const seen = new Set([slug]);
         const neighbours = nearestSalons(items, items.length).filter((salon) => {
           if (
@@ -97,16 +99,6 @@ export const NearbySalons = memo(function NearbySalons(props: {
   );
 });
 
-function validTimeZone(timeZone: string) {
-  if (!timeZone) return false;
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function NearbyLink({
   salon: s,
   t,
@@ -120,35 +112,23 @@ function NearbyLink({
   detailsId: string;
   onOpen: (salon: DirectorySalon) => void;
 }) {
-  const hasSchedule = useMemo(
-    () =>
-      Array.isArray(s.todayHours) &&
-      s.todayHours.every(
-        (hour) =>
-          typeof hour?.start === 'string' &&
-          hour.start.trim() &&
-          typeof hour.end === 'string' &&
-          hour.end.trim(),
-      ) &&
-      validTimeZone(s.timezone),
-    [s.timezone, s.todayHours],
-  );
-  // Keep the hook unconditional, but never display hours in a substitute time zone.
-  const current = useOpenNow({
-    salon: hasSchedule ? s : { timezone: 'UTC', todayHours: [] },
-    t,
-    locale,
+  const open = useSingleTap(() => onOpen(s));
+  const status = useOpenNow({ salon: s, t, locale });
+  const rating = salonRatingContent({ salon: s, t, locale, style: styles.strong });
+  const address = addressText({
+    addressLine: typeof s.addressLine === 'string' ? s.addressLine : '',
+    postalCode: typeof s.postalCode === 'string' ? s.postalCode : '',
+    city: typeof s.city === 'string' ? s.city : '',
   });
-  const status = hasSchedule ? current : null;
-  const rating = Number.isFinite(s.rating)
-    ? salonRatingContent({ salon: s, t, locale, style: styles.strong })
-    : null;
-  const address = addressText(s);
   const distance = fill(t.salon.nearbyDistance, {
     km: formatKm(s.distanceKm ?? 0, locale),
   });
   const price =
-    s.priceFromGrosze != null
+    s.priceFromGrosze != null &&
+    Number.isSafeInteger(s.priceFromGrosze) &&
+    s.priceFromGrosze >= 0 &&
+    typeof s.currency === 'string' &&
+    /^[a-z]{3}$/i.test(s.currency)
       ? fill(t.catalog.priceFrom, {
           price: formatPrice(s.priceFromGrosze, s.currency, locale),
         })
@@ -166,7 +146,7 @@ function NearbyLink({
       {...(Platform.OS === 'web' && {
         'aria-describedby': `${detailsId}-${s.slug}`,
       })}
-      onPress={() => onOpen(s)}
+      onPress={open}
       style={({ pressed }) => [styles.item, pressed && { opacity: 0.6 }]}
     >
       <Text style={styles.name}>{s.name}</Text>
