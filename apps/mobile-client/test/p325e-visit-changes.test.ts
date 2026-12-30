@@ -99,14 +99,12 @@ it('recomputes the salon day on retry across Warsaw midnight', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2030-12-31T22:59:59Z'));
   const panel = await open();
-  panel.freeTimes
-    .mockRejectedValueOnce(new TypeError('offline'))
-    .mockResolvedValueOnce({
-      timezone: visit.timezone,
-      serviceId: 'cut',
-      durationMinutes: 30,
-      slots: [slot],
-    });
+  panel.freeTimes.mockRejectedValueOnce(new TypeError('offline')).mockResolvedValueOnce({
+    timezone: visit.timezone,
+    serviceId: 'cut',
+    durationMinutes: 30,
+    slots: [slot],
+  });
   await act(async () => panel.state.startMoving());
   vi.setSystemTime(new Date(slot.start));
   await act(async () => {
