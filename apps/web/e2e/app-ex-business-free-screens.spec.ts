@@ -277,7 +277,18 @@ test('a lost hand-over response refreshes the sale after the server confirms han
   await page.route('**' + path + '/products', (route) =>
     route.fulfill({
       json: {
-        sales: handed ? [{ id: 'sale', name, quantity: 1, totalGrosze: 3500 }] : [],
+        sales: handed
+          ? [
+              {
+                id: 'sale',
+                productId: null,
+                name,
+                quantity: 1,
+                unitPriceGrosze: 3500,
+                totalGrosze: 3500,
+              },
+            ]
+          : [],
         totalGrosze: handed ? 3500 : 0,
       },
     }),

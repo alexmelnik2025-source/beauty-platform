@@ -370,6 +370,58 @@ describe('what the server refuses', () => {
   );
 });
 
+it('settles an ended zero-price visit by attendance alone and releases the specialist calendar', async () => {
+  await rules('required', false);
+  const visitRow = await visit(600, yesterday, 'confirmed');
+  await ctx.prisma.appointment.update({ where: { id: visitRow.id }, data: { priceGrosze: 0 } });
+  const ownShift = async () =>
+    ((await settlement(staff).expect(200)).body as DaySettlement).staff[0]!;
+  expect((await calendar()).settle).toMatchObject({
+    date: yesterday,
+    required: true,
+    missing: 1,
+    missingGrosze: 0,
+  });
+  const pending = await ownShift();
+  expect(pending).toMatchObject({
+    id: anna,
+    missing: 1,
+    settled: false,
+    visits: [{ id: visitRow.id, ended: true, completed: false, marked: false, dueGrosze: 0 }],
+  });
+  await finish(pending, staff).expect(409);
+  await ctx
+    .http()
+    .post(base + '/appointments/' + visitRow.id + '/status')
+    .set(staff.auth)
+    .send({ version: pending.visits[0]!.version, status: 'completed' })
+    .expect(200);
+  const ready = await ownShift();
+  expect(ready).toMatchObject({
+    missing: 0,
+    settled: false,
+    visits: [{ completed: true, marked: true, paid: false }],
+  });
+  const other = await createOrgWithLocation(ctx, owner, 'Other');
+  await ctx
+    .http()
+    .put(`/v1/organizations/${other.orgId}/locations/${other.locationId}/reports/settlement`)
+    .set(staff.auth)
+    .send({ date: yesterday, staffId: anna, snapshot: ready.snapshot })
+    .expect(404);
+  expect(await ctx.prisma.shiftSettlement.count()).toBe(0);
+  await finish(ready, staff).expect(200);
+  for (const user of [staff, manager, owner]) {
+    expect((await settlement(user).expect(200)).body).toMatchObject({
+      scope: user === staff ? 'own' : 'location',
+      servicesGrosze: 0,
+      productsGrosze: 0,
+      staff: [{ id: anna, settled: true, clients: 1, cashGrosze: 0, cardGrosze: 0 }],
+    });
+  }
+  expect((await calendar()).settle).toBeUndefined();
+});
+
 it('tells which open visits are over without changing the confirmation', async () => {
   await rules('reminder', false);
   await visit(600, yesterday, 'confirmed');

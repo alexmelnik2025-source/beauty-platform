@@ -1,6 +1,15 @@
 import { wrapText } from './profile/text';
 import { MarketAddress } from './MarketAddress';
-import { memo, useEffectEvent, useId, useState, useCallback, useEffect, useRef } from 'react';
+import {
+  memo,
+  useEffectEvent,
+  useId,
+  useState,
+  useCallback,
+  useLayoutEffect,
+  useEffect,
+  useRef,
+} from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Switch, Text, View } from 'react-native';
 import { ApiError, myDataFileName, type ClientApi, type ClientPerson, type Locale } from '../api';
 import { withNetworkTimeout } from '../withNetworkTimeout';
@@ -79,20 +88,34 @@ export const ProfileSettings = memo(function ProfileSettings(props: SettingsProp
   const { api, t, locale, onSessionEnded, busy, runAction } = props;
   // Task 97: "Download my data" (GDPR), as on the site.
   const [downloadError, setDownloadError] = useState<{ cause: unknown } | null>(null);
+  const activeExport = useRef<symbol | null>(null);
+  useLayoutEffect(
+    () => () => {
+      activeExport.current = null;
+    },
+    [api],
+  );
+
   const downloadData = useCallback(async () => {
+    if (activeExport.current) return;
+    const request = Symbol();
+    activeExport.current = request;
     const session = api.sessionId;
     try {
       const data = await withNetworkTimeout(api.exportData());
-      if (api.sessionId !== session || !api.signedIn) return;
+      if (activeExport.current !== request || api.sessionId !== session || !api.signedIn) return;
       await saveMyData(
         JSON.stringify(data, null, 2),
         myDataFileName(data),
         t.visits.downloadDataTitle,
       );
-      setDownloadError(null);
+      if (activeExport.current === request && api.sessionId === session) setDownloadError(null);
     } catch (e) {
+      if (activeExport.current !== request) return;
       if (!api.signedIn) return onSessionEnded();
-      setDownloadError({ cause: e });
+      if (api.sessionId === session) setDownloadError({ cause: e });
+    } finally {
+      if (activeExport.current === request) activeExport.current = null;
     }
   }, [api, t, onSessionEnded]);
 

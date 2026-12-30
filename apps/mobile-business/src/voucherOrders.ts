@@ -163,13 +163,34 @@ export function voucherMoney(grosze: number, currency: string, locale: Locale): 
 const plain = (text: string) =>
   text.normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/gi, 'l').toLowerCase().trim();
 
+export function orderClient(order: GiftVoucherOrder, w: OrderWords) {
+  return (typeof order.clientName === 'string' && order.clientName.trim()) || w.client;
+}
+
+export function payableOrder(order: GiftVoucherOrder) {
+  return (
+    order?.status === 'waiting' &&
+    typeof order.id === 'string' &&
+    order.id.trim() !== '' &&
+    Number.isSafeInteger(order.number) &&
+    order.number > 0 &&
+    Number.isSafeInteger(order.amountGrosze) &&
+    order.amountGrosze > 0 &&
+    order.amountGrosze <= 10_000_000 &&
+    order.amountGrosze % 100 === 0
+  );
+}
+
 /** The waiting orders by number ("4821", "№ 4821") or by a part of the client's name. */
 export function findOrders(orders: GiftVoucherOrder[], typed: string): GiftVoucherOrder[] {
+  if (!Array.isArray(orders)) return [];
   const text = plain(typed);
   if (!text) return orders;
   const number = /^(?:№|nr|no\.?|#)?\s*(\d+)$/.exec(text)?.[1];
   return orders.filter((order) =>
-    number ? String(order.number).startsWith(number) : plain(order.clientName ?? '').includes(text),
+    number
+      ? String(order?.number).startsWith(number)
+      : typeof order?.clientName === 'string' && plain(order.clientName).includes(text),
   );
 }
 
@@ -186,9 +207,12 @@ export function orderLine(
       ? w.today
       : order.date === yesterday
         ? w.yesterday
-        : order.date?.split('-').reverse().join('.');
-  const when = [day, order.time].filter(Boolean).join(', ');
-  return [`№ ${order.number}`, when, order.gift ? w.gift : w.self].filter(Boolean).join(' · ');
+        : typeof order.date === 'string'
+          ? order.date.split('-').reverse().join('.')
+          : '';
+  const when = [day, typeof order.time === 'string' && order.time].filter(Boolean).join(', ');
+  const recipient = typeof order.gift === 'boolean' ? (order.gift ? w.gift : w.self) : '';
+  return [order.number && `№ ${order.number}`, when, recipient].filter(Boolean).join(' · ');
 }
 
 export type OrderPayFailure = { text: string; closed: boolean };
@@ -259,5 +283,5 @@ export const orderDone = (
 ) =>
   fill(w.done, {
     amount: voucherMoney(order.amountGrosze, currency, locale),
-    name: order.clientName,
+    name: orderClient(order, w),
   });

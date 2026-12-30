@@ -51,6 +51,8 @@ export function rewardToSave(
     cost: /^\d+$/.test(form.cost.trim()) ? form.cost : '',
   });
   if (!base.ok) return base;
+  const serviceIds = [...new Set(form.serviceIds)];
+  if (serviceIds.length > 200) return { ok: false, problem: 'service' };
   const days = form.validityDays.trim();
   if (days !== '' && (!/^\d{1,4}$/.test(days) || Number(days) < 1 || Number(days) > 3650)) {
     return { ok: false, problem: 'validity' };
@@ -60,7 +62,7 @@ export function rewardToSave(
     reward: {
       ...base.reward,
       couponValidityDays: days === '' ? null : Number(days),
-      serviceIds: [...new Set(form.serviceIds)],
+      serviceIds,
     },
   };
 }

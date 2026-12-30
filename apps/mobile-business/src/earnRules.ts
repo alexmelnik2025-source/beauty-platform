@@ -45,7 +45,7 @@ export function earnServices(
   for (const r of program.earnRules) {
     if (r.locationId === locationId && !seen.has(r.serviceId)) {
       seen.add(r.serviceId);
-      list.push({ id: r.serviceId, name: r.serviceName });
+      list.push({ id: r.serviceId, name: r.serviceName ?? r.serviceId });
     }
   }
   return list;
@@ -58,7 +58,7 @@ export function earnToSave(
 ): { ok: true; save: EarnRulesSave } | { ok: false; service: string } {
   const rules: EarnRulesSave['rules'] = [];
   for (const [serviceId, typed] of Object.entries(rows)) {
-    const value = typed.replace(/\s/g, '');
+    const value = typed.trim();
     if (value === '') continue;
     if (!/^\d{1,6}$/.test(value) || Number(value) > MAX_EARN) {
       return { ok: false, service: services.find((s) => s.id === serviceId)?.name ?? '' };
