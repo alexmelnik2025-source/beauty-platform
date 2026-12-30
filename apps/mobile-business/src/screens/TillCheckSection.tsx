@@ -3,7 +3,7 @@ import type { Locale, TillCheck } from '../api';
 import { formatPrice } from '../day';
 import { fill, type Dictionary } from '../i18n';
 import { signed } from '../tillClose';
-import { isGrosze, tillWarnings } from '../tillCheck';
+import { isGrosze, isTillAmount, tillWarnings } from '../tillCheck';
 import { colors } from '../ui';
 
 function isDay(value: unknown) {
@@ -25,7 +25,7 @@ export function TillCheckSection({
   const { week, card } = check;
   const counted = card?.countedGrosze;
   const expected = card?.expectedGrosze;
-  const showCard = isGrosze(counted) && isGrosze(expected);
+  const showCard = isTillAmount(counted) && isTillAmount(expected);
   const showWeek =
     isDay(week?.from) &&
     isDay(week.to) &&
