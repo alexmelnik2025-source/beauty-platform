@@ -83,6 +83,10 @@ export function OrderRowMenu({
   );
 }
 
+function cleanPart(value: unknown) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 function incompleteDelivery(order: ShippingOrder, updated: ShippingOrder) {
   // A status change must not erase the address or shipment details already on file.
   const fields = ['street', 'postalCode', 'city', 'country', 'carrier', 'trackingNumber'] as const;
@@ -123,6 +127,14 @@ export function ShippingOrderRow({
   const s = t.shipping;
   const carriers = { inpost: 'InPost', dpd: 'DPD', poczta_polska: 'Poczta Polska', other: s.other };
   type Carrier = keyof typeof carriers;
+  const client = cleanPart(order.name);
+  const address = [order.street, order.postalCode, order.city, order.country]
+    .map(cleanPart)
+    .filter(Boolean)
+    .join(' ');
+  const code = cleanPart(order.carrier);
+  const carrierName = Object.hasOwn(carriers, code) ? carriers[code as Carrier] : code;
+  const trackingNumber = cleanPart(order.trackingNumber);
   const [form, setForm] = useState<'ship' | 'cancel' | null>(null);
   const [carrier, setCarrier] = useState<Carrier>('inpost');
   const [tracking, setTracking] = useState('');
@@ -201,27 +213,27 @@ export function ShippingOrderRow({
     setError(null);
   }
   return (
-    <View role="group" accessibilityLabel={order.name + ' · ' + s.title}>
+    <View role="group" accessibilityLabel={[client, s.title].filter(Boolean).join(' · ')}>
       <Card>
         <OrderDetails
           api={api}
           t={t}
           items={order.items}
-          client={order.name}
+          client={client}
           amount={formatPrice(order.totalGrosze, order.currency, locale)}
         />
         <Text style={{ color: colors.muted }}>{t.businessMenu.orders.shopPayment}</Text>
-        <Text>
-          {[order.street, order.postalCode, order.city, order.country].filter(Boolean).join(' ')}
-        </Text>
+        {address ? <Text accessibilityLabel={s.title + ' · ' + address}>{address}</Text> : null}
         <Text>{s[order.status]}</Text>
-        {order.trackingNumber && (
-          <Text>
-            {carriers[order.carrier as Carrier] ?? order.carrier}
-            {largeText ? '\n' : ' · '}
-            {order.trackingNumber}
+        {trackingNumber ? (
+          <Text
+            accessibilityLabel={[carrierName && s.carrier, carrierName, s.tracking, trackingNumber]
+              .filter(Boolean)
+              .join(' · ')}
+          >
+            {[carrierName, trackingNumber].filter(Boolean).join(largeText ? '\n' : ' · ')}
           </Text>
-        )}
+        ) : null}
         {!form && !shippingDone(order) && (
           <>
             {order.status === 'new' && (
@@ -302,7 +314,7 @@ export function ShippingOrderRow({
               busy={saving}
               disabled={disabled}
               label={s.cancel}
-              a11yLabel={s.cancel + ' · ' + order.name}
+              a11yLabel={[s.cancel, client].filter(Boolean).join(' · ')}
               onPress={() => change({ status: 'cancelled' })}
             />
           </>

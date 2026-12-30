@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { AppState, BackHandler, Platform, StyleSheet, View } from 'react-native';
 import type { Calendar, Locale } from '../api';
-import { todayIn } from '../day';
+import { isScheduleDate, todayIn } from '../day';
 import type { Dictionary } from '../i18n';
 import { SettleContext, type Gate, type Screen } from '../settleHold';
 import { RETURN_MS, settleKey, windowOpen, type Settle } from '../settleWindow';
@@ -28,6 +28,16 @@ export function useSettleDay(calendar: Calendar | null, screen: Screen): Settle 
     // Another day is still loading: keep what is known.
     if (!calendar) return;
     const next = calendar.settle ?? null;
+    // An incomplete shift cannot replace a known reminder. Omission clears it after settlement.
+    if (
+      next !== null &&
+      (typeof next.date !== 'string' ||
+        !isScheduleDate(next.date) ||
+        typeof next.staffId !== 'string' ||
+        !next.staffId.trim() ||
+        typeof next.required !== 'boolean')
+    )
+      return;
     setSettle(next);
     gate?.report(next);
   }, [calendar, gate]);

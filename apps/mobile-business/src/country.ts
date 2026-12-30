@@ -108,7 +108,7 @@ function displayName(locale: Locale, type: 'region' | 'currency', code: string):
 }
 
 function knownZone(timeZone: string | undefined): string | undefined {
-  const zone = timeZone?.trim();
+  const zone = typeof timeZone === 'string' ? timeZone.trim() : undefined;
   if (zone === 'Europe/Kyiv') return 'Europe/Kiev';
   return zone && Object.prototype.hasOwnProperty.call(REGION_BY_TIME_ZONE, zone) ? zone : undefined;
 }
@@ -133,7 +133,7 @@ export function salonTimeZones(
   current?: string,
 ): { timeZone: string; label: string }[] {
   const zones = Object.keys(REGION_BY_TIME_ZONE);
-  const saved = current?.trim();
+  const saved = typeof current === 'string' ? current.trim() : undefined;
   if (saved) {
     // Keep the selected spelling of Kyiv without offering the same city twice.
     const canonical = knownZone(saved);

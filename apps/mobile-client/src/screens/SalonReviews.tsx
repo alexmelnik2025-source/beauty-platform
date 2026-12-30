@@ -161,6 +161,10 @@ const ReviewRows = memo(function ReviewRows({
   ));
 });
 
+function isReviewCount(value: number) {
+  return Number.isInteger(value) && value >= 0;
+}
+
 // Reject incomplete responses before updating the cache or scheduling React state updates.
 function checkedPage(page: PublicReviews): PublicReviews {
   if (page?.enabled === false) {
@@ -176,19 +180,31 @@ function checkedPage(page: PublicReviews): PublicReviews {
   }
   if (
     typeof page?.enabled !== 'boolean' ||
-    !Number.isInteger(page.count) ||
+    !isReviewCount(page.count) ||
     !(page.average === null || Number.isFinite(page.average)) ||
     !Array.isArray(page.stars) ||
+    !page.stars.every(isReviewCount) ||
     !Array.isArray(page.staff) ||
     !page.staff.every(
       (s) =>
-        s?.staffId &&
+        typeof s?.staffId === 'string' &&
+        s.staffId.trim() &&
         typeof s.displayName === 'string' &&
-        Number.isInteger(s.count) &&
+        isReviewCount(s.count) &&
         (s.average === null || Number.isFinite(s.average)),
     ) ||
     !Array.isArray(page.items) ||
-    !page.items.every((item) => item?.id && Number.isInteger(item.rating)) ||
+    !page.items.every(
+      (item) =>
+        typeof item?.id === 'string' &&
+        item.id.trim() &&
+        Number.isInteger(item.rating) &&
+        item.rating >= 1 &&
+        item.rating <= 5 &&
+        [item.staffName, item.serviceName, item.text, item.reply].every(
+          (value) => value == null || typeof value === 'string',
+        ),
+    ) ||
     !(page.nextBefore === null || typeof page.nextBefore === 'string')
   ) {
     throw new ApiError(502, 'Incomplete reviews response');

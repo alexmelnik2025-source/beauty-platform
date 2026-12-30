@@ -41,7 +41,8 @@ export function useOpenVisits(api: BusinessApi, salon: SalonChoice) {
         !Array.isArray(next?.visits) ||
         !Array.isArray(next.days) ||
         !Number.isSafeInteger(next.total) ||
-        next.total < next.visits.length
+        next.total < next.visits.length ||
+        (next.total > 0 && next.visits.length === 0)
       ) {
         throw new ApiError(200, 'Invalid open visits');
       }

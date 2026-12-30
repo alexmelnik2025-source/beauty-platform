@@ -240,12 +240,13 @@ test('changing the end date clears a block overlap and resubmits the corrected r
   await page.goto(app.url);
   await page.getByTestId('free-09:00').click({ position: { x: 10, y: 5 } });
   await button(page, pl.blocks.add).click();
-  await scaleAuditText(page, page.getByRole('heading', { name: pl.blocks.add }));
+  await scaleAuditText(page, page.getByTestId('block-details').getByText(/▾/));
+  await page.getByTestId('block-details').click();
   const end = page.getByRole('group', { name: pl.touch.end, exact: true });
   await button(page, pl.touch.end + ' · ' + pl.schedule.later).click();
   const reason = field(page, pl.touch.optionalReason);
   await reason.fill('Szkolenie');
-  const save = button(page, pl.blocks.save);
+  const save = button(page, pl.salon.save);
   await doubleTap(save);
   await expectAuditTextFits(page.getByText(pl.blocks.visitsTextUnknown, { exact: true }));
   await button(page, pl.blocks.goBack).click();

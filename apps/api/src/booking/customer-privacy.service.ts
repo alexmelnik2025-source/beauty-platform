@@ -343,6 +343,11 @@ export class CustomerPrivacyService {
           'The client was changed by someone else. Reload and try again',
         );
       }
+      // Keep the consent decisions and timestamps without the client's network address.
+      await tx.consentRecord.updateMany({
+        where: { customerId, ip: { not: null } },
+        data: { ip: null },
+      });
       await tx.cancellationGuardRelease.updateMany({
         where: { customerId, location: { organizationId: m.organizationId } },
         data: { note: null },

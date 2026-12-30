@@ -200,7 +200,7 @@ test.describe('requests', () => {
     await expect(button(page, t.touch.absence)).toHaveCount(0);
     await button(page, b.add).click();
     await button(page, t.touch.wholeDay).click();
-    await button(page, b.save).click();
+    await button(page, t.salon.save).click();
     await expect(page.getByText(fill(b.visitsText, { count: '2' }), { exact: true })).toBeVisible();
     await button(page, b.blockAnyway).click();
     await expect(page.getByText(t.touch.saved, { exact: true })).toBeVisible();

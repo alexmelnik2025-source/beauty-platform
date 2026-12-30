@@ -1,5 +1,5 @@
 import type { ClientLoyaltyCard, Locale } from './api';
-import { formatInstant, formatPrice, LOCALE_TAGS } from './format';
+import { formatInstant, formatPrice, LOCALE_TAGS, parseInstant } from './format';
 import { fill, type Dictionary } from './i18n';
 
 type Reward = ClientLoyaltyCard['rewards'][number];
@@ -12,8 +12,10 @@ export function bonusMoney(
   signed = false,
   currency = 'PLN',
 ): string {
-  const money = formatPrice(Math.round(amount * 100), currency, locale);
-  return signed && amount > 0 ? '+' + money : money;
+  if (!Number.isFinite(amount)) return '—';
+  const hundredths = Math.round(amount * 100);
+  const money = formatPrice(hundredths === 0 ? 0 : hundredths, currency, locale);
+  return signed && hundredths > 0 && money !== '—' ? '+' + money : money;
 }
 
 /** "Zniżka 25%" / "Gratis: Broda". */
@@ -42,8 +44,8 @@ export function formatDate(iso: string, locale: Locale): string {
  * 23 January" ends as 24 January begins) names the day before, as its email and push do.
  */
 export function couponLastDay(expiresAt: string, locale: Locale): string {
-  const end = Date.parse(expiresAt);
-  return formatDate(Number.isFinite(end) ? new Date(end - 1).toISOString() : expiresAt, locale);
+  const end = parseInstant(expiresAt);
+  return Number.isFinite(end) ? formatDate(new Date(end - 1).toISOString(), locale) : '—';
 }
 
 /** The client's tier at the salon (task 10e): its name and how far the next one is; null = no tiers. */
@@ -82,14 +84,18 @@ export function extraBadge(b: Extra, locale: Locale, currency = 'PLN'): string {
 
 /** "pon., wt., śr. · u: Kasia · gdy wracasz w ciągu 21 dni" — when the rule applies. */
 export function extraText(t: Dictionary, b: Extra, locale: Locale): string {
+  const weekdays = Array.isArray(b.weekdays)
+    ? b.weekdays.filter((n) => Number.isInteger(n) && n >= 1 && n <= 7)
+    : [];
+  const staff = Array.isArray(b.staffNames) ? b.staffNames : [];
   // 2023-01-02 was a Monday: ISO weekday n is that date + n − 1 days.
   const day = (n: number) =>
     new Intl.DateTimeFormat(LOCALE_TAGS[locale], { weekday: 'short', timeZone: 'UTC' }).format(
       new Date(Date.UTC(2023, 0, 1 + n)),
     );
   return [
-    b.weekdays.map(day).join(', '),
-    b.staffNames.length ? fill(t.bonuses.extraAt, { names: b.staffNames.join(', ') }) : '',
+    weekdays.map(day).join(', '),
+    staff.length ? fill(t.bonuses.extraAt, { names: staff.join(', ') }) : '',
     b.withinDays ? fill(t.bonuses.extraWithin, { days: String(b.withinDays) }) : '',
   ]
     .filter(Boolean)

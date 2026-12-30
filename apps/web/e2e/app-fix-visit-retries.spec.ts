@@ -62,7 +62,16 @@ async function openVisit(page: Page, status: 'confirmed' | 'completed', failures
     [coupons]: { tier: null, applied: [], available: [coupon] },
     [catalogue]: { products: [product], sold30Days: [] },
     [sales]: {
-      sales: [{ id: 'sale', name: product.name, quantity: 2, totalGrosze: 5000 }],
+      sales: [
+        {
+          id: 'sale',
+          productId: product.id,
+          name: product.name,
+          quantity: 2,
+          unitPriceGrosze: 2500,
+          totalGrosze: 5000,
+        },
+      ],
       totalGrosze: 5000,
     },
     [vouchers]: {

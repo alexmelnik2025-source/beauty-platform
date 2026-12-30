@@ -1,4 +1,4 @@
-import { keepPlans, readRates, type TeamRatesData } from '../rateStepsApi';
+import { keepPlans, readRates, type RateRule, type TeamRatesData } from '../rateStepsApi';
 import { useInlineError } from './SalonDraft';
 import { FormCard, FormButton, FormGroup } from '../FormScrollView';
 import { memo, useCallback, useContext, useRef, useState } from 'react';
@@ -29,6 +29,25 @@ function draftKey(id: string, field: keyof RateDraft) {
 }
 
 type RateChange = NonNullable<ReturnType<typeof commissionChanges>['change']>;
+
+// Check the raw response before keepPlans can fill a missing rate with its old value.
+export function requireSavedRate(
+  data: TeamRatesData,
+  id: string,
+  change: RateChange | RateRule,
+  source: 'write' | 'read' = 'write',
+) {
+  const row = data.staff.find((entry) => entry.staffId === id);
+  if (
+    !row ||
+    row.commissionPercent === undefined ||
+    ('productCommissionPercent' in change && typeof row.productCommissionPercent !== 'number') ||
+    // A verification read can legitimately show a competing fixed rate.
+    (source === 'write' && 'ratePlan' in change && !row.ratePlan?.steps?.length)
+  )
+    throw new Error('Incomplete commission response');
+  return row;
+}
 
 // A lost response leaves two possible baselines. Include edits that undo a
 // submitted rate, even when they match the value still shown by the form.
@@ -249,22 +268,21 @@ function CommissionEditor({
               };
           } else {
             const fresh = await withNetworkTimeout(readRates(api, salon), signal);
-            const row = fresh.staff.find((item) => item.staffId === staffId);
-            if (row) {
-              for (const field of rateFields) {
-                if (change[field] === row[field]) delete change[field];
-              }
-              if (!Object.keys(change).length) updated = fresh;
+            const row = requireSavedRate(fresh, staffId, change, 'read');
+            for (const field of rateFields) {
+              if (change[field] === row[field]) delete change[field];
             }
+            if (!Object.keys(change).length) updated = fresh;
           }
           if (signal.aborted) return;
         }
-        updated ??= keepPlans(
-          await withNetworkTimeout(
+        if (!updated) {
+          const saved = await withNetworkTimeout(
             api.setCommission(salon.orgId, salon.locationId, staffId, change),
-          ),
-          list ?? [],
-        );
+          );
+          requireSavedRate(saved, staffId, change);
+          updated = keepPlans(saved, list ?? []);
+        }
         for (const field of rateFields) clearStaffDraft(draftKey(staffId, field), submitted[field]);
         if (signal.aborted) {
           commissionsCache.clear(salon);
