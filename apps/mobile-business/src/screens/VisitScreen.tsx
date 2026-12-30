@@ -1084,7 +1084,9 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
 
       {editableConfirmed && !upcoming ? (
         <View style={styles.pair}>
-          {settles ? <View style={styles.half}>{arrivalButton('secondary')}</View> : null}
+          {primary !== 'arrival' ? (
+            <View style={styles.half}>{arrivalButton('secondary')}</View>
+          ) : null}
           <View style={styles.half}>
             <Button
               kind="secondary"

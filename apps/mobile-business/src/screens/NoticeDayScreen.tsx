@@ -28,7 +28,7 @@ export function NoticeDayScreen(props: Props) {
 
 function DayContent({ days, api, salon, date, locale, t, onBack, onVisit }: Props) {
   const [visits, setVisits] = useState<DayVisit[] | null>(days?.peek(salon, date) ?? null);
-  const [failure, setFailure] = useState<unknown>(null);
+  const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
   const [revision, retry] = useState(0);
   useEffect(() => {
     if (days?.peek(salon, date)) return;
@@ -45,11 +45,11 @@ function DayContent({ days, api, salon, date, locale, t, onBack, onVisit }: Prop
         setVisits(next);
       })
       .catch((cause: unknown) => {
-        if (!controller.signal.aborted) setFailure(cause);
+        if (!controller.signal.aborted) setFailure({ cause });
       });
     return () => controller.abort();
   }, [api, days, salon, salon.orgId, salon.locationId, date, revision]);
-  const message = failure ? errorText(failure, t) : null;
+  const message = failure ? errorText(failure.cause, t) : null;
   return (
     <ScrollView contentContainerStyle={{ padding: 20, gap: 12 }}>
       <Button label={t.notifications.back} kind="link" onPress={onBack} />

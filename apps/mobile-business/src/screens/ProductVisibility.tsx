@@ -89,6 +89,7 @@ export function ProductVisibility({
           (c) =>
             hasText(c?.id) &&
             hasText(c.name) &&
+            (c.sellers == null || (Number.isSafeInteger(c.sellers) && c.sellers >= 0)) &&
             (c.brand == null || typeof c.brand === 'string') &&
             (c.ean == null || typeof c.ean === 'string'),
         )
@@ -153,7 +154,7 @@ export function ProductVisibility({
         {reloadFailed && <Button label={t.retry} disabled={busy} onPress={() => void run()} />}
       </View>
     );
-  const canMarket = product.inSalonShop && Boolean(product.catalogProductId);
+  const canMarket = product.inSalonShop && hasText(product.catalogProductId);
   return (
     <View style={styles.section}>
       {error ? <ErrorText>{inlineError(error)}</ErrorText> : null}

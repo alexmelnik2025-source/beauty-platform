@@ -58,6 +58,16 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const sections = (page: Page) => button(page, '‹ ' + pl.navigation.settings).click();
 const settings = (page: Page) => openBusinessMenu(page, pl.navigation.settings);
 
+// Setup cancels the location read if either list fails. Without the day's
+// location, More would populate the settings cache before we start counting.
+async function openReadyDay(page: Page) {
+  for (const list of ['/services', '/staff']) {
+    await page.route(path + list, (route) => route.fulfill({ json: [] }));
+  }
+  await openDay(page, () => page.goto(app.url));
+  await expect(button(page, pl.navigation.more + ': ' + pl.setup.title)).toBeVisible();
+}
+
 test('reopening settings reuses salon data and photos; saving writes the edited field once', async ({
   page,
 }) => {
@@ -77,7 +87,7 @@ test('reopening settings reuses salon data and photos; saving writes the edited 
     photos++;
     return route.fulfill({ json: [] });
   });
-  await openDay(page, () => page.goto(app.url));
+  await openReadyDay(page);
   // The day dashboard also reads this endpoint. Start the count in the More menu.
   await page.getByRole('tab', { name: pl.navigation.more, exact: true }).click();
   await expect(button(page, pl.navigation.settings)).toBeVisible();
@@ -155,7 +165,7 @@ test('a late photo response from a closed section cannot replace the next visit'
 
 test('leaving before salon data arrives starts a fresh read on return', async ({ page }) => {
   await page.route(path, (route) => route.fulfill({ json: salon }));
-  await openDay(page, () => page.goto(app.url));
+  await openReadyDay(page);
   await page.getByRole('tab', { name: pl.navigation.more, exact: true }).click();
   const open = button(page, pl.navigation.settings);
   await expect(open).toBeVisible();
