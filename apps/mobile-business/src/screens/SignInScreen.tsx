@@ -81,6 +81,9 @@ export function SignInScreen(props: {
     setError(null);
     try {
       const sent = await api.requestCode(parsed, locale);
+      if (sent?.channel !== 'email' && sent?.channel !== 'sms') {
+        throw new ApiError(200, 'Invalid login code delivery channel');
+      }
       setChallenge({ contact: parsed, channel: sent.channel });
       setCode('');
     } catch (e) {

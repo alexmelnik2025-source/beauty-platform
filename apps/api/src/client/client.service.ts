@@ -369,18 +369,29 @@ export class ClientService {
   async reserveBonus(auth: ClientAuth, id: string, amount: number) {
     const visit = await this.mine(auth, id);
     await this.prisma.$transaction(async (tx) => {
+      const upcoming = {
+        id,
+        customerId: visit.customerId,
+        status: 'confirmed',
+        startAt: { gt: new Date() },
+      } as const;
       const changed = await tx.appointment.updateMany({
         where: {
-          id,
+          ...upcoming,
           version: visit.version,
-          customerId: visit.customerId,
-          status: 'confirmed',
-          startAt: { gt: new Date() },
+          reservedBonusGrosze: { not: amount },
         },
         data: { version: { increment: 1 } },
       });
-      if (!changed.count) throw tooLate();
-      await this.ledger.reserve(tx, visit, amount);
+      if (changed.count) return this.ledger.reserve(tx, visit, amount);
+
+      // A retry may have read the visit before the first reservation committed.
+      // Keep the salon's version valid if the requested amount is already held.
+      const reserved = await tx.appointment.findFirst({
+        where: { ...upcoming, reservedBonusGrosze: amount },
+        select: { id: true },
+      });
+      if (!reserved) throw tooLate();
     });
     return this.get(auth, id);
   }

@@ -21,6 +21,7 @@ import { VisitCoupons } from '../loyalty/visit-coupons';
 import { HappyHoursService } from '../scheduling/happy-hours';
 import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { refundVisitVouchers } from '../vouchers/voucher-refund';
 import { SmsService } from '../sms/sms.service';
 import { AvailabilityService } from '../scheduling/availability.service';
 import { instantToLocal } from '../scheduling/time';
@@ -699,11 +700,13 @@ export class PublicBookingService {
       if (result.count !== 1) throw tooLate();
       const version = appointment.version + 1;
       await this.ledger.settleReservation(tx, appointment, false);
+      const voucherRefundGrosze = await refundVisitVouchers(tx, appointment, null);
       // The coupons were not used after all: the client gets them back.
       const couponsReturned = await this.visitCoupons.releaseForVisit(tx, appointment.id);
       await this.writer.event(tx, appointment.id, 'cancelled', 'customer', null, {
         reason: reason ?? null,
         ...(couponsReturned > 0 ? { couponsReturned } : {}),
+        ...(voucherRefundGrosze > 0 ? { voucherRefundGrosze } : {}),
       });
       await this.outbox.enqueue(tx, 'client_cancelled', { appointmentId: appointment.id, version });
       await this.outbox.enqueue(tx, 'salon_client_cancelled', {

@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { useMemo, useState, type ReactNode } from 'react';
+import { PixelRatio, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { BusinessApi, CounterProduct, Locale } from '../api';
 import { matchesProductSearch } from '../barcode';
 import { visitMoney } from '../checkout';
@@ -11,13 +11,35 @@ import type { SalonChoice } from './SalonsScreen';
 
 const PAGE = 40;
 
+export function selectableProducts<T extends Pick<CounterProduct, 'id' | 'name' | 'priceGrosze'>>(
+  source: readonly T[],
+): readonly T[] {
+  if (!Array.isArray(source)) return [];
+  const seen = new Set<string>();
+  const valid = source.filter((product: T) => {
+    if (
+      typeof product?.id !== 'string' ||
+      !product.id.trim() ||
+      seen.has(product.id) ||
+      typeof product.name !== 'string' ||
+      !product.name.trim() ||
+      !Number.isSafeInteger(product.priceGrosze) ||
+      product.priceGrosze < 0
+    )
+      return false;
+    seen.add(product.id);
+    return true;
+  });
+  return valid.length === source.length ? source : valid;
+}
+
 /** The products that can be sold, with a search by name or barcode. */
 export function CounterProductList({
   api,
   t,
   locale,
   salon,
-  products,
+  products: source,
   control,
 }: {
   api: BusinessApi;
@@ -31,13 +53,21 @@ export function CounterProductList({
   const w = counterSaleWords[locale];
   const [search, setSearch] = useState('');
   const [limit, setLimit] = useState(PAGE);
-  if (products.length === 0) return <Text style={saleStyles.muted}>{w.noProducts}</Text>;
+  const products = useMemo(() => selectableProducts(source), [source]);
+  const showLabel = PixelRatio.getFontScale() >= 1.5;
+  if (products.length === 0)
+    return (
+      <Text accessibilityLiveRegion="polite" style={saleStyles.muted}>
+        {w.noProducts}
+      </Text>
+    );
   const found = products.filter((product) => matchesProductSearch(product, search));
   return (
     <>
+      {showLabel && <Text style={saleStyles.muted}>{w.search}</Text>}
       <TextInput
         accessibilityLabel={w.search}
-        placeholder={w.search}
+        placeholder={showLabel ? undefined : w.search}
         placeholderTextColor={colors.placeholder}
         value={search}
         onChangeText={(text) => {
@@ -65,7 +95,7 @@ export function CounterProductList({
                 <Text style={saleStyles.muted}>
                   {[
                     visitMoney(product.priceGrosze, salon.currency, locale, true),
-                    product.available === null
+                    typeof product.available !== 'number'
                       ? ''
                       : product.available > 0
                         ? fill(w.left, { n: String(product.available) })

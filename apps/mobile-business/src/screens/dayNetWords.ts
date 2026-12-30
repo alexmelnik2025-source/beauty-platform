@@ -161,11 +161,11 @@ export const dayNetWords = {
 
 /** "40%", or "40% от цены без VAT"; null when no single percent explains the amount. */
 export function percentOf(
-  percent: number | null,
+  percent: number | null | undefined,
   base: DaySummary['staff'][number]['commissionBase'],
   locale: Locale,
 ) {
-  if (percent === null || base === 'mixed') return null;
+  if (percent == null || !Number.isFinite(percent) || base === 'mixed') return null;
   const text = percentText(percent, locale);
   return base === 'net' ? fill(dayNetWords[locale].ofNet, { percent: text }) : text;
 }
@@ -180,17 +180,18 @@ export const byMethod = (a: Method, b: Method) => place(a) - place(b);
 export function methodName(method: Method, locale: Locale, t: Dictionary) {
   const w = dayNetWords[locale];
   switch (method) {
+    case 'cash':
     case 'card':
-      return t.visit.paymentMethods.card;
+    case 'blik':
+    case 'transfer':
+      return t.visit.paymentMethods[method];
     case 'other':
       return w.other;
-    case 'unknown':
-      return t.reports.paymentsUnknown;
     case 'voucher':
       return t.day.voucher;
     case 'bonus':
       return t.day.bonusTender;
     default:
-      return t.visit.paymentMethods[method];
+      return t.reports.paymentsUnknown;
   }
 }

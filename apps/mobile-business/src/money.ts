@@ -4,16 +4,19 @@
  */
 const ZLOTY_LOCALE = 'pl-PL';
 
-function isZloty(currency: string) {
-  return currency.toUpperCase() === 'PLN';
+type Currency = string | null | undefined;
+
+function currencyCode(currency: Currency) {
+  return currency?.trim() ?? '';
 }
 
 /** The Intl locale for an amount of money: Polish for zloty, otherwise the reader's own. */
-export function moneyLocale(currency: string, locale: string): string {
-  return isZloty(currency) ? ZLOTY_LOCALE : locale;
+export function moneyLocale(currency: Currency, locale: string): string {
+  return currencyCode(currency).toUpperCase() === 'PLN' ? ZLOTY_LOCALE : locale;
 }
 
 /** The currency in a field label or next to a bare number: "zł" for zloty, otherwise the code. */
-export function currencySign(currency: string): string {
-  return isZloty(currency) ? 'zł' : currency;
+export function currencySign(currency: Currency): string {
+  const code = currencyCode(currency);
+  return code.toUpperCase() === 'PLN' ? 'zł' : code;
 }

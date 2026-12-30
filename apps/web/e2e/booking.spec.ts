@@ -2155,6 +2155,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await expect(blockedTime.first()).toContainText('Zablokowane');
     await shot(ownerApp, '33e-business-app-blocked-day');
     await blockedTime.first().click();
+    await ownerApp.getByTestId('block-details').click();
     await expect(ownerApp.getByRole('button', { name: 'Cały salon', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true',

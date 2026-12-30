@@ -179,7 +179,16 @@ export async function upsertSellerProduct(
     } satisfies Prisma.ProductUncheckedUpdateInput;
     if (existing) {
       const changes = { ...managed.forProduct(data), externalRef: p.externalRef };
-      await tx.product.update({ where: { id: existing.id }, data: changes });
+      // Even an identical UPDATE changes updatedAt and can exhaust another import's retries.
+      // Compare the actual patch, including promotion prices and locally managed fields.
+      if (
+        p.source !== 'Plik' ||
+        (Object.keys(changes) as (keyof typeof changes)[]).some(
+          (key) => changes[key] !== undefined && changes[key] !== existing[key],
+        )
+      ) {
+        await tx.product.update({ where: { id: existing.id }, data: changes });
+      }
       await managed.record(existing.id, data);
       if (managed.owns('stockQuantity') && existing.stockQuantity !== data.stockQuantity) {
         await stockMoved(

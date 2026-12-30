@@ -277,7 +277,10 @@ export function NewVisitScreen(props: {
   } | null>(null);
   const phoneFeedback = phoneLookup?.input === phone ? phoneLookup : null;
   const [busy, setBusy] = useState(false);
-  const saving = useRef(false);
+  const saving = useRef<AbortController | null>(null);
+  useEffect(() => {
+    return () => saving.current?.abort();
+  }, [api, salon.orgId, salon.locationId, draftKey]);
   const searchable = maySearchClients(me);
   // Contacts from the waiting list or an earlier draft are shown at once.
   const addingClient = !searchable || (typingClient ?? !!(name || phone));
@@ -492,6 +495,15 @@ export function NewVisitScreen(props: {
   }, [api, salon.orgId, query, searchable, network, failure, searchRevision]);
 
   function finish(visit: Pick<AppointmentDetail, 'id' | 'date'>) {
+    // A partial response may still mean the server booked the visit.
+    if (
+      typeof visit?.id !== 'string' ||
+      !visit.id.trim() ||
+      typeof visit.date !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(visit.date)
+    ) {
+      throw new Error('Incomplete visit confirmation');
+    }
     if (preset?.waitlistId) rememberWaitlistBooking(api, preset.waitlistId);
     clearDraft();
     props.onCreated(visit);
@@ -535,15 +547,20 @@ export function NewVisitScreen(props: {
     const retry = uncertain === submission;
     const available = walkIn || !!customStart || times?.some((slot) => slot.start === when);
     if (!available && !retry) return setProblem('time');
-    saving.current = true;
+    const controller = new AbortController();
+    saving.current = controller;
+    const { signal } = controller;
     setBusy(true);
     setPhoneLookup(null);
     let sending = false;
     try {
       if (retry) {
-        const calendar = await visitRead(network, () =>
-          api.calendar(salon.orgId, salon.locationId, walkIn ? walkInDay : date),
+        const calendar = await visitRead(
+          network,
+          () => api.calendar(salon.orgId, salon.locationId, walkIn ? walkInDay : date),
+          signal,
         );
+        if (signal.aborted) return;
         const saved = findSubmittedVisit(calendar.appointments, body);
         if (saved) {
           finish(saved);
@@ -554,20 +571,30 @@ export function NewVisitScreen(props: {
       if ('phone' in customer && searchable && me.permissions.viewClientContacts) {
         const normalized = customer.phone;
         try {
-          const candidates = await visitRead(network, () => api.customers(salon.orgId, normalized));
+          const candidates = await visitRead(
+            network,
+            () => api.customers(salon.orgId, normalized),
+            signal,
+          );
+          if (signal.aborted) return;
           const matches = candidates.filter((c) => c.phone === normalized);
           if (matches.length) {
             setPhoneLookup({ input: phone, matches, error: t.clientCard.phoneExists });
             return;
           }
         } catch (e) {
+          if (signal.aborted) return;
           setPhoneLookup({ input: phone, matches: [], error: failure(e) });
           return;
         }
       }
       // Reconcile an uncertain save first: the client may now be booked by that request.
       if (preset?.waitlistId) {
-        const list = await visitRequest(api.waitlist(salon.orgId, salon.locationId, preset.date));
+        const list = await visitRequest(
+          api.waitlist(salon.orgId, salon.locationId, preset.date),
+          signal,
+        );
+        if (signal.aborted) return;
         const entry = list.items.find(
           (item) => item.id === preset.waitlistId && item.date === preset.date,
         );
@@ -579,9 +606,11 @@ export function NewVisitScreen(props: {
       sending = true;
       const created = await visitRequest(
         api.createAppointment(salon.orgId, salon.locationId, body),
+        signal,
       );
-      finish(created);
+      if (!signal.aborted) finish(created);
     } catch (e) {
+      if (signal.aborted) return;
       if (sending && (!(e instanceof ApiError) || e.status >= 500 || e.status < 300)) {
         setUncertain(submission);
       }
@@ -606,7 +635,7 @@ export function NewVisitScreen(props: {
         setTimesRevision((revision) => revision + 1);
       }
     } finally {
-      saving.current = false;
+      saving.current = null;
       setBusy(false);
     }
   }

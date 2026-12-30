@@ -1,5 +1,5 @@
 import { useLargeText } from '../useLargeText';
-import { memo } from 'react';
+import { memo, useRef } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { Specialty } from '../../api';
 import type { Dictionary } from '../../i18n';
@@ -18,20 +18,28 @@ export const HomeCategories = memo(function HomeCategories({
   t: Dictionary;
   onSearch: (specialty?: Specialty) => void;
 }) {
-  const large = useLargeText();
   const { width, fontScale } = useWindowDimensions();
+  const large = useLargeText() || fontScale >= 1.5;
+  const lastPress = useRef<{ kind: string; time: number } | null>(null);
   const tiles = (
     <>
       {rows.map((row) => (
         <View key={row[0]} style={[styles.row, large && { flexDirection: 'column' }]}>
           {row.map((kind) => {
-            const label = kind === 'all' ? t.catalog.allKinds : t.specialty[kind];
+            const label = kind === 'all' ? t.catalog?.allKinds : t.specialty?.[kind];
+            if (typeof label !== 'string' || !label.trim()) return null;
             return (
               <Pressable
                 key={kind}
                 role="button"
                 accessibilityLabel={label}
-                onPress={() => onSearch(kind === 'all' ? undefined : kind)}
+                onPress={() => {
+                  const time = performance.now();
+                  if (lastPress.current?.kind === kind && time - lastPress.current.time < 300)
+                    return;
+                  lastPress.current = { kind, time };
+                  onSearch(kind === 'all' ? undefined : kind);
+                }}
                 style={[
                   styles.tile,
                   large

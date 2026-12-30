@@ -67,9 +67,11 @@ export async function importSelected(
 ): Promise<ImportSummary> {
   const { feedId } = preview;
   const { summary, done } = progress;
-  const keys = preview.products
-    .map((p) => p.key)
-    .filter((key) => selected.has(key) && !done.has(key));
+  const keys = [
+    ...new Set(
+      preview.products.map((p) => p.key).filter((key) => selected.has(key) && !done.has(key)),
+    ),
+  ];
   const size = feedId === null ? 200 : 500;
   for (let start = 0; start < keys.length; start += size) {
     if (signal.aborted) throw new Error('Import cancelled');
@@ -87,7 +89,12 @@ export async function importSelected(
           ),
     );
     const count = result.created + result.updated;
-    if (count + result.skipped.length !== batch.length) throw new Error('Incomplete import result');
+    if (
+      !Array.isArray(result.skipped) ||
+      result.skipped.some((item) => typeof item?.reason !== 'string' || !item.reason) ||
+      count + result.skipped.length !== batch.length
+    )
+      throw new Error('Incomplete import result');
     summary.loaded += count;
     summary.skipped += result.skipped.length;
     for (const { reason } of result.skipped)

@@ -125,8 +125,21 @@ interface Interval {
   end: string;
 }
 
-function completeIntervals(intervals?: Interval[]) {
-  return (intervals ?? []).filter((i) => i?.start?.trim() && i.end?.trim());
+const clockPattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+// Overnight shifts are split at midnight. Only the closing endpoint can be 24:00.
+export function isValidInterval(interval: Interval) {
+  return (
+    typeof interval?.start === 'string' &&
+    typeof interval.end === 'string' &&
+    clockPattern.test(interval.start) &&
+    (interval.end === '24:00' || clockPattern.test(interval.end)) &&
+    interval.start < interval.end
+  );
+}
+
+function completeIntervals(intervals?: Interval[]): Interval[] {
+  return Array.isArray(intervals) ? intervals.filter(isValidInterval) : [];
 }
 
 /** Task 362: the salon now — "Otwarte · do 20:00", "Zamknięte · otwarcie o 10:00" and so on. */

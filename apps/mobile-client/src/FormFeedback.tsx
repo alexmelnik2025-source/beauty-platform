@@ -10,7 +10,9 @@ export const FormFeedback = memo(function FormFeedback(props: {
 }) {
   const { failure, retryLabel, busy } = props;
   const retrying = useRef(false);
-  if (!failure) return null;
+  const message = failure?.message?.trim();
+  const canRetry = failure?.retry && retryLabel?.trim();
+  if (!message && !canRetry) return null;
 
   async function retry() {
     if (busy || retrying.current || !failure?.retry) return;
@@ -24,8 +26,8 @@ export const FormFeedback = memo(function FormFeedback(props: {
   }
   return (
     <View style={{ gap: 4 }}>
-      <ErrorText>{failure.message}</ErrorText>
-      {failure.retry ? (
+      {message ? <ErrorText>{failure?.message}</ErrorText> : null}
+      {canRetry ? (
         <Button kind="secondary" label={retryLabel} onPress={retry} disabled={busy} />
       ) : null}
     </View>
@@ -34,19 +36,20 @@ export const FormFeedback = memo(function FormFeedback(props: {
 
 export function FieldGroup(props: { error?: string; errorId?: string; children: React.ReactNode }) {
   const id = useId();
-  const errorId = props.error ? (props.errorId ?? id) : undefined;
+  const suppliedId = props.errorId?.trim();
+  const errorId = props.error?.trim() ? suppliedId || id : undefined;
   return (
     <View
-      role={errorId && !props.errorId ? 'group' : undefined}
-      aria-describedby={props.errorId ? undefined : errorId}
+      role={errorId && !suppliedId ? 'group' : undefined}
+      aria-describedby={suppliedId ? undefined : errorId}
       style={
-        props.error
+        errorId
           ? { gap: 4, borderColor: colors.danger, borderWidth: 1, borderRadius: 10, padding: 4 }
           : undefined
       }
     >
       {props.children}
-      {props.error ? <ErrorText nativeID={errorId}>! {props.error}</ErrorText> : null}
+      {errorId ? <ErrorText nativeID={errorId}>! {props.error}</ErrorText> : null}
     </View>
   );
 }

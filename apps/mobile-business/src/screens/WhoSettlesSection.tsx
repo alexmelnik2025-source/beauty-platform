@@ -55,11 +55,15 @@ export function WhoSettlesSection({ draft, t }: { draft: SalonDraft; t: Dictiona
         <View style={s.option}>
           <View style={s.words}>
             <Text style={s.label}>{w.count}</Text>
-            <Text style={s.hint}>{w.countHint}</Text>
+            <Text nativeID={hintId} style={s.hint}>
+              {w.countHint}
+            </Text>
           </View>
           <Switch
             style={switchTouchTarget}
             accessibilityLabel={w.count}
+            accessibilityHint={w.countHint}
+            aria-describedby={hintId}
             value={form.countCash}
             onValueChange={(on) => draft.change('countCash', on)}
             trackColor={{ true: colors.accent, false: colors.line }}
