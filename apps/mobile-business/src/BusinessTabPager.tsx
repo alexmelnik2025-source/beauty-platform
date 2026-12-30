@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { PagerSurface } from './PagerSurface';
 import { TabPageContext } from './tabPage';
@@ -23,6 +23,11 @@ export function BusinessTabPager({
   const [nested, setNested] = useState(false);
   const activePage = useMemo(() => ({ active: true, setNested }), []);
   const inactivePage = useMemo(() => ({ active: false, setNested }), []);
+  // Two native swipes can arrive before the parent commits the first selection.
+  const lastSelection = useRef(selected);
+  useLayoutEffect(() => {
+    lastSelection.current = selected;
+  }, [selected]);
   const selectedIndex = tabs.findIndex(({ id }) => id === selected);
   // Access can change while a tab is open. Keep the pager and tab bar in sync.
   const fallback = selectedIndex < 0 ? tabs[0]?.id : undefined;
@@ -38,7 +43,9 @@ export function BusinessTabPager({
       reduced={reduced}
       onSelect={(i) => {
         const tab = tabs[i];
-        if (tab && tab.id !== selected) onSelect(tab.id);
+        if (!tab || tab.id === lastSelection.current) return;
+        lastSelection.current = tab.id;
+        onSelect(tab.id);
       }}
     >
       {tabs.map(({ id, label }, i) => {
