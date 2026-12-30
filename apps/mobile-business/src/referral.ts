@@ -60,4 +60,6 @@ export function referralTerms(
 
 /** "20 zł" on a chip and in the counter. */
 export const referralMoney = (grosze: number, currency: string, locale: Locale) =>
-  Number.isFinite(grosze) ? promoMoney(grosze, currency, locale) : '—';
+  Number.isFinite(grosze) && typeof currency === 'string' && currency.trim()
+    ? promoMoney(grosze, currency.trim(), locale)
+    : '—';

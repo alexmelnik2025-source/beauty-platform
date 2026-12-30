@@ -15,6 +15,8 @@ import type { SalonChoice } from './SalonsScreen';
 const PAGE = 30;
 type Row = MyClientList['items'][number];
 
+type ClientPage = { search: string; total: number; rows: Row[]; offset: number };
+
 /** «Мои клиенты»: who came to the signed-in specialist; a tap opens the client's card. */
 type Props = {
   api: BusinessApi;
@@ -34,8 +36,8 @@ function MyClientsList(props: Props) {
   const { api, t, locale, salon, timeZone, onBack } = props;
   const s = t.mySpace;
   const [query, setQuery] = useState('');
-  const [list, setList] = useState<{ search: string; total: number; rows: Row[] } | null>(null);
-  const [error, setError] = useState('');
+  const [pageState, setList] = useState<ClientPage | null>(null);
+  const [failure, setFailure] = useState<{ search: string; cause: unknown } | null>(null);
   const [moreBusy, setMoreBusy] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [pages] = useState(() => new ClientRead());
@@ -43,14 +45,15 @@ function MyClientsList(props: Props) {
 
   const pending = useRef<string | null>(null);
   const read = useCallback(
-    (search: string, previous: Row[] = []) => {
+    (search: string, previous?: ClientPage | null) => {
       if (pending.current === search) return;
+      const offset = previous?.offset ?? 0;
       pages.run(
         (signal) => {
-          pending.current = search;
           asked.current = search;
-          setError('');
-          if (previous.length) setMoreBusy(true);
+          pending.current = search;
+          setFailure(null);
+          if (previous) setMoreBusy(true);
           else {
             setMoreBusy(false);
             setList(null);
@@ -58,7 +61,7 @@ function MyClientsList(props: Props) {
           return api.myClients(
             salon.orgId,
             salon.locationId,
-            { search, limit: PAGE, offset: previous.length },
+            { search, limit: PAGE, offset },
             signal,
           );
         },
@@ -77,28 +80,34 @@ function MyClientsList(props: Props) {
                 !Number.isFinite(Date.parse(row.lastVisitAt)),
             )
           ) {
-            setError(t.error.network);
+            setFailure({ search, cause: null });
             return;
           }
           // A visit finished meanwhile can move a client to the next page once more.
-          const known = new Set(previous.map((row) => row.id));
+          const rows = previous?.rows ?? [];
+          const known = new Set(rows.map((row) => row.id));
           setList({
             search,
             total: page.total,
-            rows: [...previous, ...page.items.filter((row) => !known.has(row.id))],
+            // The server counts every returned row, including duplicates.
+            offset: page.items.length ? offset + page.items.length : page.total,
+            rows: [...rows, ...page.items.filter((row) => !known.has(row.id))],
           });
         },
         (cause) => {
           pending.current = null;
           setMoreBusy(false);
-          setError(errorText(cause, t) || t.error.network);
+          setFailure({ search, cause });
         },
       );
     },
-    [api, salon.orgId, salon.locationId, pages, t],
+    [api, salon.orgId, salon.locationId, pages],
   );
 
   const text = query.trim();
+  // During the debounce, only show results and retry actions for the current input.
+  const list = pageState?.search === text ? pageState : null;
+  const error = failure?.search === text ? errorText(failure.cause, t) || t.error.network : '';
   useEffect(() => {
     if (asked.current === text) return;
     const timer = setTimeout(() => read(text), asked.current === null ? 0 : 300);
@@ -106,8 +115,8 @@ function MyClientsList(props: Props) {
   }, [text, read]);
   useEffect(
     () => () => {
-      pending.current = null;
       asked.current = null;
+      pending.current = null;
       pages.cancel();
     },
     [pages],
@@ -189,14 +198,14 @@ function MyClientsList(props: Props) {
       {error ? (
         <>
           <ErrorText>{error}</ErrorText>
-          <Button kind="secondary" label={t.retry} onPress={() => read(text, list?.rows)} />
+          <Button kind="secondary" label={t.retry} onPress={() => read(text, list)} />
         </>
-      ) : list && list.rows.length < list.total ? (
+      ) : list && list.offset < list.total ? (
         <Button
           kind="secondary"
           label={s.more}
           busy={moreBusy}
-          onPress={() => read(list.search, list.rows)}
+          onPress={() => read(list.search, list)}
         />
       ) : null}
     </FormScrollView>

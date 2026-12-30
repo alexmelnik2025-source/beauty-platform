@@ -78,8 +78,9 @@ const SKIPPED_SOME = 'OTHER_MARKET';
 
 /** The run did not go through at all (one that only skipped some products did). */
 export function runFailed(run: BaseSyncRun): boolean {
-  if (!run) return true;
-  if (run.errorCode && run.errorCode !== SKIPPED_SOME) return true;
+  // Compact replies omit finishedAt. An explicit null means the run is still in progress.
+  if (!run || run.finishedAt === null) return true;
+  if (run.errorCode !== null && run.errorCode !== SKIPPED_SOME) return true;
   return !validCount(run.checked) || !validCount(run.changed) || !validCount(run.missing);
 }
 
