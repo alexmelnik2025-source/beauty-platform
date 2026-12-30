@@ -56,11 +56,36 @@ export function carrierName(carrier: ShippingOrder['carrier'], t: Dictionary) {
   return typeof carrier === 'string' ? carrier.toUpperCase() : undefined;
 }
 
-function hasOrderItems(order: ShippingOrder) {
+const orderStatuses: ShippingOrder['status'][] = [
+  'new',
+  'accepted',
+  'shipped',
+  'delivered',
+  'cancelled',
+];
+
+function isReadableOrder(order: ShippingOrder) {
   return (
     typeof order?.id === 'string' &&
+    order.id.trim() !== '' &&
+    orderStatuses.includes(order.status) &&
+    Number.isSafeInteger(order.totalGrosze) &&
+    order.totalGrosze >= 0 &&
+    typeof order.currency === 'string' &&
+    /^[a-z]{3}$/i.test(order.currency) &&
+    (order.carrier == null || typeof order.carrier === 'string') &&
+    (order.trackingNumber == null || typeof order.trackingNumber === 'string') &&
+    (order.pickupAt == null || typeof order.pickupAt === 'string') &&
+    (order.salonName == null || typeof order.salonName === 'string') &&
     Array.isArray(order.items) &&
-    order.items.every((item) => typeof item?.name === 'string' && Number.isFinite(item.quantity))
+    order.items.length > 0 &&
+    order.items.every(
+      (item) =>
+        typeof item?.name === 'string' &&
+        item.name.trim() !== '' &&
+        Number.isSafeInteger(item.quantity) &&
+        item.quantity > 0,
+    )
   );
 }
 
@@ -136,7 +161,7 @@ export function ShippingOrders({
     withNetworkTimeout(api.shippingOrders(request.signal))
       .then((result) => {
         if (request.signal.aborted || api.sessionId !== session) return;
-        if (!Array.isArray(result?.orders) || !result.orders.every(hasOrderItems)) {
+        if (!Array.isArray(result?.orders) || !result.orders.every(isReadableOrder)) {
           throw new TypeError('Invalid shipping orders response');
         }
         const next = reuseOrders(orders ?? [], result.orders);

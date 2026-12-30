@@ -25,9 +25,18 @@ export function WaitlistOfferCard({
   onResult: (result: OfferResult) => void;
   onSessionEnded: () => void;
 }) {
-  const offer = entry.offer!;
+  const { offer: slot } = entry;
+  const offer =
+    slot &&
+    entry.salon &&
+    Number.isFinite(parseInstant(slot.date + 'T00:00:00Z')) &&
+    typeof slot.time === 'string' &&
+    /^([01]\d|2[0-3]):[0-5]\d$/.test(slot.time)
+      ? slot
+      : null;
+  const expiresAt = offer?.expiresAt ?? '';
   const words = waitlistOfferWords[locale];
-  const [left, setLeft] = useState(() => minutesLeft(offer.expiresAt));
+  const [left, setLeft] = useState(() => minutesLeft(expiresAt));
   const phoneInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [phone, setPhone] = useState('');
   const [badPhone, setBadPhone] = useState(false);
@@ -35,15 +44,18 @@ export function WaitlistOfferCard({
   const [busy, setBusy] = useState(false);
   const sending = useRef<symbol | null>(null);
   const title = useMemo(
-    () => offerTitle(offer, entry.salon.timezone, locale),
-    [offer, entry.salon.timezone, locale],
+    () => (offer ? offerTitle(offer, entry.salon.timezone, locale) : ''),
+    [offer, entry.salon?.timezone, locale],
   );
   const expired = useEffectEvent(() => onResult('offerGone'));
   useEffect(() => {
     setBusy(false);
+    setFailure(undefined);
+    setBadPhone(false);
+    setPhone('');
     let timer: ReturnType<typeof setTimeout>;
     let displayed: number | undefined;
-    const deadline = parseInstant(offer.expiresAt);
+    const deadline = parseInstant(expiresAt);
     function tick() {
       const ms = deadline - Date.now();
       const remaining = Number.isFinite(ms) ? Math.max(0, Math.ceil(ms / 60000)) : 0;
@@ -60,7 +72,7 @@ export function WaitlistOfferCard({
       clearTimeout(timer);
       sending.current = null;
     };
-  }, [api, entry.id, offer.expiresAt]);
+  }, [api, entry.id, offer?.date, offer?.time, expiresAt]);
   useEffect(() => {
     if (!left) expired();
   }, [left]);
@@ -69,13 +81,13 @@ export function WaitlistOfferCard({
   }, [badPhone, busy]);
   async function respond(action: 'confirm' | 'decline') {
     if (sending.current) return;
-    if (!minutesLeft(offer.expiresAt)) {
+    if (!minutesLeft(expiresAt)) {
       setLeft(0);
       return;
     }
     const request = Symbol();
     sending.current = request;
-    const active = () => sending.current === request && minutesLeft(offer.expiresAt) > 0;
+    const active = () => sending.current === request && minutesLeft(expiresAt) > 0;
     setBusy(true);
     setFailure(undefined);
     setBadPhone(false);
@@ -95,7 +107,7 @@ export function WaitlistOfferCard({
       }
     }
   }
-  if (!left) return null;
+  if (!offer || !left) return null;
   const retry = failure && isNetworkError(failure.cause) ? failure.action : undefined;
   const confirmLabel = retry === 'confirm' ? t.retry + ': ' + words.confirm : words.confirm;
   const declineLabel = retry === 'decline' ? t.retry + ': ' + words.decline : words.decline;
@@ -107,8 +119,8 @@ export function WaitlistOfferCard({
     <View style={{ gap: 8 }}>
       <Text style={{ fontWeight: '700' }}>{title}</Text>
       <Text accessibilityLiveRegion="polite">
-        {left ? fill(words.offerLeft, { min: String(left) }) + ' · ' : ''}
-        {offer.staffName}
+        {fill(words.offerLeft, { min: String(left) })}
+        {offer.staffName ? ` · ${offer.staffName}` : ''}
       </Text>
       {offer.needsPhone && (
         <FieldInput

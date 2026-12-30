@@ -1,4 +1,4 @@
-import { memo, createContext, useContext, useRef, type ReactNode } from 'react';
+import { memo, createContext, useContext, useId, useRef, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, View } from 'react-native';
 import { FormScrollView } from '../FormScrollView';
 import { Button, colors, ErrorText, Pressable } from '../ui';
@@ -168,17 +168,23 @@ export function Setting({
   value: string;
   onPress: () => void;
 }) {
+  const id = useId();
+  const description = Platform.OS === 'web' && value ? id : undefined;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityValue={{ text: value }}
+      aria-describedby={description}
       onPress={onPress}
       style={[styles.row, styles.wrap, styles.line]}
     >
       <Text style={[styles.text, { flexBasis: 105, flexGrow: 1 }]}>{label}</Text>
       <View style={[styles.row, { maxWidth: '100%', marginStart: 'auto' }]}>
-        <Text style={[styles.bold, { flexShrink: 1, textAlign: 'right', paddingStart: 2 }]}>
+        <Text
+          nativeID={description}
+          style={[styles.bold, { flexShrink: 1, textAlign: 'right', paddingStart: 2 }]}
+        >
           {value}
         </Text>
         <Text style={styles.muted}>›</Text>

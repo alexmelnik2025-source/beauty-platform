@@ -137,6 +137,7 @@ export function OpenVisitsScreen({
   const openVisit = useCallback(
     (id: string) => {
       // A browser reports the end of a scroll late, when this list is gone and its offset is 0.
+      if (leaving.current) return;
       leaving.current = true;
       onVisit(id);
     },

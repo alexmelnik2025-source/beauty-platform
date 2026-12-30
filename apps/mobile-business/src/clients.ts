@@ -8,7 +8,7 @@ import type { DayLocale } from './day';
 const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
 
 export function clientInitials(name: string | null | undefined): string {
-  if (!name) return '';
+  if (typeof name !== 'string') return '';
   const words = name
     .normalize('NFC')
     .trim()
@@ -32,8 +32,13 @@ export function appendClients(current: CustomerList, page: CustomerList): Custom
     const index = positions.get(client.id);
     if (index !== undefined) {
       const previous = result[index]!;
-      if (client.version > previous.version) result[index] = client;
-      else if (client.version === previous.version) {
+      // An unversioned row can still hide fields, but cannot supersede a known version.
+      if (
+        Number.isFinite(client.version) &&
+        (!Number.isFinite(previous.version) || client.version > previous.version)
+      )
+        result[index] = client;
+      else if (!Number.isFinite(client.version) || client.version === previous.version) {
         // Permissions may change without a card edit. Keep redactions across overlapping pages.
         const hidden = (['phone', 'email', 'birthday', 'note', 'tags'] as const).filter(
           (key) => client[key] == null && previous[key] != null,

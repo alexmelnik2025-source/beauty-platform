@@ -107,6 +107,15 @@ for (const action of ['resize', 'move']) {
   test(action + ' retries a lost reply with the same key', async ({ page }) => {
     await open(page);
     const keys: string[] = [];
+    if (action === 'resize') {
+      // The slider stays visible but ignores input until the calendar refresh finishes.
+      // Mark the rendered refresh without changing the visit version or resize payload.
+      await page.route('**/calendar?from=' + day + '*', async (r) => {
+        const data = calendar(day);
+        data.staff[0]!.displayName = 'Anna #' + keys.length;
+        await r.fulfill({ json: data });
+      });
+    }
     await page.route('**/reschedule', (r) => {
       keys.push(r.request().headers()['idempotency-key']!);
       return r.abort();
@@ -117,6 +126,7 @@ for (const action of ['resize', 'move']) {
       await expect.poll(() => keys.length).toBe(i);
       if (action === 'move')
         await expect(page.getByTestId('drop-note')).toContainText('Brak połączenia');
+      else await expect(page.locator('.staff-head')).toContainText('Anna #' + i);
       await expect(page.getByRole('slider')).toBeVisible();
     }
     expect(keys[0]).toBeTruthy();

@@ -48,7 +48,12 @@ export function formatPrice(
   locale: Locale,
   currencyDisplay: 'symbol' | 'code' = 'symbol',
 ): string {
-  if (!Number.isFinite(hundredths) || typeof currency !== 'string' || !/^[a-z]{3}$/i.test(currency))
+  if (
+    !Number.isFinite(hundredths) ||
+    Math.abs(hundredths) > Number.MAX_SAFE_INTEGER ||
+    typeof currency !== 'string' ||
+    !/^[a-z]{3}$/i.test(currency)
+  )
     return '—';
   const zloty = currency.toUpperCase() === 'PLN';
   const formatter = new Intl.NumberFormat(zloty ? LOCALE_TAGS.pl : LOCALE_TAGS[locale], {
@@ -62,7 +67,7 @@ export function formatPrice(
     }),
   });
   if (!Number.isSafeInteger(hundredths) || Math.abs(hundredths) <= 2 ** 32)
-    return formatter.format(hundredths / 100);
+    return formatter.format(hundredths === 0 ? 0 : hundredths / 100);
 
   // Format whole units and the subunit separately: a large double cannot hold both exactly.
   const cents = hundredths % 100;

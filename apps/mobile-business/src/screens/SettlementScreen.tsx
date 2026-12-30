@@ -43,6 +43,66 @@ const title = (p: Props, countCash: boolean) => {
   return name + ' · ' + shortDate(p.date);
 };
 
+// Never interpret missing amounts or an absent list as a zero balance.
+function completeDay(day: DaySettlement) {
+  return (
+    typeof day?.controlled === 'boolean' &&
+    Number.isSafeInteger(day.servicesGrosze) &&
+    Number.isSafeInteger(day.productsGrosze) &&
+    (day.tipsGrosze === undefined || Number.isSafeInteger(day.tipsGrosze)) &&
+    (day.notes === undefined ||
+      (Array.isArray(day.notes) &&
+        day.notes.every(
+          (n) =>
+            typeof n?.visitId === 'string' &&
+            typeof n.staffId === 'string' &&
+            typeof n.time === 'string' &&
+            typeof n.customer === 'string' &&
+            typeof n.note === 'string' &&
+            Number.isSafeInteger(n.amountGrosze),
+        ))) &&
+    Array.isArray(day.staff) &&
+    day.staff.every(
+      (row) =>
+        typeof row?.id === 'string' &&
+        !!row.id.trim() &&
+        typeof row.name === 'string' &&
+        (!day.controlled || completeShift(row)),
+    )
+  );
+}
+
+function completeShift(row: Shift) {
+  return (
+    typeof row.snapshot === 'string' &&
+    !!row.snapshot.trim() &&
+    typeof row.settled === 'boolean' &&
+    Number.isSafeInteger(row.clients) &&
+    Number.isSafeInteger(row.missing) &&
+    row.missing >= 0 &&
+    [row.cashGrosze, row.cardGrosze, row.tipsOutGrosze, row.totalGrosze].every(
+      Number.isSafeInteger,
+    ) &&
+    Array.isArray(row.visits) &&
+    row.visits.every(
+      (v) =>
+        typeof v?.id === 'string' &&
+        !!v.id.trim() &&
+        Number.isSafeInteger(v.version) &&
+        typeof v.time === 'string' &&
+        typeof v.customer === 'string' &&
+        typeof v.completed === 'boolean' &&
+        typeof v.paid === 'boolean' &&
+        typeof v.marked === 'boolean' &&
+        typeof v.tipPaidOut === 'boolean' &&
+        (v.method === null || typeof v.method === 'string') &&
+        [v.amountGrosze, v.dueGrosze, v.bonusGrosze, v.voucherGrosze, v.tipGrosze].every(
+          Number.isSafeInteger,
+        ),
+    )
+  );
+}
+
 export function SettlementEntry(
   props: Props & {
     reload: number;
@@ -71,8 +131,14 @@ export function SettlementEntry(
         signal,
         api.settlement(salon.orgId, salon.locationId, date, undefined, signal),
       );
-      if (!signal.aborted && data.date === date && (salon.role !== 'staff' || data.scope === 'own'))
-        setDay(data);
+      if (signal.aborted) return;
+      if (
+        !completeDay(data) ||
+        data.date !== date ||
+        (salon.role === 'staff' && data.scope !== 'own')
+      )
+        throw new Error();
+      setDay(data);
     }
     void load().catch(() => {
       if (!signal.aborted) setDay(undefined);
@@ -558,7 +624,12 @@ export function SettlementScreen(
         // The day can be settled without the list: the products also wait under Orders.
         withNetworkTimeout(api.shopOrders(orgId, locationId, 'open', signal)).catch(() => null),
       ]);
-      if (data.date !== date || !data.controlled || data.scope !== (manager ? 'location' : 'own'))
+      if (
+        !completeDay(data) ||
+        data.date !== date ||
+        !data.controlled ||
+        data.scope !== (manager ? 'location' : 'own')
+      )
         throw new Error();
       if (signal.aborted || tillRead?.signal.aborted || (view && view.date !== date))
         throw new Error('Stale day');
@@ -653,7 +724,7 @@ export function SettlementScreen(
     if (selected) {
       select(undefined);
       clearFailure();
-    } else onBack(!manager && !!day && day.staff.every((r) => r.settled));
+    } else onBack(!manager && !!day?.staff.length && day.staff.every((r) => r.settled));
   }
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {

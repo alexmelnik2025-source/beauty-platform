@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { saleStaffFields } from '../booking/sale-staff';
 import { appointmentStatusSchema } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
+import { checkPageOffset, queryInt } from '../common/query.schemas';
 
 /** Task Q3: the categories of the "Sklep" tab's filter (the Prisma enum ShopCategory). */
 export const SHOP_CATEGORIES = [
@@ -72,13 +73,10 @@ export const publicShopQuerySchema = z
     category: z.enum(SHOP_CATEGORIES).optional(),
     /** Only the offers of this salon's city (as written on the salon, any letter case). */
     city: marketText(80).optional(),
-    page: z.coerce.number().int().min(1).default(1),
-    pageSize: z.coerce.number().int().min(1).max(50).default(24),
+    page: queryInt(1).default(1),
+    pageSize: queryInt(1, 50).default(24),
   })
-  .refine(({ page, pageSize }) => Number.isSafeInteger((page - 1) * pageSize), {
-    path: ['page'],
-    message: 'Page offset is too large',
-  });
+  .superRefine(checkPageOffset);
 
 export type CreateCatalogProductInput = z.infer<typeof createCatalogProductSchema>;
 export type UpdateCatalogProductInput = z.infer<typeof updateCatalogProductSchema>;

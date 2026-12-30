@@ -43,6 +43,7 @@ for (const section of sections) {
     await reply(page, location + '/services', []);
     await reply(page, location + '/staff', []);
     await reply(page, loyalty + '/program', {
+      version: 1,
       enabled: true,
       mode: 'stamps',
       stampsPerVisit: 1,
