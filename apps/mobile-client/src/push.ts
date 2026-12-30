@@ -5,8 +5,21 @@ import type { NotificationResponse } from 'expo-notifications';
 import type { ClientApi, Locale } from './api';
 import { DICTIONARIES } from './i18n';
 
+// Visit notifications from CLIENT_PUSH_TYPES. Older payloads omit the type.
+const visitTypes = new Set([
+  'client_confirmation',
+  'client_awaiting_approval',
+  'client_reminder_days',
+  'client_reminder',
+  'client_rescheduled',
+  'client_changed',
+  'client_cancelled',
+  'visit_summary',
+]);
+
 export function appointmentFromPush(data: unknown): string | null {
   if (!data || typeof data !== 'object' || !('appointmentId' in data)) return null;
+  if ('type' in data && (typeof data.type !== 'string' || !visitTypes.has(data.type))) return null;
   return typeof data.appointmentId === 'string' ? data.appointmentId.trim() || null : null;
 }
 

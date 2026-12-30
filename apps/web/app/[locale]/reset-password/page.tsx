@@ -39,6 +39,7 @@ export default function ResetPasswordPage() {
     const own: Partial<Record<Field, string>> = {};
     if (!password) own.password = t.onboarding.fieldRequired;
     else if (password.length < 10) own.password = t.auth.passwordHint;
+    else if (password.length > 128) own.password = t.auth.passwordTooLong;
     if (!own.password) {
       if (!repeat) own.repeat = t.onboarding.fieldRequired;
       else if (repeat !== password) own.repeat = t.auth.passwordsDiffer;

@@ -40,7 +40,7 @@ export function ownsHorizontalTouch(event: GestureResponderEvent) {
 // matters on either platform, and the selected page stays still until then.
 export function usePagerDrag(
   { index, enabled, children, onSelect, reduced }: PagerProps,
-  translate?: (dx: number, animate: boolean) => void,
+  translate?: (dx: number, animate: boolean, fullWidth?: boolean) => void,
 ) {
   const width = useRef(0);
   const drag = useRef<{ x: number; y: number; step: number } | null>(null);
@@ -99,7 +99,10 @@ export function usePagerDrag(
     },
     onResponderMove(e: GestureResponderEvent) {
       if (e.nativeEvent.touches.length !== 1) return cancel();
-      if (drag.current && !reduced) translate?.(distance(e), false);
+      if (drag.current && !reduced) {
+        const dx = distance(e);
+        translate?.(dx, false, Math.abs(dx) === width.current);
+      }
     },
     onResponderRelease(e: GestureResponderEvent) {
       const g = drag.current;

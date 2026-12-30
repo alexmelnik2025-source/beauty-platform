@@ -145,6 +145,18 @@ export function readTab(
   return withNetworkTimeout(loadTab(api, tab, past));
 }
 
+async function readVouchers(api: ClientApi) {
+  const { items, orders } = await api.vouchers();
+  if (
+    !Array.isArray(items) ||
+    items.some((voucher) => !Array.isArray(voucher?.uses)) ||
+    (orders !== undefined && !Array.isArray(orders))
+  ) {
+    throw new TypeError('Incomplete vouchers');
+  }
+  return { tab: 'vouchers' as const, items, orders };
+}
+
 async function loadTab(
   api: ClientApi,
   tab: Tab,
@@ -157,8 +169,21 @@ async function loadTab(
     }
     return { tab, items: orders };
   }
-  if (tab === 'bonuses') return { tab, items: (await api.loyalty()).items };
-  if (tab === 'vouchers') return { tab, ...(await api.vouchers()) };
+  if (tab === 'bonuses') {
+    const { items } = await api.loyalty();
+    if (
+      !Array.isArray(items) ||
+      items.some(
+        (card) =>
+          !Array.isArray(card?.coupons) ||
+          !Array.isArray(card.history) ||
+          !Array.isArray(card.bonuses),
+      )
+    )
+      throw new TypeError('Incomplete bonuses');
+    return { tab, items };
+  }
+  if (tab === 'vouchers') return readVouchers(api);
   if (tab === 'favorites') return { tab, items: (await api.favorites()).items };
   if (tab === 'past') {
     const [visits, summary] = await Promise.all([past(), api.visitSummary()]);
@@ -460,18 +485,31 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   const waitingOrders = visible && panel?.tab === 'vouchers' ? (panel.orders?.length ?? 0) : 0;
   useEffect(() => {
     if (!waitingOrders) return;
-    const timer = setInterval(() => {
-      if (AppState.currentState === 'background') return;
-      void withNetworkTimeout(api.vouchers())
-        .then((list) => {
-          if ((list.orders?.length ?? 0) !== waitingOrders) void load(true);
-        })
-        .catch(() => {
-          if (!api.signedIn) onSessionEnded();
-        });
+    let active = true;
+    let checking = false;
+    const timer = setInterval(async () => {
+      if (checking || reading.current.has('vouchers') || AppState.currentState === 'background')
+        return;
+      const request = latestLoad.current;
+      checking = true;
+      try {
+        const result = await withNetworkTimeout(readVouchers(api));
+        // A tab switch, manual refresh or newly added voucher takes precedence.
+        if (!active || request !== latestLoad.current) return;
+        cache.current.set('vouchers', { data: result, until: Date.now() + freshForMs, version: 0 });
+        setData(result);
+        setError(null);
+      } catch {
+        if (!api.signedIn) onSessionEnded();
+      } finally {
+        checking = false;
+      }
     }, 15_000);
-    return () => clearInterval(timer);
-  }, [api, waitingOrders, load, onSessionEnded]);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [api, waitingOrders, onSessionEnded]);
   const voucherAdded = useCallback((voucher: ClientVoucher) => {
     // An answer still on its way was read before the voucher was added.
     latestLoad.current++;
@@ -808,6 +846,13 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                       t={t}
                       locale={locale}
                       onResult={(result) => {
+                        // The booking already succeeded even if refreshing visits fails.
+                        if (result === 'confirm') {
+                          setData(
+                            (current) =>
+                              current && withoutEntry(current, { tab: 'upcoming', id: entry.id }),
+                          );
+                        }
                         setOutcomes((old) => ({
                           ...old,
                           [entry.id]: { expiresAt: entry.offer!.expiresAt, result },

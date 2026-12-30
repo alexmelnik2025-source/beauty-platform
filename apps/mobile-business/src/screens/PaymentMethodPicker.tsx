@@ -27,25 +27,22 @@ export const PaymentMethodPicker = memo(function PaymentMethodPicker({
   // the parent only changes value when the server confirms the update.
   const [draft, setDraft] = useState<{ method: PaymentMethod | null } | null>(null);
   const changing = useRef(false);
-  const lastTap = useRef<{ method: PaymentMethod; time: number } | null>(null);
+  const lastTap = useRef<{ action: PaymentMethod | 'retry'; time: number } | null>(null);
   const selected = draft ? draft.method : value;
   useEffect(() => {
     if (!disabled) changing.current = false;
     if (draft && draft.method === value) setDraft(null);
   }, [disabled, draft, value]);
 
-  function choose(method: PaymentMethod | null) {
-    if (disabled || changing.current) return;
-    changing.current = true;
-    setDraft({ method });
-    onChange(method);
-  }
-  function tap(method: PaymentMethod) {
+  function tap(action: PaymentMethod | 'retry') {
     if (disabled || changing.current) return;
     const time = performance.now();
-    if (lastTap.current?.method === method && time - lastTap.current.time < 350) return;
-    lastTap.current = { method, time };
-    choose(toggleMethod(selected, method));
+    if (lastTap.current?.action === action && time - lastTap.current.time < 350) return;
+    lastTap.current = { action, time };
+    changing.current = true;
+    const method = action === 'retry' ? selected : toggleMethod(selected, action);
+    setDraft({ method });
+    onChange(method);
   }
 
   return (
@@ -78,7 +75,7 @@ export const PaymentMethodPicker = memo(function PaymentMethodPicker({
           <Text role="status" accessibilityLiveRegion="polite" style={styles.label}>
             {t.navigation.unsaved}
           </Text>
-          <Button kind="secondary" label={t.day.tillSave} onPress={() => choose(draft.method)} />
+          <Button kind="secondary" label={t.day.tillSave} onPress={() => tap('retry')} />
         </View>
       ) : null}
     </View>

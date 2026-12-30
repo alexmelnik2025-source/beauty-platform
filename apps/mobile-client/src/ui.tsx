@@ -130,7 +130,7 @@ export function Button(props: {
     <Pressable
       ref={props.ref}
       accessibilityRole="button"
-      accessibilityLabel={props.a11yLabel ?? props.label}
+      accessibilityLabel={props.a11yLabel?.trim() ? props.a11yLabel : props.label}
       accessibilityState={{
         disabled: props.disabled || props.busy,
         busy: props.busy,
@@ -183,7 +183,7 @@ export function Chip(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={props.a11yLabel ?? props.label}
+      accessibilityLabel={props.a11yLabel?.trim() ? props.a11yLabel : props.label}
       aria-pressed={props.pressed}
       aria-expanded={props.expanded}
       accessibilityState={{

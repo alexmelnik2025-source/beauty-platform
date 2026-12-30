@@ -85,7 +85,7 @@ function PickPhoto({
   const [pending, setPending] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<
-    'photoTooLarge' | 'photoBadType' | { cause: unknown } | null
+    'photoTooLarge' | 'photoBadType' | 'photoNoAccess' | { cause: unknown } | null
   >(null);
   const error =
     typeof failure === 'string'
@@ -114,7 +114,10 @@ function PickPhoto({
         setPending(asset);
         if (confirm) return;
       }
-      const blob = await (await fetch(asset.uri, { signal })).blob();
+      const response = await fetch(asset.uri, { signal });
+      // Local file readers can return status 0 even for a readable photo.
+      if (response.status >= 400) throw new Error('Photo read failed');
+      const blob = await response.blob();
       if (signal.aborted) return;
       if (blob.size > 3 * 1024 * 1024) {
         setPending(null);
@@ -133,6 +136,17 @@ function PickPhoto({
       onSaved?.();
     } catch (e) {
       if (!signal.aborted) {
+        if (
+          !asset &&
+          typeof e === 'object' &&
+          e !== null &&
+          'code' in e &&
+          typeof e.code === 'string' &&
+          /permission|access_denied/i.test(e.code)
+        ) {
+          setFailure('photoNoAccess');
+          return;
+        }
         if (uploadErrorText(e, t)) setPending(null);
         setFailure({ cause: e });
       }

@@ -3,7 +3,7 @@ import { StyleSheet, Text, type TextProps } from 'react-native';
 import type { DirectorySalon, Locale } from './api';
 import { fill, type Dictionary } from './i18n';
 import { oneDecimal } from './salonReviews';
-import { openStatus, openStatusText, salonNow } from './salon';
+import { isValidInterval, openStatus, openStatusText, salonNow } from './salon';
 import { colors } from './ui';
 
 // A page of salons often shares one local clock. Only today's hours differ between cards.
@@ -17,7 +17,7 @@ function localClock(minute: number, timezone: string) {
   }
   const clock = zoneClocks.get(timezone);
   if (clock) return clock;
-  if (!timezone) return null;
+  if (typeof timezone !== 'string' || !timezone) return null;
   try {
     const now = salonNow(minute * 60_000, timezone);
     zoneClocks.set(timezone, now);
@@ -70,7 +70,7 @@ export function OpenNow(props: OpenNowProps) {
 
 // Directory hours have no date. Keep the first local date across card remounts
 // without retaining discarded responses. A fresh response supplies a new array.
-const hoursDates = new WeakMap<DirectorySalon['todayHours'], { timezone: string; date: string }>();
+const hoursDates = new WeakMap<DirectorySalon['todayHours'], Map<string, string>>();
 
 export function useOpenNow(props: OpenNowProps) {
   const { salon, t, locale } = props;
@@ -78,14 +78,18 @@ export function useOpenNow(props: OpenNowProps) {
   const minute = useCurrentMinute();
   return useMemo(() => {
     if (!Array.isArray(todayHours)) return null;
+    // Only an explicitly empty schedule confirms a day off.
+    if (todayHours.length && !todayHours.some(isValidInterval)) return null;
     const now = localClock(minute, timezone);
     if (!now) return null;
-    const seen = hoursDates.get(todayHours);
-    if (seen && seen.timezone === timezone) {
-      if (seen.date !== now.date) return null;
-    } else {
-      hoursDates.set(todayHours, { timezone, date: now.date });
+    let dates = hoursDates.get(todayHours);
+    if (!dates) {
+      dates = new Map();
+      hoursDates.set(todayHours, dates);
     }
+    const firstDate = dates.get(timezone);
+    if (firstDate && firstDate !== now.date) return null;
+    if (!firstDate) dates.set(timezone, now.date);
     const hours = { date: now.date, intervals: todayHours };
     const status = openStatus({ openingHours: [], todayHours: hours }, now);
     const text = openStatusText(status, t.salon, locale);
@@ -122,7 +126,15 @@ export function SalonRating(props: RatingProps) {
 
 export function salonRatingContent(props: RatingProps) {
   const { rating, reviewCount } = props.salon;
-  if (rating === null || !reviewCount) return null;
+  if (
+    rating == null ||
+    !Number.isFinite(rating) ||
+    rating < 1 ||
+    rating > 5 ||
+    !Number.isSafeInteger(reviewCount) ||
+    reviewCount <= 0
+  )
+    return null;
   const score = oneDecimal(rating, props.locale);
   const outOfFive = fill(props.t.review.outOf, { n: score });
   const label = `${props.t.review.rating}: ${outOfFive}, ${props.t.salonReviews.title}: ${reviewCount}`;

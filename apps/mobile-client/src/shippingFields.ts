@@ -19,15 +19,20 @@ const shippingEmail =
   /^(?:[a-z0-9_'+-]+\.)*[a-z0-9_'+-]*[a-z0-9_+-]@(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$/;
 
 export function invalidShippingFields(form: ShippingForm, requireCode: boolean) {
-  const email = parseEmail(form.email);
+  const text = (field: ShippingField) => (typeof form[field] === 'string' ? form[field] : '');
+  const email = parseEmail(text('email'));
+  const withinLimit = (field: ShippingField, limit: number) => {
+    const length = text(field).trim().length;
+    return length > 0 && length <= limit;
+  };
   const valid = {
-    name: Boolean(form.name.trim()) && form.name.trim().length <= 100,
-    phone: /^\+[1-9]\d{6,14}$/.test(normalizePhone(form.phone)),
+    name: withinLimit('name', 100),
+    phone: /^\+[1-9]\d{6,14}$/.test(normalizePhone(text('phone'))),
     email: Boolean(email && email.length <= 254 && shippingEmail.test(email)),
-    street: Boolean(form.street.trim()) && form.street.trim().length <= 200,
-    postalCode: /^\d{2}-\d{3}$/.test(form.postalCode.trim()),
-    city: Boolean(form.city.trim()) && form.city.trim().length <= 100,
-    code: !requireCode || /^\d{6}$/.test(form.code),
+    street: withinLimit('street', 200),
+    postalCode: /^\d{2}-\d{3}$/.test(text('postalCode').trim()),
+    city: withinLimit('city', 100),
+    code: !requireCode || /^\d{6}$/.test(text('code')),
   };
   return shippingFields.filter((field) => !valid[field]);
 }

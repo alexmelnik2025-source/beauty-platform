@@ -44,10 +44,14 @@ export function PickupSearch({
     };
   }, []);
   const w = pickupDesk[locale];
-  const [camera, setCamera] = useState<typeof import('expo-camera') | null>(null);
+  const [camera, setCamera] = useState<{
+    CameraView: typeof import('expo-camera').CameraView;
+    id: number;
+  } | null>(null);
   const [invalid, setInvalid] = useState(false);
   const [failed, fail] = useState(false);
-  const scanned = useRef(false);
+  // Native callbacks can arrive after the next scanner has opened.
+  const scanId = useRef(0);
   const [requesting, setRequesting] = useState(false);
   const problemId = useId();
   const order = orders && findPickup(orders, value);
@@ -69,8 +73,7 @@ export function PickupSearch({
     try {
       const module = await import('expo-camera');
       if (!(await module.Camera.requestCameraPermissionsAsync()).granted) return fail(true);
-      scanned.current = false;
-      setCamera(module);
+      setCamera({ CameraView: module.CameraView, id: ++scanId.current });
     } catch {
       fail(true);
     } finally {
@@ -137,7 +140,7 @@ export function PickupSearch({
             label={value || camera ? close : formWords[locale].scan}
             onPress={() => {
               if (value || camera) {
-                scanned.current = true;
+                scanId.current++;
                 setInvalid(false);
                 change('');
                 setCamera(null);
@@ -152,13 +155,14 @@ export function PickupSearch({
           facing="back"
           barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
           onMountError={() => {
-            scanned.current = true;
+            if (camera.id !== scanId.current) return;
+            scanId.current++;
             setCamera(null);
             fail(true);
           }}
           onBarcodeScanned={({ data }) => {
-            if (disabled || scanned.current) return;
-            scanned.current = true;
+            if (disabled || camera.id !== scanId.current) return;
+            scanId.current++;
             setCamera(null);
             const ticket = scannedPickupCode(data);
             if (ticket) change(ticket);

@@ -73,11 +73,13 @@ function DayReportSteps({
   const [step, setStep] = useState<Step | null>(null);
   const money = useMemo(
     () => (amount: number) =>
-      new Intl.NumberFormat(moneyLocale(salon.currency, INTL_LOCALE[locale]), {
-        style: 'currency',
-        currency: salon.currency,
-        ...amountDigits(amount),
-      }).format(amount / 100),
+      !Number.isFinite(amount)
+        ? '—'
+        : new Intl.NumberFormat(moneyLocale(salon.currency, INTL_LOCALE[locale]), {
+            style: 'currency',
+            currency: salon.currency,
+            ...amountDigits(amount),
+          }).format(amount / 100),
     [salon.currency, locale],
   );
   const shared: Shared = { locale, money, t };
@@ -191,6 +193,30 @@ function DayReportSteps({
   );
 }
 
+function validPayments(payments: Report['payments']) {
+  return (
+    Array.isArray(payments) &&
+    payments.every((p) => typeof p?.method === 'string' && Number.isFinite(p.amountGrosze))
+  );
+}
+
+// Reject broken totals before replacing a previous report. Older servers omit visit details.
+function readable(report: Report) {
+  return (
+    (report?.scope === 'own' || report?.scope === 'location') &&
+    Number.isFinite(report.revenueGrosze) &&
+    validPayments(report.payments) &&
+    (!report.net || validPayments(report.net.payments)) &&
+    Array.isArray(report.staff) &&
+    report.staff.every((person) => person?.id && typeof person.name === 'string') &&
+    [...report.staff, ...(report.sale ? [report.sale] : [])].every(
+      (part) =>
+        (part.payments == null || validPayments(part.payments)) &&
+        (part.rows == null || (Array.isArray(part.rows) && part.rows.every((row) => row?.id))),
+    )
+  );
+}
+
 function useReport({
   api,
   salon,
@@ -211,7 +237,7 @@ function useReport({
       .then((data) => {
         if (!active) return;
         setLoading(false);
-        if (salon.role === 'staff' && data.scope !== 'own')
+        if (!readable(data) || (salon.role === 'staff' && data.scope !== 'own'))
           setFailure(() => (words: Dictionary) => words.error.generic);
         else {
           setReport(data);

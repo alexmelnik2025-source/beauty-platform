@@ -34,11 +34,23 @@ export function MoveProductsCard(props: MoveProps) {
 
 // A partial list must not be mistaken for an empty visit or a smaller booking.
 function hasTransferDetails(result: VisitProducts) {
+  const seen = new Map<string, VisitProducts['reservations'][number]>();
   return (
     Array.isArray(result?.reservations) &&
     result.reservations.every((row) => {
-      if (row?.status !== 'reserved')
-        return ['handed', 'expired', 'cancelled'].includes(row?.status);
+      if (!row) return false;
+      // moveRows keeps the first copy. Only trust it if both copies agree on the transfer.
+      const previous = seen.get(row.id);
+      if (
+        previous &&
+        (canMove(previous) || canMove(row)) &&
+        (previous.status !== row.status ||
+          previous.productId !== row.productId ||
+          previous.quantity !== row.quantity)
+      )
+        return false;
+      seen.set(row.id, row);
+      if (row.status !== 'reserved') return ['handed', 'expired', 'cancelled'].includes(row.status);
       if (row.productId === null) return true;
       // Both reserveProduct and booking accept up to ten pieces per reservation.
       return (

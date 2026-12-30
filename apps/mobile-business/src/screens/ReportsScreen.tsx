@@ -79,6 +79,74 @@ const NOTICE_LABELS = {
   later: 'noticeLater',
 } as const;
 
+// Only require data used on the current page. Older reports may omit newer sections.
+function hasReportData(report: SalonReport, page: ReportPage | null) {
+  const { totals, products, stocktakes, deliveries, servicesRanking, ratings } = report;
+  switch (page) {
+    case 'services':
+      return (
+        [
+          report.weekdays,
+          report.busyHours,
+          report.days,
+          report.unbookedServices,
+          report.occupancy?.staff,
+        ].every(Array.isArray) &&
+        Number.isFinite(report.discounts?.totalGrosze) &&
+        (!report.discounts.totalGrosze || Array.isArray(report.discounts.kinds)) &&
+        (!servicesRanking ||
+          [servicesRanking.best, servicesRanking.worst, servicesRanking.unsold].every(
+            Array.isArray,
+          )) &&
+        (!totals.visits ||
+          (Array.isArray(report.services) &&
+            Array.isArray(report.categories) &&
+            Number.isFinite(totals.averageTicketGrosze)))
+      );
+    case 'team':
+      return Array.isArray(report.tips?.staff) && (!report.series || Array.isArray(report.payouts));
+    case 'products':
+      return (
+        Array.isArray(report.idleProducts?.items) &&
+        ((!products.quantity && !products.totalGrosze) ||
+          (Array.isArray(products.items) && Array.isArray(products.suppliers)))
+      );
+    case 'stock':
+      return (
+        Number.isFinite(report.writeOffs?.quantity) &&
+        (!deliveries.quantity ||
+          (Array.isArray(deliveries.items) && Array.isArray(deliveries.suppliers))) &&
+        (!(stocktakes.extraQuantity || stocktakes.missingQuantity) ||
+          Array.isArray(stocktakes.items))
+      );
+    case 'payments':
+      return (
+        Array.isArray(report.payments) &&
+        Array.isArray(report.tillCloses?.days) &&
+        (!report.counterSales || Array.isArray(report.counterSales.payments)) &&
+        !!report.giftVouchers
+      );
+    case 'clients':
+      return (
+        Array.isArray(report.topClients) &&
+        !!report.rebooking &&
+        !!report.newcomers &&
+        !!report.returnInterval &&
+        (report.scope === 'own' || !!report.marketing) &&
+        !!report.cancelNotice &&
+        (!report.cancelNotice.cancelled || Array.isArray(report.cancelNotice.buckets)) &&
+        !!report.leadTime &&
+        (!report.leadTime.visits || Array.isArray(report.leadTime.buckets)) &&
+        !!report.channels &&
+        (!report.channels.online || Array.isArray(report.channels.qrStaff)) &&
+        (ratings?.average == null ||
+          (Array.isArray(ratings.stars) && Array.isArray(ratings.services)))
+      );
+    default:
+      return true;
+  }
+}
+
 export function ReportsScreen(props: {
   api: BusinessApi;
   t: Dictionary;
@@ -100,7 +168,7 @@ export function ReportsScreen(props: {
     null,
   );
   const report = result?.role === salon.role ? result.report : null;
-  const [error, setError] = useState('');
+  const [loadError, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [clientId, setClientId] = useState<string | null>(null);
   // Task 249: "Pokaż nowych klientów" opens the client list with the new clients.
@@ -149,6 +217,30 @@ export function ReportsScreen(props: {
           controller.signal,
         );
         if (controller.signal.aborted) return;
+        if (
+          next?.from !== range.from ||
+          next.to !== range.to ||
+          (next.scope !== 'own' && next.scope !== 'location') ||
+          !next.location?.currency ||
+          !Array.isArray(next.staff) ||
+          (next.payouts != null && !Array.isArray(next.payouts)) ||
+          (next.series !== undefined &&
+            (!Array.isArray(next.series) ||
+              next.series.some((point) => !point?.key || !Number.isFinite(point.revenueGrosze)))) ||
+          ![
+            next.totals?.visits,
+            next.totals?.paid,
+            next.totals?.revenueGrosze,
+            next.products?.totalGrosze,
+            next.stocktakes?.extraQuantity,
+            next.stocktakes?.missingQuantity,
+            next.deliveries?.quantity,
+          ].every(Number.isFinite)
+        ) {
+          setResult(null);
+          setError(t.error.generic);
+          return;
+        }
         if (role === 'staff' && next.scope !== 'own') {
           // A specialist can also have explicit access to salon-wide reports.
           const { me } = await withNetworkTimeout(api.permissions(orgId), controller.signal);
@@ -252,7 +344,10 @@ export function ReportsScreen(props: {
     // Let enlarged amounts wrap between digit groups and before the currency.
     return (grosze: number) => format(grosze).replace(/[\u00a0\u202f]/g, ' ');
   }, [currency, locale]);
-  const shown = report && report.from === range.from && report.to === range.to ? report : null;
+  const current = report?.from === range.from && report.to === range.to ? report : null;
+  const incomplete = current && !hasReportData(current, page);
+  const shown = incomplete ? null : current;
+  const error = loadError || (incomplete && !loading ? t.error.generic : '');
   const totals = shown?.totals;
 
   const previous = shown?.previous;

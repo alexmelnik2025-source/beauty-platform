@@ -12,12 +12,14 @@ export type VoucherSalon = { slug: string; name: string; currency: string; offer
 
 /** "27.12.2027": a day in the salon's own time, whatever the phone's zone. */
 export function voucherDay(date: string, locale: Locale): string {
+  const day = new Date(`${date}T00:00:00Z`);
+  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== date) return '—';
   return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
     timeZone: 'UTC',
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
-  }).format(new Date(`${date}T00:00:00Z`));
+  }).format(day);
 }
 
 /** A typed amount in hundredths; null = not a whole amount the salon sells. */
@@ -29,8 +31,13 @@ export function typedAmount(input: string, offer: VoucherOffer): number | null {
   if (digits.length > 7) return null;
   const amount = Number(digits) * 100;
   if (amount === 0) return null;
-  const offered = offer.presetsGrosze.includes(amount);
-  return offered || (amount >= offer.minGrosze && amount <= offer.maxGrosze) ? amount : null;
+  const offered = Array.isArray(offer.presetsGrosze) && offer.presetsGrosze.includes(amount);
+  const inRange =
+    Number.isSafeInteger(offer.minGrosze) &&
+    Number.isSafeInteger(offer.maxGrosze) &&
+    amount >= offer.minGrosze &&
+    amount <= offer.maxGrosze;
+  return offered || inRange ? amount : null;
 }
 
 /** "JQXV KCDZ" */

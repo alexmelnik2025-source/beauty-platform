@@ -12,8 +12,9 @@ export function timesForClient<T extends { time: string }>(
 ): T[] {
   const { windowFrom, windowTo } = client;
   if (!Number.isInteger(durationMinutes) || durationMinutes <= 0) return [];
-  if (windowFrom == null && windowTo == null) return times;
   const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+  const validTimes = times.filter(({ time }) => clock.test(time));
+  if (windowFrom == null && windowTo == null) return validTimes;
   if (
     !windowFrom ||
     !windowTo ||
@@ -24,7 +25,9 @@ export function timesForClient<T extends { time: string }>(
   const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
   const from = minutes(windowFrom);
   const to = minutes(windowTo);
-  return times.filter(({ time }) => minutes(time) >= from && minutes(time) + durationMinutes <= to);
+  return validTimes.filter(
+    ({ time }) => minutes(time) >= from && minutes(time) + durationMinutes <= to,
+  );
 }
 
 /** Whether the specialist can take the client now. */
