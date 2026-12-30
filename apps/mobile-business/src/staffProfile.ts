@@ -45,12 +45,14 @@ export interface StaffChange {
   active?: boolean;
 }
 
+const textOrEmpty = (value: unknown) => (typeof value === 'string' ? value : '');
+
 export function profileForm(staff: Staff): StaffProfileForm {
   return {
     displayName: staff.displayName ?? '',
-    bio: staff.bio ?? '',
+    bio: textOrEmpty(staff.bio),
     specialties: [...staff.specialties],
-    customSpecialty: staff.customSpecialty ?? '',
+    customSpecialty: textOrEmpty(staff.customSpecialty),
     active: staff.active,
     serviceIds: [...staff.serviceIds],
   };
@@ -75,14 +77,15 @@ export function profileChanges(
   form: StaffProfileForm,
 ): { problem: ProfileProblem } | { change: StaffChange | null; serviceIds: string[] | null } {
   const name = form.displayName.trim();
-  if (!name) return { problem: 'noName' };
+  if (!name || name.length > 80) return { problem: 'noName' };
   const change: StaffChange = {};
   if (name !== staff.displayName) change.displayName = name;
   const bio = form.bio.trim() || null;
-  if (bio !== (staff.bio?.trim() || null)) change.bio = bio;
+  if (bio !== (textOrEmpty(staff.bio).trim() || null)) change.bio = bio;
   if (!sameList(form.specialties, staff.specialties)) change.specialties = form.specialties;
   const custom = form.customSpecialty.trim() || null;
-  if (custom !== (staff.customSpecialty?.trim() || null)) change.customSpecialty = custom;
+  if (custom !== (textOrEmpty(staff.customSpecialty).trim() || null))
+    change.customSpecialty = custom;
   if (form.active !== staff.active) change.active = form.active;
   return {
     change: Object.keys(change).length > 0 ? change : null,
@@ -116,6 +119,11 @@ export function teamForProfiles(staff: StaffList): StaffList {
  */
 export function movedOrder(team: StaffList, id: string, delta: -1 | 1): string[] | null {
   const ids = team.map((s) => s.id);
+  if (
+    ids.some((value) => typeof value !== 'string' || !value.trim()) ||
+    new Set(ids).size !== ids.length
+  )
+    return null;
   const from = ids.indexOf(id);
   const to = from + delta;
   if (from < 0 || to < 0 || to >= ids.length) return null;
@@ -132,7 +140,9 @@ export function nextSortOrder(team: StaffList): number {
 export function appliedProfileChange(staff: Staff, change: StaffChange): boolean {
   return (Object.keys(change) as (keyof StaffChange)[]).every((key) =>
     key === 'specialties'
-      ? sameList(staff.specialties, change.specialties!)
+      ? Array.isArray(staff.specialties) &&
+        Array.isArray(change.specialties) &&
+        sameList(staff.specialties, change.specialties)
       : staff[key] === change[key],
   );
 }

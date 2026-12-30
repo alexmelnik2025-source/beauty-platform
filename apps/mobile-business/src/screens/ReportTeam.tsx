@@ -31,7 +31,7 @@ export const ReportTeam = memo(function ReportTeam({
 }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const payouts = new Map(report.payouts?.map((row) => [row.staffId, row]));
-  const rows = report.staff.map((staff) => ({
+  const rows = (report.staff ?? []).map((staff) => ({
     id: staff.id,
     name: staff.displayName,
     revenue: staff.revenueGrosze,
@@ -67,7 +67,10 @@ export const ReportTeam = memo(function ReportTeam({
     );
   const listed = new Set(people.map((row) => row.id));
   const idle = openAnalysis ? team.filter((row) => row.active && !listed.has(row.id)) : [];
-  const amounts = report.series ? reportAmounts(report) : null;
+  const hasPayoutTotal = report.payouts?.every((row) => Number.isFinite(row.payoutGrosze));
+  const amounts = report.series
+    ? reportAmounts({ ...report, payouts: hasPayoutTotal ? report.payouts : [] })
+    : null;
   const labels = reportLabels[locale];
   return (
     <>
@@ -81,6 +84,7 @@ export const ReportTeam = memo(function ReportTeam({
           <ReportRows rows={people}>
             {({ id, name, revenue, visits, payout, staff }, index) => {
               const expanded = selected === id;
+              const canExpand = payout && Number.isFinite(payout.payoutGrosze);
               const count = reportCount(locale, 'visits', visits);
               const summary = (
                 <>
@@ -88,7 +92,7 @@ export const ReportTeam = memo(function ReportTeam({
                     <Text style={styles.bold}>{name}</Text>
                     <Text style={styles.bold}>
                       {money(revenue)}
-                      {payout ? ' ›' : ''}
+                      {canExpand ? ' ›' : ''}
                     </Text>
                   </View>
                   <View
@@ -105,7 +109,7 @@ export const ReportTeam = memo(function ReportTeam({
               return (
                 <View key={id} style={index > 0 && styles.divider}>
                   <View style={styles.person} testID={'report-payout-' + id}>
-                    {payout ? (
+                    {canExpand ? (
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={[name, money(revenue), count].join(' · ')}
@@ -118,7 +122,7 @@ export const ReportTeam = memo(function ReportTeam({
                     ) : (
                       summary
                     )}
-                    {payout && expanded && (
+                    {canExpand && expanded && (
                       <Text style={styles.detail}>
                         {fill(r.payoutDetail, {
                           count: String(payout.servicesCount),
@@ -142,7 +146,7 @@ export const ReportTeam = memo(function ReportTeam({
                           })}
                       </Text>
                     )}
-                    {staff && (!payout || expanded) && (
+                    {staff && (!canExpand || expanded) && (
                       <>
                         <Text style={styles.note}>
                           {fill(r.row, {
@@ -183,7 +187,9 @@ export const ReportTeam = memo(function ReportTeam({
           </ReportRows>
         </Card>
       )}
-      {payouts.size > 0 && <Text style={styles.note}>{labels.tap}</Text>}
+      {report.payouts?.some((row) => Number.isFinite(row.payoutGrosze)) && (
+        <Text style={styles.note}>{labels.tap}</Text>
+      )}
       {amounts && (
         <View testID="report-team-totals">
           <Card>
@@ -191,7 +197,10 @@ export const ReportTeam = memo(function ReportTeam({
               [
                 [r.turnover, amounts.turnover],
                 [r.ownerEarnings, amounts.owner],
-                [report.scope === 'own' ? r.ownPayout : r.teamPayout, amounts.payout],
+                [
+                  report.scope === 'own' ? r.ownPayout : r.teamPayout,
+                  hasPayoutTotal ? amounts.payout : null,
+                ],
               ] as const
             ).map(
               ([label, amount]) =>

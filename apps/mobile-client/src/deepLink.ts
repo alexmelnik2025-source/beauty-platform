@@ -47,7 +47,8 @@ function split(url: string): { path: string[]; query: URLSearchParams } | null {
     const host = path.shift();
     if (!host || /[\\@\s]/.test(host)) return null;
     try {
-      new URL(url.trim());
+      // Expo connects over HTTP(S). Custom schemes accept malformed host escapes.
+      new URL(`https://${host}`);
     } catch {
       return null;
     }

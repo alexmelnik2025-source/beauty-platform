@@ -145,6 +145,7 @@ const nouns = {
 };
 
 export function foundProducts(locale: Locale, n: number) {
+  if (!Object.hasOwn(importWords, locale)) locale = 'pl';
   const form = pluralForm(locale, n);
   const message =
     locale === 'ru' && form === 'one' ? importWords.ru.foundOne : importWords[locale].found;

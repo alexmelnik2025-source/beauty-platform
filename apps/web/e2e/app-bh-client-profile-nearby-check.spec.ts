@@ -31,19 +31,22 @@ for (const locale of LOCALES) {
       test.use({ locale, viewport: { width, height: 800 }, isMobile: true });
       test('empty profile, lost settings replies and sign-out at 130%', async ({ page }) => {
         const writes: unknown[] = [];
+        let profile = { ...person };
         await page.route('**/v1/**', (route) => {
           const request = route.request();
           if (new URL(request.url()).pathname === '/v1/client/me') {
             if (request.method() === 'PATCH') {
-              writes.push(request.postDataJSON());
+              const patch = request.postDataJSON();
+              writes.push(patch);
               if (writes.length === 5)
                 return route.fulfill({
                   status: 400,
                   json: { error: { code: 'VALIDATION_ERROR', details: [{ path: 'locale' }] } },
                 });
               if (writes.length === 1 || writes.length === 3) return route.abort();
+              profile = { ...profile, ...patch };
             }
-            return route.fulfill({ json: person });
+            return route.fulfill({ json: profile });
           }
           return route.fulfill({ json: { items: [], total: 0 } });
         });
