@@ -322,6 +322,7 @@ const mockedApps = [
   'p330ai-product-cards',
   'p330am-calendar-header',
   'p330m-cart-pickup',
+  'p330n-shipping-checkout',
   'pa-cancel-12h',
   'pb-products-on-booking',
   'ref-business-referral',
