@@ -17,20 +17,34 @@ export interface FavoriteSpecialist {
   preset: BookingPreset & { staffId: string };
 }
 
+function hasText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
 function tookPlace(visit: ClientAppointment, now: number): boolean {
   if (visit.status === 'completed') return true;
-  return visit.status === 'confirmed' && Date.parse(visit.end) <= now;
+  return (
+    visit.status === 'confirmed' && typeof visit.end === 'string' && Date.parse(visit.end) <= now
+  );
 }
 
 function bookableHistory(past: ClientAppointment[], now: number) {
+  if (!Array.isArray(past)) return [];
   // Latest first, so the first visit seen with a specialist is their latest one.
   return past
     .filter(
       (v) =>
+        v != null &&
         tookPlace(v, now) &&
-        v.staff?.id?.trim() &&
+        typeof v.start === 'string' &&
+        Number.isFinite(Date.parse(v.start)) &&
+        hasText(v.salon?.name) &&
+        hasText(v.service?.name) &&
+        hasText(v.staff?.id) &&
         v.bookAgain?.staffId === v.staff.id &&
-        v.staff.displayName?.trim(),
+        hasText(v.staff.displayName) &&
+        hasText(v.bookAgain.slug) &&
+        hasText(v.bookAgain.serviceId),
     )
     .sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
 }
@@ -108,8 +122,10 @@ export function favoriteSpecialists(
 
 /** Keep the newest card per salon when the saved list contains duplicate entries. */
 export function distinctFavoriteSalons(items: FavoriteSalon[]): FavoriteSalon[] {
+  if (!Array.isArray(items)) return [];
   const seen = new Set<string>();
   return items.filter((salon) => {
+    if (!hasText(salon?.slug) || !hasText(salon.name)) return false;
     const slug = salon.slug.trim().toLowerCase();
     if (seen.has(slug)) return false;
     seen.add(slug);
