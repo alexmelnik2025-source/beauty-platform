@@ -41,16 +41,20 @@ function joinTime(entry: WaitlistEntry) {
 
 /** Clients waiting for this day, who asked first on top. */
 export function waitlistOfDay(list: SalonWaitlist, date: string): WaitlistEntry[] {
-  return list.items
-    .filter(
-      (e) =>
-        e?.date === date &&
-        (e.status === 'waiting' ||
-          e.status === 'notified' ||
-          e.status === 'offered' ||
-          e.status === 'booked'),
+  const entries = new Map<string, WaitlistEntry>();
+  for (const entry of list.items) {
+    if (entry?.date !== date) continue;
+    if (!canBookEntry(entry) && entry.status !== 'offered' && entry.status !== 'booked') continue;
+    // A stale waiting row must not reopen an existing offer or booking.
+    const previous = entries.get(entry.id);
+    if (
+      !previous ||
+      entry.status === 'booked' ||
+      (entry.status === 'offered' && canBookEntry(previous))
     )
-    .sort((a, b) => joinTime(a) - joinTime(b));
+      entries.set(entry.id, entry);
+  }
+  return [...entries.values()].sort((a, b) => joinTime(a) - joinTime(b));
 }
 
 /** The server can finish an offer between opening the confirmation and removing it. */

@@ -841,116 +841,118 @@ function ClientSheet({
       ) : null}
       <form noValidate className="form" onSubmit={(e) => void save(e)} hidden={Boolean(erasedOn)}>
         <ErrorBox>{error}</ErrorBox>
-        <label className="field">
-          <span>{t.clients.name}</span>
-          <input
-            required
-            name="name"
-            value={form.name}
-            {...invalid('name')}
-            onChange={(e) => edit('name', { name: e.target.value })}
-          />
-          <FieldError id="client-name-error" text={problem('name')} />
-        </label>
-        {contacts ? (
-          <div className="row">
-            <PhoneField
-              label={t.clients.phone}
+        <fieldset disabled={busy} style={{ display: 'contents' }}>
+          <label className="field">
+            <span>{t.clients.name}</span>
+            <input
               required
-              value={form.phone}
-              defaultDial={dial}
-              error={problem('phone')}
-              onChange={(phone) => edit('phone', { phone })}
+              name="name"
+              value={form.name}
+              {...invalid('name')}
+              onChange={(e) => edit('name', { name: e.target.value })}
             />
-            <label className="field">
-              <span>{t.clients.email}</span>
-              <input
-                type="email"
-                value={form.email}
-                {...invalid('email')}
-                onChange={(e) => edit('email', { email: e.target.value })}
+            <FieldError id="client-name-error" text={problem('name')} />
+          </label>
+          {contacts ? (
+            <div className="row">
+              <PhoneField
+                label={t.clients.phone}
+                required
+                value={form.phone}
+                defaultDial={dial}
+                error={problem('phone')}
+                onChange={(phone) => edit('phone', { phone })}
               />
-              <FieldError id="client-email-error" text={problem('email')} />
-            </label>
-          </div>
-        ) : null}
-        {duplicate && !client ? (
-          <button
-            type="button"
-            className="btn btn--quiet"
-            disabled={busy}
-            onClick={(e) => void save(e as unknown as FormEvent, true)}
-          >
-            {t.clients.addAnyway}
-          </button>
-        ) : null}
-        <label className="field">
-          <span>{t.clients.language}</span>
-          <select
-            value={form.locale}
-            onChange={(e) => setForm({ ...form, locale: e.target.value })}
-          >
-            {LOCALES.map((l) => (
-              <option key={l} value={l}>
-                {localeCode(l)}
-              </option>
-            ))}
-          </select>
-        </label>
-        {contacts ? (
-          <BirthdayField
-            key={client?.id ?? 'new'}
-            value={form.birthday}
-            onChange={(birthday) => setForm((f) => ({ ...f, birthday }))}
-          />
-        ) : null}
-        {notes ? (
-          <>
-            {' '}
-            <label className="field">
-              <span>{t.clients.tags}</span>
-              <input
-                placeholder={t.clients.tagsHint}
-                value={form.tags}
-                onChange={(e) => setForm({ ...form, tags: e.target.value })}
-              />
-            </label>
-            {(() => {
-              const have = tagList(form.tags);
-              const lower = new Set(have.map((tag) => tag.toLocaleLowerCase()));
-              const offer =
-                have.length >= 10
-                  ? []
-                  : knownTags.filter((tag) => !lower.has(tag.toLocaleLowerCase())).slice(0, 8);
-              return offer.length ? (
-                <div className="chips tag-filter" role="group" aria-label={t.clients.addTag}>
-                  {offer.map((tag) => (
-                    <button
-                      key={tag}
-                      type="button"
-                      onClick={() => setForm({ ...form, tags: [...have, tag].join(', ') })}
-                    >
-                      + {tag}
-                    </button>
-                  ))}
-                </div>
-              ) : null;
-            })()}
-            <label className="field">
-              <span>{t.clients.note}</span>
-              <textarea
-                maxLength={1000}
-                value={form.note}
-                onChange={(e) => setForm({ ...form, note: e.target.value })}
-              />
-            </label>
-          </>
-        ) : null}
-        {client && client.marketingConsent !== null ? (
-          <p className="small muted">
-            {t.clients.marketing}: {client.marketingConsent ? t.actions.yes : t.actions.no}
-          </p>
-        ) : null}
+              <label className="field">
+                <span>{t.clients.email}</span>
+                <input
+                  type="email"
+                  value={form.email}
+                  {...invalid('email')}
+                  onChange={(e) => edit('email', { email: e.target.value })}
+                />
+                <FieldError id="client-email-error" text={problem('email')} />
+              </label>
+            </div>
+          ) : null}
+          {duplicate && !client ? (
+            <button
+              type="button"
+              className="btn btn--quiet"
+              disabled={busy}
+              onClick={(e) => void save(e as unknown as FormEvent, true)}
+            >
+              {t.clients.addAnyway}
+            </button>
+          ) : null}
+          <label className="field">
+            <span>{t.clients.language}</span>
+            <select
+              value={form.locale}
+              onChange={(e) => setForm({ ...form, locale: e.target.value })}
+            >
+              {LOCALES.map((l) => (
+                <option key={l} value={l}>
+                  {localeCode(l)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {contacts ? (
+            <BirthdayField
+              key={client?.id ?? 'new'}
+              value={form.birthday}
+              onChange={(birthday) => setForm((f) => ({ ...f, birthday }))}
+            />
+          ) : null}
+          {notes ? (
+            <>
+              {' '}
+              <label className="field">
+                <span>{t.clients.tags}</span>
+                <input
+                  placeholder={t.clients.tagsHint}
+                  value={form.tags}
+                  onChange={(e) => setForm({ ...form, tags: e.target.value })}
+                />
+              </label>
+              {(() => {
+                const have = tagList(form.tags);
+                const lower = new Set(have.map((tag) => tag.toLocaleLowerCase()));
+                const offer =
+                  have.length >= 10
+                    ? []
+                    : knownTags.filter((tag) => !lower.has(tag.toLocaleLowerCase())).slice(0, 8);
+                return offer.length ? (
+                  <div className="chips tag-filter" role="group" aria-label={t.clients.addTag}>
+                    {offer.map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => setForm({ ...form, tags: [...have, tag].join(', ') })}
+                      >
+                        + {tag}
+                      </button>
+                    ))}
+                  </div>
+                ) : null;
+              })()}
+              <label className="field">
+                <span>{t.clients.note}</span>
+                <textarea
+                  maxLength={1000}
+                  value={form.note}
+                  onChange={(e) => setForm({ ...form, note: e.target.value })}
+                />
+              </label>
+            </>
+          ) : null}
+          {client && client.marketingConsent !== null ? (
+            <p className="small muted">
+              {t.clients.marketing}: {client.marketingConsent ? t.actions.yes : t.actions.no}
+            </p>
+          ) : null}
+        </fieldset>
         <button
           className="btn btn--block"
           disabled={busy}

@@ -44,7 +44,7 @@ import { FormScrollView } from '../FormScrollView';
 import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
 import { chipStyles } from './chipStyles';
-import { commissionsCache } from './CommissionsSection';
+import { commissionsCache, requireSavedRate } from './CommissionsSection';
 import type { SalonChoice } from './SalonsScreen';
 
 type Rate = keyof RateDraft;
@@ -247,15 +247,14 @@ function RateSheet({
             people.map((row) => ({ staffId: row.staffId, before: currentRule(row, services) })),
           ),
         );
+        for (const { staffId } of people) requireSavedRate(updated, staffId, rule);
       } catch (e) {
         // Either the answer was lost, or somebody else changed the team: show what is stored now.
         updated = await withNetworkTimeout(readRates(api, salon)).catch(() => {
           throw e;
         });
-        const applied = people.every(({ staffId }) => {
-          const row = updated.staff.find((entry) => entry.staffId === staffId);
-          return row && sameRule(currentRule(row, services), rule);
-        });
+        const rows = people.map(({ staffId }) => requireSavedRate(updated, staffId, rule, 'read'));
+        const applied = rows.every((row) => sameRule(currentRule(row, services), rule));
         const refused =
           e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408;
         if (refused || !applied) {
@@ -294,6 +293,7 @@ function RateSheet({
       let updated: TeamRatesData;
       try {
         updated = await withNetworkTimeout(saveRates(api, salon, person.staffId, change, hasPlans));
+        requireSavedRate(updated, person.staffId, change);
       } catch (e) {
         if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408) throw e;
         // A missing response does not tell us whether the server applied the change.
@@ -301,17 +301,15 @@ function RateSheet({
         updated = await withNetworkTimeout(readRates(api, salon));
         // Keep the draft if only unrelated rates changed. A competing edit to the
         // same rate must be shown before the owner can overwrite it.
-        const current = updated.staff.find((row) => row.staffId === person.staffId);
-        if (current) {
-          const servicesUnchanged =
-            !('ratePlan' in change || 'commissionPercent' in change) ||
-            (current.commissionPercent === person.commissionPercent &&
-              samePlan(current.ratePlan, person.ratePlan));
-          const productsUnchanged =
-            !('productCommissionPercent' in change) ||
-            (current.productCommissionPercent ?? 0) === (person.productCommissionPercent ?? 0);
-          if (servicesUnchanged && productsUnchanged) throw e;
-        }
+        const current = requireSavedRate(updated, person.staffId, change, 'read');
+        const servicesUnchanged =
+          !('ratePlan' in change || 'commissionPercent' in change) ||
+          (current.commissionPercent === person.commissionPercent &&
+            samePlan(current.ratePlan, person.ratePlan));
+        const productsUnchanged =
+          !('productCommissionPercent' in change) ||
+          (current.productCommissionPercent ?? 0) === (person.productCommissionPercent ?? 0);
+        if (servicesUnchanged && productsUnchanged) throw e;
       }
       commissionsCache.set(salon, updated);
       onSaved(updated);

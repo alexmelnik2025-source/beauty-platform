@@ -44,6 +44,7 @@ function checkLogin(
   if (!email.trim()) return { field: 'email', text: t.onboarding.fieldRequired };
   if (!EMAIL_SHAPE.test(email.trim())) return { field: 'email', text: t.booking.emailInvalid };
   if (!password) return { field: 'password', text: t.onboarding.fieldRequired };
+  if (password.length > 128) return { field: 'password', text: t.auth.passwordTooLong };
   return null;
 }
 

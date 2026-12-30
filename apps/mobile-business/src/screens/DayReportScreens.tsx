@@ -229,7 +229,7 @@ function PartRows({
   return (
     <Rows>
       <MoneyRow first bold label={w.revenue} value={money(part.revenueGrosze)} />
-      <Payments {...shared} payments={part.payments} />
+      <Payments {...shared} payments={part.payments ?? []} />
       {part.vatGrosze !== null && <MoneyRow label="VAT" value={minus(part.vatGrosze, money)} />}
       {pay}
       {cost && (cost.known !== 0 || cost.hint) && (
@@ -282,7 +282,7 @@ export function PersonDay({
   );
   const rows = person.rows;
   const notes = rows?.flatMap((row) =>
-    row.note && row.visitId
+    row.note && row.visitId && Number.isFinite(row.amountGrosze)
       ? [
           {
             visitId: row.visitId,
@@ -375,7 +375,8 @@ export function SaleDay({
 }
 
 const rowItems = (row: ReportRow) =>
-  row.items
+  (Array.isArray(row.items) ? row.items : [])
+    .filter((item) => typeof item?.name === 'string' && item.name.trim())
     .map((item) => item.name + (item.quantity > 1 ? ' ×\u00a0' + item.quantity : ''))
     .join(', ');
 function rowBuyer(row: ReportRow, { locale, t }: Shared) {
@@ -404,6 +405,16 @@ function ListRow({
   const { width, fontScale } = useWindowDimensions();
   const narrow = width / fontScale < 280;
   const { visitId } = row;
+  const payment =
+    row.paid === false
+      ? dayReportWords[locale].unpaid
+      : row.paid && Array.isArray(row.methods)
+        ? [...row.methods]
+            .sort(byMethod)
+            .map((method) => methodName(method, locale, t))
+            .filter(Boolean)
+            .join(', ')
+        : '';
   const content = (
     <>
       <Text style={s.time}>{row.time}</Text>
@@ -412,15 +423,12 @@ function ListRow({
         <Text style={s.hint}>{hint}</Text>
       </View>
       <View style={s.sum}>
-        <Amount style={s.name}>{money(row.amountGrosze)}</Amount>
-        <Text style={[s.hint, s.textRight, !row.paid && s.unsettled]}>
-          {row.paid
-            ? [...row.methods]
-                .sort(byMethod)
-                .map((method) => methodName(method, locale, t))
-                .join(', ')
-            : dayReportWords[locale].unpaid}
-        </Text>
+        {Number.isFinite(row.amountGrosze) && (
+          <Amount style={s.name}>{money(row.amountGrosze)}</Amount>
+        )}
+        {!!payment && (
+          <Text style={[s.hint, s.textRight, row.paid === false && s.unsettled]}>{payment}</Text>
+        )}
       </View>
     </>
   );

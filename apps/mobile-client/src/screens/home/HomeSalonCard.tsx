@@ -1,5 +1,5 @@
 import { useLargeText } from '../useLargeText';
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Image, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { DirectorySalon, Locale } from '../../api';
 import { API_URL } from '../../config';
@@ -30,10 +30,9 @@ export function HomeSalonCard(props: {
   const locationId = useId();
   const infoId = useId();
   const { width } = useWindowDimensions();
-  const [failedPhoto, setFailedPhoto] = useState<string>();
   const compact = variant === 'recent';
   const cardWidth = Math.min(width - 40, compact && !large ? 184 : 280);
-  const photo = details?.photoUrl;
+  const photo = typeof details?.photoUrl === 'string' ? details.photoUrl.trim() : '';
   const count = details?.reviewCount != null && reviewCount(locale, details.reviewCount);
   const rating =
     count &&
@@ -63,19 +62,20 @@ export function HomeSalonCard(props: {
   ]
     .filter(Boolean)
     .join(' · ');
+  const countInBadge = variant === 'ranked' && !!score;
   const info = [
     Array.isArray(details?.specialties) &&
       details.specialties
         .map((kind) => typeof kind === 'string' && t.specialty[kind])
         .filter((label) => typeof label === 'string')
         .join(', '),
-    variant !== 'ranked' && count,
+    !countInBadge && count,
   ]
     .filter(Boolean)
     .join(' · ');
   const description = [
     rating && `${t.review.rating}: ${rating}`,
-    variant === 'ranked' && count,
+    countInBadge && count,
     location,
     info,
   ]
@@ -101,23 +101,18 @@ export function HomeSalonCard(props: {
             { minHeight: cardWidth / (compact ? 1.8 : 280 / 180) },
           ]}
         >
-          {photo && failedPhoto !== photo ? (
-            <Image
-              accessible={false}
-              aria-hidden
-              source={{ uri: API_URL + photo }}
-              resizeMode="cover"
-              style={styles.photo}
-              onError={() => setFailedPhoto(photo)}
-            />
-          ) : (
+          <SalonPhoto key={photo} photo={photo}>
             <Text
               numberOfLines={badge && !large ? 2 : undefined}
-              style={[styles.placeholder, !!badge && !large && styles.underBadge]}
+              style={[
+                styles.placeholder,
+                !!badge && !large && styles.underBadge,
+                !badge && props.saved !== undefined && styles.underHeart,
+              ]}
             >
               {salon.name}
             </Text>
-          )}
+          </SalonPhoto>
           {!!badge && (
             <View aria-hidden style={[styles.badge, large && styles.flowBadge]}>
               <Text nativeID={variant === 'ranked' ? scoreId : undefined} style={styles.badgeText}>
@@ -174,6 +169,21 @@ export function HomeSalonCard(props: {
   );
 }
 
+function SalonPhoto({ photo, children }: { photo: string; children: ReactNode }) {
+  const [failed, setFailed] = useState(false);
+  if (!photo || failed) return children;
+  return (
+    <Image
+      accessible={false}
+      aria-hidden
+      source={{ uri: API_URL + photo }}
+      resizeMode="cover"
+      style={styles.photo}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 const styles = StyleSheet.create({
   card: { gap: 4, alignItems: 'stretch' },
   cover: {
@@ -195,6 +205,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   underBadge: { marginTop: 50 },
+  underHeart: { marginTop: 56 },
   badge: {
     position: 'absolute',
     left: 10,

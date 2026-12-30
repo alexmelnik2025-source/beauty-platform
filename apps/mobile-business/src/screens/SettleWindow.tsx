@@ -10,12 +10,25 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Locale } from '../api';
-import { amountDigits } from '../day';
+import { amountDigits, wrapAmount } from '../day';
 import { fill, type Dictionary } from '../i18n';
 import { moneyLocale } from '../money';
 import { monthDay, shortDate, type Settle } from '../settleWindow';
 import { Button, colors, Pressable } from '../ui';
 import { visitCount } from './calendarHeaderWords';
+
+function useOpenDay(open: () => void) {
+  const opening = useRef(false);
+  return async () => {
+    if (opening.current) return;
+    opening.current = true;
+    try {
+      await open();
+    } finally {
+      opening.current = false;
+    }
+  };
+}
 
 type Props = {
   settle: Settle;
@@ -54,17 +67,25 @@ export function SettleWindow(props: Props) {
     heading.style.outline = 'none';
     heading.focus();
   }, []);
+  const openDay = useOpenDay(props.onSettle);
   const heading =
     settle.date !== props.today
       ? fill(w.day, { date: monthDay(settle.date, locale) })
       : required
         ? w.over
         : w.title;
-  const money = new Intl.NumberFormat(moneyLocale(props.currency, locale), {
-    style: 'currency',
-    currency: props.currency,
-    ...amountDigits(settle.missingGrosze),
-  }).format(settle.missingGrosze / 100);
+  const hasVisits = Number.isSafeInteger(missing) && missing > 0;
+  const money =
+    hasVisits &&
+    Number.isSafeInteger(settle.missingGrosze) &&
+    typeof props.currency === 'string' &&
+    /^[a-zA-Z]{3}$/.test(props.currency)
+      ? new Intl.NumberFormat(moneyLocale(props.currency, locale), {
+          style: 'currency',
+          currency: props.currency,
+          ...amountDigits(settle.missingGrosze),
+        }).format(settle.missingGrosze / 100)
+      : null;
   return (
     <View
       style={[
@@ -87,21 +108,23 @@ export function SettleWindow(props: Props) {
             {heading}
           </Text>
           <Text style={s.hint}>{missing === 0 ? w.review : required ? w.markAll : w.mark}</Text>
-          {missing > 0 && (
+          {hasVisits && (
             <View style={s.sums}>
               <View accessible style={s.row}>
                 <Text style={s.label}>{t.accounting.missing}</Text>
                 <Text style={s.value}>{visitCount(missing, locale)}</Text>
               </View>
-              <View accessible style={[s.row, s.line]}>
-                <Text style={s.label}>{w.sum}</Text>
-                <Text style={s.value}>{money}</Text>
-              </View>
+              {money && (
+                <View accessible style={[s.row, s.line]}>
+                  <Text style={s.label}>{w.sum}</Text>
+                  <Text style={s.value}>{wrapAmount(money)}</Text>
+                </View>
+              )}
             </View>
           )}
           <Button
             label={missing === 0 ? t.accounting.finish : required ? w.open : w.now}
-            onPress={props.onSettle}
+            onPress={openDay}
           />
           {required ? (
             <View style={s.exits}>
@@ -158,9 +181,11 @@ export function SettleStrip({
   t: Dictionary;
   onSettle: () => void;
 }) {
+  const openDay = useOpenDay(onSettle);
   const date = shortDate(settle.date);
   const text =
-    fill(t.reminder.strip, { date }) + (settle.missing > 0 ? ' · ' + settle.missing : '');
+    fill(t.reminder.strip, { date }) +
+    (Number.isSafeInteger(settle.missing) && settle.missing > 0 ? ' · ' + settle.missing : '');
   return (
     <View style={s.strip} testID="settle-strip">
       <Text role="status" style={s.stripText}>
@@ -169,7 +194,7 @@ export function SettleStrip({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t.reminder.settle}
-        onPress={onSettle}
+        onPress={openDay}
         style={s.stripButton}
       >
         <Text style={s.stripLabel}>{t.reminder.settle}</Text>
@@ -270,6 +295,7 @@ const s = StyleSheet.create({
     fontWeight: '600',
   },
   stripButton: {
+    maxWidth: '100%',
     justifyContent: 'center',
     paddingHorizontal: 14,
     paddingVertical: 8,

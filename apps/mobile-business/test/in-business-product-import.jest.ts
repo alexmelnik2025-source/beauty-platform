@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
 import { act, createElement, type ReactNode } from 'react';
 import { getDocumentAsync } from 'expo-document-picker';
 import { ApiError, BusinessApi } from '../src/api';
+import { statusCache } from '../src/screens/BaseStatusCard';
 import { formatPrice } from '../src/day';
 import { DICTIONARIES, fill } from '../src/i18n';
 import { BusinessNetwork, OfflineError } from '../src/network';
@@ -23,12 +24,6 @@ jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: { children: ReactNode }) => children,
 }));
-jest.mock('../src/screens/BaseStatusCard', () => ({
-  BaseStatusCard: () => null,
-  SourceMark: () => null,
-  statusCache: { clear: jest.fn() },
-}));
-
 // Keep React state, effects and the real Button press lock. Only render visible list rows.
 jest.mock('react-native', () => {
   const { useLayoutEffect, Children, createElement, Fragment } =
@@ -122,6 +117,8 @@ const result = {
 const file = new File(['id,name,price,stock\nwax,Wax,12.50,3\ngel,Gel,,'], 'products.csv');
 const pick = jest.mocked(getDocumentAsync);
 type Service = ReturnType<BusinessApi['productImport']>;
+const page = jest.fn<Service['page']>();
+const syncBase = jest.fn<BusinessApi['syncBase']>();
 const preview = jest.fn<Service['preview']>();
 const fromFile = jest.fn<Service['fromFile']>();
 let root: { render(node: ReactNode): void; unmount(): void };
@@ -140,10 +137,33 @@ beforeEach(async () => {
     ownerDocument: { addEventListener: () => {} },
   });
   const api = new BusinessApi('', { get: async () => null, set: async () => {} });
+  statusCache.clear(salon);
+  jest.spyOn(api, 'baseStatus').mockResolvedValue({
+    connected: true,
+    tokenHint: '1234',
+    tokenReadable: true,
+    inventoryId: '1',
+    inventoryName: null,
+    priceGroupId: null,
+    warehouseId: null,
+    lastImportAt: null,
+    syncEveryMinutes: 60,
+    lastSyncAt: null,
+    lastErrorCode: null,
+    importedProducts: 0,
+    orders: {
+      enabled: false,
+      newStatusId: null,
+      handedStatusId: null,
+      cancelledStatusId: null,
+      failing: 0,
+    },
+  });
+  jest.spyOn(api, 'syncBase').mockImplementation(syncBase);
   jest.spyOn(api, 'productImport').mockReturnValue({
     preview,
     fromFile,
-    page: jest.fn<Service['page']>(),
+    page: page.mockResolvedValue({ page: 1, hasMore: false, products: [] }),
     fromBase: jest.fn<Service['fromBase']>(),
   });
   pick.mockResolvedValue({
@@ -303,4 +323,70 @@ it('rejects a 20 MiB file before upload even when the picker omits its size', as
   expect(preview).not.toHaveBeenCalled();
   expect(mockTexts.has(w.large)).toBe(true);
   expect(control(w.next).disabled).toBe(true);
+});
+
+it('does not suggest a next step when Base has no products', () => {
+  expect(control(w.next).disabled).toBe(true);
+  expect(mockTexts).toContain(t.salon.choiceNone);
+  expect(mockTexts).not.toContain(foundProducts('ru', 0));
+});
+
+it.each([{ ...wax, key: '' }, { ...wax, name: null }, null])(
+  'rejects a broken preview row %j and allows another file',
+  async (row) => {
+    preview.mockResolvedValueOnce({ ...feed, products: [row as typeof wax] });
+    await press(w.file);
+    expect(control(w.next).disabled).toBe(true);
+    expect(mockTexts).toContain(w.invalid);
+    await press(w.file);
+    expect(control(w.next).disabled).toBeFalsy();
+  },
+);
+
+it('shows a retryable error instead of missing sync counts and accepts zero on retry', async () => {
+  const run = {
+    id: '1',
+    trigger: 'manual' as const,
+    startedAt: '2026-01-01',
+    finishedAt: '2026-01-01',
+    checked: 0,
+    changed: 0,
+    missing: 0,
+    errorCode: null,
+    errorMessage: null,
+  };
+  syncBase
+    .mockResolvedValueOnce({ ...run, changed: undefined } as unknown as typeof run)
+    .mockResolvedValueOnce(run);
+  await press(t.navigation.more + ': ' + t.shop.base.title);
+  await press(t.shop.base.syncNow);
+  expect(mockTexts).toContain(t.error.network);
+  expect([...mockTexts].join(' ')).not.toContain('undefined');
+  await press(t.shop.base.syncNow);
+  expect(mockTexts).not.toContain(t.error.network);
+  expect([...mockTexts].join(' ')).toContain(fill(t.shop.base.changed, { n: '0' }));
+});
+
+it('allows retry after Base returns a product without a name', async () => {
+  await press(w.file);
+  page.mockResolvedValueOnce({
+    page: 1,
+    hasMore: false,
+    products: [
+      { ...wax, externalId: '1', name: null } as unknown as Awaited<
+        ReturnType<Service['page']>
+      >['products'][number],
+    ],
+  });
+  await press(t.shop.base.title);
+  expect(control(w.next).disabled).toBe(true);
+  await press(t.retry);
+  expect(mockTexts).toContain(t.salon.choiceNone);
+});
+
+it('does not import a file with an unknown unreadable count', async () => {
+  preview.mockResolvedValueOnce({ ...feed, unreadable: undefined } as unknown as typeof feed);
+  await press(w.file);
+  expect(control(w.next).disabled).toBe(true);
+  expect(mockTexts).toContain(w.invalid);
 });
