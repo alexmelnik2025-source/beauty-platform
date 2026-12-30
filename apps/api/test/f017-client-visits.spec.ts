@@ -22,6 +22,12 @@ it('moving then cancelling frees each day for its own waiting client and updates
   await resetState(ctx);
   const salon = await setUpSalon(ctx);
   const { base, staffId, serviceId, slug, owner, kasia } = salon;
+  // The specialist works in this salon, so its calendar is open to them.
+  const works = await ctx.prisma.membership.findFirstOrThrow({ where: { userId: kasia.userId } });
+  await ctx.prisma.membership.update({
+    where: { id: works.id },
+    data: { locations: { create: { locationId: salon.locationId } } },
+  });
   const from = dayAhead(4);
   const to = dayAhead(5);
   for (const date of [from, to]) {
@@ -42,7 +48,7 @@ it('moving then cancelling frees each day for its own waiting client and updates
   const otherBase = `/v1/organizations/${org.orgId}/locations/${org.locationId}`;
 
   async function wait(date: string, name: string) {
-    const auth = await clientLogin(ctx, name + '@example.com');
+    const auth = await clientLogin(ctx, name.toLowerCase() + '@example.com');
     await ctx
       .http()
       .post(`${queue}/locations/${slug}`)
