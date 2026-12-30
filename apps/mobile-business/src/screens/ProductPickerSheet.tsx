@@ -18,6 +18,7 @@ import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { hasSaleStock, visitStockLabel, type VisitSaleProduct } from '../stock';
 import { Button, colors, ErrorText } from '../ui';
+import { selectableProducts } from './CounterProductList';
 import type { SalonChoice } from './SalonsScreen';
 import { withNetworkTimeout } from './HistoryScreen';
 import { SaleProductRow, SheetHandle } from './SaleProductRow';
@@ -60,18 +61,7 @@ export function ProductPickerSheet({
   onClose: () => void;
   onAdd?: (ids: string[]) => void;
 }) {
-  const products = useMemo(() => {
-    const valid = source.filter(
-      (product) =>
-        typeof product?.id === 'string' &&
-        product.id.trim() &&
-        typeof product.name === 'string' &&
-        product.name.trim() &&
-        Number.isSafeInteger(product.priceGrosze) &&
-        product.priceGrosze >= 0,
-    );
-    return valid.length === source.length ? source : valid;
-  }, [source]);
+  const products = useMemo(() => selectableProducts(source), [source]);
   const [query, setQuery] = useState('');
   const [selection, setSelection] = useState<string[]>([]);
   const [cards, setCards] = useState<Record<string, CatalogProduct>>({});
