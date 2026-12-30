@@ -85,7 +85,7 @@ export function WeekStrip(props: {
     // After a swipe the week is already in place, and the next swipe may have begun.
     if (committed.current !== target) place();
     committed.current = -1;
-  }, [target]);
+  }, [target, date]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   function track(next: number) {

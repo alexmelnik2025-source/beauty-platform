@@ -25,7 +25,7 @@ export function onlyColumn(day: Calendar, staffId: string | null): Calendar {
     staff: (day.staff ?? [])
       .filter((person) => person.id === staffId)
       .map((person) => completeColumn(person)),
-    appointments: summaryAppointments(day.appointments, staffId),
+    appointments: summaryAppointments(day.appointments ?? [], staffId),
     blocks: day.blocks?.filter((block) => !block.staffId || block.staffId === staffId),
     timeOff: day.timeOff?.filter((off) => off.staffId === staffId),
   };
@@ -77,7 +77,7 @@ function teamColumns(
   }
   // The calendar refreshes more often than the directory and can contain new hires.
   for (const person of remaining.values()) staff.set(person.id, completeColumn(person));
-  return { ...day, staff: [...staff.values()] };
+  return { ...day, staff: [...staff.values()], appointments: day.appointments ?? [] };
 }
 
 /** Preserve chronological order within each group. */

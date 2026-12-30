@@ -21,7 +21,11 @@ test('a double tap selects one payment method at 320 px and 130% text', async ({
     await installAuditSession(page, 'owner');
     await page.route('**' + auditBase + '/gift-vouchers', (route) =>
       route.fulfill({
-        json: { vouchers: [], activeBalanceGrosze: 0, expiringSoon: { count: 0 } },
+        json: {
+          vouchers: [],
+          activeBalanceGrosze: 0,
+          expiringSoon: { until: '2027-01-20', count: 0, balanceGrosze: 0 },
+        },
       }),
     );
     await page.goto(app.url);

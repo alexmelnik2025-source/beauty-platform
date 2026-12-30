@@ -41,5 +41,5 @@ export function Docked({ hidden, children }: { hidden: boolean; children: ReactN
     dock.show(children);
     return () => dock.show(null);
   }, [dock, hidden, children]);
-  return dock ? null : children;
+  return dock || hidden ? null : children;
 }

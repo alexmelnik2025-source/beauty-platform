@@ -166,7 +166,7 @@ export function CalendarGesture(props: CalendarGestureProps) {
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          props.onTap(0);
+          if (!e.repeat) props.onTap(0);
         }
       }}
       onContextMenu={(e) => e.preventDefault()}

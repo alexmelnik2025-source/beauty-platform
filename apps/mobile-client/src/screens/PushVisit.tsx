@@ -28,8 +28,14 @@ function VisitRequest({ id, ...props }: Props) {
     setError(undefined);
     withNetworkTimeout(api.appointment(id, controller.signal)).then(
       (result) => {
-        if (!controller.signal.aborted && api.signedIn && api.sessionId === session)
-          setVisit({ api, data: result });
+        if (controller.signal.aborted) return;
+        if (!api.signedIn) return sessionEnded();
+        if (api.sessionId !== session) return;
+        if (typeof result?.id !== 'string' || !result.id.trim()) {
+          setError({ cause: new ApiError(502, 'Invalid appointment response') });
+          return;
+        }
+        setVisit({ api, data: result });
       },
       (cause) => {
         if (controller.signal.aborted || (api.signedIn && api.sessionId !== session)) return;

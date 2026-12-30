@@ -115,7 +115,7 @@ export const counted = (n: number, of: Counted, locale: Locale) =>
 /** "9 клиентов · 13 услуг"; an older server does not tell the clients. */
 export const servedText = (day: { clients: number | null; services: number }, locale: Locale) =>
   [
-    day.clients !== null && counted(day.clients, 'clientForms', locale),
+    day.clients != null && counted(day.clients, 'clientForms', locale),
     counted(day.services, 'serviceForms', locale),
   ]
     .filter(Boolean)
@@ -127,8 +127,8 @@ export const servedText = (day: { clients: number | null; services: number }, lo
  */
 export function payParts(person: ReportPerson, topUpLabel: string, locale: Locale) {
   const w = dayReportWords[locale];
-  const service = percentOf(person.servicePercent, person.serviceBase, locale);
-  const product = percentOf(person.productPercent, person.productBase, locale);
+  const service = percentOf(person.servicePercent ?? null, person.serviceBase, locale);
+  const product = percentOf(person.productPercent ?? null, person.productBase, locale);
   const parts = [
     { label: w.fromServices, percent: service, amount: person.serviceCommissionGrosze },
     { label: w.fromProducts, percent: product, amount: person.productCommissionGrosze },

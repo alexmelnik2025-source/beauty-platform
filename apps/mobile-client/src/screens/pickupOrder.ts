@@ -64,9 +64,11 @@ function validSchedule(schedule: Schedule) {
   return schedule.days.every(
     (day) =>
       Array.isArray(day?.slots) &&
+      typeof day.date === 'string' &&
+      Number.isFinite(parseInstant(day.date + 'T00:00:00Z')) &&
       day.slots.every((slot) => {
         const instant = parseInstant(slot?.pickupAt);
-        if (!Number.isFinite(instant)) return false;
+        if (!Number.isFinite(instant) || instant % 60_000 !== 0) return false;
         const parts = Object.fromEntries(
           clock.formatToParts(instant).map((p) => [p.type, p.value]),
         );
@@ -84,6 +86,30 @@ export async function pickupSchedule(slug: string, signal: AbortSignal) {
   return schedule;
 }
 
+function validOrder(order: Ticket) {
+  return (
+    typeof order?.id === 'string' &&
+    order.id.trim().length > 0 &&
+    Array.isArray(order.items) &&
+    order.items.every(
+      (item) =>
+        typeof item?.name === 'string' && Number.isInteger(item.quantity) && item.quantity > 0,
+    )
+  );
+}
+
+function validPickupTime({ pickupAt, pickupTimezone }: Ticket) {
+  if (!pickupAt || !Number.isFinite(parseInstant(pickupAt)) || typeof pickupTimezone !== 'string')
+    return false;
+  try {
+    new Intl.DateTimeFormat('en-GB', { timeZone: pickupTimezone });
+    return true;
+  } catch (error) {
+    if (error instanceof RangeError) return false;
+    throw error;
+  }
+}
+
 export async function orderPickup(
   slug: string,
   body: PickupBody,
@@ -92,7 +118,7 @@ export async function orderPickup(
 ) {
   const token = guest ? null : await tokenStore.get();
   if (!guest && !token) throw new ApiError(401, 'Sign in again');
-  return request<Ticket>(pickupPath(slug, guest ? 'public' : 'client'), {
+  const ticket = await request<Ticket>(pickupPath(slug, guest ? 'public' : 'client'), {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -102,6 +128,10 @@ export async function orderPickup(
     },
     body: JSON.stringify({ ...body, ...guest }),
   });
+  // As with truncated JSON, the write may have succeeded. Keep the retry key.
+  if (!validOrder(ticket) || !ticket.items.length || !validPickupTime(ticket))
+    throw new SyntaxError('Invalid pickup ticket');
+  return ticket;
 }
 
 async function clientHeaders() {
@@ -135,10 +165,7 @@ export async function marketOrders(signal: AbortSignal, cache?: { ttl: number; f
     signal,
     headers,
   });
-  if (
-    !Array.isArray(response?.orders) ||
-    response.orders.some((o) => !o?.id || !Array.isArray(o.items))
-  )
+  if (!Array.isArray(response?.orders) || response.orders.some((o) => !validOrder(o)))
     throw new ApiError(502, 'Invalid order list');
   if (cache && !signal.aborted && readRevision === revision) {
     snapshot = {
@@ -166,7 +193,15 @@ export async function editPickup(
     headers: { ...headers, 'content-type': 'application/json' },
     body: JSON.stringify(edit),
   });
-  return { ...order, ...updated };
+  const result = { ...order, ...updated };
+  const confirmed =
+    'status' in edit
+      ? updated?.status === edit.status
+      : !!updated?.pickupAt && parseInstant(updated.pickupAt) === parseInstant(edit.pickupAt);
+  // An ambiguous PATCH must be reconciled before the next attempt.
+  if (!confirmed || result.id !== order.id || !validOrder(result) || !validPickupTime(result))
+    throw new SyntaxError('Invalid pickup update');
+  return result;
 }
 
 // Keep verified guest credentials in memory only. The public status view hides contact fields.
@@ -176,10 +211,19 @@ export async function refreshGuest(order: Ticket, signal: AbortSignal) {
     'public/shop/orders/' + encodeURIComponent(order.statusToken),
     { signal },
   );
-  return {
+  if (
+    typeof latest?.status !== 'string' ||
+    !latest.status.trim() ||
+    (latest.id !== undefined && latest.id !== order.id)
+  )
+    throw new ApiError(502, 'Invalid pickup status');
+  const result = {
     ...order,
     status: latest.status,
     pickupAt: latest.pickupAt ?? order.pickupAt,
     pickupTimezone: latest.pickupTimezone ?? order.pickupTimezone,
   };
+  if ((result.paymentMethod === 'at_salon' || result.pickupAt) && !validPickupTime(result))
+    throw new ApiError(502, 'Invalid pickup time');
+  return result;
 }

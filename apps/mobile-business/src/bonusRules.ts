@@ -46,12 +46,12 @@ export const EMPTY_BONUS: BonusRow = {
 
 export function bonusRows(data: LoyaltyBonusRules): BonusRow[] {
   return data.rules.map((r) => ({
-    name: r.name,
+    name: r.name ?? '',
     staffIds: r.staff.map((s) => s.id),
     weekdays: [...r.weekdays],
     multiplier: String(r.multiplier),
     extraPoints: String(r.extraPoints),
-    withinDays: r.withinDays === null ? '' : String(r.withinDays),
+    withinDays: String(r.withinDays ?? ''),
   }));
 }
 

@@ -219,6 +219,8 @@ test.describe('V15 sale attribution', () => {
   const sold = {
     ...order,
     id: 'sale',
+    productId: null,
+    unitPriceGrosze: 2449,
     saleStaffName: 'Nazar',
     saleStaffId: 'nazar',
     earnsProductCommission: true,
