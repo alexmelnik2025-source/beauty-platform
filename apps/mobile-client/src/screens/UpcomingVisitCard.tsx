@@ -10,6 +10,10 @@ import { useLargeText } from './useLargeText';
 import type { useVisitChanges } from './visitChanges';
 import { visitCardWords } from './visitCardWords';
 
+function displayName(value: unknown) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 /** When, what and where, the two changes and the ways to reach the salon — on the first screen. */
 export function UpcomingVisitCard(props: {
   visit: ClientAppointment;
@@ -25,10 +29,11 @@ export function UpcomingVisitCard(props: {
   const address = [visit.salon?.addressLine, visit.salon?.city]
     .filter((part) => typeof part === 'string' && part.trim())
     .join(', ');
+  const salonName = displayName(visit.salon?.name);
   const duration = visit.service?.durationMinutes;
   const details = [
-    visit.service?.name,
-    visit.staff?.displayName,
+    displayName(visit.service?.name),
+    displayName(visit.staff?.displayName),
     Number.isFinite(duration) ? `${duration} ${t.visits.minutes}` : null,
   ]
     .filter(Boolean)
@@ -42,7 +47,7 @@ export function UpcomingVisitCard(props: {
       {/* A confirmed visit needs no word about it; one the salon still has to accept does. */}
       {visit.awaitingApproval ? <Text style={styles.badge}>⏳ {t.visits.waiting}</Text> : null}
       {details ? <Text style={styles.what}>{details}</Text> : null}
-      {visit.salon?.name ? <Text style={styles.salon}>{visit.salon.name}</Text> : null}
+      {salonName ? <Text style={styles.salon}>{salonName}</Text> : null}
       {address ? <Text style={muted}>{address}</Text> : null}
       <View style={styles.actions}>
         {actions.move && !changes.moving && !changes.asking ? (
