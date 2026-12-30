@@ -111,7 +111,7 @@ function StaffProfile(props: ProfileProps) {
         salon,
         async () => {
           const staff = await api.staff(salon.orgId, salon.locationId);
-          const mine = staff.find((member) => member.id === staffId);
+          const mine = staff.find((member) => member?.id === staffId);
           if (!mine) throw new ApiError(404, 'Profile not found');
           return checkedProfile(mine, staffId);
         },
@@ -241,6 +241,7 @@ function StaffProfile(props: ProfileProps) {
                       accessibilityState={{ checked: on, disabled: busy }}
                       aria-checked={on}
                       onPress={() => {
+                        if (saving.current) return;
                         setSaved(false);
                         setSaveFailure(null);
                         setEdits((current) => toggleLanguageEdit(me.languages, current, l.code));
