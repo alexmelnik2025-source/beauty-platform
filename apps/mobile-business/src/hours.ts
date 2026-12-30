@@ -1,6 +1,6 @@
 import type { StaffList, TimeOff, WorkingHours } from './api';
 import { localToIso } from './blocks';
-import { addDays, daysOff, isScheduleDate } from './day';
+import { addDays, daysOff, isScheduleDate, salonFormatter } from './day';
 
 /**
  * Task 95: "Grafik zespołu" — the owner or a manager changes a specialist's weekly hours in the
@@ -179,6 +179,7 @@ export function hoursOff(date: string, text: string): { start: string; end: stri
 
 /** A dated interval must use clock times that actually exist in the salon. */
 export function hasLocalEndpoints(date: string, interval: Interval, timezone: string): boolean {
+  if (!timezone || !salonFormatter(timezone, {})) return false;
   const endDate = interval.end === '24:00' ? addDays(date, 1) : date;
   const endTime = interval.end === '24:00' ? '00:00' : interval.end;
   return (
@@ -201,7 +202,16 @@ export function scheduledBreak(hours: WorkingHours, date: string, text: string) 
     hours.overrides?.find((day) => day.date === date) ??
     hours.weekly?.find((day) => day.weekday === weekday);
   let covered = start;
-  for (const shift of shifts?.intervals ?? []) {
+  const intervals = (shifts?.intervals ?? [])
+    .filter(
+      (shift) =>
+        typeof shift?.start === 'string' &&
+        typeof shift.end === 'string' &&
+        shift.start &&
+        shift.start < shift.end,
+    )
+    .sort((a, b) => a.start.localeCompare(b.start));
+  for (const shift of intervals) {
     if (shift.start > covered) break;
     if (shift.end > covered) covered = shift.end;
     if (covered >= end) return { ok: true, range } as const;
@@ -242,7 +252,7 @@ export function timeOffRange(hours: WorkingHours, form: TimeOffDraft) {
   if (form.part !== null) return scheduledBreak(hours, form.from, form.part);
   const range = daysOff(form.from, form.to);
   const invalid = { ok: false, problem: 'badRange' } as const;
-  if (!range) return invalid;
+  if (!range || !hours.timezone || !salonFormatter(hours.timezone, {})) return invalid;
   const { start, end, startsAt, endsAt } = resolveTimeOff(range, hours.timezone);
   // Match the API's 366-day limit in local calendar days, including the final day off.
   const limit = addDays(start.slice(0, 10), 366) + start.slice(10);

@@ -76,7 +76,10 @@ export const ReportOverview = memo(function ReportOverview({
 }) {
   const labels = reportLabels[locale];
   const titles = reportTitles(r, locale);
-  const { series = [], totals, products, stocktakes, deliveries, staff, payouts } = report;
+  const { totals, products, stocktakes, deliveries, staff, payouts } = report;
+  const series = report.series ?? [];
+  const staffIds = new Set(staff?.map((row) => row.id));
+  const payoutOnly = payouts?.filter((row) => !staffIds.has(row.staffId));
   const spansYears = report.from?.slice(0, 4) !== report.to?.slice(0, 4);
   const dates = useMemo(() => {
     const repeatedMonth = report.granularity === 'month' && series.length > 12;
@@ -110,20 +113,24 @@ export const ReportOverview = memo(function ReportOverview({
     setSelected(series[Math.max(0, Math.min(series.length - 1, index))]!.key);
   }
 
-  const stock = stocktakes.extraQuantity
+  const stock = stocktakes?.extraQuantity
     ? ([labels.extra, stocktakes.extraQuantity] as const)
-    : stocktakes.missingQuantity
+    : stocktakes?.missingQuantity
       ? ([labels.missing, stocktakes.missingQuantity] as const)
-      : ([labels.received, deliveries.quantity] as const);
+      : ([labels.received, deliveries?.quantity] as const);
   const rows: [ReportPage, string?][] = [
     ['services', revenue],
-    ['team', reportCount(locale, 'staff', staff.length || payouts?.length || 0)],
+    ['team', reportCount(locale, 'staff', (staff?.length ?? 0) + (payoutOnly?.length ?? 0))],
     ['products', money(products.totalGrosze)],
   ];
   if (report.scope === 'location')
     rows.push([
       'stock',
-      stock[0].toLocaleLowerCase(locale) + ' ' + fill(r.deliveriesPieces, { n: String(stock[1]) }),
+      stock[1] == null
+        ? undefined
+        : stock[0].toLocaleLowerCase(locale) +
+          ' ' +
+          fill(r.deliveriesPieces, { n: String(stock[1]) }),
     ]);
   rows.push(['clients', labels.clients], ['payments', reportCount(locale, 'paid', totals.paid)]);
   if (

@@ -6,10 +6,12 @@ export const findsPlaces = true;
 
 /** The phone's own maps: no paid service. Null when they do not know the address. */
 export async function placeByAddress(address: SalonAddress): Promise<FoundPlace> {
+  const queries = addressQueries(address);
+  if (!queries.length) return null;
   // Android answers only with the permission; the salon's position itself is never read.
   if (Platform.OS === 'android' && !(await requestForegroundPermissionsAsync()).granted)
     return null;
-  for (const query of addressQueries(address)) {
+  for (const query of queries) {
     const [found] = await geocodeAsync(query);
     if (found) {
       const { latitude, longitude } = found;

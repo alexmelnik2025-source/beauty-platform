@@ -27,14 +27,14 @@ export interface OutgoingMail {
   html: string;
 }
 
-export function outgoing(message: MailMessage, mailFrom: string): OutgoingMail {
+export function outgoing(message: MailMessage, mailFrom: string, webOrigin?: string): OutgoingMail {
   return {
     from: senderMailbox(mailFrom, message.senderName),
     to: message.to,
     ...(message.replyTo ? { replyTo: message.replyTo } : {}),
     subject: message.subject.replace(/[\r\n]+/g, ' '),
     text: message.text,
-    html: textToHtml(message.text, message.lang, message.actions, message.items),
+    html: textToHtml(message.text, message.lang, message.actions, message.items, webOrigin),
   };
 }
 
@@ -66,6 +66,7 @@ export class SmtpMailService extends MailService {
   constructor(
     smtpUrl: string,
     private readonly from: string,
+    private readonly webOrigin?: string,
   ) {
     super();
     this.transporter = nodemailer.createTransport(smtpUrl, {
@@ -77,7 +78,7 @@ export class SmtpMailService extends MailService {
 
   async send(message: MailMessage, options: SendOptions = {}): Promise<void> {
     await this.transporter.sendMail({
-      ...outgoing(message, this.from),
+      ...outgoing(message, this.from, this.webOrigin),
       ...(options.idempotencyKey
         ? {
             messageId: `<${options.idempotencyKey}@beauty-platform>`,
@@ -106,6 +107,7 @@ export class ResendMailService extends MailService {
     private readonly apiUrl: string,
     private readonly apiKey: string,
     private readonly from: string,
+    private readonly webOrigin?: string,
   ) {
     super();
   }
@@ -119,7 +121,7 @@ export class ResendMailService extends MailService {
     const response = await fetch(`${this.apiUrl.replace(/\/+$/, '')}/emails`, {
       method: 'POST',
       headers,
-      body: JSON.stringify(resendBody(outgoing(message, this.from))),
+      body: JSON.stringify(resendBody(outgoing(message, this.from, this.webOrigin))),
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });
     if (response.ok) {
@@ -163,6 +165,7 @@ export class MemoryMailService extends MailService {
   readonly sent: (MailMessage & { outgoing: OutgoingMail })[] = [];
   /** MAIL_FROM of the test app, so tests see the same From header as SMTP would send. */
   mailFrom = 'Beauty Platform <no-reply@localhost>';
+  webOrigin?: string;
   private readonly keys = new Set<string>();
   private failures = 0;
   private failureMessage = 'Simulated provider outage';
@@ -176,7 +179,7 @@ export class MemoryMailService extends MailService {
       if (this.keys.has(options.idempotencyKey)) return;
       this.keys.add(options.idempotencyKey);
     }
-    this.sent.push({ ...message, outgoing: outgoing(message, this.mailFrom) });
+    this.sent.push({ ...message, outgoing: outgoing(message, this.mailFrom, this.webOrigin) });
   }
 
   /** Test helper: the next `count` sends fail (with `message`, if given). */

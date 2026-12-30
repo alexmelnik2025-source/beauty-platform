@@ -96,7 +96,7 @@ for (const locale of ['pl', 'ru', 'uk', 'en'] as const) {
                   json: {
                     vouchers: sales ? [gift] : [],
                     activeBalanceGrosze: sales ? 10000 : 0,
-                    expiringSoon: { count: 0 },
+                    expiringSoon: { until: '2027-01-20', count: 0, balanceGrosze: 0 },
                   },
                 });
           });

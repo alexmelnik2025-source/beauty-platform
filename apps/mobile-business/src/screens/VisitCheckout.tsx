@@ -1,5 +1,5 @@
 import { useSettleHold } from '../settleHold';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { currencySign } from '../money';
 import { BackHandler, useWindowDimensions, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { AppointmentDetail, BusinessApi, Checkout, Locale } from '../api';
@@ -157,8 +157,16 @@ export function VisitCheckout({
     return () => sub.remove();
   }, [busy, onClose]);
 
+  // Guard taps before VisitScreen commits busy. A fast failure can commit only the
+  // error (even the same one twice), so sync on every commit, not just busy changes.
+  const paying = useRef(busy);
+  useLayoutEffect(() => {
+    paying.current = busy;
+  });
+
   function pay() {
-    if (invalid || busy || !method) return;
+    if (invalid || busy || paying.current || !method) return;
+    paying.current = true;
     const dueGrosze = visitDue(visit);
     setCodeEdited(false);
     if (method === 'transfer' || method === 'other' || method === 'bonus') {
@@ -211,6 +219,7 @@ export function VisitCheckout({
         <Text style={s.text}>{label}</Text>
         <TextInput
           accessibilityLabel={label}
+          accessibilityHint={problem || undefined}
           editable={!busy}
           value={value}
           onChangeText={set}

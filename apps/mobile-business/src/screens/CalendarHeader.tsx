@@ -153,16 +153,20 @@ export function CalendarHeader(props: {
           testID="calendar-filter"
           contentContainerStyle={s.chips}
         >
-          {[{ id: null, displayName: words.all }, ...props.staff].map((person) => {
+          {[{ id: null, displayName: words.all }, ...props.staff].map((person, index) => {
+            const name = person.displayName?.trim();
+            const label = name || `${t.navigation.specialist} ${index}`;
             const selected = person.id === props.staffId;
             return (
               <Pressable
                 key={person.id ?? 'all'}
                 accessibilityRole="button"
                 accessibilityLabel={
-                  t.navigation.specialist +
-                  ': ' +
-                  (person.id ? person.displayName : t.navigation.allStaff)
+                  person.id !== null && !name
+                    ? label
+                    : t.navigation.specialist +
+                      ': ' +
+                      (person.id === null ? t.navigation.allStaff : name)
                 }
                 accessibilityState={{ selected }}
                 aria-pressed={selected}
@@ -170,7 +174,7 @@ export function CalendarHeader(props: {
                 onPress={() => props.onStaff(person.id)}
               >
                 <View style={[s.chip, selected && s.active]}>
-                  <Text style={[s.actionText, selected && s.light]}>{person.displayName}</Text>
+                  <Text style={[s.actionText, selected && s.light]}>{label}</Text>
                 </View>
               </Pressable>
             );

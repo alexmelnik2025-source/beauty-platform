@@ -82,6 +82,7 @@ function MonthlyStatement({ api, orgId, locationId, month, t, locale }: Props & 
 
   return (
     <StatementResult
+      month={month}
       row={row}
       error={error}
       locale={locale}
@@ -91,25 +92,53 @@ function MonthlyStatement({ api, orgId, locationId, month, t, locale }: Props & 
   );
 }
 
+function validStatement(row: StaffStatement, month?: string) {
+  const validBase = (base: StaffStatement['commissionBase']) =>
+    base === undefined || base === 'net' || base === 'mixed';
+  return (
+    (month === undefined || row.month === month) &&
+    typeof row.currency === 'string' &&
+    /^[A-Za-z]{3}$/.test(row.currency) &&
+    Number.isSafeInteger(row.visits) &&
+    row.visits >= 0 &&
+    [
+      row.revenueGrosze,
+      row.commissionGrosze,
+      row.productsGrosze,
+      row.productCommissionGrosze,
+      row.tipsGrosze,
+      row.payoutGrosze,
+    ].every(Number.isSafeInteger) &&
+    (row.commissionPercent === null || Number.isFinite(row.commissionPercent)) &&
+    Number.isFinite(row.productCommissionPercent) &&
+    validBase(row.commissionBase) &&
+    validBase(row.productCommissionBase)
+  );
+}
+
 export function StatementResult({
+  month,
   row,
   error,
   locale,
   t,
   retry,
 }: Pick<Props, 'locale' | 't'> & {
+  month?: string;
   row: StaffStatement | null;
   error: Error | null;
   retry: () => void;
 }) {
   const labels = statementLabels[locale];
-  if (error)
+  if (error || (row && !validStatement(row, month)))
     return (
       <View style={styles.feedback}>
         <Text accessibilityRole="alert">
           {error instanceof ApiError && error.status === 403
             ? labels.denied
-            : errorText(error, t) || t.error.network}
+            : error
+              ? errorText(error, t) || t.error.network
+              : t.error.generic}
         </Text>
         <Button
           kind="link"
