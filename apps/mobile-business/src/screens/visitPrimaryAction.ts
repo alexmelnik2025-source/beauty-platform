@@ -10,14 +10,16 @@ type Visit = Pick<AppointmentDetail, 'status' | 'paidAt' | 'start' | 'priceGrosz
  * specialist first marks that the client came.
  */
 export function visitPrimaryAction(visit: Visit, canChange: boolean, now = Date.now()) {
-  if (!canChange) return null;
+  if (!canChange || visit.paidAt !== null) return null;
   if (visit.status === 'confirmed') {
-    if (Date.parse(visit.start) > now) return 'upcoming';
-    return visit.priceGrosze === null ? 'arrival' : 'payment';
-  }
+    const start = Date.parse(visit.start);
+    if (!Number.isFinite(start) || !Number.isFinite(now)) return null;
+    if (start > now) return 'upcoming';
+    if (visit.priceGrosze === null) return 'arrival';
+  } else if (visit.status !== 'completed') return null;
   // Completed visits always expose the price to editors. The calendar's permission can be stale.
-  if (visit.status === 'completed' && !visit.paidAt && visit.priceGrosze !== null) return 'payment';
-  return null;
+  const price = visit.priceGrosze;
+  return price !== null && Number.isSafeInteger(price) && price >= 0 ? 'payment' : null;
 }
 
 export function saveVisitLabel(
