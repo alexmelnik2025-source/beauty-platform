@@ -16,7 +16,7 @@ import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { fill, type Dictionary } from '../i18n';
 import { earnGroups, loyaltyMoney, replaceEarnGroup } from '../loyalty';
-import { loyaltyWords, loyaltyCount } from '../loyaltyWords';
+import { groupHintWithoutRate, loyaltyWords, loyaltyCount } from '../loyaltyWords';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
 import { AddButton, CatalogChoice, LoyaltySheet, styles } from './LoyaltyControls';
 import { loyaltySections } from './useLoyaltyLoad';
@@ -97,7 +97,14 @@ export function EarnRulesSection(props: {
       </>
     );
   const money = (amount: number) => loyaltyMoney(amount, salon.currency, locale);
-  const other = groups.find((g) => g.rate && g.rate !== Number(general));
+  const generalRate =
+    /^\d+$/.test(general.trim()) && Number(general) <= MAX_EARN ? Number(general) : null;
+  const other = groups.find((g) => g.rate && g.rate !== generalRate);
+  function serviceHint(id: string) {
+    const rate = overrides[id];
+    if (rate !== undefined && rate !== String(draft?.previous)) return rate + '%';
+    return generalRate === null ? l.earnGeneral : generalRate + '%';
+  }
   function close() {
     if (busy) return;
     setSearch('');
@@ -107,12 +114,12 @@ export function EarnRulesSection(props: {
   }
   async function save() {
     if (!draft || pending.current || props.refreshNotice || props.disabled) return;
+    setError('');
     const rate = draft.rate.trim();
     if (!/^\d{1,6}$/.test(rate) || Number(rate) > MAX_EARN) return setInvalid(true);
 
     pending.current = true;
     setBusy(true);
-    setError('');
     try {
       if (base) await props.saveGeneral(rate);
       else {
@@ -157,7 +164,8 @@ export function EarnRulesSection(props: {
               : rate === 0
                 ? w.zero
                 : loyaltyCount(locale, 'services', items.length);
-          const value = rate ?? general;
+          const value = rate ?? generalRate;
+          const percent = value === null ? '—' : value + '%';
           const names = items.map((s) => s.name).join(', ');
           return (
             <View key={rate ?? 'general'}>
@@ -165,12 +173,12 @@ export function EarnRulesSection(props: {
                 accessibilityRole="button"
                 disabled={props.disabled || (rate === null && !!props.field)}
                 accessibilityHint={names || undefined}
-                accessibilityLabel={w.change + ' · ' + title + ' · ' + value + '%'}
+                accessibilityLabel={w.change + ' · ' + title + ' · ' + percent}
                 onPress={() =>
                   setDraft({
                     base: rate === null,
                     previous: rate,
-                    rate: String(value),
+                    rate: rate === null ? general : String(rate),
                     ids: items.map((s) => s.id),
                   })
                 }
@@ -189,9 +197,7 @@ export function EarnRulesSection(props: {
                       : rate !== null && styles.black,
                   ]}
                 >
-                  <Text style={[styles.rate, rate ? styles.white : null]}>
-                    {String(value).length > 3 ? '—' : value + '%'}
-                  </Text>
+                  <Text style={[styles.rate, rate ? styles.white : null]}>{percent}</Text>
                 </View>
                 <View style={styles.details}>
                   <Text style={styles.bold}>{title}</Text>
@@ -206,9 +212,9 @@ export function EarnRulesSection(props: {
           );
         })}
         {!services.length && <Text style={styles.muted}>{l.noServices}</Text>}
-        {/^[0-9]+$/.test(general) && Number(general) <= MAX_EARN && (
+        {generalRate !== null && (
           <Text style={styles.example}>
-            {fill(w.example, { price: money(100), bonus: money(Number(general)) })}
+            {fill(w.example, { price: money(100), bonus: money(generalRate) })}
             {other && ` (${other.services[0]!.name} — ${money(other.rate!)})`}
           </Text>
         )}
@@ -272,20 +278,18 @@ export function EarnRulesSection(props: {
                 label={s.name}
                 checked={selected.has(s.id)}
                 toggle={toggle}
-                hint={
-                  selected.has(s.id)
-                    ? undefined
-                    : (draft.previous !== null && overrides[s.id] === String(draft.previous)
-                        ? general
-                        : (overrides[s.id] ?? general)) + '%'
-                }
+                hint={selected.has(s.id) ? undefined : serviceHint(s.id)}
               />
             ))}
             {!results.length && <Text style={styles.muted}>{w.noResults}</Text>}
           </View>
           {/* Collapse spaces at line breaks in the web preview. */}
           <Text style={{ ...styles.muted, ...(Platform.OS === 'web' && { whiteSpace: 'normal' }) }}>
-            {base ? w.generalHint : fill(w.groupHint, { rate: general })}
+            {base
+              ? w.generalHint
+              : generalRate === null
+                ? groupHintWithoutRate[locale]
+                : fill(w.groupHint, { rate: String(generalRate) })}
           </Text>
         </LoyaltySheet>
       )}

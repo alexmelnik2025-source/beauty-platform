@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { importCatalog } from '../src/shop/catalog-import';
+import * as importFields from '../src/shop/import-fields';
 import { parseFeed, parsePrice } from '../src/shop/integrations/feed-parser';
 import { decodeFeed } from '../src/shop/integrations/feed.service';
 import { cut, normalEan, plainText } from '../src/shop/integrations/seller-products';
@@ -372,6 +373,33 @@ describe('Importing', () => {
     const rows = Array.from({ length: 5001 }, (_, i) => `${i};Wosk ${i};5`);
     const res = await upload(['SKU;Nazwa;Cena', ...rows].join('\n')).expect(413);
     expect(res.body.error.code).toBe('FEED_TOO_LARGE');
+  });
+
+  it('finishes even when another import of the same file commits after every product read', async () => {
+    const { preview } = await importFile('SKU;Nazwa;Cena;Stan\nS1;Wosk;5;3');
+    await ctx.prisma.product.updateMany({ data: { priceGrosze: 400 } });
+    const repeat = () => importRows(preview.feedId, ['S1']).expect(200);
+    const offerFields = importFields.offerFields;
+    let competingImports = 0;
+    let importing = false;
+    // Force the competing HTTP request to finish between the first request's read and write.
+    vi.spyOn(importFields, 'offerFields').mockImplementation(async (tx, product) => {
+      if (!importing) {
+        importing = true;
+        await repeat();
+        competingImports += 1;
+        importing = false;
+      }
+      return offerFields(tx, product);
+    });
+
+    const { body } = await repeat();
+    expect(competingImports).toBeGreaterThan(0);
+    expect(body).toMatchObject({ created: 0, updated: 1, skipped: [] });
+    expect(await ctx.prisma.product.findMany()).toMatchObject([
+      { priceGrosze: 500, stockQuantity: 3 },
+    ]);
+    expect(await ctx.prisma.catalogProduct.count()).toBe(1);
   });
 
   it('lets two people import the same file at once', async () => {

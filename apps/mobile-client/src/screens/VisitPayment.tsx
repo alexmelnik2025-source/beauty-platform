@@ -22,10 +22,15 @@ type CouponRow = {
   problem: VisitCoupons['available'][number]['problem'];
 };
 
+function appliedCoupons(visit: ClientAppointment) {
+  return Array.isArray(visit.coupons) ? visit.coupons : [];
+}
+
 /** The coupons of the visit and the client's others, in one order that a tap does not change. */
 function couponRows(visit: ClientAppointment, list: VisitCoupons | undefined): CouponRow[] {
   const rows = new Map<string, CouponRow>();
-  for (const c of list?.available ?? [])
+  for (const c of Array.isArray(list?.available) ? list.available : []) {
+    if (!c?.id || !c.name) continue;
     rows.set(c.id, {
       id: c.id,
       name: c.name,
@@ -34,7 +39,9 @@ function couponRows(visit: ClientAppointment, list: VisitCoupons | undefined): C
       on: false,
       problem: c.problem,
     });
-  for (const c of list?.applied ?? [])
+  }
+  for (const c of Array.isArray(list?.applied) ? list.applied : []) {
+    if (!c?.id || !c.name) continue;
     rows.set(c.id, {
       id: c.id,
       name: c.name,
@@ -43,7 +50,9 @@ function couponRows(visit: ClientAppointment, list: VisitCoupons | undefined): C
       on: false,
       problem: null,
     });
-  for (const c of visit.coupons)
+  }
+  for (const c of appliedCoupons(visit)) {
+    if (!c?.id || !c.name) continue;
     rows.set(c.id, {
       id: c.id,
       name: c.name,
@@ -52,6 +61,7 @@ function couponRows(visit: ClientAppointment, list: VisitCoupons | undefined): C
       on: true,
       problem: null,
     });
+  }
   return [...rows.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
 }
 
@@ -105,7 +115,7 @@ export function VisitPayment(props: {
   const rest =
     visit.discountGrosze -
     promoAmount -
-    visit.coupons.reduce((sum, c) => sum + c.discountGrosze, 0);
+    appliedCoupons(visit).reduce((sum, c) => sum + (c?.discountGrosze ?? 0), 0);
   return (
     <View role="region" aria-label={words.payment} style={styles.card} testID="visit-payment">
       <Text role="heading" aria-level={2} style={styles.title}>
@@ -127,7 +137,7 @@ export function VisitPayment(props: {
             label={labels[i]!}
             note={c.problem ? v.couponProblem[c.problem] : undefined}
             amount={
-              c.amount !== null && !c.problem ? `${on ? '−' : ''}${money(c.amount)}` : undefined
+              c.amount != null && !c.problem ? `${on ? '−' : ''}${money(c.amount)}` : undefined
             }
             toggle={
               props.couponsOpen
@@ -187,16 +197,19 @@ export function PaidFromWallet({
       {payment.earnedBonusGrosze > 0 ? (
         <PaymentRow label={words.visitEarned} amount={`+${money(payment.earnedBonusGrosze)}`} />
       ) : null}
-      {payment.vouchers.map((voucher) => (
-        <View key={voucher.id} accessible style={styles.voucher}>
-          <Text style={styles.label}>
-            {fill(words.visitVoucher, { amount: money(voucher.amountGrosze) })}
-          </Text>
-          <Text style={styles.label}>
-            {fill(words.visitVoucherLeft, { amount: money(voucher.balanceGrosze) })}
-          </Text>
-        </View>
-      ))}
+      {(Array.isArray(payment.vouchers) ? payment.vouchers : []).map(
+        (voucher) =>
+          voucher?.id && (
+            <View key={voucher.id} accessible style={styles.voucher}>
+              <Text style={styles.label}>
+                {fill(words.visitVoucher, { amount: money(voucher.amountGrosze) })}
+              </Text>
+              <Text style={styles.label}>
+                {fill(words.visitVoucherLeft, { amount: money(voucher.balanceGrosze) })}
+              </Text>
+            </View>
+          ),
+      )}
       {payment.otherVouchersGrosze ? (
         // Not a voucher of this client: what is left on it is not theirs to know.
         <View accessible style={styles.voucher}>
@@ -281,13 +294,14 @@ const styles = StyleSheet.create({
   side: {
     maxWidth: '100%',
     marginLeft: 'auto',
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
   label: { fontSize: 15, color: colors.ink },
   note: { fontSize: 13, color: colors.muted },
-  amount: { fontSize: 15, fontWeight: '600', color: colors.ink },
+  amount: { maxWidth: '100%', fontSize: 15, fontWeight: '600', color: colors.ink },
   webSwitch: { height: 24, minHeight: 44, justifyContent: 'center' },
   off: { opacity: 0.6 },
   total: {
@@ -302,5 +316,5 @@ const styles = StyleSheet.create({
     paddingTop: 10,
   },
   totalLabel: { flexShrink: 1, fontSize: 15, fontWeight: '700', color: colors.ink },
-  totalAmount: { fontSize: 24, fontWeight: '800', color: colors.ink },
+  totalAmount: { maxWidth: '100%', fontSize: 24, fontWeight: '800', color: colors.ink },
 });

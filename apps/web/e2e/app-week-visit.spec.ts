@@ -279,6 +279,7 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     });
     await expect(blockedTime.first()).toContainText('Zablokowane');
     await blockedTime.first().click();
+    await page.getByTestId('block-details').click();
     await expect(page.getByRole('button', { name: 'Cały salon', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true',

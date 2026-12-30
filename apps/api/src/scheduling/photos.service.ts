@@ -101,6 +101,17 @@ export async function readImageBody(
   return { bytes, type };
 }
 
+/** Catalog cards keep the original bytes. Decode before replacing the current picture. */
+export async function readOriginalPhoto(req: Request) {
+  const photo = await readImageBody(req);
+  try {
+    await sharp(photo.bytes, { limitInputPixels: 40_000_000 }).resize(1, 1).raw().toBuffer();
+  } catch {
+    throw unsupported();
+  }
+  return photo;
+}
+
 export async function resizePhoto(req: Request, side: number, square = false) {
   const { bytes, type } = await readImageBody(req);
   try {
@@ -124,12 +135,15 @@ export async function resizePhoto(req: Request, side: number, square = false) {
       .resize(side, side, { fit: square ? 'cover' : 'inside', withoutEnlargement: !square });
     if (square) image.webp({ quality: 82 });
     const { data, info } = await image.toBuffer({ resolveWithObject: true });
+    // Resizing can increase the encoded size, e.g. when a grayscale PNG becomes RGB.
+    if (data.length > MAX_PHOTO_BYTES) throw tooLarge(MAX_PHOTO_BYTES);
     return {
       data: new Uint8Array(data),
       sizeBytes: data.length,
       contentType: `image/${info.format}`,
     };
-  } catch {
+  } catch (error) {
+    if (error instanceof AppException) throw error;
     throw unsupported();
   }
 }

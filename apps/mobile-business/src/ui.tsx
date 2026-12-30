@@ -63,7 +63,7 @@ export function NewVisitButton({ label, onPress }: { label: string; onPress: () 
       onPress={onPress}
       style={styles.newVisit}
     >
-      <Text aria-hidden style={styles.plus}>
+      <Text aria-hidden allowFontScaling={false} style={styles.plus}>
         +
       </Text>
     </Pressable>
@@ -139,6 +139,7 @@ export function Button(props: {
       </Text>
       {props.busy && (
         <ActivityIndicator
+          aria-hidden
           style={StyleSheet.absoluteFill}
           color={kind === 'primary' && !props.selected ? colors.card : colors.ink}
         />

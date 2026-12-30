@@ -24,8 +24,12 @@ export function isGrosze(value: unknown): value is number {
   return Number.isSafeInteger(value);
 }
 
+export function isTillAmount(value: unknown): value is number {
+  return isGrosze(value) && value >= 0;
+}
+
 export function tillWarnings(check: TillCheck, t: Dictionary, money: (n: number) => string) {
-  if (!isGrosze(check.thresholdGrosze) || check.thresholdGrosze < 0) return [];
+  if (!isTillAmount(check.thresholdGrosze)) return [];
   return (['cash', 'card'] as const).flatMap((side) => {
     const entry = check[side];
     if (entry?.warning !== true) return [];

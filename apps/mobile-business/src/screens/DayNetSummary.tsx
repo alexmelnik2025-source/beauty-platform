@@ -24,6 +24,9 @@ import { rateStepWords } from './rateStepWords';
 type Kind = 'services' | 'products';
 type Shared = { net: DayNet; locale: Locale; money: (amount: number) => string; t: Dictionary };
 
+const amountText = (amount: number, money: Shared['money']) =>
+  Number.isFinite(amount) ? money(amount) : '—';
+
 /** The rows bring their own spacing. */
 export function Rows({ children }: { children: ReactNode }) {
   return (
@@ -78,15 +81,16 @@ export function Payments({
   money,
   t,
 }: Omit<Shared, 'net'> & { payments: DayNet['payments']; first?: boolean }) {
-  if (!payments.length) return null;
+  const rows = Array.isArray(payments) ? payments.filter(Boolean) : [];
+  if (!rows.length) return null;
   return (
     <View style={[s.payments, !first && s.line]}>
-      {[...payments]
+      {rows
         .sort((a, b) => byMethod(a.method, b.method))
         .map((p) => (
           <View key={p.method} style={s.payment}>
             <Text style={s.hint}>{methodName(p.method, locale, t)}</Text>
-            <Amount style={[s.hint, s.right]}>{money(p.amountGrosze)}</Amount>
+            <Amount style={[s.hint, s.right]}>{amountText(p.amountGrosze, money)}</Amount>
           </View>
         ))}
     </View>
@@ -99,7 +103,7 @@ export function DayNetSummary(props: Shared & { onVat?: () => void }) {
   const [open, setOpen] = useState<Kind | null>(null);
   const w = dayNetWords[locale];
   const names = dayReportWords[locale];
-  const first = !net.payments.length;
+  const first = !net.payments?.length;
   const outside = [
     [w.tips, net.tipsGrosze],
     [w.vouchers, net.vouchersSoldGrosze],
@@ -125,7 +129,7 @@ export function DayNetSummary(props: Shared & { onVat?: () => void }) {
           label={w.specialists}
           value={minus(net.commissionGrosze, money)}
         />
-        {net.monthTopUpGrosze !== 0 && (
+        {!!net.monthTopUpGrosze && (
           <MoneyRow
             label={rateStepWords[locale].topUp}
             value={minus(net.monthTopUpGrosze, money)}
@@ -148,8 +152,8 @@ export function DayNetSummary(props: Shared & { onVat?: () => void }) {
             first={index === 0}
             label={names[kind]}
             hint={w.netHint}
-            value={result(net[kind].netGrosze, money) + '\u00a0›'}
-            onPress={() => setOpen(kind)}
+            value={net[kind] ? result(net[kind].netGrosze, money) + '\u00a0›' : '—'}
+            onPress={net[kind] ? () => setOpen(kind) : undefined}
           />
         ))}
       </Rows>
@@ -178,6 +182,7 @@ function DayNetDetails(props: Shared & { kind: Kind; close: () => void }) {
 
   const category = (key: Kind) => {
     const c = net[key];
+    if (!c) return null;
     // Only the services show the price without VAT, unless the percent is counted from it.
     const withoutVat = key === 'services' || c.commissionBase === 'net';
     return (
@@ -190,7 +195,7 @@ function DayNetDetails(props: Shared & { kind: Kind; close: () => void }) {
         }}
       >
         <Rows>
-          {c.lines.length > 0 ? (
+          {Array.isArray(c.lines) && c.lines.some(Boolean) ? (
             <Pressable accessibilityRole="button" onPress={() => setSales(key)} style={s.row}>
               <Text style={[s.section, s.column]}>{names[key]}</Text>
               <Text aria-hidden style={s.section}>
@@ -202,20 +207,20 @@ function DayNetDetails(props: Shared & { kind: Kind; close: () => void }) {
               {names[key]}
             </Text>
           )}
-          <MoneyRow label={w.rungUp} value={money(c.grossGrosze)} />
+          <MoneyRow label={w.rungUp} value={amountText(c.grossGrosze, money)} />
           {c.vatGrosze !== null && (
             <MoneyRow
-              label={'VAT ' + percentText(c.vatPercent ?? 0, locale)}
+              label={c.vatPercent == null ? 'VAT' : 'VAT ' + percentText(c.vatPercent, locale)}
               value={minus(c.vatGrosze, money)}
             />
           )}
-          {withoutVat && c.withoutVatGrosze !== null && (
-            <MoneyRow label={w.withoutVat} value={money(c.withoutVatGrosze)} />
+          {withoutVat && c.withoutVatGrosze != null && (
+            <MoneyRow label={w.withoutVat} value={amountText(c.withoutVatGrosze, money)} />
           )}
           <MoneyRow
             label={w.specialists}
             hint={
-              c.commissionPercent === null
+              c.commissionPercent == null
                 ? undefined
                 : c.vatGrosze === null
                   ? percentText(c.commissionPercent, locale)
@@ -225,7 +230,7 @@ function DayNetDetails(props: Shared & { kind: Kind; close: () => void }) {
             }
             value={minus(c.commissionGrosze, money)}
           />
-          {c.monthTopUpGrosze !== 0 && (
+          {!!c.monthTopUpGrosze && (
             <MoneyRow
               label={rateStepWords[locale].topUp}
               value={minus(c.monthTopUpGrosze, money)}
@@ -255,7 +260,7 @@ function DayNetDetails(props: Shared & { kind: Kind; close: () => void }) {
       line.time,
       line.staffName &&
         (key === 'products' ? fill(w.seller, { name: line.staffName }) : line.staffName),
-      line.methods
+      (Array.isArray(line.methods) ? line.methods : [])
         .map((m) => methodName(m, locale, t))
         .map((name) => (name === 'BLIK' ? name : name.toLowerCase()))
         .join(', '),
@@ -269,21 +274,21 @@ function DayNetDetails(props: Shared & { kind: Kind; close: () => void }) {
           </Text>
           <Text style={s.hint}>{about.filter(Boolean).join(' · ')}</Text>
         </View>
-        <MoneyRow label={w.rungUp} value={money(line.grossGrosze)} />
+        <MoneyRow label={w.rungUp} value={amountText(line.grossGrosze, money)} />
         {line.vatGrosze !== null && (
           <MoneyRow
-            label={'VAT ' + percentText(c.vatPercent ?? 0, locale)}
+            label={c.vatPercent == null ? 'VAT' : 'VAT ' + percentText(c.vatPercent, locale)}
             value={minus(line.vatGrosze, money)}
           />
         )}
-        {withoutVat && line.withoutVatGrosze !== null && (
-          <MoneyRow label={w.withoutVat} value={money(line.withoutVatGrosze)} />
+        {withoutVat && line.withoutVatGrosze != null && (
+          <MoneyRow label={w.withoutVat} value={amountText(line.withoutVatGrosze, money)} />
         )}
-        {line.staffName !== null && (
+        {line.staffName != null && (
           <MoneyRow
             label={
               w.specialist +
-              (line.commissionPercent === null
+              (line.commissionPercent == null
                 ? ''
                 : ' ' + percentText(line.commissionPercent, locale))
             }
@@ -294,7 +299,7 @@ function DayNetDetails(props: Shared & { kind: Kind; close: () => void }) {
           <MoneyRow
             label={w.cost}
             value={
-              line.purchaseCostGrosze === null ? w.noCost : minus(line.purchaseCostGrosze, money)
+              line.purchaseCostGrosze == null ? w.noCost : minus(line.purchaseCostGrosze, money)
             }
           />
         )}
@@ -321,7 +326,7 @@ function DayNetDetails(props: Shared & { kind: Kind; close: () => void }) {
           contentContainerStyle={s.content}
         >
           {sales
-            ? net[sales].lines.map((line) => sale(sales, line))
+            ? net[sales]?.lines?.filter(Boolean).map((line) => sale(sales, line))
             : (['services', 'products'] as const).map(category)}
         </ScrollView>
       </SafeAreaView>
