@@ -42,9 +42,23 @@ export const NearbySalons = memo(function NearbySalons(props: {
         { locale, signal: controller.signal, refresh: attempt > 0 },
       ),
     )
-      .then(
-        (res) => !controller.signal.aborted && setSalons(nearestSalons(res.items, NEARBY_COUNT)),
-      )
+      .then(({ items }) => {
+        if (controller.signal.aborted) return;
+        const seen = new Set([slug]);
+        const neighbours = nearestSalons(items, items.length).filter((salon) => {
+          if (
+            typeof salon.slug !== 'string' ||
+            !salon.slug.trim() ||
+            seen.has(salon.slug) ||
+            typeof salon.name !== 'string' ||
+            !salon.name.trim()
+          )
+            return false;
+          seen.add(salon.slug);
+          return true;
+        });
+        setSalons(neighbours.slice(0, NEARBY_COUNT));
+      })
       .catch((reason) => {
         if (controller.signal.aborted) return;
         controller.abort();
