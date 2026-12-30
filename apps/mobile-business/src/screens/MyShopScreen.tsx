@@ -17,6 +17,38 @@ import { ProductListSection } from './ProductListSection';
 import { ShopSettingsScreen } from './ShopSettingsScreen';
 import type { SalonChoice } from './SalonsScreen';
 
+function checkedInventory(list: ProductList): ProductList {
+  if (
+    !Array.isArray(list?.products) ||
+    list.products.some((product) => typeof product?.name !== 'string')
+  ) {
+    throw new Error('Invalid product list');
+  }
+  if (list.sold30Days == null) return list;
+  if (
+    !Array.isArray(list.sold30Days) ||
+    list.sold30Days.some(
+      (sale) => typeof sale?.productId !== 'string' || !Number.isFinite(sale.quantity),
+    )
+  ) {
+    throw new Error('Invalid product sales');
+  }
+  return list;
+}
+
+// A missing sales summary should not hide the catalogue or change the cached response.
+function ShopProducts(props: React.ComponentProps<typeof ProductListSection>) {
+  const { inventory } = props;
+  return (
+    <ProductListSection
+      {...props}
+      inventory={
+        inventory && inventory.sold30Days == null ? { ...inventory, sold30Days: [] } : inventory
+      }
+    />
+  );
+}
+
 export function MyShopScreen(props: {
   api: BusinessApi;
   t: Dictionary;
@@ -54,7 +86,8 @@ export function MyShopScreen(props: {
       try {
         const list = await inventoryCache.read(
           salon,
-          () => api.products(salon.orgId, salon.locationId, controller.signal),
+          () =>
+            api.products(salon.orgId, salon.locationId, controller.signal).then(checkedInventory),
           salon.orgId + '/' + salon.locationId,
           controller.signal,
         );
@@ -188,7 +221,7 @@ export function MyShopScreen(props: {
     );
   }
   return (
-    <ProductListSection
+    <ShopProducts
       {...props}
       expandedId={productId}
       onSelect={setProductId}

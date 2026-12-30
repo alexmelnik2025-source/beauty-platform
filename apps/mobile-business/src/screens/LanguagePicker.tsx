@@ -2,14 +2,14 @@ import { chipStyles } from './chipStyles';
 import { memo, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Locale } from '../api';
-import { LANGUAGE_NAMES, LOCALES, type Dictionary } from '../i18n';
+import { LANGUAGE_NAMES, LOCALES, pickLocale, type Dictionary } from '../i18n';
 import { Button, colors, Pressable } from '../ui';
 
 const codes: Record<Locale, string> = { pl: 'PL', uk: 'UA', ru: 'RU', en: 'EN' };
 
 export const LanguagePicker = memo(function LanguagePicker({
   t,
-  locale,
+  locale: currentLocale,
   onLocale,
   disabled = false,
 }: {
@@ -18,6 +18,7 @@ export const LanguagePicker = memo(function LanguagePicker({
   onLocale: (locale: Locale) => void;
   disabled?: boolean;
 }) {
+  const locale = pickLocale(currentLocale);
   const [open, setOpen] = useState(false);
   const { fontScale } = useWindowDimensions();
   const choiceHandled = useRef(false);
