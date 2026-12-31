@@ -1,5 +1,5 @@
 import React, { createElement, type ReactNode } from 'react';
-import { StyleSheet, type TextProps, type ViewStyle } from 'react-native';
+import { StyleSheet, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { BusinessApi, type Product } from '../src/api';
 import { businessMenuAccess } from '../src/businessMenu';
@@ -23,6 +23,7 @@ const client = {
 };
 let renderRow: ((row: { item: typeof client }) => ReactNode) | undefined;
 type Box = { style: ViewStyle; button: boolean };
+const fields: { props: TextInputProps; path: Box[] }[] = [];
 const labels: { text: ReactNode; props: TextProps; path: Box[] }[] = [];
 
 // Keep the screen, Button and Heading components real. Record the layout constraints
@@ -71,7 +72,10 @@ vi.mock('react-native', async () => {
       return createElement(Container, { style: contentContainerStyle }, ListHeaderComponent);
     },
     Modal: () => null,
-    TextInput: () => null,
+    TextInput(props: TextInputProps) {
+      fields.push({ props, path: useContext(Path) });
+      return null;
+    },
     Text(props: TextProps) {
       labels.push({ text: props.children, props, path: useContext(Path) });
       return null;
@@ -82,6 +86,7 @@ vi.mock('react-native', async () => {
 beforeEach(() => {
   renderRow = undefined;
   labels.length = 0;
+  fields.length = 0;
   vi.stubGlobal('React', React);
 });
 afterEach(() => {
@@ -190,10 +195,18 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         onSaved: vi.fn(),
       }),
     );
-    expect(fullText(name).path.at(-2)?.style).toMatchObject({
+    const productRow = fullText(name).path.at(-2);
+    expect(productRow?.style).toMatchObject({
       flexDirection: 'column',
       alignItems: 'stretch',
     });
+    const count = fields.find((field) => field.props.value === '12345');
+    expect(count?.path.at(-2)).toBe(productRow);
+    expect(count?.path.at(-1)?.style.width).toBe('100%');
+    const input = StyleSheet.flatten(count!.props.style);
+    expect(input?.height).toBeUndefined();
+    expect(input?.maxHeight).toBeUndefined();
+    expect(count!.props.allowFontScaling).not.toBe(false);
     fullText(t.products.stocktakeTitle);
     expect(button(t.products.stocktakeSave).control.maxWidth).toBe('100%');
   });
