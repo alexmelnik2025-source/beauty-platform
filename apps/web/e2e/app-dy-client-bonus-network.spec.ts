@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { mockBookingSteps } from './booking-steps-fixture';
 import { openClientTab } from './client-tabs';
+import { salonStock } from './market-fixture';
 import { serveApp } from './mobile-app';
 
 test.use({ viewport: { width: 320, height: 800 }, locale: 'pl-PL' });
@@ -36,6 +37,20 @@ test('retry a stalled bonus quote and reconcile a lost reservation after a doubl
     await page.route('**/client/me/contact', (r) =>
       r.fulfill({ json: { name: 'Anna Nowak', phone: '+48600100200', email: 'anna@example.com' } }),
     );
+    const product = {
+      id: 'aaaaaaaa-aaaa-4444-8888-aaaaaaaaaaab',
+      name: 'Wosk',
+      brand: null,
+      priceGrosze: 4200,
+      available: true,
+      catalogProductId: null,
+      category: null,
+      description: null,
+      photoId: null,
+    };
+    await page.route('**/v1/public/locations/studio-nz/products', (r) =>
+      r.fulfill({ json: salonStock([product]) }),
+    );
     let reads = 0;
     await page.route('**/client/holds/nz/bonus', (r) => {
       if (++reads > 1) return r.fulfill({ json: { availableGrosze: 2400 } });
@@ -47,6 +62,8 @@ test('retry a stalled bonus quote and reconcile a lost reservation after a doubl
     await button(/^Ola,/).click();
     await button(slot.time).click();
     await expect.poll(() => reads).toBe(1);
+    // The catalog shares the bonus timeout. Let it render before expiring only the quote.
+    await expect(button('Kup więcej produktów')).toBeVisible();
     await page.clock.fastForward(30001);
     await expect(error).toBeVisible();
     await expect(button('Zarezerwuj')).toBeEnabled();
