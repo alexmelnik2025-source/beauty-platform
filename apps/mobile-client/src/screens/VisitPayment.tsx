@@ -112,16 +112,24 @@ export function VisitPayment(props: {
   const labels = couponLabels(rows, v.couponUsed, locale);
   const promo = visit.promoCode;
   const promoAmount = promo?.discountGrosze ?? 0;
+  const price = visit.service?.priceGrosze;
+  const knownTotal = [
+    price,
+    props.productsGrosze,
+    visit.discountGrosze ?? 0,
+    visit.reservedBonusGrosze ?? 0,
+    visit.paidBonusGrosze ?? 0,
+  ].every(Number.isSafeInteger);
   const rest =
     visit.discountGrosze -
     promoAmount -
-    appliedCoupons(visit).reduce((sum, c) => sum + (c?.discountGrosze ?? 0), 0);
+    rows.reduce((sum, c) => sum + (c.on ? (c.amount ?? 0) : 0), 0);
   return (
     <View role="region" aria-label={words.payment} style={styles.card} testID="visit-payment">
       <Text role="heading" aria-level={2} style={styles.title}>
         {words.payment}
       </Text>
-      <PaymentRow label={v.price} amount={money(visit.service.priceGrosze)} />
+      <PaymentRow label={v.price} amount={Number.isSafeInteger(price) ? money(price) : '—'} />
       {promo && promoAmount > 0 ? (
         <PaymentRow
           label={`${promoWords[locale].title} ${promo.code}`}
@@ -159,7 +167,7 @@ export function VisitPayment(props: {
         <View style={styles.row}>
           <View style={{ flexGrow: 1, gap: 4, maxWidth: '100%' }}>
             <Text style={styles.label}>{v.coupons}</Text>
-            <FormFeedback failure={props.couponFailure} retryLabel={t.retry} />
+            <FormFeedback failure={props.couponFailure} retryLabel={t.retry} busy={busy} />
           </View>
         </View>
       ) : null}
@@ -170,7 +178,7 @@ export function VisitPayment(props: {
       <View accessible style={[styles.total, large && styles.stacked]}>
         <Text style={styles.totalLabel}>{words.toPay}</Text>
         <Text style={[styles.totalAmount, !large && { marginLeft: 'auto' }]}>
-          {money(visitDue(visit, props.productsGrosze))}
+          {knownTotal ? money(visitDue(visit, props.productsGrosze)) : '—'}
         </Text>
       </View>
     </View>
