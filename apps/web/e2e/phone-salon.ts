@@ -68,9 +68,13 @@ export async function phoneSalon(api: APIRequestContext, origin: string, name: s
     async visits() {
       const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
       const { appointments } = await call('get', `${base}/calendar?from=${day(-1)}&to=${day(5)}`);
-      return (appointments as { status: string; customer: { name: string } | null }[]).filter(
-        (visit) => visit.status !== 'held',
-      );
+      return (
+        appointments as {
+          status: string;
+          paidAt: string | null;
+          customer: { name: string } | null;
+        }[]
+      ).filter((visit) => visit.status !== 'held');
     },
   };
 }
