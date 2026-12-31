@@ -19,12 +19,12 @@ function completeColumn(person: Column, fallbackName = '—'): Column {
 }
 
 /** One specialist's own column: their hours, visits, absences and blocks (and the whole salon's). */
-export function onlyColumn(day: Calendar, staffId: string | null): Calendar {
+export function onlyColumn(day: Calendar, staffId: string | null, fallbackName?: string): Calendar {
   return {
     ...day,
     staff: (day.staff ?? [])
-      .filter((person) => person.id === staffId)
-      .map((person) => completeColumn(person)),
+      .filter((person) => staffId && person?.id === staffId)
+      .map((person) => completeColumn(person, fallbackName)),
     appointments: summaryAppointments(day.appointments ?? [], staffId),
     blocks: day.blocks?.filter((block) => !block.staffId || block.staffId === staffId),
     timeOff: day.timeOff?.filter((off) => off.staffId === staffId),
@@ -44,7 +44,15 @@ export function calendarForTeam(
   everyone = false,
 ): Calendar {
   if (salon.role !== 'staff') return teamColumns(day, team, salon);
-  if (!everyone) return onlyColumn(day, mine);
+  if (!everyone) {
+    const name = team
+      ?.find(
+        (person) =>
+          person?.id === mine && (!person.locationId || person.locationId === salon.locationId),
+      )
+      ?.displayName?.trim();
+    return onlyColumn(day, mine, name || undefined);
+  }
   const all = teamColumns(day, team, salon);
   return {
     ...all,
@@ -61,9 +69,11 @@ function teamColumns(
   team: StaffList,
   salon: Pick<SalonChoice, 'locationId'>,
 ): Calendar {
-  const remaining = new Map((day.staff ?? []).map((person) => [person.id, person]));
+  const remaining = new Map(
+    (day.staff ?? []).filter((person) => person?.id).map((person) => [person.id, person]),
+  );
   const staff = new Map<string, Column>();
-  for (const person of teamForProfiles(team)) {
+  for (const person of teamForProfiles((team ?? []).filter((person) => person?.id))) {
     if (staff.has(person.id)) continue;
     const scheduled = remaining.get(person.id);
     remaining.delete(person.id);
