@@ -208,7 +208,7 @@ test('portfolio retries a dropped read and removes a photo only once', async ({ 
   await expect(page.getByRole('alert')).toHaveText(t.offline.title);
   await button(page, t.offline.retry).click();
   await button(page, t.staffProfile.photoRemove + ' · Fale').click();
-  expect(reads).toBe(2);
+  await expect.poll(() => reads).toBe(2);
   await expect(page.getByRole('alert')).toHaveCount(0);
   const confirm = button(page, t.salon.photoRemoveYes);
   await confirm.dblclick();

@@ -152,7 +152,7 @@ test('imports a file without Base and reports unreadable rows', async ({ page })
   await dialog.getByRole('switch', { name: simpleShopWords.pl.salon }).click();
   await dialog.getByRole('switch', { name: simpleShopWords.pl.market }).click();
   await dialog.getByRole('button', { name: w.next }).click();
-  expect(body).toBe(csv);
+  await expect.poll(() => body).toBe(csv);
   await dialog.getByRole('button', { name: fill(w.submit, { n: '1' }) }).click();
   await expect(dialog.getByText(w.unreadable + ' · 1')).toBeVisible();
   await expect(dialog.getByText(w.loaded + ' · 1')).toBeVisible();

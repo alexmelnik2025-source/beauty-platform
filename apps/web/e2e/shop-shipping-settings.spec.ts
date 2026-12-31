@@ -135,7 +135,7 @@ for (const width of [320, 1280]) {
       (button as HTMLButtonElement).click();
     });
     await anna.getByRole('button', { name: 'Wyślij' }).click();
-    expect(attempts).toBe(2);
+    await expect.poll(() => attempts).toBe(2);
     await anna.getByLabel('Przewoźnik').selectOption('dpd');
     await anna.getByLabel('Numer przesyłki').fill('123456789');
     await anna.getByRole('button', { name: 'Wyślij' }).click();

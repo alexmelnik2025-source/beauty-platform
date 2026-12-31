@@ -220,7 +220,7 @@ for (const width of [320, 1280]) {
       (button as HTMLButtonElement).click();
     });
     await anna.getByRole('button', { name: 'Wyślij' }).click();
-    expect(attempts).toBe(2);
+    await expect.poll(() => attempts).toBe(2);
     await anna.getByRole('button', { name: 'DPD', exact: true }).click();
     const tracking = anna.getByRole('textbox', { name: pl.shipping.tracking });
     const ship = anna.getByRole('button', { name: pl.shipping.ship });
@@ -270,7 +270,7 @@ for (const width of [320, 1280]) {
     await expect(ewa.getByRole('button', { name: 'Przyjmij' })).toBeVisible();
     await ewa.getByRole('button', { name: pl.navigation.more, exact: true }).click();
     await ewa.getByRole('button', { name: 'Anuluj' }).click();
-    expect(attempts).toBe(4);
+    await expect.poll(() => attempts).toBe(4);
     await doublePress(
       ewa.getByRole('button', { name: pl.shipping.cancel + ' · Ewa', exact: true }),
     );
