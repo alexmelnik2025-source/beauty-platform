@@ -23,10 +23,20 @@ const words = {
   sq: { pay: 'Paguaj me bonuse', cancel: 'Hiq bonuset', paid: 'Paguar me bonuse' },
 };
 
+function validAmount(value: number | undefined): value is number {
+  return value !== undefined && Number.isSafeInteger(value) && value >= 0;
+}
+
 function checkedVisit(before: ClientAppointment, result: ClientAppointment) {
   if (
     result?.id !== before.id ||
+    (before.salon && result.salon?.slug !== before.salon.slug) ||
     !result.status ||
+    (result.availableBonusGrosze !== undefined && !validAmount(result.availableBonusGrosze)) ||
+    (['reservedBonusGrosze', 'paidBonusGrosze'] as const).some(
+      (key) =>
+        (before[key] !== undefined || result[key] !== undefined) && !validAmount(result[key]),
+    ) ||
     !Number.isFinite(Date.parse(result.start)) ||
     (before.service && !Number.isSafeInteger(result.service?.priceGrosze)) ||
     (before.currency && !result.currency) ||
@@ -92,7 +102,13 @@ export function VisitBonus({
     label?: string;
   }) => ReactElement;
 }) {
-  const [available, setAvailable] = useState(0);
+  const session = api.sessionId;
+  const [quote, setQuote] = useState<{
+    api: ClientApi;
+    session: number;
+    hold: Hold;
+    amount: number;
+  }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState<unknown>();
@@ -105,27 +121,34 @@ export function VisitBonus({
   useEffect(() => {
     if (!hold || selected) return;
     let live = true;
-    setAvailable(0);
+    setQuote(undefined);
     setLoadError(undefined);
     withNetworkTimeout(api.visitBonus(hold)).then(
       (result) => {
         if (!live) return;
-        if (!Number.isSafeInteger(result?.availableGrosze) || result.availableGrosze < 0) {
+        if (!validAmount(result?.availableGrosze)) {
           setLoadError(new TypeError('Invalid bonus quote'));
           return;
         }
-        setAvailable(result.availableGrosze);
+        setQuote({ api, session, hold, amount: result.availableGrosze });
       },
       (e: unknown) => {
         if (!live) return;
-        if (e instanceof ApiError && e.status === 401) return endSession();
+        if (e instanceof ApiError && e.status === 401) {
+          // ClientApi rejects locally for guests, before sending a request.
+          if (!api.signedIn && e.message === 'Not signed in') return;
+          return endSession();
+        }
         setLoadError(e);
       },
     );
     return () => {
       live = false;
     };
-  }, [api, hold, selected, attempt]);
+  }, [api, session, hold, selected, attempt]);
+  if (hold && !api.signedIn) return null;
+  const available =
+    quote?.api === api && quote.session === session && quote.hold === hold ? quote.amount : 0;
   if (paid && row) return row({ amount: paid, on: true, disabled: true, label: label.paid });
   if (paid)
     return (
@@ -134,7 +157,7 @@ export function VisitBonus({
       </Text>
     );
   const full = selected || (quoted ?? available);
-  const amount = fit(full);
+  const amount = validAmount(full) && full ? fit(full) : 0;
   if (!amount && loadError)
     return (
       <FormFeedback
@@ -142,7 +165,7 @@ export function VisitBonus({
         retryLabel={t.retry}
       />
     );
-  if (!amount) return null;
+  if (!validAmount(amount) || !amount) return null;
   const sum = formatPrice(amount, 'PLN', locale);
   async function toggle() {
     if (saving.current || disabled) return;
