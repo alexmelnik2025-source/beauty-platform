@@ -214,6 +214,8 @@ const mockedApps = [
   'hz-rights-profile',
   'i044-client-codes',
   'i043-salon-labels',
+  'i037-salon-calendar',
+  'i037-salon-waitlist',
   'ia-salons-setup',
   'ib-client-shop',
   'ic-shop-ops',
