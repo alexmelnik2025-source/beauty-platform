@@ -86,7 +86,10 @@ for (const width of [320, 390]) {
         tiers.push(req.postDataJSON());
         if (tiers.length === 1)
           return route.fulfill({ status: 400, json: { code: 'BAD_REQUEST' } });
-        return route.fulfill({ json: req.postDataJSON() });
+        // The server gives every saved tier its id.
+        const saved = req.postDataJSON();
+        const rows = saved.tiers.map((tier: object, i: number) => ({ id: 'tier-' + i, ...tier }));
+        return route.fulfill({ json: { ...saved, tiers: rows } });
       });
       await openAuditSalon(page, preview());
       const button = (name: string) => page.getByRole('button', { name, exact: true });
