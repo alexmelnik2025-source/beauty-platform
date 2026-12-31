@@ -41,7 +41,7 @@ export function validRatePlan(plan: RatePlan) {
 }
 
 // Never let an incomplete plan become an editable fixed rate or an empty editor.
-function checkedRates(data: TeamRatesData): TeamRatesData {
+function checkedRates(data: TeamRatesData, serviceOnly = false): TeamRatesData {
   if (!Array.isArray(data?.staff)) throw new ApiError(502, 'Missing staff rates');
   const ids = new Set<string>();
   for (const row of data.staff) {
@@ -52,7 +52,10 @@ function checkedRates(data: TeamRatesData): TeamRatesData {
       typeof row.displayName !== 'string' ||
       typeof row.active !== 'boolean' ||
       (row.commissionPercent !== null && !validPercent(row.commissionPercent)) ||
-      !validPercent(row.productCommissionPercent)
+      !(
+        validPercent(row.productCommissionPercent) ||
+        (serviceOnly && row.productCommissionPercent === undefined)
+      )
     )
       throw new ApiError(502, 'Invalid staff rates');
     ids.add(row.staffId);
@@ -79,9 +82,11 @@ export async function readRates(api: BusinessApi, salon: Salon): Promise<TeamRat
       checkedRates,
     );
   } catch (e) {
-    // Older servers only expose the fixed rates. Never request the team list for a specialist.
+    // Older servers only expose the fixed rates, the oldest ones without product rates. Never request the team list for a specialist.
     if (salon.role !== 'staff' && e instanceof ApiError && (e.status === 404 || e.status === 501))
-      return api.commissions(salon.orgId, salon.locationId).then(checkedRates);
+      return api
+        .commissions(salon.orgId, salon.locationId)
+        .then((data) => checkedRates(data, true));
     throw e;
   }
 }

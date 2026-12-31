@@ -440,9 +440,12 @@ test('the catalogue adds to and removes from the basket on the server', async ({
   const name = ': Olejek Przed Golenie, ' + salons[1]!.name;
   await button(page, marketText.ru.add + name).click();
   await expect(button(page, marketText.ru.cart + ', 1')).toBeVisible();
+  // The clock is fixed, and the card ignores a second tap within 350 ms.
+  await page.clock.setFixedTime('2026-12-25T10:00:01Z');
   server.offline = true;
   await button(page, marketText.ru.remove + name).click();
   await expect(page.getByRole('alert')).toHaveText(t.error.network);
+  await page.clock.setFixedTime('2026-12-25T10:00:02Z');
   server.offline = false;
   await button(page, marketText.ru.remove + name).click();
   await expect(button(page, marketText.ru.cart)).toBeVisible();
