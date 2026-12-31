@@ -10,6 +10,7 @@ import { Button, ErrorText } from '../src/ui';
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 jest.mock('react', () => ({
   ...jest.requireActual<typeof import('react')>('react'),
+  useCallback: (callback: unknown) => callback,
   useMemo: (compute: () => unknown) => compute(),
   useState: jest.fn(),
   useEffect: jest.fn(),
@@ -97,7 +98,12 @@ function picker(failFirst = false) {
         index,
         separators: { highlight() {}, unhighlight() {}, updateProps() {} },
       });
-      return elements(row, Pressable)[0]!.props;
+      // Shallow-render the memoized checkbox row as well as the sheet.
+      const checkbox = row as React.ReactElement<
+        object,
+        React.MemoExoticComponent<(props: object) => ReactNode>
+      >;
+      return elements(checkbox.type.type(checkbox.props), Pressable)[0]!.props;
     });
     const add = elements(tree, Pressable)[0]!.props;
     return {

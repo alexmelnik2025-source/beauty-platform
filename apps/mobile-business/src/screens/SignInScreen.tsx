@@ -39,6 +39,7 @@ export function SignInScreen(props: {
   failedLogout?: boolean;
   t: Dictionary;
   locale: Locale;
+  localeError?: string;
   onLocale: (locale: Locale) => void;
   onSignedIn: () => void;
 }) {
@@ -233,7 +234,13 @@ export function SignInScreen(props: {
           </View>
         </FormSection>
       )}
-      <LanguagePicker t={t} locale={locale} onLocale={props.onLocale} disabled={busy} />
+      <LanguagePicker
+        error={props.localeError}
+        t={t}
+        locale={locale}
+        onLocale={props.onLocale}
+        disabled={busy}
+      />
     </ScrollView>
   );
 }

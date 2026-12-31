@@ -4,7 +4,7 @@ import { useLargeText } from './useLargeText';
 import { visitRows } from './visitRows';
 import { visitCopy } from '../locales/visitCopy';
 import { statusText } from './orderWords';
-import { TrackingAction } from './ShippingOrders';
+import { carrierName, TrackingAction } from './ShippingOrders';
 import {
   Activity,
   memo,
@@ -1072,14 +1072,6 @@ const OrderCard = memo(function OrderCard({
 }) {
   const large = useLargeText();
   const tracking = trackingLink(order.carrier, order.trackingNumber);
-  const carrier =
-    order.carrier === 'other'
-      ? t.shipping.other
-      : order.carrier === 'poczta_polska'
-        ? 'Poczta Polska'
-        : order.carrier === 'inpost'
-          ? 'InPost'
-          : order.carrier?.toUpperCase();
   return (
     <Card>
       <Text style={[styles.service, large && wrapText]}>
@@ -1091,7 +1083,7 @@ const OrderCard = memo(function OrderCard({
       {order.status === 'shipped' && (
         <>
           <Text>
-            {carrier} {order.trackingNumber}
+            {carrierName(order.carrier, t)} {order.trackingNumber}
           </Text>
           {tracking && order.trackingNumber && (
             <TrackingAction url={tracking} number={order.trackingNumber} t={t} />

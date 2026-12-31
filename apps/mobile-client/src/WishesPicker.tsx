@@ -12,6 +12,7 @@ import {
   MOOD_ICON,
   MOODS,
   NOTE_MAX,
+  NO_WISHES,
   type VisitWishes,
   type WishQuestions,
 } from './wishes';
@@ -32,7 +33,8 @@ export function WishesPicker(props: {
   disabled?: boolean;
   onChange: (value: VisitWishes) => void;
 }) {
-  const { t, questions, value, onChange, onChoice, booking, page, invalid, disabled } = props;
+  const { t, questions, onChange, onChoice, booking, page, invalid, disabled } = props;
+  const value = props.value ?? NO_WISHES;
   const w = t.wishStep;
   const latest = useRef({ value, onChange, onChoice });
   useLayoutEffect(() => {
