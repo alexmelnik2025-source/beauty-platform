@@ -17,6 +17,7 @@ import {
   SafeAreaView,
 } from 'react-native-safe-area-context';
 import {
+  ApiError,
   ClientApi,
   type ClientPerson,
   type ClientVoucherOrder,
@@ -344,6 +345,7 @@ export default function App() {
   );
 
   const restoring = useRef(false);
+  const storageFailed = useRef(false);
   const sessionVersion = useRef(0);
   const start = useCallback(
     async (automatic = false) => {
@@ -367,7 +369,13 @@ export default function App() {
           setStage({ kind: 'failed', error: new TypeError('Incomplete profile response') });
         } else setStage({ kind: 'signIn' });
       } catch (error) {
-        if (version === sessionVersion.current) setStage({ kind: 'failed', error });
+        if (version !== sessionVersion.current) return;
+        // The phone's storage may be locked for a moment. If it stays unreadable, sign in again.
+        const unreadable = !(error instanceof ApiError || isNetworkError(error));
+        setStage(
+          unreadable && storageFailed.current ? { kind: 'signIn' } : { kind: 'failed', error },
+        );
+        storageFailed.current = unreadable;
       } finally {
         restoring.current = false;
       }
