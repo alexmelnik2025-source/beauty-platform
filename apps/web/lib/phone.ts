@@ -59,7 +59,7 @@ export const DIAL_CODES: readonly { region: string; dial: string }[] = [
 
 /** "48" for a salon in Europe/Warsaw, "90" in Europe/Istanbul; Poland when the zone is not listed. */
 export function dialForTimeZone(timeZone: string): string {
-  const region = regionForTimeZone(timeZone);
+  const region = regionForTimeZone(timeZone.trim());
   return DIAL_CODES.find((c) => c.region === region)?.dial ?? '48';
 }
 
@@ -84,15 +84,35 @@ export function withDial(value: string, dial: string): string {
   return `+${dial} ${rest.trimStart()}`;
 }
 
+// Only infer the selected calling code for a known length. Leave ambiguous plans
+// (e.g. Germany and Italy) to explicit + or 00. Covered by app-i006-phone.spec.ts.
+function nationalDigits(dial: string): number | undefined {
+  if (/^(45|47|356|357|370|371|373|374|382|386|389|993)$/.test(dial)) return 8;
+  if (/^(31|33|34|40|41|48|351|375|380|420|421|992|994|995|996|998)$/.test(dial)) return 9;
+  if (/^(7|30|44|90)$/.test(dial)) return 10;
+}
+
 /**
  * "600 100 200" → "+48600100200" (with the code chosen for the salon); "0048…" → "+48…";
  * "050 123 45 67" in Ukraine → "+380501234567" (the national 0 is dropped); "+…" is kept.
  */
 export function normalizePhone(value: string, dial = '48'): string {
-  const compact = value.replace(/[\s()-]/g, '');
+  // UK contacts often show the domestic trunk prefix as optional after +44.
+  const compact = value
+    .replace(/[\s\u2010-\u2014-]/g, '')
+    .replace(/^((?:\+|00)44)\(0\)/, '$1')
+    .replace(/[()]/g, '');
+  // An international calling code cannot start with zero.
+  if (/^(?:\+|00)0/.test(compact)) return '';
   if (compact.startsWith('+')) return compact;
   if (compact.startsWith('00')) return `+${compact.slice(2)}`;
   if (!/^\d{6,14}$/.test(compact)) return compact;
+  // Match I005: do not turn a partial Polish number into a valid international one.
+  if (dial === '48' && !/^(?:48)?[1-9]\d{8}$/.test(compact)) return compact;
+  // A local number can also start with the dial (e.g. 48 123 45 67 in Poland).
+  if (compact.startsWith(dial) && compact.length - dial.length === nationalDigits(dial)) {
+    return `+${compact}`;
+  }
   // The national 0 is dropped (Ukraine, Turkey, the UK…), except in Italy where it is part of the number.
   return `+${dial}${dial === '39' ? compact : compact.replace(/^0/, '')}`;
 }
