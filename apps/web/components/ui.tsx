@@ -119,6 +119,20 @@ export function ErrorBox({ children }: { children: ReactNode }) {
   );
 }
 
+/** What could not be loaded, with "Spróbuj ponownie" — no connection is not "not found". */
+export function RetryBox({ children, onRetry }: { children: ReactNode; onRetry: () => void }) {
+  const { t } = useI18n();
+  if (!children) return null;
+  return (
+    <>
+      <ErrorBox>{children}</ErrorBox>
+      <button type="button" className="btn btn--quiet" onClick={onRetry}>
+        {t.common.retry}
+      </button>
+    </>
+  );
+}
+
 /** What Tab can reach inside a sheet. */
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';

@@ -395,6 +395,7 @@ fieldset.field > legend {
 
 /* The public pages: "PL ▾" keeps its own width wherever it stands (a column or a row). */
 .lang-menu--start {
+  flex: none;
   align-self: flex-start;
 }
 
@@ -803,6 +804,13 @@ fieldset.field > legend {
   align-items: center;
   gap: 10px;
   border-left: 1px solid var(--line);
+}
+
+/* Every column is as wide as the widest name: a very long one wraps instead of hiding the others. */
+.staff-head > span:last-child {
+  min-width: 0;
+  max-width: 14rem;
+  overflow-wrap: anywhere;
 }
 
 .avatar {
@@ -1400,6 +1408,12 @@ fieldset.field > legend {
 
 .booking {
   min-height: 100dvh;
+}
+
+/* Names the salon typed: one long word breaks instead of making the page wider than the phone. */
+.booking :is(h1, h2, p, .c-name, .c-meta, .summary) {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .salon-head {
@@ -2434,7 +2448,8 @@ fieldset.field > legend {
   background: var(--paper);
 }
 .install-banner-text {
-  flex: 1 1 auto;
+  /* Half of the row: the icon stays beside the words, only the button may go under them. */
+  flex: 1 1 50%;
   min-width: 0;
   display: grid;
   gap: 1px;
@@ -3308,6 +3323,12 @@ ul.wish-photos {
   align-items: center;
   gap: 8px;
   margin: 0;
+}
+
+.free-today {
+  /* A long specialist's name breaks instead of pushing the prices off a phone. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .free-dot {
@@ -4540,7 +4561,6 @@ ul.wish-photos {
     flex-wrap: wrap;
   }
   .install-banner-text {
-    flex-basis: 50%;
     overflow-wrap: anywhere;
   }
 }
