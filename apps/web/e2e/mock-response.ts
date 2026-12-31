@@ -4,6 +4,10 @@ type Schema = {
   type?: string;
   nullable?: boolean;
   enum?: unknown[];
+  pattern?: string;
+  minimum?: number;
+  exclusiveMinimum?: boolean;
+  maximum?: number;
   required?: string[];
   properties?: Partial<Record<string, Schema>>;
   additionalProperties?: boolean | Schema;
@@ -49,19 +53,32 @@ function problem(schema: Schema, value: unknown, path: string): string | undefin
         if (error) return error;
       }
     }
-  } else if (schema.type === 'integer') {
-    if (!Number.isInteger(value)) return path + ': expected integer';
-  } else if (schema.type === 'number') {
-    if (!Number.isFinite(value)) return path + ': expected number';
+  } else if (schema.type === 'integer' || schema.type === 'number') {
+    if (typeof value !== 'number' || !Number.isFinite(value))
+      return path + ': expected ' + schema.type;
+    if (schema.type === 'integer' && !Number.isInteger(value)) return path + ': expected integer';
+    if (schema.minimum !== undefined && value < schema.minimum)
+      return path + ': below minimum ' + schema.minimum;
+    if (schema.exclusiveMinimum && value === schema.minimum)
+      return path + ': must exceed ' + schema.minimum;
+    if (schema.maximum !== undefined && value > schema.maximum)
+      return path + ': exceeds maximum ' + schema.maximum;
   } else if (schema.type && typeof value !== schema.type) {
     return path + ': expected ' + schema.type;
+  } else if (
+    typeof value === 'string' &&
+    schema.pattern &&
+    !new RegExp(schema.pattern).test(value)
+  ) {
+    return path + ': does not match schema pattern';
   }
 }
 
 /**
  * Use the component named by the response's $ref in packages/api-client/openapi.json:
  * route.fulfill({ json: checkedJson('AppointmentDetail', visit) }).
- * Checks the JSON shape (required fields, types and enums) before sending it.
+ * Checks required fields, types, enums, patterns and numeric bounds before sending.
+ * A missing field is reported with its path, e.g. Calendar.appointments[0].staff.id.
  * Leave deliberately broken responses in error-recovery tests unwrapped.
  */
 export function checkedJson<T>(name: keyof typeof openapi.components.schemas, json: T): T {
