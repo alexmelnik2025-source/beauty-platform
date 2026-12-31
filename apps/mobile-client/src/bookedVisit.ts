@@ -16,6 +16,14 @@ export function bookedVisitApi(api: ClientApi, manageToken: string, onSessionEnd
   const session = api.signedIn ? api.sessionId : null;
   // Never the session of another person who signed in meanwhile.
   const mySession = () => api.signedIn && api.sessionId === session;
+  let reported = false;
+  function reportSessionEnd() {
+    // ClientApi clears the expired session and advances its version before rejecting.
+    if (reported || session === null || api.signedIn || api.sessionId !== session + 1) return;
+    reported = true;
+    onSessionEnded();
+  }
+
   function either<A extends unknown[], T>(
     mine: (...args: A) => Promise<T>,
     guest: (...args: A) => Promise<T>,
@@ -26,7 +34,7 @@ export function bookedVisitApi(api: ClientApi, manageToken: string, onSessionEnd
           return await mine(...args);
         } catch (e) {
           if (!(e instanceof ApiError && e.status === 401)) throw e;
-          onSessionEnded();
+          reportSessionEnd();
         }
       }
       return guest(...args);
@@ -40,7 +48,7 @@ export function bookedVisitApi(api: ClientApi, manageToken: string, onSessionEnd
       try {
         return await api.applyPromo(id, code);
       } catch (e) {
-        if (e instanceof ApiError && e.status === 401) onSessionEnded();
+        if (e instanceof ApiError && e.status === 401) reportSessionEnd();
         throw e;
       }
     },
