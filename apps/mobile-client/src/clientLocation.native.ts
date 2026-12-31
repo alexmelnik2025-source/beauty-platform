@@ -13,20 +13,22 @@ const provider = {
   },
 };
 
-let prompt: ReturnType<typeof requestForegroundPermissionsAsync> | undefined;
-
-function requestOnce() {
-  prompt ??= withNetworkTimeout(requestForegroundPermissionsAsync()).finally(() => {
-    prompt = undefined;
-  });
-  return prompt;
+function sharePermission(read: typeof getForegroundPermissionsAsync) {
+  let pending: ReturnType<typeof read> | undefined;
+  return () => {
+    pending ??= withNetworkTimeout(read()).finally(() => {
+      pending = undefined;
+    });
+    return pending;
+  };
 }
+
+const requestOnce = sharePermission(requestForegroundPermissionsAsync);
+const checkOnce = sharePermission(getForegroundPermissionsAsync);
 
 export async function clientLocation(requestPermission: boolean) {
   try {
-    const permission = requestPermission
-      ? await requestOnce()
-      : await withNetworkTimeout(getForegroundPermissionsAsync());
+    const permission = requestPermission ? await requestOnce() : await checkOnce();
     return permission.granted === true ? locate(provider) : null;
   } catch {
     return null;
