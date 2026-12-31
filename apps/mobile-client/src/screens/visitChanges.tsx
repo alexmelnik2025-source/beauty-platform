@@ -11,7 +11,7 @@ import {
 } from '../api';
 import { errorText, isNetworkError, type FormFailure } from '../errors';
 import { FormFeedback } from '../FormFeedback';
-import { dayChip, formatDay, slotsByDay } from '../format';
+import { dayChip, formatDay, parseInstant, slotsByDay } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { invalidateProductLists } from '../shop';
 import { Button, Chip, colors, ErrorText, Pressable } from '../ui';
@@ -81,6 +81,11 @@ export function useVisitChanges<T extends BookedVisit>(options: {
     setPending(null);
     const retry = () => void loadSlots();
     try {
+      if (!visit.timezone?.trim()) {
+        setSlots([]);
+        setSlotFailure({ message: t.error.generic, retry });
+        return;
+      }
       const res = await withNetworkTimeout(client.freeTimes(visit, todayIn(visit.timezone)));
       if (!Array.isArray(res?.slots)) {
         setSlots([]);
@@ -119,9 +124,29 @@ export function useVisitChanges<T extends BookedVisit>(options: {
     setAsking(true);
   }
 
+  // A partial response can still mean the server applied the change.
+  function checkVisit(result: T) {
+    if (
+      !result ||
+      result.id !== visit.id ||
+      !result.status ||
+      !result.date ||
+      !result.time ||
+      !result.timezone ||
+      !Number.isFinite(parseInstant(result.start)) ||
+      typeof result.canChange !== 'boolean' ||
+      !result.staff?.id ||
+      (visit.service && !result.service?.id) ||
+      (visit.salon && !result.salon?.slug)
+    ) {
+      throw new TypeError('Incomplete visit response');
+    }
+    return result;
+  }
+
   /** The visit as the server has it now, when it already carries the change. */
   async function landed(applied: (visit: T) => boolean) {
-    const fresh = await withNetworkTimeout(api.appointment(visit.id));
+    const fresh = checkVisit(await withNetworkTimeout(api.appointment(visit.id)));
     unanswered.current = false;
     return applied(fresh) ? fresh : null;
   }
@@ -132,7 +157,9 @@ export function useVisitChanges<T extends BookedVisit>(options: {
       if (fresh) return fresh;
     }
     try {
-      return await withNetworkTimeout(request());
+      const result = checkVisit(await withNetworkTimeout(request()));
+      if (!applied(result)) throw new TypeError('Unconfirmed visit change');
+      return result;
     } catch (e) {
       if (visitChangeRetry(e) !== 'network') throw e;
       unanswered.current = true;
@@ -299,7 +326,9 @@ export function MoveVisit({ changes, visit, t, locale }: PanelProps) {
       <Text role="heading" aria-level={2} style={styles.moveTitle}>
         {v.moveTitle}
       </Text>
-      <Text style={mutedStyle}>{fill(v.moveLead, { staff: visit.staff.displayName })}</Text>
+      <Text style={mutedStyle}>
+        {fill(v.moveLead, { staff: visit.staff?.displayName?.trim() || '—' })}
+      </Text>
       {moveError ? <ErrorText>{moveError}</ErrorText> : null}
       {slots === null ? (
         <Text role="status" style={mutedStyle}>
@@ -359,7 +388,10 @@ export function CancelVisit({ changes, visit, t, locale }: PanelProps) {
   return (
     <Question
       label={v.cancel}
-      text={fill(v.cancelAsk, { day: formatDay(visit.date, locale), time: visit.time })}
+      text={fill(v.cancelAsk, {
+        day: formatDay(visit.date, locale),
+        time: visit.time?.trim() || '—',
+      })}
       no={v.cancelNo}
       yes={v.cancelYes}
       changes={changes}
