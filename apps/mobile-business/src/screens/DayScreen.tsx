@@ -374,21 +374,33 @@ function SalonDay(props: DayScreenProps) {
               ),
           ) ||
           !Array.isArray(currentDay.appointments) ||
-          !currentDay.appointments.every((visit) => typeof visit?.service?.name === 'string') ||
+          !currentDay.appointments.every(
+            (visit) => visit?.service && typeof visit.service === 'object',
+          ) ||
           (currentDay.blocks != null &&
             (!Array.isArray(currentDay.blocks) || !currentDay.blocks.every(Boolean)))
         ) {
           setError(t.error.generic);
           return;
         }
-        setCalendar(
-          currentDay.location.timezone
-            ? currentDay
-            : {
-                ...currentDay,
-                location: { ...currentDay.location, timezone: props.timeZone },
+        setCalendar({
+          ...currentDay,
+          location: {
+            ...currentDay.location,
+            timezone: currentDay.location.timezone || props.timeZone,
+          },
+          appointments: currentDay.appointments.map((visit) => {
+            const { name } = visit.service;
+            if (typeof name === 'string' && name.trim()) return visit;
+            return {
+              ...visit,
+              service: {
+                ...visit.service,
+                name: calendarHeaderWords[props.locale].missingServiceName,
               },
-        );
+            };
+          }),
+        });
         setReloads((n) => n + 1);
         setError('');
       } catch (e) {
@@ -403,7 +415,18 @@ function SalonDay(props: DayScreenProps) {
     readBlocks();
     readUnread();
     await readCalendar();
-  }, [api, salon, date, t, props.timeZone, network, startCalendar, startBlocks, startUnread]);
+  }, [
+    api,
+    salon,
+    date,
+    t,
+    props.locale,
+    props.timeZone,
+    network,
+    startCalendar,
+    startBlocks,
+    startUnread,
+  ]);
 
   const refreshDay = useEffectEvent(() => {
     const next = todayIn(props.timeZone);

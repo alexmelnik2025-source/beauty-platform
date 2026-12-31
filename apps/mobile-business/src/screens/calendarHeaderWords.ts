@@ -1,5 +1,6 @@
 export const calendarHeaderWords = {
   pl: {
+    missingServiceName: 'Brak nazwy usługi',
     byStaff: 'Według specjalistów',
     title: 'Podsumowanie dnia',
     open: 'Otwórz',
@@ -10,6 +11,7 @@ export const calendarHeaderWords = {
     visits: { one: 'wizyta', few: 'wizyty', other: 'wizyt' },
   },
   en: {
+    missingServiceName: 'Service name missing',
     byStaff: 'By specialist',
     title: 'Day summary',
     open: 'Open',
@@ -20,6 +22,7 @@ export const calendarHeaderWords = {
     visits: { one: 'visit', few: 'visits', other: 'visits' },
   },
   uk: {
+    missingServiceName: 'Немає назви послуги',
     byStaff: 'За майстрами',
     title: 'Підсумок дня',
     open: 'Відкрити',
@@ -30,6 +33,7 @@ export const calendarHeaderWords = {
     visits: { one: 'візит', few: 'візити', other: 'візитів' },
   },
   ru: {
+    missingServiceName: 'Нет названия услуги',
     byStaff: 'По мастерам',
     title: 'Итог дня',
     open: 'Открыть',
@@ -40,6 +44,7 @@ export const calendarHeaderWords = {
     visits: { one: 'визит', few: 'визита', other: 'визитов' },
   },
   sq: {
+    missingServiceName: 'Mungon emri i shërbimit',
     byStaff: 'Sipas specialistit',
     title: 'Përmbledhja e ditës',
     open: 'Hap',
@@ -50,6 +55,7 @@ export const calendarHeaderWords = {
     visits: { one: 'vizitë', few: 'vizita', other: 'vizita' },
   },
   tr: {
+    missingServiceName: 'Hizmet adı eksik',
     byStaff: 'Uzmana göre',
     title: 'Gün özeti',
     open: 'Aç',
