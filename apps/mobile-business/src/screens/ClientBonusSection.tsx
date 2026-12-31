@@ -20,9 +20,10 @@ import { Button, Card, colors, ErrorText } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 
 // Missing history cannot be treated as empty when verifying a pending adjustment.
-function usableAccount(account: LoyaltyAccount) {
+function usableAccount(account: LoyaltyAccount, customerId: string) {
   return (
-    Number.isFinite(account?.balance) &&
+    account?.customer?.id === customerId &&
+    Number.isFinite(account.balance) &&
     Number.isFinite(account.lifetimeEarned) &&
     Array.isArray(account.coupons) &&
     account.coupons.every((coupon) => coupon != null) &&
@@ -30,6 +31,7 @@ function usableAccount(account: LoyaltyAccount) {
     account.transactions.every(
       (entry) =>
         typeof entry?.id === 'string' &&
+        entry.id.trim().length > 0 &&
         Number.isFinite(entry.points) &&
         Number.isFinite(entry.balanceAfter) &&
         typeof entry.createdAt === 'string' &&
@@ -99,6 +101,11 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
     void (readProgram ? readProgram(salon.orgId) : api.loyaltyProgram(salon.orgId)).then(
       (program) => {
         if (!alive) return;
+        if (typeof program?.enabled !== 'boolean') {
+          setEnabled(null);
+          setLoadError({ text: t.error.generic, attempt });
+          return;
+        }
         setLoadError(null);
         setEnabled(program.enabled);
       },
@@ -132,7 +139,7 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
       // Let the account offer its own read-only refresh as well.
       const fresh = await readAccount(api.loyaltyAccount(salon.orgId, customerId));
       if (!alive.current) return;
-      if (!usableAccount(fresh)) throw new ApiError(502, 'Incomplete loyalty account');
+      if (!usableAccount(fresh, customerId)) throw new ApiError(502, 'Incomplete loyalty account');
       props.onAccount(fresh);
       setReloadError('');
       if (
@@ -220,7 +227,8 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
           checked.reason,
           retry.key,
         );
-        if (!usableAccount(updated)) throw new ApiError(502, 'Incomplete loyalty account');
+        if (!usableAccount(updated, customerId))
+          throw new ApiError(502, 'Incomplete loyalty account');
         setAdjust((current) => (current === submitted ? null : current));
         if (!alive.current) return;
         props.onAccount(updated);
@@ -246,7 +254,7 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
     });
   }
 
-  if (!usableAccount(account)) {
+  if (!usableAccount(account, customerId)) {
     return (
       <Card>
         <Text style={styles.label} role="heading">
