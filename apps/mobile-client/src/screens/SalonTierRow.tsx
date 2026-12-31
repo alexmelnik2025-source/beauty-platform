@@ -45,9 +45,11 @@ export function SalonTierRow({
   const name = card.tier?.current?.name;
   if (typeof name !== 'string' || !name.trim()) return null;
   const next = card.tier?.next;
+  if (next === undefined) return null;
   if (
-    next != null &&
-    (typeof next.name !== 'string' ||
+    next !== null &&
+    ((card.tier?.basis !== 'visits' && card.tier?.basis !== 'spend') ||
+      typeof next.name !== 'string' ||
       !next.name.trim() ||
       !Number.isSafeInteger(next.missing) ||
       next.missing < 0)
