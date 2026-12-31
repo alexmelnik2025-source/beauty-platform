@@ -132,7 +132,7 @@ export function ClientsScreen(props: {
   const [error, setError] = useState('');
   const [pages] = useState(() => new ClientRead());
   const offset = useRef(0);
-  const submitted = useRef('');
+  const submitted = useRef<string | null>('');
   const pendingSearch = useRef(false);
   const saving = useRef(false);
   const creation = useRef<{ payload: string; key: string; uncertain: Set<string> } | null>(null);
@@ -329,11 +329,19 @@ export function ClientsScreen(props: {
   useEffect(() => {
     const term = clientSearchText(query);
     if (!active || openId || submitted.current === term) return;
+    // A previous page can arrive before the debounce timer fires. Allow the
+    // cancelled query to run again if the user immediately restores it.
+    if (pendingSearch.current) {
+      pages.cancel();
+      pendingSearch.current = false;
+      submitted.current = null;
+      setMoreBusy(false);
+    }
     const timer = setTimeout(() => {
       if (term !== submitted.current) search(term);
     }, 300);
     return () => clearTimeout(timer);
-  }, [active, openId, query, search]);
+  }, [active, openId, pages, query, search]);
 
   useEffect(() => {
     if (!active) return;
@@ -788,7 +796,7 @@ export function ClientsScreen(props: {
         renderItem={renderClient}
         ListHeaderComponent={header}
         ListFooterComponent={
-          list?.length && hasMore ? (
+          list?.length && hasMore && clientSearchText(query) === searched ? (
             <View style={styles.row}>
               <Button
                 kind="secondary"
