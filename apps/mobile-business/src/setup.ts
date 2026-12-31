@@ -66,7 +66,7 @@ export function setupState(input: {
   const done: Record<SetupStep, boolean> = {
     services: Array.isArray(input.services) && input.services.some(isActiveService),
     team: hasTeam,
-    hours: hasTeam && input.hoursSet,
+    hours: hasTeam && input.hoursSet === true,
     legal: hasText(input.location?.bookingTerms) && hasText(input.location?.privacyPolicy),
     online: input.location?.onlineBookingEnabled === true,
   };
@@ -75,7 +75,7 @@ export function setupState(input: {
 
 /** The card is shown while a step is open. */
 export function setupFinished(steps: { done: boolean; step?: string }[]): boolean {
-  if (steps.length === 0 || steps.some((s) => !s.done)) return false;
+  if (steps.length === 0 || steps.some((s) => s?.done !== true)) return false;
   // Callers may supply completion flags alone. Named checklists must include every required step.
   if (steps.every((s) => s.step === undefined)) return true;
   return SETUP_STEPS.every((required) => steps.some((s) => s.step === required));

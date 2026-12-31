@@ -1,6 +1,15 @@
 import { Sizes, Gallery } from './market/Variants';
 import { OldPrice } from './market/OldPrice';
-import { memo, useEffect, useEffectEvent, useContext, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type {
   ClientApi,
@@ -473,7 +482,7 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
  * Without a visit there, "Zapisz się i odbierz" opens the salon's booking and the product is put
  * aside right after the visit is booked.
  */
-export function ProductView(props: {
+type ProductViewProps = {
   onOrdered: (offer: ShopOffer) => void;
   onSoldOut: (productId: string, offerId: string) => void;
   visitReads: ReturnType<typeof recentReads<ClientAppointmentList>>;
@@ -489,8 +498,25 @@ export function ProductView(props: {
   onBack: () => void;
   onOpenSalon?: (salon: { slug: string; name: string }) => void;
   onBookWith: (salon: { slug: string; name: string }, productId: string) => void;
-}) {
+};
+
+export function ProductView(props: ProductViewProps) {
+  const { product } = props;
+  return (
+    <SalonProduct key={JSON.stringify([product.id, product.offers[0]?.salon.slug])} {...props} />
+  );
+}
+
+function SalonProduct(props: ProductViewProps) {
   const { product: p, api, t, locale } = props;
+  // A reservation can finish after the parent has opened another salon.
+  const active = useRef(false);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   const [visits, setVisits] = useState<ClientAppointment[] | null>(null);
   const [visitsError, setVisitsError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -507,7 +533,12 @@ export function ProductView(props: {
     setVisits(null);
     setVisitsError('');
     props.visitReads
-      .read(api, 'upcoming', () => withNetworkTimeout(api.appointments('upcoming')))
+      .read(api, 'upcoming', async () => {
+        const result = await withNetworkTimeout(api.appointments('upcoming'));
+        if (!Array.isArray(result?.items) || result.items.some((visit) => !visit?.salon?.slug))
+          throw new TypeError('Invalid upcoming visits');
+        return result;
+      })
       .then((res) => live && setVisits(res.items))
       .catch((e) => live && setVisitsError(errorText(e, t)));
     return () => {
@@ -581,7 +612,9 @@ export function ProductView(props: {
           onDelivery={setDelivery}
           offer={o}
           productId={p.id}
-          onSoldOut={props.onSoldOut}
+          onSoldOut={(productId, offerId) => {
+            if (active.current) props.onSoldOut(productId, offerId);
+          }}
           productName={sizeName(p.name, o)}
           visitsKnown={!props.signedIn || visits !== null}
           visit={props.signedIn && o.available && visits ? nextVisitAt(visits, o.salon.slug) : null}
@@ -630,7 +663,7 @@ const OfferRow = memo(function OfferRow({
     const controller = new AbortController();
     api.salon(o.salon.slug, { locale, signal: controller.signal }).then(
       (salon) => {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted && salon)
           setAddress([salon.addressLine, salon.city].filter(Boolean).join(', '));
       },
       () => {},

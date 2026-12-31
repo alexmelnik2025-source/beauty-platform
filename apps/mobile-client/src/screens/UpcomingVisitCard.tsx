@@ -30,11 +30,14 @@ export function UpcomingVisitCard(props: {
     .filter((part) => typeof part === 'string' && part.trim())
     .join(', ');
   const salonName = displayName(visit.salon?.name);
+  const time = displayName(visit.time);
+  const day = formatDay(visit.date, locale);
+  const validTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time);
   const duration = visit.service?.durationMinutes;
   const details = [
     displayName(visit.service?.name),
     displayName(visit.staff?.displayName),
-    Number.isFinite(duration) ? `${duration} ${t.visits.minutes}` : null,
+    Number.isFinite(duration) && duration > 0 ? `${duration} ${t.visits.minutes}` : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -42,7 +45,7 @@ export function UpcomingVisitCard(props: {
   return (
     <Card>
       <Text role="heading" aria-level={1} style={styles.when}>
-        {visit.time} · {formatDay(visit.date, locale)}
+        {validTime ? (day === '—' ? time : `${time} · ${day}`) : day}
       </Text>
       {/* A confirmed visit needs no word about it; one the salon still has to accept does. */}
       {visit.awaitingApproval ? <Text style={styles.badge}>⏳ {t.visits.waiting}</Text> : null}

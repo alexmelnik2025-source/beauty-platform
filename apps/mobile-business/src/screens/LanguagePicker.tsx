@@ -3,7 +3,7 @@ import { memo, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Locale } from '../api';
 import { LANGUAGE_NAMES, LOCALES, pickLocale, type Dictionary } from '../i18n';
-import { Button, colors, Pressable } from '../ui';
+import { Button, colors, ErrorText, Pressable } from '../ui';
 
 const codes: Record<Locale, string> = { pl: 'PL', uk: 'UA', ru: 'RU', en: 'EN' };
 
@@ -11,11 +11,13 @@ export const LanguagePicker = memo(function LanguagePicker({
   t,
   locale: currentLocale,
   onLocale,
+  error,
   disabled = false,
 }: {
   t: Dictionary;
   locale: Locale;
   onLocale: (locale: Locale) => void;
+  error?: string;
   disabled?: boolean;
 }) {
   const locale = pickLocale(currentLocale);
@@ -36,6 +38,7 @@ export const LanguagePicker = memo(function LanguagePicker({
           setOpen(!open);
         }}
       />
+      {error && <ErrorText>{error}</ErrorText>}
       {open ? (
         <View
           style={[styles.options, fontScale >= 1.5 && styles.fullWidth]}
