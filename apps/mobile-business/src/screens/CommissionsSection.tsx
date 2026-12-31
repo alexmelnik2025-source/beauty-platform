@@ -102,7 +102,7 @@ function LegacyPayouts({
   money,
 }: Pick<CommissionProps, 'report' | 't' | 'locale' | 'money'>) {
   const r = t.reports;
-  const { rows, payout } = commissionSummary(report.staff, report.tips.staff);
+  const { rows, payout } = commissionSummary(report.staff, report.tips?.staff);
   if (!rows.length) return null;
   return (
     <View style={{ gap: 6 }} testID="report-legacy-payouts">
@@ -280,7 +280,11 @@ function CommissionEditor({
           const saved = await withNetworkTimeout(
             api.setCommission(salon.orgId, salon.locationId, staffId, change),
           );
-          requireSavedRate(saved, staffId, change);
+          const row = requireSavedRate(saved, staffId, change);
+          if (
+            rateFields.some((field) => change[field] !== undefined && change[field] !== row[field])
+          )
+            throw new Error('Unconfirmed commission change');
           updated = keepPlans(saved, list ?? []);
         }
         for (const field of rateFields) clearStaffDraft(draftKey(staffId, field), submitted[field]);
