@@ -18,15 +18,17 @@ export function SalonTabs({
   const large = useLargeText();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [width, setWidth] = useState(0);
-  const [longest, setLongest] = useState(0);
+  const [widths, setWidths] = useState<Partial<Record<Tab, number>>>({});
+  const longest = Math.max(0, ...Object.values(widths));
   const size = large && width ? width / 2 : Math.max(width / tabs.length, longest + 10);
   useEffect(() => {
-    if (width)
-      scroll.current?.scrollTo({
-        x: Math.max(0, (tabs.indexOf(active) + 0.5) * size - width / 2),
-        animated: false,
-      });
-  }, [active, width, size]);
+    if (!width) return;
+    const x =
+      active === 'about'
+        ? tabs.length * size - width
+        : (tabs.indexOf(active) + 0.5) * size - width / 2;
+    scroll.current?.scrollTo({ x: Math.max(0, x), animated: false });
+  }, [active, width, size, large, labels.services, labels.team, labels.reviews, labels.about]);
 
   return (
     <View style={styles.header} onLayout={onLayout}>
@@ -62,7 +64,10 @@ export function SalonTabs({
                 onLayout={(e) => {
                   if (large) return;
                   const measured = Math.ceil(e.nativeEvent.layout.width);
-                  setLongest((prev) => Math.max(prev, measured));
+                  if (Number.isFinite(measured) && measured > 0)
+                    setWidths((prev) =>
+                      prev[tab] === measured ? prev : { ...prev, [tab]: measured },
+                    );
                 }}
               >
                 {labels[tab]}

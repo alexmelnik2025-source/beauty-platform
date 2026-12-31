@@ -1,6 +1,6 @@
 import { useSingleTap } from './profile/useSingleTap';
 import { useLargeText } from './useLargeText';
-import { useId } from 'react';
+import { memo, useCallback, useId, useLayoutEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Locale, PublicLocation } from '../api';
 import { servicePriceText } from '../format';
@@ -10,21 +10,33 @@ import { PhotoThumbnail } from '../SalonPhotos';
 import { colors, Pressable } from '../ui';
 import { choiceLabel } from './clientAccessibility';
 
-export function ServiceCard({
-  service: s,
-  currency,
-  locale,
-  t,
-  selected,
-  onPress,
-}: {
+type Props = {
   service: PublicLocation['services'][number];
   currency: string;
   locale: Locale;
   t: Dictionary;
   selected?: boolean;
   onPress: () => void;
-}) {
+};
+
+export function ServiceCard({ onPress, ...props }: Props) {
+  // The salon creates a new booking closure on every tab change.
+  const latest = useRef(onPress);
+  useLayoutEffect(() => {
+    latest.current = onPress;
+  }, [onPress]);
+  const press = useCallback(() => latest.current(), []);
+  return <ServiceRow {...props} onPress={press} />;
+}
+
+const ServiceRow = memo(function ServiceRow({
+  service: s,
+  currency,
+  locale,
+  t,
+  selected,
+  onPress,
+}: Props) {
   const large = useLargeText();
   const press = useSingleTap(onPress);
   const detailId = useId();
@@ -79,7 +91,7 @@ export function ServiceCard({
       </Pressable>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   serviceCard: {
