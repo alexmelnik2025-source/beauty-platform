@@ -1,5 +1,5 @@
 import { useMarketPrice } from '../../clientMarket';
-import { Text } from 'react-native';
+import { Platform, Text, type TextStyle } from 'react-native';
 import type { Locale, ShopOffer } from '../../api';
 import { colors } from '../../ui';
 export function OldPrice({
@@ -10,14 +10,26 @@ export function OldPrice({
   locale: Locale;
 }) {
   const marketPrice = useMarketPrice();
-  if (!offer.compareAtPriceGrosze || offer.compareAtPriceGrosze <= offer.priceGrosze) return null;
+  const { compareAtPriceGrosze, priceGrosze } = offer;
+  if (
+    compareAtPriceGrosze == null ||
+    !Number.isSafeInteger(compareAtPriceGrosze) ||
+    !Number.isSafeInteger(priceGrosze) ||
+    priceGrosze < 0 ||
+    compareAtPriceGrosze <= priceGrosze
+  )
+    return null;
   return (
     <Text
       accessible={false}
       aria-hidden={true}
-      style={{ textDecorationLine: 'line-through', color: colors.muted }}
+      style={{
+        ...(Platform?.OS === 'web' && ({ overflowWrap: 'anywhere' } as TextStyle)),
+        textDecorationLine: 'line-through',
+        color: colors.muted,
+      }}
     >
-      {marketPrice(offer.compareAtPriceGrosze, offer.currency, locale)}
+      {marketPrice(compareAtPriceGrosze, offer.currency, locale)}
     </Text>
   );
 }
