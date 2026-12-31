@@ -16318,7 +16318,8 @@ export interface operations {
                     customerId?: string;
                     customer?: {
                         name: string;
-                        phone: string;
+                        /** @description Empty only for a walk-in without email (alreadyHappened=true). */
+                        phone: string | "";
                         email?: string;
                         /**
                          * @default pl
