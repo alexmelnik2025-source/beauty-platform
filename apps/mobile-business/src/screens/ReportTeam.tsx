@@ -20,6 +20,20 @@ type Props = {
   onAnalysis?: (person: { id: string; name: string }) => void;
 };
 
+function hasDetails(row: SalonReport['payouts'][number]) {
+  return (
+    [
+      row.payoutGrosze,
+      row.servicesCount,
+      row.revenueGrosze,
+      row.tipsGrosze,
+      row.commissionGrosze,
+    ].every(Number.isFinite) &&
+    (!(row.productCommissionPercent > 0) ||
+      [row.productsGrosze, row.productCommissionGrosze].every(Number.isFinite))
+  );
+}
+
 export const ReportTeam = memo(function ReportTeam({
   report,
   r,
@@ -30,28 +44,35 @@ export const ReportTeam = memo(function ReportTeam({
   onAnalysis,
 }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
-  const payouts = new Map(report.payouts?.map((row) => [row.staffId, row]));
-  const rows = (report.staff ?? []).map((staff) => ({
-    id: staff.id,
-    name: staff.displayName,
-    revenue: staff.revenueGrosze,
-    visits: staff.completed,
-    staff,
-    payout: payouts.get(staff.id),
-  }));
+  const payments = Array.isArray(report.payouts)
+    ? report.payouts.filter((row) => row?.staffId)
+    : [];
+  const payouts = new Map(payments.map((row) => [row.staffId, row]));
+  const rows = (Array.isArray(report.staff) ? report.staff : [])
+    .filter((row) => row?.id)
+    .map((staff) => ({
+      id: staff.id,
+      name: staff.displayName || payouts.get(staff.id)?.name || '—',
+      revenue: Number.isFinite(staff.revenueGrosze) ? staff.revenueGrosze : null,
+      visits: staff.completed,
+      staff,
+      payout: payouts.get(staff.id),
+    }));
   const staffIds = new Set(rows.map((row) => row.id));
-  const others = (report.payouts ?? [])
+  const others = Array.from(payouts.values())
     .filter((row) => !staffIds.has(row.staffId))
     .map((payout) => ({
       id: payout.staffId,
-      name: payout.name,
-      revenue: payout.revenueGrosze,
+      name: payout.name || '—',
+      revenue: Number.isFinite(payout.revenueGrosze) ? payout.revenueGrosze : null,
       visits: payout.servicesCount,
       staff: undefined,
       payout,
     }));
-  const people = [...rows, ...others].sort((a, b) => b.revenue - a.revenue);
-  const highest = Math.max(1, ...people.map((row) => Math.abs(row.revenue)));
+  const people = [...rows, ...others].sort(
+    (a, b) => (b.revenue ?? -Infinity) - (a.revenue ?? -Infinity),
+  );
+  const highest = Math.max(1, ...people.map((row) => Math.abs(row.revenue ?? 0)));
   const openAnalysis = report.scope === 'own' ? undefined : onAnalysis;
   const analysis = (id: string, name: string) =>
     openAnalysis && (
@@ -66,10 +87,24 @@ export const ReportTeam = memo(function ReportTeam({
       </View>
     );
   const listed = new Set(people.map((row) => row.id));
-  const idle = openAnalysis ? team.filter((row) => row.active && !listed.has(row.id)) : [];
-  const hasPayoutTotal = report.payouts?.every((row) => Number.isFinite(row.payoutGrosze));
-  const amounts = report.series
-    ? reportAmounts({ ...report, payouts: hasPayoutTotal ? report.payouts : [] })
+  const idle =
+    openAnalysis && Array.isArray(team)
+      ? team.filter((row) => row?.active && row.id && row.displayName && !listed.has(row.id))
+      : [];
+  const hasPayoutTotal =
+    Array.isArray(report.payouts) &&
+    payments.length === report.payouts.length &&
+    payouts.size === payments.length &&
+    payments.every((row) => Number.isFinite(row.payoutGrosze));
+  const hasTurnover =
+    Number.isFinite(report.totals?.revenueGrosze) && Number.isFinite(report.products?.totalGrosze);
+  const amounts = Array.isArray(report.series)
+    ? reportAmounts({
+        ...report,
+        totals: report.totals ?? { revenueGrosze: 0 },
+        products: report.products ?? { totalGrosze: 0 },
+        payouts: hasPayoutTotal ? payments : [],
+      })
     : null;
   const labels = reportLabels[locale];
   return (
@@ -84,20 +119,23 @@ export const ReportTeam = memo(function ReportTeam({
           <ReportRows rows={people}>
             {({ id, name, revenue, visits, payout, staff }, index) => {
               const expanded = selected === id;
-              const canExpand = payout && Number.isFinite(payout.payoutGrosze);
+              const canExpand = payout && hasDetails(payout);
+              const amount = revenue == null ? '—' : money(revenue);
               const count = reportCount(locale, 'visits', visits);
               const summary = (
                 <>
                   <View style={styles.row}>
                     <Text style={styles.bold}>{name}</Text>
                     <Text style={styles.bold}>
-                      {money(revenue)}
+                      {amount}
                       {canExpand ? ' ›' : ''}
                     </Text>
                   </View>
-                  <View
-                    style={[styles.bar, { width: `${(100 * Math.abs(revenue)) / highest}%` }]}
-                  />
+                  {revenue != null && (
+                    <View
+                      style={[styles.bar, { width: `${(100 * Math.abs(revenue)) / highest}%` }]}
+                    />
+                  )}
                   <Text style={styles.note}>{count}</Text>
                 </>
               );
@@ -112,7 +150,7 @@ export const ReportTeam = memo(function ReportTeam({
                     {canExpand ? (
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel={[name, money(revenue), count].join(' · ')}
+                        accessibilityLabel={[name, amount, count].join(' · ')}
                         accessibilityState={{ expanded }}
                         aria-expanded={expanded}
                         onPress={() => setSelected(expanded ? null : id)}
@@ -150,8 +188,10 @@ export const ReportTeam = memo(function ReportTeam({
                       <>
                         <Text style={styles.note}>
                           {fill(r.row, {
-                            completed: String(staff.completed),
-                            noShow: String(staff.noShow),
+                            completed: Number.isFinite(staff.completed)
+                              ? String(staff.completed)
+                              : '—',
+                            noShow: Number.isFinite(staff.noShow) ? String(staff.noShow) : '—',
                           })}
                         </Text>
                         {staff.cancelledByClient + staff.cancelledBySalon > 0 && (
@@ -187,15 +227,13 @@ export const ReportTeam = memo(function ReportTeam({
           </ReportRows>
         </Card>
       )}
-      {report.payouts?.some((row) => Number.isFinite(row.payoutGrosze)) && (
-        <Text style={styles.note}>{labels.tap}</Text>
-      )}
+      {payments.some(hasDetails) && <Text style={styles.note}>{labels.tap}</Text>}
       {amounts && (
         <View testID="report-team-totals">
           <Card>
             {(
               [
-                [r.turnover, amounts.turnover],
+                [r.turnover, hasTurnover ? amounts.turnover : null],
                 [r.ownerEarnings, amounts.owner],
                 [
                   report.scope === 'own' ? r.ownPayout : r.teamPayout,
@@ -204,7 +242,8 @@ export const ReportTeam = memo(function ReportTeam({
               ] as const
             ).map(
               ([label, amount]) =>
-                amount != null && (
+                amount != null &&
+                Number.isFinite(amount) && (
                   <View
                     key={label}
                     accessible
