@@ -49,6 +49,7 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
   const [problem, setProblem] = useState<ReferralProblem>();
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
+  const rejected = useRef<{ draft: ReferralDraft; original: ReferralDraft } | null>(null);
 
   function show(next: ReferralSettings, previousVersion?: number) {
     // Validate before replacing the draft. Missing amounts on read can still be corrected.
@@ -69,7 +70,21 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
       throw new ApiError(502, 'Invalid referral settings');
 
     setSettings(next);
-    setDraft(referralDraft(next));
+    const fresh = referralDraft(next);
+    if (rejected.current && previousVersion === undefined) {
+      // Preserve typed amounts across retries. The switch and preset chips show the latest choices.
+      const { draft, original } = rejected.current;
+      if (draft.percent === 'other' && draft.percentText !== original.percentText) {
+        fresh.percent = 'other';
+        fresh.percentText = draft.percentText;
+      }
+      if (draft.reward === 'other' && draft.rewardText !== original.rewardText) {
+        fresh.reward = 'other';
+        fresh.rewardText = draft.rewardText;
+      }
+    }
+    rejected.current = null;
+    setDraft(fresh);
   }
   useEffect(() => {
     setLoadError('');
@@ -128,7 +143,9 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
       ) {
         // The rejected version is no longer editable, even if the refresh fails.
         setSettings(undefined);
-        setDraft(undefined);
+        if (e.code === 'VERSION_CONFLICT')
+          rejected.current = { draft, original: referralDraft(settings) };
+        else setDraft(undefined);
         setError(e.code === 'VERSION_CONFLICT' ? w.changed : w.needsLoyalty);
         retry((n) => n + 1);
       } else setError(errorText(e, t) || t.error.network);
@@ -190,6 +207,12 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
         </Card>
       ) : (
         <>
+          {error === w.changed && (
+            <Text style={s.text}>
+              {w.current} · {percentText(settings.friendPercent, locale)} ·{' '}
+              {referralMoney(settings.rewardGrosze, currency, locale)}
+            </Text>
+          )}
           <Card>
             <Pressable
               accessibilityRole="switch"

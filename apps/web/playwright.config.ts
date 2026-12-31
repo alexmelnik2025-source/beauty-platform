@@ -4,6 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
 const mockedApps = [
   'i040-client-conflicts',
   'i042-recent-clear',
+  'i039-salon-conflicts',
   'a20l-basket-parts',
   'ae-business-clients',
   'af-business-reports',
