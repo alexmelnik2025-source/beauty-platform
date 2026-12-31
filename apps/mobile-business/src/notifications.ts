@@ -5,6 +5,10 @@ import { addDays, calendarDate, DEFAULT_TIME_ZONE, salonFormatter } from './day'
 
 export type Notice = NotificationList[number];
 
+function noticeId(n: Notice | undefined): string | undefined {
+  return typeof n?.id === 'string' && n.id.trim() ? n.id : undefined;
+}
+
 /** Only this salon's notifications (a person may work in several salons and organizations). */
 export function noticesOfSalon(
   list: NotificationList,
@@ -15,7 +19,7 @@ export function noticesOfSalon(
   const byId = new Map<string, Notice>();
   for (const n of list) {
     if (n?.organizationId !== orgId || n.data?.locationId !== locationId) continue;
-    if (typeof n.id !== 'string' || !n.id.trim()) continue;
+    if (!noticeId(n)) continue;
     const first = byId.get(n.id);
     if (!first) byId.set(n.id, n);
     else if (n.read && !first.read) byId.set(n.id, { ...first, read: true });
@@ -50,10 +54,10 @@ export async function readInboxPage(
     signal,
   );
   // Keep the server cursor even if a legacy response includes other salons.
-  const last = page.length === pageSize ? page.at(-1)?.id : undefined;
+  const last = page.length === pageSize ? noticeId(page.at(-1)) : undefined;
   return {
     notices: noticesOfSalon(page, salon.orgId, salon.locationId),
-    newestId: page[0]?.id,
+    newestId: noticeId(page[0]),
     before: last !== before ? last : undefined,
   };
 }
