@@ -6,6 +6,10 @@ export function visibleTab(
   atEnd: boolean,
   offset: (tab: Tab) => number | undefined,
 ): Tab {
-  if (atEnd) return 'about';
-  return tabs.filter((tab) => (offset(tab) ?? Infinity) <= top + 2).pop() ?? 'services';
+  let active: Tab = 'services';
+  for (const tab of tabs) {
+    const position = offset(tab);
+    if (position !== undefined && (atEnd || position <= top + 2)) active = tab;
+  }
+  return active;
 }
