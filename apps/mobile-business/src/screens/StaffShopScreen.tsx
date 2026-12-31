@@ -25,7 +25,22 @@ export function StaffShopScreen(props: {
   const { api, t, locale, salon, onBack } = props;
   const [selling, setSelling] = useState(false);
   const active = useTabPage(selling);
-  const { products, error, load } = useCounterProducts(api, t, salon, active && !selling);
+  const {
+    products,
+    error: loadError,
+    load,
+  } = useCounterProducts(api, t, salon, active && !selling);
+  const malformed =
+    products !== null &&
+    (!Array.isArray(products) ||
+      products.some(
+        (product) =>
+          !product?.id ||
+          typeof product.name !== 'string' ||
+          !Number.isFinite(product.priceGrosze) ||
+          (product.available !== null && !Number.isFinite(product.available)),
+      ));
+  const error = loadError ?? (malformed ? t.error.generic : null);
   useEffect(() => {
     if (!active || selling) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {

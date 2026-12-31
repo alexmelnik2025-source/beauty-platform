@@ -49,8 +49,9 @@ export function usePagerDrag(
   }
   return {
     onLayout: (e: LayoutChangeEvent) => {
-      width.current = e.nativeEvent.layout.width;
-      if (width.current <= 0) cancel();
+      const nextWidth = e.nativeEvent.layout.width;
+      if (nextWidth !== width.current) cancel();
+      width.current = nextWidth;
     },
     onStartShouldSetResponderCapture(e: GestureResponderEvent) {
       drag.current =

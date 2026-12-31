@@ -69,7 +69,11 @@ export const MarketFilters = memo(function MarketFilters(props: FilterProps) {
   function selectedLabel(key: keyof MarketSelection) {
     return (
       options[key].find(([value]) => value === selection[key])?.[1] ||
-      (key === 'brand' ? selection.brand : key === 'salon' ? selection.salonName : '')
+      (key === 'brand'
+        ? selection.brand
+        : key === 'salon'
+          ? selection.salonName || selection.salon
+          : '')
     );
   }
 
