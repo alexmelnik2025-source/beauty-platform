@@ -144,8 +144,7 @@ export function MarketCatalog(props: CatalogProps) {
   const count = basketCount(basket);
   const [editing, setEditing] = useState(false);
   const large = useLargeText();
-  const { width } = useWindowDimensions();
-  const availableWidth = Math.min(640, width) - 32;
+  const availableWidth = Math.min(640, useWindowDimensions().width) - 32;
   const cardWidth = large ? availableWidth : (availableWidth - 10) / 2;
   const categories = useMemo(() => marketCategories(items), [items]);
   const brands = useMemo(
@@ -235,7 +234,7 @@ export function MarketCatalog(props: CatalogProps) {
   const card = (item: ShopProduct) => (
     <CatalogCard
       product={item}
-      expanded={large || width < 360 || visible.length === 1}
+      expanded={large || visible.length === 1}
       showSalon={showSalon}
       t={t}
       locale={locale}
