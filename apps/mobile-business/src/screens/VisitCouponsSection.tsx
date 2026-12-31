@@ -30,6 +30,8 @@ function validVisitAmount(value: number | null) {
 }
 
 function checkedOffers(data: VisitCoupons) {
+  const validTierProblem = (problem: unknown) =>
+    problem === null || problem === 'NO_DISCOUNT' || problem === 'NOT_COMBINABLE';
   const validCoupon = (item: VisitCoupons['applied'][number]) =>
     typeof item?.id === 'string' &&
     item.id.trim() &&
@@ -43,14 +45,20 @@ function checkedOffers(data: VisitCoupons) {
     !applied.every(validCoupon) ||
     !Array.isArray(available) ||
     !available.every(
-      (item) => validCoupon(item) && (item.problem === null || typeof item.problem === 'string'),
+      (item) =>
+        validCoupon(item) &&
+        (validTierProblem(item.problem) ||
+          item.problem === 'EXPIRED' ||
+          item.problem === 'NOT_FOR_SERVICE'),
     ) ||
     (tier !== null &&
       (typeof tier?.name !== 'string' ||
         typeof tier.applied !== 'boolean' ||
-        !Number.isFinite(tier.discountPercent) ||
+        !Number.isInteger(tier.discountPercent) ||
+        tier.discountPercent < 0 ||
+        tier.discountPercent > 100 ||
         !validVisitAmount(tier.discountGrosze) ||
-        (tier.problem !== null && typeof tier.problem !== 'string')))
+        !validTierProblem(tier.problem)))
   ) {
     throw new Error('Incomplete visit coupons');
   }
@@ -206,6 +214,8 @@ function VisitCouponsCard(props: Props) {
         visit.id,
         action().then((updated) => {
           checkVisit(updated, visit.id);
+          // Every coupon or tier change increments the visit version.
+          if (updated.version <= visit.version) throw new Error('Unconfirmed visit discount');
           couponCache.clear(salon);
           if (applied) setCode((current) => (couponCode(current) === applied.code ? '' : current));
           // A reopened card may have loaded the previous visit version while this write was pending.

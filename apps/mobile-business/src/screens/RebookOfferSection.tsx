@@ -61,7 +61,11 @@ export function RebookOfferSection(props: Props) {
   return <VisitOffer key={`${props.orgId}/${props.locationId}/${props.id}`} {...props} />;
 }
 
+// A reopened card must wait for the previous card's send before reading its status.
+const pendingSends = new WeakMap<BusinessApi, Map<string, Promise<void>>>();
+
 function VisitOffer({ api, orgId, locationId, id, t }: Props) {
+  const visitKey = JSON.stringify([orgId, locationId, id]);
   const [attempt, setAttempt] = useState(0);
   const [alreadySent, setAlreadySent] = useState(false);
   const [loaded, setLoaded] = useState<{ offer: RebookOffer; isActive: () => boolean } | null>(
@@ -74,22 +78,29 @@ function VisitOffer({ api, orgId, locationId, id, t }: Props) {
     setLoaded(null);
     setFailure(null);
     setBusy(false);
-    api
-      .rebookOffer(orgId, locationId, id)
-      .then(checkedOffer)
-      .then(
-        (result) => {
-          if (active) setLoaded({ offer: result, isActive: () => active });
-        },
-        (cause) => {
-          if (!active || (cause instanceof ApiError && [403, 404].includes(cause.status))) return;
-          setFailure({ cause });
-        },
-      );
+    const pending = pendingSends.get(api)?.get(visitKey);
+    const load = () =>
+      api
+        .rebookOffer(orgId, locationId, id)
+        .then(checkedOffer)
+        .then(
+          (result) => {
+            if (active) setLoaded({ offer: result, isActive: () => active });
+          },
+          (cause) => {
+            if (!active || (cause instanceof ApiError && [403, 404].includes(cause.status))) return;
+            setFailure({ cause });
+          },
+        );
+    if (pending)
+      void pending.then(() => {
+        if (active) void load();
+      });
+    else void load();
     return () => {
       active = false;
     };
-  }, [api, orgId, locationId, id, attempt]);
+  }, [api, orgId, locationId, id, attempt, visitKey]);
 
   const words = t.visit.rebookOffer;
   const state = offerState(loaded?.offer ?? null);
@@ -117,6 +128,20 @@ function VisitOffer({ api, orgId, locationId, id, t }: Props) {
 
   async function send() {
     if (!loaded?.isActive()) return;
+    const sends = pendingSends.get(api) ?? new Map<string, Promise<void>>();
+    if (sends.has(visitKey)) return;
+    pendingSends.set(api, sends);
+    const operation = submit();
+    sends.set(visitKey, operation);
+    try {
+      await operation;
+    } finally {
+      sends.delete(visitKey);
+    }
+  }
+
+  async function submit() {
+    if (!loaded) return;
     setBusy(true);
     setFailure(null);
     try {

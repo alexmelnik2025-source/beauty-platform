@@ -14,7 +14,8 @@ export function mayUseCoupons(
 ): boolean {
   return (
     canChange &&
-    !!visit.customer?.id &&
+    typeof visit.customer?.id === 'string' &&
+    visit.customer.id.trim().length > 0 &&
     visit.paidAt === null &&
     (visit.status === 'confirmed' || visit.status === 'completed')
   );
