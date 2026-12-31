@@ -78,6 +78,7 @@ export function SettleWindow(props: Props) {
   const money =
     hasVisits &&
     Number.isSafeInteger(settle.missingGrosze) &&
+    settle.missingGrosze >= 0 &&
     typeof props.currency === 'string' &&
     /^[a-zA-Z]{3}$/.test(props.currency)
       ? new Intl.NumberFormat(moneyLocale(props.currency, locale), {
