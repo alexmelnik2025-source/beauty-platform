@@ -39,7 +39,11 @@ vi.mock('react-native', async () => ({
   TextInput: control,
   useWindowDimensions: () => ({ width: 320, fontScale: 2 }),
 }));
-vi.mock('../src/ui', () => ({
+vi.mock('../src/ui', async () => ({
+  // No banner above the section here, so the section shows the error itself.
+  BusinessNetworkContext: (await vi.importActual<typeof import('react')>('react')).createContext(
+    null,
+  ),
   colors: {},
   Card: container,
   Pressable: control,
