@@ -14,5 +14,5 @@ export function choiceLabel(title: string, meta?: string, free?: string, price?:
 }
 
 export function filterLabel(label: string, count: number) {
-  return count > 0 ? `${label} (${count})` : label;
+  return Number.isSafeInteger(count) && count > 0 ? `${label} (${count})` : label;
 }
