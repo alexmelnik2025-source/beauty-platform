@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { notQueuedYet } from '../booking/queued';
 import { safeError } from '../common/safe-error';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import type { Prisma } from '../generated/prisma/client';
@@ -69,11 +70,17 @@ export class ReviewRequestService implements OnModuleInit, OnModuleDestroy {
           ...TOOK_PLACE_WHERE,
           endAt: { lte: new Date(due), gt: new Date(due - REQUEST_WINDOW_HOURS * HOUR_MS) },
           review: null,
-          customer: { email: { not: null }, anonymizedAt: null },
+          customer: {
+            email: { not: null },
+            anonymizedAt: null,
+            // Whoever never agreed is not asked about one by one; the last word is checked below.
+            consents: { some: { type: 'marketing', granted: true } },
+          },
         },
         select: { id: true },
       });
-      for (const { id } of visits) {
+      const ids = visits.map((visit) => visit.id);
+      for (const id of await notQueuedYet(this.prisma, REVIEW_REQUEST, ids)) {
         if (!(await reviewRequestCandidate(this.prisma, id, now))) continue;
         const payload: ReviewRequestNotification = { appointmentId: id };
         const created = await this.prisma.notificationOutbox.createMany({

@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { notQueuedYet } from '../booking/queued';
 import { safeError } from '../common/safe-error';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import type { Prisma } from '../generated/prisma/client';
@@ -67,7 +68,8 @@ export class VisitSummaryService implements OnModuleInit, OnModuleDestroy {
       select: { id: true },
     });
     let queued = 0;
-    for (const { id } of visits) {
+    const ids = visits.map((visit) => visit.id);
+    for (const id of await notQueuedYet(this.prisma, VISIT_SUMMARY, ids)) {
       if (!(await visitSummaryCandidate(this.prisma, id, now))) continue;
       const payload: VisitSummaryNotification = { appointmentId: id };
       const created = await this.prisma.notificationOutbox.createMany({

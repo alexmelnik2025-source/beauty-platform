@@ -1,3 +1,4 @@
+import { notQueuedYet } from './queued';
 import { queueCampaigns } from './rebook-reminder-campaigns';
 import { safeError } from '../common/safe-error';
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
@@ -71,11 +72,20 @@ export class RebookReminderService implements OnModuleInit, OnModuleDestroy {
           locationId: location.id,
           ...TOOK_PLACE_WHERE,
           endAt: { lte: new Date(due), gt: new Date(due - REBOOK_WINDOW_DAYS * DAY_MS) },
-          customer: { email: { not: null }, anonymizedAt: null },
+          customer: {
+            email: { not: null },
+            anonymizedAt: null,
+            // Whoever never agreed is not asked about one by one; the last word is checked below.
+            consents: { some: { type: 'marketing', granted: true } },
+          },
         },
         select: { id: true },
       });
-      for (const { id } of visits) {
+      const ids = visits.map((visit) => visit.id);
+      // A skipped one may be resumed below after the salon chose a longer delay.
+      for (const id of await notQueuedYet(this.prisma, REBOOK_REMINDER, ids, {
+        keepSkipped: true,
+      })) {
         const visit = await rebookCandidate(this.prisma, id, now);
         if (!visit) continue;
         const dedupeKey = `${REBOOK_REMINDER}:${id}`;
