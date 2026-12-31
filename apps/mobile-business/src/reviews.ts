@@ -33,15 +33,16 @@ export function appendReviews(shown: Review[], page: Review[] | null | undefined
 }
 
 export function withReviewReply(page: SalonReviews, saved: Review, unansweredOnly: boolean) {
-  const previous = page.items.find((item) => item.id === saved.id);
+  const items = appendReviews([], page.items);
+  const previous = items.find((item) => item.id === saved.id);
   if (!previous) return;
   return {
     ...page,
     unanswered: Math.max(0, page.unanswered + Number(!saved.reply) - Number(!previous.reply)),
     items:
       unansweredOnly && saved.reply
-        ? page.items.filter((item) => item.id !== saved.id)
-        : page.items.map((item) => (item.id === saved.id ? saved : item)),
+        ? items.filter((item) => item.id !== saved.id)
+        : items.map((item) => (item.id === saved.id ? saved : item)),
   };
 }
 
@@ -89,10 +90,11 @@ export function reviewLine(
   locale: DayLocale,
   timeZone: string,
 ): string {
-  const parts = [
-    review.customerName ?? t.reviews.removedClient,
-    fill(t.reviews.service, { service: review.serviceName, staff: review.staffName }),
-  ];
+  const parts = [review.customerName ?? t.reviews.removedClient];
+  const service = review.serviceName?.trim();
+  const staff = review.staffName?.trim();
+  if (service && staff) parts.push(fill(t.reviews.service, { service, staff }));
+  else if (service || staff) parts.push(service || staff);
   // A timestamp without an offset would use the phone's zone. Date.parse also rolls
   // impossible days such as February 29 in a non-leap year into the next month.
   const start = review.visitStartAt;
