@@ -26,7 +26,18 @@ export function loadSalon(api: ClientApi, slug: string) {
       ) {
         throw new ApiError(502, 'Invalid salon response');
       }
-      return salon;
+      const { services, staff, categories = [] } = salon;
+      if (services === undefined && staff === undefined && salon.categories === undefined) {
+        return salon;
+      }
+      if (
+        [services, staff, categories].some(
+          (list) => !Array.isArray(list) || list.some((item) => !item),
+        )
+      ) {
+        throw new ApiError(502, 'Invalid salon response');
+      }
+      return salon.categories === undefined ? { ...salon, categories } : salon;
     })
     .finally(() => requests.delete(slug));
   requests.set(slug, request);

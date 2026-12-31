@@ -323,6 +323,10 @@ function marketSymbol(currency: string, language: string) {
   return currency;
 }
 
+// Currency symbols are added separately. Only the locale and fraction digits
+// affect the formatter shared by product cards.
+const marketNumbers = new Map<string, Intl.NumberFormat>();
+
 /** Localize the number for the reader, keeping the market's unit and currency symbol. */
 export function marketPrice(
   amount: number,
@@ -340,10 +344,16 @@ export function marketPrice(
   // Unconfigured legacy offers are denominated in hundredths by the shop API.
   const precision = settings?.currencyPrecision ?? 2;
   const scale = 10 ** precision;
-  const number = new Intl.NumberFormat(locale, {
-    minimumFractionDigits: amount % scale ? precision : 0,
-    maximumFractionDigits: precision,
-  });
+  const minimumFractionDigits = amount % scale ? precision : 0;
+  const key = `${locale}:${minimumFractionDigits}:${precision}`;
+  let number = marketNumbers.get(key);
+  if (!number) {
+    number = new Intl.NumberFormat(locale, {
+      minimumFractionDigits,
+      maximumFractionDigits: precision,
+    });
+    marketNumbers.set(key, number);
+  }
   // As in formatPrice, keep minor units separate when division could lose digits.
   const remainder = amount % scale;
   const formatted =

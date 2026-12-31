@@ -14,7 +14,7 @@ export function StaffDragHandle({
   active: boolean;
 }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const start = useRef({ x: 0, y: 0 });
+  const start = useRef({ x: 0, y: 0, lastDy: 0 });
   const dragging = useRef(false);
   // A list refresh can remove the handle while the parent still has scrolling disabled.
   useEffect(() => () => finish(true), []);
@@ -51,7 +51,8 @@ export function StaffDragHandle({
         if (event.nativeEvent.touches?.length > 1) finish(true);
       }}
       onResponderGrant={(event) => {
-        start.current = { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY };
+        finish(true);
+        start.current = { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY, lastDy: 0 };
         timer.current = setTimeout(() => {
           dragging.current = true;
           Vibration.vibrate(12);
@@ -61,12 +62,21 @@ export function StaffDragHandle({
       onResponderMove={(event) => {
         if (event.nativeEvent.touches?.length > 1) return finish(true);
         const dy = event.nativeEvent.pageY - start.current.y;
-        if (dragging.current) onDrag(dy);
-        else if (movedBeyondTap(event)) finish(true);
+        if (dragging.current) {
+          start.current.lastDy = dy;
+          onDrag(dy);
+        } else if (movedBeyondTap(event)) finish(true);
       }}
       onResponderTerminationRequest={() => !dragging.current}
       onResponderTerminate={() => finish(true)}
-      onResponderRelease={(event) => finish(!dragging.current && !!event && movedBeyondTap(event))}
+      onResponderRelease={(event) => {
+        // The finger can cross a row boundary after the last move event.
+        if (dragging.current && event) {
+          const dy = event.nativeEvent.pageY - start.current.y;
+          if (Number.isFinite(dy) && dy !== start.current.lastDy) onDrag(dy);
+        }
+        finish(!dragging.current && !!event && movedBeyondTap(event));
+      }}
     >
       <Text selectable={false} style={{ fontSize: 22, color: active ? colors.ink : colors.muted }}>
         ≡
