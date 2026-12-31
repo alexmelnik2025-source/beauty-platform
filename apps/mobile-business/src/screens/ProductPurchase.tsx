@@ -2,7 +2,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import { percentText } from '../commissions';
 import type { Locale } from '../api';
 import { colors, Pressable } from '../ui';
-import { purchaseNet } from './productFormModel';
+import { hasVatRate, purchaseNet } from './productFormModel';
 import { formWords } from './productFormWords';
 
 export function Toggle({
@@ -49,10 +49,6 @@ export function Toggle({
       </View>
     </Pressable>
   );
-}
-
-function hasVatRate(vat: number | null | undefined): vat is number {
-  return typeof vat === 'number' && vat > 0 && vat <= 100 && Number.isInteger(vat * 10);
 }
 
 /** What the purchase field holds now; a salon that does not pay VAT is not asked about it. */

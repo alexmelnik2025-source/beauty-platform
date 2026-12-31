@@ -55,9 +55,14 @@ export const productFields = (d?: ProductFormBody) => ({
 });
 export type Fields = ReturnType<typeof productFields>;
 export type VariantFields = ReturnType<typeof variantFields>;
+export function hasVatRate(vat: number | null | undefined): vat is number {
+  return typeof vat === 'number' && vat > 0 && vat <= 100 && Number.isInteger(vat * 10);
+}
+
 /** Rounded as the server rounds it: 150.00 at 23% has 28.05 of VAT in it. */
 export function withoutVat(grosze: number, percent: number | null | undefined) {
-  const permille = Math.round((percent ?? 0) * 10);
+  if (!hasVatRate(percent)) return grosze;
+  const permille = percent * 10;
   return grosze - Math.round((grosze * permille) / (1000 + permille));
 }
 /**
