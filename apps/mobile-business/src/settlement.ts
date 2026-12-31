@@ -48,7 +48,11 @@ export function settlementFailure(error: unknown, reading: boolean) {
   // The first tap went through with other details: only a fresh read tells with which.
   if (error.code === 'IDEMPOTENCY_KEY_REUSED') return 'refresh';
   if (error.status === 400 || error.status === 422) {
-    return error.details.some((detail) => detail.path === 'voucherCode') ? 'voucher' : 'input';
+    return error.details.some(
+      ({ path }) => path === 'voucherCode' || path === 'checkout.voucherCode',
+    )
+      ? 'voucher'
+      : 'input';
   }
   return 'refresh';
 }
