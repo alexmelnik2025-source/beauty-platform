@@ -1,4 +1,11 @@
-import { ApiError, type BusinessApi, type DayReport as FullReport, type DayNet } from './api';
+import {
+  ApiError,
+  type BusinessApi,
+  type Locale,
+  type DayReport as FullReport,
+  type DayNet,
+} from './api';
+import { counted, servedText } from './screens/dayReportWords';
 import { readDayNet } from './dayNet';
 import { dayMoney, staffPayments } from './daySummary';
 import { readDayMoney, type DayMoneyData } from './rateStepsApi';
@@ -22,6 +29,18 @@ export type DayReport = Omit<FullReport, 'clients' | 'staff' | 'sale'> & {
   staff: ReportPerson[];
   sale: ReportSale | null;
 };
+
+export const knownCount = (n: number | null): n is number =>
+  n != null && Number.isSafeInteger(n) && n >= 0;
+
+export function reportCounts(
+  { clients, services }: Pick<DayReport, 'clients' | 'services'>,
+  locale: Locale,
+) {
+  if (knownCount(services))
+    return servedText({ clients: knownCount(clients) ? clients : null, services }, locale);
+  return knownCount(clients) ? counted(clients, 'clientForms', locale) : '';
+}
 
 const unknownPart = {
   vatGrosze: null,
@@ -127,6 +146,8 @@ export async function readDayReport(
       readDayMoney(api, salon, date),
       salon.role === 'owner' ? readDayNet(api, salon, date) : null,
     ]);
-    return checkedReport(olderReport(day, net, salon.currency), day.date);
+    // A standalone legacy summary supplies its own day. Combined reports must match the requested day.
+    const summary = day.date === undefined ? { ...day, date } : day;
+    return checkedReport(olderReport(summary, net, salon.currency), net ? date : summary.date);
   }
 }
