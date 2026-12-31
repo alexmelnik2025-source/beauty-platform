@@ -24,6 +24,19 @@ export function screenRead(retry: () => void) {
   return controller;
 }
 
+const REQUEST_TIMEOUT_MS = 30_000;
+
+/** Phones never give up on a stalled connection by themselves. */
+export function boundedRequest<T>(request: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    request,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new OfflineError()), REQUEST_TIMEOUT_MS);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 type Notice = { retry?: () => void; retrying?: boolean };
 type WaitingRead = (retry: boolean, screens?: Set<ScreenRead>) => void;
 

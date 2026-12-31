@@ -347,6 +347,8 @@ interface ApiSession {
   // A rotation can issue the same access token. The object identifies the credentials used.
   credentials?: Pick<Tokens, 'accessToken'>;
   refreshing?: Promise<boolean>;
+  /** The phone could not save this refresh token: it works until the app is closed. */
+  unsavedToken?: string;
 }
 
 export class BusinessApi {
@@ -415,7 +417,8 @@ export class BusinessApi {
     if (this.session !== previous) throw new ApiError(401, 'Session changed');
     const session: ApiSession = { credentials: { accessToken: tokens.accessToken } };
     this.session = session;
-    await this.writeRefreshToken(tokens.refreshToken ?? null);
+    if (tokens.refreshToken) await this.keepRefreshToken(session, tokens.refreshToken);
+    else await this.writeRefreshToken(null);
     if (this.session !== session) throw new ApiError(401, 'Session changed');
     return tokens;
   }
@@ -3084,6 +3087,16 @@ export class BusinessApi {
     return write;
   }
 
+  /** Full or broken storage must not refuse a sign-in the server has already accepted. */
+  private async keepRefreshToken(session: ApiSession, value: string): Promise<void> {
+    try {
+      await this.writeRefreshToken(value);
+      delete session.unsavedToken;
+    } catch {
+      session.unsavedToken = value;
+    }
+  }
+
   private refresh(signal?: AbortSignal): Promise<boolean> {
     const session = this.session;
     session.refreshing ??= this.renew(session).finally(() => {
@@ -3102,19 +3115,21 @@ export class BusinessApi {
 
   private async renew(session: ApiSession): Promise<boolean> {
     await this.tokenWrite;
-    const refreshToken = await this.store.get();
+    const refreshToken = session.unsavedToken ?? (await this.store.get());
     if (this.session !== session || !refreshToken) return false;
     try {
       const tokens = await this.requestTokens('/v1/auth/refresh', { refreshToken });
       if (this.session !== session) return false;
       session.credentials = { accessToken: tokens.accessToken };
-      if (tokens.refreshToken) await this.writeRefreshToken(tokens.refreshToken);
+      if (tokens.refreshToken) await this.keepRefreshToken(session, tokens.refreshToken);
       return this.session === session;
     } catch (error) {
       if (this.session !== session) return false;
       if (error instanceof ApiError && error.status === 401) {
         delete session.credentials;
-        await this.writeRefreshToken(null);
+        delete session.unsavedToken;
+        // The server refuses this token anyway, so a copy left on the phone opens nothing.
+        await this.writeRefreshToken(null).catch(() => undefined);
         return false;
       }
       throw error;

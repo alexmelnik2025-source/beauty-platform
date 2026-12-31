@@ -7,6 +7,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -377,6 +378,9 @@ export function BookingScreen(props: {
   const needsTerms = termsRejected || (!!currentNotice && !acceptedBefore);
   const [profileError, setProfileError] = useState<unknown>();
   const [attempt, setAttempt] = useState(0);
+  // The session may end in the middle: the same client finds the contacts as they typed them.
+  const formOwner = useRef<string>(undefined);
+  const typedForm = useEffectEvent((id: string) => (formOwner.current === id ? form : undefined));
   useEffect(() => {
     let active = true;
     setReady(false);
@@ -399,7 +403,8 @@ export function BookingScreen(props: {
         const badPhone = contact.phone != null && !phone.trim();
         setSavedContact(badName || badPhone ? undefined : contact);
         const dial = dialForTimeZone(salon.timezone);
-        const known: ContactForm = {
+        const typed = typedForm(person.id);
+        const known: ContactForm = typed ?? {
           name,
           phone: phone || `+${dial} `,
           email: person.email,
@@ -407,8 +412,9 @@ export function BookingScreen(props: {
           marketingConsent: false,
         };
         setForm(known);
+        formOwner.current = person.id;
         const incomplete = !checkContact({ ...known, acceptTerms: true }, dial).ok;
-        setAsksDetails(incomplete);
+        setAsksDetails((asked) => incomplete || (!!typed && asked));
         setCorrecting(false);
         // Another account signed in on a later step.
         if (incomplete)
@@ -417,7 +423,7 @@ export function BookingScreen(props: {
           );
         setAcceptedBefore(accepted);
         setTermsRejected(false);
-        setInvalidContact(badName ? 'name' : badPhone ? 'phone' : null);
+        setInvalidContact(typed ? null : badName ? 'name' : badPhone ? 'phone' : null);
         setReady(true);
       })
       .catch((error) => {
@@ -1017,6 +1023,25 @@ export function BookingScreen(props: {
     setChangeStaff(false);
     setStep('time');
   }
+  /** Photos, wishes and bonuses must not follow the client into another account. */
+  function forgetAccount() {
+    if (hold) void api.releaseHold(hold);
+    formOwner.current = undefined;
+    setWishes(NO_WISHES);
+    setBonus(undefined);
+    promo.clear();
+    backToTimes('');
+  }
+  // A session that ended on its own keeps the booking for the same client only.
+  const owner = useRef(person?.id);
+  const changeOwner = useEffectEvent((id: string) => {
+    if (owner.current && owner.current !== id && !done) forgetAccount();
+    owner.current = id;
+  });
+  useEffect(() => {
+    if (person?.id) changeOwner(person.id);
+  }, [person?.id]);
+
   // The confirmation endpoint always uses the verified session email.
   async function signOutForBooking() {
     if (submitting.current) return;
@@ -1031,12 +1056,7 @@ export function BookingScreen(props: {
     } finally {
       setSubmitting(false);
     }
-    // Photos, wishes and bonuses must not follow the client into another account.
-    if (hold) void api.releaseHold(hold);
-    setWishes(NO_WISHES);
-    setBonus(undefined);
-    promo.clear();
-    backToTimes('');
+    forgetAccount();
     onSessionEnded();
   }
 

@@ -254,7 +254,12 @@ export class ClientApi {
     if (!res.token) throw new ApiError(500, 'No session token in the answer');
     this.token = res.token;
     this.sessionVersion++;
-    await this.store.set(res.token);
+    try {
+      await this.store.set(res.token);
+    } catch {
+      // The server has accepted the code. With full or broken storage the client signs in again
+      // after closing the app.
+    }
     setRequestLocale(appLocale(res.person.locale));
     return res.person;
   }
