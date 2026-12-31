@@ -72,6 +72,18 @@ export function deliveryErrorProduct(
   }
 }
 
+// Both receipt and reconciliation replace the catalog in the parent screen.
+function hasDeliveryStock(products: Product[], lines: DeliveryLine[]) {
+  const ids = new Set<string>();
+  for (const product of products) {
+    if (!product?.id || ids.has(product.id)) return false;
+    const count = product.stockQuantity;
+    if (count !== null && (!Number.isInteger(count) || count < 0)) return false;
+    ids.add(product.id);
+  }
+  return lines.every(({ productId }) => ids.has(productId));
+}
+
 // Reopening a delivery while it is being received must not book the same pieces twice.
 type PendingDelivery = {
   done: Promise<{ message: string; failedItem?: string; needsRefresh?: boolean }>;
@@ -204,6 +216,9 @@ export function DeliveryCard(props: {
         const { products, status } = await withNetworkTimeout(
           checkDelivery(api, salon.orgId, salon.locationId, unconfirmed),
         );
+        if (!hasDeliveryStock(products, unconfirmed)) {
+          return { message: t.clients.bonus.changed, needsRefresh: true };
+        }
         if (status === 'received') {
           return complete(
             {
@@ -239,13 +254,10 @@ export function DeliveryCard(props: {
         if (
           !Array.isArray(result?.list) ||
           result.products !== payload.length ||
-          result.pieces !== total
+          result.pieces !== total ||
+          !hasDeliveryStock(result.list, lines)
         )
           throw new Error('Incomplete delivery receipt');
-        const ids = new Set(result.list.map((product) => product.id));
-        if (payload.some(({ productId }) => !ids.has(productId))) {
-          throw new Error('Missing delivered product');
-        }
         return complete(result, lines);
       } catch (e) {
         if (stockRejected(e)) setUnconfirmed(null);
