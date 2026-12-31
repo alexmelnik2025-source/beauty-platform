@@ -25,6 +25,8 @@ test('reopening reviews after a lost reply confirmation does not publish twice',
     customerName: 'Anna',
     serviceName: 'Broda',
     visitStartAt: '2026-12-01T10:00:00Z',
+    updatedAt: '2026-12-01T12:00:00Z',
+    repliedAt: null as string | null,
     reply: null as string | null,
   };
   const base = '**' + auditBase + '/reviews';
@@ -45,6 +47,7 @@ test('reopening reviews after a lost reply confirmation does not publish twice',
   );
   let writes = 0;
   await page.route(base + '/a/reply', (route) => {
+    review.repliedAt = '2026-12-01T13:00:00Z';
     review.reply = route.request().postDataJSON().text;
     return ++writes === 1 ? route.abort('connectionreset') : route.fulfill({ json: review });
   });

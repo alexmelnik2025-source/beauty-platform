@@ -221,6 +221,8 @@ test('reviews survive a failed filter request and publish the preserved reply on
     serviceName: 'Broda',
     customerName: 'Anna',
     visitStartAt: '2026-11-20T10:00:00Z',
+    updatedAt: '2026-11-20T12:00:00Z',
+    repliedAt: null,
     reply: null,
   };
   const list = {
@@ -263,7 +265,7 @@ test('reviews survive a failed filter request and publish the preserved reply on
     button(page, r.replySave),
     draft,
     'text',
-    { ...review, reply: draft },
+    { ...review, repliedAt: '2026-11-20T13:00:00Z', reply: draft },
   );
   await expect(page.getByText(r.none)).toBeVisible();
 });
