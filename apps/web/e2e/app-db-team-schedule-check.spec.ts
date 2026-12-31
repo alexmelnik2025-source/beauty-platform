@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { TimeOffList } from '../../mobile-business/src/api';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import {
   auditBase,
@@ -206,10 +207,10 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
                         id: 'off',
                         start: '2027-01-01T00:00',
                         end: '2027-01-02T00:00',
-                        startsAt: '2026-12-31T23:00:00Z',
-                        endsAt: '2027-01-01T23:00:00Z',
+                        startsAt: '2026-12-31T23:00:00.000Z',
+                        endsAt: '2027-01-01T23:00:00.000Z',
                         note: 'Holiday',
-                      },
+                      } satisfies TimeOffList[number],
                     ],
               }),
         );
