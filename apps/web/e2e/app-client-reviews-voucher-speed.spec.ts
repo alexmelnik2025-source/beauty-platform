@@ -142,6 +142,7 @@ test('salon reuses review pages and one voucher lookup handles repeated submits'
     await voucher
   ).fulfill({
     json: {
+      code: 'CT1234',
       status: 'active',
       currency: 'PLN',
       balanceGrosze: 1500,

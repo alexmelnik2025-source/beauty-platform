@@ -206,6 +206,8 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
                         id: 'off',
                         start: '2027-01-01T00:00',
                         end: '2027-01-02T00:00',
+                        startsAt: '2026-12-31T23:00:00Z',
+                        endsAt: '2027-01-01T23:00:00Z',
                         note: 'Holiday',
                       },
                     ],

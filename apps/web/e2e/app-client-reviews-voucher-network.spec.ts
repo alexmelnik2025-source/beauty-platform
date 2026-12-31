@@ -139,6 +139,7 @@ test('voucher submits once, ignores a late response and retries the same code', 
   let requests = 0;
   await page.clock.install();
   const voucher = {
+    code: 'LILIA',
     status: 'active',
     currency: 'PLN',
     balanceGrosze: 1500,

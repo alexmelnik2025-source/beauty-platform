@@ -16,6 +16,7 @@ const members = levels.map((access) => ({
   user: { id: access, name: access, email: access + '@example.com' },
   version: 1,
   staffCategoryId: null,
+  permissions: {},
   overrides: access === 'specialist_pro' ? { manageSettings: true } : {},
 }));
 let app: Awaited<ReturnType<typeof serveApp>>;
