@@ -197,6 +197,7 @@ const mockedApps = [
   'gs-till-close',
   'guard-reviews-speed',
   'h005-booking-change',
+  'i049-booking',
   'hc-calendar-touch',
   'hf-menu-shop',
   'hi-shop-unify',
