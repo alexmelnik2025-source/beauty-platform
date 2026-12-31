@@ -346,14 +346,18 @@ describe('public booking contact and slot boundaries (E033)', () => {
     for (const invalid of [
       { name: 'A'.repeat(200) },
       { name: '   ' },
-      { phone: '00 48 600 100 200' },
+      { phone: '00 048 600 100 200' },
     ]) {
       const response = await sendCode(holdId, holdToken, { ...CLIENT, ...invalid }).expect(400);
       expectError(response.body, 'VALIDATION_ERROR');
       expect(response.body.error.details[0].path).toBe(Object.keys(invalid)[0]);
     }
     expect(ctx.mail.allTo(CLIENT.email)).toHaveLength(0);
-    await sendCode(holdId, holdToken, { ...CLIENT, name: 'Anna <script>' }).expect(202);
+    await sendCode(holdId, holdToken, {
+      ...CLIENT,
+      name: 'Anna <script>',
+      phone: '00 48 600 100 200',
+    }).expect(202);
     await confirm(holdId, holdToken, lastCode()).expect(200);
     await outbox.drain();
     expect(ctx.mail.lastTo(owner.email)?.outgoing.html).toContain('Anna &lt;script&gt;');
