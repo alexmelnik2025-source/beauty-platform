@@ -18,9 +18,12 @@ function readPhoto(api: BusinessApi, salon: SalonChoice, cardId: string) {
   if (!photo) {
     photo = withNetworkTimeout(api.catalogCard(salon.orgId, salon.locationId, cardId))
       .then((card) => {
-        if (!card || (card.photoId != null && typeof card.photoId !== 'string'))
+        if (
+          !card ||
+          (card.photoId !== null && (typeof card.photoId !== 'string' || !card.photoId.trim()))
+        )
           throw new Error('Invalid catalogue photo');
-        return card.photoId ?? null;
+        return card.photoId;
       })
       .catch(() => {
         // The picture is optional. The next time the row is shown it is asked for again.
