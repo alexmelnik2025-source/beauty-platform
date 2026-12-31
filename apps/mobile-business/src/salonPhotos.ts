@@ -54,16 +54,22 @@ export function workOutcome(
     if (typeof row?.id !== 'string' || !row.id.trim()) return 'unknown';
     previous.add(row.id);
   }
+  const unseen = new Set(previous);
   const fresh = new Map<string, PortfolioPhotos[number]>();
   for (const row of after) {
     if (typeof row?.id !== 'string' || !row.id.trim()) return 'unknown';
-    if (previous.has(row.id)) continue;
+    if (previous.has(row.id)) {
+      unseen.delete(row.id);
+      continue;
+    }
     if (typeof row.caption !== 'string' || !row.caption.trim()) return 'unknown';
     const prior = fresh.get(row.id);
     if (prior && (prior.caption !== row.caption || prior.serviceName !== row.serviceName))
       return 'unknown';
     fresh.set(row.id, row);
   }
+  // A truncated list of old photos alone is not evidence that the upload failed.
+  if (!fresh.size && unseen.size) return 'unknown';
   const added = [...fresh.values()];
   if (
     added.some(
