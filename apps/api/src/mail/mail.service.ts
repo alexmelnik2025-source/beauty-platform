@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import nodemailer, { type Transporter } from 'nodemailer';
+import { parseConnectionUrl } from 'nodemailer/lib/shared';
 import { senderMailbox, textToHtml, type MailItem } from './compose';
 
 export interface MailMessage {
@@ -69,10 +70,12 @@ export class SmtpMailService extends MailService {
     private readonly webOrigin?: string,
   ) {
     super();
-    this.transporter = nodemailer.createTransport(smtpUrl, {
+    // The second argument to createTransport supplies message defaults, not socket options.
+    this.transporter = nodemailer.createTransport({
       connectionTimeout: 30_000,
       greetingTimeout: 30_000,
       socketTimeout: SEND_TIMEOUT_MS,
+      ...parseConnectionUrl(smtpUrl),
     });
   }
 
