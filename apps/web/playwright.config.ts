@@ -209,6 +209,7 @@ const mockedApps = [
   'hx-reviews-messages',
   'hy-vouchers-guard',
   'hz-rights-profile',
+  'i036-client-offline',
   'ia-salons-setup',
   'ib-client-shop',
   'ic-shop-ops',
