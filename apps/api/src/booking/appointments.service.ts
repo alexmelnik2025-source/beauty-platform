@@ -465,10 +465,16 @@ export class AppointmentsService {
         );
       }
     }
-    if (input.start < Date.now()) {
+    const now = Date.now();
+    const durationMinutes = input.durationMinutes ?? appointment.durationMinutes;
+    const extendingInProgress =
+      input.start === appointment.startAt.getTime() &&
+      staffId === appointment.staffId &&
+      now < appointment.endAt.getTime() &&
+      durationMinutes > appointment.durationMinutes;
+    if (input.start < now && !extendingInProgress) {
       throw new AppException(HttpStatus.BAD_REQUEST, 'IN_THE_PAST', 'This time has already passed');
     }
-    const durationMinutes = input.durationMinutes ?? appointment.durationMinutes;
     // Keep the service's current buffer, the same one the
     // free-time check below uses.
     const { bufferMinutes } = await this.prisma.service.findUniqueOrThrow({
@@ -1262,7 +1268,8 @@ export class AppointmentsService {
       serviceId,
       staffId,
       start,
-      this.availability.staffWindow(Date.now()),
+      // Both callers validate the start. An extension keeps the original slot.
+      this.availability.staffWindow(start),
       { stepMinutes: 5, excludeAppointmentId, durationMinutes: keepDurationMinutes, ignoreBlocks },
     );
     if (!free.includes(staffId)) throw outsideHours();
