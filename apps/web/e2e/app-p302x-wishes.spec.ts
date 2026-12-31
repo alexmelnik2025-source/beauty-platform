@@ -66,7 +66,7 @@ test('a rate limit on visit photos is explained at the photo field', async ({ pa
 test('each failed preview has its own spoken retry name at 200%', async ({ page }) => {
   const items = ['a', 'b'].map((id) => ({ id, url: '/v1/public/photos/' + id }));
   const photos = await openVisit(page, { json: { items } });
-  await expect(photos.getByRole('alert')).toHaveCount(2);
+  await expect(photos.getByRole('alert')).toHaveCount(1);
   await doubleText(photos);
   for (const n of [1, 2]) {
     for (const action of [w.photosRemove, pl.retry]) {

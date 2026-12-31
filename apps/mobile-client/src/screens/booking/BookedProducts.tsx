@@ -47,8 +47,7 @@ function completeList(list: VisitProducts) {
   );
 }
 
-/** Products put aside for the visit booked just now, changed in the same window as on the visit. */
-export function BookedProducts(props: {
+type Props = {
   client: ClientApi;
   api: VisitProductsApi;
   t: Dictionary;
@@ -61,7 +60,14 @@ export function BookedProducts(props: {
   /** A name for a product the visit does not know. */
   nameOf: (productId: string) => string | undefined;
   disabled: boolean;
-}) {
+};
+
+/** Products put aside for the visit booked just now, changed in the same window as on the visit. */
+export function BookedProducts(props: Props) {
+  return <VisitProductsCard key={props.visitId} {...props} />;
+}
+
+function VisitProductsCard(props: Props) {
   const { client, api, t, locale, visitId, chosen, result } = props;
   const [data, setData] = useState<VisitProducts | null>(null);
   const [failure, setFailure] = useState<{ cause: unknown } | null>(null);

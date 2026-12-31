@@ -16,7 +16,13 @@ import {
 } from '../api';
 import { businessMenuAccess } from '../businessMenu';
 import { shippingDone } from '../shipping';
-import { reservations, OrdersBusy, OrderButton, ShippingOrderRow } from './ShippingOrderRow';
+import {
+  reservations,
+  OrdersBusy,
+  OrderButton,
+  ShippingOrderRow,
+  validOrderContents,
+} from './ShippingOrderRow';
 import { errorText } from '../errors';
 import { DEFAULT_TIME_ZONE, formatPrice, todayIn, timeIn } from '../day';
 import { PickupSearch } from './PickupSearch';
@@ -69,12 +75,7 @@ function validShippingOrder(row: ShippingOrder) {
     typeof row.name === 'string' &&
     ['new', 'accepted', 'shipped', 'delivered', 'cancelled'].includes(row.status) &&
     validCurrency(row.currency) &&
-    Number.isFinite(row.totalGrosze) &&
-    Array.isArray(row.items) &&
-    row.items.every(
-      (item) =>
-        typeof item?.name === 'string' && Number.isSafeInteger(item.quantity) && item.quantity > 0,
-    ) &&
+    validOrderContents(row) &&
     [row.pickupAt, row.createdAt, row.deliveredAt, row.cancelledAt].every(validDate)
   );
 }
@@ -340,7 +341,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
         updated.id !== order.id ||
         updated.status !== status ||
         !updated.pickupAt ||
-        (order.items.length && !updated.items.length)
+        updated.items.length !== order.items.length
       )
         throw new Error('Invalid pickup response');
       if (status !== 'accepted') setCode('');
