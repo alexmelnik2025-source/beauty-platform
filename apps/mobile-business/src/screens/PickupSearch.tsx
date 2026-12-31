@@ -1,4 +1,4 @@
-import { type ComponentRef, useEffect, useId, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import type { Locale, ShippingOrder } from '../api';
 import { DICTIONARIES } from '../i18n';
@@ -52,13 +52,18 @@ export function PickupSearch({
   const [failed, fail] = useState(false);
   // Native callbacks can arrive after the next scanner has opened.
   const scanId = useRef(0);
-  useEffect(
-    () => () => {
-      scanId.current++;
-    },
-    [],
-  );
   const [requesting, setRequesting] = useState(false);
+  useLayoutEffect(() => {
+    if (!canScan) {
+      setCamera(null);
+      setRequesting(false);
+      fail(false);
+    }
+    return () => {
+      // Ignore pending permissions and native events after access loss or unmount.
+      scanId.current++;
+    };
+  }, [canScan]);
   const problemId = useId();
   const order = orders && findPickup(orders, value);
   const labels = DICTIONARIES[locale].businessMenu.orders;
