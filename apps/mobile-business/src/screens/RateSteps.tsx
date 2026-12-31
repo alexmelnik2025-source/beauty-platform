@@ -86,7 +86,8 @@ export function RateSteps(
 ) {
   const { large, rows, update, whole, choose, steps, busy, locale, currency, error } = props;
   const w = rateStepWords[locale];
-  const example = steps && stepExample({ steps, wholeMonth: whole });
+  const plan = steps && { steps, wholeMonth: whole };
+  const example = plan && validRatePlan(plan) ? stepExample(plan) : undefined;
   const field = (row: StepDraft, index: number, key: keyof StepDraft) => {
     const threshold = key === 'from';
     return (
