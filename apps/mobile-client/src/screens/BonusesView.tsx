@@ -33,11 +33,24 @@ export const BonusesView = memo(function BonusesView(props: {
   /** "Mój dzień urodzin": the signed-in client's own birthday, once for all salons. */
   birthday?: { api: ClientApi; person: { id: string; birthday?: string | null } };
 }) {
-  const { t, locale, items } = props;
+  const { t, locale } = props;
+  const items = Array.isArray(props.items)
+    ? props.items.filter(
+        (card) =>
+          card?.organization?.id &&
+          typeof card.organization.name === 'string' &&
+          card.organization.name.trim(),
+      )
+    : [];
   return (
     <View style={{ gap: 16 }}>
       {items.length === 0 && <ProfileEmpty message={t.bonuses.empty} action={t.catalog.title} />}
-      <CouponHint t={t} visible={items.some((card) => !!card.coupons?.length)} />
+      <CouponHint
+        t={t}
+        visible={items.some(
+          (card) => Array.isArray(card.coupons) && card.coupons.some((c) => c?.id),
+        )}
+      />
       {items.map((card) => (
         <BonusCard
           key={card.organization.id}
@@ -91,8 +104,10 @@ const BonusCard = memo(function BonusCard({
   onBook: (slug: string, name: string) => void;
 }) {
   const large = useLargeText();
-  const tier = tierText(t, card, locale);
-  const level = card.enabled && card.tier?.current?.name.trim();
+  const name = card.tier?.current?.name;
+  const level = card.enabled && typeof name === 'string' && name.trim();
+  const tier = card.tier?.current && !level ? null : tierText(t, card, locale);
+  const coupons = Array.isArray(card.coupons) ? card.coupons.filter((c) => c?.id) : [];
 
   return (
     <View role="region" aria-label={card.organization.name}>
@@ -119,13 +134,13 @@ const BonusCard = memo(function BonusCard({
           <Text style={styles.muted}>{t.bonuses.programOff}</Text>
         )}
 
-        {card.coupons?.length ? (
+        {coupons.length ? (
           <View style={{ gap: 6, marginTop: 10 }}>
             <Text role="heading" aria-level={3} style={styles.section}>
               {t.bonuses.coupons}
             </Text>
             <View role="list" aria-label={t.bonuses.coupons}>
-              {card.coupons.map((c) => (
+              {coupons.map((c) => (
                 <View key={c.id} role="listitem" style={styles.row}>
                   <View style={styles.description}>
                     <Text style={styles.strong}>
@@ -136,7 +151,7 @@ const BonusCard = memo(function BonusCard({
                     </Text>
                     <Text style={styles.muted}>
                       {rewardText(t, c)}
-                      {c.serviceNames.length
+                      {Array.isArray(c.serviceNames) && c.serviceNames.length
                         ? ` · ${fill(t.bonuses.onlyFor, { services: c.serviceNames.join(', ') })}`
                         : ''}
                     </Text>
@@ -163,7 +178,9 @@ const BonusCard = memo(function BonusCard({
                 <Text style={styles.muted}>{tier.detail}</Text>
               </View>
             ) : null}
-            {!!card.bonuses?.length && <BonusDetails t={t} card={card} locale={locale} />}
+            {Array.isArray(card.bonuses) && card.bonuses.some((b) => b?.name) && (
+              <BonusDetails t={t} card={card} locale={locale} />
+            )}
           </View>
         ) : null}
 
@@ -259,7 +276,7 @@ function BonusHistory({
   locale: Locale;
 }) {
   const [showHistory, setShowHistory] = useState(false);
-  if (!card.history?.length) return null;
+  if (!Array.isArray(card.history) || !card.history.some((entry) => entry?.id)) return null;
   const label = showHistory ? t.bonuses.hideHistory : t.bonuses.showHistory;
   return (
     <View style={{ gap: 6, marginTop: 10 }}>
@@ -295,7 +312,7 @@ function HistoryRows({
   t: Dictionary;
   locale: Locale;
 }) {
-  return useBatchedRows(card.history).map((entry) => (
+  return useBatchedRows(card.history.filter((entry) => entry?.id)).map((entry) => (
     <HistoryRow key={entry.id} entry={entry} currency={card.currency} t={t} locale={locale} />
   ));
 }
@@ -359,17 +376,19 @@ function BonusDetails({
             {t.bonuses.extraTitle}
           </Text>
           <View role="list" aria-label={`${t.bonuses.extraTitle}: ${card.organization.name}`}>
-            {card.bonuses.map((b, i) => (
-              <View key={i} role="listitem" style={styles.row}>
-                <View style={styles.description}>
-                  <Text style={styles.strong}>{b.name}</Text>
-                  <Text style={styles.muted}>{extraText(t, b, locale)}</Text>
+            {card.bonuses
+              .filter((b) => b?.name)
+              .map((b, i) => (
+                <View key={i} role="listitem" style={styles.row}>
+                  <View style={styles.description}>
+                    <Text style={styles.strong}>{b.name}</Text>
+                    <Text style={styles.muted}>{extraText(t, b, locale)}</Text>
+                  </View>
+                  <Text style={[styles.chip, styles.chipReady]}>
+                    {extraBadge(b, locale, card.currency)}
+                  </Text>
                 </View>
-                <Text style={[styles.chip, styles.chipReady]}>
-                  {extraBadge(b, locale, card.currency)}
-                </Text>
-              </View>
-            ))}
+              ))}
           </View>
         </View>
       ) : null}
