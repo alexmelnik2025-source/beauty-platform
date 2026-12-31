@@ -32,6 +32,10 @@ export const BirthdayRow = memo(function BirthdayRow(props: BirthdayRowProps) {
   return <BirthdayEditor key={props.person.id} {...props} />;
 });
 
+// Saves can overlap across remounts. Only a confirmed newer write supersedes an older one.
+let writeSequence = 0;
+const lastConfirmed = new Map<string, number>();
+
 function BirthdayEditor(props: BirthdayRowProps) {
   const { api, t, locale } = props;
   const words = birthdayWords[locale];
@@ -70,6 +74,7 @@ function BirthdayEditor(props: BirthdayRowProps) {
   async function write(next: string | null) {
     if (writing.current) return;
     writing.current = true;
+    const sequence = ++writeSequence;
     setBusy(next === null ? 'remove' : 'save');
     setError(null);
     setInfo(null);
@@ -79,6 +84,8 @@ function BirthdayEditor(props: BirthdayRowProps) {
         if (alive.current) setError('unconfirmed');
         return;
       }
+      if (sequence < (lastConfirmed.get(person.id) ?? 0)) return;
+      lastConfirmed.set(person.id, sequence);
       rememberBirthday(props.person.id, next);
       if (!alive.current) return;
       setBirthday(next);
