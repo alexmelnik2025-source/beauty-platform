@@ -41,8 +41,8 @@ export function FormSection({ children }: { children: ReactNode }) {
   const id = useId();
   const focus = useContext(FocusedField);
   const track = useCallback(
-    (field: Field | null) => {
-      focus?.(field, id);
+    (field: Field | null, form = id) => {
+      focus?.(field, form);
     },
     [focus, id],
   );

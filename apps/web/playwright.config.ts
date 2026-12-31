@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 // Only mobile previews with stubbed APIs belong here. New specs run serially by default.
 const mockedApps = [
+  'i042-recent-clear',
   'a20l-basket-parts',
   'ae-business-clients',
   'af-business-reports',
@@ -195,11 +196,13 @@ const mockedApps = [
   'gs-till-close',
   'guard-reviews-speed',
   'h005-booking-change',
+  'i049-booking',
   'hc-calendar-touch',
   'hf-menu-shop',
   'hi-shop-unify',
   'hk-client-visits',
   'hold-slot',
+  'i041-salon-save-errors',
   'cover-shift',
   'hm7-location-pill',
   'ho-products-stock',
@@ -210,6 +213,8 @@ const mockedApps = [
   'hy-vouchers-guard',
   'hz-rights-profile',
   'i035-salon-offline',
+  'i036-client-offline',
+  'i044-client-codes',
   'ia-salons-setup',
   'ib-client-shop',
   'ic-shop-ops',

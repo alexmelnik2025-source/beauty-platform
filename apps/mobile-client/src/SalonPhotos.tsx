@@ -18,7 +18,7 @@ const ViewerContainer = Platform.OS === 'ios' ? SafeAreaView : View;
 
 type Staff = PublicLocation['staff'][number];
 
-function hasPhotoUrl(url: unknown): url is string {
+export function hasPhotoUrl(url: unknown): url is string {
   // Photos are paths relative to the API root, including when API_URL is empty on web.
   return typeof url === 'string' && /^\/[^/\\\s?#][^\\\s]*$/.test(url);
 }

@@ -7,7 +7,7 @@ import { fill, type Dictionary } from './i18n';
 export function TierBadge({ t, tier }: { t: Dictionary; tier: ClientLoyaltyCard['tier'] }) {
   const rawName = tier?.current?.name;
   const name = typeof rawName === 'string' ? rawName.trim() : '';
-  if (!tier || !name) return null;
+  if (!tier || !name || tier.next === undefined) return null;
   return (
     <BadgeText
       role="img"
