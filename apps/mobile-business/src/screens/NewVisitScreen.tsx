@@ -559,15 +559,18 @@ export function NewVisitScreen(props: {
     setBusy(true);
     setPhoneLookup(null);
     let sending = false;
+    async function findSaved() {
+      const calendar = await visitRead(
+        network,
+        () => api.calendar(salon.orgId, salon.locationId, walkIn ? walkInDay : date),
+        signal,
+      );
+      return signal.aborted ? undefined : findSubmittedVisit(calendar.appointments, body);
+    }
     try {
       if (retry) {
-        const calendar = await visitRead(
-          network,
-          () => api.calendar(salon.orgId, salon.locationId, walkIn ? walkInDay : date),
-          signal,
-        );
+        const saved = await findSaved();
         if (signal.aborted) return;
-        const saved = findSubmittedVisit(calendar.appointments, body);
         if (saved) {
           finish(saved);
           return;
@@ -633,6 +636,21 @@ export function NewVisitScreen(props: {
         return;
       }
       const kind = createProblem(e);
+      if (kind === 'taken' && retry && sending) {
+        // A slow server may have finished the first save only now: the time is taken by this
+        // very visit, and choosing another one would book the client twice.
+        try {
+          const saved = await findSaved();
+          if (signal.aborted) return;
+          if (saved) {
+            finish(saved);
+            return;
+          }
+        } catch (cause) {
+          if (!signal.aborted) setError(failure(cause));
+          return;
+        }
+      }
       if (kind === 'other' || kind === 'forbidden') {
         setError(kind === 'other' ? failure(e) : n.problem.forbidden);
       } else {
