@@ -122,7 +122,10 @@ function UsedProductsContent(props: Props) {
       </Text>
     );
   const next = data.nextVisit;
-  const when = next ? `${next.time} · ${formatDay(next.date, locale)}` : '';
+  const when =
+    next && hasText(next.time) && hasText(next.date)
+      ? `${next.time} · ${formatDay(next.date, locale)}`
+      : '';
   const hasChosenProducts = data.products.some((product) => product.reservedForNext);
 
   return (
@@ -177,7 +180,7 @@ function UsedProductsContent(props: Props) {
           ) : null}
           {p.reservedForNext ? (
             <Text role="status" style={styles.saved}>
-              ✓ {next ? fill(s.savedForNext, { when }) : s.chosenForNext}
+              ✓ {when ? fill(s.savedForNext, { when }) : s.chosenForNext}
             </Text>
           ) : (
             <ProductActionButton
@@ -241,7 +244,7 @@ const ProductDetails = memo(function ProductDetails({
   const price = formatPrice(amount, currency, locale);
   return (
     <View style={[styles.row, large && styles.stacked]}>
-      {photoId ? (
+      {hasText(photoId) ? (
         <Image
           accessible
           accessibilityLabel={name}

@@ -40,7 +40,7 @@ export const tokenStore: TokenStore =
       };
 
 const localeKey = 'beauty.business.locale';
-let pendingWrite = Promise.resolve();
+let pendingWrite = Promise.resolve(true);
 
 async function readPreference(key: string) {
   if (Platform.OS === 'web') return globalThis.localStorage?.getItem(key);
@@ -57,19 +57,32 @@ export async function readLocale(): Promise<Locale> {
   }
 }
 
-export function saveLocale(locale: Locale): Promise<void> {
+function writePreference(key: string, value: string | null): Promise<boolean> {
   if (Platform.OS === 'web') {
     try {
-      globalThis.localStorage?.setItem(localeKey, locale);
+      const storage = globalThis.localStorage;
+      if (!storage) return Promise.resolve(false);
+      if (value === null) storage.removeItem(key);
+      else storage.setItem(key, value);
+      return Promise.resolve(true);
     } catch {
-      // Storage can be blocked. Keep the selection for this session.
+      return Promise.resolve(false);
     }
-    return Promise.resolve();
   }
-  pendingWrite = pendingWrite
-    .then(() => SecureStore.setItemAsync(localeKey, locale))
-    .catch(() => {});
+  pendingWrite = pendingWrite.then(async () => {
+    try {
+      if (value === null) await SecureStore.deleteItemAsync(key);
+      else await SecureStore.setItemAsync(key, value);
+      return true;
+    } catch {
+      return false;
+    }
+  });
   return pendingWrite;
+}
+
+export function saveLocale(locale: Locale) {
+  return writePreference(localeKey, locale);
 }
 
 /**
@@ -93,29 +106,11 @@ export async function readOwnCalendar(userId: string, locationId: string): Promi
   }
 }
 
-export function saveOwnCalendar(userId: string, locationId: string, own: boolean): Promise<void> {
+export async function saveOwnCalendar(userId: string, locationId: string, own: boolean) {
   const key = ownCalendarKey(userId, locationId);
   const choice = { own };
   unsavedCalendars.set(key, choice);
-  const saved = () => {
-    if (unsavedCalendars.get(key) === choice) unsavedCalendars.delete(key);
-  };
-  if (Platform.OS === 'web') {
-    try {
-      const storage = globalThis.localStorage;
-      if (storage) {
-        if (own) storage.setItem(key, '1');
-        else storage.removeItem(key);
-        saved();
-      }
-    } catch {
-      // Storage can be blocked. Keep the selection for this session.
-    }
-    return Promise.resolve();
-  }
-  pendingWrite = pendingWrite
-    .then(() => (own ? SecureStore.setItemAsync(key, '1') : SecureStore.deleteItemAsync(key)))
-    .then(saved)
-    .catch(() => {});
-  return pendingWrite;
+  const saved = await writePreference(key, own ? '1' : null);
+  if (saved && unsavedCalendars.get(key) === choice) unsavedCalendars.delete(key);
+  return saved;
 }

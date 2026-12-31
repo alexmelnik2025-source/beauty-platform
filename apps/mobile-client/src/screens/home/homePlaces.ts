@@ -18,18 +18,21 @@ export function placesFor(salon: Pick<DirectorySalon, 'city' | 'addressLine'>) {
   const [town, district] = salon.city.trim().split(/\s*[,(/]\s*|\s+[-–]\s+/);
   if (!hasPlaceName(town)) return [];
   const places = [town.trim()];
+  const townKey = plain(town);
   const components = [district, ...addressLine.split(/[,()]/)];
   for (const part of components) {
     const name = part
       ?.replace(/\)$/, '')
       .trim()
       .replace(/^dzielnica[: ]+/i, '');
-    if (!hasPlaceName(name) || plain(name) === plain(town)) continue;
+    if (!hasPlaceName(name)) continue;
+    const nameKey = plain(name);
+    if (nameKey === townKey) continue;
     if (
       /^[\p{L} -]+$/u.test(name) &&
       (part === district ||
         /^dzielnica[: ]/i.test(part!.trim()) ||
-        (plain(town) === 'warszawa' && warsaw.has(plain(name))) ||
+        (townKey === 'warszawa' && warsaw.has(nameKey)) ||
         (addressLine.includes(',') &&
           !/^(ulica|aleja|aleje|plac|ul|al) /i.test(name) &&
           !/^(polska|poland)$/i.test(name)))
@@ -51,7 +54,7 @@ export function matchingPlaces(
   query: string,
 ) {
   const term = plain(query);
-  return [...new Set(items.flatMap(placesFor).filter((name) => plain(name).includes(term)))];
+  return [...new Set(items.flatMap(placesFor))].filter((name) => plain(name).includes(term));
 }
 
 export function recentPlaces(previous: string[], selected: string) {

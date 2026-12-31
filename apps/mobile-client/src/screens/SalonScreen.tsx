@@ -68,7 +68,7 @@ import type { BookingPreset } from '../booking';
 import { shareMessage, shareSalon } from '../share';
 import { shareTools } from './shareTools';
 import { NearbySalons } from './NearbySalons';
-import { PhotoThumbnail, StaffPortfolio } from '../SalonPhotos';
+import { hasPhotoUrl, PhotoThumbnail, StaffPortfolio } from '../SalonPhotos';
 import { SalonReviews } from './SalonReviews';
 import { VoucherCheck } from './VoucherCheck';
 import { buyWords } from './voucher/buyWords';
@@ -160,7 +160,7 @@ export function SalonScreen(props: {
 
   // null = not known yet (or not signed in): no button.
   const [saved, setSaved] = useState<boolean | null>(null);
-  const savingFavorite = useRef(false);
+  const savingFavorite = useRef<symbol | null>(null);
   const [saving, setSaving] = useState(false);
   const [favoriteError, setFavoriteError] = useState('');
   const [shareInfo, setShareInfo] = useState('');
@@ -240,6 +240,7 @@ export function SalonScreen(props: {
 
   const [favoriteAttempt, setFavoriteAttempt] = useState(0);
   useEffect(() => {
+    setSaving(false);
     setSaved(null);
     setFavoriteError('');
     if (!signedIn) return;
@@ -251,23 +252,28 @@ export function SalonScreen(props: {
       });
     return () => {
       live = false;
+      savingFavorite.current = null;
     };
   }, [api, signedIn, props.slug, favoriteAttempt]);
 
   const toggleFavorite = useCallback(async () => {
     if (saved === null || savingFavorite.current) return;
-    savingFavorite.current = true;
+    const request = Symbol();
+    savingFavorite.current = request;
     setSaving(true);
     setFavoriteError('');
     try {
       await changeFavorite(api, props.slug, saved);
-      setSaved(!saved);
+      if (savingFavorite.current === request) setSaved(!saved);
       onFavoriteChanged();
     } catch (e) {
-      setFavoriteError(favoriteFailure(api, e, tRef.current));
+      if (savingFavorite.current === request)
+        setFavoriteError(favoriteFailure(api, e, tRef.current));
     } finally {
-      savingFavorite.current = false;
-      setSaving(false);
+      if (savingFavorite.current === request) {
+        savingFavorite.current = null;
+        setSaving(false);
+      }
     }
   }, [api, saved, props.slug, onFavoriteChanged]);
 
@@ -495,11 +501,11 @@ export function SalonScreen(props: {
               />
             )}
             {salon.todayHours && <SalonStatus salon={salon} t={t} locale={locale} />}
-            {favoriteError && <ErrorText>{favoriteError}</ErrorText>}
+            {!!favoriteError && <ErrorText>{favoriteError}</ErrorText>}
             {!!favoriteError && saved === null && (
               <Button label={t.retry} onPress={() => setFavoriteAttempt((n) => n + 1)} />
             )}
-            {shareInfo && shareFromHeader && <Text role="status">{shareInfo}</Text>}
+            {!!shareInfo && shareFromHeader && <Text role="status">{shareInfo}</Text>}
           </View>
         </View>
         <SalonTabs
@@ -899,7 +905,7 @@ export function SalonGallery({
   const [width, setWidth] = useState(window.width);
   const [index, setIndex] = useState(0);
   const photos = Array.isArray(salon.photos)
-    ? salon.photos.filter((photo) => photo?.id && typeof photo.url === 'string' && photo.url.trim())
+    ? salon.photos.filter((photo) => hasText(photo?.id) && hasPhotoUrl(photo.url))
     : [];
   if (!photos.length) return null;
   return (
