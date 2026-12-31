@@ -246,7 +246,11 @@ export default function App() {
   useEffect(() => {
     void recentSalonsStore.get().then(setRecent);
   }, []);
-  const salonViewed = useCallback((salon: RecentSalon) => {
+  const [clearFailed, setClearFailed] = useState(false);
+  const clearingRecent = useRef<Promise<void> | null>(null);
+  const salonViewed = useCallback(async (salon: RecentSalon) => {
+    // Apply later views to the list that survived the clear, even if it failed.
+    if (clearingRecent.current) await clearingRecent.current;
     setRecent((list) => {
       const next = rememberViewed(list, salon);
       void recentSalonsStore.set(next);
@@ -254,8 +258,15 @@ export default function App() {
     });
   }, []);
   const clearRecent = useCallback(() => {
-    setRecent([]);
-    void recentSalonsStore.set([]);
+    if (clearingRecent.current) return;
+    setClearFailed(false);
+    clearingRecent.current = recentSalonsStore
+      .clear()
+      .then(() => setRecent([]))
+      .catch(() => setClearFailed(true))
+      .finally(() => {
+        clearingRecent.current = null;
+      });
   }, []);
   const openRecent = useCallback(
     (salon: RecentSalon) => openSalonFromHome(salon.slug, salon.name),
@@ -512,6 +523,7 @@ export default function App() {
                       onOpenNow={openCatalogOpenNow}
                       onBestRated={openCatalogBestRated}
                       onClear={clearRecent}
+                      clearFailed={clearFailed}
                     />
                   ),
                   market: (
