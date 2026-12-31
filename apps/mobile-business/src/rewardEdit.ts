@@ -30,11 +30,11 @@ export const EMPTY_REWARD_FULL: RewardFormFull = {
 /** The form of a saved reward, as typed. */
 export function rewardForm(reward: LoyaltyReward): RewardFormFull {
   return {
-    name: reward.name,
+    name: reward.name ?? '',
     kind: reward.kind,
-    percent: reward.discountPercent === null ? '' : String(reward.discountPercent),
+    percent: String(reward.discountPercent ?? ''),
     serviceId: reward.freeServiceId,
-    cost: String(reward.cost),
+    cost: String(reward.cost ?? ''),
     validityDays: String(reward.couponValidityDays ?? ''),
     serviceIds: [...(reward.serviceIds ?? [])],
   };

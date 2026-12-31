@@ -25,7 +25,7 @@ export function shortWeekday(weekday: number, locale: Locale): string {
 
 /** "Codziennie" for all seven days, else the days in order: "wt., czw." */
 export function daysText(weekdays: number[], locale: Locale, everyDay: string): string {
-  const days = [...new Set(weekdays)].sort((a, b) => a - b);
+  const days = [...new Set(weekdays)].filter((day) => WEEKDAYS.includes(day)).sort((a, b) => a - b);
   if (days.length === 7) return everyDay;
   return days.map((d) => shortWeekday(d, locale)).join(', ');
 }
