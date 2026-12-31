@@ -12,7 +12,6 @@ export const importWords = {
     file: 'Файл с сайта',
     sites: 'из Shopify, WooCommerce и других',
     where: 'Где показывать',
-    foundOne: 'Найден {n} {products}. На следующем шаге можно убрать лишние.',
     found: 'Найдено {n} {products}. На следующем шаге можно убрать лишние.',
     next: 'Далее',
     select: 'Что загрузить',
@@ -137,6 +136,13 @@ export const importWords = {
   },
 };
 
+const foundOne: Record<Locale, string> = {
+  ru: 'Найден {n} {products}. На следующем шаге можно убрать лишние.',
+  uk: importWords.uk.found,
+  pl: importWords.pl.found,
+  en: importWords.en.found,
+};
+
 const nouns = {
   ru: { one: 'товар', few: 'товара', many: 'товаров' },
   uk: { one: 'товар', few: 'товари', many: 'товарів' },
@@ -147,8 +153,7 @@ const nouns = {
 export function foundProducts(locale: Locale, n: number) {
   if (!Object.hasOwn(importWords, locale)) locale = 'pl';
   const form = pluralForm(locale, n);
-  const message =
-    locale === 'ru' && form === 'one' ? importWords.ru.foundOne : importWords[locale].found;
+  const message = form === 'one' ? foundOne[locale] : importWords[locale].found;
   return message
     .replace('{n}', String(n))
     .replace('{products}', nouns[locale][form === 'other' ? 'many' : form]);
