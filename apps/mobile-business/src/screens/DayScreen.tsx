@@ -173,6 +173,10 @@ export function DayScreen(props: DayScreenProps) {
   return <SalonDay key={JSON.stringify([orgId, locationId, role, props.timeZone])} {...props} />;
 }
 
+function hasName({ name }: { name: unknown }) {
+  return typeof name === 'string' && name.trim() !== '';
+}
+
 function SalonDay(props: DayScreenProps) {
   const { api, t, salon } = props;
   const insets = useSafeAreaInsets();
@@ -393,17 +397,20 @@ function SalonDay(props: DayScreenProps) {
             ...currentDay.location,
             timezone: currentDay.location.timezone || props.timeZone,
           },
-          appointments: currentDay.appointments.map((visit) => {
-            const { name } = visit.service;
-            if (typeof name === 'string' && name.trim()) return visit;
-            return {
-              ...visit,
-              service: {
-                ...visit.service,
-                name: calendarHeaderWords[props.locale].missingServiceName,
-              },
-            };
-          }),
+          // A complete day, however large, is not copied.
+          appointments: currentDay.appointments.every(({ service }) => hasName(service))
+            ? currentDay.appointments
+            : currentDay.appointments.map((visit) =>
+                hasName(visit.service)
+                  ? visit
+                  : {
+                      ...visit,
+                      service: {
+                        ...visit.service,
+                        name: calendarHeaderWords[props.locale].missingServiceName,
+                      },
+                    },
+              ),
         });
         setReloads((n) => n + 1);
         setError('');

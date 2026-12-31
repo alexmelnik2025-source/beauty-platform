@@ -85,6 +85,9 @@ test.describe('salon gallery', () => {
       id: 'loc',
       name: 'Studio',
       city: 'Warszawa',
+      addressLine: 'Rynek 2',
+      postalCode: '00-123',
+      version: 1,
       timezone: 'Europe/Warsaw',
       currency: 'PLN',
     };
@@ -153,6 +156,9 @@ test.describe('switching salons', () => {
       id,
       name: id,
       city: 'Warszawa',
+      addressLine: 'Rynek 2',
+      postalCode: '00-123',
+      version: 1,
       currency: 'PLN',
       timezone: 'Europe/Warsaw',
     }));
