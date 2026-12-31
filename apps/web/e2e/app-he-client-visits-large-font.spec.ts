@@ -182,6 +182,7 @@ async function mockSalon(page: Page) {
   await page.route(detail + '/gift-vouchers/ABCD-EFGH', (r) =>
     r.fulfill({
       json: {
+        code: 'ABCDEFGH',
         status: 'active',
         balanceGrosze: 1234567,
         amountGrosze: 2000000,

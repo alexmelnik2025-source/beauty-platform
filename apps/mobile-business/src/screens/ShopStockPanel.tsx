@@ -37,6 +37,7 @@ function completeStock(stock: ShopStock) {
   return (
     nonBlank(stock?.version) &&
     typeof stock.canAssign === 'boolean' &&
+    (stock.stockQuantity === null) === (stock.free === null) &&
     Number.isSafeInteger(stock.held) &&
     Number.isSafeInteger(stock.priceGrosze) &&
     [stock.stockQuantity, stock.free, stock.pending, stock.compareAtPriceGrosze].every(
@@ -47,21 +48,23 @@ function completeStock(stock: ShopStock) {
   );
 }
 
-export function ShopStockPanel({
-  api,
-  salon,
-  productId,
-  t,
-  locale,
-  onReload,
-}: {
+type StockProps = {
   api: BusinessApi;
   salon: SalonChoice;
   productId: string;
   t: Dictionary;
   locale: Locale;
   onReload: () => Promise<void>;
-}) {
+};
+
+export function ShopStockPanel(props: StockProps) {
+  const { salon, productId } = props;
+  return (
+    <ProductStock key={JSON.stringify([salon.orgId, salon.locationId, productId])} {...props} />
+  );
+}
+
+function ProductStock({ api, salon, productId, t, locale, onReload }: StockProps) {
   const [state, set] = useState(closedStock);
   const w = stockWords[locale];
   const mounted = useRef(false);
@@ -119,6 +122,15 @@ export function ShopStockPanel({
     },
     (cause) => errorText(cause, t) || t.error.network,
   );
+  // A tracked product may have no unassigned balance row yet.
+  const stock = state.stock;
+  if (stock && !state.editor && stock.free !== null && stock.pending === null) {
+    panel.rows[0]!.text = [
+      w.stock + ' ' + stock.stockQuantity,
+      w.held + ' ' + stock.held,
+      w.free + ' ' + stock.free,
+    ].join(' · ');
+  }
   // LOT codes are unique only within a manufacturer. Match actions in lot order.
   const manufacturers = new Map<string, string[]>();
   for (const lot of state.stock?.lots ?? []) {

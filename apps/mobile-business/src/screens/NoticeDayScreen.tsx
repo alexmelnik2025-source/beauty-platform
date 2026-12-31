@@ -41,6 +41,9 @@ function DayContent({ days, api, salon, date, locale, t, onBack, onVisit }: Prop
       .then((calendar) => {
         if (controller.signal.aborted) return;
         const next = visitsOfDay(calendar, date);
+        if (next.some(({ id }) => typeof id !== 'string' || !id.trim())) {
+          throw new Error('Missing visit ID');
+        }
         if (next.length) days?.set(salon, next, date);
         setVisits(next);
       })
@@ -84,7 +87,7 @@ function DayContent({ days, api, salon, date, locale, t, onBack, onVisit }: Prop
             ]
               .filter(Boolean)
               .join(', ')}
-            onPress={() => onVisit(visit.id)}
+            onPress={async () => onVisit(visit.id)}
           />
         ))
       )}

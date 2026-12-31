@@ -16,19 +16,22 @@ import { compactVoucherCode } from '../../voucherCode';
 import { withNetworkTimeout } from '../../withNetworkTimeout';
 import { wrapText } from '../profile/text';
 import { buyWords } from './buyWords';
-import { GiftCard, WaitingCard } from './GiftCard';
+import { GiftCard, voucherExpiry, WaitingCard } from './GiftCard';
 import { ShareVoucher } from './ShareVoucher';
 
 /** How often the phone at the till asks whether the salon took the money. */
 const ASK_EVERY_MS = 5_000;
 
-function hasOrderId(id: unknown) {
+function hasId(id: unknown) {
   return typeof id === 'string' && id.trim() !== '';
 }
 
 function canShowVoucher(voucher: ClientVoucher, order: ClientVoucherOrder) {
   const { code, gift, salonName, amountGrosze, currency } = voucher;
   return (
+    hasId(voucher.id) &&
+    typeof voucher.canGive === 'boolean' &&
+    (voucher.validUntil === null || voucherExpiry(voucher.validUntil) !== null) &&
     typeof code === 'string' &&
     compactVoucherCode(code) !== null &&
     typeof salonName === 'string' &&
@@ -80,8 +83,8 @@ export function VoucherOrderScreen(props: {
       // Only a complete wallet can confirm that the order has disappeared.
       if (
         Array.isArray(list.orders) &&
-        list.items.every((item) => item?.orderId === null || hasOrderId(item?.orderId)) &&
-        list.orders.every((waiting) => hasOrderId(waiting?.id) && waiting.id !== order.id)
+        list.items.every((item) => item?.orderId === null || hasId(item?.orderId)) &&
+        list.orders.every((waiting) => hasId(waiting?.id) && waiting.id !== order.id)
       ) {
         setGone(true);
       }
@@ -228,7 +231,15 @@ const styles = StyleSheet.create({
   muted: { ...wrapText, color: colors.muted, fontSize: 15 },
   center: { textAlign: 'center' },
   amount: { ...wrapText, color: colors.ink, fontSize: 38, fontWeight: '800' },
-  number: { color: colors.ink, fontSize: 36, fontWeight: '800', letterSpacing: 6 },
+  number: {
+    ...wrapText,
+    maxWidth: '100%',
+    textAlign: 'center',
+    color: colors.ink,
+    fontSize: 36,
+    fontWeight: '800',
+    letterSpacing: 6,
+  },
   note: {
     ...wrapText,
     backgroundColor: colors.soft,

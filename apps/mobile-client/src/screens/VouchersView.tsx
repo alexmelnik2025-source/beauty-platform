@@ -20,7 +20,7 @@ import { wrapText } from './profile/text';
 import { useBatchedRows } from './useBatchedRows';
 import { useLargeText } from './useLargeText';
 import { buyWords } from './voucher/buyWords';
-import { WaitingCard } from './voucher/GiftCard';
+import { WaitingCard, voucherText } from './voucher/GiftCard';
 import { ShareVoucher } from './voucher/ShareVoucher';
 import { WalletProgress } from './WalletProgress';
 import { walletWords } from './walletWords';
@@ -38,7 +38,11 @@ export const VouchersView = memo(function VouchersView(props: {
   onAdded: (voucher: ClientVoucher) => void;
   onSessionEnded: () => void;
 }) {
-  const { t, locale, items, orders = [] } = props;
+  const { t, locale } = props;
+  const items = Array.isArray(props.items) ? props.items.filter((v) => v?.id) : [];
+  const orders = Array.isArray(props.orders)
+    ? props.orders.filter((o) => o?.id && o.number != null)
+    : [];
   const words = walletWords[locale];
   return (
     <View style={{ gap: 16 }}>
@@ -77,30 +81,37 @@ const VoucherCard = memo(function VoucherCard({
   const [showCode, setShowCode] = useState(false);
   const [showHistory, setShowHistory] = useState(active);
   const money = (amount: number) => formatPrice(amount, voucher.currency, locale);
-  const end = voucher.code.slice(-4);
+  const code = voucherText(voucher.code);
+  const end = voucherLookupCode(code) ? code.slice(-4) : '';
   const ink = active ? styles.onDark : styles.onLight;
   const quiet = active ? styles.quietOnDark : styles.muted;
   const left = money(voucher.balanceGrosze);
   const total = fill(t.voucherCheck.total, { amount: money(voucher.amountGrosze) });
   return (
-    <View role="region" aria-label={`${voucher.salonName} · ${end}`} style={{ gap: 10 }}>
+    <View
+      role="region"
+      aria-label={[voucher.salonName, end].filter(Boolean).join(' · ')}
+      style={{ gap: 10 }}
+    >
       <View style={[styles.card, active ? styles.active : styles.inactive]}>
         <View style={[styles.top, large && { flexDirection: 'column', alignItems: 'stretch' }]}>
           <Text role="heading" aria-level={2} style={[styles.salon, ink, !large && { flex: 1 }]}>
             {voucher.salonName}
           </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={showCode ? words.hideCode : fill(words.showCode, { end })}
-            accessibilityState={{ expanded: showCode }}
-            aria-expanded={showCode}
-            onPress={() => setShowCode((open) => !open)}
-            style={styles.codeButton}
-          >
-            <Text style={[styles.end, ink]}>{showCode ? '×' : `•••• ${end}`}</Text>
-          </Pressable>
+          {end ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={showCode ? words.hideCode : fill(words.showCode, { end })}
+              accessibilityState={{ expanded: showCode }}
+              aria-expanded={showCode}
+              onPress={() => setShowCode((open) => !open)}
+              style={styles.codeButton}
+            >
+              <Text style={[styles.end, ink]}>{showCode ? '×' : `•••• ${end}`}</Text>
+            </Pressable>
+          ) : null}
         </View>
-        {showCode ? (
+        {showCode && end ? (
           <Text selectable style={[styles.code, ink]}>
             {spacedCode(voucher.code)}
           </Text>
@@ -188,12 +199,14 @@ function OrderCard(props: {
 function Uses({ voucher, locale }: { voucher: ClientVoucher; locale: Locale }) {
   const words = walletWords[locale];
   const rows = [
-    ...(voucher.uses ?? []).map((use) => ({
-      id: use.id,
-      date: use.date,
-      name: use.serviceName ?? words.used,
-      amount: `−${formatPrice(use.amountGrosze, voucher.currency, locale)}`,
-    })),
+    ...(Array.isArray(voucher.uses) ? voucher.uses : [])
+      .filter((use) => use?.id && Number.isSafeInteger(use.amountGrosze))
+      .map((use) => ({
+        id: use.id,
+        date: use.date,
+        name: use.serviceName ?? words.used,
+        amount: `−${formatPrice(use.amountGrosze, voucher.currency, locale)}`,
+      })),
     {
       id: 'bought',
       date: voucher.soldDate,
@@ -259,12 +272,25 @@ function AddVoucher({
     try {
       const { voucher, chooseSalon } = await withNetworkTimeout(api.addVoucher(lookup, locationId));
       if (request !== pending.current) return;
-      if (voucher) {
+      if (
+        voucher &&
+        voucherText(voucher.id) &&
+        voucherText(voucher.salonName) &&
+        voucherLookupCode(voucherText(voucher.code)) &&
+        Number.isSafeInteger(voucher.amountGrosze) &&
+        Number.isSafeInteger(voucher.balanceGrosze) &&
+        /^[a-z]{3}$/i.test(voucher.currency) &&
+        ['active', 'used', 'expired', 'cancelled'].includes(voucher.status)
+      ) {
         edit('');
         setOpen(false);
         setDone(true);
         onAdded(voucher);
-      } else if (Array.isArray(chooseSalon) && chooseSalon.length) {
+      } else if (
+        Array.isArray(chooseSalon) &&
+        chooseSalon.length &&
+        chooseSalon.every((s) => voucherText(s?.locationId) && voucherText(s?.name))
+      ) {
         setSalons(chooseSalon);
       } else {
         setFailure({ cause: new ApiError(502, 'Incomplete voucher response'), locationId });

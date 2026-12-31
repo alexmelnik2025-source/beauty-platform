@@ -155,7 +155,9 @@ export function DayNotes({
       {notes.map((n) => (
         <Card key={n.visitId}>
           <View style={s.row}>
-            <Text style={s.who}>{n.time + ' ' + (n.customer || t.day.walkIn)}</Text>
+            <Text style={s.who}>
+              {[n.time, n.customer || t.day.walkIn].filter(Boolean).join(' ')}
+            </Text>
             {Number.isSafeInteger(n.amountGrosze) && (
               <Text style={s.amount}>{money(n.amountGrosze)}</Text>
             )}

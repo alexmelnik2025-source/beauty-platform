@@ -41,12 +41,13 @@ it('skips zero units and removes only the single unit even with an invalid date'
     canChange: true,
     available: [],
     totalGrosze: 0,
-    reservations: [reservation('empty', 0, '')],
+    reservations: [],
   };
   const before = {
     ...remaining,
     totalGrosze: 3,
-    reservations: [...remaining.reservations, reservation('single', 1, 'invalid')],
+    // The server never holds zero units, so its answers must not contain such a row.
+    reservations: [reservation('empty', 0, ''), reservation('single', 1, 'invalid')],
   };
   const api = {
     visitProducts: vi.fn(),

@@ -39,22 +39,31 @@ function joinTime(entry: WaitlistEntry) {
   return Number.isFinite(time) ? time : Infinity;
 }
 
+// A stale duplicate must not reopen a cancelled request, offer or booking.
+const statusPriority = {
+  missed: 0,
+  declined: 0,
+  waiting: 1,
+  notified: 2,
+  offered: 3,
+  cancelled: 4,
+  booked: 5,
+} satisfies Record<WaitlistEntry['status'], number>;
+
 /** Clients waiting for this day, who asked first on top. */
 export function waitlistOfDay(list: SalonWaitlist, date: string): WaitlistEntry[] {
+  if (!Array.isArray(list?.items)) return [];
   const entries = new Map<string, WaitlistEntry>();
   for (const entry of list.items) {
-    if (entry?.date !== date) continue;
-    if (!canBookEntry(entry) && entry.status !== 'offered' && entry.status !== 'booked') continue;
-    // A stale waiting row must not reopen an existing offer or booking.
+    if (entry?.date !== date || typeof entry.id !== 'string' || !entry.id.trim()) continue;
+    const priority = statusPriority[entry.status];
+    if (!(priority > 0)) continue;
     const previous = entries.get(entry.id);
-    if (
-      !previous ||
-      entry.status === 'booked' ||
-      (entry.status === 'offered' && canBookEntry(previous))
-    )
-      entries.set(entry.id, entry);
+    if (!previous || priority > statusPriority[previous.status]) entries.set(entry.id, entry);
   }
-  return [...entries.values()].sort((a, b) => joinTime(a) - joinTime(b));
+  return [...entries.values()]
+    .filter((entry) => entry.status !== 'cancelled')
+    .sort((a, b) => joinTime(a) - joinTime(b));
 }
 
 /** The server can finish an offer between opening the confirmation and removing it. */

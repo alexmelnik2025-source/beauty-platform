@@ -92,6 +92,7 @@ for (const width of [320, 390]) {
         },
       };
       const writes: unknown[] = [];
+      let closes = 0;
       await page.route('**/v1/**', (route) => {
         const req = route.request();
         const { pathname, searchParams } = new URL(req.url());
@@ -118,7 +119,8 @@ for (const width of [320, 390]) {
             differenceGrosze: 0,
             note: null,
             closedByName: 'Anna',
-            closedAt: date + 'T12:00:00Z',
+            // The server stamps every count with its own time.
+            closedAt: date + `T12:0${closes++}:00Z`,
             nonCashChecked: false,
           };
         }

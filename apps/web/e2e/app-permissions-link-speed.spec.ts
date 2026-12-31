@@ -23,6 +23,7 @@ const member = {
   user: { id: 'kasia', name: 'Kasia' },
   version: 1,
   staffCategoryId: null,
+  permissions: {},
   overrides: {},
 };
 const catalog = Object.keys(pl.rights.names).map((key) => ({ key, default: false }));

@@ -56,6 +56,7 @@ test('long client history, purchases, coupons and note retry', async ({ page }) 
   await page.route(path + '/loyalty/accounts/jh', (route) =>
     route.fulfill({
       json: {
+        customer: { id: 'jh' },
         mode: 'points',
         balance: 12,
         lifetimeEarned: 20,

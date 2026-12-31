@@ -19,7 +19,7 @@ export function TillCheckSection({
   t: Dictionary;
   locale: Locale;
 }) {
-  if (typeof check.currency !== 'string' || !/^[A-Za-z]{3}$/.test(check.currency)) return null;
+  if (typeof check?.currency !== 'string' || !/^[A-Za-z]{3}$/.test(check.currency)) return null;
   const money = (n: number) => formatPrice(n, check.currency, locale);
   const warnings = tillWarnings(check, t, money);
   const { week, card } = check;

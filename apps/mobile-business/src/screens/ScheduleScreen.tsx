@@ -11,7 +11,8 @@ import {
   type TimeOffList,
   type WorkingHours,
 } from '../api';
-import { dateRange, dayTitle, timeOffText, weekRows } from '../day';
+import { validShiftIntervals } from '../outsideHours';
+import { isScheduleDate, salonFormatter, dateRange, dayTitle, timeOffText, weekRows } from '../day';
 import { useTeamRead } from '../team';
 import { errorText } from '../errors';
 import { pendingRequest, type PendingRequest, unconfirmedWrite } from '../guard';
@@ -76,13 +77,41 @@ async function requestHours(request: Promise<WorkingHours>) {
   const hours = await withNetworkTimeout(request);
   if (
     !hours?.timezone ||
+    !salonFormatter(hours.timezone, {}) ||
     !Array.isArray(hours.weekly) ||
     !Array.isArray(hours.overrides) ||
-    !hours.weekly.every((day) => Array.isArray(day?.intervals)) ||
-    !hours.overrides.every((day) => day?.date && Array.isArray(day.intervals))
+    !hours.weekly.every(
+      (day) =>
+        Number.isInteger(day?.weekday) &&
+        day.weekday >= 1 &&
+        day.weekday <= 7 &&
+        validShiftIntervals(day.intervals),
+    ) ||
+    !hours.overrides.every((day) => isScheduleDate(day?.date) && validShiftIntervals(day.intervals))
   )
     throw new Error('Incomplete working hours');
   return hours;
+}
+
+function displayableTimeOff(off: TimeOffList[number]) {
+  const local = (value: string) =>
+    typeof value === 'string' &&
+    isScheduleDate(value.slice(0, 10)) &&
+    /^T(?:[01]\d|2[0-3]):[0-5]\d$/.test(value.slice(10));
+  return off?.id && local(off.start) && local(off.end);
+}
+
+async function requestTimeOff(request: Promise<TimeOffList>) {
+  const list = await withNetworkTimeout(request);
+  // Comparing absences across a clock change also needs their absolute times.
+  if (
+    !Array.isArray(list) ||
+    !list.every(
+      (off) => displayableTimeOff(off) && Date.parse(off.startsAt) < Date.parse(off.endsAt),
+    )
+  )
+    throw new Error('Incomplete time off');
+  return list;
 }
 
 function sameWeek(hours: WorkingHours, days: WorkingHours['weekly']) {
@@ -139,6 +168,13 @@ export function ScheduleScreen(props: {
   const [error, setError] = useState('');
   const [info, setInfo] = useState(props.notice ?? '');
   const writing = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [busy, setBusy] = useState(false);
   /** Time off being added; task 338: `part` = the hours of one day ("12:00–15:00"), null = whole days. */
   const [form, setForm, resetForm] = useFormDraft<TimeOffDraft | null>(
@@ -201,7 +237,7 @@ export function ScheduleScreen(props: {
       () =>
         scheduleReads.offs.read(
           salon,
-          () => withNetworkTimeout(api.timeOff(salon.orgId, salon.locationId, staffId)),
+          () => requestTimeOff(api.timeOff(salon.orgId, salon.locationId, staffId)),
           key,
         ),
       [api, salon, staffId, key],
@@ -320,6 +356,7 @@ export function ScheduleScreen(props: {
         const added = await withNetworkTimeout(
           api.addTimeOff(salon.orgId, salon.locationId, staffId, off, attempt.key),
         );
+        if (!displayableTimeOff(added)) throw new Error('Incomplete saved time off');
         unanswered.current = null;
         return added;
       } catch (e) {
@@ -332,9 +369,8 @@ export function ScheduleScreen(props: {
       'offs',
       async () => {
         // A previous POST may have succeeded even if its response never reached the phone.
-        const existing = await withNetworkTimeout(
-          api.timeOff(salon.orgId, salon.locationId, staffId),
-        );
+        const existing = await requestTimeOff(api.timeOff(salon.orgId, salon.locationId, staffId));
+        if (!mounted.current) return false;
         setOffs(existing);
         const status = timeOffStatus(existing, body, hours.timezone);
         if (status !== 'available') {
@@ -347,7 +383,12 @@ export function ScheduleScreen(props: {
         try {
           const added = await add(agreed.current !== days).catch((e: unknown) => {
             // Someone who may add days off but not see these visits cannot be told about them.
-            if (salon.role === 'staff' && e instanceof ApiError && e.status === 403)
+            if (
+              mounted.current &&
+              salon.role === 'staff' &&
+              e instanceof ApiError &&
+              e.status === 403
+            )
               return add(false);
             throw e;
           });
@@ -390,6 +431,7 @@ export function ScheduleScreen(props: {
           const current = await requestHours(
             api.workingHours(salon.orgId, salon.locationId, staffId),
           );
+          if (!mounted.current) return false;
           if (sameWeek(current, body.days)) {
             setHours(current);
             verifyWeek.current = false;

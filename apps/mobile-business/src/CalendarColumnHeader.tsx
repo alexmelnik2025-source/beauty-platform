@@ -61,9 +61,12 @@ export function CalendarColumnHeader({
   // The expanded grid puts initials first. Let them widen instead of wrapping
   // and squeezing the name and hours out of the fixed-height header.
   const children =
-    props['aria-expanded'] && typeof props.children !== 'function'
+    typeof props.children !== 'function'
       ? Children.map(props.children, (child, index) => {
-          if (index !== 0 || !isValidElement<TextProps>(child) || child.type !== Text) return child;
+          if (!isValidElement<TextProps>(child) || child.type !== Text) return child;
+          if (!props['aria-expanded'] || index !== 0) {
+            return cloneElement(child, { style: [child.props.style, { maxWidth: '100%' }] });
+          }
           const style = StyleSheet.flatten(child.props.style);
           const width = style?.width;
           if (typeof width !== 'number') return child;

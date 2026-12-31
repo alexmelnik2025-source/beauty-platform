@@ -105,7 +105,7 @@ test('release validates the note and retries only the failed client list read', 
   });
   await page.route('**/one/release', (route) => {
     writes.push(route.request().postDataJSON());
-    return route.fulfill({ json: {} });
+    return route.fulfill({ json: { customerId: 'one', releasedAt: '2027-01-08T10:00:00.000Z' } });
   });
   await openBusinessMenu(page, pl.guard.open);
   await page.getByRole('button', { name: pl.guard.releaseOne.replace('{name}', name) }).click();

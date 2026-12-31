@@ -144,7 +144,7 @@ export function operationLine(
   timeZone: string,
   currency = 'PLN',
 ): string {
-  const money = (amount: number) => formatPrice(Math.round(amount * 100), currency, locale);
+  const money = loyaltyFormatter(currency, locale, 2).format;
   const parts: string[] = [];
   if (Number.isFinite(entry.points)) {
     parts.push(`${entry.points > 0 ? '+' : ''}${money(entry.points)}`);
@@ -346,11 +346,15 @@ export function replaceEarnGroup(
   return next;
 }
 
-export function loyaltyMoney(value: number, currency: string, locale: DayLocale) {
+function loyaltyFormatter(currency: string, locale: DayLocale, minimumFractionDigits: number) {
   return new Intl.NumberFormat(moneyLocale(currency, INTL_LOCALE[locale]), {
     style: 'currency',
     currency,
-    minimumFractionDigits: 0,
+    minimumFractionDigits,
     maximumFractionDigits: 2,
-  }).format(value);
+  });
+}
+
+export function loyaltyMoney(value: number, currency: string, locale: DayLocale) {
+  return loyaltyFormatter(currency, locale, 0).format(value);
 }

@@ -102,7 +102,10 @@ export function servicePriceText(
 
 /** "ul. Marszałkowska 1, Warszawa" — the parts the salon filled in. */
 export function salonAddress(salon: ClientAppointment['salon']): string {
-  return [salon.addressLine, salon.city].filter((part) => part.trim()).join(', ');
+  return [salon.addressLine, salon.city]
+    .map((part) => (typeof part === 'string' ? part.trim() : ''))
+    .filter(Boolean)
+    .join(', ');
 }
 
 /**
@@ -277,7 +280,13 @@ export function ratingText(
   text: string,
   locale: Locale,
 ): string | null {
-  if (salon.rating === null || salon.reviewCount === 0) return null;
+  if (
+    salon.rating === null ||
+    !Number.isFinite(salon.rating) ||
+    !Number.isSafeInteger(salon.reviewCount) ||
+    salon.reviewCount <= 0
+  )
+    return null;
   const rating = new Intl.NumberFormat(LOCALE_TAGS[locale], {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,

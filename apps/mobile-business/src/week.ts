@@ -1,3 +1,4 @@
+import { isWorkingInterval } from './hours';
 import type { Calendar } from './api';
 import { fill, type Dictionary } from './i18n';
 import { addDays, timeIn } from './day';
@@ -38,8 +39,8 @@ export function weekSummary(calendar: Calendar, from: string): WeekDay[] {
   for (let i = 0; i < 7; i++) {
     days.set(addDays(from, i), { visits: 0, waiting: 0, first: null, end: '', working: 0 });
   }
-  for (const visit of calendar.appointments) {
-    const day = days.get(visit.date);
+  for (const visit of calendar.appointments ?? []) {
+    const day = days.get(visit?.date);
     if (
       !day ||
       visit.status === 'held' ||
@@ -49,13 +50,15 @@ export function weekSummary(calendar: Calendar, from: string): WeekDay[] {
       continue;
     day.visits++;
     if (visit.awaitingApproval) day.waiting++;
+    // A partial visit still counts but cannot establish a time span.
+    if (!visit.time || !(Date.parse(visit.start) < Date.parse(visit.end))) continue;
     if (!day.first || Date.parse(visit.start) < Date.parse(day.first.start)) day.first = visit;
     if (!day.end || Date.parse(visit.end) > Date.parse(day.end)) day.end = visit.end;
   }
-  for (const specialist of calendar.staff) {
-    for (const shift of specialist.days) {
-      const day = days.get(shift.date);
-      if (day && shift.intervals.length) day.working++;
+  for (const specialist of calendar.staff ?? []) {
+    for (const shift of specialist?.days ?? []) {
+      const day = days.get(shift?.date);
+      if (day && shift.intervals?.some(isWorkingInterval)) day.working++;
     }
   }
   return Array.from(days, ([date, { visits, waiting, first, end, working }]) => ({
@@ -63,7 +66,10 @@ export function weekSummary(calendar: Calendar, from: string): WeekDay[] {
     visits,
     waiting,
     working,
-    span: first ? `${first.time}–${timeIn(end, calendar.location.timezone)}` : null,
+    span:
+      first && calendar.location?.timezone
+        ? `${first.time}–${timeIn(end, calendar.location.timezone)}`
+        : null,
   }));
 }
 

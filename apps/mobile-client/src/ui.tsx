@@ -217,15 +217,16 @@ export function Chip(props: {
 /** Input feedback stays with the field that the client can correct. */
 export function FieldInput({ error, style, ...props }: TextInputProps & { error?: string }) {
   const errorId = useId();
+  const hasError = Boolean(error?.trim());
   return (
     <KeyboardSafe style={{ gap: 4 }}>
       <TextInput
         {...props}
-        aria-invalid={Boolean(error)}
-        {...(error && { 'aria-describedby': errorId, accessibilityHint: error })}
-        style={[styles.touchTarget, style, error && styles.invalid]}
+        aria-invalid={hasError}
+        {...(hasError && { 'aria-describedby': errorId, accessibilityHint: error })}
+        style={[styles.touchTarget, style, hasError && styles.invalid]}
       />
-      {error ? <ErrorText nativeID={errorId}>! {error}</ErrorText> : null}
+      {hasError ? <ErrorText nativeID={errorId}>! {error}</ErrorText> : null}
     </KeyboardSafe>
   );
 }

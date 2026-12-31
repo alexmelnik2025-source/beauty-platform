@@ -12,7 +12,7 @@ import {
   type Locale,
   type VisitReservations,
 } from '../api';
-import { formatPrice } from '../day';
+import { formatPrice, wrapAmount } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { Button, colors } from '../ui';
@@ -30,7 +30,15 @@ function checkedReservations(data: VisitReservations) {
   if (
     !Array.isArray(data?.reservations) ||
     data.reservations.some(
-      (row) => !row?.id || !['reserved', 'handed', 'cancelled', 'expired'].includes(row.status),
+      (row) =>
+        typeof row?.id !== 'string' ||
+        !row.id.trim() ||
+        ((row.status === 'reserved' || row.status === 'handed') &&
+          (typeof row.name !== 'string' ||
+            !row.name.trim() ||
+            !Number.isSafeInteger(row.quantity) ||
+            row.quantity < 1)) ||
+        !['reserved', 'handed', 'cancelled', 'expired'].includes(row.status),
     )
   )
     throw new ApiError(200, 'Incomplete visit reservations');
@@ -65,7 +73,7 @@ function canHand(r: VisitReservations['reservations'][number]) {
   return (r.productActive as boolean | undefined) !== false;
 }
 
-export function ToHandSection(props: {
+type Props = {
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;
@@ -78,7 +86,19 @@ export function ToHandSection(props: {
   onHanded: () => void;
   /** Runs before a product is handed over: the day's settlement marks the visit as "came". */
   prepare?: () => Promise<unknown>;
-}) {
+};
+
+export function ToHandSection(props: Props) {
+  const { salon, appointmentId } = props;
+  return (
+    <VisitProducts
+      key={JSON.stringify([salon.orgId, salon.locationId, appointmentId])}
+      {...props}
+    />
+  );
+}
+
+function VisitProducts(props: Props) {
   const { api, t, salon, appointmentId, canChange, completed, onHanded } = props;
   const p = t.products;
   const [selected, open] = useState<string>();
@@ -167,13 +187,21 @@ export function ToHandSection(props: {
     setError(null);
     try {
       if (action === 'hand-over') await props.prepare?.();
+      if (signal.aborted) return;
       const updated = checkedReservations(
         await reservationAction(api, salon, appointmentId, reservationId, action, saleStaffId),
       );
+      const expected = action === 'hand-over' ? 'handed' : 'cancelled';
+      if (!updated.reservations.some((row) => row.id === reservationId && row.status === expected))
+        throw new ApiError(200, 'Unconfirmed reservation action');
+      if (signal.aborted) {
+        reservationCache.clear(salon);
+        invalidateSaleStock(salon, action === 'hand-over');
+        return;
+      }
       if (hasVisibleReservations(updated)) reservationCache.set(salon, updated, appointmentId);
       else reservationCache.clear(salon);
       invalidateSaleStock(salon, action === 'hand-over');
-      if (signal.aborted) return;
       setData(updated);
       if (action === 'hand-over') onHanded();
     } catch (e) {
@@ -229,6 +257,8 @@ export function ToHandSection(props: {
     data.toHandGrosze > 0 &&
     waiting.every((r) => validAmount(r.totalGrosze));
 
+  const total = showTotal ? fill(p.toHandTotal, { amount: money(data.toHandGrosze) }) : null;
+
   function actionButton(r: VisitReservations['reservations'][number], action: Action) {
     const give = action === 'hand-over';
     const label = fill(give ? p.toHandGiveFor : p.toHandCancelFor, { name: r.name });
@@ -252,7 +282,11 @@ export function ToHandSection(props: {
             a11yLabel={t.day.refresh + ' · ' + r.name}
             onPress={() => {
               const signal = lifetime.current?.signal;
-              if (signal && !signal.aborted) return verify(r.id, action, signal);
+              if (!signal || signal.aborted || submitting.current) return;
+              submitting.current = true;
+              return verify(r.id, action, signal).finally(() => {
+                submitting.current = false;
+              });
             }}
           />
         )}
@@ -275,7 +309,9 @@ export function ToHandSection(props: {
               </Text>
             </Text>
             {validAmount(r.totalGrosze) ? (
-              <Text style={styles.muted}>{money(r.totalGrosze)}</Text>
+              <Text style={styles.muted} accessibilityLabel={money(r.totalGrosze)}>
+                {wrapAmount(money(r.totalGrosze))}
+              </Text>
             ) : (
               <View style={styles.feedback}>
                 <Text style={[styles.muted, styles.invalid]}>{priceLabel}</Text>
@@ -335,9 +371,9 @@ export function ToHandSection(props: {
           {completed && !canHand(current) && <Text>{t.businessMenu.orders.reserved}</Text>}
         </HandoverSheet>
       )}
-      {showTotal ? (
-        <Text style={styles.muted}>
-          {fill(p.toHandTotal, { amount: money(data.toHandGrosze) })}
+      {total ? (
+        <Text style={styles.muted} accessibilityLabel={total}>
+          {wrapAmount(total)}
         </Text>
       ) : null}
       {waiting.length > 0 && canChange && !completed ? (

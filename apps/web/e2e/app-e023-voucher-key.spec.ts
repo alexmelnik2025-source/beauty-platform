@@ -59,7 +59,9 @@ for (const sale of [true, false]) {
         amounts.push(req.postDataJSON().amountGrosze);
         if (keys.length === 1 || keys.length === 3)
           return r.fulfill({ status: 504, json: { error: { code: 'TIMEOUT' } } });
-        return r.fulfill({ json: sale ? voucher : details });
+        const { amountGrosze } = req.postDataJSON();
+        const sold = { ...voucher, amountGrosze, balanceGrosze: amountGrosze };
+        return r.fulfill({ json: sale ? sold : details });
       });
       await open(page);
       if (sale) await button(page, v.newTitle).click();
@@ -129,6 +131,7 @@ async function salon(page: Page, kind: Kind) {
     if (r.request().method() === 'GET') return r.fulfill({ json: list() });
     const key = r.request().headers()['idempotency-key'] ?? '';
     server.keys.push(key);
+    const { amountGrosze } = r.request().postDataJSON();
     // As the API does: a known key replays the answer and applies nothing.
     const replayed = replies.has(key);
     if (!replayed) {
@@ -137,7 +140,13 @@ async function salon(page: Page, kind: Kind) {
       replies.set(
         key,
         kind === 'sale'
-          ? { ...voucher, id: 'sold' + server.applied, code: 'SOLD000' + server.applied }
+          ? {
+              ...voucher,
+              id: 'sold' + server.applied,
+              code: 'SOLD000' + server.applied,
+              amountGrosze,
+              balanceGrosze: amountGrosze,
+            }
           : details(),
       );
     }

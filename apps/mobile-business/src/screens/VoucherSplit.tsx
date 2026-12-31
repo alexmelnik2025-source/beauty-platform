@@ -108,6 +108,21 @@ export function VoucherSplit({
   setMethod: (method: RestMethod) => void;
   disabled: boolean;
 }) {
+  if (
+    !Number.isSafeInteger(balanceGrosze) ||
+    balanceGrosze < 0 ||
+    !Number.isSafeInteger(split?.voucher) ||
+    split.voucher < 0 ||
+    split.voucher > balanceGrosze ||
+    !Number.isSafeInteger(split.rest) ||
+    split.rest < 0
+  ) {
+    return (
+      <Text accessibilityRole="alert" style={s.text}>
+        {t.error.generic}
+      </Text>
+    );
+  }
   const w = t.checkout;
   const money = (grosze: number) => visitMoney(grosze, currency, locale, true);
   const rest = money(split.rest);

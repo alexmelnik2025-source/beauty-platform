@@ -7,12 +7,15 @@ type Priced = Pick<
 
 /** What the client pays at the salon: the service and the products put aside, less the rest. */
 export function visitDue(visit: Priced, productsGrosze = 0): number {
-  return Math.max(
-    0,
-    visit.service.priceGrosze +
-      productsGrosze -
-      (visit.discountGrosze ?? 0) -
-      (visit.reservedBonusGrosze ?? 0) -
-      (visit.paidBonusGrosze ?? 0),
-  );
+  const price = visit.service?.priceGrosze;
+  const { discountGrosze = 0, reservedBonusGrosze = 0, paidBonusGrosze = 0 } = visit;
+  const amounts = [price, productsGrosze, discountGrosze, reservedBonusGrosze, paidBonusGrosze];
+
+  // Both visit screens use formatPrice, which displays a dash for an invalid total.
+  if (!amounts.every((amount) => Number.isSafeInteger(amount) && amount >= 0)) return NaN;
+
+  const total = price + productsGrosze;
+  if (!Number.isSafeInteger(total)) return NaN;
+
+  return Math.max(0, total - discountGrosze - reservedBonusGrosze - paidBonusGrosze);
 }

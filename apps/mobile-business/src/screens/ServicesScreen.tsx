@@ -64,7 +64,7 @@ import {
 } from '../services';
 import { BusinessNetworkContext, Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
-import { SalonReadCache } from './HistoryScreen';
+import { SalonReadCache, useScreenLifetime } from './HistoryScreen';
 import { catalogServices, catalogStaff } from './HappyHoursScreen';
 
 const catalogCategories = new SalonReadCache<ServiceCategoryList>();
@@ -125,6 +125,7 @@ export function ServicesScreen(props: {
 }) {
   const { api, t, salon, locale, onBack } = props;
   const selection = salonSelectionKey(salon);
+  const lifetime = useScreenLifetime(salon, selection);
   const u = t.services;
   const [services, setServices] = useState<Service[] | null>(null);
   const [categories, setCategories] = useState<ServiceCategoryList>([]);
@@ -816,7 +817,11 @@ export function ServicesScreen(props: {
             value={row.price}
             onChangeText={(price) => set({ price })}
             keyboardType="decimal-pad"
-            placeholder={`${priceInput(service.priceGrosze)} ${currencySign(salon.currency)}`}
+            placeholder={
+              Number.isFinite(service.priceGrosze)
+                ? `${priceInput(service.priceGrosze)} ${currencySign(salon.currency)}`
+                : undefined
+            }
             containerStyle={styles.small}
             style={[styles.input, { paddingVertical: 8 }]}
           />
@@ -826,7 +831,11 @@ export function ServicesScreen(props: {
             value={row.duration}
             onChangeText={(duration) => set({ duration })}
             keyboardType="number-pad"
-            placeholder={`${service.durationMinutes} ${u.units.min}`}
+            placeholder={
+              Number.isFinite(service.durationMinutes)
+                ? `${service.durationMinutes} ${u.units.min}`
+                : undefined
+            }
             containerStyle={styles.small}
             style={[styles.input, { paddingVertical: 8 }]}
           />
@@ -1057,6 +1066,7 @@ export function ServicesScreen(props: {
       pending.ids = ids;
       return;
     }
+    const signal = lifetime.current?.signal;
     const job = { kind, ids };
     sorting.current = job;
     setMoving(kind);
@@ -1073,6 +1083,7 @@ export function ServicesScreen(props: {
           () => job.ids,
           write,
           async () => {
+            if (signal?.aborted) throw new Error('Screen closed');
             checked = undefined;
             checked = await checkServiceRead(read);
             return checked;
@@ -1083,7 +1094,7 @@ export function ServicesScreen(props: {
       } catch (error) {
         // Restore the server order before accepting another move.
         if (checked) apply(checked);
-        else load([kind]);
+        else if (!signal?.aborted) load([kind]);
         throw error;
       }
     }
@@ -1095,7 +1106,7 @@ export function ServicesScreen(props: {
           (rows) => priceList(rows, categories).flatMap((g) => g.services.map((s) => s.id)),
           setServices,
         );
-        load(['categories']);
+        if (!signal?.aborted) load(['categories']);
       } else {
         await persist(
           (order) => api.reorderServiceCategories(...args, order),
@@ -1103,7 +1114,7 @@ export function ServicesScreen(props: {
           (rows) => [...rows].sort(byCategoryOrder).map((c) => c.id),
           setCategories,
         );
-        load(['services']);
+        if (!signal?.aborted) load(['services']);
       }
       setInfo(u.orderSaved);
       setFieldError(null);
@@ -1705,7 +1716,9 @@ const ServiceCard = memo(function ServiceCard({
   const availability =
     problem === 'hidden' ? u.hidden : problem === 'nobody' ? u.nobody : undefined;
   const duration = durationText(service.durationMinutes, u.units);
-  const amount = formatPrice(service.priceGrosze, currency, locale);
+  const amount = Number.isFinite(service.priceGrosze)
+    ? formatPrice(service.priceGrosze, currency, locale)
+    : '';
   const detailsId = `service-details-${service.id}`;
   return (
     <Card>

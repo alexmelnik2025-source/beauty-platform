@@ -110,10 +110,14 @@ export function recoveredOrganization(
   organizations: { id: string; name: string; role: string }[],
 ) {
   if (!Array.isArray(organizations)) return 'ambiguous';
+  const unseen = new Set(attempt.previousIds);
   const added = new Map<string, (typeof organizations)[number]>();
   for (const org of organizations) {
     if (typeof org?.id !== 'string' || !org.id.trim()) return 'ambiguous';
-    if (attempt.previousIds.includes(org.id)) continue;
+    if (attempt.previousIds.includes(org.id)) {
+      unseen.delete(org.id);
+      continue;
+    }
     if (
       !['owner', 'manager', 'staff'].includes(org.role) ||
       typeof org.name !== 'string' ||
@@ -127,5 +131,6 @@ export function recoveredOrganization(
   const owners = [...added.values()].filter((org) => org.role === 'owner');
   const matches = owners.filter((org) => org.name === attempt.name);
   if (matches.length === 1) return matches[0];
-  return owners.length ? 'ambiguous' : null;
+  // A partial membership list cannot rule out a committed creation.
+  return owners.length || unseen.size ? 'ambiguous' : null;
 }

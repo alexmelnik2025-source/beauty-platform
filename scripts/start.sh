@@ -5,7 +5,6 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-COMPOSE=(docker compose --env-file .env -f compose.production.yml)
 
 if grep -qE 'replace-|example\.invalid' .env; then
   echo "Fill in .env first — these lines still have example values:" >&2
@@ -13,12 +12,4 @@ if grep -qE 'replace-|example\.invalid' .env; then
   exit 1
 fi
 
-echo "1/4 Building images (takes a few minutes the first time)"
-"${COMPOSE[@]}" build --quiet
-echo "2/4 Starting the database"
-"${COMPOSE[@]}" up -d --wait postgres
-echo "3/4 Migrations"
-"${COMPOSE[@]}" --profile maintenance run --rm migrate
-echo "4/4 Starting API and web"
-"${COMPOSE[@]}" up -d api web
-./scripts/check.sh
+exec ./scripts/update.sh --first-start

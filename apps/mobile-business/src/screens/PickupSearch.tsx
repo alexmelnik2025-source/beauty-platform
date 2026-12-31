@@ -1,4 +1,4 @@
-import { type ComponentRef, useEffect, useId, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import type { Locale, ShippingOrder } from '../api';
 import { DICTIONARIES } from '../i18n';
@@ -53,6 +53,17 @@ export function PickupSearch({
   // Native callbacks can arrive after the next scanner has opened.
   const scanId = useRef(0);
   const [requesting, setRequesting] = useState(false);
+  useLayoutEffect(() => {
+    if (!canScan) {
+      setCamera(null);
+      setRequesting(false);
+      fail(false);
+    }
+    return () => {
+      // Ignore pending permissions and native events after access loss or unmount.
+      scanId.current++;
+    };
+  }, [canScan]);
   const problemId = useId();
   const order = orders && findPickup(orders, value);
   const labels = DICTIONARIES[locale].businessMenu.orders;
@@ -67,17 +78,21 @@ export function PickupSearch({
           : '';
 
   async function scan() {
+    const id = ++scanId.current;
     setRequesting(true);
     setInvalid(false);
     fail(false);
     try {
       const module = await import('expo-camera');
-      if (!(await module.Camera.requestCameraPermissionsAsync()).granted) return fail(true);
-      setCamera({ CameraView: module.CameraView, id: ++scanId.current });
+      if (id !== scanId.current) return;
+      const permission = await module.Camera.requestCameraPermissionsAsync();
+      if (id !== scanId.current) return;
+      if (!permission?.granted) return fail(true);
+      setCamera({ CameraView: module.CameraView, id });
     } catch {
-      fail(true);
+      if (id === scanId.current) fail(true);
     } finally {
-      setRequesting(false);
+      if (id === scanId.current) setRequesting(false);
     }
   }
   return (

@@ -195,7 +195,14 @@ test('a failed day can be retried and rapid confirmation sends one request', asy
   await submissions[0]!.fulfill({
     json: {
       manageToken: 'test',
-      appointment: { date, time, service: { name: service }, staff: { displayName: 'Kasia' } },
+      appointment: {
+        id: 'visit',
+        status: 'confirmed',
+        date,
+        time,
+        service: { name: service },
+        staff: { displayName: 'Kasia' },
+      },
     },
   });
   await expect(page.getByRole('heading', { name: t.book.doneTitle })).toBeVisible();

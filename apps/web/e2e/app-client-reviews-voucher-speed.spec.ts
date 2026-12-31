@@ -142,6 +142,7 @@ test('salon reuses review pages and one voucher lookup handles repeated submits'
     await voucher
   ).fulfill({
     json: {
+      code: 'CT1234',
       status: 'active',
       currency: 'PLN',
       balanceGrosze: 1500,
@@ -219,6 +220,7 @@ test('cancelled visit reuses reserved products on return', async ({ page }) => {
             productId: 'pomade',
             name: 'Pomada',
             quantity: 1,
+            unitPriceGrosze: 5900,
             totalGrosze: 5900,
             status: 'reserved',
           },
@@ -294,8 +296,10 @@ test('reopening a visit waits for the save and then fetches the salon reply', as
     reservations: [
       {
         id: 'pomade',
+        productId: 'pomade',
         name: 'Pomada',
         quantity: 1,
+        unitPriceGrosze: 1500,
         totalGrosze: 1500,
         status: 'handed',
       },
@@ -358,7 +362,15 @@ test('a late product list cannot replace the reopened visit', async ({ page }) =
   const list = (name: string) => ({
     currency: 'PLN',
     reservations: [
-      { id: 'r1', productId: 'r1', name, quantity: 1, totalGrosze: 1500, status: 'reserved' },
+      {
+        id: 'r1',
+        productId: 'r1',
+        name,
+        quantity: 1,
+        unitPriceGrosze: 1500,
+        totalGrosze: 1500,
+        status: 'reserved',
+      },
     ],
   });
   let hold!: (route: Route) => void;

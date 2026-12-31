@@ -70,6 +70,17 @@ function permissionChange<K extends string, T>(
   return next;
 }
 
+function hasEditableRights(member: Member) {
+  return (
+    typeof member.membershipId === 'string' &&
+    member.membershipId.length > 0 &&
+    Number.isInteger(member.version) &&
+    !!member.overrides &&
+    typeof member.overrides === 'object' &&
+    !Array.isArray(member.overrides)
+  );
+}
+
 interface Directory {
   categories: StaffCategoryList;
   people: MemberList;
@@ -182,14 +193,35 @@ function SalonPermissions(props: Props) {
       try {
         const [perms, directory] = await Promise.all([
           includeCatalog
-            ? readWhileOpen(catalogCache, salon, signal, () => api.permissions(orgId))
+            ? readWhileOpen(catalogCache, salon, signal, async () => {
+                const result = await api.permissions(orgId);
+                if (
+                  !result?.me?.role ||
+                  !result.me.permissions ||
+                  !Array.isArray(result.permissions) ||
+                  result.permissions.some(
+                    (item) => !item?.key || typeof item.default !== 'boolean',
+                  ) ||
+                  (result.sections != null && !Array.isArray(result.sections))
+                )
+                  throw new Error('Invalid permission catalog');
+                return result;
+              })
             : null,
           readWhileOpen(directoryCache, salon, signal, async () => {
             const [categories, members] = await Promise.all([
               api.staffCategories(orgId),
               api.members(orgId),
             ]);
-            return { categories, people: specialistsWithAccess(members, locationId) };
+            if (
+              !Array.isArray(categories) ||
+              !Array.isArray(members) ||
+              categories.some((category) => !category?.id || typeof category.name !== 'string')
+            )
+              throw new Error('Invalid permission directory');
+            const people = specialistsWithAccess(members, locationId);
+            if (!people.every(hasEditableRights)) throw new Error('Incomplete staff permissions');
+            return { categories, people };
           }),
         ]);
         if (signal.aborted) return false;
@@ -319,6 +351,13 @@ function SalonPermissions(props: Props) {
           staffCategoryId: editing.categoryId,
           overrides: editing.overrides,
         });
+        if (
+          saved?.membershipId !== member.membershipId ||
+          !specialistsWithAccess([saved], locationId).length ||
+          !hasEditableRights(saved) ||
+          !saved.permissions
+        )
+          throw new Error('Invalid saved staff member');
         return {
           people: people.map((person) =>
             person.membershipId === saved.membershipId ? saved : person,

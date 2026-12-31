@@ -2,19 +2,20 @@ import type { ReactNode } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Locale } from '../api';
 import { minus, result } from '../dayNet';
-import type { DayReport, ReportPart, ReportPerson, ReportRow, ReportSale } from '../dayReport';
+import {
+  knownCount,
+  reportCounts,
+  type DayReport,
+  type ReportPart,
+  type ReportPerson,
+  type ReportRow,
+  type ReportSale,
+} from '../dayReport';
 import { fill, type Dictionary } from '../i18n';
 import { colors, Pressable } from '../ui';
 import { Amount, DayNetSummary, MoneyRow, Payments, Rows } from './DayNetSummary';
 import { byMethod, dayNetWords, methodName } from './dayNetWords';
-import {
-  counted,
-  countWord,
-  dayReportWords,
-  payParts,
-  servedText,
-  withPercent,
-} from './dayReportWords';
+import { counted, countWord, dayReportWords, payParts, withPercent } from './dayReportWords';
 import { DayNotes } from './PaymentNote';
 import { rateStepWords } from './rateStepWords';
 
@@ -29,7 +30,7 @@ function costText(part: ReportPart, { locale, money }: Shared) {
   const w = dayNetWords[locale];
   const cost = part.purchaseCostGrosze;
   const missing = part.productsWithoutCost ?? 0;
-  if (cost === null) return null;
+  if (cost == null) return null;
   return {
     known: cost !== 0 || !missing ? cost : null,
     text: (amount: (value: number) => string = money) =>
@@ -69,8 +70,10 @@ export function SalonDay({
           revenue,
           netLabel,
           netAmount,
-          servedText(report, locale),
-        ].join(' · ')}
+          reportCounts(report, locale),
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         onPress={onTeam}
         style={s.card}
       >
@@ -84,8 +87,8 @@ export function SalonDay({
           <Amount style={s.netAmount}>{netAmount}</Amount>
         </View>
         <View style={s.tiles}>
-          {report.clients !== null && tile(report.clients, 'clientForms')}
-          {tile(report.services, 'serviceForms')}
+          {knownCount(report.clients) && tile(report.clients, 'clientForms')}
+          {knownCount(report.services) && tile(report.services, 'serviceForms')}
         </View>
       </Pressable>
       {net ? (
@@ -127,9 +130,9 @@ export function TeamDay({
           testID={'day-staff-' + person.id}
           icon={<Text style={s.initial}>{person.name.trim().charAt(0).toUpperCase()}</Text>}
           name={person.name}
-          hint={servedText(person, locale)}
+          hint={reportCounts(person, locale)}
           status={
-            person.settled !== null && (
+            person.settled != null && (
               <Text style={person.settled ? s.settled : s.unsettled}>
                 {person.settled ? t.accounting.done : t.accounting.pending}
               </Text>
@@ -153,7 +156,7 @@ export function TeamDay({
             icon={<BagIcon />}
             name={w.sale}
             hint={
-              sale.quantity !== null
+              knownCount(sale.quantity)
                 ? fill(w.inSalon, { n: counted(sale.quantity, 'productForms', locale) })
                 : undefined
             }
@@ -230,7 +233,7 @@ function PartRows({
     <Rows>
       <MoneyRow first bold label={w.revenue} value={money(part.revenueGrosze)} />
       <Payments {...shared} payments={part.payments ?? []} />
-      {part.vatGrosze !== null && <MoneyRow label="VAT" value={minus(part.vatGrosze, money)} />}
+      {part.vatGrosze != null && <MoneyRow label="VAT" value={minus(part.vatGrosze, money)} />}
       {pay}
       {cost && (cost.known !== 0 || cost.hint) && (
         <MoneyRow
@@ -242,7 +245,7 @@ function PartRows({
       {keeps && (
         <MoneyRow
           bold
-          label={part.netGrosze === null ? dayReportWords[locale].keeps : w.net}
+          label={part.netGrosze == null ? dayReportWords[locale].keeps : w.net}
           value={result(kept(part, commission), money)}
         />
       )}

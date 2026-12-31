@@ -74,18 +74,62 @@ export function birthdayText(birthday: string | null | undefined, locale: Locale
   }).format(new Date(Date.UTC(2028, saved.month - 1, saved.day)));
 }
 
-/**
- * The profile already has the client (read at sign-in and when the app starts), so the row asks
- * the server nothing more. What the client saved since then is kept here, per account, so a
- * reopened "Moje bonusy" shows it.
- */
-const saved = new Map<string, string | null>();
+type Profile = { id: string; birthday?: string | null };
+type Edit = {
+  id: string;
+  profile?: WeakSet<Profile>;
+  saved?: string | null;
+};
 
-export function knownBirthday(person: { id: string; birthday?: string | null }): string | null {
-  const birthday = saved.has(person.id) ? saved.get(person.id) : person.birthday;
-  return birthday && parts(birthday) ? birthday : null;
+type ProfileState = Edit & {
+  original: Profile['birthday'];
+  fallback?: string | null;
+};
+
+// Reopening the row reuses the same profile. Do not retain the client object.
+let current: ProfileState | undefined;
+let pending: Edit | undefined;
+
+export function knownBirthday(person: Profile): string | null {
+  const { id, birthday } = person;
+  const fromProfile = birthday && parts(birthday) ? birthday : null;
+  if (typeof id !== 'string' || !id.trim()) {
+    current = pending = undefined;
+    return fromProfile;
+  }
+
+  // A late confirmation can only update the object that initiated the edit.
+  if (pending?.id === id && pending.profile?.has(person) && pending.saved !== undefined)
+    return pending.saved;
+
+  if (current?.id === id && current.profile?.has(person) && current.original === birthday)
+    return current.saved === undefined ? fromProfile : current.saved;
+
+  const prior = current?.id === id ? current : undefined;
+  // Older servers omit the field. A partial read can be followed by the
+  // original date again. Explicit null and changed dates always supersede it.
+  const fallback = birthday === undefined ? prior?.original : undefined;
+  const restored = fromProfile && prior?.fallback === fromProfile;
+  let saved = restored ? prior.saved : undefined;
+  if (birthday === undefined && pending?.id === id && !pending.profile) saved = pending.saved;
+
+  // Drop the previous date on account switch, keeping only a weak identity
+  // for a write still in flight.
+  pending = current && !prior ? { id: current.id, profile: current.profile } : undefined;
+  current = {
+    id,
+    profile: new WeakSet([person]),
+    original: birthday,
+    fallback: restored ? fromProfile : fallback,
+    saved,
+  };
+  return saved === undefined ? fromProfile : saved;
 }
 
 export function rememberBirthday(personId: string, birthday: string | null): void {
-  if (typeof personId === 'string' && personId.trim()) saved.set(personId, birthday);
+  if (typeof personId !== 'string' || !personId.trim()) return;
+  const saved = birthday && parts(birthday) ? birthday : null;
+  if (current?.id === personId) current.saved = saved;
+  else if (pending?.id === personId) pending.saved = saved;
+  else pending = { id: personId, saved };
 }

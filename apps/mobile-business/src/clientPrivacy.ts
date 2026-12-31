@@ -25,6 +25,7 @@ export function shareExport(
   data: CustomerExport,
   tools: CsvShareTools,
 ): Promise<CsvShareResult> {
+  if (!customerId.trim() || data?.client?.id !== customerId) return Promise.resolve('failed');
   return shareCsv({ fileName: exportFileName(customerId), csv: exportText(data) }, tools);
 }
 
@@ -33,8 +34,12 @@ export function eraseErrorText(error: unknown, t: Dictionary): string | null {
   if (!(error instanceof ApiError)) return null;
   const p = t.clientPrivacy;
   if (error.status === 403) return p.ownerOnly;
+  if (error.status !== 409) return null;
   if (error.code === 'CUSTOMER_HAS_UPCOMING_VISITS') {
-    const n = error.details.find((d) => d.path === 'upcoming')?.message.trim();
+    const count = Array.isArray(error.details)
+      ? error.details.find((d) => d?.path === 'upcoming')?.message
+      : undefined;
+    const n = typeof count === 'string' ? count.trim() : '';
     return n && /^[1-9]\d*$/.test(n) ? `${p.upcoming} (${n})` : p.upcoming;
   }
   if (error.code === 'CUSTOMER_ANONYMIZED') return p.already;

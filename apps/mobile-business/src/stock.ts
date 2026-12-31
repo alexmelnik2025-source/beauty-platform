@@ -27,6 +27,7 @@ export function hasSaleStock(stockQuantity: number | null, reserved = 0): boolea
 }
 
 export function visitSaleProducts(list: ProductList): VisitSaleProduct[] {
+  if (!Array.isArray(list?.products)) return [];
   const reserved = new Map<string, number>();
   for (const row of list.reserved ?? []) {
     if (row?.quantity > 0) reserved.set(row.productId, row.quantity);
@@ -137,7 +138,8 @@ export function orderQuantity(
   sold30: number,
 ): number {
   const stock = wholeStock(item.stockQuantity ?? 0);
-  const target = Math.max(sold30, (item.effectiveLowStockAt ?? 0) + 1, 1);
+  const demand = Number.isFinite(sold30) ? Math.ceil(sold30) : 0;
+  const target = Math.max(demand, wholeStock(item.effectiveLowStockAt ?? 0) + 1);
   return Math.max(target - stock, 1);
 }
 
@@ -204,6 +206,7 @@ export async function checkDelivery(
   lines: DeliveryLine[],
 ) {
   const { products } = await api.products(orgId, locationId);
+  if (!lines.length) return { products, status: 'unknown' as const };
   const stock = new Map(products.map((x) => [x.id, x.stockQuantity]));
   const states = await Promise.all(
     lines.map(async ({ productId, quantity, before }) => {

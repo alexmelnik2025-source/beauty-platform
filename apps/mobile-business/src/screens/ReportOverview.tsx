@@ -77,9 +77,24 @@ export const ReportOverview = memo(function ReportOverview({
   const labels = reportLabels[locale];
   const titles = reportTitles(r, locale);
   const { totals, products, stocktakes, deliveries, staff, payouts } = report;
-  const series = report.series ?? [];
-  const staffIds = new Set(staff?.map((row) => row.id));
-  const payoutOnly = payouts?.filter((row) => !staffIds.has(row.staffId));
+  const series = useMemo(
+    () =>
+      Array.isArray(report.series)
+        ? report.series.filter(
+            (point) =>
+              typeof point?.key === 'string' && point.key && Number.isFinite(point.revenueGrosze),
+          )
+        : [],
+    [report.series],
+  );
+  const staffRows = Array.isArray(staff) ? staff.filter((row) => row != null) : [];
+  const staffIds = new Set(staffRows.map((row) => row.id));
+  const payoutOnly = new Set<string>();
+  if (Array.isArray(payouts)) {
+    for (const row of payouts) {
+      if (row?.staffId && !staffIds.has(row.staffId)) payoutOnly.add(row.staffId);
+    }
+  }
   const spansYears = report.from?.slice(0, 4) !== report.to?.slice(0, 4);
   const dates = useMemo(() => {
     const repeatedMonth = report.granularity === 'month' && series.length > 12;
@@ -91,7 +106,7 @@ export const ReportOverview = memo(function ReportOverview({
   const highest = Math.max(0, ...series.map((p) => p.revenueGrosze));
   const lowest = Math.min(0, ...series.map((p) => p.revenueGrosze));
   const span = highest - lowest || 1;
-  const revenue = money(totals.revenueGrosze);
+  const revenue = Number.isFinite(totals?.revenueGrosze) ? money(totals.revenueGrosze) : '—';
   const [selected, setSelected] = useState<string | null>(null);
   const point = series.find((item) => item.key === selected);
   const amount = point ? money(point.revenueGrosze) : revenue;
@@ -120,8 +135,8 @@ export const ReportOverview = memo(function ReportOverview({
       : ([labels.received, deliveries?.quantity] as const);
   const rows: [ReportPage, string?][] = [
     ['services', revenue],
-    ['team', reportCount(locale, 'staff', (staff?.length ?? 0) + (payoutOnly?.length ?? 0))],
-    ['products', money(products.totalGrosze)],
+    ['team', reportCount(locale, 'staff', staffRows.length + payoutOnly.size)],
+    ['products', Number.isFinite(products?.totalGrosze) ? money(products.totalGrosze) : '—'],
   ];
   if (report.scope === 'location')
     rows.push([
@@ -132,12 +147,12 @@ export const ReportOverview = memo(function ReportOverview({
           ' ' +
           fill(r.deliveriesPieces, { n: String(stock[1]) }),
     ]);
-  rows.push(['clients', labels.clients], ['payments', reportCount(locale, 'paid', totals.paid)]);
+  rows.push(['clients', labels.clients], ['payments', reportCount(locale, 'paid', totals?.paid)]);
   if (
     report.scope === 'location' ||
-    totals.visits > 0 ||
-    products.quantity > 0 ||
-    products.totalGrosze !== 0
+    totals?.visits > 0 ||
+    products?.quantity > 0 ||
+    (Number.isFinite(products?.totalGrosze) && products.totalGrosze !== 0)
   )
     rows.push(['files']);
   return (

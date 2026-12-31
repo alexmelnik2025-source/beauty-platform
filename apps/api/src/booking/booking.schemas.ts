@@ -1,3 +1,4 @@
+import { customerPhoneSchema as phone } from './customer-phone';
 import { applyPromoSchema } from './promo.schemas';
 import { visitWishesInputSchema } from './visit-wishes';
 import { z } from 'zod';
@@ -21,11 +22,6 @@ const email = z
   .toLowerCase()
   .max(254)
   .pipe(z.email({ message: 'must be a valid email address' }));
-
-const phone = z
-  .string()
-  .transform((value) => value.replace(/[\s()-]/g, ''))
-  .pipe(z.string().regex(/^\+[1-9]\d{6,14}$/, 'use international format, e.g. +48123456789'));
 
 const name = z.string().trim().min(1).max(100);
 
@@ -169,7 +165,9 @@ export const listAppointmentsSchema = z
 
 const customerInput = z.object({
   name,
-  phone,
+  phone: phone
+    .or(z.literal(''))
+    .describe('Empty only for a walk-in without email (alreadyHappened=true).'),
   email: email.optional(),
   locale: z.enum(LOCALES).default('pl'),
 });
@@ -207,6 +205,10 @@ export const createAppointmentSchema = z
   .refine((v) => [v.customerId, v.customer, v.waitlistEntryId].filter(Boolean).length === 1, {
     message: 'give either customerId or customer',
     path: ['customer'],
+  })
+  .refine((v) => v.customer?.phone !== '' || (v.alreadyHappened && !v.customer.email), {
+    message: 'A phone is required unless entering a walk-in without contacts',
+    path: ['customer', 'phone'],
   })
   .refine((v) => !v.waitlistEntryId || !v.alreadyHappened, {
     message: 'a waiting client is booked for a time ahead',

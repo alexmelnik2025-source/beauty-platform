@@ -29,7 +29,12 @@ type Props = {
 
 export function MyClientsScreen(props: Props) {
   const { orgId, locationId } = props.salon;
-  return <MyClientsList key={JSON.stringify([orgId, locationId])} {...props} />;
+  // A different API can represent another specialist at the same location.
+  const [scope, setScope] = useState({ api: props.api, revision: 0 });
+  if (scope.api !== props.api) {
+    setScope({ api: props.api, revision: scope.revision + 1 });
+  }
+  return <MyClientsList key={JSON.stringify([orgId, locationId, scope.revision])} {...props} />;
 }
 
 function MyClientsList(props: Props) {
@@ -90,12 +95,17 @@ function MyClientsList(props: Props) {
           // A visit finished meanwhile can move a client to the next page once more.
           const rows = previous?.rows ?? [];
           const known = new Set(rows.map((row) => row.id));
+          const added = page.items.filter((row) => {
+            if (known.has(row.id)) return false;
+            known.add(row.id);
+            return true;
+          });
           setList({
             search,
             total: page.total,
             // The server counts every returned row, including duplicates.
             offset: page.items.length ? offset + page.items.length : page.total,
-            rows: [...rows, ...page.items.filter((row) => !known.has(row.id))],
+            rows: [...rows, ...added],
           });
         },
         (cause) => {

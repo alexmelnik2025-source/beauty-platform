@@ -392,11 +392,16 @@ export function BookingScreen(props: {
       .then(([contact, accepted]) => {
         if (!active) return;
         if (person.id !== initialPersonId) setChoice(switchBookingAccount);
-        setSavedContact(contact);
+        const name = typeof contact.name === 'string' ? contact.name : '';
+        const phone = typeof contact.phone === 'string' ? contact.phone : '';
+        // A malformed identity must not match prior purchases after the client edits it.
+        const badName = contact.name != null && !name.trim();
+        const badPhone = contact.phone != null && !phone.trim();
+        setSavedContact(badName || badPhone ? undefined : contact);
         const dial = dialForTimeZone(salon.timezone);
         const known: ContactForm = {
-          name: contact.name ?? '',
-          phone: contact.phone || `+${dial} `,
+          name,
+          phone: phone || `+${dial} `,
           email: person.email,
           acceptTerms: false,
           marketingConsent: false,
@@ -412,7 +417,7 @@ export function BookingScreen(props: {
           );
         setAcceptedBefore(accepted);
         setTermsRejected(false);
-        setInvalidContact(null);
+        setInvalidContact(badName ? 'name' : badPhone ? 'phone' : null);
         setReady(true);
       })
       .catch((error) => {

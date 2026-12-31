@@ -98,6 +98,7 @@ function StaffProfile(props: ProfileProps) {
   const [loadError, setLoadError] = useState<{ cause: unknown } | null>(null);
   const [saveFailure, setSaveFailure] = useState<{ cause: unknown } | null>(null);
   const saveError = saveFailure && errorText(saveFailure.cause, t);
+  const languageDescription = saveError ? 'profile-languages-error' : 'profile-languages-hint';
   const [saved, setSaved] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const saving = useRef(false);
@@ -227,7 +228,7 @@ function StaffProfile(props: ProfileProps) {
                 accessibilityLabel={p.languages}
                 aria-labelledby="profile-languages-label"
                 aria-invalid={!!saveError}
-                aria-describedby={saveError ? 'profile-languages-error' : 'profile-languages-hint'}
+                aria-describedby={languageDescription}
                 style={[styles.choices, !!saveError && styles.invalid]}
               >
                 {SPOKEN.map((l) => {
@@ -241,6 +242,8 @@ function StaffProfile(props: ProfileProps) {
                       disabled={busy}
                       accessibilityState={{ checked: on, disabled: busy }}
                       aria-checked={on}
+                      aria-invalid={!!saveError}
+                      aria-describedby={languageDescription}
                       onPress={() => {
                         if (saving.current) return;
                         setSaved(false);

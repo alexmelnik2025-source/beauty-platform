@@ -1,6 +1,6 @@
 import type { BusinessApi, SalonReport, StaffCommissions } from './api';
 import { moneyLocale } from './money';
-import { addDays } from './day';
+import { addDays, isScheduleDate } from './day';
 import { rateFields } from './commissions';
 import { OfflineError } from './network';
 
@@ -77,15 +77,18 @@ export function weekdayLong(weekday: number, locale: keyof typeof INTL_LOCALE): 
   );
 }
 
+const dayFormats: Partial<Record<keyof typeof INTL_LOCALE, Intl.DateTimeFormat>> = {};
+
 /** Task 356: a day of the period, short — "pon. 3 lis" / "Mon, 3 Nov" — in the app's language. */
 export function shortDay(date: string, locale: keyof typeof INTL_LOCALE): string {
-  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+  if (!isScheduleDate(date)) return '—';
+  const format = (dayFormats[locale] ??= new Intl.DateTimeFormat(INTL_LOCALE[locale], {
     timeZone: 'UTC',
     weekday: 'short',
     day: 'numeric',
     month: 'short',
-  }).format(new Date(Date.UTC(y, m - 1, d, 12)));
+  }));
+  return format.format(new Date(date));
 }
 
 export interface DayBar {
@@ -117,12 +120,15 @@ export function dayBars(
   }));
 }
 
+const starFormats: Partial<Record<keyof typeof INTL_LOCALE, Intl.NumberFormat>> = {};
+
 /** Task 213: average stars with one decimal in the app's language — "4,5" / "4.5". */
 export function starsText(average: number, locale: keyof typeof INTL_LOCALE): string {
-  return new Intl.NumberFormat(INTL_LOCALE[locale], {
+  const format = (starFormats[locale] ??= new Intl.NumberFormat(INTL_LOCALE[locale], {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
-  }).format(average);
+  }));
+  return format.format(average);
 }
 
 /** Task 216: the busiest hours of the week, most visits first (then earlier in the week). */
@@ -136,7 +142,16 @@ export function peakHours<T extends { weekday: number; hour: number; visits: num
 }
 
 export function reportDays(from: string, to: string) {
+  if (!isScheduleDate(from) || !isScheduleDate(to) || from > to) return 0;
   return 1 + (Date.parse(to) - Date.parse(from)) / 86_400_000;
+}
+
+export function reportPointInRange(key: string, from: string, to: string, monthly: boolean) {
+  if (typeof key !== 'string') return false;
+  if (monthly) {
+    return isScheduleDate(key + '-01') && key >= from.slice(0, 7) && key <= to.slice(0, 7);
+  }
+  return isScheduleDate(key) && key >= from && key <= to;
 }
 
 export function reportGranularity(period: ReportPeriod, from: string, to: string) {

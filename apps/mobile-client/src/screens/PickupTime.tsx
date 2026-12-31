@@ -294,15 +294,15 @@ export function PickupPicker({
   const [day, setDay] = useState(initialDay);
   const [expired, setExpired] = useState(rejected);
 
+  const selectedInstant = Date.parse(pickupAt);
+  const isSelected = (slot: { pickupAt: string }) => Date.parse(slot.pickupAt) === selectedInstant;
   const selected = schedule?.days.find((d) =>
-    row && !day ? d.slots.some((slot) => slot.pickupAt === pickupAt) : d.date === day,
+    row && !day ? d.slots.some(isSelected) : d.date === day,
   );
   const needed = !row || expanded;
   const checkSelection = useEffectEvent((result: Schedule) => {
     if (!pickupAt || !onUnavailable) return;
-    const available = result.days.some((d) =>
-      d.slots.some((slot) => Date.parse(slot.pickupAt) === Date.parse(pickupAt)),
-    );
+    const available = result.days.some((d) => d.slots.some(isSelected));
     if (!available) {
       setExpired(true);
       onUnavailable();
@@ -334,7 +334,7 @@ export function PickupPicker({
     day: 'numeric',
     month: 'short',
   });
-  const chosen = selected?.slots.find((slot) => slot.pickupAt === pickupAt);
+  const chosen = selected?.slots.find(isSelected);
   const selection = selected
     ? [dateLabel.format(new Date(selected.date)), chosen?.time].filter(Boolean).join(' · ')
     : '';
@@ -416,7 +416,7 @@ export function PickupPicker({
                   {selected.slots.map((slot) => (
                     <Chip
                       key={slot.pickupAt}
-                      pressed={pickupAt === slot.pickupAt}
+                      pressed={isSelected(slot)}
                       disabled={busy}
                       label={slot.time}
                       onPress={() => {

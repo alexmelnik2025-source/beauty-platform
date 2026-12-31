@@ -24,6 +24,10 @@ import type { NewVisitPreset } from './waitlist';
 
 export type MyRights = PermissionCatalog['me'];
 
+function hasStaffId(id: unknown): boolean {
+  return typeof id === 'string' && id.trim().length > 0;
+}
+
 /**
  * May this person add visits at all? An owner or manager — always; a specialist with
  * "creates own visits" — only when they are one of the salon's specialists; reception (or whoever
@@ -33,7 +37,7 @@ export function mayAddVisits(me: MyRights, mineId: string | null): boolean {
   if (me.role !== 'staff') return true;
   return (
     me.permissions.manageAllAppointments ||
-    (mineId !== null && me.permissions.createOwnAppointments)
+    (hasStaffId(mineId) && me.permissions.createOwnAppointments)
   );
 }
 
@@ -66,7 +70,7 @@ export function activeServices(services: ServiceList): ServiceList {
         Number.isFinite(s.durationMinutes) &&
         s.durationMinutes > 0 &&
         Array.isArray(s.staffIds) &&
-        s.staffIds.length > 0,
+        s.staffIds.some(hasStaffId),
     )
     .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
 }
@@ -78,6 +82,7 @@ export function priceLocale(currency: string, locale: Locale): Locale {
 
 /** "120 zł" in the list of services: whole amounts without the cents. */
 export function shortPrice(grosze: number, currency: string, locale: Locale): string {
+  if (!Number.isSafeInteger(grosze) || grosze < 0 || !/^[a-z]{3}$/i.test(currency)) return '';
   return new Intl.NumberFormat(moneyLocale(currency, locale), {
     style: 'currency',
     currency,
@@ -95,8 +100,15 @@ export function staffForService(
   me: MyRights,
   mineId: string | null,
 ): StaffList {
+  if (!Array.isArray(staff)) return [];
   const who = staff
-    .filter((s) => s.active && s.serviceIds.includes(serviceId))
+    .filter(
+      (s) =>
+        s?.active &&
+        hasStaffId(s.id) &&
+        Array.isArray(s.serviceIds) &&
+        s.serviceIds.includes(serviceId),
+    )
     .sort((a, b) => a.sortOrder - b.sortOrder);
   if (me.role !== 'staff' || me.permissions.manageAllAppointments) return who;
   return who.filter((s) => s.id === mineId);
@@ -108,7 +120,7 @@ export function freeTimes(
   staffId: string,
   date: string,
 ): { time: string; start: string; label?: string }[] {
-  if (!Array.isArray(availability?.slots)) return [];
+  if (!hasStaffId(staffId) || !Array.isArray(availability?.slots)) return [];
   // Rescheduling can supply just the slots. Service availability must include a valid duration.
   const slotsOnly = !(
     'serviceId' in availability ||
@@ -168,9 +180,18 @@ export function slotShortage(
   time: string,
   durationMinutes: number,
 ): { missing: number; until: string; endOfShift: boolean } | null {
-  const shifts = (
-    calendar.staff.find((s) => s.id === staffId)?.days.find((d) => d.date === date)?.intervals ?? []
-  ).map((i) => ({ start: minutes(i.start), end: minutes(i.end) }));
+  if (!hasStaffId(staffId) || !Array.isArray(calendar?.staff)) return null;
+  const member = calendar.staff.find((s) => s?.id === staffId);
+  if (!Array.isArray(member?.days)) return null;
+  const intervals = member.days.find((d) => d?.date === date)?.intervals;
+  if (
+    !Array.isArray(intervals) ||
+    !intervals.length ||
+    !Array.isArray(calendar.appointments) ||
+    !calendar.location?.timezone
+  )
+    return null;
+  const shifts = intervals.map((i) => ({ start: minutes(i.start), end: minutes(i.end) }));
   const start = minutes(time);
   const free = freeRanges(shifts, gridItems(calendar, date, staffId, '', ''), 1).find(
     (gap) => gap.start <= start && start < gap.end,
@@ -283,9 +304,39 @@ export function newAppointmentBody(input: {
 
 /** After a lost create response, check the salon calendar before repeating the write. */
 export function findSubmittedVisit(visits: Calendar['appointments'], body: NewAppointment) {
-  return visits.find((visit) => {
+  const start = Date.parse(body.start);
+  let incomplete = false;
+  const saved = visits.find((visit) => {
+    const instant = Date.parse(visit?.start);
+    if (!Number.isFinite(instant)) {
+      incomplete = true;
+      return false;
+    }
+    if (
+      instant !== start ||
+      (visit.staff?.id && visit.staff.id !== body.staffId) ||
+      (visit.service?.id && visit.service.id !== body.serviceId)
+    )
+      return false;
     const customer = visit.customer;
-    if (!customer) return false;
+    if (
+      !visit.staff?.id ||
+      !visit.service?.id ||
+      !customer ||
+      (body.customerId && !customer.id) ||
+      (body.customer &&
+        (!customer.name ||
+          customer.phone === undefined ||
+          (body.customer.email && customer.email === undefined))) ||
+      (body.paid && visit.paidAt === undefined) ||
+      !visit.source ||
+      !visit.status ||
+      visit.note === undefined ||
+      visit.paymentMethod === undefined
+    ) {
+      incomplete = true;
+      return false;
+    }
     const sameClient = body.customerId
       ? customer.id === body.customerId
       : body.customer &&
@@ -296,14 +347,14 @@ export function findSubmittedVisit(visits: Calendar['appointments'], body: NewAp
       sameClient &&
       visit.source === 'manual' &&
       visit.status === (body.alreadyHappened ? 'completed' : 'confirmed') &&
-      visit.staff.id === body.staffId &&
-      visit.service.id === body.serviceId &&
-      Date.parse(visit.start) === Date.parse(body.start) &&
       visit.note === (body.note ?? null) &&
       Boolean(visit.paidAt) === Boolean(body.paid) &&
       visit.paymentMethod === (body.paymentMethod ?? null)
     );
   });
+  // An inconclusive read must not authorize another POST after a lost response.
+  if (!saved && incomplete) throw new Error('Incomplete calendar confirmation');
+  return saved;
 }
 
 /** Which message the screen shows when the server says no. */

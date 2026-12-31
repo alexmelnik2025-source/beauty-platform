@@ -65,7 +65,8 @@ export async function marketCard(
   country?: string,
 ) {
   const card = await api.shopProduct(id, { country, signal });
-  if (card.id !== id || !card.offers.length) throw new ApiError(404, 'Product unavailable');
+  if (card?.id !== id || !Array.isArray(card.offers) || !card.offers.length)
+    throw new ApiError(404, 'Product unavailable');
   return card;
 }
 

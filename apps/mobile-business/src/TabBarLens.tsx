@@ -125,8 +125,10 @@ export function TabBarLens<T extends string>({
   const pointer = useRef<{ id: number; x: number; y: number; dragged: boolean } | null>(null);
   function finishDrag(pageX: number) {
     const target = nearestTab(pageX - left.current, widths);
+    const tab = tabs[target];
+    if (!tab) return;
     if (target === index) settle(position, shape, offset, !reduce);
-    onSelect(tabs[target]!.id);
+    onSelect(tab.id);
   }
   // Pointer capture keeps a web drag attached when the finger leaves the capsule.
   const webDrag = {

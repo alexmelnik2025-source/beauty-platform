@@ -10,6 +10,10 @@ export type SpokenLanguage = StaffList[number]['languages'][number];
 
 type SavedLanguages = SpokenLanguage[] | null | undefined;
 
+function languageList(value: SavedLanguages): SpokenLanguage[] {
+  return Array.isArray(value) ? value : [];
+}
+
 /** In the order clients see them; the names are written in the language itself. */
 export const SPOKEN: { code: SpokenLanguage; flag: string; name: string }[] = [
   { code: 'pl', flag: '🇵🇱', name: 'Polski' },
@@ -21,7 +25,7 @@ export const SPOKEN: { code: SpokenLanguage; flag: string; name: string }[] = [
 
 /** Tap a language: on if it was off, off if it was on; always in the clients' order. */
 export function toggleLanguage(list: SavedLanguages, code: SpokenLanguage): SpokenLanguage[] {
-  const current = list ?? [];
+  const current = languageList(list);
   const next = current.includes(code) ? current.filter((c) => c !== code) : [...current, code];
   return SPOKEN.map((l) => l.code).filter((c) => next.includes(c));
 }
@@ -30,7 +34,8 @@ export function toggleLanguage(list: SavedLanguages, code: SpokenLanguage): Spok
 export type LanguageEdits = Partial<Record<SpokenLanguage, boolean>>;
 
 export function selectedLanguages(saved: SavedLanguages, edits: LanguageEdits): SpokenLanguage[] {
-  return SPOKEN.map(({ code }) => code).filter((code) => edits[code] ?? saved?.includes(code));
+  const current = languageList(saved);
+  return SPOKEN.map(({ code }) => code).filter((code) => edits[code] ?? current.includes(code));
 }
 
 export function toggleLanguageEdit(
@@ -38,7 +43,7 @@ export function toggleLanguageEdit(
   edits: LanguageEdits,
   code: SpokenLanguage,
 ): LanguageEdits {
-  const savedValue = saved?.includes(code) ?? false;
+  const savedValue = languageList(saved).includes(code);
   const nextValue = !(edits[code] ?? savedValue);
   const next = { ...edits };
   if (nextValue === savedValue) delete next[code];
@@ -55,12 +60,13 @@ export function sameSelection(a: readonly string[], b: readonly string[]): boole
 
 /** Did anything change compared with what was saved? (Order does not matter.) */
 export function languagesChanged(saved: SavedLanguages, chosen: SpokenLanguage[]): boolean {
-  return !sameSelection(saved ?? [], chosen);
+  return !sameSelection(languageList(saved), chosen);
 }
 
 /** "🇵🇱 🇬🇧" for the profile line; "" when none is chosen. */
 export function flags(list: SavedLanguages): string {
-  return SPOKEN.filter((l) => list?.includes(l.code))
+  const current = languageList(list);
+  return SPOKEN.filter((l) => current.includes(l.code))
     .map((l) => l.flag)
     .join(' ');
 }

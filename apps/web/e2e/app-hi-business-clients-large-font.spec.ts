@@ -50,6 +50,7 @@ test('clients, filters, contacts and bonuses at 200%', async ({ page }) => {
     marketingConsent: null,
   });
   await reply('/loyalty/accounts/hi', {
+    customer: { id: 'hi' },
     balance: 100,
     lifetimeEarned: 200,
     coupons: [],

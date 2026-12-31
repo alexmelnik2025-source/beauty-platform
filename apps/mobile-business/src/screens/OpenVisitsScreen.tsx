@@ -1,5 +1,12 @@
 import { memo, useCallback, useContext, useRef, type ComponentRef, type RefObject } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import type { Locale, OpenVisits } from '../api';
 import { dateRange, dayTitle, isScheduleDate } from '../day';
 import { errorText } from '../errors';
@@ -9,7 +16,7 @@ import { pluralForm } from '../plural';
 import { BusinessNetworkContext, Button, colors, ErrorText, Heading, Pressable } from '../ui';
 import { LoadingSkeleton } from './HistoryScreen';
 import { useInlineError } from './SalonDraft';
-import type { OpenVisitsState } from './useOpenVisits';
+import { isUsableOpenVisit, type OpenVisitsState } from './useOpenVisits';
 
 type OpenVisit = OpenVisits['visits'][number];
 
@@ -108,7 +115,12 @@ export function OpenVisitsScreen({
   const w = n.openVisits;
   const { list, loading, more } = state;
   // Rows arrive in salon order. The summary includes counts beyond the loaded page.
-  const counts = new Map((list?.days ?? []).map((day) => [day?.date, day?.count]));
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width / fontScale < 280;
+  const counts = new Map<string, number>();
+  for (const day of list?.days ?? []) {
+    if (Number.isSafeInteger(day?.count) && day.count > 0) counts.set(day.date, day.count);
+  }
   const groups = new Map<
     string,
     { visit: OpenVisit; client: string; staff?: string; label: string }[]
@@ -117,7 +129,7 @@ export function OpenVisitsScreen({
   const labelDays = new Map<string, string | null>();
   let incomplete = !!list?.total && !list.visits?.length;
   for (const visit of list?.visits ?? []) {
-    if (!visit?.appointmentId?.trim() || !isScheduleDate(visit.date)) {
+    if (!isUsableOpenVisit(visit)) {
       incomplete = true;
       continue;
     }
@@ -190,6 +202,7 @@ export function OpenVisitsScreen({
                   <VisitRow
                     key={visit.appointmentId}
                     visit={visit}
+                    stacked={stacked}
                     label={labelDays.get(label) === null ? `${day}, ${label}` : label}
                     client={client}
                     staff={staff}
@@ -212,6 +225,7 @@ const VisitRow = memo(function VisitRow({
   label,
   client,
   staff,
+  stacked,
   divided,
   onVisit,
 }: {
@@ -219,6 +233,7 @@ const VisitRow = memo(function VisitRow({
   label: string;
   client: string;
   staff?: string;
+  stacked: boolean;
   divided: boolean;
   onVisit: (id: string) => void;
 }) {
@@ -229,16 +244,22 @@ const VisitRow = memo(function VisitRow({
         accessibilityRole="button"
         accessibilityLabel={label}
         onPress={() => onVisit(visit.appointmentId)}
-        style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}
+        style={({ pressed }) => [
+          styles.row,
+          stacked && styles.stacked,
+          pressed && { opacity: 0.7 },
+        ]}
       >
         <Text style={styles.time}>{visit.time}</Text>
-        <View style={styles.words}>
+        <View style={stacked ? styles.stackedWords : styles.words}>
           <Text style={styles.client}>{client}</Text>
           <Text style={styles.details}>{details}</Text>
         </View>
-        <Text aria-hidden style={styles.chevron}>
-          ›
-        </Text>
+        {!stacked && (
+          <Text aria-hidden style={styles.chevron}>
+            ›
+          </Text>
+        )}
       </Pressable>
     </View>
   );
@@ -261,7 +282,7 @@ const styles = StyleSheet.create({
   actionText: { color: colors.ink, fontSize: 16, fontWeight: '700', textAlign: 'center' },
   list: { flex: 1 },
   screen: { padding: 20, gap: 12 },
-  back: { flexDirection: 'row' },
+  back: { alignItems: 'flex-start' },
   salon: { color: colors.ink, fontSize: 15, fontWeight: '600' },
   hint: { color: colors.muted, fontSize: 15 },
   day: { gap: 8, marginTop: 8 },
@@ -275,6 +296,8 @@ const styles = StyleSheet.create({
   },
   divided: { borderTopWidth: 1, borderColor: colors.line },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  stacked: { flexDirection: 'column', alignItems: 'stretch', gap: 2 },
+  stackedWords: { gap: 2 },
   time: { minWidth: 48, color: colors.ink, fontSize: 16, fontWeight: '700' },
   words: { flex: 1, minWidth: 0, gap: 2 },
   client: { color: colors.ink, fontSize: 16, fontWeight: '700' },

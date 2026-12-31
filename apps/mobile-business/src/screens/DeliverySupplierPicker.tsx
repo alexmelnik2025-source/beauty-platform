@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -39,11 +39,20 @@ export function DeliverySupplierPicker({
   disabled: boolean;
   onChange: (value: string) => void;
 }) {
-  const [query, setQuery] = useState<string | null>(null);
-  const open = useRef(false);
+  const [picker, setPicker] = useState<{ id: symbol; query: string } | null>(null);
+  const active = useRef<symbol | null>(null);
+  const id = picker?.id ?? null;
+  // Events queued by a dismissed modal must not affect a later opening.
+  useLayoutEffect(() => {
+    active.current = id;
+    return () => {
+      active.current = null;
+    };
+  }, [id]);
   function close() {
-    open.current = false;
-    setQuery(null);
+    if (!id || active.current !== id) return;
+    active.current = null;
+    setPicker(null);
   }
   const label = t.products.supplier;
   const summary = label + ': ' + (value || t.products.supplierAll);
@@ -52,17 +61,16 @@ export function DeliverySupplierPicker({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={summary}
-        accessibilityState={{ expanded: query !== null, disabled }}
+        accessibilityState={{ expanded: picker !== null, disabled }}
         disabled={disabled}
         onPress={() => {
-          open.current = true;
-          setQuery('');
+          if (!disabled && !active.current) setPicker({ id: Symbol(), query: '' });
         }}
         style={styles.trigger}
       >
         <Text style={styles.label}>{summary}</Text>
       </Pressable>
-      {query !== null && (
+      {picker !== null && (
         <Modal
           visible
           transparent
@@ -86,15 +94,15 @@ export function DeliverySupplierPicker({
                 accessibilityLabel={fill(t.salon.choiceSearch, { what: label })}
                 placeholder={t.salon.choiceSearchPlaceholder}
                 placeholderTextColor={colors.placeholder}
-                value={query}
+                value={picker.query}
                 onChangeText={(text) => {
-                  if (open.current) setQuery(text);
+                  if (active.current === picker.id) setPicker({ ...picker, query: text });
                 }}
                 style={styles.input}
               />
               <FlatList
                 keyboardDismissMode="interactive"
-                data={supplierOptions(suppliers, t.products.supplierAll, query)}
+                data={supplierOptions(suppliers, t.products.supplierAll, picker.query)}
                 keyExtractor={(item) => item.value}
                 accessibilityRole="radiogroup"
                 accessibilityLabel={label}
@@ -113,7 +121,7 @@ export function DeliverySupplierPicker({
                     disabled={disabled}
                     style={styles.option}
                     onPress={() => {
-                      if (!open.current || disabled) return;
+                      if (active.current !== picker.id || disabled) return;
                       close();
                       onChange(item.value);
                     }}

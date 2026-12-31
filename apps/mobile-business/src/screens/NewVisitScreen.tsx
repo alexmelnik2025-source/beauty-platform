@@ -530,8 +530,14 @@ export function NewVisitScreen(props: {
     } else {
       if (!addingClient || (!name.trim() && !phone.trim())) return setProblem('client');
       const checked = checkNewClient({ name, phone, email }, dialForTimeZone(props.timeZone));
-      if (!checked.ok) return setProblem(checked.problem);
-      customer = checked.customer;
+      if (checked.ok) {
+        customer = checked.customer;
+      } else if (walkIn && checked.problem === 'phone' && !phone.trim() && !email.trim()) {
+        // The name has passed validation. A walk-in needs no contact for a confirmation.
+        customer = { name: name.trim().replace(/\s+/g, ' '), phone: '' };
+      } else {
+        return setProblem(checked.problem);
+      }
     }
     const body = newAppointmentBody({
       serviceId,
@@ -568,7 +574,12 @@ export function NewVisitScreen(props: {
         }
         if (!available) return setProblem('time');
       }
-      if ('phone' in customer && searchable && me.permissions.viewClientContacts) {
+      if (
+        'phone' in customer &&
+        customer.phone &&
+        searchable &&
+        me.permissions.viewClientContacts
+      ) {
         const normalized = customer.phone;
         try {
           const candidates = await visitRead(

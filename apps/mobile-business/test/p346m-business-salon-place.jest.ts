@@ -70,7 +70,7 @@ function renderPlace(fields: Partial<typeof address> = {}) {
   const draft = new SalonDraft(
     settingsForm({ ...address, ...fields, latitude: 50, longitude: 19 } as Location),
   );
-  act(() => root.render(createElement(SalonPlace, { draft, locale: 'en' })));
+  act(() => root.render(createElement(SalonPlace, { draft, locale: 'en', onFound: jest.fn() })));
   return draft;
 }
 function find() {

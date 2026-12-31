@@ -249,7 +249,7 @@ export function WaitlistPanel(props: {
         if (submitting.current !== request) return;
         const sameDay = items.filter(
           (entry) =>
-            entry.salon.slug === salon.slug &&
+            entry?.salon?.slug === salon.slug &&
             entry.serviceId === props.serviceId &&
             entry.staffId === (props.staffId ?? null) &&
             entry.date === date,
@@ -269,6 +269,13 @@ export function WaitlistPanel(props: {
         if (matches.length) {
           state = savedWaitlistState(matches, salon.slug, props.serviceId, props.staffId, date);
           confirmed = true;
+        } else if (
+          items.some(
+            (entry) => !entry?.salon?.slug || !entry.serviceId || !entry.date || !entry.status,
+          )
+        ) {
+          // Incomplete rows cannot rule out a successful write. Retry the read only.
+          throw new TypeError('Incomplete waitlist');
         }
         pendingReads.current.delete(date);
       }

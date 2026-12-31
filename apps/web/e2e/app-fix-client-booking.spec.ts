@@ -226,7 +226,14 @@ for (const [locale, reserved] of [
           route.fulfill({
             json: {
               manageToken: 'visit-dw',
-              appointment: { date, time: '10:00', service, staff },
+              appointment: {
+                id: 'visit',
+                status: 'confirmed',
+                date,
+                time: '10:00',
+                service,
+                staff,
+              },
             },
           }),
         );

@@ -219,5 +219,8 @@ export function writeErrorText(error: unknown, t: Dictionary) {
 
 export function alreadyReleased(list: GuardedClients, id: string, previous: string | null) {
   const client = list.items.find((item) => item.customerId === id);
-  return !client || Boolean(client.releasedAt && client.releasedAt !== previous);
+  if (!client) return true;
+  if (!client.releasedAt) return false;
+  const released = Date.parse(client.releasedAt);
+  return Number.isFinite(released) && (previous === null || released > Date.parse(previous));
 }

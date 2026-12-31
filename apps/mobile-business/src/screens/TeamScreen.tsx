@@ -122,6 +122,7 @@ export function TeamScreen(props: {
           (entry) =>
             hasId(entry?.id) &&
             typeof entry.displayName === 'string' &&
+            !!entry.displayName.trim() &&
             typeof entry.active === 'boolean' &&
             (entry.locationId === undefined || entry.locationId === salon.locationId),
         ),

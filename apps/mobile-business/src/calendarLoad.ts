@@ -7,6 +7,7 @@ import {
   overlaps,
   salonStep,
   skippedMinutes,
+  validSpan,
   type Span,
 } from './calendarTouch';
 import { addDays } from './day';
@@ -14,6 +15,8 @@ import { monthStart, weekStart, weekSummary, type WeekDay } from './week';
 
 export type LoadDay = WeekDay & {
   percent: number | null;
+  /** At least one shift was discarded, so the schedule is incomplete. */
+  invalidSchedule?: boolean;
   hours: { working: number; busy: number }[];
   free: Span[];
 };
@@ -27,6 +30,14 @@ export function monthWeeks(first: string) {
 
 function duration(spans: Span[]) {
   return spans.reduce((sum, { start, end }) => sum + end - start, 0);
+}
+
+function dailyShifts(person: Calendar['staff'][number], date: string) {
+  const intervals = person.days.find((day) => day.date === date)?.intervals ?? [];
+  const shifts = intervals
+    .map(({ start, end }) => ({ start: minutes(start), end: minutes(end) }))
+    .filter(validSpan);
+  return { shifts, invalid: shifts.length !== intervals.length };
 }
 
 /** Count each person once per hour. Weight the daily percentage by actual scheduled minutes. */
@@ -53,11 +64,10 @@ export function weekLoad(calendar: Calendar, from: string, today: string): LoadD
     let capacity = 0;
     let working = 0;
     const free: Span[] = [];
+    let invalidSchedule = false;
     for (const person of calendar.staff) {
-      const shifts =
-        person.days
-          .find((d) => d.date === date)
-          ?.intervals.map((i) => ({ start: minutes(i.start), end: minutes(i.end) })) ?? [];
+      const { shifts, invalid } = dailyShifts(person, date);
+      if (invalid) invalidSchedule = true;
       const away: Span[] = gridItems(absences, date, person.id, '', '');
       if (skipped) away.push(skipped);
       const available = freeRanges(shifts, away, 1);
@@ -93,7 +103,7 @@ export function weekLoad(calendar: Calendar, from: string, today: string): LoadD
         : busy === 0
           ? 0
           : Math.max(1, Math.min(99, Math.round((100 * busy) / capacity)));
-    return { ...day, working, hours, percent, free };
+    return { ...day, working, hours, percent, free, invalidSchedule };
   });
 }
 
@@ -140,10 +150,7 @@ export function hourOffset(
   const spans = calendar.staff
     .filter((p) => !staffId || p.id === staffId)
     .flatMap((person) => [
-      ...(person.days.find((d) => d.date === date)?.intervals ?? []).map((i) => ({
-        start: minutes(i.start),
-        end: minutes(i.end),
-      })),
+      ...dailyShifts(person, date).shifts,
       ...gridItems(calendar, date, person.id, '', ''),
     ]);
   if (!spans.length) return 0;

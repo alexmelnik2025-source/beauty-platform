@@ -16,8 +16,14 @@ function readCountry(country: MarketCountry): MarketCountry {
     typeof country?.country !== 'string' ||
     !country.country.trim() ||
     typeof country.currency !== 'string' ||
-    !country.currency.trim() ||
-    typeof country.name !== 'string'
+    !/^[A-Z]{3}$/.test(country.currency) ||
+    typeof country.name !== 'string' ||
+    !country.name.trim() ||
+    // Older price-only profiles default to hundredths. Keep explicit values within Intl limits.
+    (country.currencyPrecision !== undefined &&
+      (!Number.isInteger(country.currencyPrecision) ||
+        country.currencyPrecision < 0 ||
+        country.currencyPrecision > 20))
   )
     throw new TypeError('Invalid Market country');
 
@@ -44,7 +50,10 @@ function completeChoice(choice: MarketChoice) {
     (typeof address?.street === 'string' &&
       typeof address.city === 'string' &&
       typeof address.postalCode === 'string' &&
-      typeof address.phone === 'string')
+      typeof address.phone === 'string' &&
+      [address.street, address.city, address.postalCode, address.phone].every((field) =>
+        field.trim(),
+      ))
   );
 }
 
@@ -57,7 +66,10 @@ function readProfile(profile: MarketProfile, submitted?: MarketChoice): MarketPr
       (selection?.country !== submitted.country || !!submitted.address !== !!selection.address))
   )
     throw new TypeError('Invalid Market profile');
-  return { ...profile, countries: profile.countries.map(readCountry) };
+  const countries = profile.countries.map(readCountry);
+  if (submitted && !countries.some((entry) => entry.country === submitted.country))
+    throw new TypeError('Missing saved Market country');
+  return { ...profile, countries };
 }
 
 export function useClientMarket(api: ClientApi, active: boolean, sessionEnded: () => void) {

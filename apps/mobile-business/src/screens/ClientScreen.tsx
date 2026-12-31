@@ -107,13 +107,17 @@ function recentReads<T>(fetch: (key: string, signal?: AbortSignal) => Promise<T>
   };
 }
 
+function checkedCustomer(detail: CustomerDetail, id: string) {
+  if (detail?.id !== id) throw new ApiError(200, 'Unexpected customer ID');
+  return detail;
+}
+
 export function clientReads(api: BusinessApi, { orgId, locationId }: SalonChoice) {
   return {
     detail: recentReads(async (id, signal) => {
       const detail = await api.customer(orgId, id, signal);
       // Reject before caching so an immediate retry requests the correct card.
-      if (detail?.id !== id) throw new ApiError(200, 'Unexpected customer ID');
-      return detail;
+      return checkedCustomer(detail, id);
     }),
     loyalty: recentReads((id, signal) => api.loyaltyAccount(orgId, id, signal)),
     protection: recentReads((id, signal) => api.guardClient(orgId, locationId, id, signal)),
@@ -185,7 +189,7 @@ export function loadClientCard(
  * What is visible is decided by the server: a specialist gets only their own clients and visits,
  * contacts and notes only with the permission (the fields come as null).
  */
-export function ClientScreen(props: {
+type ClientScreenProps = {
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;
@@ -199,11 +203,40 @@ export function ClientScreen(props: {
   onWrite?: () => void;
   onErased?: () => void;
   onBack: () => void;
-}) {
+};
+
+// A pending save belongs to the original card, even when navigation reuses the screen.
+export function ClientScreen(props: ClientScreenProps) {
+  return (
+    <ClientCard
+      key={JSON.stringify([props.salon.orgId, props.salon.locationId, props.id])}
+      {...props}
+    />
+  );
+}
+
+function historyRows<T>(rows: T[]): T[] {
+  return Array.isArray(rows) ? rows.filter(Boolean) : [];
+}
+
+function ClientCard(props: ClientScreenProps) {
   const { api, t, salon, id, onBack } = props;
   const { stacked, measure } = useClientLayout(20);
   const c = t.clients;
-  const [client, setClient] = useState<CustomerDetail | null>(null);
+  const [detail, setClient] = useState<CustomerDetail | null>(null);
+  const client = useMemo(
+    () =>
+      detail && {
+        ...detail,
+        summary: detail.summary ?? {},
+        visits: historyRows(detail.visits),
+        products: {
+          purchases: historyRows(detail.products?.purchases),
+          totals: historyRows(detail.products?.totals),
+        },
+      },
+    [detail],
+  );
   const retryDetail = useRef<(() => void) | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const retryRead = useClientReadRetry();
@@ -346,12 +379,12 @@ export function ClientScreen(props: {
   ) {
     try {
       const saved = await write();
-      if (mounted.current) setClient(saved);
+      if (mounted.current) setClient(checkedCustomer(saved, id));
     } catch (e) {
       if (!(e instanceof ApiError && e.code === 'VERSION_CONFLICT')) throw e;
       if (!mounted.current) throw e;
       const fresh = await verify(
-        (signal) => api.customer(salon.orgId, id, signal),
+        async (signal) => checkedCustomer(await api.customer(salon.orgId, id, signal), id),
         (current) => {
           setClient(current);
           if (!matches(current)) onConflict?.(current);

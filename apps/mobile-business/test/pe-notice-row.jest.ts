@@ -22,7 +22,7 @@ const cases: {
   type: string;
   data: Partial<Notice['data']>;
   title: keyof typeof DICTIONARIES.pl.notifications.alerts;
-  detail: string;
+  detail: string | ((t: typeof DICTIONARIES.pl) => string);
   target: InboxDestination | null;
   appointmentId?: string;
 }[] = [
@@ -85,7 +85,7 @@ const cases: {
     type: 'shop.sync_failed',
     data: { failures: 4, errorCode: 'BASE_TIMEOUT' },
     title: 'syncFailed',
-    detail: 'BASE_TIMEOUT',
+    detail: (t) => t.shop.base.errors.unreachable,
     target: { screen: 'shopSettings' },
   },
   {
@@ -166,7 +166,12 @@ it.each(cases)('renders and opens $type in each supported language', (example) =
     );
     const rendered = card.mock.calls[0]![0];
     expect(rendered.title).toBe(t.notifications.alerts[example.title]);
-    expect(rendered.body).toContain(example.detail);
+    const detail = typeof example.detail === 'string' ? example.detail : example.detail(t);
+    expect(rendered.body).toContain(detail);
+    if (example.type === 'shop.sync_failed') {
+      expect(rendered.label).toContain(detail);
+      expect(rendered.label).not.toContain('BASE_TIMEOUT');
+    }
     if (example.type === 'future.event') expect(rendered.when).toContain('09:30');
     expect(rendered.label.startsWith(rendered.title)).toBe(true);
     expect(rendered.label.endsWith(', 23:13')).toBe(true);

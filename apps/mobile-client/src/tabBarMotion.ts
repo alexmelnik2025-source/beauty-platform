@@ -28,7 +28,9 @@ export function nearestTab(x: number, widths: readonly number[]) {
   let left = 0;
   widths.forEach((width, index) => {
     const delta = Math.abs(x - left - width / 2);
-    if (delta < distance) {
+    // Ignore rounding noise at the midpoint of fractional tab centers.
+    const tolerance = Number.EPSILON * Math.max(Math.abs(x), left + width);
+    if (delta + tolerance < distance) {
       nearest = index;
       distance = delta;
     }

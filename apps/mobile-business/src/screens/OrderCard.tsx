@@ -74,8 +74,8 @@ export function OrderCard({
   const client = orderText(rawClient);
   const product = orderText(rawProduct);
   const detail = orderText(rawDetail);
-  const action = orderText(rawAction);
-  const finished = orderText(rawFinished);
+  const action = orderText(rawAction).trim();
+  const finished = orderText(rawFinished).trim();
   const label = orderSummary(orderText(rawLabel).split(' · '));
   const busy = useContext(OrdersBusy);
   const { fontScale } = useWindowDimensions();

@@ -133,6 +133,8 @@ test('typing and publishing touch only the chosen review, and returning reuses t
     serviceName: 'Broda',
     staffName: 'Anna',
     visitStartAt: `2026-11-${String(i + 1).padStart(2, '0')}T10:00:00Z`,
+    updatedAt: '2026-11-09T12:00:00Z',
+    repliedAt: i === 1 ? '2026-11-09T13:00:00Z' : null,
     reply: i === 1 ? 'Poprzednia odpowiedź' : null,
   }));
   const reads: string[] = [];
@@ -161,6 +163,7 @@ test('typing and publishing touch only the chosen review, and returning reuses t
     const { text } = route.request().postDataJSON();
     writes.push(text);
     items[0]!.reply = text;
+    items[0]!.repliedAt = '2026-11-09T13:00:00Z';
     return route.fulfill({ json: items[0] });
   });
   await button(page, pl.reviews.open).click();

@@ -182,12 +182,23 @@ test('retry after lost replies replays the same hold and confirmation, even past
     return confirmKeys.length === 1
       ? r.fulfill({ contentType: 'application/json', body: '{' })
       : r.fulfill({
-          json: { manageToken: 'ga-visit', appointment: { ...original, service, staff: staff[1] } },
+          json: {
+            manageToken: 'ga-visit',
+            appointment: {
+              id: 'visit',
+              status: 'confirmed',
+              ...original,
+              service,
+              staff: staff[1],
+            },
+          },
         });
   });
   await selectStaff(page);
   await button(page, original.time).click();
   await expect(page.getByRole('alert')).toHaveText(t.error.network);
+  // A person reads the error first; a tap within 350 ms counts as a double tap.
+  await page.clock.fastForward(400);
   await button(page, original.time).click();
   await fillDetails(page);
   expect(holdKeys[0]).toBeTruthy();

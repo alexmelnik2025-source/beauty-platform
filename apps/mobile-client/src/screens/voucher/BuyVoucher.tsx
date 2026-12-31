@@ -18,7 +18,7 @@ import {
 } from '../../api';
 import { errorText, isNetworkError } from '../../errors';
 import { FormFeedback } from '../../FormFeedback';
-import { formatPrice, LOCALE_TAGS } from '../../format';
+import { formatPrice, LOCALE_TAGS, parseInstant } from '../../format';
 import { fill, type Dictionary } from '../../i18n';
 import {
   Button,
@@ -165,12 +165,16 @@ export function BuyVoucher(props: {
       if (
         typeof made?.id !== 'string' ||
         !made.id.trim() ||
+        made.status !== 'waiting' ||
         !Number.isSafeInteger(made.number) ||
+        made.number < 1000 ||
+        made.number > 999999 ||
         made.amountGrosze !== amount ||
         made.currency !== salon.currency ||
         typeof made.salonName !== 'string' ||
         !made.salonName.trim() ||
-        !Number.isFinite(Date.parse(`${made.expiresDate}T00:00:00Z`))
+        typeof made.expiresDate !== 'string' ||
+        !Number.isFinite(parseInstant(`${made.expiresDate}T00:00:00Z`))
       )
         throw new TypeError('Incomplete voucher order');
       if (live.current) props.onOrdered(made);

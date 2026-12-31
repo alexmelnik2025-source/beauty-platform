@@ -116,7 +116,7 @@ function knownZone(timeZone: string | undefined): string | undefined {
 /** "Turcja (Istanbul)": the country in the reader's language and the zone's city. */
 export function timeZoneLabel(timeZone: string, locale: Locale): string {
   const zone = knownZone(timeZone);
-  if (!zone) return timeZone;
+  if (!zone) return typeof timeZone === 'string' ? timeZone.trim() : '';
   const region = REGION_BY_TIME_ZONE[zone]!;
   const city = (zone.split('/').pop() ?? zone).replace(/_/g, ' ');
   const shownCity = city === 'Kiev' ? 'Kyiv' : city;

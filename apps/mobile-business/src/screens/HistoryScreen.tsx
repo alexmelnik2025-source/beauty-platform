@@ -132,7 +132,10 @@ export function LoadingSkeleton({ label }: { label: string }) {
 
 // Validate before deduplication and caching so a failed read can retry the same cursor.
 function checkedPage(page: AuditLog): AuditLog {
-  if (!Array.isArray(page?.items) || (page.next != null && typeof page.next !== 'string'))
+  if (
+    !Array.isArray(page?.items) ||
+    (page.next != null && (typeof page.next !== 'string' || !page.next.trim()))
+  )
     throw new ApiError(200, 'Invalid audit log page');
   for (const entry of page.items) {
     if (

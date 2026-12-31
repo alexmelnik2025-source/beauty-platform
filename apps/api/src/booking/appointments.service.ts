@@ -70,7 +70,7 @@ import { BUSY_STATUSES } from '../scheduling/slots';
 import { offerFor } from '../scheduling/staff-prices';
 import { moveChosenToVisit } from '../shop/put-aside';
 import { inWindow } from '../waitlist/waitlist-rules';
-import { birthdayWindow, customerAnonymized } from './customers.service';
+import { birthdayWindow, customerAnonymized, lockCustomerPhone } from './customers.service';
 
 type Loaded = Appointment & {
   location: Location;
@@ -388,9 +388,7 @@ export class AppointmentsService {
         },
       });
       // The insert now holds the FK lock. Erasure may have committed since the card was read.
-      if (input.customerId || input.customer?.email || input.waitlistEntryId) {
-        await this.checkBookedCustomer(tx, location.organizationId, customer.id);
-      }
+      await this.checkBookedCustomer(tx, location.organizationId, customer.id);
       if (input.alreadyHappened) {
         const now = new Date();
         const done = await tx.appointment.update({
@@ -465,10 +463,16 @@ export class AppointmentsService {
         );
       }
     }
-    if (input.start < Date.now()) {
+    const now = Date.now();
+    const durationMinutes = input.durationMinutes ?? appointment.durationMinutes;
+    const extendingInProgress =
+      input.start === appointment.startAt.getTime() &&
+      staffId === appointment.staffId &&
+      now < appointment.endAt.getTime() &&
+      durationMinutes > appointment.durationMinutes;
+    if (input.start < now && !extendingInProgress) {
       throw new AppException(HttpStatus.BAD_REQUEST, 'IN_THE_PAST', 'This time has already passed');
     }
-    const durationMinutes = input.durationMinutes ?? appointment.durationMinutes;
     // Keep the service's current buffer, the same one the
     // free-time check below uses.
     const { bufferMinutes } = await this.prisma.service.findUniqueOrThrow({
@@ -1262,7 +1266,8 @@ export class AppointmentsService {
       serviceId,
       staffId,
       start,
-      this.availability.staffWindow(Date.now()),
+      // Both callers validate the start. An extension keeps the original slot.
+      this.availability.staffWindow(start),
       { stepMinutes: 5, excludeAppointmentId, durationMinutes: keepDurationMinutes, ignoreBlocks },
     );
     if (!free.includes(staffId)) throw outsideHours();
@@ -1354,7 +1359,7 @@ export class AppointmentsService {
         'The client is no longer waiting. Reload the list',
       );
     }
-    return this.customerByContacts(tx, m.organizationId, {
+    return this.customerByEmail(tx, m.organizationId, {
       name: entry.name,
       phone: entry.phone,
       email: entry.email,
@@ -1369,37 +1374,48 @@ export class AppointmentsService {
     input: CreateAppointmentInput,
   ): Promise<Customer> {
     const { organizationId } = m;
+    // Match CustomersService.visibleTo before this booking itself makes the card visible.
+    const visible: Prisma.CustomerWhereInput = {
+      organizationId,
+      appointments:
+        m.role === 'owner'
+          ? undefined
+          : {
+              some: {
+                locationId: { in: m.locationIds },
+                staff: worksWithAllVisits(m.permissions) ? undefined : { userId },
+              },
+            },
+    };
     if (input.customerId) {
-      // Match CustomersService.visibleTo before this booking itself makes the card visible.
       const existing = await tx.customer.findFirst({
-        where: {
-          id: input.customerId,
-          organizationId,
-          appointments:
-            m.role === 'owner'
-              ? undefined
-              : {
-                  some: {
-                    locationId: { in: m.locationIds },
-                    staff: worksWithAllVisits(m.permissions) ? undefined : { userId },
-                  },
-                },
-        },
+        where: { ...visible, id: input.customerId },
       });
       if (!existing) throw notFound('Customer');
       if (existing.anonymizedAt) throw customerAnonymized();
       return existing;
     }
-    return this.customerByContacts(tx, organizationId, input.customer!);
+    const contact = input.customer!;
+    if (contact.email)
+      return this.customerByEmail(tx, organizationId, { ...contact, email: contact.email });
+    // An empty phone means "left no number", not a number that several people share.
+    if (contact.phone && m.permissions.viewClientContacts) {
+      await lockCustomerPhone(tx, organizationId, contact.phone);
+      const matches = await tx.customer.findMany({
+        where: { ...visible, phone: contact.phone, anonymizedAt: null },
+        take: 2,
+      });
+      // The salon can explicitly allow a shared phone. Never pick an arbitrary card.
+      if (matches.length === 1) return matches[0]!;
+    }
+    return tx.customer.create({ data: { organizationId, ...contact } });
   }
 
-  private async customerByContacts(
+  private async customerByEmail(
     tx: Prisma.TransactionClient,
     organizationId: string,
-    c: NonNullable<CreateAppointmentInput['customer']>,
+    c: Required<NonNullable<CreateAppointmentInput['customer']>>,
   ): Promise<Customer> {
-    if (!c.email) return tx.customer.create({ data: { organizationId, ...c } });
-
     // A booking is not a card edit. Concurrent bookings with the same new email
     // can share the winning insert without overwriting its contact details.
     await tx.customer.createMany({ data: [{ organizationId, ...c }], skipDuplicates: true });

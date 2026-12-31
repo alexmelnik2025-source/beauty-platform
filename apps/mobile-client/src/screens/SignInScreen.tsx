@@ -261,7 +261,11 @@ export const SignInForm = memo(function SignInForm(
       email.includes('..') ||
       email.startsWith('.') ||
       email.includes('.@') ||
-      email.includes('@.')
+      email.includes('@.') ||
+      email
+        .split('@')[1]
+        ?.split('.')
+        .some((label) => !label || label.startsWith('-') || label.endsWith('-'))
     )
       return setFieldIssue({ reason: 'badEmail' });
     submitting.current = true;
@@ -291,7 +295,17 @@ export const SignInForm = memo(function SignInForm(
     setActiveRequest('confirm');
     try {
       const person = await withNetworkTimeout(api.verifyCode(sentTo, code, locale));
-      if (mounted.current) props.onSignedIn(person);
+      if (!mounted.current) return;
+      if (
+        typeof person?.id !== 'string' ||
+        !person.id.trim() ||
+        typeof person.email !== 'string' ||
+        !parseEmail(person.email) ||
+        typeof person.locale !== 'string' ||
+        !person.locale.trim()
+      )
+        throw new ApiError(502, 'Incomplete client profile');
+      props.onSignedIn(person);
     } catch (e) {
       if (e instanceof ApiError && isCodeError(e)) {
         if (e.code !== 'INVALID_CODE') setExpiresAt(null);

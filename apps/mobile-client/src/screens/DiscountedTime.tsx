@@ -4,6 +4,12 @@ import { StyleSheet, Text } from 'react-native';
 import type { Dictionary } from '../i18n';
 import { colors, Pressable } from '../ui';
 
+export function timeDiscount(percent: number | null) {
+  return percent !== null && Number.isInteger(percent) && percent > 0 && percent <= 100
+    ? `−${percent}%`
+    : null;
+}
+
 export function DiscountedTime({
   time,
   percent,
@@ -21,7 +27,7 @@ export function DiscountedTime({
 }) {
   const large = useLargeText();
   const press = useSingleTap(onPress);
-  const discount = percent > 0 && percent <= 100 ? `−${percent}%` : null;
+  const discount = timeDiscount(percent);
   return (
     <Pressable
       accessibilityRole="button"

@@ -6,6 +6,7 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
+import { safeError } from '../../common/safe-error';
 import type { Request } from 'express';
 import { AppException, notFound } from '../../common/app-exception';
 import { inHundredths } from '../../common/currency';
@@ -139,7 +140,7 @@ export class ShopFeedService implements OnModuleInit, OnModuleDestroy {
     if (this.config.OUTBOX_POLL_MS <= 0) return;
     const sweep = () => {
       void this.removeExpired().catch((error: unknown) =>
-        Logger.error(error, ShopFeedService.name),
+        Logger.error('Failed to remove expired shop feeds', safeError(error), ShopFeedService.name),
       );
     };
     sweep();

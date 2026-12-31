@@ -1,9 +1,9 @@
+import { customerPhone } from './customer-phone';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import { hasText, likeText } from '../common/same-text';
-import { serializable } from '../common/serializable';
 import type { Customer, PaymentMethod, Prisma } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { worksWithAllVisits } from '../organizations/permissions';
@@ -39,7 +39,7 @@ const slicePage = <T>(rows: T[], page: Page | null): T[] =>
 
 function customerSearch(search?: string): Prisma.CustomerWhereInput {
   if (!search) return {};
-  const phone = search.replace(/[\s()-]/g, '');
+  const phone = customerPhone(search);
   return {
     OR: [
       { name: hasText(search) },
@@ -49,6 +49,16 @@ function customerSearch(search?: string): Prisma.CustomerWhereInput {
       { tags: { has: search } },
     ],
   };
+}
+
+/** New cards and phone-only visits can be entered at different desks at the same time. */
+export async function lockCustomerPhone(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  phone: string,
+): Promise<void> {
+  const key = `customer-phone:${organizationId}:${phone}`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
 }
 
 const clientExists = (code: string, message: string, existingId: string): AppException =>
@@ -803,20 +813,19 @@ export class CustomersService {
     input: CreateCustomerInput,
   ): Promise<CustomerDetailResponse> {
     const { allowDuplicatePhone, ...data } = input;
-    // Retry from both duplicate checks if another request creates the card first.
-    const created = await serializable(this.prisma, async (tx) => {
-      if (data.email) {
-        const sameEmail = await tx.customer.findFirst({
+    // Read committed sees the winning insert after waiting for the same phone.
+    const created = await this.prisma.$transaction(async (tx) => {
+      await lockCustomerPhone(tx, m.organizationId, data.phone);
+      const sameEmail = () =>
+        tx.customer.findFirst({
           select: { id: true },
           where: { organizationId: m.organizationId, email: data.email },
         });
-        if (sameEmail) {
-          throw clientExists(
-            'CUSTOMER_EMAIL_EXISTS',
-            'A client with this email exists',
-            sameEmail.id,
-          );
-        }
+      const emailExists = (id: string) =>
+        clientExists('CUSTOMER_EMAIL_EXISTS', 'A client with this email exists', id);
+      if (data.email) {
+        const existing = await sameEmail();
+        if (existing) throw emailExists(existing.id);
       }
       if (!allowDuplicatePhone) {
         const samePhone = await tx.customer.findFirst({
@@ -831,9 +840,12 @@ export class CustomersService {
           );
         }
       }
-      const customer = await tx.customer.create({
-        data: { ...data, organizationId: m.organizationId },
+      // Two different phones may still race for the same unique email.
+      const [customer] = await tx.customer.createManyAndReturn({
+        data: [{ ...data, organizationId: m.organizationId }],
+        skipDuplicates: true,
       });
+      if (!customer) throw emailExists((await sameEmail())?.id ?? '');
       await this.record(tx, m, actorUserId, 'customer.created', customer.id);
       return customer;
     });

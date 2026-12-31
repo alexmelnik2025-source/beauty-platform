@@ -3,7 +3,7 @@ import { currencySign } from '../money';
 import { useFormDraft } from '../formDrafts';
 import { loyaltySections, useLoyaltyLoad } from './useLoyaltyLoad';
 import { useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type LoyaltyTiers } from '../api';
 import { loyaltyMoney } from '../loyalty';
 import { loyaltyCount, loyaltyWords } from '../loyaltyWords';
@@ -17,18 +17,40 @@ import {
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { MAX_TIERS, tierRows, tiersToSave, type TierRow } from '../tiers';
-import { Button, Card, colors, Pressable } from '../ui';
+import { Button, Card, colors, ErrorText, Pressable } from '../ui';
 import { editableRuleRows, type RuleRowChanges } from './BonusRulesSection';
 import type { SalonChoice } from './SalonsScreen';
 
-export function TiersSection(props: {
+function completeTiers(data: LoyaltyTiers) {
+  return (
+    (data?.basis === 'visits' || data?.basis === 'spend') &&
+    Number.isInteger(data.periodDays) &&
+    Array.isArray(data.tiers) &&
+    data.tiers.every(
+      (row) =>
+        typeof row?.id === 'string' &&
+        typeof row.name === 'string' &&
+        Number.isInteger(row.threshold) &&
+        Number.isInteger(row.discountPercent),
+    )
+  );
+}
+
+type TiersProps = {
   open: boolean;
   onOpen: () => void;
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;
   salon: SalonChoice;
-}) {
+};
+
+export function TiersSection(props: TiersProps) {
+  const { orgId, locationId } = props.salon;
+  return <TiersEditor key={JSON.stringify([orgId, locationId])} {...props} />;
+}
+
+function TiersEditor(props: TiersProps) {
   const { api, t, salon } = props;
   const l = t.loyalty;
   const w = loyaltyWords[props.locale];
@@ -48,6 +70,26 @@ export function TiersSection(props: {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
 
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width / fontScale < 240;
+
+  if (data != null && !completeTiers(data))
+    return (
+      <Card>
+        <Text style={layout.bold}>{l.tiers}</Text>
+        {notice ?? (
+          <>
+            <ErrorText>{t.error.generic}</ErrorText>
+            <Button
+              kind="secondary"
+              label={t.day.refresh}
+              a11yLabel={t.day.refresh + ' · ' + l.tiers}
+              onPress={refresh}
+            />
+          </>
+        )}
+      </Card>
+    );
   if (!data)
     return (
       <Card>
@@ -108,7 +150,11 @@ export function TiersSection(props: {
     pending.current = true;
     setBusy(true);
     try {
-      if (!(await commit(api.saveLoyaltyTiers(salon.orgId, checked.save)))) return;
+      const request = api.saveLoyaltyTiers(salon.orgId, checked.save).then((saved) => {
+        if (!completeTiers(saved)) throw new ApiError(502, 'Incomplete tiers response');
+        return saved;
+      });
+      if (!(await commit(request))) return;
       clearSubmitted();
       setEditing([]);
       setNote({ text: l.tiersSaved, bad: false });
@@ -179,7 +225,7 @@ export function TiersSection(props: {
                   accessibilityRole="button"
                   accessibilityLabel={[row.name, from, discount].join(' · ')}
                   onPress={() => setEditing([...editing, key])}
-                  style={[layout.row, layout.line]}
+                  style={[layout.row, layout.line, stacked && styles.stacked]}
                 >
                   <View
                     style={{
@@ -189,6 +235,7 @@ export function TiersSection(props: {
                         colors.tierGold,
                         colors.ink,
                       ][Math.min(i, 3)],
+                      alignSelf: 'center',
                       minWidth: 40,
                       minHeight: 40,
                       borderRadius: 20,
@@ -200,7 +247,7 @@ export function TiersSection(props: {
                       {Array.from(row.name)[0]}
                     </Text>
                   </View>
-                  <View style={layout.flex}>
+                  <View style={stacked ? undefined : layout.flex}>
                     <Text style={layout.bold}>{row.name}</Text>
                     <Text style={layout.muted}>{from}</Text>
                   </View>
@@ -297,6 +344,7 @@ export function TiersSection(props: {
 }
 
 const styles = StyleSheet.create({
+  stacked: { flexDirection: 'column', alignItems: 'stretch' },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   tier: { gap: 6, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.line },
   label: { fontSize: 13, fontWeight: '700', color: colors.muted },

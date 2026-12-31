@@ -212,7 +212,9 @@ test('release notes belong to the marked client and disappear after cancellation
   await page.route(guardPath + '/clients/anna/release', (route) => {
     notes.push(route.request().postDataJSON());
     if (notes.length === 1) return route.abort('connectionreset');
-    return route.fulfill({ json: {} });
+    return route.fulfill({
+      json: { customerId: 'anna', releasedAt: '2027-01-08T10:00:00.000Z' },
+    });
   });
   await page.goto(app.url);
   await openBusinessMenu(page, pl.guard.open);

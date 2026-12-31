@@ -309,7 +309,7 @@ export function newestSale(list: GiftVoucherList | null, amountGrosze: number) {
   if (!Array.isArray(list?.vouchers)) return undefined;
   for (const voucher of list.vouchers) {
     // An incomplete snapshot cannot establish that no matching sale existed.
-    if (!Number.isSafeInteger(voucher?.amountGrosze)) return undefined;
+    if (!Number.isSafeInteger(voucher?.amountGrosze) || voucher.amountGrosze <= 0) return undefined;
     if (voucher.amountGrosze === amountGrosze) {
       return typeof voucher.id === 'string' && voucher.id.trim() ? voucher.id : undefined;
     }

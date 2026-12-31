@@ -27,16 +27,21 @@ import type { SalonChoice } from './SalonsScreen';
 function hasBonusRules(data: LoyaltyBonusRules) {
   return (
     Array.isArray(data?.rules) &&
+    new Set(data.rules.map((rule) => rule?.id)).size === data.rules.length &&
     data.rules.every(
       (rule) =>
         typeof rule?.id === 'string' &&
+        rule.id.trim().length > 0 &&
         typeof rule.name === 'string' &&
         Array.isArray(rule.staff) &&
         rule.staff.every(
-          (person) => typeof person?.id === 'string' && typeof person.displayName === 'string',
+          (person) =>
+            typeof person?.id === 'string' &&
+            person.id.trim().length > 0 &&
+            typeof person.displayName === 'string',
         ) &&
         Array.isArray(rule.weekdays) &&
-        rule.weekdays.every(Number.isInteger) &&
+        rule.weekdays.every((day) => WEEKDAYS.includes(day)) &&
         Number.isInteger(rule.multiplier) &&
         Number.isInteger(rule.extraPoints) &&
         (rule.withinDays === null || Number.isInteger(rule.withinDays)),
@@ -111,23 +116,25 @@ export function BonusRulesSection(props: {
   const { fontScale } = useWindowDimensions();
   const [largeCaption, setLargeCaption] = useState(false);
 
-  if (data && !hasBonusRules(data))
+  function invalidSection(label: string, retry: () => void, status: typeof notice) {
     return (
       <Card>
         <Text style={layout.bold}>{w.promos}</Text>
-        {notice ?? (
+        {status ?? (
           <>
             <ErrorText>{t.error.generic}</ErrorText>
             <Button
               kind="secondary"
               label={t.day.refresh}
-              a11yLabel={t.day.refresh + ' · ' + w.promos}
-              onPress={refresh}
+              a11yLabel={t.day.refresh + ' · ' + label}
+              onPress={retry}
             />
           </>
         )}
       </Card>
     );
+  }
+  if (data && !hasBonusRules(data)) return invalidSection(w.promos, refresh, notice);
   if (data && !props.open)
     return (
       <Setting
@@ -144,6 +151,17 @@ export function BonusRulesSection(props: {
         {team.notice}
       </Card>
     );
+  if (
+    team.data.some(
+      (person) =>
+        typeof person?.active !== 'boolean' ||
+        (person.active &&
+          (typeof person.id !== 'string' ||
+            !person.id.trim() ||
+            typeof person.displayName !== 'string')),
+    )
+  )
+    return invalidSection(w.specialist, team.refresh, team.notice);
   const known = new Map(team.data.filter((s) => s.active).map((s) => [s.id, s.displayName]));
   const localIds = new Set(known.keys());
   for (const rule of data.rules) {

@@ -42,6 +42,7 @@ function checkedSales(value: VisitProductSales): VisitProductSales {
       typeof row.name !== 'string' ||
       !row.name.trim() ||
       (row.productId !== null && (typeof row.productId !== 'string' || !row.productId.trim())) ||
+      !validSeller(row.saleStaffId, row.saleStaffName) ||
       !Number.isSafeInteger(row.quantity) ||
       row.quantity <= 0 ||
       !Number.isSafeInteger(row.unitPriceGrosze) ||
@@ -57,6 +58,13 @@ function checkedSales(value: VisitProductSales): VisitProductSales {
   return value;
 }
 
+function validSeller(id: unknown, name: unknown) {
+  if (id != null && (typeof id !== 'string' || !id.trim())) return false;
+  // A display name may be supplied even without a staff identifier.
+  if (name == null) return id == null;
+  return typeof name === 'string' && !!name.trim();
+}
+
 function quantity(sales: VisitProductSales, productId: string) {
   return sales.sales.reduce(
     (sum, row) => sum + (row.productId === productId ? row.quantity : 0),
@@ -67,7 +75,15 @@ function quantity(sales: VisitProductSales, productId: string) {
 export const inventoryCache = new SalonReadCache<ProductList>();
 const catalogueCache = new SalonReadCache<VisitSaleProduct[]>();
 const salesCache = new SalonReadCache<VisitProductSales>();
-type PendingSale = { removedId: string } | { id: string; before: number; confirmed?: () => void };
+type SellerChange = { saleId: string; saleStaffId: string | null };
+function sellerMatches(sales: VisitProductSales, change: SellerChange) {
+  return sales.sales.some(
+    (row) => row.id === change.saleId && row.saleStaffId === change.saleStaffId,
+  );
+}
+
+type PendingSale =
+  SellerChange | { removedId: string } | { id: string; before: number; confirmed?: () => void };
 const pendingSales = new WeakMap<SalonChoice, Map<string, PendingSale>>();
 const salesWrites = new PendingVisitWrites();
 
@@ -185,7 +201,9 @@ function VisitSales(props: ProductSalesProps) {
       );
       if (!active) return;
       const pending = pendingSales.get(salon)?.get(appointmentId);
-      if (pending && 'removedId' in pending) {
+      if (pending && 'saleStaffId' in pending) {
+        if (sellerMatches(sold, pending)) setError('');
+      } else if (pending && 'removedId' in pending) {
         if (!sold.sales.some((row) => row.id === pending.removedId)) setError('');
       } else if (pending && quantity(sold, pending.id) > pending.before) {
         pending.confirmed?.();
@@ -228,11 +246,10 @@ function VisitSales(props: ProductSalesProps) {
 
   const run = async (
     action: () => Promise<VisitProductSales>,
-    onSold?: () => void,
-    kind: 'sale' | 'used' | 'remove' = 'sale',
-    saleId?: string,
+    onSold: (() => void) | undefined,
+    change: PendingSale | 'used',
   ) => {
-    const onFailure = kind === 'used' ? setUsedError : setError;
+    const onFailure = change === 'used' ? setUsedError : setError;
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted || checking || submitting.current) return;
     submitting.current = true;
@@ -241,6 +258,8 @@ function VisitSales(props: ProductSalesProps) {
     const updateSales = async () => {
       try {
         const sold = checkedSales(await action());
+        if (change !== 'used' && 'saleStaffId' in change && !sellerMatches(sold, change))
+          throw new Error('Unconfirmed sale seller');
         invalidateSaleStock(salon, false);
         salesCache.set(salon, sold, appointmentId);
         onSold?.();
@@ -251,20 +270,12 @@ function VisitSales(props: ProductSalesProps) {
         invalidateSaleStock(salon, true);
         const uncertain =
           !(e instanceof ApiError) || e.status < 400 || e.status === 408 || e.status >= 500;
-        const missing = kind === 'remove' && e instanceof ApiError && e.status === 404;
-        if ((uncertain || missing) && saleId && sales) {
+        const missing =
+          change !== 'used' && 'removedId' in change && e instanceof ApiError && e.status === 404;
+        if ((uncertain || missing) && change !== 'used') {
           // A reopened card also has to reconcile the sale before enabling sales.
           const pending = pendingSales.get(salon) ?? new Map<string, PendingSale>();
-          pending.set(
-            appointmentId,
-            kind === 'remove'
-              ? { removedId: saleId }
-              : {
-                  id: saleId,
-                  before: quantity(sales, saleId),
-                  confirmed: onSold,
-                },
-          );
+          pending.set(appointmentId, change);
           pendingSales.set(salon, pending);
           if (!signal.aborted) {
             setError(missing ? message || t.error.network : t.error.network);
@@ -275,7 +286,7 @@ function VisitSales(props: ProductSalesProps) {
         } else if (!signal.aborted) {
           onFailure(message || t.error.network);
           // Somebody else took the last piece: show what is really left.
-          if (kind === 'sale' && saleId) setCatalogueAttempt((n) => n + 1);
+          if (change !== 'used' && 'id' in change) setCatalogueAttempt((n) => n + 1);
         }
         return null;
       }
@@ -285,15 +296,15 @@ function VisitSales(props: ProductSalesProps) {
       if (!sold || signal.aborted) return;
       setSales(sold);
       if (canChange) {
-        if (kind === 'used') setRefreshingCatalogue(true);
+        if (change === 'used') setRefreshingCatalogue(true);
         else {
           setRefreshingCatalogue(false);
           // Keep the list while it reloads, without the piece just sold. The server has the last
           // word: it refuses a piece that is gone or put aside for a client.
-          if (kind === 'sale' && saleId)
+          if ('id' in change)
             setProducts((list) =>
               list.map((x) =>
-                x.id === saleId && x.stockQuantity !== null
+                x.id === change.id && x.stockQuantity !== null
                   ? { ...x, stockQuantity: x.stockQuantity - 1 }
                   : x,
               ),
@@ -470,8 +481,7 @@ function VisitSales(props: ProductSalesProps) {
                         () =>
                           api.removeProductSale(salon.orgId, salon.locationId, appointmentId, s.id),
                         undefined,
-                        'remove',
-                        s.id,
+                        { removedId: s.id },
                       )
                     }
                   />
@@ -485,7 +495,10 @@ function VisitSales(props: ProductSalesProps) {
                 credit={s}
                 visitStaffId={props.visitStaffId}
                 onSelect={(id) =>
-                  void run(() => changeSaleStaff(api, salon, appointmentId, s.id, id))
+                  void run(() => changeSaleStaff(api, salon, appointmentId, s.id, id), undefined, {
+                    saleId: s.id,
+                    saleStaffId: id,
+                  })
                 }
               />
             </View>
@@ -519,8 +532,7 @@ function VisitSales(props: ProductSalesProps) {
                   void run(
                     () => api.addProductSale(salon.orgId, salon.locationId, appointmentId, id),
                     onSold,
-                    'sale',
-                    id,
+                    { id, before: quantity(sales, id), confirmed: onSold },
                   ),
               }}
             />

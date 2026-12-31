@@ -15,10 +15,11 @@ function Preview<T>({
   const [all, setAll] = useState(false);
   const label = useContext(ShowAllLabel);
   if (!Array.isArray(rows)) return null;
-  const more = !all && rows.length > 5;
+  const items = rows.some((row) => row == null) ? rows.filter((row) => row != null) : rows;
+  const more = !all && items.length > 5;
   return (
     <>
-      {children(more ? rows.slice(0, 5) : rows)}
+      {children(more ? items.slice(0, 5) : items)}
       {more && <Button kind="link" compact label={label} onPress={() => setAll(true)} />}
     </>
   );

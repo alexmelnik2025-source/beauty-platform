@@ -113,16 +113,27 @@ export function priceRows(
   const service = salon.services?.find((s) => s?.id === serviceId);
   if (!service) return [];
   const rows: PriceRow[] = [];
+  const byPrice = new Map<number, Map<number, PriceRow>>();
   for (const s of staff ?? []) {
     if (!offersService(s, serviceId)) continue;
     const own = s.prices?.find((p) => p?.serviceId === serviceId);
     const priceGrosze = own?.priceGrosze ?? service.priceGrosze;
     const durationMinutes = own?.durationMinutes ?? service.durationMinutes;
-    const row = rows.find(
-      (r) => r.priceGrosze === priceGrosze && r.durationMinutes === durationMinutes,
-    );
+    let byDuration = byPrice.get(priceGrosze);
+    if (!byDuration) {
+      byDuration = new Map();
+      byPrice.set(priceGrosze, byDuration);
+    }
+    const row = byDuration.get(durationMinutes);
     if (row) row.staff.push(s);
-    else rows.push({ staff: [s], priceGrosze, durationMinutes });
+    else {
+      const group = { staff: [s], priceGrosze, durationMinutes };
+      rows.push(group);
+      // Preserve strict equality: NaN never matched another row.
+      if (!Number.isNaN(priceGrosze) && !Number.isNaN(durationMinutes)) {
+        byDuration.set(durationMinutes, group);
+      }
+    }
   }
   return rows.sort(
     (a, b) => a.priceGrosze - b.priceGrosze || a.durationMinutes - b.durationMinutes,

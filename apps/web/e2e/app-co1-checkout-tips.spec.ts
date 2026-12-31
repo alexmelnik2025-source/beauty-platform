@@ -188,7 +188,12 @@ test('the booking summary reserves only the amount offered for the current hold'
     const confirmations: unknown[] = [];
     await page.route('**/v1/client/holds/nz/confirm', (r) => {
       confirmations.push(r.request().postDataJSON());
-      return r.fulfill({ json: { manageToken: 'co1', appointment: { ...slot, service, staff } } });
+      return r.fulfill({
+        json: {
+          manageToken: 'co1',
+          appointment: { id: 'visit', status: 'confirmed', ...slot, service, staff },
+        },
+      });
     });
     await page.goto(app.url + path);
     const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });

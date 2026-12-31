@@ -289,6 +289,8 @@ export function ServiceImage({
   );
 }
 
+const portfolioLimit = 20;
+
 type PortfolioProps = Props & { staffId: string; editable: boolean; serviceIds?: string[] };
 
 export function Portfolio(props: PortfolioProps) {
@@ -409,16 +411,24 @@ function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: Port
         chosen.name,
         services?.filter((s) => s.name === chosen.name).length === 1,
       );
-      if (outcome === 'unknown') throw new ApiError(409, 'Ambiguous work');
       if (outcome === 'saved') {
         setRows(current);
         return;
       }
+      if (current.length >= portfolioLimit) {
+        setRows(current);
+        setBefore(null);
+        throw new ApiError(409, 'Portfolio full', 'PORTFOLIO_FULL');
+      }
+      if (outcome === 'unknown') throw new ApiError(409, 'Ambiguous work');
     }
     try {
       await api.addWork(...args, caption.trim(), chosen.id, file);
     } catch (e) {
-      if (!signal.aborted) setBefore(e instanceof ApiError && e.status < 500 ? null : rows);
+      if (!signal.aborted) {
+        setBefore(e instanceof ApiError && e.status < 500 ? null : rows);
+        if (e instanceof ApiError && e.code === 'PORTFOLIO_FULL') retry((n) => n + 1);
+      }
       throw e;
     }
     if (!signal.aborted) retry((n) => n + 1);
@@ -453,7 +463,11 @@ function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: Port
   const locked = uploading || reading || deleteBusy || !!before || !!error;
   return (
     <View style={{ gap: 8 }}>
-      {rows && (!editable || rows.length > 0) && <Text>{rows.length} / 20</Text>}
+      {rows && (!editable || rows.length > 0) && (
+        <Text>
+          {rows.length} / {portfolioLimit}
+        </Text>
+      )}
       {rows?.map((work, index) => {
         const position = rows.some(
           (other) => other.id !== work.id && other.caption === work.caption,
@@ -501,7 +515,7 @@ function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: Port
           </View>
         );
       })}
-      {rows && editable && rows.length < 20 && (
+      {rows && editable && rows.length < portfolioLimit && (
         <>
           <Text>{p.service}</Text>
           {services?.length === 0 && <Text>{t.staffProfile.noServices}</Text>}

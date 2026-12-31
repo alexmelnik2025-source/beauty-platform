@@ -1,5 +1,5 @@
 import { useLargeText } from '../useLargeText';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ScrollView, Switch, Text, View } from 'react-native';
 import type { Locale } from '../../api';
 import { emptyMarketSelection } from '../../shop';
@@ -19,7 +19,21 @@ export function FilterScreen(props: {
   onBack: () => void;
 }) {
   const large = useLargeText();
-  const { t, locale, range } = props;
+  const { t, locale, range: limits } = props;
+  const range =
+    limits?.currency &&
+    Number.isSafeInteger(limits.min) &&
+    Number.isSafeInteger(limits.max) &&
+    limits.min >= 0 &&
+    limits.min < limits.max
+      ? limits
+      : undefined;
+  const closed = useRef(false);
+  const close = (action: () => void) => {
+    if (closed.current) return;
+    closed.current = true;
+    action();
+  };
   const words = marketWords[locale];
   const [selection, setDraft] = useState(props.selection);
   const draft = priceSelection(selection, range);
@@ -34,7 +48,12 @@ export function FilterScreen(props: {
           alignItems: 'center',
         }}
       >
-        <Button label="‹" a11yLabel={t.salon.back} kind="link" onPress={props.onBack} />
+        <Button
+          label="‹"
+          a11yLabel={t.salon.back}
+          kind="link"
+          onPress={() => close(props.onBack)}
+        />
         <Button
           label={t.catalog.clearLanguages}
           kind="link"
@@ -65,13 +84,24 @@ export function FilterScreen(props: {
         {range && (
           <View style={{ gap: 6 }}>
             <Text style={{ fontSize: 16 }}>{words.price}</Text>
-            <PriceRange range={range} locale={locale} selection={draft} onChange={setDraft} />
+            <PriceRange
+              range={range}
+              locale={locale}
+              selection={draft}
+              reversed={
+                draft.max != null &&
+                selection.min != null &&
+                selection.max != null &&
+                selection.min > selection.max
+              }
+              onChange={setDraft}
+            />
           </View>
         )}
       </ScrollView>
       <Button
         label={count ? fill(words.show, { count: productCount(locale, count) }) : words.apply}
-        onPress={() => props.onChange(draft)}
+        onPress={() => close(() => props.onChange(draft))}
       />
     </View>
   );

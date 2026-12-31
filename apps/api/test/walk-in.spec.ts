@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { registeredResponseSchema } from '../src/common/openapi';
+import { zonedToInstant } from '../src/scheduling/time';
+import { StaffAlertsJobs } from '../src/staff-alerts/staff-alerts.jobs';
 import {
   createOrgWithLocation,
   createTestApp,
@@ -118,6 +120,70 @@ beforeEach(async () => {
 });
 
 describe('a visit entered afterwards (walk-in)', () => {
+  it('I023: allows a name alone only for a walk-in and keeps the visit private', async () => {
+    const customer = { name: 'Jan I023', phone: '' };
+    const start = ago(0);
+    const before = await ctx.prisma.notificationOutbox.count();
+    const ordinary = await walkIn(ago(-1), { customer, alreadyHappened: false }).expect(400);
+    expectError(ordinary.body, 'VALIDATION_ERROR');
+    await walkIn(start, { customer: { ...customer, phone: '12' } }).expect(400);
+    await walkIn(start, { customer: { ...customer, email: 'jan@example.com' } }).expect(400);
+    const visit = await walkIn(start, { customer }).expect(201);
+    expect(visit.body).toMatchObject({
+      customer: { ...customer, email: null },
+      status: 'completed',
+      paidAt: null,
+    });
+    expect(await ctx.prisma.notificationOutbox.count()).toBe(before);
+    const outsider = await signUp(ctx, 'outside@example.com');
+    await createOrgWithLocation(ctx, outsider, 'Other');
+    await ctx
+      .http()
+      .post(`${base}/appointments/${visit.body.id}/payment`)
+      .set(outsider.auth)
+      .send({ version: visit.body.version, paid: true, method: 'cash' })
+      .expect(404);
+    expect(
+      await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.body.id } }),
+    ).toMatchObject({ paidAt: null, version: visit.body.version });
+
+    // Include late arrivals in the reminder even when the test runs after 22:00.
+    const { id, version, locationId, date } = visit.body;
+    const endOfDay = new Date(zonedToInstant(date, 23 * 60 + 59, 'Europe/Warsaw'));
+    await ctx.app.get(StaffAlertsJobs).run(endOfDay);
+    const checklist = async (user: SignedInUser) =>
+      (
+        await ctx
+          .http()
+          .get('/v1/me/notifications/open-visits?locationId=' + locationId)
+          .set(user.auth)
+          .expect(200)
+      ).body;
+    for (const user of [owner, kasia]) {
+      expect(await checklist(user)).toMatchObject({
+        total: 1,
+        visits: [{ appointmentId: id, customerName: customer.name, date }],
+      });
+    }
+    await ctx
+      .http()
+      .post(`${base}/appointments/${id}/payment`)
+      .set(owner.auth)
+      .send({ version, paid: true, method: 'cash' })
+      .expect(200);
+    for (const user of [owner, kasia]) {
+      expect(await checklist(user)).toEqual({ total: 0, days: [], visits: [] });
+    }
+  });
+
+  it('gives every walk-in without a phone a card of their own', async () => {
+    const first = await walkIn(ago(3), { customer: { name: 'Jan', phone: '' } }).expect(201);
+    const second = await walkIn(ago(2), { customer: { name: 'Piotr', phone: '' } }).expect(201);
+    expect(second.body.customer).toMatchObject({ name: 'Piotr' });
+    expect(second.body.customer.id).not.toBe(first.body.customer.id);
+    expect(await ctx.prisma.customer.count({ where: { phone: '' } })).toBe(2);
+  });
+
   it('is saved as "came" without emails; a normal booking in the past is still refused', async () => {
     const before = await ctx.prisma.notificationOutbox.count();
     const res = await walkIn(ago(2)).expect(201);

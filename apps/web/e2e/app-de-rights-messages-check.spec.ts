@@ -51,6 +51,7 @@ for (const [locale, width] of [
         user: { id: 'm', name: 'Eva', email: 'eva@example.com' },
         version: 1,
         staffCategoryId: null,
+        permissions: {},
         overrides: {},
       };
       const categories: object[] = [];

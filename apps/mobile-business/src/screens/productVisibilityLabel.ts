@@ -2,9 +2,9 @@ import type { Product } from '../api';
 import type { Dictionary } from '../i18n';
 
 export function productVisibilityLabel(
-  product: Pick<Product, 'active' | 'inSalonShop' | 'inMarketplace'>,
+  product: Pick<Product, 'active' | 'inSalonShop' | 'inMarketplace'> | null | undefined,
   labels: Dictionary['products'],
 ) {
-  if (!product.active || !product.inSalonShop) return labels.hidden;
-  return product.inMarketplace ? labels.inShop : labels.onSalonPage;
+  if (product?.active !== true || product.inSalonShop !== true) return labels.hidden;
+  return product.inMarketplace === true ? labels.inShop : labels.onSalonPage;
 }

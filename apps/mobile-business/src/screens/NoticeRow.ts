@@ -1,4 +1,5 @@
 import { createElement, memo, useMemo } from 'react';
+import { baseErrorText } from '../baseStatus';
 import { NoticeCard } from './NoticeCard';
 import type { Locale } from '../api';
 import { dayLabel, formatPrice, isScheduleDate, monthTitle } from '../day';
@@ -117,7 +118,7 @@ function describeNotice(
         title: w.syncFailed,
         body: [
           Number.isFinite(data.failures) ? fill(w.failures, { n: String(data.failures) }) : '',
-          data.errorCode,
+          data.errorCode ? baseErrorText(data.errorCode, t) : '',
         ]
           .filter(Boolean)
           .join(' · '),

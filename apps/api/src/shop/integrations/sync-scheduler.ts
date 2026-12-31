@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { safeError } from '../../common/safe-error';
 import { APP_CONFIG, type AppConfig } from '../../config/config';
 import { BaseOrdersService } from './base-orders.service';
 import { ShopIntegrationsService } from './integrations.service';
@@ -45,7 +46,7 @@ export class ShopSyncScheduler implements OnModuleInit, OnModuleDestroy {
       const ran = await this.integrations.syncDue();
       if (ran > 0) this.logger.log(`Renewed prices and stock of ${ran} seller(s) from Base`);
     } catch (error) {
-      this.logger.error(`Failed: ${error instanceof Error ? error.message : error}`);
+      this.logger.error('Shop sync failed', safeError(error));
     } finally {
       this.running = false;
     }

@@ -677,6 +677,7 @@ export function VouchersScreen(props: {
   const [loadError, setLoadError] = useState('');
   const [loadingList, setLoadingList] = useState(false);
   const listRequest = useRef(0);
+  const mounted = useRef(false);
   const selection = salonSelectionKey(salon);
   const ledger = useRef<GiftVoucherList | null>(null);
   const [sale, setSale, clearSale] = useFormDraft<{
@@ -732,7 +733,7 @@ export function VouchersScreen(props: {
 
   const load = useCallback(
     async (reuse = false) => {
-      if (!manager) return;
+      if (!manager || !mounted.current) return;
       setSaleOffline(false);
       const request = ++listRequest.current;
       setLoadingList(true);
@@ -771,8 +772,10 @@ export function VouchersScreen(props: {
   );
 
   useEffect(() => {
+    mounted.current = true;
     void load(true);
     return () => {
+      mounted.current = false;
       listRequest.current++;
     };
   }, [load]);
@@ -909,6 +912,10 @@ export function VouchersScreen(props: {
     });
     try {
       const voucher = await api.sellGiftVoucher(salon.orgId, salon.locationId, saleBody, key);
+      // An incomplete receipt may still represent a committed sale. Keep the retry key.
+      if (!readableVoucher(voucher) || voucher.amountGrosze !== saleBody.amountGrosze) {
+        throw new ApiError(502, 'Invalid voucher receipt');
+      }
       finishSale(key);
       setReviewSale(false);
       setSold(voucher);

@@ -156,6 +156,7 @@ export type OrderMethod = (typeof ORDER_METHODS)[number];
 
 /** "200 zł": vouchers are sold for whole amounts, so no ",00" (it stays for anything else). */
 export function voucherMoney(grosze: number, currency: string, locale: Locale): string {
+  if (!Number.isSafeInteger(grosze) || grosze < 0) return '—';
   const text = formatPrice(grosze, currency, locale);
   return grosze % 100 ? text : text.replace(/[.,]00(?!\d)/, '');
 }
@@ -167,6 +168,9 @@ export function orderClient(order: GiftVoucherOrder, w: OrderWords) {
   return (typeof order.clientName === 'string' && order.clientName.trim()) || w.client;
 }
 
+const validOrderAmount = (grosze: number) =>
+  Number.isSafeInteger(grosze) && grosze > 0 && grosze <= 10_000_000 && grosze % 100 === 0;
+
 export function payableOrder(order: GiftVoucherOrder) {
   return (
     order?.status === 'waiting' &&
@@ -174,10 +178,7 @@ export function payableOrder(order: GiftVoucherOrder) {
     order.id.trim() !== '' &&
     Number.isSafeInteger(order.number) &&
     order.number > 0 &&
-    Number.isSafeInteger(order.amountGrosze) &&
-    order.amountGrosze > 0 &&
-    order.amountGrosze <= 10_000_000 &&
-    order.amountGrosze % 100 === 0
+    validOrderAmount(order.amountGrosze)
   );
 }
 
@@ -233,7 +234,7 @@ const wholeAmount = (text: string) => {
   return amount && amount % 100 === 0 ? amount : null;
 };
 export const amountsText = (amounts: number[]) =>
-  Array.isArray(amounts) && amounts.every(Number.isSafeInteger)
+  Array.isArray(amounts) && amounts.every(validOrderAmount)
     ? amounts.map((x) => x / 100).join(', ')
     : '';
 
@@ -243,9 +244,9 @@ export interface SellingForm {
   max: string;
 }
 export const sellingForm = (s: GiftVoucherSettings): SellingForm => ({
-  amounts: amountsText(s.presetsGrosze),
-  min: amountsText([s.minGrosze]),
-  max: amountsText([s.maxGrosze]),
+  amounts: amountsText(s?.presetsGrosze),
+  min: amountsText([s?.minGrosze]),
+  max: amountsText([s?.maxGrosze]),
 });
 
 /** The owner's amounts, or the field that has to be corrected. */

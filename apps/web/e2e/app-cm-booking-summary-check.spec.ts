@@ -177,7 +177,10 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             return attempts.length === 1
               ? r.abort()
               : r.fulfill({
-                  json: { appointment: { ...slot, service, staff }, manageToken: 'cm' },
+                  json: {
+                    appointment: { id: 'visit', status: 'confirmed', ...slot, service, staff },
+                    manageToken: 'cm',
+                  },
                 });
           });
           await submit.evaluate((el) => {

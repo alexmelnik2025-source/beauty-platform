@@ -44,7 +44,7 @@ export function savedWaitlistState(
 ): JoinedState {
   const matching = items.filter(
     (entry) =>
-      entry.salon.slug === slug &&
+      entry?.salon?.slug === slug &&
       entry.serviceId === serviceId &&
       entry.staffId === (staffId ?? null) &&
       entry.date === date,

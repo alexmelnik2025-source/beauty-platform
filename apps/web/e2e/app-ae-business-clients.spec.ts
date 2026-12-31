@@ -53,6 +53,7 @@ for (const [width, role, locale] of [
         marketingConsent: null,
       });
       await reply('/loyalty/accounts/ae', {
+        customer: { id: 'ae' },
         balance: 1,
         lifetimeEarned: 1,
         coupons: [],

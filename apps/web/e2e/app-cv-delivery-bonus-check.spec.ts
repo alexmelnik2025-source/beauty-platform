@@ -167,6 +167,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           }
           return r.fulfill({
             json: {
+              customer: { id: 'cv' },
               balance: adjustments === 2 ? 5 : 2.5,
               lifetimeEarned: 0,
               coupons: cancels === 2 ? [] : [coupon],

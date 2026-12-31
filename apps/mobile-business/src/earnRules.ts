@@ -22,6 +22,27 @@ export interface EarnRulesSave {
 /** The server's limit for one service. */
 export const MAX_EARN = 50;
 
+/** Validate the replacement before it reaches the shared program cache. */
+export function hasSavedEarnRules(program: LoyaltyProgram): boolean {
+  return (
+    Number.isSafeInteger(program?.version) &&
+    program.version >= 0 &&
+    typeof program.enabled === 'boolean' &&
+    Array.isArray(program.earnRules) &&
+    program.earnRules.every(
+      (rule) =>
+        typeof rule?.locationId === 'string' &&
+        rule.locationId.trim() !== '' &&
+        typeof rule.serviceId === 'string' &&
+        rule.serviceId.trim() !== '' &&
+        typeof rule.serviceName === 'string' &&
+        Number.isInteger(rule.points) &&
+        rule.points >= 0 &&
+        rule.points <= MAX_EARN,
+    )
+  );
+}
+
 /** The rules of this salon as typed numbers. */
 export function earnRows(program: Pick<LoyaltyProgram, 'earnRules'>, locationId: string): EarnRows {
   return Object.fromEntries(
@@ -40,8 +61,17 @@ export function earnServices(
   locationId: string,
   active: EarnService[],
 ): EarnService[] {
-  const list = [...active];
-  const seen = new Set(active.map((service) => service.id));
+  const list: EarnService[] = [];
+  const seen = new Set<string>();
+  for (const service of active) {
+    if (typeof service?.id !== 'string' || !service.id.trim() || seen.has(service.id)) continue;
+    seen.add(service.id);
+    list.push(
+      typeof service.name === 'string' && service.name.trim()
+        ? service
+        : { id: service.id, name: service.id },
+    );
+  }
   for (const r of program.earnRules) {
     if (r.locationId === locationId && !seen.has(r.serviceId)) {
       seen.add(r.serviceId);

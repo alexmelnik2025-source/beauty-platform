@@ -138,3 +138,55 @@ export function saveTillCount(
     body,
   );
 }
+
+export function isGrosze(value: unknown): value is number {
+  return Number.isSafeInteger(value);
+}
+
+export function isTillAmount(value: unknown): value is number {
+  return isGrosze(value) && value >= 0;
+}
+
+/** Reject incomplete reports before rendering them or using them to retry a write. */
+export function requireTillReport(view: TillClose, date: string): TillClose {
+  const close = view?.close;
+  const needsBreakdown = !!view?.movements?.length || !!view?.vouchersCashGrosze;
+  if (
+    view?.date !== date ||
+    typeof view.currency !== 'string' ||
+    !/^[A-Za-z]{3}$/.test(view.currency) ||
+    !isTillAmount(view.visitsCashGrosze) ||
+    !isTillAmount(view.vouchersCashGrosze) ||
+    [view.bonusesGrosze, view.visitsProductsGrosze, view.visitsVoucherGrosze].some(
+      (amount) => amount !== undefined && !isTillAmount(amount),
+    ) ||
+    !Array.isArray(view.otherPayments) ||
+    !view.otherPayments.every(
+      (row) =>
+        isTillAmount(row?.totalGrosze) &&
+        ['card', 'blik', 'transfer', 'other'].includes(row.method),
+    ) ||
+    !Array.isArray(view.movements) ||
+    !view.movements.every(
+      (row) =>
+        isTillAmount(row?.amountGrosze) &&
+        typeof row.note === 'string' &&
+        typeof row.id === 'string' &&
+        (row.kind === 'in' || row.kind === 'out'),
+    ) ||
+    ((needsBreakdown || close || view.expectedCashGrosze !== undefined) &&
+      !isGrosze(view.expectedCashGrosze)) ||
+    ((needsBreakdown || view.cashInGrosze !== undefined) && !isTillAmount(view.cashInGrosze)) ||
+    ((needsBreakdown || view.cashOutGrosze !== undefined) && !isTillAmount(view.cashOutGrosze)) ||
+    (close !== null &&
+      (!isTillAmount(close?.countedCashGrosze) ||
+        !isGrosze(close.expectedCashGrosze) ||
+        !isGrosze(close.differenceGrosze) ||
+        close.differenceGrosze !== close.countedCashGrosze - close.expectedCashGrosze ||
+        typeof close.closedAt !== 'string' ||
+        !Number.isFinite(Date.parse(close.closedAt)) ||
+        (close.note !== null && typeof close.note !== 'string')))
+  )
+    throw new Error('Invalid till report');
+  return view;
+}

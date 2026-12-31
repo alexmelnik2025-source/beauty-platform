@@ -10,14 +10,25 @@ export function timesForClient<T extends { time: string }>(
   client: Pick<WaitingClient, 'windowFrom' | 'windowTo'>,
   durationMinutes: number,
 ): T[] {
+  if (!Array.isArray(times) || !client) return [];
   const { windowFrom, windowTo } = client;
   if (!Number.isInteger(durationMinutes) || durationMinutes <= 0) return [];
   const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-  const validTimes = times.filter(({ time }) => clock.test(time));
+  // A repeated local hour can represent two different starts on a clock change.
+  const seen = new Set<number | string>();
+  const validTimes = times.filter((slot) => {
+    if (typeof slot?.time !== 'string' || !clock.test(slot.time)) return false;
+    const start = 'start' in slot ? slot.start : undefined;
+    const instant = typeof start === 'string' ? Date.parse(start) : NaN;
+    const key = Number.isFinite(instant) ? instant : slot.time;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   if (windowFrom == null && windowTo == null) return validTimes;
   if (
-    !windowFrom ||
-    !windowTo ||
+    typeof windowFrom !== 'string' ||
+    typeof windowTo !== 'string' ||
     !clock.test(windowFrom) ||
     (windowTo !== '24:00' && !clock.test(windowTo))
   )
@@ -32,4 +43,4 @@ export function timesForClient<T extends { time: string }>(
 
 /** Whether the specialist can take the client now. */
 export const canTake = (client: Pick<WaitingClient, 'status' | 'needsPhone'>) =>
-  (client.status === 'waiting' || client.status === 'notified') && client.needsPhone === false;
+  (client?.status === 'waiting' || client?.status === 'notified') && client.needsPhone === false;

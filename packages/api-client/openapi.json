@@ -7024,7 +7024,16 @@
                         "maxLength": 100
                       },
                       "phone": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "string",
+                            "const": ""
+                          }
+                        ],
+                        "description": "Empty only for a walk-in without email (alreadyHappened=true)."
                       },
                       "email": {
                         "type": "string",

@@ -325,6 +325,7 @@ for (const locale of auditLocales) {
               productId: product.id,
               name: product.name,
               quantity: 1,
+              unitPriceGrosze: 2000,
               totalGrosze: 2000,
               status: 'reserved',
             },
@@ -402,6 +403,8 @@ for (const locale of auditLocales) {
       await reply(page, '**/v1/client/holds/held/confirm', {
         manageToken: 'audit-new',
         appointment: {
+          id: 'visit',
+          status: 'confirmed',
           ...slot,
           service: visit.service,
           staff: visit.staff,
@@ -433,6 +436,7 @@ for (const locale of auditLocales) {
         name: 'Studio Wax',
         quantity: 1,
         status: 'reserved',
+        unitPriceGrosze: 2000,
         totalGrosze: 2000,
       };
       await items[1]!.fulfill({ json: { ...emptyProducts, reservations: [reservation] } });

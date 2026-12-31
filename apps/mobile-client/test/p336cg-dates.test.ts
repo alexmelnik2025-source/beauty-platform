@@ -35,6 +35,8 @@ it.each([null, undefined, '', '  ', '02-', '02-30', '2028-02-29'])(
 
 it('keeps a cleared birthday separate from another account with the same original date', () => {
   const person = { id: 'first', birthday: '02-29' };
+  // The row reads the profile before it saves a change.
+  expect(knownBirthday(person)).toBe('02-29');
   rememberBirthday(person.id, null);
   expect(knownBirthday(person)).toBeNull();
   expect(knownBirthday({ ...person, id: 'second' })).toBe('02-29');

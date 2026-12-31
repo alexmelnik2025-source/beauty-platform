@@ -231,7 +231,14 @@ for (const width of [320, 390])
           ? r.fulfill({ status: 504, json: { error: { code: 'TIMEOUT', message: 'x' } } })
           : r.fulfill({
               status: 201,
-              json: { id: 's', code: 'EFGH5678', amountGrosze: 7500, balanceGrosze: 7500 },
+              json: {
+                id: 's',
+                code: 'EFGH5678',
+                status: 'active',
+                soldDate: '2026-12-01',
+                amountGrosze: 7500,
+                balanceGrosze: 7500,
+              },
             });
       });
       await button(page, v.newTitle).click();

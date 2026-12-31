@@ -89,7 +89,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
       if (confirm) setConfirm(false);
       else if (draft) {
         show();
-        if (!codes && error) retry((n) => n + 1);
+        if (!codes && failure) retry((n) => n + 1);
       } else onBack();
     }
   }

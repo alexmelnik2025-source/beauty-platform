@@ -16,10 +16,12 @@ export function WalletProgress(props: {
   const rounded = Math.round(percent);
   // Avoid announcing an empty or full balance while part of it remains.
   const announced = rounded === 0 || rounded === 100 ? percent : rounded;
+  const labeled = !!props.label?.trim();
   return (
     <View
-      accessible
-      role="progressbar"
+      accessible={labeled}
+      aria-hidden={!labeled}
+      role={labeled ? 'progressbar' : undefined}
       accessibilityLabel={props.label}
       aria-valuemin={0}
       aria-valuemax={100}
