@@ -20,10 +20,11 @@ export function ReportPeriodForm({
   const [draft, setDraft] = useState(initial);
   const [attempt, setAttempt] = useState(0);
   const length = reportDays(draft.from, draft.to);
+  const validRange = length >= 1 && length <= 366;
   const error = (key: keyof Range) =>
     !isScheduleDate(draft[key])
       ? t.reports.badDate
-      : key === 'to' && isScheduleDate(draft.from) && (length < 1 || length > 366)
+      : key === 'to' && isScheduleDate(draft.from) && !validRange
         ? t.reports.badRange
         : undefined;
   return (
@@ -58,7 +59,7 @@ export function ReportPeriodForm({
         busy={false}
         onPress={() => {
           setAttempt((n) => n + 1);
-          if (!error('from') && !error('to')) apply(draft);
+          if (validRange) apply(draft);
         }}
       />
     </View>

@@ -18,6 +18,7 @@ import {
   reportCommissionApi,
   reportGranularity,
   reportMoney,
+  reportPointInRange,
   reportRange,
   shortDay,
   starsText,
@@ -92,6 +93,7 @@ function hasReportData(report: SalonReport, page: ReportPage | null) {
           report.unbookedServices,
           report.occupancy?.staff,
         ].every(Array.isArray) &&
+        report.days.every((day) => reportPointInRange(day?.date, report.from, report.to, false)) &&
         Number.isFinite(report.discounts?.totalGrosze) &&
         (!report.discounts.totalGrosze || Array.isArray(report.discounts.kinds)) &&
         (!servicesRanking ||
@@ -226,7 +228,16 @@ export function ReportsScreen(props: {
           (next.payouts != null && !Array.isArray(next.payouts)) ||
           (next.series !== undefined &&
             (!Array.isArray(next.series) ||
-              next.series.some((point) => !point?.key || !Number.isFinite(point.revenueGrosze)))) ||
+              next.series.some(
+                (point) =>
+                  !Number.isFinite(point?.revenueGrosze) ||
+                  !reportPointInRange(
+                    point.key,
+                    range.from,
+                    range.to,
+                    next.granularity === 'month',
+                  ),
+              ))) ||
           ![
             next.totals?.visits,
             next.totals?.paid,
@@ -345,7 +356,7 @@ export function ReportsScreen(props: {
     return (grosze: number) => format(grosze).replace(/[\u00a0\u202f]/g, ' ');
   }, [currency, locale]);
   const current = report?.from === range.from && report.to === range.to ? report : null;
-  const incomplete = current && !hasReportData(current, page);
+  const incomplete = useMemo(() => current && !hasReportData(current, page), [current, page]);
   const shown = incomplete ? null : current;
   const error = loadError || (incomplete && !loading ? t.error.generic : '');
   const totals = shown?.totals;
@@ -378,8 +389,8 @@ export function ReportsScreen(props: {
     if (!shown || !totals || !page) return items;
     if (page === 'services') {
       /** Task 141: minutes as hours, "12,5". */
-      const hours = (minutes: number) =>
-        new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(minutes / 60);
+      const hourFormat = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+      const hours = (minutes: number) => hourFormat.format(minutes / 60);
       const maxWeekday = Math.max(1, ...shown.weekdays.map((d) => d.completed));
       if (shown.unbookedServices.length > 0) {
         items.push({
