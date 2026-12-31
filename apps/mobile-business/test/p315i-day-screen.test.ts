@@ -7,7 +7,9 @@ import { CalendarHeader } from '../src/screens/CalendarHeader';
 import { Button, LoadingCards } from '../src/ui';
 
 let resume: (state: string) => void;
+const listeners = new Set<typeof resume>();
 let page: ReactNode;
+let choose: (tab: string) => void;
 let retry: { accessibilityLabel: string; accessibilityRole: string; onPress: () => Promise<void> };
 vi.mock('react-native', async () => ({
   ...(await vi.importActual('react-native-web')),
@@ -18,7 +20,8 @@ vi.mock('react-native', async () => ({
   AppState: {
     addEventListener: (_: string, cb: typeof resume) => {
       resume = cb;
-      return { remove: vi.fn() };
+      listeners.add(cb);
+      return { remove: () => listeners.delete(cb) };
     },
   },
   View: ({ children }: { children: ReactNode }) => children,
@@ -31,7 +34,10 @@ vi.mock('expo-secure-store', () => ({}));
 vi.mock('../src/calendarNavigation', () => ({ useCalendarJump: vi.fn() }));
 vi.mock('../src/ui', async () => ({
   ...(await vi.importActual('../src/ui')),
-  BusinessTabBar: () => null,
+  BusinessTabBar: (props: { onSelect: typeof choose }) => {
+    choose = props.onSelect;
+    return null;
+  },
   NewVisitButton: () => null,
 }));
 vi.mock('../src/BusinessTabPager', () => ({
@@ -149,6 +155,28 @@ it.each(['timer', 'resume'])('follows Warsaw midnight on %s', async (trigger) =>
   });
   expect(calendar.mock.calls.map((call) => call[2])).toEqual([date, '2027-01-01']);
   expect(find(CalendarHeader)).toMatchObject({ date: '2027-01-01', today: '2027-01-01' });
+});
+it.each(['clients', 'shop', 'more'])(
+  'J093: opens the calendar on the new day after a night on the %s tab',
+  async (tab) => {
+    const { mount } = setup();
+    await mount();
+    await act(async () => choose(tab));
+    await act(async () => vi.advanceTimersByTimeAsync(30000).then(() => {}));
+    await act(async () => choose('calendar'));
+    expect(find(CalendarHeader)).toMatchObject({ date: '2027-01-01', today: '2027-01-01' });
+  },
+);
+it('J093: one refresh and one subscription are left after a whole day of use', async () => {
+  const { mount, calendar } = setup();
+  await mount();
+  for (let i = 0; i < 40; i++)
+    await act(async () => find(CalendarHeader)!.onDate!(i % 2 ? date : '2026-12-15'));
+  expect(listeners.size).toBe(1);
+  calendar.mockClear();
+  for (let i = 0; i < 3; i++)
+    await act(async () => vi.advanceTimersByTimeAsync(30000).then(() => {}));
+  expect(calendar).toHaveBeenCalledTimes(3);
 });
 it('keeps a browsed day at midnight', async () => {
   const { mount } = setup();
