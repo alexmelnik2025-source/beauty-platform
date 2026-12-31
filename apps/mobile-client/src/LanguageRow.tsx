@@ -61,6 +61,7 @@ export const LanguageRow = memo(function LanguageRow(props: {
     }
   }
 
+  const pickerLabel = props.label.trim() || DICTIONARIES[props.locale].language;
   const value = props.locale === 'uk' ? 'UA · ' + LANGUAGE_NAMES.uk : LANGUAGE_NAMES[props.locale];
   return (
     <View
@@ -82,14 +83,14 @@ export const LanguageRow = memo(function LanguageRow(props: {
           <Button
             kind="link"
             label={`${languageCode(props.locale)} ${open ? '▴' : '▾'}`}
-            a11yLabel={Platform.OS === 'web' ? props.label : `${props.label}: ${value}`}
+            a11yLabel={Platform.OS === 'web' ? pickerLabel : `${pickerLabel}: ${value}`}
             expanded={open}
             disabled={busy}
             onPress={() => setOpen(!open)}
           />
         )}
         {open ? (
-          <View role="group" style={styles.languages} accessibilityLabel={props.label}>
+          <View role="group" style={styles.languages} accessibilityLabel={pickerLabel}>
             {LOCALES.map((l) => {
               const label = l === 'uk' ? `UA · ${LANGUAGE_NAMES[l]}` : LANGUAGE_NAMES[l];
               const selected = l === props.locale;

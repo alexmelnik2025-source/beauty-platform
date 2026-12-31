@@ -290,6 +290,10 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
       <FieldGroup error={failure?.retry ? undefined : failure?.message}>
         <PhotoThumbs
           t={t}
+          networkReported={
+            failure?.message === t.error.network ||
+            failedUpload?.failure.message === t.error.network
+          }
           photos={photos}
           busy={busy}
           onRemove={(id) => void run((signal) => remove(signal, id))}
@@ -327,7 +331,9 @@ const PhotoPreview = memo(function PhotoPreview({
   url,
   alt,
   t,
+  setFailedCount,
 }: {
+  setFailedCount: React.Dispatch<React.SetStateAction<number>>;
   url: string;
   alt: string;
   t: Dictionary;
@@ -336,6 +342,12 @@ const PhotoPreview = memo(function PhotoPreview({
   const [attempt, setAttempt] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
+  // Count only mounted failures, including when a photo is removed or its URL changes.
+  useEffect(() => {
+    if (!failed) return;
+    setFailedCount((count) => count + 1);
+    return () => setFailedCount((count) => count - 1);
+  }, [failed, setFailedCount]);
   const retry = () => {
     setAttempt(attempt + 1);
     setFailed(false);
@@ -344,15 +356,7 @@ const PhotoPreview = memo(function PhotoPreview({
     return (
       <View style={styles.item}>
         <Text>{alt}</Text>
-        <View style={{ gap: 4 }}>
-          <ErrorText>{t.error.network}</ErrorText>
-          <Button
-            kind="secondary"
-            label={t.retry}
-            a11yLabel={`${t.retry}: ${alt}`}
-            onPress={retry}
-          />
-        </View>
+        <Button kind="secondary" label={t.retry} a11yLabel={`${t.retry}: ${alt}`} onPress={retry} />
       </View>
     );
   }
@@ -375,22 +379,38 @@ const PhotoPreview = memo(function PhotoPreview({
 });
 
 /** The client's photos as thumbnails, each with "Usuń" when it can still be removed. */
-function PhotoThumbs(props: {
+type PhotoThumbProps = {
   t: Dictionary;
   photos: VisitPhoto[];
+  networkReported: boolean;
   busy: boolean;
   onRemove?: (id: string) => void;
-}) {
-  const { t, photos, busy, onRemove } = props;
-  const w = t.wishStep;
-  if (photos.length === 0) return null;
+};
+
+function PhotoThumbs(props: PhotoThumbProps) {
+  if (!props.photos.length) return null;
   return (
-    <View style={styles.row} accessibilityLabel={w.photosQ}>
+    <View style={styles.row} accessibilityLabel={props.t.wishStep.photosQ}>
+      <PhotoItems {...props} />
+    </View>
+  );
+}
+
+function PhotoItems({ photos, t, busy, onRemove, networkReported }: PhotoThumbProps) {
+  const [failedCount, setFailedCount] = useState(0);
+  const w = t.wishStep;
+  return (
+    <>
+      {failedCount > 0 && !networkReported && (
+        <View style={{ width: '100%' }}>
+          <ErrorText>{t.error.network}</ErrorText>
+        </View>
+      )}
       {photos.map((p, i) => {
         const alt = fill(w.photoAlt, { n: String(i + 1) });
         return (
           <View key={p.id} style={styles.item}>
-            <PhotoPreview key={p.url} url={p.url} alt={alt} t={t} />
+            <PhotoPreview setFailedCount={setFailedCount} key={p.url} url={p.url} alt={alt} t={t} />
             {onRemove ? (
               <Button
                 kind="link"
@@ -403,7 +423,7 @@ function PhotoThumbs(props: {
           </View>
         );
       })}
-    </View>
+    </>
   );
 }
 
@@ -484,6 +504,7 @@ function VisitPhotoCard(props: VisitPhotoProps) {
       <FieldGroup error={failure?.retry ? undefined : failure?.message}>
         <PhotoThumbs
           t={t}
+          networkReported={failure?.message === t.error.network}
           photos={list?.items ?? []}
           busy={busy}
           onRemove={

@@ -115,7 +115,7 @@ export const ReviewRow = memo(function ReviewRow({
       >
         {starText(review.rating)}
       </Text>
-      {review.text ? <Text style={styles.text}>{review.text}</Text> : null}
+      {review.text?.trim() ? <Text style={styles.text}>{review.text}</Text> : null}
       <View style={[styles.byline, large && { flexDirection: 'column', alignItems: 'flex-start' }]}>
         {staff ? (
           <Text accessible={false} aria-hidden style={styles.initials}>
@@ -133,7 +133,7 @@ export const ReviewRow = memo(function ReviewRow({
             .join(' · ')}
         </Text>
       </View>
-      {review.reply ? (
+      {review.reply?.trim() ? (
         <View
           style={styles.reply}
           accessible

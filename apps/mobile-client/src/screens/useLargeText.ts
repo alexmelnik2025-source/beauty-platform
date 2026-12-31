@@ -15,7 +15,9 @@ function subscribe(listener: () => void) {
     // An empty line tracks text enlargement without inserting text into the page.
     sample.appendChild(document.createElement('br'));
     document.body.appendChild(sample);
+    let active = true;
     const measure = () => {
+      if (!active) return;
       large = parseFloat(getComputedStyle(sample).fontSize) >= 24;
       listeners.forEach((notify) => notify());
     };
@@ -23,6 +25,7 @@ function subscribe(listener: () => void) {
     observer.observe(sample);
     measure();
     cleanup = () => {
+      active = false;
       observer.disconnect();
       sample.remove();
     };

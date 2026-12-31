@@ -74,24 +74,40 @@ function productLabel(p: BookingProduct, locale: Locale) {
     : name;
 }
 
+function identifiedProducts(products: BookingProduct[]): BookingProduct[] {
+  return Array.isArray(products)
+    ? products.filter((p) => typeof p?.id === 'string' && p.id.trim())
+    : [];
+}
+
+function validPrice(amount: number) {
+  return Number.isSafeInteger(amount) && amount >= 0;
+}
+
 function Selection({
-  items,
+  items: catalog,
   locale,
   t,
   selected,
   disabled,
   change,
 }: Props & { items: BookingProducts }) {
+  const items = {
+    currency: catalog.currency,
+    previous: identifiedProducts(catalog.previous),
+    other: identifiedProducts(catalog.other),
+  };
   const [open, setOpen] = useState(false);
   const words = bookingProductsWords[locale];
-  const money = (amount: number) => formatPrice(amount, items.currency, locale);
+  const money = (amount: number) =>
+    validPrice(amount) ? formatPrice(amount, items.currency, locale) : '—';
   const quantities = new Map<string, number>();
   for (const id of selected) quantities.set(id, (quantities.get(id) ?? 0) + 1);
   const extra = items.other.filter((p) => quantities.has(p.id));
-  const total = [...items.previous, ...extra].reduce((sum, p) => {
-    const quantity = quantities.get(p.id);
-    if (!quantity) return sum;
-    return Number.isFinite(p.priceGrosze) ? sum + p.priceGrosze * quantity : NaN;
+  const prices = new Map([...items.previous, ...extra].map((p) => [p.id, p.priceGrosze]));
+  const total = selected.reduce((sum, id) => {
+    const price = prices.get(id);
+    return price != null && validPrice(price) ? sum + price : NaN;
   }, 0);
   const summary = (
     <View style={styles.summary} accessibilityLiveRegion="polite">
@@ -110,7 +126,7 @@ function Selection({
       quantity >= remaining(p) ||
       typeof p.name !== 'string' ||
       !p.name.trim() ||
-      !Number.isFinite(p.priceGrosze);
+      !validPrice(p.priceGrosze);
     const label = productLabel(p, locale);
     return (
       <View style={[styles.counter, !!quantity && styles.selected, tile && styles.tileCounter]}>

@@ -111,20 +111,28 @@ export function StaffAlertSettingsSection({
       setBusy(false);
     }
   }
-  function edit(patch: Partial<StaffAlertSettings>) {
+  function edit(
+    ...[key, value]:
+      [(typeof switches)[number]] | ['awaitingApprovalHours' | 'tillDifferenceGrosze', number]
+  ) {
     setInvalid((fields) =>
       fields.filter(
         (field) =>
-          !(field in patch) &&
-          !(field === 'awaitingApprovalHours' && patch.awaitingApproval === false),
+          field !== key && !(field === 'awaitingApprovalHours' && key === 'awaitingApproval'),
       ),
     );
     setChanges((previous) => {
-      const next = { ...previous, ...patch };
-      if (patch.awaitingApproval === false && invalid.includes('awaitingApprovalHours')) {
+      // Two taps may share a render. Toggle the latest draft, including queued edits.
+      const update = { [key]: value ?? !(previous[key] ?? settings?.[key]) };
+      const next = { ...previous, ...update };
+      if (
+        key === 'awaitingApproval' &&
+        update[key] === false &&
+        invalid.includes('awaitingApprovalHours')
+      ) {
         delete next.awaitingApprovalHours;
       }
-      return settings ? pendingChanges(settings, next, patch, invalid) : next;
+      return settings ? pendingChanges(settings, next, update, invalid) : next;
     });
     setError('');
     setConflict(false);
@@ -262,7 +270,7 @@ export function StaffAlertSettingsSection({
                           : undefined
                     }
                     disabled={busy}
-                    onPress={() => edit({ [key]: !form[key] })}
+                    onPress={() => edit(key)}
                     style={[
                       {
                         minHeight: 44,
@@ -288,7 +296,7 @@ export function StaffAlertSettingsSection({
                       [1, 2, 3, 4, 6, 8, 12, 24, settings.awaitingApprovalHours],
                       form.awaitingApprovalHours,
                       (v) => words.hours.replace('{n}', String(v)),
-                      (v) => edit({ awaitingApprovalHours: v }),
+                      (v) => edit('awaitingApprovalHours', v),
                     )}
                   {key === 'noShowRebookOffer' && (
                     <Text nativeID="rebook-offer-hint">{words.noShowRebookOfferHint}</Text>
@@ -301,7 +309,7 @@ export function StaffAlertSettingsSection({
                 [5, 10, 20, 50, 100, settings.tillDifferenceGrosze / 100],
                 form.tillDifferenceGrosze / 100,
                 (v) => v + ' ' + currencySign(salon.currency),
-                (v) => edit({ tillDifferenceGrosze: Math.round(v * 100) }),
+                (v) => edit('tillDifferenceGrosze', Math.round(v * 100)),
               )}
               <Button
                 label={needsRefresh ? t.day.refresh : error ? t.retry : words.save}
