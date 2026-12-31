@@ -6,13 +6,13 @@ import { Button, colors } from '../../ui';
 import { spacedCode, voucherShare } from '../../voucherBuy';
 import { voucherLookupCode } from '../../voucherCode';
 import { shareTools } from '../shareTools';
-import { voucherExpiry, voucherText } from './GiftCard';
+import { isVoucherAmount, voucherExpiry, voucherText } from './GiftCard';
 import { buyWords } from './buyWords';
 
 type Props = { voucher: ClientVoucher; locale: Locale };
 
 export function ShareVoucher(props: Props) {
-  const { code } = props.voucher;
+  const code = props.voucher?.code;
   if (typeof code !== 'string' || !voucherLookupCode(code)) return null;
   return <VoucherActions key={`${props.voucher.id}:${code}`} {...props} />;
 }
@@ -66,7 +66,7 @@ function VoucherActions({ voucher, locale }: Props) {
   }
   return (
     <View style={{ gap: 10 }}>
-      {voucher.canGive ? (
+      {voucher.canGive === true && isVoucherAmount(voucher.amountGrosze) ? (
         <Button label={words.send} disabled={busy} onPress={() => void run('send')} />
       ) : null}
       <Button

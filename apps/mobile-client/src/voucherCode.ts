@@ -3,6 +3,7 @@ import type { Dictionary } from './i18n';
 
 /** Spaces and dashes are separators in a printed voucher code. */
 export function compactVoucherCode(input: string): string | null {
+  if (typeof input !== 'string') return null;
   const compact = input.replace(/[\s-]/g, '');
   return /^[A-Za-z0-9]{4,20}$/.test(compact) ? compact.toUpperCase() : null;
 }

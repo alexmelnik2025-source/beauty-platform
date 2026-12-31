@@ -13,6 +13,10 @@ export function voucherText(value: unknown) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+export function isVoucherAmount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
 export function voucherExpiry(value?: string | null) {
   return typeof value === 'string' && Number.isFinite(parseInstant(`${value}T00:00:00Z`))
     ? value
@@ -40,7 +44,7 @@ export function GiftCard(props: {
     <View style={styles.card}>
       <Text style={styles.quiet}>{name ? fill(words.forName, { name }) : words.gift}</Text>
       <Text style={styles.amount}>
-        {props.amountGrosze === null
+        {!isVoucherAmount(props.amountGrosze)
           ? '—'
           : formatPrice(props.amountGrosze, props.currency, locale)}
       </Text>
