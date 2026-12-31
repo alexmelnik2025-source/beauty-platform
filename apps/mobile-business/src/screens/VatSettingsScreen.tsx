@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type ComponentRef } from 'react';
 import { BackHandler, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
-import type { BusinessApi, Locale, VatSettings } from '../api';
+import { ApiError, type BusinessApi, type Locale, type VatSettings } from '../api';
 import { parsePercent } from '../commissions';
 import {
   readVat,
@@ -24,6 +24,7 @@ import { withNetworkTimeout } from './HistoryScreen';
 import { inventoryCache } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
 
+type VatRate = (typeof vatRates)[number];
 const noEdits: VatEdits = {};
 
 function validSettings(settings: VatSettings | null | undefined): settings is VatSettings {
@@ -109,11 +110,10 @@ export function VatSettingsScreen(props: {
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [checked, setChecked] = useState(false);
+  const [rejected, setRejected] = useState<VatRate[]>([]);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const inputs = useRef<Partial<Record<(typeof vatRates)[number], ComponentRef<typeof TextInput>>>>(
-    {},
-  );
+  const inputs = useRef<Partial<Record<VatRate, ComponentRef<typeof TextInput>>>>({});
 
   const acceptSettings = useEffectEvent((settings: VatSettings) => {
     // A previous save may have reached the server even if its reply was lost.
@@ -155,6 +155,9 @@ export function VatSettingsScreen(props: {
 
   function edit(next: VatEdits) {
     if (!saved) return;
+    setRejected((keys) =>
+      keys.filter((key) => next[key] === undefined && next.vatPayer === undefined),
+    );
     setEdits((current) => remainingVatEdits(saved, { ...current, ...next }, locale));
     setError('');
     setInfo('');
@@ -162,6 +165,7 @@ export function VatSettingsScreen(props: {
 
   function discard() {
     resetEdits();
+    setRejected([]);
     setChecked(false);
     setError('');
   }
@@ -174,6 +178,7 @@ export function VatSettingsScreen(props: {
       inputs.current[change.invalid[0]!]?.focus();
       return;
     }
+    setRejected([]);
     setBusy(true);
     try {
       // Saving the same settings again changes nothing, so a lost answer is safe to repeat.
@@ -197,14 +202,19 @@ export function VatSettingsScreen(props: {
       setChecked(false);
       setInfo(t.salon.saved);
     } catch (e) {
-      setError(errorText(e, t) || t.error.network);
+      const fields =
+        change.body.vatPayer && e instanceof ApiError && e.code === 'VALIDATION_ERROR'
+          ? vatRates.filter((key) => e.details.some((detail) => detail.path === key))
+          : [];
+      if (fields.length) setRejected(fields);
+      else setError(errorText(e, t) || t.error.network);
     } finally {
       setBusy(false);
     }
   }
 
-  const rate = (key: (typeof vatRates)[number], label: string) => {
-    const invalid = checked && !!change?.invalid.includes(key);
+  const rate = (key: VatRate, label: string) => {
+    const invalid = rejected.includes(key) || (checked && !!change?.invalid.includes(key));
     return (
       <FormGroup key={key} style={s.line}>
         <View style={s.row}>
