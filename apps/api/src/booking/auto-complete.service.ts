@@ -43,8 +43,8 @@ export class AutoCompleteService implements OnModuleInit, OnModuleDestroy {
     this.running = true;
     try {
       await this.run();
-    } catch (error) {
-      this.log.error(error);
+    } catch {
+      this.log.error('Visit completion cycle failed');
     } finally {
       this.running = false;
     }
@@ -79,8 +79,8 @@ export class AutoCompleteService implements OnModuleInit, OnModuleDestroy {
           return 1;
         });
         completed += changed;
-      } catch (error) {
-        this.log.error('Failed to complete visit ' + visit.id, error);
+      } catch {
+        this.log.error('Failed to complete visit ' + visit.id);
       }
     }
     return completed;

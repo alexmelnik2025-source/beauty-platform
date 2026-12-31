@@ -90,8 +90,8 @@ export class ClientPushService implements OnModuleInit, OnModuleDestroy {
     this.running = true;
     try {
       await this.checkReceipts();
-    } catch (error) {
-      this.logger.error(`Receipts failed: ${error instanceof Error ? error.message : error}`);
+    } catch {
+      this.logger.error('Push receipt check failed');
     } finally {
       this.running = false;
     }
@@ -145,10 +145,8 @@ export class ClientPushService implements OnModuleInit, OnModuleDestroy {
     if (!this.sender.enabled) return 0;
     try {
       return await this.deliver(notice);
-    } catch (error) {
-      this.logger.warn(
-        `Push ${notice.type} failed: ${error instanceof Error ? error.message : error}`,
-      );
+    } catch {
+      this.logger.warn(`Push ${notice.type} failed`);
       return 0;
     }
   }

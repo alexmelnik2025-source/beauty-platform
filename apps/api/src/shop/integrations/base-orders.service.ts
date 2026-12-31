@@ -85,8 +85,8 @@ export class BaseOrdersService {
   soon(locationId: string): void {
     if (this.config.OUTBOX_POLL_MS <= 0) return;
     setImmediate(() => {
-      this.pushForLocation(locationId).catch((error: unknown) =>
-        this.logger.error(`Failed: ${error instanceof Error ? error.message : error}`),
+      this.pushForLocation(locationId).catch(() =>
+        this.logger.error('Failed to push orders to Base'),
       );
     });
   }

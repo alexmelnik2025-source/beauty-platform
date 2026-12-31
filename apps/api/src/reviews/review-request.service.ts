@@ -46,8 +46,8 @@ export class ReviewRequestService implements OnModuleInit, OnModuleDestroy {
     try {
       const queued = await this.run();
       if (queued > 0) this.logger.log(`Queued ${queued} "how was your visit" emails`);
-    } catch (error) {
-      this.logger.error(`Failed: ${error instanceof Error ? error.message : error}`);
+    } catch {
+      this.logger.error('Failed to queue review requests');
     } finally {
       this.running = false;
     }

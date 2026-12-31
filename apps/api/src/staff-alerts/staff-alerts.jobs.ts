@@ -97,8 +97,8 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
     try {
       const made = await this.run();
       if (made > 0) this.logger.log(`Made ${made} salon alerts`);
-    } catch (error) {
-      this.logger.error(`Failed: ${error instanceof Error ? error.message : error}`);
+    } catch {
+      this.logger.error('Failed to create salon alerts');
     } finally {
       this.running = false;
     }

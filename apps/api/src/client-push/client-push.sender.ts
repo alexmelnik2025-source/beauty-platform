@@ -141,13 +141,13 @@ export class DisabledClientPushSender extends ClientPushSender {
   }
 }
 
-/** Local development: the title goes to the API log (no token, no text of the visit). */
+/** Local development: log only the number of messages, never their contents or destinations. */
 export class LogClientPushSender extends ClientPushSender {
   readonly enabled = true;
   private readonly logger = new Logger('ClientPush');
 
   async send(messages: ClientPushMessage[]): Promise<ClientPushTicket[]> {
-    for (const m of messages) this.logger.log(`Push (${m.data.type}): ${m.title}`);
+    this.logger.log(`Simulated ${messages.length} push message(s)`);
     return messages.map(() => ({ ok: true, id: null }));
   }
 

@@ -46,8 +46,8 @@ export class VisitSummaryService implements OnModuleInit, OnModuleDestroy {
     try {
       const queued = await this.run();
       if (queued > 0) this.logger.log(`Queued ${queued} visit summaries`);
-    } catch (error) {
-      this.logger.error(`Failed: ${error instanceof Error ? error.message : error}`);
+    } catch {
+      this.logger.error('Failed to queue visit summaries');
     } finally {
       this.running = false;
     }

@@ -236,11 +236,8 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         this.lastAlertCheckAt = now;
         await this.checkAlerts();
       }
-    } catch (error) {
-      this.logger.error(
-        'Outbox cycle failed',
-        error instanceof Error ? error.stack : String(error),
-      );
+    } catch {
+      this.logger.error('Outbox cycle failed');
     } finally {
       this.running = false;
     }
@@ -363,9 +360,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       },
     });
     if (failed) {
-      this.logger.error(
-        `Giving up on ${row.type} ${row.id} after ${row.attempts} attempts: ${message}`,
-      );
+      this.logger.error(`Giving up on email ${row.id} after ${row.attempts} attempts`);
     }
   }
 
@@ -473,10 +468,8 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           },
           { idempotencyKey: `outbox-alert-${hour}-${to}` },
         );
-      } catch (error) {
-        this.logger.error(
-          `Could not send the queue alert: ${maskEmails(error instanceof Error ? error.message : String(error))}`,
-        );
+      } catch {
+        this.logger.error('Could not send the queue alert');
       }
     }
     return true;

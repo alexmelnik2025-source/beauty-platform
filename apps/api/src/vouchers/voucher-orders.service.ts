@@ -121,8 +121,8 @@ export class VoucherOrdersService implements OnModuleInit, OnModuleDestroy {
     try {
       const expired = await this.expireOverdue();
       if (expired > 0) this.logger.log(`Expired ${expired} gift voucher orders not paid for`);
-    } catch (error) {
-      this.logger.error(`Expiry failed: ${error instanceof Error ? error.message : error}`);
+    } catch {
+      this.logger.error('Voucher order expiry failed');
     }
   }
 
