@@ -6,45 +6,27 @@ import {
   useAuditPreview,
 } from './audit-business';
 import { pl } from '../../mobile-business/src/locales/pl';
+import { checkedJson } from './mock-response';
+import { salonVisit, visitCalendar } from './visit-fixture';
 
 const url = useAuditPreview();
 const v = pl.visit;
 const date = '2026-12-15';
 const path = '**' + auditBase + '/appointments/visit';
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const visit = {
-  id: 'visit',
-  version: 1,
-  date,
-  time: '12:00',
-  start: date + 'T11:00:00Z',
-  end: date + 'T11:30:00Z',
-  service: { id: 'cut', name: 'Strzyżenie' },
-  staff: { id: 'staff', displayName: 'Anna' },
-  customer: { id: 'ewa', name: 'Ewa Testowa' },
-  durationMinutes: 30,
-  status: 'confirmed',
-  priceGrosze: 8000,
-  discountGrosze: null,
-  paidAt: null,
-  tipGrosze: 0,
-};
 
 async function open(page: Page, started = false) {
   await page.clock.setFixedTime(new Date(date + (started ? 'T11:10:00Z' : 'T08:00:00Z')));
   await installAuditSession(page, 'owner');
-  const current = { ...visit };
+  const current = { ...salonVisit(date), priceGrosze: 8000 };
   await page.route('**' + auditBase + '/calendar?*', (r) =>
     r.fulfill({
-      json: {
-        from: date,
-        location: { id: 'loc', timezone: 'Europe/Warsaw', currency: 'PLN' },
-        staff: [],
-        appointments: [current],
-      },
+      json: visitCalendar(current),
     }),
   );
-  await page.route(path, (r) => r.fulfill({ json: current }));
+  await page.route(path, (r) =>
+    r.fulfill({ json: checkedJson('AppointmentDetail', { ...current, history: [] }) }),
+  );
   await page.goto(url());
   await page
     .getByRole('button', { name: /Ewa Testowa/ })
@@ -70,6 +52,7 @@ for (const width of [320, 390]) {
               time: '15:00',
               start: date + 'T14:00:00Z',
               end: date + 'T14:30:00Z',
+              blockedUntil: date + 'T14:30:00Z',
             });
             return r.fulfill({ status: 409, json: { error: { code: 'VERSION_CONFLICT' } } });
           });
@@ -95,12 +78,23 @@ for (const width of [320, 390]) {
           } else {
             await page.route('**/availability?*', (r) =>
               r.fulfill({
-                json: {
+                json: checkedJson('Availability', {
+                  timezone: 'Europe/Warsaw',
+                  serviceId: current.service.id,
+                  durationMinutes: current.durationMinutes,
                   slots:
                     current.version === 1
-                      ? [{ date, time: '15:00', start: date + 'T14:00:00Z', staffIds: ['staff'] }]
+                      ? [
+                          {
+                            date,
+                            time: '15:00',
+                            start: date + 'T14:00:00Z',
+                            staffIds: ['staff'],
+                            discountPercent: null,
+                          },
+                        ]
                       : [],
-                },
+                }),
               }),
             );
             await expectAuditTextFits(button(page, v.move));
@@ -129,7 +123,7 @@ for (const width of [320, 390]) {
         requests.push(r.request().postDataJSON());
         if (requests.length === 1) return r.abort();
         Object.assign(current, { status: 'no_show', version: 2 });
-        return r.fulfill({ json: current });
+        return r.fulfill({ json: checkedJson('AppointmentDetail', { ...current, history: [] }) });
       });
       const missed = button(page, v.markNoShow);
       await expectAuditTextFits(missed);
