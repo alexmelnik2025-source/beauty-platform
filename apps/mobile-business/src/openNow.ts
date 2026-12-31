@@ -134,6 +134,14 @@ function intervalsFor(salon: Schedule, weekday: number, today?: string): Interva
   } else {
     if (!Array.isArray(salon.openingHours)) return null;
     const day = salon.openingHours.find((d) => d?.weekday === weekday);
+    // A row without a usable weekday could be the missing day's schedule.
+    if (
+      !day &&
+      salon.openingHours.some(
+        (d) => !Number.isInteger(d?.weekday) || d.weekday < 1 || d.weekday > 7,
+      )
+    )
+      return null;
     intervals = day ? day.intervals : [];
   }
   if (!Array.isArray(intervals)) return null;
