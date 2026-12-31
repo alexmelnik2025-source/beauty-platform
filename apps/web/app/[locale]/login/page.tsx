@@ -7,6 +7,7 @@ import { AuthPage } from '@/components/AuthPage';
 import { ErrorBox, FieldError } from '@/components/ui';
 import { api, ApiError, setAccessToken } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
+import { loginReturn, useLoginQuery } from '@/lib/login-return';
 
 type Field = 'email' | 'password' | 'code';
 
@@ -62,6 +63,7 @@ let typedBefore: {
 
 export default function LoginPage() {
   const { t, locale } = useI18n();
+  const loginQuery = useLoginQuery();
   const router = useRouter();
   /**
    * B2 (QA 30.11.2026): people invited to a team join with a code and have no password, so the
@@ -103,8 +105,7 @@ export default function LoginPage() {
     setAccessToken(accessToken);
     // Only paths inside this site: never redirect to another address. Without one — straight to
     // the calendar (task 428: no extra hop through /app).
-    const next = new URLSearchParams(window.location.search).get('next');
-    router.push(next && /^\/[a-z]{2}\//.test(next) ? next : `/${locale}/app/calendar`);
+    router.push(loginReturn(window.location.search) ?? `/${locale}/app/calendar`);
   }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -256,7 +257,7 @@ export default function LoginPage() {
 
   return (
     <AuthPage
-      query={mode === 'code' ? '?via=code' : ''}
+      query={loginQuery(mode === 'code' ? { via: 'code' } : undefined)}
       onLanguage={() => {
         typedBefore = { mode, email, password, codeSent, code };
       }}
@@ -290,7 +291,7 @@ export default function LoginPage() {
           </button>
           <p className="small">
             <Link
-              href={`/${locale}/forgot-password${email.trim() ? `?email=${encodeURIComponent(email.trim())}` : ''}`}
+              href={`/${locale}/forgot-password${loginQuery(email.trim() ? { email: email.trim() } : undefined)}`}
             >
               {t.auth.forgotLink}
             </Link>
@@ -360,7 +361,8 @@ export default function LoginPage() {
         {mode === 'password' ? t.auth.codeSignIn : t.auth.usePassword}
       </a>
       <p className="small">
-        {t.auth.noAccount} <Link href={`/${locale}/register`}>{t.auth.createAccount}</Link>
+        {t.auth.noAccount}{' '}
+        <Link href={`/${locale}/register${loginQuery()}`}>{t.auth.createAccount}</Link>
       </p>
     </AuthPage>
   );
