@@ -57,7 +57,8 @@ export function teamOf(
   );
   const byUser = new Map(salonMembers.map((m) => [m.user.id, m]));
   const invitedProfiles = new Set(waiting.map((invitation) => invitation.staffMemberId));
-  const specialists: SpecialistRow[] = staff
+  const profiles = staff.filter((s) => hasId(s?.id));
+  const specialists: SpecialistRow[] = profiles
     .filter((s) => s.active || (s.userId && byUser.has(s.userId)) || invitedProfiles.has(s.id))
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .map((s): SpecialistRow => {
@@ -65,7 +66,7 @@ export function teamOf(
       const invitation = waiting.find((i) => i.staffMemberId === s.id);
       return invitation ? { staff: s, state: 'invited', invitation } : { staff: s, state: 'none' };
     });
-  const linkedUsers = new Set(staff.map((s) => s.userId).filter(Boolean));
+  const linkedUsers = new Set(profiles.map((s) => s.userId).filter(Boolean));
   // Only hide invitations already displayed on a specialist row.
   const shownInvitations = new Set(
     specialists.flatMap((row) => (row.state === 'invited' ? [row.invitation.id] : [])),
@@ -106,7 +107,7 @@ export function canMoveSpecialist(
   delta: -1 | 1,
 ): boolean {
   const member = team[index];
-  return !!member && team[index + delta]?.active === member.active;
+  return typeof member?.active === 'boolean' && team[index + delta]?.active === member.active;
 }
 
 /** Only the owner removes managers and specialists. */
