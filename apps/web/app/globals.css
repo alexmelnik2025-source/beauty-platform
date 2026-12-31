@@ -256,8 +256,13 @@ fieldset.field > legend {
 
 /* Task 62: a specialist's own price next to their tick in the service window. */
 .check:has(.staff-price) {
-  grid-template-columns: 22px 1fr 90px 64px;
+  grid-template-columns: 22px minmax(0, 1fr) 90px 64px;
   align-items: center;
+}
+
+.check .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Task 70: and their own duration (minutes). */
@@ -1871,8 +1876,10 @@ fieldset.field > legend {
 
 /* ── Lists and cabinet pages ──────────────────────────── */
 
+/* A long name inside never makes the column wider than the page. */
 .page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   max-width: 920px;
   padding: 0 24px 48px;
@@ -1886,7 +1893,14 @@ fieldset.field > legend {
 
 .section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+}
+
+.section h2,
+.section h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .list {
@@ -2011,6 +2025,7 @@ fieldset.field > legend {
 
 .day-row .intervals {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
 

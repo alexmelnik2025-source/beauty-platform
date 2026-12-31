@@ -632,7 +632,9 @@ export function StaffSheet({
         <section className="section">
           <h3 id="profile-hours">{t.team.hours}</h3>
           {week === null ? (
-            <Spinner />
+            error ? null : (
+              <Spinner />
+            )
           ) : (
             <div>
               {t.weekdays.map((name, day) => (
