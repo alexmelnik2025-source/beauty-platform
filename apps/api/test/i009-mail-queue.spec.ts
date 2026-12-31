@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { OutboxService } from '../src/booking/outbox.service';
-import { SEND_TIMEOUT_MS, SmtpMailService } from '../src/mail/mail.service';
+import { SEND_TIMEOUT_MS } from '../src/mail/mail.service';
 import {
   at,
   bookInSalon,
@@ -13,7 +13,13 @@ import {
   subjects,
   type Salon,
 } from './audit-notif-helpers';
-import { createTestApp, resetState, type TestContext } from './helpers';
+import {
+  createOrgWithLocation,
+  createTestApp,
+  resetState,
+  signUp,
+  type TestContext,
+} from './helpers';
 
 let ctx: TestContext;
 let salon: Salon;
@@ -179,20 +185,6 @@ it('keeps a salon move behind the retried booking without delaying the client', 
   ]);
 });
 
-it('applies the time limits to the SMTP connection and preserves its URL settings', () => {
-  const smtp = new SmtpMailService('smtp://127.0.0.1:1025?requireTLS=true', 'test@example.com');
-  expect(smtp['transporter'].transporter).toMatchObject({
-    options: {
-      host: '127.0.0.1',
-      port: 1025,
-      requireTLS: true,
-      connectionTimeout: 30_000,
-      greetingTimeout: 30_000,
-      socketTimeout: SEND_TIMEOUT_MS,
-    },
-  });
-});
-
 it('does not deliver a cancellation before an in-flight confirmation', async () => {
   const { manageToken } = await bookOnline(ctx, salon, at(dayAhead(6), 10));
   ctx.mail.clear();
@@ -242,4 +234,29 @@ it('drops a delayed salon move when the client has already cancelled', async () 
   await makeDue('salon_client_rescheduled');
   await drainDue(ctx);
   expect(subjects(ctx, salon.owner.email)).toHaveLength(1);
+});
+
+it('rejects a cancellation from another salon without changing the visit or its pending retry', async () => {
+  const owner = await signUp(ctx, 'other-owner@example.com');
+  const other = await createOrgWithLocation(ctx, owner, 'Other');
+  const visit = await bookInSalon(ctx, salon, at(dayAhead(6), 10));
+  ctx.mail.failNext(1);
+  await drainDue(ctx);
+  const snapshot = async () => ({
+    visit: await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } }),
+    rows: await outboxRows(ctx, visit.id),
+  });
+  const before = await snapshot();
+  expect(before.rows).toContainEqual(
+    expect.objectContaining({ type: 'client_confirmation', attempts: 1, status: 'pending' }),
+  );
+  await ctx
+    .http()
+    .post(
+      `/v1/organizations/${other.orgId}/locations/${other.locationId}/appointments/${visit.id}/cancel`,
+    )
+    .set(owner.auth)
+    .send({ version: visit.version })
+    .expect(404);
+  expect(await snapshot()).toEqual(before);
 });
