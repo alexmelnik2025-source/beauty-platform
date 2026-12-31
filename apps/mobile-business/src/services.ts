@@ -29,20 +29,27 @@ const position = (order: number) => (Number.isFinite(order) ? order : Number.MAX
 /** The salon's order; equal ones keep the server's (older first), as on the booking page. */
 const byOrder = (a: Service, b: Service) => position(a.sortOrder) - position(b.sortOrder);
 
+// A partial response may omit a label. Keep unnamed rows after named ties.
+function compareNames(a: string, b: string, locale?: string) {
+  if (!a || !b) return Number(!a) - Number(!b);
+  return a.localeCompare(b, locale);
+}
+
 /** Categories in the salon's order (as the server sorts them: place, then name). */
 export const byCategoryOrder = (a: ServiceCategoryList[number], b: ServiceCategoryList[number]) =>
-  position(a.sortOrder) - position(b.sortOrder) || a.name.localeCompare(b.name, 'pl');
+  position(a.sortOrder) - position(b.sortOrder) || compareNames(a.name, b.name, 'pl');
 
 /** Categories in the salon's order; empty categories are left out. */
 export function priceList(services: ServiceList, categories: ServiceCategoryList): ServiceGroup[] {
-  const groups = [...categories].sort(byCategoryOrder).map((category): ServiceGroup => ({
+  const groups = categoryChoices(categories).map((category): ServiceGroup => ({
     id: category.id,
     name: category.name,
     services: [],
   }));
   const byId = new Map(groups.map((group) => [group.id, group]));
   const other: ServiceGroup = { id: null, name: null, services: [] };
-  for (const service of services) {
+  for (const service of services ?? []) {
+    if (!service) continue;
     (byId.get(service.categoryId) ?? other).services.push(service);
   }
   groups.push(other);
@@ -102,9 +109,7 @@ export function movedCategoryOrder(
   const index = shown.indexOf(id);
   const other = index < 0 ? undefined : shown[index + step];
   if (!other) return null;
-  return [...categories]
-    .sort(byCategoryOrder)
-    .map((c) => (c.id === id ? other : c.id === other ? id : c.id));
+  return categoryChoices(categories).map((c) => (c.id === id ? other : c.id === other ? id : c.id));
 }
 
 /** Why clients cannot book the service online, if they cannot. */
@@ -200,7 +205,10 @@ export function serviceChange(
   if (price === null) return { ok: false, problem: 'price' };
   const duration = parseDuration(form.duration);
   if (duration === null) return { ok: false, problem: 'duration' };
-  const buffer = form.buffer === undefined ? undefined : parseBuffer(form.buffer);
+  const buffer =
+    form.buffer === undefined || (!form.buffer.trim() && !Number.isFinite(service.bufferMinutes))
+      ? undefined
+      : parseBuffer(form.buffer);
   if (buffer === null) return { ok: false, problem: 'buffer' };
   const change: ServiceChange = { version: service.version };
   if (name !== undefined && name !== service.name) change.name = name;
@@ -281,11 +289,11 @@ export function serviceCopy(
 // An absent rate is neither a zero price nor an override to delete on save.
 function serviceRates(rates: StaffPrices, serviceId: string) {
   return {
-    prices: (rates.prices ?? []).filter(
-      (p) => p.serviceId === serviceId && Number.isFinite(p.priceGrosze),
+    prices: (rates?.prices ?? []).filter(
+      (p) => p?.serviceId === serviceId && p.staffId && Number.isFinite(p.priceGrosze),
     ),
-    durations: (rates.durations ?? []).filter(
-      (d) => d.serviceId === serviceId && Number.isFinite(d.durationMinutes),
+    durations: (rates?.durations ?? []).filter(
+      (d) => d?.serviceId === serviceId && d.staffId && Number.isFinite(d.durationMinutes),
     ),
   };
 }
@@ -319,7 +327,7 @@ export function copiedRates(
  * category has no services yet).
  */
 export function categoryChoices(categories: ServiceCategoryList): ServiceCategoryList {
-  return [...categories].sort(byCategoryOrder);
+  return (categories ?? []).filter(Boolean).sort(byCategoryOrder);
 }
 
 /** Task 311: the name of a new category, trimmed; null when it is not 1–60 letters. */
@@ -333,9 +341,12 @@ export function categoryName(name: string): string | null {
  * order, and anyone inactive still linked to it (so they can be unticked).
  */
 export function staffChoices(staff: StaffList, staffIds: string[]): StaffList {
-  return staff
-    .filter((m) => m.active || staffIds.includes(m.id))
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.displayName.localeCompare(b.displayName));
+  return (staff ?? [])
+    .filter((m) => m && (m.active || staffIds?.includes(m.id)))
+    .sort(
+      (a, b) =>
+        position(a.sortOrder) - position(b.sortOrder) || compareNames(a.displayName, b.displayName),
+    );
 }
 
 /** Task 312: the new list when the specialist was changed; null = the same people. */
@@ -368,7 +379,7 @@ export function editServiceForm(
   return {
     name: service.name ?? '',
     description: service.description ?? '',
-    buffer: String(service.bufferMinutes),
+    buffer: durationInput(service.bufferMinutes),
     wishPhotos: service.wishPhotos,
     price: priceInput(service.priceGrosze),
     duration: durationInput(service.durationMinutes),
