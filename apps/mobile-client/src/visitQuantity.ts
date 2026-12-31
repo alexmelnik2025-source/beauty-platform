@@ -8,10 +8,27 @@ export type VisitProductsApi = Pick<
 >;
 type Reservation = VisitProducts['reservations'][number];
 
+const hasText = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
+const isPrice = (value: number) => Number.isSafeInteger(value) && value >= 0;
+
+function completeRow(row: Reservation) {
+  return (
+    hasText(row?.id) &&
+    hasText(row.name) &&
+    (row.productId === null || hasText(row.productId)) &&
+    ['reserved', 'handed', 'expired', 'cancelled'].includes(row.status) &&
+    Number.isSafeInteger(row.quantity) &&
+    row.quantity > 0 &&
+    isPrice(row.unitPriceGrosze) &&
+    isPrice(row.totalGrosze)
+  );
+}
+
 export function visitRows(items: Reservation[]) {
   const groups = new Map<string, Reservation & { key: string; ids: string[] }>();
+  if (!Array.isArray(items)) return [];
   for (const item of items) {
-    if (item.status === 'cancelled') continue;
+    if (!completeRow(item) || item.status === 'cancelled') continue;
     const key = JSON.stringify([item.productId ?? item.id, item.unitPriceGrosze, item.status]);
     const group = groups.get(key);
     if (!group) groups.set(key, { ...item, key, ids: [item.id] });
@@ -25,10 +42,23 @@ export function visitRows(items: Reservation[]) {
 }
 
 const reserved = (data: VisitProducts, id: string) =>
-  data.reservations.some((r) => r.id === id && r.status === 'reserved');
+  data.reservations.some((r) => r?.id === id && r.status === 'reserved');
+
+// A partial write response cannot confirm a change or authorise another deletion.
+function checkResponse(data: VisitProducts) {
+  if (
+    !Array.isArray(data?.reservations) ||
+    !data.reservations.every(completeRow) ||
+    !Array.isArray(data.available) ||
+    typeof data.canChange !== 'boolean'
+  ) {
+    throw new TypeError('Incomplete visit products');
+  }
+  return data;
+}
 
 async function cancelReservation(api: VisitProductsApi, visitId: string, id: string) {
-  const data = await api.unreserveProduct(visitId, id);
+  const data = checkResponse(await api.unreserveProduct(visitId, id));
   if (reserved(data, id)) throw new TypeError('Reservation still active');
   return data;
 }
@@ -53,21 +83,17 @@ export async function removeReservations(
 // Keep the identity of both sides of a change across a lost response or a closed picker.
 export function quantityChange(before: VisitProducts, productId: string, direction: 1 | -1) {
   const rows = before.reservations.filter(
-    (r) =>
-      r.productId === productId &&
-      r.status === 'reserved' &&
-      Number.isSafeInteger(r.quantity) &&
-      r.quantity > 0,
+    (r) => completeRow(r) && r.productId === productId && r.status === 'reserved',
   );
   const target = direction === -1 ? (rows.find((r) => r.quantity === 1) ?? rows[0]) : undefined;
   const quantity = target ? target.quantity - 1 : 1;
-  const previous = new Set(before.reservations.map((r) => r.id));
+  const previous = new Set(before.reservations.map((r) => r?.id));
   const created = (data: VisitProducts) =>
     data.reservations.find(
       (r) =>
+        completeRow(r) &&
         r.productId === productId &&
         r.quantity === quantity &&
-        !!r.id &&
         !previous.has(r.id) &&
         (r.status === 'reserved' || r.status === 'handed'),
     );
@@ -80,7 +106,7 @@ export function quantityChange(before: VisitProducts, productId: string, directi
     if (quantity && !created(data)) {
       if (!data.available.find((p) => p.id === productId)?.available)
         throw new ApiError(409, 'Unavailable', 'OUT_OF_STOCK');
-      data = await api.reserveProduct(visitId, productId, quantity);
+      data = checkResponse(await api.reserveProduct(visitId, productId, quantity));
     }
     if (!target) {
       if (!created(data)) throw new TypeError('Missing reservation');
@@ -95,7 +121,7 @@ export function quantityChange(before: VisitProducts, productId: string, directi
       if (!quantity) throw error;
       // The deletion may have succeeded. Roll back only our own replacement
       // and only while the original is still held.
-      const current = await api.visitProducts(visitId);
+      const current = checkResponse(await api.visitProducts(visitId));
       if (!reserved(current, target.id)) return current;
       const replacement = created(data);
       if (current.canChange && replacement && reserved(current, replacement.id)) {

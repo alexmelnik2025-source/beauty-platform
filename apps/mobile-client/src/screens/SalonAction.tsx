@@ -31,12 +31,16 @@ export function SalonAction({
     onPress();
   }
 
+  const description = hint?.trim() || undefined;
+  const heading = title?.trim() || label?.trim() || description;
+  if (!heading) return null;
+  const detail = description === heading ? undefined : description;
   return (
     <Pressable
       role="button"
-      accessibilityLabel={label?.trim() ? label : title}
-      accessibilityHint={hint}
-      aria-describedby={hintId}
+      accessibilityLabel={label?.trim() || heading}
+      accessibilityHint={detail}
+      aria-describedby={detail ? hintId : undefined}
       aria-expanded={expanded}
       onPress={press}
       style={[styles.row, icon !== 'bag' && styles.border]}
@@ -61,10 +65,12 @@ export function SalonAction({
         </View>
       )}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={styles.title}>{title}</Text>
-        <Text nativeID={hintId} style={styles.hint}>
-          {hint}
-        </Text>
+        <Text style={styles.title}>{heading}</Text>
+        {detail && (
+          <Text nativeID={hintId} style={styles.hint}>
+            {detail}
+          </Text>
+        )}
       </View>
       <Text aria-hidden style={styles.chevron}>
         {expanded ? '⌄' : '›'}
