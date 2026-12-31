@@ -301,7 +301,8 @@ test('J025: save a reminder and reply to a rating without text for a hidden free
   await page.getByRole('textbox', { name: 'Odpowiedź salonu' }).fill(reply);
   await button('Opublikuj odpowiedź').click();
   await expect(page.getByText(reply, { exact: true })).toBeVisible();
-  expect(await json(await request.get(review, { headers: clientHeaders }))).toMatchObject({
-    review: { rating: 5, text: null, reply },
-  });
+  // The same words stand in the field before the reply is saved.
+  await expect
+    .poll(async () => json(await request.get(review, { headers: clientHeaders })))
+    .toMatchObject({ review: { rating: 5, text: null, reply } });
 });
