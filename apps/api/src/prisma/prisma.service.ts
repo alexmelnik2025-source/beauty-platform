@@ -1,4 +1,4 @@
-import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../generated/prisma/client';
 import { APP_CONFIG, type AppConfig } from '../config/config';
@@ -15,7 +15,7 @@ interface QueryEvents {
  * Every query is counted towards the current request (request timing in development).
  */
 @Injectable()
-export class PrismaService extends PrismaClient implements OnModuleDestroy {
+export class PrismaService extends PrismaClient implements OnApplicationShutdown {
   constructor(@Inject(APP_CONFIG) config: AppConfig) {
     super({
       // The adapter sends dates as UTC without an offset, and PostgreSQL reads them in the
@@ -29,7 +29,11 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
     (this as unknown as QueryEvents).$on('query', (event) => recordDbQuery(Number(event.duration)));
   }
 
-  async onModuleDestroy(): Promise<void> {
+  /**
+   * Only after the server has answered the requests it was working on. Closing the connections
+   * earlier fails a booking or payment halfway, and its repeat is refused for five minutes.
+   */
+  async onApplicationShutdown(): Promise<void> {
     await this.$disconnect();
   }
 }
