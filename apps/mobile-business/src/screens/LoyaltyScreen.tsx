@@ -4,7 +4,7 @@ import { LoyaltySaveError, LoyaltyCloseLabel, Setting, styles } from './LoyaltyC
 import { LoyaltySpendSheet } from './LoyaltySpendSheet';
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
-import { loyaltySections, useLoyaltyLoad } from './useLoyaltyLoad';
+import { loyaltySections, useLoyaltyLoad, validProgramBase } from './useLoyaltyLoad';
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, type ScrollViewInstance, Text, View } from 'react-native';
 import {
@@ -32,8 +32,7 @@ import type { SalonChoice } from './SalonsScreen';
 
 function hasProgramSettings(program: LoyaltyProgram) {
   return (
-    typeof program?.enabled === 'boolean' &&
-    Number.isInteger(program.version) &&
+    validProgramBase(program) &&
     Array.isArray(program.earnRules) &&
     program.earnRules.every(
       (rule) =>

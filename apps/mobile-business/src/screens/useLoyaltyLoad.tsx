@@ -2,7 +2,7 @@ import { screenRead } from '../network';
 import { withNetworkTimeout } from './HistoryScreen';
 import { useEffect, useRef, useState } from 'react';
 import { Text } from 'react-native';
-import type { BusinessApi } from '../api';
+import type { BusinessApi, LoyaltyProgram } from '../api';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { Button, ErrorText } from '../ui';
@@ -77,15 +77,53 @@ function section<T>(
   };
 }
 
+export function validProgramBase(program: LoyaltyProgram) {
+  return (
+    typeof program?.enabled === 'boolean' &&
+    Number.isSafeInteger(program.version) &&
+    program.version >= 0 &&
+    [program.spendServices, program.spendProducts].every(
+      (flag) => flag === undefined || typeof flag === 'boolean',
+    ) &&
+    [program.spendServiceIds, program.spendProductIds].every(
+      (ids) =>
+        ids === undefined ||
+        (Array.isArray(ids) && ids.every((id) => typeof id === 'string' && id.trim())),
+    )
+  );
+}
+
+function validCatalog(items: { id: string; name: string }[]) {
+  return (
+    Array.isArray(items) &&
+    items.every(
+      (item) =>
+        typeof item?.id === 'string' &&
+        item.id.trim() &&
+        typeof item.name === 'string' &&
+        item.name.trim(),
+    )
+  );
+}
+
 function createSections(api: BusinessApi, { orgId, locationId }: SalonChoice) {
-  const history = section((signal) => api.loyaltyTransactions(orgId, 100, signal), Array.isArray);
+  const history = section(
+    (signal) => api.loyaltyTransactions(orgId, 100, signal),
+    (rows) =>
+      Array.isArray(rows) &&
+      rows.every(
+        (row) =>
+          typeof row?.id === 'string' &&
+          row.id.trim() &&
+          (row.type === undefined || typeof row.type === 'string') &&
+          (row.note == null || typeof row.note === 'string') &&
+          (row.customer?.name == null || typeof row.customer.name === 'string'),
+      ),
+  );
   return {
     program: section(
       (signal) => api.loyaltyProgram(orgId, signal),
-      (data) =>
-        Number.isSafeInteger(data?.version) &&
-        data.version >= 0 &&
-        typeof data.enabled === 'boolean',
+      validProgramBase,
       (previous, saved) => {
         // Transactions can start immediately after activation, even from another device.
         if (previous?.enabled !== saved.enabled) history.invalidate();
@@ -95,11 +133,11 @@ function createSections(api: BusinessApi, { orgId, locationId }: SalonChoice) {
     history,
     services: section(
       async (signal) => (await api.services(orgId, locationId, signal)).filter((s) => s.active),
-      Array.isArray,
+      validCatalog,
     ),
     products: section(
       async (signal) => (await api.products(orgId, locationId, signal)).products,
-      Array.isArray,
+      validCatalog,
     ),
     tiers: section(
       () => api.loyaltyTiers(orgId),
