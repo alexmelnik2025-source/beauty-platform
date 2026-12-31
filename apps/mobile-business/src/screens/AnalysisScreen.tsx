@@ -32,6 +32,7 @@ function validEarnings(period: MyAnalysis['current']) {
     isScheduleDate(period.from) &&
     typeof period.to === 'string' &&
     isScheduleDate(period.to) &&
+    period.from <= period.to &&
     Number.isSafeInteger(period.totalGrosze) &&
     Number.isSafeInteger(period.tipsGrosze) &&
     (period.servicesGrosze === null || Number.isSafeInteger(period.servicesGrosze)) &&
@@ -50,8 +51,15 @@ function checkedAnalysis(data: MyAnalysis) {
     !data.returning.every(
       (row) =>
         (row?.months === 3 || row?.months === 6) &&
+        Number.isSafeInteger(row.clients) &&
+        Number.isSafeInteger(row.returned) &&
+        row.returned >= 0 &&
+        row.returned <= row.clients &&
         (row.percent === null ||
-          (Number.isInteger(row.percent) && row.percent >= 0 && row.percent <= 100)),
+          (row.clients > 0 &&
+            Number.isInteger(row.percent) &&
+            row.percent >= 0 &&
+            row.percent <= 100)),
     ) ||
     new Set(data.returning.map((row) => row.months)).size !== data.returning.length
   ) {
