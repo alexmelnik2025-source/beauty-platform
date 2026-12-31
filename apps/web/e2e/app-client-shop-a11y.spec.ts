@@ -210,6 +210,7 @@ test('photos, wishes and reservation actions stay readable and tappable at 130% 
                 productId: product.id,
                 status: 'reserved',
                 quantity: 1,
+                unitPriceGrosze: 4900,
                 totalGrosze: 4900,
               },
             ]

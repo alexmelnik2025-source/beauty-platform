@@ -44,8 +44,24 @@ for (const width of [320, 390]) {
       totalGrosze: 4500,
       available: [],
       reservations: [
-        { id: 'a', status: 'reserved', name: 'Szampon', quantity: 2, totalGrosze: 3000 },
-        { id: 'b', status: 'reserved', name: 'Olejek', quantity: 1, totalGrosze: 1500 },
+        {
+          id: 'a',
+          productId: 'shampoo',
+          status: 'reserved',
+          name: 'Szampon',
+          quantity: 2,
+          unitPriceGrosze: 1500,
+          totalGrosze: 3000,
+        },
+        {
+          id: 'b',
+          productId: 'oil',
+          status: 'reserved',
+          name: 'Olejek',
+          quantity: 1,
+          unitPriceGrosze: 1500,
+          totalGrosze: 1500,
+        },
       ],
     });
     const calendarUrl = app.url + '/visit.ics';

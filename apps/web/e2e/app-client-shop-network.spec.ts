@@ -37,6 +37,7 @@ const reservation = {
   name: product.name,
   quantity: 1,
   status: 'reserved',
+  unitPriceGrosze: 4900,
   totalGrosze: 4900,
 };
 const pickupUrl = '**/v1/client/appointments/upcoming/products';

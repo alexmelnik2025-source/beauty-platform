@@ -207,6 +207,7 @@ async function mockVisits(
             productId: product.id,
             quantity: 1,
             status: 'reserved',
+            unitPriceGrosze: product.priceGrosze,
             totalGrosze: product.priceGrosze,
           },
         ],
