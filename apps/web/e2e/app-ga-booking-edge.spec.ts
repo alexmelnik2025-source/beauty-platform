@@ -197,6 +197,8 @@ test('retry after lost replies replays the same hold and confirmation, even past
   await selectStaff(page);
   await button(page, original.time).click();
   await expect(page.getByRole('alert')).toHaveText(t.error.network);
+  // A person reads the error first; a tap within 350 ms counts as a double tap.
+  await page.clock.fastForward(400);
   await button(page, original.time).click();
   await fillDetails(page);
   expect(holdKeys[0]).toBeTruthy();

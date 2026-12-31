@@ -218,8 +218,10 @@ test('a visit recovers from a stalled list, broken thumbnail and lost delete res
   // One reserved product makes "Produkty do odbioru" visible once its read has finished.
   const reservation = {
     id: 'reserved',
+    productId: 'shampoo',
     name: 'Szampon',
     quantity: 1,
+    unitPriceGrosze: 3500,
     totalGrosze: 3500,
     status: 'reserved',
   };
