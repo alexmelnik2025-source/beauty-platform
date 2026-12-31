@@ -23,7 +23,8 @@ export function voucherDay(date: string, locale: Locale): string {
 }
 
 /** A typed amount in hundredths; null = not a whole amount the salon sells. */
-export function typedAmount(input: string, offer: VoucherOffer): number | null {
+export function typedAmount(input: string, offer: VoucherOffer | null | undefined): number | null {
+  if (!offer) return null;
   const value = input.trim();
   // Only thousands separators may join digits in a purchase amount.
   if (!/^(?:\d{1,7}|\d{1,3}(?:[ \u00a0\u202f]\d{3}){1,2})$/.test(value)) return null;
@@ -34,6 +35,7 @@ export function typedAmount(input: string, offer: VoucherOffer): number | null {
   const offered = Array.isArray(offer.presetsGrosze) && offer.presetsGrosze.includes(amount);
   const inRange =
     Number.isSafeInteger(offer.minGrosze) &&
+    offer.minGrosze >= 0 &&
     Number.isSafeInteger(offer.maxGrosze) &&
     amount >= offer.minGrosze &&
     amount <= offer.maxGrosze;
@@ -48,7 +50,10 @@ export const spacedCode = (code: string) =>
 export function voucherShare(voucher: ClientVoucher, locale: Locale): ShareMessage {
   const words = buyWords[locale];
   const { gift } = voucher;
-  const amount = formatPrice(voucher.amountGrosze, voucher.currency, locale);
+  const amount =
+    Number.isSafeInteger(voucher.amountGrosze) && voucher.amountGrosze > 0
+      ? formatPrice(voucher.amountGrosze, voucher.currency, locale)
+      : '—';
   const lines = [
     `${words.gift} ${amount} · ${voucher.salonName}`,
     gift && fill(words.forName, { name: gift.to }),
