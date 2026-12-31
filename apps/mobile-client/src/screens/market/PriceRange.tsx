@@ -11,11 +11,13 @@ const targetSize = 44;
 export function PriceRange({
   range,
   selection,
+  reversed,
   onChange,
   locale,
 }: {
   range: { min: number; max: number; currency: string };
   selection: Filters;
+  reversed?: boolean;
   onChange: (filters: Filters) => void;
   locale: Locale;
 }) {
@@ -27,21 +29,23 @@ export function PriceRange({
   const start = useRef(0);
   const { min, max, currency } = range;
   const span = max - min;
-  if (span <= 0) return null;
+  if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || min < 0 || span <= 0 || !currency)
+    return null;
   const bounds = priceBounds(selection);
   const low = bounds.min ?? min,
     high = bounds.max ?? max;
-  const error = (selection.min ?? min) > high ? 'min' : low === high ? crossed : undefined;
+  const error =
+    reversed || (selection.min ?? min) > high ? 'min' : low === high ? crossed : undefined;
   const words = marketWords[locale];
   const format = (price: number) => marketPrice(price, currency, locale);
   const fraction = (value: number) => (value - min) / span;
   return (
     <View style={[{ gap: 6 }, error && styles.invalid]}>
       <View style={styles.labels}>
-        <Text>
+        <Text style={styles.label}>
           {words.min} {format(low)}
         </Text>
-        <Text>
+        <Text style={styles.label}>
           {words.max} {format(high)}
         </Text>
       </View>
@@ -75,11 +79,12 @@ export function PriceRange({
             const requested = Math.max(min, Math.min(max, next));
             const bounded = key === 'min' ? Math.min(requested, high) : Math.max(requested, low);
             setCrossed(bounded !== requested ? key : undefined);
-            if (bounded === value) return;
+            const limit = bounded === range[key] ? undefined : bounded;
+            if (bounded === value && selection[key] === limit) return;
             onChange({
               ...selection,
               currency,
-              [key]: bounded === range[key] ? undefined : bounded,
+              [key]: limit,
             });
           };
           const step = Math.min(100, span);
@@ -159,6 +164,7 @@ export function PriceRange({
 }
 const styles = StyleSheet.create({
   invalid: { borderWidth: 1, borderColor: colors.danger, borderRadius: 8 },
+  label: { maxWidth: '100%' },
   labels: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'space-between' },
   target: {
     width: targetSize,
