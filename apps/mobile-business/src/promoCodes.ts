@@ -71,3 +71,24 @@ export function promoMoney(grosze: number, currency: string, locale: Locale) {
 export function promoLine(promo: NonNullable<AppointmentDetail['promoCode']>, locale: Locale) {
   return `${promoWords[locale].code} ${promo.code}: −${promoMoney(promo.discountGrosze, promo.currency, locale)}`;
 }
+
+// A PUT sends every field. Keep local edits, but take untouched terms from the new version.
+export function refreshPromoDraft(draft: Draft, latest: Promo): Draft {
+  const before = promoDraft(draft.current);
+  const next = promoDraft(latest);
+  if (draft.code !== before.code) next.code = draft.code;
+  if (draft.percent !== before.percent || draft.value !== before.value) {
+    next.percent = draft.percent;
+    next.value = draft.value;
+  }
+  if (draft.until !== before.until) next.until = draft.until;
+  if (draft.maxUses !== before.maxUses) next.maxUses = draft.maxUses;
+  if (draft.firstVisitOnly !== before.firstVisitOnly) next.firstVisitOnly = draft.firstVisitOnly;
+  if (draft.oncePerClient !== before.oncePerClient) next.oncePerClient = draft.oncePerClient;
+  if (
+    draft.serviceIds.length !== before.serviceIds.length ||
+    draft.serviceIds.some((id) => !before.serviceIds.includes(id))
+  )
+    next.serviceIds = draft.serviceIds;
+  return next;
+}

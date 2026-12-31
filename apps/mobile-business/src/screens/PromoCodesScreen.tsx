@@ -10,6 +10,7 @@ import type { Dictionary } from '../i18n';
 import { screenRead } from '../network';
 import {
   promoDraft,
+  refreshPromoDraft,
   promoMoney,
   promoTerms,
   promoUses,
@@ -58,7 +59,13 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
     void api
       .promoCodes(orgId, locationId, signal)
       .then((rows) => {
-        if (!signal.aborted) setCodes(rows);
+        if (signal.aborted) return;
+        setCodes(rows);
+        setDraft((previous) => {
+          if (!previous?.current) return previous;
+          const latest = rows.find((row) => row.id === previous.current?.id);
+          return latest ? refreshPromoDraft(previous, latest) : previous;
+        });
       })
       .catch((e: unknown) => {
         if (!signal.aborted) setError(errorText(e, t) || t.error.network);
@@ -77,8 +84,10 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
   function back() {
     if (!saving.current) {
       if (confirm) setConfirm(false);
-      else if (draft) show();
-      else onBack();
+      else if (draft) {
+        show();
+        if (!codes && error) retry((n) => n + 1);
+      } else onBack();
     }
   }
   useEffect(() => {
@@ -89,13 +98,15 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
     return () => sub.remove();
   });
   function change(fields: Partial<Draft>) {
-    if (!draft || saving.current) return;
+    if (!draft || saving.current || !codes) return;
     setDraft({ ...draft, ...fields });
     setProblem(undefined);
     setError('');
   }
+  const latest = conflict && draft ? codes?.find((row) => row.id === draft.current?.id) : undefined;
+  const blocked = conflict && (!latest || latest.status === 'stopped');
   async function save() {
-    if (!draft || saving.current) return;
+    if (!draft || saving.current || blocked) return;
     const check = promoTerms(draft);
     if (!confirm && 'problem' in check) {
       if (check.problem === 'badDate') setPick('date');
@@ -115,7 +126,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
       if (e instanceof ApiError && e.code === 'PROMO_DUPLICATE') setProblem('duplicate');
       else if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
         // Reload the list without replaying the edit or stop against a newer version.
-        show();
+        setConfirm(false);
         setCodes(undefined);
         setConflict(true);
         retry((n) => n + 1);
@@ -141,15 +152,56 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
       : p.validUntil
         ? (p.status === 'expired' ? w.expired : w.until) + ' ' + date(p.validUntil)
         : w.forever;
+  function renderCode(p: Promo) {
+    const ended = p.status !== 'active';
+    const stopped = p.status === 'stopped';
+    const summary =
+      '−' + value(p) + ' ' + w.on + ' ' + (p.serviceIds.length ? names(p.serviceIds) : w.allLabel);
+    const usage = validity(p) + ' · ' + promoUses(p, locale);
+    const limits =
+      conflict && draft
+        ? [
+            w.firstVisitOnly + ' · ' + (p.firstVisitOnly ? t.visit.yes : t.visit.no),
+            w.oncePerClient + ' · ' + (p.oncePerClient ? t.visit.yes : t.visit.no),
+          ].join('\n')
+        : '';
+    return (
+      <Pressable
+        accessibilityRole="button"
+        disabled={stopped || busy}
+        accessibilityState={{ disabled: stopped || busy }}
+        accessibilityLabel={p.code + ', ' + summary + ', ' + usage + (limits ? ', ' + limits : '')}
+        key={p.id}
+        style={ended && { opacity: 0.6 }}
+        onPress={() => show(promoDraft(p))}
+      >
+        <Card>
+          <View style={s.row}>
+            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+              <Text style={s.name}>{p.code}</Text>
+              <Text style={s.text}>{summary}</Text>
+              <Text style={s.muted}>{usage}</Text>
+              {limits ? <Text style={s.muted}>{limits}</Text> : null}
+            </View>
+            {!stopped && (
+              <Text aria-hidden style={s.muted}>
+                ›
+              </Text>
+            )}
+          </View>
+        </Card>
+      </Pressable>
+    );
+  }
   const heading = draft ? (draft.current ? w.edit : w.add) : w.title;
   return (
     <VisitActionLayout
-      key={heading}
+      key={heading + attempt}
       contentStyle={s.body}
-      error={draft && error ? <ErrorText>{error}</ErrorText> : null}
+      error={draft && codes && error ? <ErrorText>{error}</ErrorText> : null}
       action={
         draft ? (
-          <Button label={confirm ? w.stop : h.save} busy={busy} onPress={save} />
+          <Button label={confirm ? w.stop : h.save} busy={busy} disabled={blocked} onPress={save} />
         ) : (
           <Button label={'+ ' + w.add} disabled={!codes} onPress={() => show(promoDraft())} />
         )
@@ -165,6 +217,28 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
       </View>
       <Heading>{heading}</Heading>
       {conflict && codes && <ErrorText>{t.rights.changedMeanwhile}</ErrorText>}
+      {conflict &&
+        draft &&
+        codes &&
+        (latest ? renderCode(latest) : <ErrorText>{w.empty}</ErrorText>)}
+      {!codes && error ? (
+        <>
+          <ErrorText>{error}</ErrorText>
+          <Button
+            label={t.retry}
+            onPress={() => {
+              setError('');
+              retry((n) => n + 1);
+            }}
+          />
+        </>
+      ) : !codes ? (
+        <Text style={s.muted}>{t.loading}</Text>
+      ) : draft ? null : !codes.length ? (
+        <Text style={s.muted}>{w.empty}</Text>
+      ) : (
+        codes.map(renderCode)
+      )}
       {draft ? (
         <>
           {confirm ? (
@@ -196,7 +270,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
                     autoCorrect={false}
                     multiline
                     numberOfLines={largeText ? 4 : undefined}
-                    editable={!busy}
+                    editable={!busy && !!codes}
                     maxLength={100}
                     value={draft.code}
                     onChangeText={(code) => change({ code })}
@@ -210,7 +284,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
                       containerStyle={{ flexBasis: largeText ? '100%' : 120, flexGrow: 1 }}
                       accessibilityLabel={w.discount}
                       style={s.input}
-                      editable={!busy}
+                      editable={!busy && !!codes}
                       keyboardType="decimal-pad"
                       value={draft.value}
                       onChangeText={(value) => change({ value })}
@@ -292,7 +366,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
                       <FormField
                         accessibilityLabel={w.until}
                         style={s.input}
-                        editable={!busy}
+                        editable={!busy && !!codes}
                         placeholder={w.date}
                         value={draft.until}
                         onChangeText={(until) => change({ until })}
@@ -337,7 +411,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
                   <FormField
                     accessibilityLabel={w.maxUses}
                     style={s.input}
-                    editable={!busy}
+                    editable={!busy && !!codes}
                     keyboardType="number-pad"
                     maxLength={7}
                     value={draft.maxUses}
@@ -353,7 +427,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
                   <Button
                     label={w.stop}
                     kind="secondary"
-                    disabled={busy}
+                    disabled={busy || blocked}
                     onPress={() => {
                       setConfirm(true);
                       setError('');
@@ -364,61 +438,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
             </>
           )}
         </>
-      ) : error ? (
-        <>
-          <ErrorText>{error}</ErrorText>
-          <Button
-            label={t.retry}
-            onPress={() => {
-              setError('');
-              retry((n) => n + 1);
-            }}
-          />
-        </>
-      ) : !codes ? (
-        <Text style={s.muted}>{t.loading}</Text>
-      ) : !codes.length ? (
-        <Text style={s.muted}>{w.empty}</Text>
-      ) : (
-        codes.map((p) => {
-          const ended = p.status !== 'active';
-          const stopped = p.status === 'stopped';
-          const summary =
-            '−' +
-            value(p) +
-            ' ' +
-            w.on +
-            ' ' +
-            (p.serviceIds.length ? names(p.serviceIds) : w.allLabel);
-          const usage = validity(p) + ' · ' + promoUses(p, locale);
-          return (
-            <Pressable
-              accessibilityRole="button"
-              disabled={stopped}
-              accessibilityState={{ disabled: stopped }}
-              accessibilityLabel={p.code + ', ' + summary + ', ' + usage}
-              key={p.id}
-              style={ended && { opacity: 0.6 }}
-              onPress={() => show(promoDraft(p))}
-            >
-              <Card>
-                <View style={s.row}>
-                  <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                    <Text style={s.name}>{p.code}</Text>
-                    <Text style={s.text}>{summary}</Text>
-                    <Text style={s.muted}>{usage}</Text>
-                  </View>
-                  {!stopped && (
-                    <Text aria-hidden style={s.muted}>
-                      ›
-                    </Text>
-                  )}
-                </View>
-              </Card>
-            </Pressable>
-          );
-        })
-      )}
+      ) : null}
     </VisitActionLayout>
   );
 }
