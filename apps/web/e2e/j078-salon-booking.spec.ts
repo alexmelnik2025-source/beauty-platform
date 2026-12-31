@@ -37,11 +37,14 @@ test('J078: every booking step fits and speaks one language', async ({ page }) =
   for (const [i, locale] of WEB_LOCALES.entries()) {
     // The time of the previous language is still held.
     const time = ['10:00', '12:00', '14:00', '16:00'][i]!;
+    // "Wolne dziś" is there only until the salon closes: the page is judged once it is known.
+    const freeToday = page.waitForResponse(/\/free-today$/);
     await page.goto(`/${locale}/b/${salon.slug}`);
     await expect(page.getByText('Free consultation')).toBeVisible();
     // Hidden from clients, although it has a visit in the calendar.
     await expect(page.getByText('Retired service')).toHaveCount(0);
-    await page.locator('.free-today').waitFor();
+    const { staffIds } = (await (await freeToday).json()) as { staffIds: string[] };
+    await expect(page.locator('.free-today')).toHaveCount(staffIds.length > 0 ? 1 : 0);
     await page.locator('.salon-more > summary').click();
     await look(`j078-${locale}-services`, locale);
 
