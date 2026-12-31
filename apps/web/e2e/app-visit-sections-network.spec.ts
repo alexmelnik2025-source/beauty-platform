@@ -175,7 +175,11 @@ test('visit actions keep drafts and send one write on a slow or broken connectio
     await page.goto(app.url);
     await test.step('waitlist removal keeps the confirmation ready for retry', async () => {
       await page.getByTestId('calendar-summary-action').click();
-      await page.getByRole('button', { name: new RegExp(pl.day.waiting + '$') }).click();
+      // The report renders above the waitlist and can move the tile mid-click.
+      await expect(page.getByTestId('day-top')).toBeVisible();
+      const waiting = button(page, `1 · ${pl.day.waiting}`);
+      await waiting.click();
+      await expect(waiting).toHaveAttribute('aria-expanded', 'true');
       const list = page.getByLabel(w.title, { exact: true });
       await button(list, `${w.remove}: ${customer}`).click();
       await interruptWrite(page, `${base}/waitlist/ce/remove`, button(list, w.removeYes));
