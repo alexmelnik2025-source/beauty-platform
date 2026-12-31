@@ -17,20 +17,22 @@ export const ProfileEmpty = memo(function ProfileEmpty({
   const open = useSingleTap(() => openCatalog?.());
   return (
     <>
-      <Text
-        role="status"
-        aria-live="polite"
-        style={{
-          ...wrapText,
-          color: colors.muted,
-          fontSize: 16,
-          textAlign: 'center',
-          paddingVertical: 12,
-        }}
-      >
-        {message}
-      </Text>
-      {openCatalog && <Button kind="secondary" label={action} onPress={open} />}
+      {!!message?.trim() && (
+        <Text
+          role="status"
+          aria-live="polite"
+          style={{
+            ...wrapText,
+            color: colors.muted,
+            fontSize: 16,
+            textAlign: 'center',
+            paddingVertical: 12,
+          }}
+        >
+          {message}
+        </Text>
+      )}
+      {openCatalog && !!action?.trim() && <Button kind="secondary" label={action} onPress={open} />}
     </>
   );
 });
