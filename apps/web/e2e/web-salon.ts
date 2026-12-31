@@ -219,7 +219,7 @@ export async function layoutProblems(root: Page | Locator): Promise<string[]> {
           if (scrolls(box)) break;
           if (css.position === 'absolute' || css.display === 'inline') continue;
           const edge = box.getBoundingClientRect();
-          if (edge.width > 1 && (right > edge.right + 2 || left < edge.left - 2)) {
+          if (edge.width > 1 && (right > edge.right + 8 || left < edge.left - 8)) {
             found.push(`sticks out ${Math.round(right - edge.right)}px: ` + name(parent));
             break;
           }

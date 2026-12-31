@@ -857,6 +857,7 @@ fieldset.field > legend {
 }
 
 .cal-staff-pick {
+  max-width: 180px;
   min-height: 34px;
   padding: 0 8px;
   border: 1px solid var(--steel);
@@ -1103,11 +1104,33 @@ fieldset.field > legend {
   }
 
   .cal-toolbar .cal-staff-pick {
-    max-width: 96px;
+    max-width: 140px;
   }
 
   .cal-toolbar .date-title strong {
     font-size: 0.95rem;
+  }
+
+  /*
+   * J083: the week of a salon with several specialists has one control more than fits in a row —
+   * "+" stood outside the screen and the dates were squeezed out. The dates and the specialist
+   * share the first line, the buttons stay together on the second.
+   */
+  .cal-toolbar:has(.cal-staff-pick) {
+    flex-wrap: wrap;
+  }
+
+  .cal-toolbar:has(.cal-staff-pick) .date-title {
+    order: -2;
+    flex: 1 1 calc(100% - 160px);
+  }
+
+  .cal-toolbar .cal-staff-pick {
+    order: -1;
+  }
+
+  .cal-toolbar:has(.cal-staff-pick) .cal-mode {
+    margin-right: auto;
   }
 
   /* Phone check 08.12 (W1): on the narrowest phones the buttons give the date room ("8 gru"). */
@@ -1122,11 +1145,13 @@ fieldset.field > legend {
     }
 
     .cal-toolbar .cal-mode button {
-      padding: 0 6px;
+      padding: 0 5px;
+      font-size: 0.82rem;
     }
 
     .cal-toolbar > .btn {
-      padding: 0 10px;
+      padding: 0 8px;
+      font-size: 0.82rem;
     }
   }
 
@@ -1254,7 +1279,7 @@ fieldset.field > legend {
 
 .kv {
   display: grid;
-  grid-template-columns: 110px 1fr;
+  grid-template-columns: 110px minmax(0, 1fr);
   gap: 10px 14px;
   margin: 0;
   font-size: 0.95rem;
@@ -1266,6 +1291,8 @@ fieldset.field > legend {
 
 .kv dd {
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .tabs {
