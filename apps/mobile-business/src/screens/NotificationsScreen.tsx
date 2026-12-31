@@ -163,11 +163,15 @@ function Inbox(props: InboxProps) {
       try {
         if (action === 'initial' && cached && !cached.notices.length) {
           const newest = await withNetworkTimeout(api.notifications(1, signal, filter), signal);
-          const id = newest[0]?.id;
-          if (signal.aborted || id === cached.newestId) return;
+          if (signal.aborted) return;
+          if (Array.isArray(newest) && newest.length === 0 && !cached.newestId) return;
+          const id = Array.isArray(newest) ? newest[0]?.id : undefined;
+          // An incomplete probe cannot confirm that the cached page is still empty.
+          const validId = typeof id === 'string' && id.trim().length > 0;
+          if (validId && id === cached.newestId) return;
           // After a completely empty page, reuse the probe as a one-row page.
           // Keep the cursor for other arrivals and fetch a full page for a different salon.
-          if (!cached.newestId && id) {
+          if (!cached.newestId && validId) {
             const notices = noticesOfSalon(newest, salon.orgId, salon.locationId);
             if (notices.length) {
               publish({ notices, newestId: id, before: id });
@@ -370,14 +374,15 @@ function Inbox(props: InboxProps) {
     let current = true;
     api.unreadNotifications({ locationId: salon.locationId }).then(
       (count) => {
-        if (current) setOlderUnread(count.unread > 0);
+        if (current && Number.isSafeInteger(count?.unread) && count.unread >= 0)
+          setOlderUnread(count.unread > 0);
       },
       () => undefined,
     );
     return () => {
       current = false;
     };
-  }, [api, salon, checkOlder]);
+  }, [api, salon, checkOlder, inbox]);
   const openVisit = useCallback(
     (id: string) => {
       days.clear(salon);
