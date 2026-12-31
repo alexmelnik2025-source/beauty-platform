@@ -1,3 +1,4 @@
+import { clientResponse } from './client-contract';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { OutboxService } from '../src/booking/outbox.service';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
@@ -1348,3 +1349,67 @@ describe('waiting list: "od – do" and confirming a held time (owner 08.12.2026
     expect(left.body.status).toBe('cancelled');
   });
 });
+
+it.each(['cancel', 'decline', 'confirm'] as const)(
+  'J039: client waitlist contract through %s',
+  async (action) => {
+    const anna = await clientSignIn(ANNA);
+    const bob = await clientSignIn(BOB);
+    const url = '/v1/client/waitlist';
+    const contract = (method: 'get' | 'post', suffix = '') =>
+      clientResponse(method, 'waitlist' + suffix, ANNA, 'Anna Private', '600111222');
+    const list = () => ctx.http().get(url).set(anna).expect(200).expect(contract('get'));
+    expectError((await ctx.http().get(url).expect(401)).body, 'UNAUTHORIZED');
+    expect((await list()).body.items).toEqual([]);
+    const date = dayAhead(3);
+    const visit = await fillDay(date);
+    const joinUrl = url + '/locations/' + slug;
+    expectError(
+      (await ctx.http().post(joinUrl).set(anna).send({}).expect(400)).body,
+      'VALIDATION_ERROR',
+    );
+    const specific = action === 'confirm';
+    const joined = await ctx
+      .http()
+      .post(joinUrl)
+      .set(anna)
+      .send({
+        serviceId,
+        date,
+        name: 'Anna Private',
+        locale: 'pl',
+        acceptTerms: true,
+        ...(specific ? { staffId, windowFrom: '08:00', windowTo: '12:00' } : {}),
+      })
+      .expect(201)
+      .expect(contract('post', '/locations/{slug}'));
+    expect(joined.body).toEqual({ date, status: 'waiting', alreadyWaiting: false });
+    const [entry] = (await list()).body.items;
+    expect(entry).toMatchObject({
+      status: 'waiting',
+      staffId: specific ? staffId : null,
+      windowFrom: specific ? '08:00' : null,
+      offer: null,
+    });
+    const endpoint = url + '/' + entry.id + '/' + action;
+    if (action !== 'cancel') {
+      await cancelVisit(visit);
+      expect(await waitlist.sweep()).toBe(1);
+      expect((await list()).body.items[0].offer).toMatchObject({ time: '09:00', needsPhone: true });
+    }
+    const payload = action === 'confirm' ? { phone: '+48600111222' } : {};
+    expectError(
+      (await ctx.http().post(endpoint).set(bob).send(payload).expect(404)).body,
+      'NOT_FOUND',
+    );
+    const result = await ctx
+      .http()
+      .post(endpoint)
+      .set(anna)
+      .send(payload)
+      .expect(200)
+      .expect(contract('post', '/{id}/' + action));
+    const status = { cancel: 'cancelled', decline: 'waiting', confirm: 'booked' }[action];
+    expect(result.body).toMatchObject({ id: entry.id, status, offer: null });
+  },
+);
