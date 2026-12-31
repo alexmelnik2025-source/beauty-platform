@@ -279,14 +279,18 @@ export function Calendar() {
     };
   }, [load]);
 
+  // A busy server must not leave "Nowa wizyta" without services until the page is reloaded.
+  const [listsAsked, setListsAsked] = useState(0);
   useEffect(() => {
-    void api<Service[]>(`${base}/services`)
-      .then(setServices)
-      .catch(() => setServices([]));
-    void api<Staff[]>(`${base}/staff`)
-      .then(setStaffList)
-      .catch(() => setStaffList([]));
-  }, [base]);
+    let timer = 0;
+    Promise.all([
+      api<Service[]>(`${base}/services`).then(setServices),
+      api<Staff[]>(`${base}/staff`).then(setStaffList),
+    ]).catch(() => {
+      timer = window.setTimeout(() => setListsAsked((n) => n + 1), REFRESH_MS);
+    });
+    return () => window.clearTimeout(timer);
+  }, [base, listsAsked]);
 
   const colors = useMemo(
     () => new Map(services.map((s) => [s.id, s.color ?? '#000000'])),

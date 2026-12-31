@@ -236,7 +236,7 @@ fieldset.field > legend {
 
 .check {
   display: grid;
-  grid-template-columns: 22px 1fr;
+  grid-template-columns: 22px minmax(0, 1fr);
   gap: 10px;
   align-items: start;
   font-size: 0.9rem;
@@ -256,8 +256,13 @@ fieldset.field > legend {
 
 /* Task 62: a specialist's own price next to their tick in the service window. */
 .check:has(.staff-price) {
-  grid-template-columns: 22px 1fr 90px 64px;
+  grid-template-columns: 22px minmax(0, 1fr) 90px 64px;
   align-items: center;
+}
+
+.check span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Task 70: and their own duration (minutes). */
@@ -395,6 +400,7 @@ fieldset.field > legend {
 
 /* The public pages: "PL ▾" keeps its own width wherever it stands (a column or a row). */
 .lang-menu--start {
+  flex: none;
   align-self: flex-start;
 }
 
@@ -805,6 +811,13 @@ fieldset.field > legend {
   border-left: 1px solid var(--line);
 }
 
+/* Every column is as wide as the widest name: a very long one wraps instead of hiding the others. */
+.staff-head > span:last-child {
+  min-width: 0;
+  max-width: 14rem;
+  overflow-wrap: anywhere;
+}
+
 .avatar {
   flex: none;
   display: grid;
@@ -849,6 +862,7 @@ fieldset.field > legend {
 }
 
 .cal-staff-pick {
+  max-width: 180px;
   min-height: 34px;
   padding: 0 8px;
   border: 1px solid var(--steel);
@@ -1095,11 +1109,33 @@ fieldset.field > legend {
   }
 
   .cal-toolbar .cal-staff-pick {
-    max-width: 96px;
+    max-width: 140px;
   }
 
   .cal-toolbar .date-title strong {
     font-size: 0.95rem;
+  }
+
+  /*
+   * J083: the week of a salon with several specialists has one control more than fits in a row —
+   * "+" stood outside the screen and the dates were squeezed out. The dates and the specialist
+   * share the first line, the buttons stay together on the second.
+   */
+  .cal-toolbar:has(.cal-staff-pick) {
+    flex-wrap: wrap;
+  }
+
+  .cal-toolbar:has(.cal-staff-pick) .date-title {
+    order: -2;
+    flex: 1 1 calc(100% - 160px);
+  }
+
+  .cal-toolbar .cal-staff-pick {
+    order: -1;
+  }
+
+  .cal-toolbar:has(.cal-staff-pick) .cal-mode {
+    margin-right: auto;
   }
 
   /* Phone check 08.12 (W1): on the narrowest phones the buttons give the date room ("8 gru"). */
@@ -1114,11 +1150,13 @@ fieldset.field > legend {
     }
 
     .cal-toolbar .cal-mode button {
-      padding: 0 6px;
+      padding: 0 5px;
+      font-size: 0.82rem;
     }
 
     .cal-toolbar > .btn {
-      padding: 0 10px;
+      padding: 0 8px;
+      font-size: 0.82rem;
     }
   }
 
@@ -1246,7 +1284,7 @@ fieldset.field > legend {
 
 .kv {
   display: grid;
-  grid-template-columns: 110px 1fr;
+  grid-template-columns: 110px minmax(0, 1fr);
   gap: 10px 14px;
   margin: 0;
   font-size: 0.95rem;
@@ -1258,6 +1296,8 @@ fieldset.field > legend {
 
 .kv dd {
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .tabs {
@@ -1396,10 +1436,22 @@ fieldset.field > legend {
   gap: 12px;
 }
 
+/* A long name or e-mail wraps instead of pushing the date or the button off the card. */
+.history li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* ── Public booking ───────────────────────────────────── */
 
 .booking {
   min-height: 100dvh;
+}
+
+/* Names the salon typed: one long word breaks instead of making the page wider than the phone. */
+.booking :is(h1, h2, p, .c-name, .c-meta, .summary) {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .salon-head {
@@ -1824,8 +1876,10 @@ fieldset.field > legend {
 
 /* ── Lists and cabinet pages ──────────────────────────── */
 
+/* A long name inside never makes the column wider than the page. */
 .page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   max-width: 920px;
   padding: 0 24px 48px;
@@ -1839,7 +1893,14 @@ fieldset.field > legend {
 
 .section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+}
+
+.section h2,
+.section h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .list {
@@ -1964,6 +2025,7 @@ fieldset.field > legend {
 
 .day-row .intervals {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
 
@@ -2076,8 +2138,16 @@ fieldset.field > legend {
   gap: 12px;
 }
 
+/* J087: "24 360,00 zł" fits its card in one piece — it used to be cut in the middle of the number. */
+@media (min-width: 761px) {
+  .stats {
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  }
+}
+
 .stat {
   display: grid;
+  container-type: inline-size;
   /* Audit 08.12: a long amount ("PLN 2,660.00", "2 660,00 PLN") stays inside its card at 320–430 px. */
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
@@ -2090,7 +2160,7 @@ fieldset.field > legend {
 .stat b {
   font-family: var(--font-display), var(--font-body);
   font-weight: 400;
-  font-size: clamp(1.125rem, 5.5vw, 1.5rem);
+  font-size: min(clamp(1.125rem, 5.5vw, 1.5rem), 10.2cqi);
   overflow-wrap: break-word;
 }
 
@@ -2163,6 +2233,10 @@ fieldset.field > legend {
   gap: 10px;
 }
 
+.report-payouts__head > :last-child {
+  flex: none;
+}
+
 .report-change {
   font-family: var(--font-body);
   font-size: 0.8125rem;
@@ -2202,6 +2276,7 @@ fieldset.field > legend {
 .report-table th:first-child {
   text-align: left;
   white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .report-table thead th {
@@ -2434,7 +2509,8 @@ fieldset.field > legend {
   background: var(--paper);
 }
 .install-banner-text {
-  flex: 1 1 auto;
+  /* Half of the row: the icon stays beside the words, only the button may go under them. */
+  flex: 1 1 50%;
   min-width: 0;
   display: grid;
   gap: 1px;
@@ -2934,6 +3010,17 @@ label.btn:focus-within {
 .directory-salon {
   gap: 8px;
   padding: 16px 0;
+  overflow-wrap: anywhere;
+}
+
+.directory-grid > * {
+  min-width: 0;
+}
+
+.salon-products,
+.salon-products * {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .directory-salon h2 {
@@ -3308,6 +3395,12 @@ ul.wish-photos {
   align-items: center;
   gap: 8px;
   margin: 0;
+}
+
+.free-today {
+  /* A long specialist's name breaks instead of pushing the prices off a phone. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .free-dot {
@@ -4540,7 +4633,61 @@ ul.wish-photos {
     flex-wrap: wrap;
   }
   .install-banner-text {
-    flex-basis: 50%;
     overflow-wrap: anywhere;
   }
+}
+
+/*
+ * J086: a list with a long name in it ("Pokaż produkty dostawcy"), or a long product name, made
+ * the whole shop wider than the phone.
+ */
+select {
+  max-width: 100%;
+}
+
+.shop-page {
+  overflow-wrap: anywhere;
+}
+
+.shop-page .stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.shop-page .row > details {
+  min-width: 0;
+}
+
+/* J087: what the salon typed in the day's till and a long name in a side card wrap. */
+.till-strip,
+.sheet h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * J088: on a phone the actions of a gift card or a promotion ("Pokaż", "Anuluj kartę podarunkową")
+ * left a few letters of its code and sum — they go under the words.
+ */
+@media (max-width: 760px) {
+  li.list-row:has(> .row) {
+    flex-wrap: wrap;
+  }
+
+  li.list-row:has(> .row) > .grow {
+    flex-basis: 100%;
+  }
+
+  li.list-row > .row > .link-btn {
+    flex: none;
+  }
+}
+
+.promo-more summary {
+  overflow-wrap: anywhere;
+}
+
+/* J089: a name written as one long word stays inside the menu and inside its button. */
+.sidebar,
+.tag-filter button {
+  overflow-wrap: anywhere;
 }

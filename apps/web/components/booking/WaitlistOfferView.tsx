@@ -5,7 +5,7 @@ import { api, ApiError } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatDay, formatPrice } from '@/lib/time';
 import type { WaitlistOffer } from '@/lib/types';
-import { FieldError, LanguageSwitch, Spinner } from '../ui';
+import { FieldError, LanguageSwitch, RetryBox, Spinner } from '../ui';
 
 /**
  * Task 164: a freed time is held for the first client on the waiting list for 15 minutes.
@@ -29,10 +29,12 @@ export function WaitlistOfferView({ token }: { token: string }) {
 
   const [zone, setZone] = useState<string>();
   const request = useRef(0);
+  const [loadError, setLoadError] = useState('');
   // An older read must never overwrite a later answer.
   const refresh = useCallback(
     async (initial = false) => {
       const id = ++request.current;
+      setLoadError('');
       try {
         const current = await api<WaitlistOffer>(`/v1/public/waitlist-offers/${token}`, {
           auth: false,
@@ -46,11 +48,12 @@ export function WaitlistOfferView({ token }: { token: string }) {
           setError((previous) => (current.status === 'booked' ? null : previous));
         }
       } catch (err) {
-        if (id === request.current && (initial || (err instanceof ApiError && err.status === 404)))
-          setMissing(true);
+        if (id !== request.current) return;
+        if (err instanceof ApiError && err.status === 404) setMissing(true);
+        else if (initial) setLoadError(errorText(t, err));
       }
     },
-    [token],
+    [token, t],
   );
 
   useEffect(() => {
@@ -140,6 +143,12 @@ export function WaitlistOfferView({ token }: { token: string }) {
       </div>
     );
   }
+  if (!offer && loadError)
+    return (
+      <div className="narrow stack">
+        <RetryBox onRetry={() => void refresh(true)}>{loadError}</RetryBox>
+      </div>
+    );
   if (!offer) return <Spinner />;
 
   const until = offer.expiresAt

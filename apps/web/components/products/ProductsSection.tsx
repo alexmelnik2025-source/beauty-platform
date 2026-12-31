@@ -870,7 +870,8 @@ export function useShopInventory(base: string) {
   const tools = (
     <>
       <ErrorBox>{error}</ErrorBox>
-      <div className="row" style={{ flexWrap: 'wrap' }}>
+      {/* An opened list beside the buttons does not stretch them to its height. */}
+      <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
         {products?.length ? (
           <>
             <button

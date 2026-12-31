@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { LanguageBadges } from '@/components/Languages';
 import { ClientNav } from '@/components/client/ClientNav';
 import { OpenNow } from '@/components/OpenNow';
-import { ErrorBox, LanguageSwitch, Spinner } from '@/components/ui';
+import { RetryBox, LanguageSwitch, Spinner } from '@/components/ui';
 import { api } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { rememberedLanguages, rememberLanguages } from '@/lib/catalogue-languages';
@@ -108,6 +108,9 @@ export function PublicDirectory() {
   const [kindCounts, setKindCounts] = useState<Partial<Record<Specialty, number>>>({});
   const [result, setResult] = useState<PublicSalonDirectory | null>(null);
   const [error, setError] = useState('');
+  /** "Spróbuj ponownie": the same question again, without waiting for the minute to pass. */
+  const [attempt, setAttempt] = useState(0);
+  const mapRef = useRef<HTMLElement>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [tilesFailed, setTilesFailed] = useState(false);
 
@@ -251,7 +254,7 @@ export function PublicDirectory() {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [languages, specialty, query, near, openNow, bestRated, page, t]);
+  }, [languages, specialty, query, near, openNow, bestRated, page, attempt, t]);
 
   const toggleNear = async () => {
     if (near) {
@@ -426,7 +429,7 @@ export function PublicDirectory() {
       </header>
 
       <main className="directory-inner stack">
-        <ErrorBox>{error}</ErrorBox>
+        <RetryBox onRetry={() => setAttempt((n) => n + 1)}>{error}</RetryBox>
         {!result && !error ? <Spinner /> : null}
         {result ? (
           <>
@@ -435,9 +438,10 @@ export function PublicDirectory() {
             </p>
             <div className="directory-grid">
               <ul className="list directory-list">
-                {result.items.length === 0 ? (
+                {/* A search that found nothing: "0" above says it; the words here are about languages. */}
+                {result.items.length === 0 && !query ? (
                   <li className="muted">
-                    {openNow && !query ? t.directory.openNowEmpty : t.directory.empty}
+                    {openNow ? t.directory.openNowEmpty : t.directory.empty}
                   </li>
                 ) : null}
                 {result.items.map((salon) => (
@@ -492,7 +496,11 @@ export function PublicDirectory() {
                             className="btn btn--quiet"
                             type="button"
                             aria-pressed={salon.slug === selected}
-                            onClick={() => setSelected(salon.slug)}
+                            onClick={() => {
+                              setSelected(salon.slug);
+                              // On a phone the map is under the whole list: go to it.
+                              mapRef.current?.scrollIntoView({ block: 'nearest' });
+                            }}
                           >
                             {t.directory.showMap}
                           </button>
@@ -505,7 +513,7 @@ export function PublicDirectory() {
                 ))}
               </ul>
               {map ? (
-                <figure className="directory-map">
+                <figure className="directory-map" ref={mapRef}>
                   <svg
                     role="img"
                     aria-label={t.directory.mapTitle}

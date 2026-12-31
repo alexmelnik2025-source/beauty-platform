@@ -87,6 +87,9 @@ function Statement() {
   }, [base, month, seesAll, staffId, t]);
 
   const money = (grosze: number) => formatPrice(grosze, row?.currency ?? 'PLN', tag);
+  /** "33,3" in the reader's language, as in the reports. */
+  const percent = (value: number) =>
+    new Intl.NumberFormat(tag, { maximumFractionDigits: 2 }).format(value);
 
   return (
     <>
@@ -136,7 +139,7 @@ function Statement() {
               <tbody>
                 <tr>
                   <th scope="row">{w.specialist}</th>
-                  <td>{row.staffName}</td>
+                  <td style={{ whiteSpace: 'normal' }}>{row.staffName}</td>
                 </tr>
                 <tr>
                   <th scope="row">{w.visits}</th>
@@ -150,7 +153,7 @@ function Statement() {
                   <th scope="row">
                     {row.commissionPercent === null
                       ? w.commission
-                      : fill(w.commissionPercent, { percent: String(row.commissionPercent) })}
+                      : fill(w.commissionPercent, { percent: percent(row.commissionPercent) })}
                   </th>
                   <td>{money(row.commissionGrosze)}</td>
                 </tr>
@@ -163,7 +166,7 @@ function Statement() {
                     <tr>
                       <th scope="row">
                         {fill(w.productCommission, {
-                          percent: String(row.productCommissionPercent),
+                          percent: percent(row.productCommissionPercent),
                         })}
                       </th>
                       <td>{money(row.productCommissionGrosze)}</td>

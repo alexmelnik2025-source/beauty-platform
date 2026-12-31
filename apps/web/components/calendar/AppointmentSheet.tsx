@@ -625,7 +625,8 @@ export function AppointmentSheet({
                     {t.appointment.sms}
                   </a>
                 </div>
-              ) : a.customer ? (
+              ) : a.customer && session.permissions.viewClientContacts === false ? (
+                // A walk-in without a phone is not a missing permission.
                 <div className="small muted">{t.appointment.contactsHidden}</div>
               ) : null}
               {a.customer?.email ? <div className="small">{a.customer.email}</div> : null}
