@@ -209,7 +209,7 @@ it('retries only the chosen salon once and closes entry on success', async () =>
         { locationId: 'b', name: 'South' },
       ],
     })
-    .mockRejectedValueOnce(new Error('offline'))
+    .mockRejectedValueOnce(new TypeError('Network request failed'))
     .mockResolvedValueOnce({ voucher, chooseSalon: [] });
   await press(w.add);
   await edit('abcd 1234');
@@ -267,7 +267,7 @@ it('links a malformed code to its error without a lookup and clears both on edit
 it('retries a failed lookup and stacks the expired result at 320px and 200% text', async () => {
   const read = vi
     .spyOn(ClientApi.prototype, 'voucherBalance')
-    .mockRejectedValueOnce(new Error('offline'))
+    .mockRejectedValueOnce(new TypeError('Network request failed'))
     .mockResolvedValueOnce(expired);
   await openCheck();
   await edit('abcd 1234');

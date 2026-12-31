@@ -158,13 +158,14 @@ describe('SettlementScreen', () => {
     );
   });
 
-  it('keeps both refunds and their combined total negative without offering payment', async () => {
+  it('blocks a shift with negative sums, which the server never sends, without offering payment', async () => {
     const refunds = { ...shift, cashGrosze: -1203, cardGrosze: -401, totalGrosze: -1604 };
     jest
       .spyOn(api, 'settlement')
       .mockResolvedValue({ ...day, servicesGrosze: -1203, productsGrosze: -401, staff: [refunds] });
     await open();
-    expect(texts()).toEqual(expect.arrayContaining([money(-1203), money(-401), money(-1604)]));
+    expect(texts()).toContain(t.error.network);
+    expect(texts()).not.toContain(money(-1604));
     expect(texts()).not.toContain(money(0));
     expect([...controls].some((c) => c.label?.startsWith(t.checkout.settle))).toBe(false);
   });

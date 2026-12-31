@@ -151,6 +151,10 @@ it('ignores a late settings rejection after a successful retry without permissio
     .mockResolvedValueOnce(undefined);
   const select = await open();
   await press(words.near);
+  // A second tap within 350 ms is the same tap.
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(350);
+  });
   await press(words.near);
   expect(openSettings).toHaveBeenCalledTimes(2);
   await act(async () => reject());
@@ -165,7 +169,7 @@ it('retries manual search after a network error and selects the full result once
   const place = `${city}, ${district}`;
   const directory = vi
     .fn()
-    .mockRejectedValueOnce(new Error('offline'))
+    .mockRejectedValueOnce(new TypeError('Network request failed'))
     .mockResolvedValueOnce({ items: [{ city, addressLine: `ul. Długa 12, ${district}` }] });
   const select = await open(directory);
   await search('osiedle');
