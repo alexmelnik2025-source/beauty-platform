@@ -90,7 +90,7 @@ export function tillOf(
   amount ??= 0;
   if (amount > 0) methods.push({ method: 'bonusy', revenueGrosze: amount });
   const unpaid = report.totals.completed - report.totals.paid;
-  if (report.totals.paid === 0 && unpaid === 0 && !closing?.length) return null;
+  if (totals.completed === 0 && !closing?.some((row) => row.revenueGrosze > 0)) return null;
   const revenueGrosze = closing
     ? methods.reduce((sum, row) => sum + row.revenueGrosze, 0)
     : totals.revenueGrosze;

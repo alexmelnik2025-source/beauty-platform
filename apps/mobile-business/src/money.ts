@@ -7,7 +7,7 @@ const ZLOTY_LOCALE = 'pl-PL';
 type Currency = string | null | undefined;
 
 function currencyCode(currency: Currency) {
-  return currency?.trim() ?? '';
+  return typeof currency === 'string' ? currency.trim() : '';
 }
 
 /** The Intl locale for an amount of money: Polish for zloty, otherwise the reader's own. */
