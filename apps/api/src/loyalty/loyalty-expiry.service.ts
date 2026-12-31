@@ -66,8 +66,8 @@ export class LoyaltyExpiryService implements OnModuleInit, OnModuleDestroy {
       if (points > 0 || warned > 0) {
         this.logger.log(`Expired ${points} points on ${accounts} accounts, warned ${warned}`);
       }
-    } catch (error) {
-      this.logger.error(`Expiry failed: ${error instanceof Error ? error.message : error}`);
+    } catch {
+      this.logger.error('Loyalty expiry failed');
     } finally {
       this.running = false;
     }

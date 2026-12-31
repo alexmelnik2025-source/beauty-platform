@@ -49,8 +49,8 @@ export class RebookReminderService implements OnModuleInit, OnModuleDestroy {
     try {
       const queued = await this.run();
       if (queued > 0) this.logger.log(`Queued ${queued} salon marketing emails`);
-    } catch (error) {
-      this.logger.error(`Failed: ${error instanceof Error ? error.message : error}`);
+    } catch {
+      this.logger.error('Failed to queue rebooking reminders');
     } finally {
       this.running = false;
     }

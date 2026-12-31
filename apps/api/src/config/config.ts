@@ -125,15 +125,14 @@ const configSchema = z
     ),
     /**
      * One-time codes by SMS. none = no SMS gateway, clients get codes by email only;
-     * log = local development, the text goes to the API log; memory = tests.
+     * log = local booking codes in Mailpit; memory = tests.
      * A real (paid) Polish SMS gateway is connected only after the owner decides.
      */
     SMS_TRANSPORT: z.enum(['none', 'log', 'memory']).default('none'),
     /**
      * Push messages to the client app on phones (visit confirmed, reminders, changes, "what we
      * styled you with"). expo = Expo Push Service (free, https://exp.host — no account needed);
-     * none = off (clients still get every email); log = local development, the text goes to the
-     * API log; memory = tests.
+     * none = off (clients still get every email); log = message count only; memory = tests.
      */
     CLIENT_PUSH_TRANSPORT: z.enum(['none', 'expo', 'log', 'memory']).default('none'),
     /**

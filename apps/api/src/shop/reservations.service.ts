@@ -156,8 +156,8 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
     try {
       const expired = await this.expireOverdue();
       if (expired > 0) this.logger.log(`Expired ${expired} product reservations not picked up`);
-    } catch (error) {
-      this.logger.error(`Expiry failed: ${error instanceof Error ? error.message : error}`);
+    } catch {
+      this.logger.error('Product reservation expiry failed');
     }
   }
 

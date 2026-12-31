@@ -99,8 +99,8 @@ export class VisitPhotosService implements OnModuleInit, OnModuleDestroy {
     try {
       const removed = await this.purge();
       if (removed > 0) this.logger.log(`Deleted ${removed} old visit photos`);
-    } catch (error) {
-      this.logger.error(`Purge failed: ${error instanceof Error ? error.message : error}`);
+    } catch {
+      this.logger.error('Visit photo purge failed');
     }
   }
 

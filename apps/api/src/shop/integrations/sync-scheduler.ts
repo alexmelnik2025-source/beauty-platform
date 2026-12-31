@@ -44,8 +44,8 @@ export class ShopSyncScheduler implements OnModuleInit, OnModuleDestroy {
       if (sent > 0) this.logger.log(`Sent orders to Base for ${sent} seller(s)`);
       const ran = await this.integrations.syncDue();
       if (ran > 0) this.logger.log(`Renewed prices and stock of ${ran} seller(s) from Base`);
-    } catch (error) {
-      this.logger.error(`Failed: ${error instanceof Error ? error.message : error}`);
+    } catch {
+      this.logger.error('Shop sync failed');
     } finally {
       this.running = false;
     }

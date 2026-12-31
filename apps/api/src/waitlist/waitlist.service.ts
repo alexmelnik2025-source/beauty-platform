@@ -180,8 +180,8 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
     try {
       const notified = await this.sweep();
       if (notified > 0) this.logger.log(`Offered a free time to ${notified} waiting clients`);
-    } catch (error) {
-      this.logger.error(`Sweep failed: ${error instanceof Error ? error.message : error}`);
+    } catch {
+      this.logger.error('Waitlist sweep failed');
     } finally {
       this.running = false;
     }

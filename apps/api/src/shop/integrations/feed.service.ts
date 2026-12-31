@@ -138,8 +138,8 @@ export class ShopFeedService implements OnModuleInit, OnModuleDestroy {
   onModuleInit(): void {
     if (this.config.OUTBOX_POLL_MS <= 0) return;
     const sweep = () => {
-      void this.removeExpired().catch((error: unknown) =>
-        Logger.error(error, ShopFeedService.name),
+      void this.removeExpired().catch(() =>
+        Logger.error('Failed to remove expired shop feeds', ShopFeedService.name),
       );
     };
     sweep();

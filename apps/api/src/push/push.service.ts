@@ -148,8 +148,8 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
   private async tick(): Promise<void> {
     try {
       await this.deliver();
-    } catch (error) {
-      this.logger.error('Push cycle failed', error instanceof Error ? error.stack : String(error));
+    } catch {
+      this.logger.error('Push cycle failed');
     }
   }
 
