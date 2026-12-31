@@ -71,20 +71,38 @@ function separateMarkers<T>(
   // Half-pixel origins keep adjacent grid cells exactly MARKER_SIZE apart on fractional layouts.
   const firstX = (grid?.x ?? Math.floor(width % MARKER_SIZE) / 2) + MARKER_RADIUS;
   const firstY = (grid?.y ?? Math.floor(height % MARKER_SIZE) / 2) + MARKER_RADIUS;
+  // An off-grid marker can block up to four cells. Record them once instead of
+  // comparing every candidate cell with all previously placed markers.
+  const blocked: boolean[] = [];
+  function place(pin: MapMarker<T>) {
+    placed.push(pin);
+    const left = Math.floor((pin.x - firstX) / MARKER_SIZE);
+    const top = Math.floor((pin.y - firstY) / MARKER_SIZE);
+    for (let col = left; col <= left + 1; col++) {
+      if (col < 0 || col >= columns || Math.abs(firstX + col * MARKER_SIZE - pin.x) >= MARKER_SIZE)
+        continue;
+      for (let row = top; row <= top + 1; row++) {
+        if (row >= 0 && row < rows && Math.abs(firstY + row * MARKER_SIZE - pin.y) < MARKER_SIZE)
+          blocked[col * rows + row] = true;
+      }
+    }
+  }
   for (const marker of markers) {
     if (!alignAll && fits(marker.x, marker.y)) {
-      placed.push(marker);
+      place(marker);
       continue;
     }
-    let best = marker;
+    let bestX = marker.x,
+      bestY = marker.y;
     let closest = Infinity;
     for (let col = 0; col < columns; col++) {
       for (let row = 0; row < rows; row++) {
         const x = firstX + col * MARKER_SIZE;
         const y = firstY + row * MARKER_SIZE;
         const distance = (x - marker.x) ** 2 + (y - marker.y) ** 2;
-        if (distance < closest && fits(x, y)) {
-          best = { ...marker, x, y };
+        if (distance < closest && !blocked[col * rows + row]) {
+          bestX = x;
+          bestY = y;
           closest = distance;
         }
       }
@@ -92,7 +110,7 @@ function separateMarkers<T>(
     // An off-grid pin can straddle several cells. Repack only when that blocks a salon.
     if (closest === Infinity && !alignAll && markers.length <= columns * rows)
       return separateMarkers(markers, width, height, true, grid);
-    placed.push(best);
+    place(closest === Infinity ? marker : { ...marker, x: bestX, y: bestY });
   }
   return placed;
 }

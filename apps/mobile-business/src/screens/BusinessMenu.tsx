@@ -41,6 +41,7 @@ export function BusinessMenu({
   t,
   locale,
   onLocale,
+  localeError,
   api,
   salon,
   salonName,
@@ -62,6 +63,7 @@ export function BusinessMenu({
   /** How many clients wait for this specialist. */
   waiting?: number;
   locale: Locale;
+  localeError?: string;
   onLocale: (locale: Locale) => void;
   access: ReturnType<typeof businessMenuAccess>;
   hasProfile: boolean;
@@ -170,7 +172,7 @@ export function BusinessMenu({
           {row('changeSalon', t.changeSalon, canChangeSalon)}
         </>
       )}
-      <LanguagePicker t={t} locale={locale} onLocale={onLocale} />
+      <LanguagePicker error={localeError} t={t} locale={locale} onLocale={onLocale} />
       <Button kind="link" label={t.signOut} onPress={onSignOut} />
     </ScrollView>
   );
