@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import { act, createElement, type ComponentProps, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from '../src/App';
+import type { ClientPerson } from '../src/api';
 import { SignInForm } from '../src/screens/SignInScreen';
 import { VisitsScreen } from '../src/screens/VisitsScreen';
 import { TabBar } from '../src/TabBar';
@@ -181,11 +182,36 @@ describe('recent salons after signing in as someone else', () => {
     expect(home().visible).toBe(true);
   });
 
-  // App.signOut currently retains device history. Remove .failing once fixed.
-  it.failing('hides the previous client’s salons without a manual clear', () => {
+  it('hides the previous client’s salons without a manual clear', async () => {
     expect(home().recent).toEqual([]);
+    expect(await recentSalonsStore.get()).toEqual([]);
   });
 });
+
+it.each([
+  ['first', [salon]],
+  ['second', []],
+])(
+  'after the session ends on its own, %s sees only their own recent salons',
+  async (id, recent) => {
+    await act(async () => tab().onSelect('profile'));
+    const { api, onSessionEnded } = account();
+    const answer = globalThis.fetch;
+    globalThis.fetch = async () => Response.json({}, { status: 401 });
+    await act(async () => {
+      await expect(api.me()).rejects.toMatchObject({ status: 401 });
+      onSessionEnded();
+    });
+    globalThis.fetch = answer;
+    // The device has no session, but its history may still belong to the same client.
+    expect(jest.mocked(SignInForm)).toHaveBeenCalled();
+    const form = jest.mocked(SignInForm).mock.calls.at(-1)![0];
+    await act(async () => form.onSignedIn({ id, locale: 'pl' } as ClientPerson));
+    await act(async () => tab().onSelect('home'));
+    expect(home().recent).toEqual(recent);
+    expect(await recentSalonsStore.get()).toEqual(recent);
+  },
+);
 
 it('keeps an explicit clear after another sign-in', async () => {
   expect(home().recent).toEqual([salon]);
