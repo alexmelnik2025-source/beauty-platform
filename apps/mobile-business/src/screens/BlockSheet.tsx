@@ -23,10 +23,13 @@ export function BlockSheet({
   closeLabel: string;
   busy: boolean;
 }) {
+  function requestClose() {
+    if (!busy) close();
+  }
   // Keep the gesture off the scroll view and the two time wheels.
   const swipe = useRef<{ x: number; y: number } | null>(null);
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={close}>
+    <Modal visible transparent animationType="slide" onRequestClose={requestClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.overlay}
@@ -35,10 +38,10 @@ export function BlockSheet({
           accessibilityRole="button"
           accessibilityLabel={closeLabel}
           disabled={busy}
-          onPress={close}
+          onPress={requestClose}
           style={StyleSheet.absoluteFill}
         />
-        <View style={styles.sheet} onAccessibilityEscape={close}>
+        <View style={styles.sheet} onAccessibilityEscape={requestClose}>
           <View
             testID="block-handle"
             onTouchStart={({ nativeEvent }) => {
@@ -57,7 +60,7 @@ export function BlockSheet({
               const [point] = nativeEvent.changedTouches;
               if (!start || !point) return;
               const dy = point.pageY - start.y;
-              if (dy >= 44 && dy > Math.abs(point.pageX - start.x)) close();
+              if (dy >= 44 && dy > Math.abs(point.pageX - start.x)) requestClose();
             }}
             style={styles.handle}
           >
@@ -99,7 +102,7 @@ export function BlockTimes({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label + ' · ' + value}
-        accessibilityState={{ expanded: open === key, disabled }}
+        accessibilityState={{ expanded: !disabled && open === key, disabled }}
         disabled={disabled}
         onPress={() => setOpen(open === key ? null : key)}
         style={[styles.field, open === key && styles.active]}
