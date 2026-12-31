@@ -13,7 +13,8 @@ import type { TimeBlockResponse, TimeBlockSeriesResponse } from './booking.respo
 import { listAppointmentsSchema } from './booking.schemas';
 
 const MINUTE_MS = 60_000;
-const MAX_BLOCK_MS = 31 * 24 * 60 * MINUTE_MS;
+// 31 days, and the hour October gains when the clocks go back.
+const MAX_BLOCK_MS = (31 * 24 + 1) * 60 * MINUTE_MS;
 
 const fiveMinuteInstant = z.iso
   .datetime({ offset: true })
