@@ -304,12 +304,12 @@ describe('courier delivery', () => {
     expect(await ctx.prisma.productSale.count()).toBe(0);
     await ctx.http().post(checkout).send(body).expect(400);
   });
-  it('rejects a foreign postcode, a long street or a local phone without consuming the code', async () => {
+  it('rejects a foreign postcode, a long street or a short phone without consuming the code', async () => {
     const body = await guest();
     for (const invalid of [
       { postalCode: 'LV-1001' },
       { street: 'a'.repeat(500) },
-      { phone: '600100200' },
+      { phone: '60010020' },
     ]) {
       await ctx
         .http()
@@ -317,7 +317,13 @@ describe('courier delivery', () => {
         .send({ ...body, ...invalid })
         .expect(400);
     }
-    await ctx.http().post(checkout).send(body).expect(201);
+    // A full Polish number needs no country code, as in a booking (I005).
+    const order = await ctx
+      .http()
+      .post(checkout)
+      .send({ ...body, phone: '600 100 200' })
+      .expect(201);
+    expect(order.body.phone).toBe('+48600100200');
   });
 
   it('ships free from zero and refuses a different address on the same checkout key', async () => {
