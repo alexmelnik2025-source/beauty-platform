@@ -95,6 +95,14 @@ export async function importSelected(
       count + result.skipped.length !== batch.length
     )
       throw new Error('Incomplete import result');
+    if (feedId !== null) {
+      // A repeated or unrelated key can hide a missing result even when the totals match.
+      const remaining = new Set(batch);
+      for (const item of result.skipped) {
+        if (!('key' in item) || !remaining.delete(item.key))
+          throw new Error('Incomplete import result');
+      }
+    }
     summary.loaded += count;
     summary.skipped += result.skipped.length;
     for (const { reason } of result.skipped)
