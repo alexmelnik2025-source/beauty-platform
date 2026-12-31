@@ -169,7 +169,9 @@ export const listAppointmentsSchema = z
 
 const customerInput = z.object({
   name,
-  phone,
+  phone: phone
+    .or(z.literal(''))
+    .describe('Empty only for a walk-in without email (alreadyHappened=true).'),
   email: email.optional(),
   locale: z.enum(LOCALES).default('pl'),
 });
@@ -207,6 +209,10 @@ export const createAppointmentSchema = z
   .refine((v) => [v.customerId, v.customer, v.waitlistEntryId].filter(Boolean).length === 1, {
     message: 'give either customerId or customer',
     path: ['customer'],
+  })
+  .refine((v) => v.customer?.phone !== '' || (v.alreadyHappened && !v.customer.email), {
+    message: 'A phone is required unless entering a walk-in without contacts',
+    path: ['customer', 'phone'],
   })
   .refine((v) => !v.waitlistEntryId || !v.alreadyHappened, {
     message: 'a waiting client is booked for a time ahead',
