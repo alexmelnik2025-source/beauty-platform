@@ -26,7 +26,15 @@ import { useScreenLifetime } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
 import { holdLabel, shopPolicyWords } from './shopPolicyWords';
 
-function validPolicy({ shopReservationDays: days, shopLowStockAt: stock, shopPaused }: Location) {
+function validPolicy(saved: Location, change: ShopPolicyChange) {
+  const { shopReservationDays: days, shopLowStockAt: stock, shopPaused } = saved;
+  // A partial response may omit a setting, but must not contradict the requested value.
+  if ('shopPaused' in change && shopPaused !== undefined && shopPaused !== change.shopPaused)
+    return false;
+  if ('shopReservationDays' in change && days !== undefined && days !== change.shopReservationDays)
+    return false;
+  if ('shopLowStockAt' in change && stock !== undefined && stock !== change.shopLowStockAt)
+    return false;
   return (
     (days === undefined || (Number.isInteger(days) && days >= 1 && days <= 90)) &&
     (stock == null || (Number.isInteger(stock) && stock >= 0 && stock <= 100_000)) &&
@@ -88,7 +96,7 @@ export function ShopPolicyRows({
         !Number.isSafeInteger(saved?.version) ||
         saved.version <= location.version ||
         (saved.id !== undefined && saved.id !== salon.locationId) ||
-        !validPolicy(saved)
+        !validPolicy(saved, change)
       ) {
         setError({ message: t.error.generic });
         onRefresh();
