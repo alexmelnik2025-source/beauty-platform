@@ -8,6 +8,8 @@ import {
   type Page,
 } from '@playwright/test';
 import { freshAddress } from './addresses';
+import { DICTIONARIES } from '../lib/i18n/locales';
+import type { Dict } from '../lib/i18n/pl';
 import { waitForEmail } from './mailpit';
 
 /**
@@ -156,7 +158,10 @@ export async function fillSalon(salon: WebSalon) {
   return { cut, free, dear, retired, anna, long, regular, nameless, expensive, gratis };
 }
 
-export async function signInCabinet(browser: Browser, salon: WebSalon): Promise<Page> {
+export async function signInCabinet(
+  browser: Browser,
+  salon: { email: string; password: string },
+): Promise<Page> {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     locale: 'pl-PL',
@@ -351,4 +356,65 @@ export async function bookOnline(
       data: { holdToken: hold.holdToken, code: await emailCode(email, /Kod potwierdzenia/) },
     }),
   );
+}
+
+export interface Screen {
+  name: string;
+  path: string;
+  /** Buttons pressed one after another: in the open sheet, or on the page when there is none. */
+  press?: (t: Dict) => (string | RegExp)[];
+  /** Must be on the screen before it is judged. */
+  see: (t: Dict) => string | RegExp;
+}
+
+/** Opens every screen in the four languages of the cabinet and says what is broken on it. */
+export async function walkScreens(
+  page: Page,
+  screens: Screen[],
+  locales: readonly (typeof WEB_LOCALES)[number][] = WEB_LOCALES,
+): Promise<string[]> {
+  const broken: string[] = [];
+  for (const locale of locales) {
+    const t = DICTIONARIES[locale];
+    for (const screen of screens) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`/${locale}${screen.path}`);
+      const sheet = page.getByRole('dialog');
+      for (const name of screen.press?.(t) ?? []) {
+        // The page is ready when its own buttons are there; an open sheet covers them.
+        const root = (await sheet.count()) ? sheet.last() : page.locator('main');
+        const target = root.getByRole('button', { name, exact: true }).first();
+        await target.click();
+      }
+      await expect(
+        ((await sheet.count()) ? sheet.last() : page.locator('main'))
+          .getByText(screen.see(t))
+          .first(),
+      ).toBeVisible();
+      await expect(page.locator('main .spinner')).toHaveCount(0);
+      await page.locator('main details, [role=dialog] details').evaluateAll((all) => {
+        for (const one of all) (one as HTMLDetailsElement).open = true;
+      });
+      const label = `${screen.name} ${locale}`;
+      broken.push(...(await problemsAtWidths(page, label)));
+      broken.push(...(await foreignWords(page, locale)).map((word) => `${label}: "${word}"`));
+    }
+  }
+  return broken;
+}
+
+/** A specialist with an account of their own, invited by the salon and signed in. */
+export async function inviteStaff(api: APIRequestContext, salon: WebSalon, staffMemberId: string) {
+  const person = await registerOwner(api);
+  const places = await salon.get<{ id: string }[]>(`${salon.org}/locations`);
+  await json(
+    await api.post(`${salon.org}/invitations`, {
+      headers: salon.auth,
+      data: { email: person.email, role: 'staff', locationIds: [places[0]!.id], staffMemberId },
+    }),
+  );
+  const mail = await waitForEmail(person.email, /zapros|Zapros/i);
+  const token = /\/invite\/(\S+)/.exec(mail.text)![1]!;
+  await json(await api.post(`/v1/invitations/${token}/accept`, { headers: person.auth }));
+  return { email: person.email, password: person.password };
 }

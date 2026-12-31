@@ -1431,6 +1431,12 @@ fieldset.field > legend {
   gap: 12px;
 }
 
+/* A long name or e-mail wraps instead of pushing the date or the button off the card. */
+.history li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* ── Public booking ───────────────────────────────────── */
 
 .booking {
