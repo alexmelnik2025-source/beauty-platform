@@ -120,6 +120,8 @@ export async function readWishPhoto(
     if (response.status >= 400) throw new ApiError(response.status, 'Could not read photo');
     blob = await response.blob();
   }
+  // Some local file readers finish even after the picker closes.
+  if (signal.aborted) throw Object.assign(new Error('Aborted'), { name: 'AbortError' });
   if (blob.size > MAX_WISH_PHOTO_BYTES) {
     throw new ApiError(413, 'Photo too large', 'PHOTO_TOO_LARGE');
   }
@@ -132,7 +134,11 @@ export function remainingWishUploads(
   knownIds: string[],
   refreshed: Pick<VisitPhoto, 'id'>[],
 ) {
-  return refreshed.some((photo) => photo?.id?.trim() && !knownIds.includes(photo.id))
+  if (!Array.isArray(refreshed)) return pending;
+  return refreshed.some((photo) => {
+    const id = typeof photo?.id === 'string' ? photo.id.trim() : '';
+    return id && !knownIds.includes(id);
+  })
     ? pending.slice(1)
     : pending;
 }

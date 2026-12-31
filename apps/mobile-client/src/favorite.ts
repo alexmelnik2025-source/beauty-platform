@@ -30,6 +30,7 @@ function tookPlace(visit: ClientAppointment, now: number): boolean {
 
 function bookableHistory(past: ClientAppointment[], now: number) {
   if (!Array.isArray(past)) return [];
+  const seen = new Set<string>();
   // Latest first, so the first visit seen with a specialist is their latest one.
   return past
     .filter(
@@ -46,7 +47,14 @@ function bookableHistory(past: ClientAppointment[], now: number) {
         hasText(v.bookAgain.slug) &&
         hasText(v.bookAgain.serviceId),
     )
-    .sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
+    .sort((a, b) => Date.parse(b.start) - Date.parse(a.start))
+    .filter((visit) => {
+      // Overlapping pages can contain the same appointment.
+      if (!hasText(visit.id)) return true;
+      if (seen.has(visit.id)) return false;
+      seen.add(visit.id);
+      return true;
+    });
 }
 
 function nameKey(name: string) {
