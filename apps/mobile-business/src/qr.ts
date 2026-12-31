@@ -91,10 +91,13 @@ let lastQr: { text: string; code: QrCode } | undefined;
 const MAX_QR_BYTES = 2331;
 
 export function fitsQr(text: string): boolean {
-  return text.length <= MAX_QR_BYTES && utf8(text).length <= MAX_QR_BYTES;
+  return (
+    typeof text === 'string' && text.length <= MAX_QR_BYTES && utf8(text).length <= MAX_QR_BYTES
+  );
 }
 
 export function encodeQr(text: string): QrCode {
+  if (typeof text !== 'string') throw new TypeError('Expected a string for QR encoding');
   if (lastQr?.text === text) return lastQr.code;
   // UTF-8 uses at least one byte per UTF-16 code unit. Version 40-M fits 2331 bytes.
   if (text.length > MAX_QR_BYTES) throw new RangeError('Text too long for a QR code');
@@ -342,6 +345,7 @@ function penalty(size: number, dark: (x: number, y: number) => boolean): number 
 
 /** UTF-8 bytes of the text (no TextEncoder — not every phone's JavaScript engine has it). */
 export function utf8(text: string): number[] {
+  if (typeof text !== 'string') throw new TypeError('Expected a string for QR encoding');
   const out: number[] = [];
   for (const ch of text) {
     const c = ch.codePointAt(0) ?? 0;
