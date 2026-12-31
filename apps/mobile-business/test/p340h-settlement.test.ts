@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { AppointmentDetail } from '../src/api';
-import { settleVisit, VisitAmountChanged, checkoutAmounts } from '../src/checkout';
+import { settleVisit, VisitAmountChanged, checkoutAmounts, readVisitDue } from '../src/checkout';
 
 const visit = {
   id: 'v',
@@ -94,3 +94,7 @@ it.each([{ version: undefined }, { paidAt: 'now' }, { productsGrosze: '123' }])(
     expect(api.checkout).not.toHaveBeenCalled();
   },
 );
+
+it('has nothing left to pay when an old discount is larger than the price', () => {
+  expect(readVisitDue({ priceGrosze: 3251, discountGrosze: 3252 })).toBe(0);
+});

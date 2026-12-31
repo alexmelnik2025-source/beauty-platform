@@ -82,7 +82,8 @@ export function readVisitDue(visit: Sums) {
     (visit.paidBonusGrosze ?? 0) -
     (visit.voucherGrosze ?? 0) +
     (visit.productsGrosze ?? 0);
-  return isGrosze(due) ? due : null;
+  // An old discount can be larger than the price: then nothing is left to pay.
+  return Number.isSafeInteger(due) ? Math.max(0, due) : null;
 }
 
 export function visitDue(visit: Sums) {

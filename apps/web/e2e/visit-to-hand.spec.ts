@@ -337,7 +337,7 @@ test('"Do wydania klientowi": the owner hands over a product put aside for the v
     });
     const shampooRow = rows.filter({ hasText: shampooName });
     await expect(shampooRow.getByText(shampooName)).toHaveCSS('font-size', '20.8px');
-    await expect(shampooRow.getByText(/98\s*765,43\s*zł/)).toBeVisible();
+    await expect(shampooRow.getByText(/98[\s\u200b]*765,43\s*zł/)).toBeVisible();
     const give = shampooRow.getByRole('button', { name: `Wydaj — ${shampooName}` });
     const sheet = phone.getByTestId('order-sheet');
     await give.click();
@@ -382,7 +382,7 @@ test('"Do wydania klientowi": the owner hands over a product put aside for the v
         name: `Wydaj — ${shampooName}. Za dużo prób. Odczekaj chwilę.`,
       }),
     ).toHaveText('! Za dużo prób. Odczekaj chwilę.');
-    await expect(appToHand.getByText(/Razem: 98\s*765,43\s*zł/)).toBeVisible();
+    await expect(appToHand.getByText(/Razem: 98[\s\u200b]*765,43\s*zł/)).toBeVisible();
     await give.click();
     await confirm.click();
     await expect(appToHand.getByText('✓ Wydano')).toHaveCount(2);

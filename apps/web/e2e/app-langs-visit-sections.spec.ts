@@ -227,7 +227,14 @@ for (const [locale, t] of [
         route.fulfill({ status: 409, json: {} }),
       );
       await page.route(`**${visit.visitPath}/reservations/item/cancel`, (route) =>
-        route.fulfill({ json: { reservations: [], toHandGrosze: 0 } }),
+        route.fulfill({
+          json: {
+            reservations: [
+              { id: 'item', name: product, quantity: 3, totalGrosze: price, status: 'cancelled' },
+            ],
+            toHandGrosze: 0,
+          },
+        }),
       );
 
       const app = await serveApp('mobile-business');

@@ -248,6 +248,8 @@ test('cash and card counts and confirmation fit at 200%', async ({ page }) => {
           ? {
               expectedCashGrosze: 1000,
               countedCashGrosze: 1000,
+              differenceGrosze: 0,
+              note: null,
               nonCashChecked: true,
               closedByName: 'Anna',
               closedAt: date + 'T12:00:00Z',
@@ -262,6 +264,12 @@ test('cash and card counts and confirmation fit at 200%', async ({ page }) => {
   const open = page.getByRole('button', { name: pl.day.tillClose, exact: true });
   await fits(open);
   await open.click();
+  // Opening the form scrolls to it on the next frame.
+  const scroll = page.getByTestId('day-summary-scroll');
+  await expect(till.getByTestId('till-close-form')).toBeVisible();
+  await expect
+    .poll(() => scroll.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
+    .toBeLessThan(2);
   const name = fill(pl.day.tillCounted, { currency: 'zł' });
   await fits(till.getByText(name, { exact: true }));
   const field = till.getByRole('textbox', { name, exact: true });
