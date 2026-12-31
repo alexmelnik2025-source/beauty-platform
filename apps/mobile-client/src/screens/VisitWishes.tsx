@@ -54,6 +54,8 @@ export function WishesPage(props: {
   questions: WishQuestions;
   value: VisitWishes;
   changed: boolean;
+  readOnly?: boolean;
+  updated?: string;
   busy: boolean;
   invalid?: WishField;
   failure: FormFailure | null;
@@ -62,7 +64,7 @@ export function WishesPage(props: {
   /** Leaves the page; answers that were not saved are dropped. */
   onClose: () => void;
 }) {
-  const { t, busy, changed } = props;
+  const { t, busy, changed, readOnly } = props;
   const words = visitCardWords[props.locale];
   const large = useLargeText();
   const [asking, setAsking] = useState(false);
@@ -98,6 +100,7 @@ export function WishesPage(props: {
     props.onSave();
   }
 
+  const questionText = readOnly ? props.failure?.message : words.unsaved;
   const answer = large ? { width: '100%' as const } : styles.answer;
   return (
     <View style={{ flex: 1 }}>
@@ -117,29 +120,42 @@ export function WishesPage(props: {
           questions={props.questions}
           value={props.value}
           invalid={props.invalid}
-          disabled={busy}
+          disabled={busy || readOnly}
           onChange={(value) => {
             setAsking(false);
             props.onChange(value);
           }}
         />
-        <FormFeedback failure={failure} retryLabel={t.retry} busy={busy} />
+        {props.updated ? (
+          <Text role="status" accessibilityLiveRegion="polite" style={styles.rowTitle}>
+            {words.updated}
+            {'\n'}
+            {props.updated}
+          </Text>
+        ) : null}
+        <FormFeedback
+          failure={question && readOnly ? null : failure}
+          retryLabel={t.retry}
+          busy={busy}
+        />
         {question ? null : (
-          <Button label={words.save} busy={busy} disabled={!changed} onPress={save} />
+          <Button label={words.save} busy={busy} disabled={!changed || readOnly} onPress={save} />
         )}
       </ScrollView>
       {question ? (
-        <View role="alertdialog" aria-label={words.unsaved} style={styles.question}>
+        <View role="alertdialog" aria-label={questionText} style={styles.question}>
           <Text accessibilityLiveRegion="polite" style={styles.rowTitle}>
-            {words.unsaved}
+            {questionText}
           </Text>
           <View style={styles.answers}>
             <View style={answer}>
               <Button kind="secondary" label={words.discard} onPress={props.onClose} />
             </View>
-            <View style={answer}>
-              <Button label={words.save} onPress={save} />
-            </View>
+            {!readOnly && (
+              <View style={answer}>
+                <Button label={words.save} onPress={save} />
+              </View>
+            )}
           </View>
         </View>
       ) : null}

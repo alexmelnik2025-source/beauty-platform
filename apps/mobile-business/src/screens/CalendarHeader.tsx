@@ -40,7 +40,10 @@ export function CalendarHeader(props: {
   onSummary: () => void;
 }) {
   const { date, today, locale, t, onDate } = props;
-  const { width } = useWindowDimensions();
+  const { width, fontScale = 1 } = useWindowDimensions();
+  // Start with the sheet insets, then use the actual scrollable width.
+  const [monthWidth, setMonthWidth] = useState(width - 32);
+  const listDates = monthWidth < 7 * 44 * Math.max(1, fontScale);
   const hoursId = useId();
   const words = calendarHeaderWords[locale];
   const navigation = useCalendarNavigation();
@@ -222,21 +225,25 @@ export function CalendarHeader(props: {
             </View>
           }
         >
-          <View testID="calendar-month">
+          <View
+            testID="calendar-month"
+            onLayout={({ nativeEvent }) => setMonthWidth(nativeEvent.layout.width)}
+          >
             <View aria-hidden style={s.week}>
-              {Array.from({ length: 7 }, (_, i) => (
-                <Text
-                  key={i}
-                  adjustsFontSizeToFit
-                  numberOfLines={Platform.OS === 'web' ? undefined : 1}
-                  style={[s.subtitle, { flex: 1, minWidth: 0, textAlign: 'center' }]}
-                >
-                  {format(addDays(monday, i), { weekday: 'short' })}
-                </Text>
-              ))}
+              {!listDates &&
+                Array.from({ length: 7 }, (_, i) => (
+                  <Text
+                    key={i}
+                    adjustsFontSizeToFit
+                    numberOfLines={Platform.OS === 'web' ? undefined : 1}
+                    style={[s.subtitle, { flex: 1, minWidth: 0, textAlign: 'center' }]}
+                  >
+                    {format(addDays(monday, i), { weekday: 'short' })}
+                  </Text>
+                ))}
             </View>
             {Array.from({ length: 6 }, (_, w) => (
-              <View key={w} style={s.week}>
+              <View key={w} style={listDates ? undefined : s.week}>
                 {Array.from({ length: 7 }, (_, i) => {
                   const day = addDays(weekStart(month), 7 * w + i);
                   const label =
@@ -260,17 +267,17 @@ export function CalendarHeader(props: {
                       accessibilityState={{ selected: day === date }}
                       aria-pressed={day === date}
                       onPress={() => select(day)}
-                      style={s.day}
+                      style={listDates ? s.dateRow : s.day}
                     >
                       <Text
                         style={[
-                          s.number,
+                          listDates ? s.dateLabel : s.number,
                           day.slice(0, 7) !== month.slice(0, 7) && s.muted,
                           day === today && s.selected,
                           day === date && s.today,
                         ]}
                       >
-                        {Number(day.slice(-2))}
+                        {listDates ? label : Number(day.slice(-2))}
                       </Text>
                     </Pressable>
                   );
@@ -376,7 +383,16 @@ const s = StyleSheet.create({
   light: { color: colors.card },
   monthName: { fontSize: 16, textAlign: 'center', fontWeight: '600' },
   week: { flexDirection: 'row' },
-  day: { flex: 1, minWidth: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  dateRow: { minWidth: 44, minHeight: 44, justifyContent: 'center' },
+  dateLabel: {
+    fontWeight: '700',
+    padding: 8,
+    borderRadius: 12,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  day: { flex: 1, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   number: {
     fontWeight: '700',
     minWidth: 32,
