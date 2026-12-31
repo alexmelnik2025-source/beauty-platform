@@ -20,6 +20,7 @@ export const referralWords = {
     needsLoyalty:
       'Najpierw włącz bonusy salonu: nagroda dla zapraszającego trafia na konto bonusów klienta.',
     saved: 'Zapisano.',
+    current: 'Aktualne ustawienia',
     changed: 'Ktoś zmienił te ustawienia. Sprawdź je i zapisz ponownie.',
   },
   en: {
@@ -40,6 +41,7 @@ export const referralWords = {
     bonusesGiven: 'Bonuses given',
     needsLoyalty: 'Switch on salon bonuses first: the reward goes to the client’s bonus account.',
     saved: 'Saved.',
+    current: 'Current settings',
     changed: 'Someone changed these settings. Check them and save again.',
   },
   uk: {
@@ -60,6 +62,7 @@ export const referralWords = {
     needsLoyalty:
       'Спочатку ввімкніть бонуси салону: нагорода надходить на бонусний рахунок клієнта.',
     saved: 'Збережено.',
+    current: 'Поточні налаштування',
     changed: 'Хтось змінив ці налаштування. Перевірте їх і збережіть ще раз.',
   },
   ru: {
@@ -79,6 +82,7 @@ export const referralWords = {
     bonusesGiven: 'Начислено бонусов',
     needsLoyalty: 'Сначала включите бонусы салона: награда приходит на бонусный счёт клиента.',
     saved: 'Сохранено.',
+    current: 'Текущие настройки',
     changed: 'Кто-то изменил эти настройки. Проверьте их и сохраните ещё раз.',
   },
 } satisfies Record<Locale, Record<string, string>>;
