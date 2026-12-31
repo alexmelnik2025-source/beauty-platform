@@ -13,7 +13,7 @@ function readSalon(value: unknown): RecentSalon | null {
   const name = typeof value.name === 'string' && value.name.trim();
   // Match client booking links and reject names that would render a blank button.
   if (!slug || !/^[a-z0-9-]{1,80}$/.test(slug)) return null;
-  if (!name || !/[^\s\p{Cc}\p{Cf}]/u.test(name)) return null;
+  if (!name || !/[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u.test(name)) return null;
   return { slug, name };
 }
 
