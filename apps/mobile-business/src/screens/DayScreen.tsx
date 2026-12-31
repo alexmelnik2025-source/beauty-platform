@@ -378,21 +378,38 @@ function SalonDay(props: DayScreenProps) {
               ),
           ) ||
           !Array.isArray(currentDay.appointments) ||
-          !currentDay.appointments.every((visit) => typeof visit?.service?.name === 'string') ||
           (currentDay.blocks != null &&
             (!Array.isArray(currentDay.blocks) || !currentDay.blocks.every(Boolean)))
         ) {
           setError(t.error.generic);
           return;
         }
-        setCalendar(
-          currentDay.location.timezone
-            ? currentDay
-            : {
-                ...currentDay,
-                location: { ...currentDay.location, timezone: props.timeZone },
-              },
-        );
+        let appointments = currentDay.appointments;
+        for (const [index, visit] of currentDay.appointments.entries()) {
+          if (!visit?.service || typeof visit.service !== 'object') {
+            setError(t.error.generic);
+            return;
+          }
+          const { name } = visit.service;
+          if (typeof name === 'string' && name.trim()) continue;
+          // Copy only on the first repair, keeping valid days intact.
+          if (appointments === currentDay.appointments) appointments = appointments.slice();
+          appointments[index] = {
+            ...visit,
+            service: {
+              ...visit.service,
+              name: calendarHeaderWords[props.locale].missingServiceName,
+            },
+          };
+        }
+        setCalendar({
+          ...currentDay,
+          location: {
+            ...currentDay.location,
+            timezone: currentDay.location.timezone || props.timeZone,
+          },
+          appointments,
+        });
         setReloads((n) => n + 1);
         setError('');
       } catch (e) {
@@ -407,7 +424,18 @@ function SalonDay(props: DayScreenProps) {
     readBlocks();
     readUnread();
     await readCalendar();
-  }, [api, salon, date, t, props.timeZone, network, startCalendar, startBlocks, startUnread]);
+  }, [
+    api,
+    salon,
+    date,
+    t,
+    props.locale,
+    props.timeZone,
+    network,
+    startCalendar,
+    startBlocks,
+    startUnread,
+  ]);
 
   const refreshDay = useEffectEvent(() => {
     const next = todayIn(props.timeZone);
