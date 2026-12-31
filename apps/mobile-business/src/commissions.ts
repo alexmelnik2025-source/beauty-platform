@@ -67,11 +67,15 @@ export const formDraft = (person: Rates & { ratePlan?: RatePlan }, draft: RateDr
 
 /** The API has already rounded each commission to whole grosze. Match tips by specialist. */
 export function commissionSummary(staff: SalonReport['staff'], tips: SalonReport['tips']['staff']) {
-  const tipsById = new Map(tips.map((row) => [row.id, row.tipsGrosze]));
+  const tipsById = new Map<string, number>();
+  for (const row of Array.isArray(tips) ? tips : []) {
+    if (row?.id) tipsById.set(row.id, row.tipsGrosze);
+  }
   const rows = [];
   let total = 0;
   let payout = 0;
-  for (const person of staff) {
+  for (const person of Array.isArray(staff) ? staff : []) {
+    if (!person?.id) continue;
     // A period spanning multiple rates can have a payout without a single percent.
     if (person.commissionPercent == null && person.commissionGrosze == null) continue;
     const commission = person.commissionGrosze ?? 0;
