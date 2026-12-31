@@ -8,11 +8,13 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { RateLimiterService } from '../src/common/rate-limiter.service';
 import type { RequestTiming } from '../src/common/request-timing';
+import { APP_CONFIG, type AppConfig } from '../src/config/config';
 import { MailService, MemoryMailService } from '../src/mail/mail.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { MemorySmsService, SmsService } from '../src/sms/sms.service';
 import { MemoryPushSender, PushSender } from '../src/push/push.sender';
 import { ClientPushSender, MemoryClientPushSender } from '../src/client-push/client-push.sender';
+import { requireTestDatabaseUrl } from './global-setup';
 
 export const PASSWORD = 'correct-horse-battery';
 
@@ -65,6 +67,10 @@ export async function createTestApp(
 
 /** Empties every table (fast, keeps migrations) and resets in-memory state. */
 export async function resetState(ctx: TestContext): Promise<void> {
+  const databaseUrl = requireTestDatabaseUrl();
+  if (ctx.app.get<AppConfig>(APP_CONFIG).DATABASE_URL !== databaseUrl) {
+    throw new Error('Refusing to reset a database that does not match TEST_DATABASE_URL');
+  }
   await ctx.prisma.$executeRawUnsafe(
     'TRUNCATE TABLE app_user, organization, audit_log, notification_outbox, idempotency_key, person, client_login_code, staff_login_code RESTART IDENTITY CASCADE',
   );
