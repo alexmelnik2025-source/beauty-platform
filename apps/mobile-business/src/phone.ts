@@ -88,6 +88,8 @@ export function normalizePhone(value: string, dial = '48'): string {
   if (compact.startsWith('+')) return compact;
   if (compact.startsWith('00')) return `+${compact.slice(2)}`;
   if (!/^\d{6,14}$/.test(compact)) return compact;
+  // Match I005: do not turn a partial Polish number into a valid international one.
+  if (dial === '48' && !/^(?:48)?[1-9]\d{8}$/.test(compact)) return compact;
   // A local number can also start with the dial (e.g. 48 123 45 67 in Poland).
   if (compact.startsWith(dial) && compact.length - dial.length === nationalDigits(dial)) {
     return `+${compact}`;

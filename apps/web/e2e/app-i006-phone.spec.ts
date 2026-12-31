@@ -13,8 +13,11 @@ const examples = [
   ['Europe/Warsaw', '00 (48) 600‑100—200', '+48600100200'],
   // A local number can start with the calling code. Never infer it by prefix alone.
   ['Europe/Warsaw', '48 123 45 67', '+48481234567'],
-  ['Europe/Warsaw', '4860010020', '+484860010020'],
-  ['Europe/Warsaw', '486001002000', '+48486001002000'],
+  // Match I005: incomplete or malformed Polish numbers stay invalid for the form.
+  ['Europe/Warsaw', '4860010020', '4860010020'],
+  ['Europe/Warsaw', '486001002000', '486001002000'],
+  ['Europe/Warsaw', '48 060 100 200', '48060100200'],
+  ['Europe/Warsaw', '600 100 20', '60010020'],
   ['Europe/Kyiv', '050 123 45 67', '+380501234567'],
   [' Europe/Kyiv ', '380 (50) 123-45-67', '+380501234567'],
   ['Europe/Kiev', '380123456', '+380380123456'],
