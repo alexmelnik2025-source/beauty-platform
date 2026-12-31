@@ -16,8 +16,7 @@ import type { SalonChoice } from './SalonsScreen';
 
 const clockTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
-function validEntry(client: WaitingClient): boolean {
-  if (!client || !isScheduleDate(client.date)) return false;
+function validWindow(client: WaitingClient): boolean {
   const { windowFrom, windowTo } = client;
   // All-day entries may omit both bounds. Never widen a one-sided window.
   return (
@@ -56,6 +55,7 @@ export function MyWaitlistScreen(props: Props) {
 function MyWaitlist(props: Props) {
   const { api, t, locale, salon, timeZone, onBack } = props;
   const s = t.mySpace;
+  const words = waitlistWords(t);
   const [clients, setClients] = useState<WaitingClient[] | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -71,11 +71,6 @@ function MyWaitlist(props: Props) {
     withNetworkTimeout(readMyWaitlist(api, salon, signal), signal).then(
       (list) => {
         if (signal.aborted) return;
-        if (!list.items.every(validEntry)) {
-          setClients(null);
-          setError(t.error.network);
-          return;
-        }
         setClients(list.items);
       },
       (cause: unknown) => {
@@ -118,59 +113,74 @@ function MyWaitlist(props: Props) {
         </Text>
       ) : null}
       {!clients && !error ? <LoadingCards label={t.loading} /> : null}
-      {clients?.map((client) => (
-        <Card key={client.id}>
-          <View style={styles.head}>
-            <Text style={styles.name}>{client.firstName}</Text>
-            <Text style={styles.tag}>{client.anyStaff ? s.anyone : s.onlyMe}</Text>
-          </View>
-          <Text style={styles.text}>{client.serviceName}</Text>
-          <Text style={styles.text}>
-            {dayLabel(client.date, locale)} ·{' '}
-            {client.windowFrom && client.windowTo
-              ? `${client.windowFrom}–${client.windowTo}`
-              : waitlistWords(t).allDay}
-          </Text>
-          <Text style={styles.muted}>
-            {fill(s.since, { date: shortDay(client.createdAt, timeZone, locale) })}
-          </Text>
-          <WaitlistContacts phone={client.phone} email={client.email} w={t.waitlist} />
-          {client.status === 'offered' ? (
-            <Text style={styles.note}>{s.offered}</Text>
-          ) : !props.canBook ? null : !canTake(client) ? (
-            <Text style={styles.note}>{s.needsPhone}</Text>
-          ) : chosen === client.id ? (
-            <TakeClient
-              {...props}
-              client={client}
-              busy={busy}
-              setBusy={setBusy}
-              onClose={() => setChosen(null)}
-              onDone={(message, booked) => {
-                setChosen(null);
-                setInfo(message);
-                // At once, so the client cannot be taken again while the list is read.
-                setClients((list) => list && list.filter((item) => item.id !== client.id));
-                reload();
-                if (booked) props.onBooked();
-              }}
-            />
-          ) : (
-            <View style={styles.action}>
-              <Button
-                kind="secondary"
-                label={s.pick}
-                disabled={busy}
-                a11yLabel={fill(s.pickFor, { name: client.firstName })}
-                onPress={() => {
-                  setInfo('');
-                  setChosen(client.id);
+      {clients?.map((client) => {
+        const dateValid = isScheduleDate(client.date);
+        const windowValid = validWindow(client);
+        const invalid = !dateValid || !windowValid;
+        return (
+          <Card key={client.id}>
+            <View style={styles.head}>
+              <Text style={styles.name}>{client.firstName}</Text>
+              <Text style={styles.tag}>{client.anyStaff ? s.anyone : s.onlyMe}</Text>
+            </View>
+            <Text style={styles.text}>{client.serviceName}</Text>
+            {dateValid || windowValid ? (
+              <Text style={styles.text}>
+                {dateValid ? dayLabel(client.date, locale) : ''}
+                {dateValid && windowValid ? ' · ' : ''}
+                {windowValid
+                  ? client.windowFrom && client.windowTo
+                    ? `${client.windowFrom}–${client.windowTo}`
+                    : words.allDay
+                  : ''}
+              </Text>
+            ) : null}
+            {!dateValid ? <ErrorText>{words.invalidDate}</ErrorText> : null}
+            {!windowValid ? <ErrorText>{words.invalidWindow}</ErrorText> : null}
+            {invalid && !error ? (
+              <Button kind="secondary" label={t.retry} disabled={busy} onPress={reload} />
+            ) : null}
+            <Text style={styles.muted}>
+              {fill(s.since, { date: shortDay(client.createdAt, timeZone, locale) })}
+            </Text>
+            <WaitlistContacts phone={client.phone} email={client.email} w={t.waitlist} />
+            {client.status === 'offered' ? (
+              <Text style={styles.note}>{s.offered}</Text>
+            ) : invalid || !props.canBook ? null : !canTake(client) ? (
+              <Text style={styles.note}>{s.needsPhone}</Text>
+            ) : chosen === client.id ? (
+              <TakeClient
+                {...props}
+                client={client}
+                busy={busy}
+                setBusy={setBusy}
+                onClose={() => setChosen(null)}
+                onDone={(message, booked) => {
+                  setChosen(null);
+                  setInfo(message);
+                  // At once, so the client cannot be taken again while the list is read.
+                  setClients((list) => list && list.filter((item) => item.id !== client.id));
+                  reload();
+                  if (booked) props.onBooked();
                 }}
               />
-            </View>
-          )}
-        </Card>
-      ))}
+            ) : (
+              <View style={styles.action}>
+                <Button
+                  kind="secondary"
+                  label={s.pick}
+                  disabled={busy}
+                  a11yLabel={fill(s.pickFor, { name: client.firstName })}
+                  onPress={() => {
+                    setInfo('');
+                    setChosen(client.id);
+                  }}
+                />
+              </View>
+            )}
+          </Card>
+        );
+      })}
     </ScrollView>
   );
 }

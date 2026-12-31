@@ -39,7 +39,17 @@ const rateKeys = [
   'changed',
   'team',
 ];
-const headerKeys = ['byStaff', 'title', 'open', 'back', 'all', 'tillOpen', 'tillClosed', 'visits'];
+const headerKeys = [
+  'missingServiceName',
+  'byStaff',
+  'title',
+  'open',
+  'back',
+  'all',
+  'tillOpen',
+  'tillClosed',
+  'visits',
+];
 const placeholders: Record<string, string[]> = {
   title: ['{name}'],
   productsTitle: ['{name}'],
