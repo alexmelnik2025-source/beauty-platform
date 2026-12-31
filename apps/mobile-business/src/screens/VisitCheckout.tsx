@@ -193,8 +193,12 @@ function CheckoutForm({
       active.current = null;
     };
   });
+  // A lost connection is reported by the banner, not by an error here, so the end of
+  // the busy state must also unlock the next attempt.
+  const wasBusy = useRef(busy);
   useLayoutEffect(() => {
-    if (!busy && (error || refusedVoucher)) paying.current = false;
+    if (!busy && (wasBusy.current || error || refusedVoucher)) paying.current = false;
+    wasBusy.current = busy;
   });
 
   function pay() {

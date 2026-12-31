@@ -38,6 +38,7 @@ test.beforeEach(async ({ page }) => {
   await reply(page, '/customers?*', []);
   await reply(page, '/customers/lq', detail);
   await reply(page, '/loyalty/accounts/lq', {
+    customer: { id: 'lq' },
     mode: 'points',
     balance: 13,
     lifetimeEarned: 20,

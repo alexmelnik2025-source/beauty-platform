@@ -54,6 +54,7 @@ for (const locale of LOCALES)
           staff: { id: 'staff', displayName: 'Anna' },
           customer: { id: 'client', name: 'Ewa' },
           priceGrosze: 5000,
+          tipGrosze: 0,
           paidAt: null,
         };
         const path = base + '/appointments/visit';

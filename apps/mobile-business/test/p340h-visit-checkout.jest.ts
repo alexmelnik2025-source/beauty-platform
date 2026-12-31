@@ -162,6 +162,16 @@ it('keeps the payment lock across unrelated renders before busy and drops stale 
   expect(onPay).toHaveBeenCalledTimes(1);
 });
 
+it('allows another payment after a lost connection that only the banner reports', async () => {
+  await render();
+  await press(cash);
+  await act(async () => action().onPress!());
+  await render(visit, true);
+  await render(visit, false);
+  await act(async () => action().onPress!());
+  expect(onPay).toHaveBeenCalledTimes(2);
+});
+
 it('labels and stacks bonus remainder choices at 320px and 200% and ignores a double tap', async () => {
   await render({ ...visit, availableBonusGrosze: 2500 });
   await press(t.visit.paymentMethods.bonusy);

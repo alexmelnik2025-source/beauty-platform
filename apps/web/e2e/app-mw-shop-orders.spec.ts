@@ -19,7 +19,7 @@ test('retrying pickup orders preserves the open shipping form', async ({ page })
               id: 'parcel',
               status: 'accepted',
               name: 'Anna',
-              items: [],
+              items: [{ name: 'Pomada', quantity: 1 }],
               totalGrosze: 2500,
               currency: 'PLN',
             },

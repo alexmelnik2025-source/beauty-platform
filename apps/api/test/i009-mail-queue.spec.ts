@@ -256,7 +256,7 @@ it('rejects a cancellation from another salon without changing the visit or its 
       `/v1/organizations/${other.orgId}/locations/${other.locationId}/appointments/${visit.id}/cancel`,
     )
     .set(owner.auth)
-    .send({ version: visit.version })
+    .send({ version: visit.version, reason: 'Closed' })
     .expect(404);
   expect(await snapshot()).toEqual(before);
 });
