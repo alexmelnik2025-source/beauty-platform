@@ -34,14 +34,16 @@ export function revealGroup(
 ) {
   const box = group.getBoundingClientRect();
   const viewport = scroll.getBoundingClientRect();
-  const top = viewport.top + 8;
-  const bottom = Math.min(viewport.bottom, keyboardTop) - 8;
+  const margin = 8;
+  const top = viewport.top + margin;
+  const bottom = Math.min(viewport.bottom, keyboardTop) - margin;
   // Keep the start of a tall group visible unless wrapped instructions push the input below it.
   let delta = Math.min(box.top - top, Math.max(0, box.bottom - bottom));
   if (box.bottom - delta > bottom && field && group.contains(field)) {
     const input = field.getBoundingClientRect();
-    // If the input is already in view, also reveal the error and submit button when they fit.
-    if (input.bottom - delta <= bottom && box.bottom - input.top <= bottom - top) {
+    // When scrolling past wrapped instructions, leave a margin above the newly revealed input.
+    const context = input.bottom - delta > bottom ? margin : 0;
+    if (box.bottom - input.top + context <= bottom - top) {
       delta = box.bottom - bottom;
     } else {
       delta = Math.max(delta, Math.min(input.top - top, input.bottom - bottom));
