@@ -47,14 +47,16 @@ export interface StaffChange {
 
 const textOrEmpty = (value: unknown) => (typeof value === 'string' ? value : '');
 
+const listOrEmpty = <T>(value: T[]): T[] => (Array.isArray(value) ? value : []);
+
 export function profileForm(staff: Staff): StaffProfileForm {
   return {
-    displayName: staff.displayName ?? '',
+    displayName: textOrEmpty(staff.displayName),
     bio: textOrEmpty(staff.bio),
-    specialties: [...staff.specialties],
+    specialties: [...listOrEmpty(staff.specialties)],
     customSpecialty: textOrEmpty(staff.customSpecialty),
     active: staff.active,
-    serviceIds: [...staff.serviceIds],
+    serviceIds: [...listOrEmpty(staff.serviceIds)],
   };
 }
 
@@ -82,14 +84,15 @@ export function profileChanges(
   if (name !== staff.displayName) change.displayName = name;
   const bio = form.bio.trim() || null;
   if (bio !== (textOrEmpty(staff.bio).trim() || null)) change.bio = bio;
-  if (!sameList(form.specialties, staff.specialties)) change.specialties = form.specialties;
+  if (!sameList(form.specialties, listOrEmpty(staff.specialties)))
+    change.specialties = form.specialties;
   const custom = form.customSpecialty.trim() || null;
   if (custom !== (textOrEmpty(staff.customSpecialty).trim() || null))
     change.customSpecialty = custom;
   if (form.active !== staff.active) change.active = form.active;
   return {
     change: Object.keys(change).length > 0 ? change : null,
-    serviceIds: sameSelection(form.serviceIds, staff.serviceIds)
+    serviceIds: sameSelection(form.serviceIds, listOrEmpty(staff.serviceIds))
       ? null
       : [...new Set(form.serviceIds)],
   };
@@ -109,7 +112,7 @@ export function teamForProfiles(staff: StaffList): StaffList {
     (a, b) =>
       Number(b.active) - Number(a.active) ||
       a.sortOrder - b.sortOrder ||
-      (a.displayName ?? '').localeCompare(b.displayName ?? ''),
+      textOrEmpty(a.displayName).localeCompare(textOrEmpty(b.displayName)),
   );
 }
 
