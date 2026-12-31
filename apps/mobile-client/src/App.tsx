@@ -17,6 +17,7 @@ import {
   SafeAreaView,
 } from 'react-native-safe-area-context';
 import {
+  ApiError,
   ClientApi,
   type ClientPerson,
   type ClientVoucherOrder,
@@ -268,6 +269,14 @@ export default function App() {
         clearingRecent.current = null;
       });
   }, []);
+  /** The salons a client looked at are not for the next person on this phone. */
+  const forgetRecent = useCallback(() => {
+    setClearFailed(false);
+    setRecent((list) => {
+      if (list.length) void recentSalonsStore.set([]);
+      return [];
+    });
+  }, []);
   const openRecent = useCallback(
     (salon: RecentSalon) => openSalonFromHome(salon.slug, salon.name),
     [openSalonFromHome],
@@ -314,21 +323,29 @@ export default function App() {
     };
   }, [openLink]);
 
-  const signedIn = useCallback((person: ClientPerson) => {
-    // The language the client chose last time (it is also the language of the salons' emails).
-    setLocale(appLocale(person.locale));
-    setWallet({ request: 0 });
-    setVisitsLogin(false);
-    const pending = resumeVisit.current;
-    resumeVisit.current = null;
-    if (pending && pending.personId === person.id) {
-      setBaseTab('visits');
-      setFinderPath([{ kind: 'pushVisit', id: pending.id }]);
-    }
-    setStage({ kind: 'visits', person });
-  }, []);
+  const lastPersonId = useRef<string | undefined>(undefined);
+  const signedIn = useCallback(
+    (person: ClientPerson) => {
+      // The previous session ended on its own, and somebody else signed in.
+      if (lastPersonId.current && lastPersonId.current !== person.id) forgetRecent();
+      lastPersonId.current = person.id;
+      // The language the client chose last time (it is also the language of the salons' emails).
+      setLocale(appLocale(person.locale));
+      setWallet({ request: 0 });
+      setVisitsLogin(false);
+      const pending = resumeVisit.current;
+      resumeVisit.current = null;
+      if (pending && pending.personId === person.id) {
+        setBaseTab('visits');
+        setFinderPath([{ kind: 'pushVisit', id: pending.id }]);
+      }
+      setStage({ kind: 'visits', person });
+    },
+    [forgetRecent],
+  );
 
   const restoring = useRef(false);
+  const storageFailed = useRef(false);
   const sessionVersion = useRef(0);
   const start = useCallback(
     async (automatic = false) => {
@@ -352,7 +369,13 @@ export default function App() {
           setStage({ kind: 'failed', error: new TypeError('Incomplete profile response') });
         } else setStage({ kind: 'signIn' });
       } catch (error) {
-        if (version === sessionVersion.current) setStage({ kind: 'failed', error });
+        if (version !== sessionVersion.current) return;
+        // The phone's storage may be locked for a moment. If it stays unreadable, sign in again.
+        const unreadable = !(error instanceof ApiError || isNetworkError(error));
+        setStage(
+          unreadable && storageFailed.current ? { kind: 'signIn' } : { kind: 'failed', error },
+        );
+        storageFailed.current = unreadable;
       } finally {
         restoring.current = false;
       }
@@ -390,6 +413,8 @@ export default function App() {
       .signOut()
       .then(() => {
         resumeVisit.current = null;
+        lastPersonId.current = undefined;
+        forgetRecent();
         setVisitsPage({ key: 0 });
         setFinderPath((path) => path.filter((screen) => !isPrivate(screen)));
         setStage({ kind: 'signIn' });
@@ -398,7 +423,7 @@ export default function App() {
         signingOut.current = null;
       });
     return signingOut.current;
-  }, [api]);
+  }, [api, forgetRecent]);
 
   const personId = stage.kind === 'visits' ? stage.person.id : undefined;
   const pushId = finder?.kind === 'pushVisit' ? finder.id : undefined;

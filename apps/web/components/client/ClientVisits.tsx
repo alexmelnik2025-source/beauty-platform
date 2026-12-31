@@ -19,7 +19,7 @@ import { ClientBonuses } from './ClientBonuses';
 import { ClientFavorites } from './ClientFavorites';
 import { ClientWaitlist } from './ClientWaitlist';
 import { EMAIL_SHAPE } from '@/lib/contact-check';
-import { ErrorBox, FieldError, LanguageSwitch, Spinner } from '../ui';
+import { FieldError, LanguageSwitch, RetryBox, Spinner } from '../ui';
 import { ClientNav } from './ClientNav';
 import { ResumeBooking } from './ResumeBooking';
 
@@ -69,11 +69,18 @@ export function ClientVisits() {
     announceClientSession();
   }, []);
 
-  useEffect(() => {
+  const [loadError, setLoadError] = useState('');
+  const load = useCallback(() => {
+    setLoadError('');
     api<ClientPerson>('/v1/client/me', { auth: false })
       .then(setPerson)
-      .catch(() => setPerson(null));
-  }, []);
+      // Only the server's "not signed in" asks for the code again, not a lost connection.
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 401) setPerson(null);
+        else setLoadError(errorText(t, err));
+      });
+  }, [t]);
+  useEffect(load, [load]);
 
   return (
     <div className="booking" style={{ overflowWrap: 'anywhere' }}>
@@ -83,7 +90,9 @@ export function ClientVisits() {
       <main className="narrow stack">
         {/* Task Q2: the installed app continues the booking the client started on a salon's page. */}
         <ResumeBooking key={String(person === null)} />
-        {person === undefined ? (
+        {loadError ? (
+          <RetryBox onRetry={load}>{loadError}</RetryBox>
+        ) : person === undefined ? (
           <Spinner />
         ) : person === null ? (
           <SignIn
@@ -375,13 +384,20 @@ function VisitList({
     scope === 'past' && items ? salonsOf(items) : ([] as { slug: string; name: string }[]);
   const shown = (items ?? []).filter((a) => salon === null || a.salon.slug === salon);
 
+  const [signOutError, setSignOutError] = useState('');
   async function signOut() {
+    setSignOutError('');
     try {
       await api('/v1/client/auth/logout', { method: 'POST', auth: false });
-    } finally {
-      setScope('upcoming');
-      onSignedOut();
+    } catch (err) {
+      // Not reached: the device is still signed in, so it must not look signed out.
+      if (!(err instanceof ApiError && err.status === 401)) {
+        setSignOutError(errorText(t, err));
+        return;
+      }
     }
+    setScope('upcoming');
+    onSignedOut();
   }
 
   return (
@@ -405,7 +421,6 @@ function VisitList({
           </button>
         ))}
       </div>
-      <ErrorBox>{error}</ErrorBox>
       {/* Owner 08.12.2026: the waiting list with a held time to confirm, above the visits. */}
       {scope === 'upcoming' ? (
         <ClientWaitlist onSignedOut={onSignedOut} onBooked={() => void load()} />
@@ -415,8 +430,13 @@ function VisitList({
           <h2>{t.visits.mySpecialists}</h2>
           <ul className="list">
             {mine.map((f) => (
-              <li key={f.slug} className="list-row list-row--static">
-                <span className="grow">
+              <li
+                key={f.slug}
+                className="list-row list-row--static"
+                // A long name in the button goes under the words instead of squeezing them out.
+                style={{ flexWrap: 'wrap' }}
+              >
+                <span className="grow" style={{ flexBasis: '9rem' }}>
                   <strong>{f.staffName}</strong>
                   <span className="small">
                     {f.serviceName} · {fill(t.visits.visitsCount, { n: String(f.visits) })}
@@ -452,6 +472,8 @@ function VisitList({
         <ClientBonuses onSignedOut={onSignedOut} />
       ) : scope === 'favorites' ? (
         <ClientFavorites onSignedOut={onSignedOut} />
+      ) : error ? (
+        <RetryBox onRetry={() => void load()}>{error}</RetryBox>
       ) : items === null ? (
         <Spinner />
       ) : items.length === 0 ? (
@@ -516,9 +538,15 @@ function VisitList({
         {t.visits.downloadData}
       </button>
       <FieldError id="visits-download-error" text={downloadError || undefined} />
-      <button type="button" className="link-btn small" onClick={() => void signOut()}>
+      <button
+        type="button"
+        className="link-btn small"
+        aria-describedby={signOutError ? 'visits-sign-out-error' : undefined}
+        onClick={() => void signOut()}
+      >
         {t.common.signOut}
       </button>
+      <FieldError id="visits-sign-out-error" text={signOutError || undefined} />
     </>
   );
 }

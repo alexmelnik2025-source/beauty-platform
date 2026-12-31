@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '@/lib/api';
 import { mayOpen, type AccessSession } from '@/lib/access';
 import { currentItem, currentTab, navItems, type NavItem } from '@/lib/nav';
@@ -24,10 +24,22 @@ export function menuItems(t: Dict, locale: Locale, session: AccessSession): NavI
  */
 export function SectionTabs({ item, pathname }: { item: NavItem | undefined; pathname: string }) {
   const { t } = useI18n();
+  const nav = useRef<HTMLElement>(null);
+  const open = item && currentTab(item, pathname);
+  // The tabs scroll sideways on a phone: the open one is brought into view ("Opinie" is the fifth).
+  useEffect(() => {
+    const tabs = nav.current;
+    const tab = tabs?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!tabs || !tab) return;
+    const row = tabs.getBoundingClientRect();
+    const box = tab.getBoundingClientRect();
+    if (box.right > row.right) tabs.scrollLeft += box.right - row.right + 16;
+    else if (box.left < row.left) tabs.scrollLeft -= row.left - box.left + 16;
+  }, [open?.href]);
   if (!item || item.tabs.length < 2) return null;
-  const open = currentTab(item, pathname);
   return (
     <nav
+      ref={nav}
       className="section-tabs"
       aria-label={item.shelf === 'shop' ? t.navGroups.shop : item.label}
     >

@@ -1,7 +1,7 @@
 import { preferenceWords } from './locales/preferenceWords';
 import { SalonCurrencyContext } from './useSalonCountries';
 import { OfflineBanner } from './OfflineBanner';
-import { BusinessNetwork, OfflineError, watchConnection } from './network';
+import { boundedRequest, BusinessNetwork, OfflineError, watchConnection } from './network';
 import { restoreSalonDrafts, FormDrafts } from './formDrafts';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -56,6 +56,17 @@ type Stage =
 
 const deviceName = `Business app (${Platform.OS})`;
 
+// Opening the app, signing in and out have no screen of their own that could offer a retry.
+// A token renewal is not here: its late answer still carries the only valid token.
+const accountRequest = /\/v1\/(me|auth\/(logout|code|code\/verify))$/;
+const salonList = /\/v1\/organizations\/[^/]+\/locations$/;
+function appFetch(url: string, init?: RequestInit): Promise<Response> {
+  const request = fetch(url, init);
+  return accountRequest.test(url) || (init?.method === 'GET' && salonList.test(url))
+    ? boundedRequest(request)
+    : request;
+}
+
 /** Business app: sign-in with a code → choose the salon → the day calendar. */
 export default function App() {
   const network = useMemo(() => new BusinessNetwork(), []);
@@ -66,6 +77,7 @@ export default function App() {
   const organizationAttempt = useRef<OrganizationAttempt | null>(null);
   const salonDrafts = useRef(new Map<string, Salon['drafts']>());
   const starting = useRef<Promise<void> | null>(null);
+  const storageFailed = useRef(false);
   const loggingOut = useRef<Promise<void> | null>(null);
   const api: BusinessApi = useMemo(
     () =>
@@ -84,7 +96,7 @@ export default function App() {
             return tokenStore.set(value);
           },
         },
-        undefined,
+        appFetch,
         deviceName,
         network,
       ),
@@ -136,7 +148,8 @@ export default function App() {
       let restoring = true;
       setStage((current) => (current.kind === 'loading' ? current : { kind: 'loading' }));
       try {
-        if (!api.signedIn && !(await api.restore())) {
+        // Retry joins the renewal that is still on its way.
+        if (!api.signedIn && !(await boundedRequest(api.restore()))) {
           setStage({ kind: 'signIn' });
           return;
         }
@@ -173,7 +186,12 @@ export default function App() {
         const only = choices.length === 1 ? choices[0] : undefined;
         setStage(only ? { kind: 'day', choices, salon: only } : { kind: 'salons', choices });
       } catch (error) {
-        setStage(!restoring && !api.signedIn ? { kind: 'signIn' } : { kind: 'failed', error });
+        // The phone's storage may be locked for a moment. If it stays unreadable, sign in again.
+        const unreadable =
+          restoring && !(error instanceof ApiError || error instanceof OfflineError);
+        const signedOut = restoring ? unreadable && storageFailed.current : !api.signedIn;
+        storageFailed.current = unreadable;
+        setStage(signedOut ? { kind: 'signIn' } : { kind: 'failed', error });
       }
     }
 

@@ -1383,6 +1383,8 @@ const VisitHeader = memo(function VisitHeader({
   locale: Locale;
   children?: ReactNode;
 }) {
+  // A newer server may know a way to pay that this version of the app does not.
+  const method = visit.paymentMethod && v.paymentMethods[visit.paymentMethod];
   return (
     <View style={styles.summary}>
       <Heading>
@@ -1408,8 +1410,8 @@ const VisitHeader = memo(function VisitHeader({
                 ? ' · ' + checkout.voucher.toLowerCase()
                 : visit.paymentMethod === 'blik'
                   ? ' · ' + v.paymentMethods.blik
-                  : visit.paymentMethod
-                    ? ' · ' + v.paymentMethods[visit.paymentMethod].toLowerCase()
+                  : method
+                    ? ' · ' + method.toLowerCase()
                     : ''}
           </Text>
         ) : null}

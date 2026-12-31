@@ -696,7 +696,9 @@ function ClientSheet({
     const noPhone = /^(\+\d{0,4})?$/.test(form.phone.replace(/[\s()-]/g, ''));
     const found: ClientField[] = [];
     if (!form.name.trim()) found.push('name');
-    if (contacts && (noPhone || !PHONE_SHAPE.test(phone))) found.push('phone');
+    // A walk-in saved without a phone keeps none: its note, tags or e-mail can still be saved.
+    const stillNone = client?.phone === '' && noPhone;
+    if (contacts && !stillNone && (noPhone || !PHONE_SHAPE.test(phone))) found.push('phone');
     if (contacts && form.email.trim() && !EMAIL_SHAPE.test(form.email.trim())) found.push('email');
     if (found.length > 0) {
       setDuplicate(false);
@@ -723,7 +725,7 @@ function ClientSheet({
             ...(notes ? { note: form.note || null, tags } : {}),
             ...(contacts
               ? {
-                  phone,
+                  ...(stillNone ? {} : { phone }),
                   email: form.email || null,
                   ...(form.birthday !== (client.birthday ?? '')
                     ? { birthday: form.birthday || null }

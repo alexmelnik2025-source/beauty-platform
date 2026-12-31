@@ -127,6 +127,18 @@ it('clears an expired session at launch and offers sign-in on the profile tab', 
   expect(VisitsScreen).not.toHaveBeenCalled();
 });
 
+it('J097: opens for a guest when the phone storage stays unreadable after a retry', async () => {
+  const broken = new Error('Could not decrypt the value');
+  vi.mocked(tokenStore.get).mockRejectedValueOnce(broken).mockRejectedValueOnce(broken);
+  await mount();
+  expect(ErrorText).toHaveBeenCalled();
+  expect(TabBar).not.toHaveBeenCalled();
+  await act(async () => vi.mocked(Button).mock.calls.at(-1)![0].onPress());
+  await act(async () => vi.mocked(TabBar).mock.calls.at(-1)![0].onSelect('profile'));
+  expect(SignInForm).toHaveBeenCalled();
+  expect(tokenStore.set).not.toHaveBeenCalled();
+});
+
 it('waits for the profile before opening a preselected booking from the launch URL', async () => {
   const profile = Promise.withResolvers<Response>();
   vi.mocked(tokenStore.get).mockResolvedValueOnce('saved');

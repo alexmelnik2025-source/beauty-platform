@@ -32,7 +32,7 @@ import { dialForTimeZone, normalizePhone } from '@/lib/phone';
 import { PhoneField } from '../PhoneField';
 import { LanguageBadges, SPOKEN, SPOKEN_SHORT, type Spoken } from '../Languages';
 import { useSpecialtyText } from '../Specialties';
-import { ErrorBox, FieldError, initials, LanguageSwitch, Spinner } from '../ui';
+import { ErrorBox, FieldError, initials, LanguageSwitch, RetryBox, Spinner } from '../ui';
 import { ClientNav } from '../client/ClientNav';
 import { downloadIcs } from './ics';
 import { ShareVisit } from './ShareVisit';
@@ -183,6 +183,9 @@ export function BookingFlow({
   // The salon's country code is suggested for the phone number (launch task L5).
   const dial = dialForTimeZone(salon?.timezone ?? 'Europe/Warsaw');
   const [closed, setClosed] = useState(false);
+  /** The salon could not be loaded (no connection, a busy server): not "takes no bookings". */
+  const [loadError, setLoadError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const [step, setStep] = useState<Step>('service');
   const [serviceId, setServiceId] = useState('');
   const [staffId, setStaffId] = useState<string | undefined>(undefined);
@@ -351,8 +354,11 @@ export function BookingFlow({
         setStaffId(preStaff?.id);
         setStep(preStaff ? 'time' : 'staff');
       })
-      .catch(() => setClosed(true));
-  }, [slug]);
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 404) setClosed(true);
+        else setLoadError(errorText(t, err));
+      });
+  }, [slug, attempt, t]);
 
   const service = salon?.services.find((s) => s.id === serviceId);
   const tz = salon?.timezone ?? 'Europe/Warsaw';
@@ -406,11 +412,14 @@ export function BookingFlow({
   }
 
   const [refreshSlots, setRefreshSlots] = useState(0);
+  /** The free times could not be loaded: said in their place, with "Spróbuj ponownie". */
+  const [slotsError, setSlotsError] = useState('');
   const from = todayIn(tz);
   useEffect(() => {
     if (step !== 'time' || !serviceId) return;
     let live = true;
     setSlots(null);
+    setSlotsError('');
     api<{ slots: Slot[] }>(`/v1/public/locations/${slug}/availability`, {
       auth: false,
       query: {
@@ -431,7 +440,7 @@ export function BookingFlow({
         );
       })
       .catch((err) => {
-        if (live) setError(errorText(t, err));
+        if (live) setSlotsError(errorText(t, err));
       });
     return () => {
       live = false;
@@ -716,6 +725,20 @@ export function BookingFlow({
     return (
       <div className="narrow">
         <p className="note">{t.booking.salonClosed}</p>
+      </div>
+    );
+  }
+  if (!salon && loadError) {
+    return (
+      <div className="narrow stack">
+        <RetryBox
+          onRetry={() => {
+            setLoadError('');
+            setAttempt((n) => n + 1);
+          }}
+        >
+          {loadError}
+        </RetryBox>
       </div>
     );
   }
@@ -1103,7 +1126,9 @@ export function BookingFlow({
                 })}
               </div>
             ) : null}
-            {slots === null ? (
+            {slotsError ? (
+              <RetryBox onRetry={() => setRefreshSlots((n) => n + 1)}>{slotsError}</RetryBox>
+            ) : slots === null ? (
               <Spinner />
             ) : slots.length === 0 ? (
               <p className="note">{t.booking.noSlotsAtAll}</p>

@@ -175,7 +175,9 @@ export default function MySchedulePage() {
                     <span>
                       {when(o.start)} – {when(o.end)}
                     </span>
-                    <span className="muted">{o.note}</span>
+                    <span className="muted" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                      {o.note}
+                    </span>
                   </li>
                 ))}
               </ul>

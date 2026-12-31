@@ -441,10 +441,11 @@ function SalonDay(props: DayScreenProps) {
     const next = todayIn(props.timeZone);
     if (next !== today) {
       setToday(next);
-      // Follow today only on the calendar. Keep an open form or report on its original date.
+      // Also behind another tab, so the calendar does not open on yesterday in the morning.
+      // Keep an open form or report on its original date.
       if (
         date === today &&
-        tab === 'calendar' &&
+        !detail &&
         !summaryOpen &&
         !weekOpen &&
         !openId &&

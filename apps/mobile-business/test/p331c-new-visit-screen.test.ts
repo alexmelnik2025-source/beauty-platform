@@ -75,6 +75,17 @@ const slots = {
   durationMinutes: 30,
   slots: [{ date, time: '11:00', start: date + 'T10:00:00Z', staffIds: ['anna'] }],
 };
+const submitted = {
+  ...visit,
+  customer: { name: 'Ewa', phone: '+48600500400' },
+  source: 'manual',
+  status: 'confirmed',
+  staff: { id: 'anna' },
+  service: { id: 'cut' },
+  start: slots.slots[0]!.start,
+  note: null,
+  paymentMethod: null,
+};
 async function setup(locale: (typeof LOCALES)[number] = 'pl', time = '11:00') {
   const created = vi.fn();
   const createAppointment = vi.fn().mockResolvedValue(visit);
@@ -227,22 +238,55 @@ it('recovers a lost confirmation without posting the same visit again', async ()
   createAppointment.mockRejectedValueOnce(new Error('offline'));
   await act(async () => save().onPress!());
   expect(page.error).toBeTruthy();
-  calendar.mockResolvedValueOnce({
-    appointments: [
-      {
-        ...visit,
-        customer: { name: 'Ewa', phone: '+48600500400' },
-        source: 'manual',
-        status: 'confirmed',
-        staff: { id: 'anna' },
-        service: { id: 'cut' },
-        start: slots.slots[0]!.start,
-        note: null,
-        paymentMethod: null,
-      },
-    ],
-  });
+  calendar.mockResolvedValueOnce({ appointments: [submitted] });
   await act(async () => save().onPress!());
   expect(created).toHaveBeenCalledWith(expect.objectContaining(visit));
   expect(createAppointment).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ['no answer', new Error('timed out')],
+  ['500', new ApiError(500, '', 'INTERNAL_ERROR')],
+])(
+  'J098: opens the first visit if the slow server saves it during the retry (%s)',
+  async (_, e) => {
+    const { created, createAppointment, calendar } = await setup();
+    createAppointment
+      .mockRejectedValueOnce(e)
+      .mockRejectedValueOnce(new ApiError(409, '', 'SLOT_TAKEN'));
+    await act(async () => save().onPress!());
+    // The first check comes too early, the second one after the server has finished.
+    calendar
+      .mockResolvedValueOnce({ appointments: [] })
+      .mockResolvedValueOnce({ appointments: [submitted] });
+    await act(async () => save().onPress!());
+    expect(created).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(visit));
+    expect(createAppointment).toHaveBeenCalledTimes(2);
+  },
+);
+
+it('J098: still offers other times when somebody else has taken this one', async () => {
+  vi.stubGlobal('document', { activeElement: null });
+  const { created, createAppointment, calendar, availability } = await setup();
+  createAppointment
+    .mockRejectedValueOnce(new Error('timed out'))
+    .mockRejectedValueOnce(new ApiError(409, '', 'SLOT_TAKEN'));
+  calendar.mockResolvedValue({
+    appointments: [{ ...submitted, customer: { name: 'Ola', phone: '+48600500401' } }],
+  });
+  await act(async () => save().onPress!());
+  await act(async () => save().onPress!());
+  expect(created).not.toHaveBeenCalled();
+  expect(availability).toHaveBeenCalledTimes(2);
+  expect(field('11:00').onPress).toBeDefined();
+});
+
+it('J098: a limit answer keeps the form and the next tap saves once', async () => {
+  const { created, createAppointment } = await setup();
+  createAppointment.mockRejectedValueOnce(new ApiError(429, '', 'RATE_LIMITED'));
+  await act(async () => save().onPress!());
+  expect(controls(page.error).map((c) => c.children)).toContain(pl.error.tooMany);
+  expect(field(pl.newVisit.phone)).toBeDefined();
+  await act(async () => save().onPress!());
+  expect(created).toHaveBeenCalledExactlyOnceWith(visit);
 });
