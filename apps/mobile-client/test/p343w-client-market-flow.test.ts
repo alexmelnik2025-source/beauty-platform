@@ -277,14 +277,12 @@ it.each([false, true])(
   'blocks checkout if the last piece sells after verification (courier: %s)',
   async (courier) => {
     const { stock, post } = await checkout(courier);
-    stock
-      .mockClear()
-      .mockImplementation(async () =>
-        Response.json({
-          ...product,
-          offers: product.offers.map((o) => ({ ...o, available: false })),
-        }),
-      );
+    stock.mockClear().mockImplementation(async () =>
+      Response.json({
+        ...product,
+        offers: product.offers.map((o) => ({ ...o, available: false })),
+      }),
+    );
     await press(words.order);
     expect(stock).toHaveBeenCalledTimes(1);
     expect(post).not.toHaveBeenCalled();

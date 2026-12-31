@@ -73,6 +73,7 @@ async function openVisit(
     .mockReturnValue(Date.parse(upcoming ? '2026-01-02T08:00Z' : '2026-01-02T11:00Z'));
   const visit = {
     id: 'v',
+    version: 1,
     date: '2026-01-02',
     time: '10:00',
     start: '2026-01-02T09:00Z',

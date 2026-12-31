@@ -89,6 +89,8 @@ it('reopens a January 1 birthday saved on December 31 without adding a year', ()
   expect(result).toEqual({ birthday: '01-01' });
   if ('problem' in result) throw new Error(result.problem);
   const person = { id: 'p342k', birthday: '12-31' };
+  // The row shows the profile's date before the client can change it.
+  expect(knownBirthday(person)).toBe('12-31');
   rememberBirthday(person.id, result.birthday);
   vi.advanceTimersByTime(1);
   const saved = knownBirthday(person);
