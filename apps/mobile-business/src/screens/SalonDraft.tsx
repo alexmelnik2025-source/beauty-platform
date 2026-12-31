@@ -178,6 +178,10 @@ export class SalonDraft {
     else this.changed.add(key);
   }
 
+  get countryOrCurrencyChanged() {
+    return this.changed.has('country') || this.changed.has('currency');
+  }
+
   get dirty() {
     return this.changed.size > 0;
   }

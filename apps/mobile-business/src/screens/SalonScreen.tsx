@@ -268,9 +268,8 @@ export function SalonScreen(props: {
   const invalidCountry =
     countryError ||
     (!!form &&
-      !!location &&
+      draft?.countryOrCurrencyChanged &&
       countries.length > 0 &&
-      (form.country !== location.country || form.currency !== location.currency) &&
       !countries.some((c) => c.country === form.country && c.currency === form.currency));
   const countryNotice = !loading && !countries.length && (
     <>
@@ -596,7 +595,7 @@ export function SalonScreen(props: {
       return;
     }
     const market = countries.find((c) => c.country === form.country);
-    const changedCountry = form.country !== location.country || form.currency !== location.currency;
+    const changedCountry = draft.countryOrCurrencyChanged;
     if (changedCountry && (!market || market.currency !== form.currency)) {
       setSection('country');
       return;
