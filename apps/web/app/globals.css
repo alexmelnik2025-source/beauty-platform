@@ -236,7 +236,7 @@ fieldset.field > legend {
 
 .check {
   display: grid;
-  grid-template-columns: 22px 1fr;
+  grid-template-columns: 22px minmax(0, 1fr);
   gap: 10px;
   align-items: start;
   font-size: 0.9rem;
@@ -260,7 +260,7 @@ fieldset.field > legend {
   align-items: center;
 }
 
-.check .grow {
+.check span {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -4661,5 +4661,27 @@ select {
 .till-strip,
 .sheet h3 {
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * J088: on a phone the actions of a gift card or a promotion ("Pokaż", "Anuluj kartę podarunkową")
+ * left a few letters of its code and sum — they go under the words.
+ */
+@media (max-width: 760px) {
+  li.list-row:has(> .row) {
+    flex-wrap: wrap;
+  }
+
+  li.list-row:has(> .row) > .grow {
+    flex-basis: 100%;
+  }
+
+  li.list-row > .row > .link-btn {
+    flex: none;
+  }
+}
+
+.promo-more summary {
   overflow-wrap: anywhere;
 }

@@ -86,7 +86,12 @@ test('J086: products, delivery, stocktake, orders and settings fit in four langu
   const broken = await walkScreens(page, [
     { name: 'j086 list', path, press: (t) => [t.shop.helpOpen], see: () => LONG },
     { name: 'j086 row', path, press: () => [row], see: (t) => t.shop.inSalonShop },
-    { name: 'j086 history', path, press: (t) => [row, new RegExp(t.products.historyFor.split(' — ')[0]!)], see: () => LONG },
+    {
+      name: 'j086 history',
+      path,
+      press: (t) => [row, new RegExp(t.products.historyFor.split(' — ')[0]!)],
+      see: () => LONG,
+    },
     { name: 'j086 add', path, press: (t) => [t.shop.addOpen], see: (t) => t.shop.addOpen },
     {
       name: 'j086 delivery',

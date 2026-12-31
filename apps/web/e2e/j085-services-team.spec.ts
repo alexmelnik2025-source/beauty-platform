@@ -104,7 +104,11 @@ test('J085: a specialist sees their own hours, and only what their rights allow'
   test.setTimeout(240_000);
   const page = await signInCabinet(browser, kasia);
   const broken = await walkScreens(page, [
-    { name: 'j085 own calendar', path: `/app/calendar?date=${warsawDay(1)}`, see: () => '10:00–11:30' },
+    {
+      name: 'j085 own calendar',
+      path: `/app/calendar?date=${warsawDay(1)}`,
+      see: () => '10:00–11:30',
+    },
     { name: 'j085 own schedule', path: '/app/schedule', see: () => '10:00–12:00' },
     { name: 'j085 own more', path: '/app/more', see: (t) => t.more.schedule },
   ]);
