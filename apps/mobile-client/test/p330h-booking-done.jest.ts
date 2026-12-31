@@ -158,7 +158,8 @@ describe('BookingDone', () => {
     await act(async () => button(t.visit.cancel)!.onPress!());
     await act(async () => button(t.visit.cancelYes)!.onPress!());
     expect(cancel).toHaveBeenCalledTimes(1);
-    expect(labels()).toContain(t.error.generic);
+    // The visit helper treats an incomplete answer as a lost one and offers a retry.
+    expect(labels()).toContain(t.error.network);
     expect(labels()).toContain(t.book.doneTitle);
     expect(labels().join(' ')).toContain(visit.time);
   });
