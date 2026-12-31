@@ -55,7 +55,9 @@ function validSeller(seller: Seller, orgId: string) {
 }
 
 function hasWriteMetadata(seller: Seller) {
-  return nonBlank(seller.organizationId) && Number.isInteger(seller.version);
+  return (
+    nonBlank(seller.organizationId) && Number.isSafeInteger(seller.version) && seller.version > 0
+  );
 }
 
 function availableAt(seller: Seller, locationId: string) {
@@ -84,8 +86,7 @@ function validProfile(
       (nonBlank(profile?.acceptedAt) &&
         nonBlank(profile.agreementVersion) &&
         fields.every(
-          (field) =>
-            typeof profile[field] === 'string' || (field === 'vatId' && profile[field] === null),
+          (field) => nonBlank(profile[field]) || (field === 'vatId' && profile[field] === null),
         )))
   );
 }
