@@ -205,6 +205,7 @@ const mockedApps = [
   'hk-client-visits',
   'hold-slot',
   'i041-salon-save-errors',
+  'i043-salon-labels',
   'cover-shift',
   'hm7-location-pill',
   'ho-products-stock',
