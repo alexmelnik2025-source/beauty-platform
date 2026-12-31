@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { currencySign } from '../money';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type PromoCodeList } from '../api';
@@ -17,7 +17,8 @@ import {
   type Promo,
 } from '../promoCodes';
 import { promoWords } from '../promoWords';
-import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { BusinessNetworkContext, Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { useInlineError } from './SalonDraft';
 import type { SalonChoice } from './SalonsScreen';
 import { Toggle } from './ProductPurchase';
 import { VisitActionLayout } from './VisitActionLayout';
@@ -41,7 +42,9 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
   const [draft, setDraft] = useState<Draft>();
   const [pick, setPick] = useState<'services' | 'date'>();
   const [confirm, setConfirm] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setError] = useState('');
+  const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);
+  const error = inlineError(failure);
   const [problem, setProblem] = useState<
     'invalid' | 'duplicate' | 'badPercent' | 'badAmount' | 'badDate' | 'badLimit'
   >();
@@ -375,7 +378,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
             }}
           />
         </>
-      ) : !codes ? (
+      ) : failure ? null : !codes ? (
         <Text style={s.muted}>{t.loading}</Text>
       ) : !codes.length ? (
         <Text style={s.muted}>{w.empty}</Text>
