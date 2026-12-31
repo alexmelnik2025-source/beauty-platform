@@ -23,6 +23,15 @@ import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 
+function hasStaffDetails(person: { id: string; displayName: string }) {
+  return (
+    typeof person?.id === 'string' &&
+    !!person.id.trim() &&
+    typeof person.displayName === 'string' &&
+    !!person.displayName.trim()
+  );
+}
+
 // Missing restrictions must never become "everyone" or "every day" on replacement.
 function hasBonusRules(data: LoyaltyBonusRules) {
   return (
@@ -30,17 +39,17 @@ function hasBonusRules(data: LoyaltyBonusRules) {
     data.rules.every(
       (rule) =>
         typeof rule?.id === 'string' &&
+        rule.id.trim() &&
         typeof rule.name === 'string' &&
         Array.isArray(rule.staff) &&
-        rule.staff.every(
-          (person) => typeof person?.id === 'string' && typeof person.displayName === 'string',
-        ) &&
+        rule.staff.every(hasStaffDetails) &&
         Array.isArray(rule.weekdays) &&
-        rule.weekdays.every(Number.isInteger) &&
+        rule.weekdays.every((day) => WEEKDAYS.includes(day)) &&
         Number.isInteger(rule.multiplier) &&
         Number.isInteger(rule.extraPoints) &&
         (rule.withinDays === null || Number.isInteger(rule.withinDays)),
-    )
+    ) &&
+    bonusToSave(bonusRows(data)).ok
   );
 }
 
@@ -111,18 +120,26 @@ export function BonusRulesSection(props: {
   const { fontScale } = useWindowDimensions();
   const [largeCaption, setLargeCaption] = useState(false);
 
-  if (data && !hasBonusRules(data))
+  const invalidRules = data && !hasBonusRules(data);
+  const invalidTeam =
+    props.open &&
+    team.data &&
+    team.data.some(
+      (person) =>
+        typeof person?.active !== 'boolean' || (person.active && !hasStaffDetails(person)),
+    );
+  if (invalidRules || invalidTeam)
     return (
       <Card>
         <Text style={layout.bold}>{w.promos}</Text>
-        {notice ?? (
+        {(invalidRules ? notice : team.notice) ?? (
           <>
             <ErrorText>{t.error.generic}</ErrorText>
             <Button
               kind="secondary"
               label={t.day.refresh}
-              a11yLabel={t.day.refresh + ' · ' + w.promos}
-              onPress={refresh}
+              a11yLabel={t.day.refresh + ' · ' + (invalidRules ? w.promos : w.specialist)}
+              onPress={invalidRules ? refresh : team.refresh}
             />
           </>
         )}

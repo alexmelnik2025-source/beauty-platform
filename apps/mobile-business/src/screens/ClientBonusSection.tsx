@@ -30,6 +30,7 @@ function usableAccount(account: LoyaltyAccount) {
     account.transactions.every(
       (entry) =>
         typeof entry?.id === 'string' &&
+        entry.id.trim() &&
         Number.isFinite(entry.points) &&
         Number.isFinite(entry.balanceAfter) &&
         typeof entry.createdAt === 'string' &&
@@ -99,6 +100,10 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
     void (readProgram ? readProgram(salon.orgId) : api.loyaltyProgram(salon.orgId)).then(
       (program) => {
         if (!alive) return;
+        if (typeof program?.enabled !== 'boolean') {
+          setLoadError({ text: t.error.generic, attempt });
+          return;
+        }
         setLoadError(null);
         setEnabled(program.enabled);
       },
