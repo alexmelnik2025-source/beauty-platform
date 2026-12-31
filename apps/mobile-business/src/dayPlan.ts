@@ -46,7 +46,7 @@ export function dayPlanText(
   if (plan.blocks.length > 0) {
     lines.push('', `${labels.blocks}:`);
     for (const b of plan.blocks) {
-      const reason = b.reason ? ` — ${b.reason}` : '';
+      const reason = b.reason?.trim() ? ` — ${b.reason}` : '';
       const staff = b.staffId === null ? labels.wholeSalon : b.staff?.trim() || '?';
       lines.push(`${b.start}–${b.end} · ${staff}${reason}`);
     }
