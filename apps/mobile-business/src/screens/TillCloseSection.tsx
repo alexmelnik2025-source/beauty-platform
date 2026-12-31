@@ -35,12 +35,12 @@ import {
   movementAppeared,
   type PendingMovement,
   otherPaymentsLine,
-  parseCash,
+  requireTillReport,
   tillDifference,
 } from '../tillClose';
 import { BusinessNetworkContext, Button, colors, Disclosure, ErrorText, Pressable } from '../ui';
 import { TillCheckSection } from './TillCheckSection';
-import { parseTerminalAmount } from '../tillCheck';
+import { isTillAmount, parseTerminalAmount, parseTillAmount } from '../tillCheck';
 import type { SalonChoice } from './SalonsScreen';
 
 // Keep the timed-out signal alive for the shared retry banner until the next
@@ -138,23 +138,25 @@ function TillReport(props: {
     setError('');
     setLoading(true);
     const { signal } = controller;
-    dayRead(signal, api.tillClose(salon.orgId, salon.locationId, date, signal)).then(
-      (next) => {
-        if (!signal.aborted && next.date === date) {
+    dayRead(signal, api.tillClose(salon.orgId, salon.locationId, date, signal))
+      .then((next) => requireTillReport(next, date))
+      .then(
+        (next) => {
+          if (!signal.aborted) {
+            setLoading(false);
+            setView(next);
+          }
+        },
+        (e: unknown) => {
+          if (signal.aborted) return;
           setLoading(false);
-          setView(next);
-        }
-      },
-      (e: unknown) => {
-        if (signal.aborted) return;
-        setLoading(false);
-        if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
-          setView(null);
-        } else {
-          setError(errorText(e, t) || t.error.network);
-        }
-      },
-    );
+          if (e instanceof ApiError && [401, 403, 404].includes(e.status)) {
+            setView(null);
+          } else {
+            setError(errorText(e, t) || t.error.network);
+          }
+        },
+      );
     return () => {
       controller.abort();
     };
@@ -166,7 +168,8 @@ function TillReport(props: {
     setBusy(true);
     try {
       const next = await request();
-      if (!mounted.current || next.date !== date) return;
+      if (!mounted.current) return;
+      requireTillReport(next, date);
       setLoading(false);
       // A slower refresh must not undo a saved count or movement.
       latest.current?.abort();
@@ -356,7 +359,7 @@ function TillMovements(props: PartProps & { reload: () => void }) {
   const [attempted, setAttempted] = useState(false);
 
   const money = (hundredths: number) => formatPrice(hundredths, view.currency, props.locale);
-  const parsed = parseCash(amount);
+  const parsed = parseTillAmount(amount);
   const ready = movementReady(parsed, note);
 
   const [pending, setPending] = useFormDraft<PendingMovement | null>(
@@ -404,7 +407,8 @@ function TillMovements(props: PartProps & { reload: () => void }) {
               signal,
               api.tillClose(salon.orgId, salon.locationId, date, signal),
             );
-            if (!active.current || before.date !== date) throw new Error('Stale till');
+            requireTillReport(before, date);
+            if (!active.current) throw new Error('Stale till');
             if (movementAppeared(before.movements, pending)) return before;
           }
           // Persist before sending so leaving the day cannot lose an uncertain write.
@@ -568,7 +572,7 @@ function TillCount(props: PartProps & { reload: () => void }) {
   const [attempted, setAttempted] = useState(false);
 
   const money = (hundredths: number) => formatPrice(hundredths, view.currency, props.locale);
-  const parsed = parseCash(amount);
+  const parsed = parseTillAmount(amount);
   const close = view.close;
   // A background refresh or a restart must not silently rebase a count in progress.
   const [version, setVersion] = useFormDraft<string | null>(`tillClose.${date}.version`, null);
@@ -593,7 +597,15 @@ function TillCount(props: PartProps & { reload: () => void }) {
   const beginClose = useDayRead();
   const [checkAttempt, retryCheck] = useState(0);
   const [uncertain, setUncertain] = useFormDraft(`tillClose.${date}.uncertain`, false);
-  const counted = check?.card.countedGrosze;
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  const terminalCount = check?.card?.countedGrosze;
+  const counted = isTillAmount(terminalCount) ? terminalCount : null;
   const showCard = view.otherPayments.some((p) => p.method === 'card') || counted != null;
   const cardText = cardDraft ?? (counted == null ? '' : cashInput(counted));
   const cardAmount = parseTerminalAmount(cardText);
@@ -648,7 +660,15 @@ function TillCount(props: PartProps & { reload: () => void }) {
             cardAmount !== counted
           ) {
             reportError = setCardError;
-            setCheck(await api.setTillCheckCard(salon.orgId, salon.locationId, date, cardAmount));
+            const saved = await api.setTillCheckCard(
+              salon.orgId,
+              salon.locationId,
+              date,
+              cardAmount,
+            );
+            if (!active.current || saved?.date !== date || saved.card?.countedGrosze !== cardAmount)
+              throw new Error('Unconfirmed terminal count');
+            setCheck(saved);
             terminalSaved = true;
             reportError = setError;
           }
@@ -663,20 +683,26 @@ function TillCount(props: PartProps & { reload: () => void }) {
               signal,
               api.tillClose(salon.orgId, salon.locationId, date, signal),
             );
-            if (signal.aborted || fresh.date !== date) throw new Error('Stale till');
-            if (matchesClose(fresh.close, input)) return fresh;
+            requireTillReport(fresh, date);
+            if (signal.aborted || !active.current) throw new Error('Stale till');
+            // Recounting the same cash can update the expected total. The old
+            // version still matches the input even when the PUT never arrived.
+            if (fresh.close?.closedAt !== version && matchesClose(fresh.close, input)) return fresh;
           }
           const expectedClosedAt = conflict && close ? close.closedAt : version;
           setVersion(expectedClosedAt);
           setConflict(false);
           setUncertain(true);
-          return saveTillCount(api, salon, {
+          const saved = await saveTillCount(api, salon, {
             date,
             countedCashGrosze: input.cash,
             note: input.note,
             nonCashChecked: input.checked,
             expectedClosedAt,
           });
+          if (!matchesClose(saved?.close, input) || saved.close?.closedAt === expectedClosedAt)
+            throw new Error('Unconfirmed till count');
+          return saved;
         },
         () => {
           setUncertain(false);
@@ -684,6 +710,7 @@ function TillCount(props: PartProps & { reload: () => void }) {
         },
       );
     } catch (e) {
+      if (!active.current) return;
       const stale =
         reportError === setError &&
         e instanceof ApiError &&
