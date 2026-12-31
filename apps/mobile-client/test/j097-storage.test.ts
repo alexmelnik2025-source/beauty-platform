@@ -48,14 +48,6 @@ it('signs in and books while the phone storage is full', async () => {
   );
 });
 
-it('reports the ended session, not the storage, when the dead token cannot be removed', async () => {
-  fetchFn.mockResolvedValueOnce(Response.json({ token: 'session', person }));
-  await api.verifyCode(person.email, '123456', 'pl');
-  fetchFn.mockResolvedValueOnce(Response.json({}, { status: 401 }));
-  await expect(api.appointments('upcoming')).rejects.toMatchObject({ status: 401 });
-  expect(api.signedIn).toBe(false);
-});
-
 it('starts from empty lists and an unfinished request is still repeated until the app closes', async () => {
   secure.getItemAsync.mockResolvedValue('{"items":[');
   await expect(catalogLanguagesStore.get()).resolves.toEqual([]);

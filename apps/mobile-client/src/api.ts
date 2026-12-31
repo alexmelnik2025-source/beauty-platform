@@ -1122,8 +1122,7 @@ export class ClientApi {
         error instanceof ApiError &&
         error.status === 401
       )
-        // The caller must learn that the session ended, even if the phone keeps the dead token.
-        await this.forget().catch(() => undefined);
+        await this.forget();
       throw error;
     }
   }
