@@ -51,6 +51,7 @@ export function PagerSurface(props: PagerProps) {
     if (!dx) dragging.current = false;
   }
   const drag = usePagerDrag(props, translate);
+  const width = useRef(0);
   useLayoutEffect(() => {
     visited.current.add(index);
     show(index);
@@ -71,7 +72,17 @@ export function PagerSurface(props: PagerProps) {
   }, []);
 
   return (
-    <View style={{ flex: 1, overflow: 'hidden' }} {...drag}>
+    <View
+      style={{ flex: 1, overflow: 'hidden' }}
+      {...drag}
+      onLayout={(event) => {
+        const nextWidth = event.nativeEvent.layout.width;
+        // A release must not apply a new threshold to a gesture begun before resize.
+        if (width.current !== nextWidth) drag.onResponderTerminate();
+        width.current = nextWidth;
+        drag.onLayout(event);
+      }}
+    >
       <div
         ref={track}
         style={{ width: '100%', height: '100%', position: 'relative', willChange: 'transform' }}
