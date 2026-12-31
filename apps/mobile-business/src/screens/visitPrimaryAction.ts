@@ -1,5 +1,5 @@
 import { colors } from '../colors';
-import { moneyLocale } from '../money';
+import { shortPrice } from '../newVisit';
 import type { AppointmentDetail, Locale } from '../api';
 
 type Visit = Pick<AppointmentDetail, 'status' | 'paidAt' | 'start' | 'priceGrosze'>;
@@ -28,13 +28,8 @@ export function saveVisitLabel(
   currency: string,
   locale: Locale,
 ) {
-  const price = new Intl.NumberFormat(moneyLocale(currency, locale), {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: priceGrosze % 100 === 0 ? 0 : 2,
-    maximumFractionDigits: 2,
-  }).format(priceGrosze / 100);
-  return `${save} · ${price}`;
+  const price = shortPrice(priceGrosze, currency, locale);
+  return price ? `${save} · ${price}` : save;
 }
 
 export function visitBadge(
