@@ -4,6 +4,7 @@ import { expect, test, type APIResponse, type Page } from '@playwright/test';
 import type { Calendar } from '../../mobile-business/src/api';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
+import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { addDays, zonedToInstant } from '../lib/time';
 import { freshAddress } from './addresses';
 import { createRoleSalon } from './app-roles-business-fixture';
@@ -135,7 +136,8 @@ test('I034: ten minutes offline preserve both calendars and a client cancellatio
     );
     await client.goto(app.url);
     await openClientTab(client, 'visits');
-    await client.getByRole('button', { name: /^15:00 .*EJ Cut, Studio EJ/ }).click();
+    const clientVisit = client.getByRole('button', { name: /^15:00 .*EJ Cut, Studio EJ/ });
+    await clientVisit.click();
     const t = DICTIONARIES.pl;
     await client.getByRole('button', { name: t.visit.cancel, exact: true }).click();
     const dialog = client.getByRole('alertdialog', { name: t.visit.cancel });
@@ -170,8 +172,24 @@ test('I034: ten minutes offline preserve both calendars and a client cancellatio
     const key = writes[0];
     expect(key).toBeTruthy();
     await Promise.all(pages.map((page) => page.context().setOffline(false)));
+    // Reconnecting alone must not submit the cancellation.
+    await Promise.all(pages.map((page) => page.clock.fastForward(31_000)));
+    for (const page of desks) {
+      await expect(page.getByTestId('offline-banner')).toHaveCount(0);
+      await checkDay(page);
+    }
+    await expect(retry).toBeEnabled();
+    expect(writes).toEqual([key]);
+    expect(await read()).toMatchObject({ status: 'confirmed', version: before.version });
+
     await retry.click();
-    await expect(client.getByText('Odwołana', { exact: true })).toBeVisible();
+    await expect(client.getByText(t.visits.status.cancelled, { exact: true })).toBeVisible();
+    await client.getByRole('button', { name: t.visit.back, exact: true }).click();
+    await expect(client.getByText(t.visits.emptyUpcoming)).toBeVisible();
+    await expect(clientVisit).toHaveCount(0);
+    await client.getByRole('tab', { name: visitCopy.pl.pastTab }).click();
+    await expect(clientVisit).toHaveCount(1);
+    await expect(clientVisit).toContainText(t.visits.status.cancelled);
     await Promise.all(
       desks.map(async (page) => {
         await page.clock.fastForward(31_000);
