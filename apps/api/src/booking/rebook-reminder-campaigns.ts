@@ -135,6 +135,9 @@ export async function queueCampaigns(db: PrismaService, now: Date) {
     WHERE n.type = ${REBOOK_REMINDER} AND n.status = 'sent' AND l.winback_enabled
       AND n.sent_at <= ${now}::timestamptz - l.winback_days * interval '24 hours'
       AND n.sent_at > ${now}::timestamptz - (l.winback_days + ${REBOOK_WINDOW_DAYS}::int) * interval '24 hours'
+      AND NOT EXISTS (
+        SELECT 1 FROM notification_outbox q WHERE q.dedupe_key = ${WINBACK} || ':' || a.id::text
+      )
   `;
   for (const { id } of due) {
     if (!(await rebookCandidate(db, id, now, true))) continue;

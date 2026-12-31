@@ -728,6 +728,13 @@ export class PublicBookingService {
     input: ClientRescheduleInput,
   ): Promise<PublicAppointmentResponse> {
     this.assertChangeable(appointment);
+    // The same request again (a second tap, or the first answer was lost): the visit is already
+    // there, so nobody is told about a move and the cancellation guard does not count one.
+    if (
+      input.start === appointment.startAt.getTime() &&
+      (!input.staffId || input.staffId === appointment.staffId)
+    )
+      return this.toPublic(appointment);
     const location = appointment.location;
     const window = this.availability.publicWindow(location, Date.now());
     const options = {

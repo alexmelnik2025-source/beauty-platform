@@ -530,12 +530,13 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
     });
     if (!entry) throw notFound('Waiting list entry');
     if (['waiting', 'notified', 'offered'].includes(entry.status)) {
-      await this.prisma.$transaction(async (tx) => {
-        const changed = await tx.waitlistEntry.updateMany({
+      const removed = await this.prisma.$transaction(async (tx) => {
+        const [changed] = await tx.waitlistEntry.updateManyAndReturn({
           where: { id: entry.id, status: { in: ['waiting', 'notified', 'offered'] } },
           data: { status: 'cancelled', cancelledAt: new Date() },
+          select: { offerAppointmentId: true },
         });
-        if (changed.count === 0) return;
+        if (!changed) return null;
         await this.audit.record(
           {
             organizationId: m.organizationId,
@@ -546,11 +547,10 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
           },
           tx,
         );
+        return changed;
       });
-      // An open offer's held time goes back to the booking page.
-      if (entry.status === 'offered' && entry.offerAppointmentId) {
-        await this.releaseHold(entry.offerAppointmentId);
-      }
+      // An open offer's held time goes back to the booking page, also one made a moment ago.
+      if (removed?.offerAppointmentId) await this.releaseHold(removed.offerAppointmentId);
     }
     const fresh = await this.prisma.waitlistEntry.findUniqueOrThrow({
       where: { id: entry.id },
@@ -760,13 +760,13 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
    */
   private async leave(entry: Pick<WaitlistEntry, 'id' | 'status' | 'offerAppointmentId'>) {
     if (!['waiting', 'notified', 'offered'].includes(entry.status)) return;
-    const changed = await this.prisma.waitlistEntry.updateMany({
-      where: { id: entry.id, status: entry.status },
+    // The sweep may have made an offer since `entry` was read: leave from any open status.
+    const [left] = await this.prisma.waitlistEntry.updateManyAndReturn({
+      where: { id: entry.id, status: { in: ['waiting', 'notified', 'offered'] } },
       data: { status: 'cancelled', cancelledAt: new Date() },
+      select: { offerAppointmentId: true },
     });
-    if (changed.count === 1 && entry.status === 'offered' && entry.offerAppointmentId) {
-      await this.releaseHold(entry.offerAppointmentId);
-    }
+    if (left?.offerAppointmentId) await this.releaseHold(left.offerAppointmentId);
   }
 
   private async releaseHold(appointmentId: string): Promise<void> {

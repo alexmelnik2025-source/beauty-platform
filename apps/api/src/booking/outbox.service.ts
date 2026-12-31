@@ -417,7 +417,8 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         }),
         lastError: Array.from(message.slice(0, 1000)).slice(0, 500).join(''),
         lockedUntil: null,
-        nextAttemptAt: new Date(Date.now() + delayMs),
+        // Nothing more is tried: the administrator sees this as the time of the last attempt.
+        nextAttemptAt: new Date(Date.now() + (failed ? 0 : delayMs)),
       },
     });
     if (failed) {

@@ -263,10 +263,11 @@ export class CodeLoginService {
         });
         isNew = true;
       } else if (!account.emailVerifiedAt && !stored.bySms) {
-        // The code proves the address, like the verification link.
+        // The code proves the address, but not who registered it earlier: a password chosen by a
+        // stranger never worked and must not start working now. "Forgot password" sets a new one.
         account = await tx.user.update({
           where: { id: account.id },
-          data: { emailVerifiedAt: now },
+          data: { emailVerifiedAt: now, passwordHash: unusablePassword },
         });
       }
       const teams = await this.invitations.acceptPendingForEmail(

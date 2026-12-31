@@ -53,6 +53,9 @@ export class AutoCompleteService implements OnModuleInit, OnModuleDestroy {
   async run(now = new Date()) {
     const where = {
       status: 'confirmed' as const,
+      // Task 609: the salon never accepted this visit, so the client did not come. Completing it
+      // would take the client's reserved bonuses and ask for a review. Accepted later, it counts.
+      approvalRequestedAt: null,
       ...completionCutoffs(now),
     };
     const visits = await this.prisma.appointment.findMany({

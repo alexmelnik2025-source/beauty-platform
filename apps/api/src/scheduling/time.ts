@@ -38,7 +38,37 @@ interface LocalParts {
   minute: number;
 }
 
+/**
+ * Offsets already asked from Intl, by zone and UTC minute (they change on whole minutes only):
+ * a yearly report asks for the same few thousand minutes over and over.
+ */
+const offsets = new Map<string, Map<number, number>>();
+const OFFSETS_FROM = Date.UTC(2000, 0, 1);
+const MAX_OFFSETS = 50_000;
+
 function localParts(instant: number, timeZone: string): LocalParts {
+  if (!(instant >= OFFSETS_FROM)) return intlParts(instant, timeZone);
+  const minute = Math.floor(instant / MINUTE_MS);
+  let known = offsets.get(timeZone);
+  if (!known) offsets.set(timeZone, (known = new Map()));
+  const offset = known.get(minute);
+  if (offset === undefined) {
+    const p = intlParts(instant, timeZone);
+    if (known.size >= MAX_OFFSETS) known.clear();
+    known.set(minute, Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) / MINUTE_MS - minute);
+    return p;
+  }
+  const local = new Date((minute + offset) * MINUTE_MS);
+  return {
+    year: local.getUTCFullYear(),
+    month: local.getUTCMonth() + 1,
+    day: local.getUTCDate(),
+    hour: local.getUTCHours(),
+    minute: local.getUTCMinutes(),
+  };
+}
+
+function intlParts(instant: number, timeZone: string): LocalParts {
   const parts: Record<string, number> = {};
   for (const part of formatter(timeZone).formatToParts(new Date(instant))) {
     if (part.type !== 'literal') parts[part.type] = Number(part.value);

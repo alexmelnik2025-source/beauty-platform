@@ -156,8 +156,12 @@ export class BaseOrdersService {
           {
             baseOrderId: null,
             status: 'reserved',
-            appointment: { status: 'confirmed' },
-            OR: [{ baseOrderState: null }, { baseOrderState: { not: SENDING } }],
+            // Ordered for pickup after the visit: that visit is already completed.
+            OR: [
+              { appointment: { status: 'confirmed' } },
+              { afterVisitPickup: true, appointment: { status: 'completed' } },
+            ],
+            AND: { OR: [{ baseOrderState: null }, { baseOrderState: { not: SENDING } }] },
           },
           // Also reconcile ended reservations. Give a pending write a minute to finish.
           {
@@ -298,7 +302,7 @@ export class BaseOrdersService {
         fullName: customer?.name ?? 'Klient salonu',
         email: customer?.email ?? null,
         phone: customer?.phone ?? null,
-        comment: `Odbiór przy wizycie ${this.when(r)} · ${r.location.name} · Beauty Platform`,
+        comment: `${r.afterVisitPickup ? 'Odbiór po wizycie' : 'Odbiór przy wizycie'} ${this.when(r)} · ${r.location.name} · Beauty Platform`,
         reference: r.id,
         product: {
           productId: r.product?.externalRef?.slice(prefix.length) ?? '',
