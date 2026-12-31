@@ -89,6 +89,8 @@ for (const { scenario, courier, priceGrosze, quantity, subtotal, due } of [
   },
 ]) {
   test('J030: ' + scenario + ' from Market to order details at 200%', async ({ page, request }) => {
+    // The server limits orders per address; the other scenarios must not use up the limit.
+    await page.setExtraHTTPHeaders(freshAddress());
     const run = randomUUID();
     const name = 'Studio ' + run.slice(0, 8);
     const salon = await ownerOf(request, 'owner-' + run + '@example.com', name);

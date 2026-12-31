@@ -694,7 +694,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.silverBorder,
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { fontSize: 25, fontWeight: '800', color: colors.ink, flexShrink: 1 },
+  title: { fontSize: 25, fontWeight: '800', color: colors.ink, flexShrink: 1, minWidth: 0 },
   close: {
     marginLeft: 'auto',
     alignItems: 'center',
