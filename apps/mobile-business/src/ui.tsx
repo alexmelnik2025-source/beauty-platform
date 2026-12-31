@@ -32,6 +32,7 @@ export function Pressable({ style, ...props }: PressableProps) {
       aria-busy={state?.busy}
       aria-checked={state?.checked}
       aria-expanded={state?.expanded}
+      aria-selected={props.accessibilityRole === 'tab' ? state?.selected : undefined}
       aria-pressed={props.accessibilityRole === 'button' ? state?.selected : undefined}
       {...props}
       style={(state) => [styles.touchTarget, typeof style === 'function' ? style(state) : style]}
@@ -106,7 +107,7 @@ export function Button(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={props.a11yLabel ?? props.label}
+      accessibilityLabel={props.a11yLabel?.trim() ? props.a11yLabel : props.label}
       accessibilityState={{
         busy: props.busy,
         disabled: props.disabled || props.busy,
