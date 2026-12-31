@@ -1,3 +1,4 @@
+import { visitStaffName } from './visitCardWords';
 import { useLargeText } from './useLargeText';
 import { selectVisitBonus, VisitBonus } from './booking/VisitBonus';
 import { ShippingCheckout } from './ShippingCheckout';
@@ -112,7 +113,12 @@ function VisitDetails(props: VisitScreenProps) {
   const mutedStyle = [styles.muted, large && { lineHeight: undefined }];
   const { api, t, locale, onBack, onSessionEnded } = props;
   const [details, setVisit] = useState<ClientAppointment | null>(null);
-  const visit = details ?? props.visit;
+  const currentVisit = details ?? props.visit;
+  const displayName = visitStaffName(currentVisit.staff.displayName, locale);
+  const visit =
+    displayName === currentVisit.staff.displayName
+      ? currentVisit
+      : { ...currentVisit, staff: { ...currentVisit.staff, displayName } };
   const visitId = visit.id;
   const [wishFailure, setWishFailure] = useState<FormFailure | null>(null);
   const [invalidWish, setInvalidWish] = useState<WishField>();
@@ -191,7 +197,7 @@ function VisitDetails(props: VisitScreenProps) {
     try {
       const fresh = await withNetworkTimeout(api.appointment(visitId));
       setVisit(fresh);
-      notifyListIfChanged(visit, fresh);
+      notifyListIfChanged(currentVisit, fresh);
     } catch (e) {
       visitError(e);
     }

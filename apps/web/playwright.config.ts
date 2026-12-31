@@ -216,6 +216,7 @@ const mockedApps = [
   'i043-salon-labels',
   'i037-salon-calendar',
   'i037-salon-waitlist',
+  'i038-client-actions',
   'ia-salons-setup',
   'ib-client-shop',
   'ic-shop-ops',

@@ -1,5 +1,14 @@
 import type { Locale, ShippingOrder } from '../api';
 import type { Dictionary } from '../i18n';
+export const missingOrderEmail = {
+  pl: 'Adres e-mail konta jest niedostępny. Możesz złożyć zamówienie.',
+  en: 'Account email unavailable. You can still place your order.',
+  uk: 'Електронна адреса облікового запису недоступна. Ви можете оформити замовлення.',
+  ru: 'Почта аккаунта недоступна. Вы можете оформить заказ.',
+  tr: 'Hesabın e-posta adresi mevcut değil. Sipariş verebilirsiniz.',
+  sq: 'Emaili i llogarisë nuk është i disponueshëm. Mund ta bëni porosinë.',
+} satisfies Record<Locale, string>;
+
 export const orderWords = {
   pl: {
     active: 'Aktywne',
