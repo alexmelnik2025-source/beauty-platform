@@ -4,6 +4,8 @@ export function paymentNoticeAmount(details: unknown): { value: number; currency
   const fields = new Map<string, string>();
   for (const field of details) {
     if (field && typeof field.path === 'string' && typeof field.message === 'string') {
+      if (field.path !== 'amountGrosze' && field.path !== 'currency') continue;
+      if (fields.has(field.path) && fields.get(field.path) !== field.message) return null;
       fields.set(field.path, field.message);
     }
   }

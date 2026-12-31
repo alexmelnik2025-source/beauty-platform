@@ -13,7 +13,10 @@ export function bonusMoney(
   currency = 'PLN',
 ): string {
   if (!Number.isFinite(amount)) return '—';
-  const hundredths = Math.round(amount * 100);
+  // Shift the decimal point before rounding: 1.005 * 100 falls just below 100.5.
+  const absolute = Math.abs(amount);
+  if (absolute > Number.MAX_SAFE_INTEGER / 100) return '—';
+  const hundredths = absolute < 0.005 ? 0 : Math.sign(amount) * Math.round(Number(`${absolute}e2`));
   const money = formatPrice(hundredths === 0 ? 0 : hundredths, currency, locale);
   return signed && hundredths > 0 && money !== '—' ? '+' + money : money;
 }
