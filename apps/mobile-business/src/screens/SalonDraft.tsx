@@ -2,7 +2,9 @@ import type { BusinessNetwork } from '../network';
 import { useSyncExternalStore, type ComponentProps } from 'react';
 import { TextInput } from 'react-native';
 import type { Location } from '../api';
-import { sameSelection } from '../profile';
+import { SETTLEMENT_MODES } from '../settleWindow';
+import { OFFERED_DRINKS } from '../wishes';
+import { SPOKEN, sameSelection } from '../profile';
 import { LEGAL_KEYS, salonForm, type SalonForm, type LegalKey } from '../salon';
 
 type Values = SalonForm & { email: string };
@@ -42,6 +44,52 @@ function sameField(key: keyof Values, current: Values, saved: Values) {
     );
   }
   return current[key] === saved[key];
+}
+
+function validMenuRow(row: Values['drinkMenu'][number]) {
+  return (
+    typeof row?.key === 'string' &&
+    !!row.key.trim() &&
+    typeof row.name === 'string' &&
+    (row.id === undefined || (typeof row.id === 'string' && !!row.id.trim())) &&
+    (row.photoUrl === null || typeof row.photoUrl === 'string') &&
+    (row.photo == null ||
+      (typeof row.photo.uri === 'string' &&
+        (row.photo.mimeType == null || typeof row.photo.mimeType === 'string')))
+  );
+}
+
+// Restore fields independently so one broken list cannot discard unrelated edits.
+function restoredFields(saved: Values, fields?: SalonEdits): SalonEdits {
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return {};
+  return Object.fromEntries(
+    (Object.keys(saved) as (keyof Values)[])
+      .filter((key) => {
+        const value = fields[key];
+        if (value === undefined || value === null) return false;
+        switch (key) {
+          case 'drinkMenu':
+            return Array.isArray(fields.drinkMenu) && fields.drinkMenu.every(validMenuRow);
+          case 'languages':
+            return (
+              Array.isArray(value) &&
+              value.every((item) => SPOKEN.some(({ code }) => code === item))
+            );
+          case 'drinks':
+            return (
+              Array.isArray(value) &&
+              value.every((item) => OFFERED_DRINKS.some((drink) => drink === item))
+            );
+          case 'settlementMode':
+            return SETTLEMENT_MODES.some((mode) => mode === value);
+          case 'slotStepMinutes':
+            return Number.isFinite(value);
+          default:
+            return typeof value === typeof saved[key];
+        }
+      })
+      .map((key) => [key, fields[key]]),
+  );
 }
 
 // Keep one draft across sections. Inputs subscribe to their own value, while the screen
@@ -84,9 +132,8 @@ export class SalonDraft {
 
   static restore(location: Location, stored: StoredSalonEdits | null) {
     const saved = settingsForm(location);
-    const { reviewedTerms, originals, ...edits } = stored ?? {};
-    // A draft of the two-way setting this one replaced.
-    delete (edits as { controlledAccounting?: boolean }).controlledAccounting;
+    const { reviewedTerms, originals } = stored ?? {};
+    const edits = restoredFields(saved, stored ?? undefined);
     // Older drafts have no record of the terms the owner reviewed.
     if (
       edits.onlineBookingEnabled &&
@@ -94,7 +141,7 @@ export class SalonDraft {
     ) {
       delete edits.onlineBookingEnabled;
     }
-    return new SalonDraft(saved, edits, { ...saved, ...originals });
+    return new SalonDraft(saved, edits, { ...saved, ...restoredFields(saved, originals) });
   }
 
   afterConflict(location: Location) {

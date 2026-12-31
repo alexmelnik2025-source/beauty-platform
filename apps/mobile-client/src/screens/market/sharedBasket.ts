@@ -54,18 +54,46 @@ function hasText(value: unknown) {
 }
 
 function validMerge({ mergeId, items }: SavedMerge) {
+  return hasText(mergeId) && Array.isArray(items) && items.length > 0 && items.every(validLine);
+}
+
+function validLine(line: { marketOfferId: string; quantity: number }) {
   return (
-    hasText(mergeId) &&
-    Array.isArray(items) &&
-    items.length > 0 &&
-    items.every(
-      (item) =>
-        hasText(item?.marketOfferId) &&
-        Number.isInteger(item.quantity) &&
-        item.quantity >= 1 &&
-        item.quantity <= 999,
+    hasText(line?.marketOfferId) &&
+    Number.isInteger(line.quantity) &&
+    line.quantity >= 1 &&
+    line.quantity <= 999
+  );
+}
+
+// A missing calculation is not the explicit null of an empty basket.
+function validBasket(basket: MarketBasket) {
+  return (
+    Number.isInteger(basket?.revision) &&
+    Number.isSafeInteger(basket.totalGrosze) &&
+    (basket.calculation === null || hasText(basket.calculation?.version)) &&
+    Array.isArray(basket.unavailable) &&
+    basket.unavailable.every(validLine) &&
+    Array.isArray(basket.parts) &&
+    basket.parts.every(
+      (part) =>
+        hasText(part?.salon?.slug) &&
+        part.pickup &&
+        Array.isArray(part.items) &&
+        part.items.every(validLine) &&
+        (basket.calculation === null ||
+          (hasText(part.salon.name) &&
+            Number.isSafeInteger(part.subtotalGrosze) &&
+            part.items.every(
+              (item) => hasText(item.name) && Number.isSafeInteger(item.totalGrosze),
+            ))),
     )
   );
+}
+
+function checkedBasket(basket: MarketBasket) {
+  if (!validBasket(basket)) throw new TypeError('Incomplete market basket');
+  return basket;
 }
 
 export function quantityOf(basket: MarketBasket | undefined, marketOfferId: string) {
@@ -131,7 +159,7 @@ export class SharedBasket {
         await work();
       } catch (error) {
         if (this.closed) return;
-        if (error instanceof ApiError && error.basket)
+        if (error instanceof ApiError && error.basket && validBasket(error.basket))
           this.set({ basket: error.basket, notice: error.code, failure: undefined });
         else {
           const retry = () => {
@@ -156,15 +184,7 @@ export class SharedBasket {
 
   private async fetchBasket() {
     const basket = await withNetworkTimeout(this.options.api.marketBasket());
-    // A missing calculation is not the explicit null of an empty basket.
-    if (
-      !Array.isArray(basket?.parts) ||
-      !Array.isArray(basket.unavailable) ||
-      !Number.isInteger(basket.revision) ||
-      (basket.calculation !== null && !hasText(basket.calculation?.version))
-    )
-      throw new TypeError('Incomplete market basket');
-    return basket;
+    return checkedBasket(basket);
   }
 
   private async read() {
@@ -262,7 +282,7 @@ export class SharedBasket {
     return async () => {
       if (applied) return this.settle(true);
       if (!this.state.basket) await this.read();
-      if (!this.state.basket) return;
+      if (this.closed || !this.state.basket) return;
       let before = this.state.basket;
       if (original && seen(original) !== seen(before)) {
         this.set({ notice: 'BASKET_CHANGED' });
@@ -276,11 +296,13 @@ export class SharedBasket {
         } catch (error) {
           const fresh =
             error instanceof ApiError && error.code === 'BASKET_CHANGED' ? error.basket : undefined;
-          if (!fresh || seen(fresh) !== seen(before)) throw error;
+          if (this.closed) return;
+          if (!fresh || !validBasket(fresh) || seen(fresh) !== seen(before)) throw error;
           before = fresh;
           basket = await withNetworkTimeout(send(before));
         }
       } catch (error) {
+        if (this.closed) return;
         if (!isMissing(error)) throw error;
         this.set({
           basket: await this.fetchBasket(),
@@ -288,7 +310,7 @@ export class SharedBasket {
         });
         return;
       }
-      this.set({ basket });
+      this.set({ basket: checkedBasket(basket) });
       applied = true;
       await this.settle(true);
     };

@@ -1,3 +1,4 @@
+import { preferenceWords } from './locales/preferenceWords';
 import { SalonCurrencyContext } from './useSalonCountries';
 import { OfflineBanner } from './OfflineBanner';
 import { BusinessNetwork, OfflineError, watchConnection } from './network';
@@ -99,10 +100,16 @@ export default function App() {
     },
     [api],
   );
+  const [localeUnsaved, setLocaleUnsaved] = useState(false);
+  const localeWrite = useRef(0);
   const chooseLocale = useCallback(
     (language: Locale) => {
       applyLocale(language);
-      void saveLocale(language);
+      const attempt = ++localeWrite.current;
+      setLocaleUnsaved(false);
+      void saveLocale(language).then((saved) => {
+        if (attempt === localeWrite.current) setLocaleUnsaved(!saved);
+      });
     },
     [applyLocale],
   );
@@ -323,6 +330,7 @@ export default function App() {
                   offlineBanner={!!notice}
                   failedLogout={stage.failedLogout}
                   onLocale={chooseLocale}
+                  localeError={localeUnsaved ? preferenceWords[locale].language : undefined}
                   onSignedIn={openFreshSalonList}
                 />
               ) : stage.kind === 'salons' ? (
@@ -374,6 +382,7 @@ export default function App() {
                           onChangeSalon={() => setStage({ kind: 'salons', choices: stage.choices })}
                           onSignOut={signOut}
                           onLocale={chooseLocale}
+                          localeError={localeUnsaved ? preferenceWords[locale].language : undefined}
                         />
                       </SettleGate>
                     </SalonCurrencyContext.Provider>

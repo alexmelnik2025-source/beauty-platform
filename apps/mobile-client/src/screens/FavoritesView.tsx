@@ -193,7 +193,13 @@ const FavoriteInfo = memo(function FavoriteInfo({
       <Text role="heading" aria-level={2} style={styles.name}>
         {salon.name}
       </Text>
-      <Text style={styles.muted}>{addressText(salon)}</Text>
+      <Text style={styles.muted}>
+        {addressText({
+          addressLine: typeof salon.addressLine === 'string' ? salon.addressLine : '',
+          postalCode: typeof salon.postalCode === 'string' ? salon.postalCode : '',
+          city: typeof salon.city === 'string' ? salon.city : '',
+        })}
+      </Text>
       {salon.bookable && hasSchedule(salon) ? (
         <View style={styles.status}>
           <OpenNow salon={salon} t={t} locale={locale} />
