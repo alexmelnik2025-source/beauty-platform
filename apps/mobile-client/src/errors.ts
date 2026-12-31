@@ -19,9 +19,8 @@ export function errorText(error: unknown, t: Dictionary): string {
     if (error.code === 'TOO_MANY_FAVORITES') return t.favorites.tooMany;
     if (error.status === 429) return t.error.tooMany;
     if (error.status === 404) return t.error.notFound;
-    return t.error.generic;
   }
-  return t.error.network;
+  return t.error.generic;
 }
 
 /** The first field named by the server that this form can correct. */
