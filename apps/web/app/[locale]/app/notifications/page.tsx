@@ -335,7 +335,9 @@ function SalonNotifications() {
         {can(session, 'manageSettings') ? <StaffAlertSettings /> : null}
         <ErrorBox>{error}</ErrorBox>
         {items === null ? (
-          <Spinner />
+          error ? null : (
+            <Spinner />
+          )
         ) : items.length === 0 ? (
           <p className="note">{t.notifications.empty}</p>
         ) : (

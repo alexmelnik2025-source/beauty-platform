@@ -4685,3 +4685,9 @@ select {
 .promo-more summary {
   overflow-wrap: anywhere;
 }
+
+/* J089: a name written as one long word stays inside the menu and inside its button. */
+.sidebar,
+.tag-filter button {
+  overflow-wrap: anywhere;
+}
