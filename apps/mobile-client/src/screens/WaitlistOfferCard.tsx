@@ -72,7 +72,7 @@ export function WaitlistOfferCard({
       clearTimeout(timer);
       sending.current = null;
     };
-  }, [api, entry.id, offer?.date, offer?.time, expiresAt]);
+  }, [api, entry.id, offer?.date, offer?.time, offer?.staffName, expiresAt]);
   useEffect(() => {
     if (!left) expired();
   }, [left]);

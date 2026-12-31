@@ -46,8 +46,21 @@ export async function answerOffer(
   if (number !== undefined && !/^\+[1-9]\d{6,14}$/.test(number)) return 'badPhone';
   try {
     const updated = await withNetworkTimeout(api.respondToOffer(entry.id, action, number));
+    // An ambiguous confirmation needs the same reconciliation as a lost response.
+    if (!updated?.id || updated.id !== entry.id) throw new TypeError('Mismatched waitlist entry');
     // A stale decline cannot undo a booking already confirmed from the email link.
-    return updated.status === 'booked' ? 'confirm' : action;
+    if (updated.status === 'booked') return 'confirm';
+    if (action === 'decline' && updated.status === 'waiting') return 'decline';
+    // Preserve the status-less response that echoes the original offer.
+    if (
+      updated.status === undefined &&
+      updated.offer &&
+      updated.offer.date === entry.offer?.date &&
+      updated.offer.time === entry.offer?.time &&
+      updated.offer.expiresAt === entry.offer?.expiresAt
+    )
+      return action;
+    throw new TypeError('Invalid waitlist offer response');
   } catch (error) {
     const gone =
       error instanceof ApiError &&
