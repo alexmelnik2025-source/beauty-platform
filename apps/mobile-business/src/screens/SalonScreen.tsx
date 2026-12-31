@@ -94,6 +94,23 @@ type SettingsSection =
   | 'legal'
   | 'photos';
 
+// A partial response must never become the baseline for the next edit.
+function checkLocation(value: Location, salon: SalonChoice, changes?: object) {
+  if (
+    value?.id !== salon.locationId ||
+    (value.organizationId !== undefined && value.organizationId !== salon.orgId) ||
+    !Number.isInteger(value.version) ||
+    [value.name, value.addressLine, value.city, value.postalCode].some(
+      (field) => typeof field !== 'string',
+    ) ||
+    (changes && Object.keys(changes).some((key) => !Object.hasOwn(value, key))) ||
+    (value.drinkMenu !== undefined &&
+      (!Array.isArray(value.drinkMenu) ||
+        value.drinkMenu.some((row) => typeof row?.name !== 'string' || typeof row.id !== 'string')))
+  )
+    throw new TypeError('Incomplete salon settings');
+}
+
 const photoCache = new SalonReadCache<SalonPhoto[]>();
 
 type FieldProblem = SalonProblem | 'email';
@@ -283,6 +300,7 @@ export function SalonScreen(props: {
         api.location(salon.orgId, salon.locationId),
       );
       if (signal.aborted) return;
+      checkLocation(saved, salon);
       setLocation(saved);
       setDraft(SalonDraft.restore(saved, editsToRestore.current));
       if (editsToRestore.current) {
@@ -290,8 +308,10 @@ export function SalonScreen(props: {
         rememberEdits(null);
       }
     } catch (e) {
-      if (!signal.aborted)
+      if (!signal.aborted) {
+        locationCache.clear(salon);
         setError(errorText(e, dictionary.current) || dictionary.current.error.network);
+      }
     }
   }, [api, salon, lifetime, rememberEdits]);
 
@@ -633,6 +653,7 @@ export function SalonScreen(props: {
         const version = locations.find((item) => item.id === salon.locationId)?.version;
         if (version !== location.version) {
           saved = await api.location(salon.orgId, salon.locationId, signal);
+          checkLocation(saved, salon);
           if (signal.aborted) return;
           uncertain.current = null;
           const confirmed = matchesSettings(saved, previous.changes);
@@ -661,6 +682,7 @@ export function SalonScreen(props: {
             location.version,
             changes,
           );
+          checkLocation(saved, salon, changes);
         } catch (cause) {
           if (signal.aborted) return;
           if (cause instanceof OfflineError || cause instanceof TypeError)
@@ -668,6 +690,7 @@ export function SalonScreen(props: {
           if (!(cause instanceof ApiError && cause.status === 409)) throw cause;
           locationCache.clear(salon);
           saved = await api.location(salon.orgId, salon.locationId, signal);
+          checkLocation(saved, salon);
           if (signal.aborted) return;
           if (!matchesSettings(saved, changes)) {
             setLocation(saved);
@@ -1085,7 +1108,13 @@ export function SalonScreen(props: {
                       {s.notOnMap}
                     </Text>
                   ) : null}
-                  <SalonPlace draft={draft} locale={locale} />
+                  <SalonPlace
+                    draft={draft}
+                    locale={locale}
+                    onFound={() =>
+                      setFieldProblem((current) => (current === 'coordinates' ? null : current))
+                    }
+                  />
                   {field('coordinates', s.map, {
                     maxLength: 60,
                     keyboardType: 'numbers-and-punctuation',
