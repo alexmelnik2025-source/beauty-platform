@@ -7,6 +7,8 @@ import {
   useAuditPreview,
 } from './audit-business';
 import { visitCheckout } from './visit-checkout';
+import { checkedJson } from './mock-response';
+import { salonVisit, visitCalendar } from './visit-fixture';
 
 const url = useAuditPreview();
 test.use({ viewport: { width: 320, height: 740 }, isMobile: true });
@@ -16,38 +18,27 @@ test('a specialist marks arrival, then settles the same visit in cash', async ({
   await page.clock.setFixedTime(new Date(date + 'T11:10:00Z'));
   await installAuditSession(page, 'staff');
   const path = auditBase + '/appointments/visit';
-  const visit = {
-    id: 'visit',
-    date,
-    time: '12:00',
-    start: date + 'T11:00:00Z',
-    end: date + 'T11:30:00Z',
-    service: { id: 'cut', name: 'Strzyżenie' },
-    staff: { id: 'staff', displayName: 'Anna' },
-    customer: { id: 'ewa', name: 'Ewa Testowa' },
-    durationMinutes: 30,
-    priceGrosze: null,
-    discountGrosze: null,
-    tipGrosze: 0,
-    version: 1,
-    status: 'confirmed',
-    paidAt: null,
-  };
-  const arrived = {
+  const visit = salonVisit(date);
+  const arrived: typeof visit = {
     ...visit,
     priceGrosze: 9050,
     discountGrosze: 0,
     version: 2,
     status: 'completed',
   };
-  const paid = {
+  const paid: typeof visit = {
     ...arrived,
     version: 3,
     paidAt: date + 'T11:25:00Z',
     paymentMethod: 'cash',
-    checkoutMethod: 'cash',
   };
-  let current: typeof visit | typeof arrived | typeof paid = visit;
+  let current = visit;
+  const detail = () =>
+    checkedJson('AppointmentDetail', {
+      ...current,
+      history: [],
+      ...(current.paidAt ? { checkoutMethod: 'cash' } : {}),
+    });
   const writes: unknown[] = [];
   await page.route('**' + auditBase + '/**', (route) => {
     const req = route.request();
@@ -57,21 +48,29 @@ test('a specialist marks arrival, then settles the same visit in cash', async ({
       if (key === path + '/status') current = arrived;
       else if (key === path + '/payment') current = paid;
       else return route.fallback();
-      return route.fulfill({ json: current });
+      return route.fulfill({ json: detail() });
     }
     const reads: Record<string, unknown> = {
-      [auditBase + '/calendar']: {
-        from: date,
-        location: { id: 'loc', timezone: 'Europe/Warsaw', currency: 'PLN' },
-        staff: [],
-        appointments: [current],
-      },
-      [path]: current,
-      [path + '/products']: { sales: [], totalGrosze: 0, usedProductIds: [] },
-      [path + '/reservations']: { reservations: [], toHandGrosze: 0 },
-      [path + '/coupons']: { tier: null, applied: [], available: [] },
-      [path + '/gift-voucher-payments']: { payments: [], totalGrosze: 0 },
-      [path + '/photos']: { items: [] },
+      [auditBase + '/calendar']: visitCalendar(current),
+      [path]: detail(),
+      [path + '/products']: checkedJson('VisitProductSales', {
+        sales: [],
+        totalGrosze: 0,
+        usedProductIds: [],
+      }),
+      [path + '/reservations']: checkedJson('VisitReservations', {
+        reservations: [],
+        toHandGrosze: 0,
+      }),
+      [path + '/coupons']: checkedJson('VisitCoupons', { tier: null, applied: [], available: [] }),
+      [path + '/gift-voucher-payments']: checkedJson('VisitVoucherPayments', {
+        payments: [],
+        totalGrosze: 0,
+      }),
+      [path + '/photos']: checkedJson('VisitPhotoList', {
+        items: [],
+        deleteAfter: '2027-03-15T11:30:00Z',
+      }),
     };
     return key in reads ? route.fulfill({ json: reads[key] }) : route.fallback();
   });
