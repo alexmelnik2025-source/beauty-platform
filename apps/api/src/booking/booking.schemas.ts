@@ -1,3 +1,4 @@
+import { customerPhoneSchema as phone } from './customer-phone';
 import { applyPromoSchema } from './promo.schemas';
 import { visitWishesInputSchema } from './visit-wishes';
 import { z } from 'zod';
@@ -21,11 +22,6 @@ const email = z
   .toLowerCase()
   .max(254)
   .pipe(z.email({ message: 'must be a valid email address' }));
-
-const phone = z
-  .string()
-  .transform((value) => value.replace(/[\s()-]/g, ''))
-  .pipe(z.string().regex(/^\+[1-9]\d{6,14}$/, 'use international format, e.g. +48123456789'));
 
 const name = z.string().trim().min(1).max(100);
 

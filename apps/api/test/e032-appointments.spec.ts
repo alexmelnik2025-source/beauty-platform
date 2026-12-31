@@ -166,7 +166,15 @@ it('keeps a colleague’s visit, tip and client separate while allowing own repe
   const staffId = await a.staff('Kasia');
   const { body: visit } = await a.book({ staffId }).expect(201);
   const { body: done } = await a.book({ ...past(), staffId }).expect(201);
-  const { body: own } = await a.book().expect(201);
+  // Two distinct clients explicitly share this number. Serving one cannot grant access to the other.
+  const { body: second } = await ctx
+    .http()
+    .post(`/v1/organizations/${orgId}/customers`)
+    .set(owner.auth)
+    .send({ ...customer, allowDuplicatePhone: true })
+    .expect(201);
+  const { body: own } = await a.book({ customer: undefined, customerId: second.id }).expect(201);
+  expect(own.customer.id).not.toBe(visit.customer.id);
   await ctx
     .http()
     .put(a.base + '/staff/' + a.staffId + '/working-hours')

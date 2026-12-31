@@ -1,12 +1,8 @@
+import { customerPhoneSchema as phoneSchema } from '../booking/customer-phone';
 import { z } from 'zod';
 import { LOCALES } from '../auth/auth.schemas';
 import { localDateSchema } from '../scheduling/scheduling.schemas';
 import { minutesOfDay } from './waitlist-rules';
-
-const phoneSchema = z
-  .string()
-  .transform((value) => value.replace(/[\s()-]/g, ''))
-  .pipe(z.string().regex(/^\+[1-9]\d{6,14}$/, 'use international format, e.g. +48123456789'));
 
 /** The shortest time window a client may ask for. */
 export const MIN_WINDOW_MINUTES = 30;
