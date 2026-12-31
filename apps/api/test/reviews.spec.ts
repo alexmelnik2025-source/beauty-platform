@@ -1,3 +1,4 @@
+import { clientResponse } from './client-contract';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
@@ -1211,4 +1212,33 @@ describe('the salon answers a review (task 211)', () => {
     const kept = await ctx.prisma.visitReview.findUniqueOrThrow({ where: { id: reviewId } });
     expect(kept.reply).toBeNull();
   });
+});
+
+it('J039: the client review contract covers no review, rating only and an edited review', async () => {
+  await switchOn();
+  const visit = await book(10);
+  await tookPlace(visit.id, 2);
+  const anna = await signIn(ANNA.email);
+  const bob = await signIn(BOB.email);
+  const url = `/v1/client/appointments/${visit.id}/review`;
+  const contract = (method: 'get' | 'put') =>
+    clientResponse(method, 'appointments/{id}/review', ANNA.email, ANNA.name, '600100200');
+  const read = () => ctx.http().get(url).set(anna).expect(200).expect(contract('get'));
+  expect((await read()).body.review).toBeNull();
+  for (const text of [null, 'Great cut']) {
+    const { body } = await ctx
+      .http()
+      .put(url)
+      .set(anna)
+      .send({ rating: 5, text: text ?? undefined })
+      .expect(200)
+      .expect(contract('put'));
+    expect(body.review).toMatchObject({ rating: 5, text });
+    expect((await read()).body).toEqual(body);
+  }
+  expectError((await ctx.http().get(url).set(bob).expect(404)).body, 'NOT_FOUND');
+  expectError(
+    (await ctx.http().put(url).set(bob).send({ rating: 1 }).expect(404)).body,
+    'NOT_FOUND',
+  );
 });

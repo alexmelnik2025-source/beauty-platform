@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
 import { pl } from '../../mobile-business/src/locales/pl';
+import { checkedJson } from './mock-response';
+import { salonVisit, visitCalendar } from './visit-fixture';
 
 const url = useAuditPreview();
 
@@ -11,41 +13,21 @@ test('a visit reassigned since the calendar loaded does not offer checkout to th
   const date = '2026-12-15';
   await page.clock.setFixedTime(new Date(date + 'T11:40:00Z'));
   await installAuditSession(page, 'staff');
-  const visit = {
-    id: 'visit',
-    version: 1,
-    date,
-    time: '12:00',
-    start: date + 'T11:00:00Z',
-    end: date + 'T11:30:00Z',
-    service: { id: 'cut', name: 'Strzyżenie' },
-    staff: { id: 'staff', displayName: 'Anna' },
-    customer: { id: 'ewa', name: 'Ewa Testowa' },
-    durationMinutes: 30,
-    status: 'confirmed',
-    priceGrosze: null,
-    discountGrosze: null,
-    paidAt: null,
-    tipGrosze: 0,
-  };
+  const visit = salonVisit(date);
   await page.route('**' + auditBase + '/calendar?*', (r) =>
     r.fulfill({
-      json: {
-        from: date,
-        location: { id: 'loc', timezone: 'Europe/Warsaw', currency: 'PLN' },
-        staff: [],
-        appointments: [visit],
-      },
+      json: visitCalendar(visit),
     }),
   );
   await page.route('**' + auditBase + '/appointments/visit', (r) =>
     r.fulfill({
-      json: {
+      json: checkedJson('AppointmentDetail', {
         ...visit,
+        history: [],
         version: 3,
         status: 'completed',
         staff: { id: 'other', displayName: 'Marta' },
-      },
+      }),
     }),
   );
   await page.goto(url());

@@ -90,7 +90,9 @@ export function tillOf(
   amount ??= 0;
   if (amount > 0) methods.push({ method: 'bonusy', revenueGrosze: amount });
   const unpaid = report.totals.completed - report.totals.paid;
-  if (report.totals.paid === 0 && unpaid === 0 && !closing?.length) return null;
+  // Cash movements and counts need reconciliation even on a day without sales.
+  const hasCashActivity = closing && (close?.movements?.length || close?.close);
+  if (report.totals.paid === 0 && unpaid === 0 && !closing?.length && !hasCashActivity) return null;
   const revenueGrosze = closing
     ? methods.reduce((sum, row) => sum + row.revenueGrosze, 0)
     : totals.revenueGrosze;

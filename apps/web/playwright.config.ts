@@ -405,7 +405,10 @@ const mockedApps = [
   'week-visit-block-a11y',
   'tip-note',
   'who-settles',
-].map((name) => `**/app-${name}.spec.ts`);
+]
+  .map((name) => `**/app-${name}.spec.ts`)
+  // A new spec named app-<topic>.mocked.spec.ts needs no entry above.
+  .concat('**/app-*.mocked.spec.ts');
 
 /**
  * End-to-end check of the main scenario against a running API + web app + Mailpit
