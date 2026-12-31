@@ -45,10 +45,16 @@ function checkedCatalog<T extends StaffList | ServiceList>(items: T): T {
 // The API accepts minute precision even though the mobile form uses five-minute steps.
 const CLOCK = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
+function validId(id: unknown) {
+  return typeof id === 'string' && id.trim().length > 0;
+}
+
 function validPromotion(rule: Rule) {
   if (
     !Array.isArray(rule?.staffIds) ||
+    !rule.staffIds.every(validId) ||
     !Array.isArray(rule.serviceIds) ||
+    !rule.serviceIds.every(validId) ||
     !Number.isInteger(rule.discountPercent) ||
     rule.discountPercent < 1 ||
     rule.discountPercent > 90
@@ -70,6 +76,8 @@ function validPromotion(rule: Rule) {
     Array.isArray(rule.weekdays) &&
     rule.weekdays.length > 0 &&
     rule.weekdays.every((day) => WEEK.includes(day)) &&
+    typeof rule.start === 'string' &&
+    typeof rule.end === 'string' &&
     CLOCK.test(rule.start) &&
     (rule.end === '24:00' || CLOCK.test(rule.end)) &&
     rule.start < rule.end
@@ -236,18 +244,18 @@ export function HappyHoursScreen(props: {
           ? [unconfirmed.current]
           : fresh.rules;
       const next = mergePromotion(current, change);
+      // An echoed rule can confirm a retry, but replacing the list needs every original id.
+      const ids = fresh.rules.map((rule) => rule.id);
+      if (next && (!ids.every(validId) || new Set(ids).size !== ids.length)) {
+        throw new Error('Invalid promotion ids');
+      }
       if (next && next.length > 20) {
         setRules(promotionRows(fresh.rules));
         setError(t.error.generic);
         return;
       }
       const saved = next
-        ? await api.saveHappyHours(
-            salon.orgId,
-            salon.locationId,
-            next,
-            fresh.rules.map((rule) => rule.id),
-          )
+        ? await api.saveHappyHours(salon.orgId, salon.locationId, next, ids)
         : fresh;
       checkedPromotions(saved);
       if (next && saved.rules.length !== next.length) {
