@@ -32,6 +32,8 @@ export function minutesLeft(expiresAt: string, now = Date.now()) {
   const ms = parseInstant(expiresAt) - now;
   return Number.isFinite(ms) ? Math.max(0, Math.ceil(ms / 60000)) : 0;
 }
+class InvalidOfferReply extends TypeError {}
+
 export async function answerOffer(
   api: ClientApi,
   entry: ClientWaitlistEntry,
@@ -47,7 +49,8 @@ export async function answerOffer(
   try {
     const updated = await withNetworkTimeout(api.respondToOffer(entry.id, action, number));
     // An ambiguous confirmation needs the same reconciliation as a lost response.
-    if (!updated?.id || updated.id !== entry.id) throw new TypeError('Mismatched waitlist entry');
+    if (!updated?.id || updated.id !== entry.id)
+      throw new InvalidOfferReply('Mismatched waitlist entry');
     // A stale decline cannot undo a booking already confirmed from the email link.
     if (updated.status === 'booked') return 'confirm';
     if (action === 'decline' && updated.status === 'waiting') return 'decline';
@@ -60,7 +63,7 @@ export async function answerOffer(
       updated.offer.expiresAt === entry.offer?.expiresAt
     )
       return action;
-    throw new TypeError('Invalid waitlist offer response');
+    throw new InvalidOfferReply('Invalid waitlist offer response');
   } catch (error) {
     const gone =
       error instanceof ApiError &&
@@ -68,14 +71,17 @@ export async function answerOffer(
       (error.status === 410 || error.status === 409);
     const conflict = error instanceof ApiError && (gone || error.status === 409);
     const lost = !(error instanceof ApiError) && isNetworkError(error) && api.signedIn;
-    if (action === 'confirm' && (conflict || lost) && active()) {
+    const invalidReply = error instanceof InvalidOfferReply && api.signedIn;
+    const reconcile = action === 'confirm' ? conflict || lost : invalidReply;
+    if (reconcile && active()) {
       const list = await withNetworkTimeout(api.waitlist());
       const items = Array.isArray(list?.items) ? list.items : undefined;
       const current = items?.find((item) => item?.id === entry.id);
       if (current?.status === 'booked') return 'confirm';
+      if (action === 'decline' && current?.status === 'waiting') return 'decline';
       // The active list omits booked entries. Disappearance alone is not proof.
       const offer = entry.offer;
-      if (items && !current && offer && active()) {
+      if (action === 'confirm' && items && !current && offer && active()) {
         const visits = await withNetworkTimeout(api.appointments('upcoming'));
         if (
           Array.isArray(visits?.items) &&
@@ -83,7 +89,17 @@ export async function answerOffer(
             (visit) =>
               visit?.status === 'confirmed' &&
               visit.salon?.slug === entry.salon.slug &&
-              visit.service?.id === entry.serviceId &&
+              // Incomplete entries can omit the service ID. Require a confirmed
+              // visit with the same duration in that exact staff and salon slot.
+              (entry.serviceId === undefined
+                ? invalidReply &&
+                  !!visit.id &&
+                  !!entry.salon.slug &&
+                  !!offer.staffName &&
+                  !!visit.service?.id &&
+                  offer.durationMinutes > 0 &&
+                  visit.service.durationMinutes === offer.durationMinutes
+                : visit.service?.id === entry.serviceId) &&
               visit.date === offer.date &&
               visit.time === offer.time &&
               visit.staff?.displayName === offer.staffName &&
