@@ -1,4 +1,5 @@
 import { STATUS_CODES } from 'node:http';
+import { safeError } from './safe-error';
 import {
   ArgumentsHost,
   Catch,
@@ -52,7 +53,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
     // Exceptions can quote entire requests. Even a valid client request id can be a phone or key.
     const trace =
       requestId && requestId !== request.header('x-request-id') ? ` (requestId=${requestId})` : '';
-    this.logger.error(`Unhandled error on ${request.method} ${logPath(request)}${trace}`);
+    this.logger.error(
+      `Unhandled error on ${request.method} ${logPath(request)}${trace}`,
+      safeError(exception),
+    );
     // A number that fits JavaScript but not its column (a "version" of 10 000 000 000).
     if ((exception as { code?: string } | null)?.code === 'P2020') {
       response.status(HttpStatus.BAD_REQUEST).json({

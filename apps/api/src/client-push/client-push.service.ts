@@ -5,6 +5,7 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
+import { safeError } from '../common/safe-error';
 import { z } from 'zod';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import type { Locale } from '../generated/prisma/client';
@@ -90,8 +91,8 @@ export class ClientPushService implements OnModuleInit, OnModuleDestroy {
     this.running = true;
     try {
       await this.checkReceipts();
-    } catch {
-      this.logger.error('Push receipt check failed');
+    } catch (error) {
+      this.logger.error('Push receipt check failed', safeError(error));
     } finally {
       this.running = false;
     }
@@ -145,8 +146,8 @@ export class ClientPushService implements OnModuleInit, OnModuleDestroy {
     if (!this.sender.enabled) return 0;
     try {
       return await this.deliver(notice);
-    } catch {
-      this.logger.warn(`Push ${notice.type} failed`);
+    } catch (error) {
+      this.logger.warn(`Push ${notice.type} failed`, safeError(error));
       return 0;
     }
   }

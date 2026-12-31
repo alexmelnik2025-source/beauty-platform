@@ -5,6 +5,7 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
+import { safeError } from '../common/safe-error';
 import { z } from 'zod';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import type { Locale, Prisma } from '../generated/prisma/client';
@@ -148,8 +149,8 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
   private async tick(): Promise<void> {
     try {
       await this.deliver();
-    } catch {
-      this.logger.error('Push cycle failed');
+    } catch (error) {
+      this.logger.error('Push cycle failed', safeError(error));
     }
   }
 

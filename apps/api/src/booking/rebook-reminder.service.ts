@@ -1,4 +1,5 @@
 import { queueCampaigns } from './rebook-reminder-campaigns';
+import { safeError } from '../common/safe-error';
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { notFound } from '../common/app-exception';
 import { APP_CONFIG, type AppConfig } from '../config/config';
@@ -49,8 +50,8 @@ export class RebookReminderService implements OnModuleInit, OnModuleDestroy {
     try {
       const queued = await this.run();
       if (queued > 0) this.logger.log(`Queued ${queued} salon marketing emails`);
-    } catch {
-      this.logger.error('Failed to queue rebooking reminders');
+    } catch (error) {
+      this.logger.error('Failed to queue rebooking reminders', safeError(error));
     } finally {
       this.running = false;
     }

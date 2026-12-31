@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { safeError } from '../common/safe-error';
 import {
   HttpStatus,
   Inject,
@@ -99,8 +100,8 @@ export class VisitPhotosService implements OnModuleInit, OnModuleDestroy {
     try {
       const removed = await this.purge();
       if (removed > 0) this.logger.log(`Deleted ${removed} old visit photos`);
-    } catch {
-      this.logger.error('Visit photo purge failed');
+    } catch (error) {
+      this.logger.error('Visit photo purge failed', safeError(error));
     }
   }
 

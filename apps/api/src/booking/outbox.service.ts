@@ -1,4 +1,5 @@
 import { MASTER_PICKS } from '../shop/master-picks';
+import { safeError } from '../common/safe-error';
 import { masterPicksMail } from '../shop/master-picks-mail';
 import {
   BIRTHDAY,
@@ -236,8 +237,8 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         this.lastAlertCheckAt = now;
         await this.checkAlerts();
       }
-    } catch {
-      this.logger.error('Outbox cycle failed');
+    } catch (error) {
+      this.logger.error('Outbox cycle failed', safeError(error));
     } finally {
       this.running = false;
     }
@@ -468,8 +469,8 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           },
           { idempotencyKey: `outbox-alert-${hour}-${to}` },
         );
-      } catch {
-        this.logger.error('Could not send the queue alert');
+      } catch (error) {
+        this.logger.error('Could not send the queue alert', safeError(error));
       }
     }
     return true;
