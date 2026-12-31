@@ -374,14 +374,29 @@ function SalonDay(props: DayScreenProps) {
               ),
           ) ||
           !Array.isArray(currentDay.appointments) ||
-          !currentDay.appointments.every(
-            (visit) => visit?.service && typeof visit.service === 'object',
-          ) ||
           (currentDay.blocks != null &&
             (!Array.isArray(currentDay.blocks) || !currentDay.blocks.every(Boolean)))
         ) {
           setError(t.error.generic);
           return;
+        }
+        let appointments = currentDay.appointments;
+        for (const [index, visit] of currentDay.appointments.entries()) {
+          if (!visit?.service || typeof visit.service !== 'object') {
+            setError(t.error.generic);
+            return;
+          }
+          const { name } = visit.service;
+          if (typeof name === 'string' && name.trim()) continue;
+          // Copy only on the first repair, keeping valid days intact.
+          if (appointments === currentDay.appointments) appointments = appointments.slice();
+          appointments[index] = {
+            ...visit,
+            service: {
+              ...visit.service,
+              name: calendarHeaderWords[props.locale].missingServiceName,
+            },
+          };
         }
         setCalendar({
           ...currentDay,
@@ -389,17 +404,7 @@ function SalonDay(props: DayScreenProps) {
             ...currentDay.location,
             timezone: currentDay.location.timezone || props.timeZone,
           },
-          appointments: currentDay.appointments.map((visit) => {
-            const { name } = visit.service;
-            if (typeof name === 'string' && name.trim()) return visit;
-            return {
-              ...visit,
-              service: {
-                ...visit.service,
-                name: calendarHeaderWords[props.locale].missingServiceName,
-              },
-            };
-          }),
+          appointments,
         });
         setReloads((n) => n + 1);
         setError('');
