@@ -1,3 +1,4 @@
+import { freshAddress } from './addresses';
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, request, type Server } from 'node:http';
@@ -35,6 +36,9 @@ export async function serveApp(app: string): Promise<{ url: string; server: Serv
   const mocked = test.info().project.name === 'app-mocked';
   const api = new URL(process.env.API_URL ?? 'http://localhost:4000');
 
+  // Every preview is a phone of its own: from one shared address the suite runs into the limit of
+  // 20 sign-in codes an hour. A test that sets its own address keeps it.
+  const phone = freshAddress();
   const server = createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0]!;
     if (path.startsWith('/v1/')) {
@@ -48,7 +52,7 @@ export async function serveApp(app: string): Promise<{ url: string; server: Serv
           port: api.port,
           path: req.url,
           method: req.method,
-          headers: { ...req.headers, host: api.host },
+          headers: { ...phone, ...req.headers, host: api.host },
         },
         (answer) => {
           res.writeHead(answer.statusCode ?? 502, answer.headers);

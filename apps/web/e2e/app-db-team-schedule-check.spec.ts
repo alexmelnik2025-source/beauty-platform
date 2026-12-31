@@ -109,7 +109,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await target(button(page, t.day.refresh), t.day.refresh);
         await button(page, t.day.refresh).click();
         await button(page, z.newPerson).click();
-        expect(memberReads).toBe(1);
+        await expect.poll(() => memberReads).toBe(1);
         await target(field(page, z.email), z.email);
         await field(page, z.email).fill(email);
         await target(button(page, z.send), z.send);

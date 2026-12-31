@@ -43,7 +43,7 @@ for (const width of [320, 390]) {
           const url = page.getByText(/\/pl\/b\/studio-dr$/);
           await expectAuditTextFits(url);
           await share.click();
-          expect(shared).toEqual([await url.innerText()]);
+          await expect.poll(() => shared).toEqual([await url.innerText()]);
         } else {
           await expect(share).toHaveCount(0);
         }

@@ -71,7 +71,7 @@ test('guard keeps input through field errors and a failed save, then retries onc
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     await button(g.turnOff).click();
     await button(g.no).click();
-    expect(writes).toHaveLength(3);
+    await expect.poll(() => writes).toHaveLength(3);
     await button(g.turnOff).click();
     await button(g.offYes).click();
     await expect(page.getByText(g.offList, { exact: true })).toBeVisible();

@@ -66,7 +66,7 @@ test('saving a service keeps keyboard focus inside the sheet and sends only once
     await save.click({ force: true });
     await page.keyboard.press('Space');
     await name.press('Enter');
-    expect(requests).toBe(1);
+    await expect.poll(() => requests).toBe(1);
   } finally {
     release();
   }

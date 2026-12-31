@@ -78,7 +78,7 @@ for (const width of [320, 1280]) {
         exact: true,
       });
       await cover.click();
-      expect(order).toEqual(['c', 'a', 'b']);
+      await expect.poll(() => order).toEqual(['c', 'a', 'b']);
       await button(page, '‹ ' + pl.navigation.settings).click();
       await expect(heading).toHaveCount(0);
       expect(attempts).toBe(2);

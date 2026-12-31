@@ -369,7 +369,7 @@ test('payment on another phone refreshes the visit without repeating the charge'
     await button(page, v.unmarkPaid).click();
     await expect(page.getByText(v.unpayAsk, { exact: false })).toBeVisible();
     await button(page, v.keepPayment).click();
-    expect(requests).toEqual([{ version: 1, paid: true, method: 'transfer' }]);
+    await expect.poll(() => requests).toEqual([{ version: 1, paid: true, method: 'transfer' }]);
   } finally {
     app.server.close();
   }

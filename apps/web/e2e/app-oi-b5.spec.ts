@@ -84,7 +84,7 @@ for (const width of [320, 390]) {
     await expect(cancel).toHaveCount(0);
     await menu.click();
     await cancel.click();
-    expect(writes).toEqual(['POST ewa/hand-over']);
+    await expect.poll(() => writes).toEqual(['POST ewa/hand-over']);
     await cancel.click();
     const status = page.getByRole('status');
     await expect(status).toHaveText(o.emptyOpen);

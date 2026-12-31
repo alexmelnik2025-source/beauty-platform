@@ -189,7 +189,7 @@ for (const accepted of [false, true]) {
       await button(page, t.shop.back).click();
       await expect(search).toHaveValue('IQ-3');
       await row.click();
-      expect(writes).toBe(1);
+      await expect.poll(() => writes).toBe(1);
       expect(reads).toBe(2);
       return;
     }
@@ -198,7 +198,7 @@ for (const accepted of [false, true]) {
     await button(page, t.shop.back).click();
     await expect(search).toHaveValue('IQ-3');
     await row.click();
-    expect(writes).toBe(1);
+    await expect.poll(() => writes).toBe(1);
     await save.evaluate((el) => {
       (el as HTMLElement).click();
       (el as HTMLElement).click();
@@ -212,7 +212,7 @@ for (const accepted of [false, true]) {
     await button(page, t.shop.back).click();
     await expect(search).toHaveValue('IQ-3');
     await row.click();
-    expect(writes).toBe(2);
+    await expect.poll(() => writes).toBe(2);
     expect(reads).toBe(4);
   });
 }

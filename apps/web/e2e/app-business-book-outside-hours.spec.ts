@@ -120,15 +120,17 @@ for (const width of [320, 390]) {
       await button(pl.newVisit.save + ' · 90 zł').click();
       await expect(page.getByRole('heading', { name: pl.newVisit.title })).toHaveCount(0);
       await button(pl.visit.back).click();
-      expect(writes).toEqual([
-        {
-          serviceId: 'cut',
-          staffId: 'anna',
-          customer: { ...customer, locale: 'pl' },
-          start: visit.start,
-          allowOutsideHours: true,
-        },
-      ]);
+      await expect
+        .poll(() => writes)
+        .toEqual([
+          {
+            serviceId: 'cut',
+            staffId: 'anna',
+            customer: { ...customer, locale: 'pl' },
+            start: visit.start,
+            allowOutsideHours: true,
+          },
+        ]);
       await expect(page.getByText('18:00–19:00', { exact: true }).first()).toBeVisible();
       await expect(page.getByText(customer.name, { exact: true }).first()).toBeVisible();
       await page.getByTestId('calendar-summary-action').click();
