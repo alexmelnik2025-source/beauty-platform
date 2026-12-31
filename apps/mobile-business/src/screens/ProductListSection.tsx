@@ -172,6 +172,8 @@ export function ProductListSection(props: {
     'products.unconfirmed',
     {},
   );
+  const verificationRead = useRef<AbortController | null>(null);
+  useEffect(() => () => verificationRead.current?.abort(), []);
   const historyRequest = useRef<{ id: string; pending: boolean } | null>(null);
   const [checkError, setCheckError] = useState<{ id: string; message: string } | null>(null);
   const exporting = useRef(false);
@@ -313,11 +315,13 @@ export function ProductListSection(props: {
     const { id } = before;
     setCheckError(null);
     const read = screenRead(() => void verify(before));
+    verificationRead.current = read;
     try {
       const list = await withNetworkTimeout(
         api.products(salon.orgId, salon.locationId, read.signal),
         read.signal,
       );
+      if (read.signal.aborted) return;
       const after = list.products.find((item) => item.id === id);
       onProductsChanged(list.products);
       refreshHistory(id, !after);
@@ -344,8 +348,10 @@ export function ProductListSection(props: {
         return next;
       });
     } catch (cause) {
-      setCheckError({ id, message: errorText(cause, t) || t.error.network });
+      if (!read.signal.aborted)
+        setCheckError({ id, message: errorText(cause, t) || t.error.network });
     } finally {
+      verificationRead.current = null;
       read.abort();
       submitting.current = false;
       setBusy(false);
@@ -412,9 +418,11 @@ export function ProductListSection(props: {
   const deliveryCount = parseDelivery(delivery);
   const writeOffCount = parseDelivery(writeOff.quantity);
   const { countedSize, stockPieces, stockValue, stockCost, suppliers, toOrder } = useMemo(() => {
-    const counted = (products ?? []).filter((x) => x.stockQuantity !== null);
+    const counted = (products ?? []).filter((x) => x.stockQuantity != null);
     const stockPieces = counted.reduce((n, x) => n + (x.stockQuantity ?? 0), 0);
-    const stockValue = counted.reduce((sum, x) => sum + (x.stockQuantity ?? 0) * x.priceGrosze, 0);
+    const stockValue = counted.every((x) => Number.isFinite(x.priceGrosze))
+      ? counted.reduce((sum, x) => sum + (x.stockQuantity ?? 0) * x.priceGrosze, 0)
+      : null;
     // Task 448: at purchase prices — only when every counted product has one.
     const stockCost = counted.every((x) => x.purchasePriceGrosze !== null)
       ? counted.reduce((sum, x) => sum + (x.stockQuantity ?? 0) * (x.purchasePriceGrosze ?? 0), 0)
@@ -582,7 +590,10 @@ export function ProductListSection(props: {
         <View style={styles.controls}>
           {countedSize > 0 ? (
             <Text style={styles.text} testID="products-stock-value">
-              {fill(p.stockValue, { amount: money(stockValue), n: String(stockPieces) })}
+              {fill(p.stockValue, {
+                amount: stockValue === null ? '—' : money(stockValue),
+                n: String(stockPieces),
+              })}
               {stockCost !== null ? ` ${fill(p.stockCostValue, { amount: money(stockCost) })}` : ''}
             </Text>
           ) : null}
@@ -923,7 +934,7 @@ export function ProductListSection(props: {
                       onPress={() => {
                         setDraft({
                           name: x.name,
-                          price: amountInput(x.priceGrosze) || '0',
+                          price: x.priceGrosze === 0 ? '0' : amountInput(x.priceGrosze),
                           cost:
                             x.purchasePriceGrosze === null
                               ? ''
@@ -1278,11 +1289,14 @@ const ProductRow = memo(function ProductRow({
   const card = details && 'card' in details ? details.card : undefined;
   const p = t.products;
   const price = useMemo(
-    () => formatPrice(product.priceGrosze, salon.currency, locale),
+    () =>
+      Number.isFinite(product.priceGrosze)
+        ? formatPrice(product.priceGrosze, salon.currency, locale)
+        : '—',
     [product.priceGrosze, salon.currency, locale],
   );
   const stock =
-    product.stockQuantity === null
+    product.stockQuantity == null
       ? p.historyNotCounted
       : product.stockQuantity === 0
         ? p.stockNone
