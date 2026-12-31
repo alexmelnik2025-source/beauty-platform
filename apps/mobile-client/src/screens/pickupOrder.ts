@@ -129,7 +129,23 @@ export async function orderPickup(
     body: JSON.stringify({ ...body, ...guest }),
   });
   // As with truncated JSON, the write may have succeeded. Keep the retry key.
-  if (!validOrder(ticket) || !ticket.items.length || !validPickupTime(ticket))
+  if (
+    !validOrder(ticket) ||
+    !ticket.items.length ||
+    !validPickupTime(ticket) ||
+    parseInstant(ticket.pickupAt!) !== parseInstant(body.pickupAt) ||
+    (ticket.paymentMethod !== undefined && ticket.paymentMethod !== 'at_salon') ||
+    typeof ticket.currency !== 'string' ||
+    !ticket.currency.trim() ||
+    !Number.isSafeInteger(ticket.totalGrosze) ||
+    ticket.totalGrosze < 0 ||
+    ticket.items.some(
+      (item) =>
+        !item.name.trim() ||
+        (item.unitPriceGrosze !== undefined &&
+          (!Number.isSafeInteger(item.unitPriceGrosze) || item.unitPriceGrosze < 0)),
+    )
+  )
     throw new SyntaxError('Invalid pickup ticket');
   return ticket;
 }
