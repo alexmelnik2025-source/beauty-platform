@@ -102,7 +102,7 @@ export function ProductVisibility({
       if (current === revision.current) setSearchError(errorText(e, t) || t.error.network);
     }
   }
-  async function run(action?: () => Promise<unknown>) {
+  async function run(action?: () => Promise<boolean>) {
     if (submitting.current) return;
     const signal = lifetime.current!.signal;
     submitting.current = true;
@@ -110,8 +110,9 @@ export function ProductVisibility({
     setError('');
     try {
       if (action) {
-        await action();
+        const confirmed = await action();
         if (signal.aborted) return;
+        if (!confirmed) return setError(t.error.generic);
         pendingCardId.current = null;
         setWritten(product);
         setPicking(false);
@@ -137,12 +138,22 @@ export function ProductVisibility({
       if (!signal.aborted) setBusy(false);
     }
   }
-  function patch(changes: {
+  async function update(changes: {
     inSalonShop?: boolean;
     inMarketplace?: boolean;
     catalogProductId?: string | null;
   }) {
-    return run(() => api.updateProduct(salon.orgId, salon.locationId, product.id, changes));
+    const saved = await api.updateProduct(salon.orgId, salon.locationId, product.id, changes);
+    return (
+      saved?.id === product.id &&
+      (changes.inSalonShop === undefined || saved.inSalonShop === changes.inSalonShop) &&
+      (changes.inMarketplace === undefined || saved.inMarketplace === changes.inMarketplace) &&
+      (changes.catalogProductId === undefined ||
+        saved.catalogProductId === changes.catalogProductId)
+    );
+  }
+  function patch(changes: Parameters<typeof update>[0]) {
+    return run(() => update(changes));
   }
   // The shop also handles read errors in its header. Keep stale actions out
   // of reach until a refreshed inventory replaces this product.
@@ -296,11 +307,11 @@ export function ProductVisibility({
                             ? product.barcode
                             : null,
                       });
-                      if (signal.aborted) return;
+                      if (signal.aborted) return false;
                       if (!hasText(made?.id)) throw new Error('Missing catalog card id');
                       pendingCardId.current = made.id;
                     }
-                    await api.updateProduct(salon.orgId, salon.locationId, product.id, {
+                    return update({
                       catalogProductId: pendingCardId.current,
                     });
                   })
