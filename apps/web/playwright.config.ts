@@ -220,6 +220,7 @@ const mockedApps = [
   'i038-client-actions',
   'i035-salon-offline',
   'i036-client-offline',
+  'i046-calendar',
   'ia-salons-setup',
   'ib-client-shop',
   'ic-shop-ops',
