@@ -1,3 +1,4 @@
+import { preferenceWords } from '../locales/preferenceWords';
 import { FormScrollView } from '../FormScrollView';
 import type { ComponentRef, ReactNode } from 'react';
 import {
@@ -163,6 +164,7 @@ type DayScreenProps = {
   canChangeSalon: boolean;
   onChangeSalon: () => void;
   onSignOut: () => void;
+  localeError?: string;
   onLocale: (locale: Locale) => void;
 };
 
@@ -229,6 +231,8 @@ function SalonDay(props: DayScreenProps) {
   // A specialist's day (counts, money, plan to share) stays about their own visits.
   const ownDay = salon.role === 'staff' && !myPerms?.permissions.frontDesk;
   const seesAll = salon.role !== 'staff' || !!myPerms?.permissions.viewAllAppointments;
+  const [filterUnsaved, setFilterUnsaved] = useState(false);
+  const filterWrite = useRef(0);
   /** "My calendar" kept on this device; null until it is read. */
   const [ownOnly, setOwnOnly] = useState<boolean | null>(null);
   useEffect(() => {
@@ -844,14 +848,22 @@ function SalonDay(props: DayScreenProps) {
 
   const scope =
     ownDay && seesAll && mineId && ownOnly !== null ? (
-      <CalendarScope
-        t={t}
-        own={ownOnly}
-        onChange={(own) => {
-          setOwnOnly(own);
-          if (userId) void saveOwnCalendar(userId, salon.locationId, own);
-        }}
-      />
+      <>
+        <CalendarScope
+          t={t}
+          own={ownOnly}
+          onChange={(own) => {
+            setOwnOnly(own);
+            if (!userId) return;
+            const attempt = ++filterWrite.current;
+            setFilterUnsaved(false);
+            void saveOwnCalendar(userId, salon.locationId, own).then((saved) => {
+              if (attempt === filterWrite.current) setFilterUnsaved(!saved);
+            });
+          }}
+        />
+        {filterUnsaved && <ErrorText>{preferenceWords[props.locale].calendar}</ErrorText>}
+      </>
     ) : undefined;
 
   if (weekOpen) {

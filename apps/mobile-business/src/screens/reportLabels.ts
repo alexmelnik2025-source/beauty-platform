@@ -1,3 +1,4 @@
+import { dateFormatter } from '../dateFormatter';
 import type { Locale } from '../api';
 import { isScheduleDate } from '../day';
 import { pluralForm } from '../plural';
@@ -214,16 +215,25 @@ function reportKeyDate(key: string) {
   return isScheduleDate(day) ? new Date(day) : null;
 }
 
+const chartDates = {
+  day: dateFormatter({ day: 'numeric', month: 'short' }),
+  dayYear: dateFormatter({ day: 'numeric', month: 'short', year: 'numeric' }),
+  month: dateFormatter({ month: 'short' }),
+  monthYear: dateFormatter({ month: 'short', year: 'numeric' }),
+};
+
 export function reportDate(key: string, locale: Locale, includeYear = false) {
   const date = reportKeyDate(key);
   if (!date) return '—';
   const month = key.length === 7;
-  return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, {
-    timeZone: 'UTC',
-    day: month ? undefined : 'numeric',
-    month: 'short',
-    year: includeYear ? 'numeric' : undefined,
-  })
+  const format = month
+    ? includeYear
+      ? chartDates.monthYear
+      : chartDates.month
+    : includeYear
+      ? chartDates.dayYear
+      : chartDates.day;
+  return format(locale === 'en' ? 'en-GB' : locale, 'UTC')
     .format(date)
     .replace(/\.$/, '');
 }

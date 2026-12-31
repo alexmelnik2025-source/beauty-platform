@@ -34,6 +34,9 @@ export function HoursRow(props: {
         accessibilityLabel={`${label}: ${key === 'start' ? s.timeFrom : s.timeTo} ${value[key]}`}
         accessibilityState={{ expanded, disabled }}
         aria-expanded={expanded}
+        aria-invalid={!!props.error}
+        aria-describedby={props.error ? errorId : undefined}
+        accessibilityHint={props.error}
         disabled={disabled}
         onPress={() => setOpen(expanded ? null : key)}
         style={[styles.time, expanded && styles.timeOpen, !!props.error && styles.timeBad]}
@@ -132,16 +135,22 @@ export function BreakForm(props: {
   const s = t.schedule;
   const [pause, setPause] = useState<Interval>({ start: '13:00', end: '14:00' });
   const [chosen, setChosen] = useState(() => (days ?? []).map((day) => day.weekday));
-  const [problem, setProblem] = useState('');
+  // A working day can be switched off while the break form stays open.
+  const selected = chosen.filter((weekday) => days?.some((day) => day.weekday === weekday));
+  const [badDay, setBadDay] = useState<string | null>(null);
+  const problem =
+    badDay !== null && (!days || days.some((day) => day.name === badDay))
+      ? fill(s.badBreak, { day: badDay })
+      : undefined;
   return (
     <Card>
       <HoursRow
         label={s.break}
         value={pause}
         disabled={disabled}
-        error={problem || undefined}
+        error={problem}
         onChange={(next) => {
-          setProblem('');
+          setBadDay(null);
           setPause(next);
         }}
         t={t}
@@ -159,7 +168,7 @@ export function BreakForm(props: {
                 aria-checked={on}
                 disabled={disabled}
                 onPress={() => {
-                  setProblem('');
+                  setBadDay(null);
                   setChosen(on ? chosen.filter((day) => day !== weekday) : [...chosen, weekday]);
                 }}
                 style={[styles.dayChip, on && styles.dayChipOn]}
@@ -173,10 +182,9 @@ export function BreakForm(props: {
       <View style={styles.actions}>
         <Button
           label={s.breakSave}
-          disabled={disabled || (!!days && chosen.length === 0)}
+          disabled={disabled || (!!days && selected.length === 0)}
           onPress={() => {
-            const day = props.onAdd(pause, chosen);
-            if (day !== null) setProblem(fill(s.badBreak, { day }));
+            setBadDay(props.onAdd(pause, selected));
           }}
         />
         <Button kind="link" disabled={disabled} label={s.cancel} onPress={props.onCancel} />

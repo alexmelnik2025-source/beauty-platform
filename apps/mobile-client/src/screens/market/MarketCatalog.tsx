@@ -174,15 +174,14 @@ export function MarketCatalog(props: CatalogProps) {
     () => (savedOnly ? results.filter((item) => savedIds.has(item.id)) : results),
     [results, savedOnly, savedIds],
   );
-  const filtered = !!(
-    category ||
-    query.trim() ||
+  const hasFilters = !!(
     filters.brand ||
     filters.salon ||
     filters.available ||
     filters.min != null ||
     filters.max != null
   );
+  const filtered = !!(category || query.trim() || hasFilters);
   const home = !filtered && !savedOnly && !state.all && !filters.price;
   const update = (patch: Partial<CatalogState>) => props.onChange({ ...state, ...patch });
   const reset = () => props.onChange(initialCatalog);
@@ -405,7 +404,7 @@ export function MarketCatalog(props: CatalogProps) {
               })}
             </ScrollView>
           )}
-          {items.length > 0 && (
+          {(items.length > 0 || hasFilters || !!filters.price) && (
             <View style={{ gap: 10 }}>
               {!home && (
                 <MarketFilters {...controls}>

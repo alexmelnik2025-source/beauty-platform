@@ -192,7 +192,16 @@ function browserDrafts(prefix: string) {
     async discard() {
       closed = true;
       try {
-        for (const key of keys()) globalThis.localStorage.removeItem(key);
+        for (const key of keys()) {
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              globalThis.localStorage.removeItem(key);
+              break;
+            } catch {
+              // Retry once, then continue clearing the other fields.
+            }
+          }
+        }
       } catch {
         /* Storage is unavailable. */
       }

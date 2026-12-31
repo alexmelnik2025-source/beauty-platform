@@ -87,6 +87,21 @@ function cleanPart(value: unknown) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+export function validOrderContents(order: ShippingOrder) {
+  return (
+    Number.isSafeInteger(order.totalGrosze) &&
+    order.totalGrosze >= 0 &&
+    Array.isArray(order.items) &&
+    order.items.every(
+      (item) =>
+        typeof item?.name === 'string' &&
+        item.name.trim().length > 0 &&
+        Number.isSafeInteger(item.quantity) &&
+        item.quantity > 0,
+    )
+  );
+}
+
 function incompleteDelivery(order: ShippingOrder, updated: ShippingOrder) {
   // A status change must not erase the address or shipment details already on file.
   const fields = ['street', 'postalCode', 'city', 'country', 'carrier', 'trackingNumber'] as const;
@@ -164,16 +179,10 @@ export function ShippingOrderRow({
         updated?.id !== order.id ||
         updated.status !== action.status ||
         typeof updated.name !== 'string' ||
-        !Array.isArray(updated.items) ||
+        !validOrderContents(updated) ||
         updated.items.length === 0 ||
-        updated.items.some(
-          (item) =>
-            typeof item?.name !== 'string' ||
-            !Number.isInteger(item.quantity) ||
-            item.quantity <= 0,
-        ) ||
+        updated.items.length !== order.items.length ||
         incompleteDelivery(order, updated) ||
-        !Number.isFinite(updated.totalGrosze) ||
         !/^[a-z]{3}$/i.test(updated.currency)
       ) {
         throw new Error('Invalid shipping order response');
