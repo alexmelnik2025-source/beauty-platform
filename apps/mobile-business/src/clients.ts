@@ -1,3 +1,4 @@
+import { dateFormatter } from './dateFormatter';
 import { readTimeout, screenRead } from './network';
 import { moneyLocale } from './money';
 import type { CustomerDetail, CustomerList, LoyaltyAccount, PermissionCatalog } from './api';
@@ -181,16 +182,15 @@ export function bonusSummary(
   return { mode: account.mode, balance: account.balance, tier, coupons };
 }
 
+const clientDate = dateFormatter({ day: '2-digit', month: '2-digit', year: 'numeric' });
+const salonMonthDay = dateFormatter({ month: '2-digit', day: '2-digit' });
+const birthdayDate = dateFormatter({ day: 'numeric', month: 'long' });
+
 /** "do 31.12.2026" — the last day of a coupon, in the salon's time zone. */
 export function dateIn(iso: string, timeZone: string, locale: DayLocale): string {
   const instant = Date.parse(iso);
   if (!Number.isFinite(instant)) return '—';
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale], {
-    timeZone,
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  }).format(new Date(instant));
+  return clientDate(INTL_LOCALE[locale], timeZone).format(new Date(instant));
 }
 
 /**
@@ -205,17 +205,11 @@ export function birthdayText(
 ): string {
   const [month, day] = typeof birthday === 'string' ? birthday.split('-') : [];
   if (!day || !month || parseBirthday(day, month) !== birthday) return '—';
-  const today = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now);
+  const today = salonMonthDay('en-CA', timeZone).format(now);
   if (birthday === today) return todayWord;
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale], {
-    timeZone: 'UTC',
-    day: 'numeric',
-    month: 'long',
-  }).format(new Date(Date.UTC(2000, Number(month) - 1, Number(day))));
+  return birthdayDate(INTL_LOCALE[locale], 'UTC').format(
+    new Date(Date.UTC(2000, Number(month) - 1, Number(day))),
+  );
 }
 
 const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
