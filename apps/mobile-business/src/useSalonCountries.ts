@@ -12,6 +12,7 @@ function checkedCountries(rows: LocationCountry[]): LocationCountry[] | 'failed'
   const fields = ['country', 'name', 'timezone', 'currency', 'postalCodePattern'] as const;
   for (const row of rows) {
     if (fields.some((key) => typeof row?.[key] !== 'string' || !row[key].trim())) return 'failed';
+    if (!/^[A-Z]{2}$/.test(row.country) || !/^[A-Z]{3}$/.test(row.currency)) return 'failed';
     const prior = countries.get(row.country);
     if (prior && fields.some((key) => prior[key] !== row[key])) return 'failed';
     // Compile here so a malformed pattern reaches the existing load error handler.
@@ -45,7 +46,8 @@ export function useSalonCountries(api: BusinessApi, locale: Locale, enabled = tr
   const options = countries.map((c) => {
     let label = c.name;
     try {
-      label = new Intl.DisplayNames([locale], { type: 'region' }).of(c.country) ?? label;
+      const localized = new Intl.DisplayNames([locale], { type: 'region' }).of(c.country);
+      if (localized?.trim() && localized !== c.country) label = localized;
     } catch {
       // Some Hermes versions do not provide localized region names.
     }
