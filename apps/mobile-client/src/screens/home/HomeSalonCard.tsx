@@ -1,3 +1,4 @@
+import { useSingleTap } from '../profile/useSingleTap';
 import { useLargeText } from '../useLargeText';
 import { useId, useState, type ReactNode } from 'react';
 import { Image, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -24,6 +25,7 @@ export function HomeSalonCard(props: {
   favoriteHint?: string;
 }) {
   const { salon, details, variant, locale, t } = props;
+  const open = useSingleTap(() => props.onOpen(salon));
   const large = useLargeText();
   const nameId = useId();
   const scoreId = useId();
@@ -91,7 +93,7 @@ export function HomeSalonCard(props: {
           [score && scoreId, location && locationId, info && infoId].filter(Boolean).join(' ') ||
           undefined
         }
-        onPress={() => props.onOpen(salon)}
+        onPress={open}
         style={styles.card}
       >
         <View
