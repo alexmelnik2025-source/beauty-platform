@@ -213,6 +213,7 @@ const mockedApps = [
   'hy-vouchers-guard',
   'hz-rights-profile',
   'i044-client-codes',
+  'i043-salon-labels',
   'ia-salons-setup',
   'ib-client-shop',
   'ic-shop-ops',
