@@ -102,7 +102,8 @@ for (const width of [320, 1280]) {
       };
     });
     await track.click();
-    await expect(page.getByRole('alert')).toHaveText(t.error.network);
+    // The link did not open: that is not a lost connection.
+    await expect(page.getByRole('alert')).toHaveText(t.error.generic);
     await button(page, t.retry + ': MH/25').click();
     await expect(track).toBeVisible();
     await expect

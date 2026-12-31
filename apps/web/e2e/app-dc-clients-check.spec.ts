@@ -203,7 +203,9 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         expect(releases).toBe(1);
         const p = t.clientPrivacy;
         if (role === 'owner') {
-          await page.route(detail + '/export', (route) => route.fulfill({ json: card }));
+          await page.route(detail + '/export', (route) =>
+            route.fulfill({ json: { client: card } }),
+          );
           await page.route(detail + '/export', (route) => route.abort('internetdisconnected'), {
             times: 1,
           });

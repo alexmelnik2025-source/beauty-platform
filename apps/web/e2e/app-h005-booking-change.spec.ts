@@ -39,7 +39,7 @@ for (const scale of [130, 200]) {
       }),
     );
     await page.route('**/v1/client/appointments/past/products/used', (r) =>
-      r.fulfill({ json: { products: [wax] } }),
+      r.fulfill({ json: { products: [{ ...wax, reservedForNext: false }] } }),
     );
     await page.route('**/v1/public/locations/studio-nz/products', (route) => resolveCatalog(route));
     const client = await serveApp('mobile-client');

@@ -64,8 +64,21 @@ export function formFailure(
   return { message, ...(isNetworkError(error) ? { retry } : {}) };
 }
 
+/**
+ * On phones Expo replaces the global fetch and reports a lost connection as a plain Error with
+ * this prefix, not as the browser's TypeError. Its class is not exported.
+ */
+function isNativeFetchFailure(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    error.message.startsWith('fetch failed: ') &&
+    !/abort|cancel/i.test(error.message)
+  );
+}
+
 export function isNetworkError(error: unknown): boolean {
   return (
+    isNativeFetchFailure(error) ||
     (error instanceof Error && error.name === 'TimeoutError') ||
     (error instanceof TypeError && error.name !== 'AbortError') ||
     (error instanceof ApiError && [408, 502, 503, 504].includes(error.status))
