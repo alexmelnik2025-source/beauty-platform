@@ -76,13 +76,15 @@ export function MarketProduct(
 
   const productOffers = useMemo(
     () =>
-      (p.offers ?? []).filter(
+      (Array.isArray(p.offers) ? p.offers : []).filter(
         (o) =>
           o?.productId &&
           o.salon?.slug &&
           o.salon.name &&
           o.currency &&
-          Number.isFinite(o.priceGrosze),
+          typeof o.available === 'boolean' &&
+          Number.isSafeInteger(o.priceGrosze) &&
+          o.priceGrosze >= 0,
       ),
     [p.offers],
   );
