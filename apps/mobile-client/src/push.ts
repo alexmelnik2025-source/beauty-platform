@@ -98,9 +98,15 @@ export function useClientPush(
       const handled = new Set<string>();
       function tapped(response: NotificationResponse | null) {
         if (!active || !response) return;
-        const request = response.notification.request;
+        const request = response.notification?.request;
         notifications.clearLastNotificationResponse();
-        if (handled.has(request.identifier)) return;
+        if (
+          !request?.content ||
+          typeof request.identifier !== 'string' ||
+          !request.identifier.trim() ||
+          handled.has(request.identifier)
+        )
+          return;
         handled.add(request.identifier);
         const appointment = appointmentFromPush(request.content.data);
         const entry = waitlistEntryFromPush(request.content.data);
@@ -151,7 +157,7 @@ export function useClientPush(
       const { data: token } = await notifications.getExpoPushTokenAsync({
         projectId: process.env.EXPO_PUBLIC_EAS_PROJECT_ID,
       });
-      if (active) setDevice({ personId: id, token });
+      if (active && typeof token === 'string' && token.trim()) setDevice({ personId: id, token });
     }
     void start(personId).catch(() => undefined);
     return () => {

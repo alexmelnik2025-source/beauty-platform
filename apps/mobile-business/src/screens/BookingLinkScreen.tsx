@@ -233,7 +233,7 @@ function BookingLinks(props: Props) {
   const [expanded, setExpanded] = useState<boolean | null>(null);
   const [location, setLocation] = useState<Location | null>(null);
   const [team, setTeam] = useState<StaffList>([]);
-  const staff = useMemo(() => team.filter((s) => hasStaffId(s) && s.active), [team]);
+
   const [qrStaff, setQrStaff] = useState('');
   const [staffInfo, setStaffInfo] = useState<{ id: string; result: ShareResult } | null>(null);
   const [failure, setFailure] = useState<{ cause: unknown } | null>(null);
@@ -313,6 +313,18 @@ function BookingLinks(props: Props) {
   }
 
   const links = useMemo(() => location && salonLinks(location), [location]);
+  const staff = useMemo(
+    () =>
+      team.filter(
+        (s) =>
+          hasStaffId(s) &&
+          s.active &&
+          typeof s.displayName === 'string' &&
+          s.displayName.trim() &&
+          links?.staffQr(s.id),
+      ),
+    [team, links],
+  );
   const name = location ? salonName(location, salon) : '';
   const specialist = staff.find((s) => s.id === qrStaff);
   const specialistLink = links && specialist ? links.staffQr(specialist.id) : null;
@@ -348,6 +360,7 @@ function BookingLinks(props: Props) {
 
   const copyShort = async () => {
     if (!links) return;
+    setShortInfo(null);
     try {
       if (Platform.OS === 'web') await navigator.clipboard.writeText(links.short);
       else Clipboard.setString(links.short);

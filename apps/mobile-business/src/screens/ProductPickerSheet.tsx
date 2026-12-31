@@ -1,4 +1,4 @@
-import { useMemo, useEffect, useState } from 'react';
+import { memo, useCallback, useMemo, useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -64,6 +64,11 @@ export function ProductPickerSheet({
   const products = useMemo(() => selectableProducts(source), [source]);
   const [query, setQuery] = useState('');
   const [selection, setSelection] = useState<string[]>([]);
+  const toggle = useCallback((id: string) => {
+    setSelection((current) =>
+      current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
+    );
+  }, []);
   const [cards, setCards] = useState<Record<string, CatalogProduct>>({});
   const [cardFailure, setCardFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -238,50 +243,18 @@ export function ProductPickerSheet({
                     onSell={sale.onSell}
                   />
                 );
-              const card = cards[item.catalogProductId ?? ''];
               const saved = used.has(item.id);
-              const checked = saved || selected.has(item.id);
-              const stock = visitStockLabel(item, t.products) || t.products.stocktakeWasNone;
-              const details = [card?.brand, money(item.priceGrosze), stock]
-                .filter(Boolean)
-                .join(' · ');
               return (
-                <Pressable
-                  accessibilityRole="checkbox"
-                  accessibilityLabel={item.name}
-                  accessibilityHint={details}
-                  accessibilityState={{ checked, disabled: busy || saved }}
-                  aria-checked={checked}
-                  aria-disabled={busy || saved}
+                <UsedProductRow
+                  api={api}
+                  item={item}
+                  card={cards[item.catalogProductId ?? '']}
+                  labels={t.products}
+                  money={money}
+                  checked={saved || selected.has(item.id)}
                   disabled={busy || saved}
-                  onPress={() =>
-                    setSelection((current) =>
-                      current.includes(item.id)
-                        ? current.filter((id) => id !== item.id)
-                        : [...current, item.id],
-                    )
-                  }
-                  style={styles.item}
-                >
-                  {card?.photoId ? (
-                    <Image
-                      accessible={false}
-                      style={styles.photo}
-                      source={{
-                        uri: api.absoluteUrl(
-                          '/v1/public/photos/' + encodeURIComponent(card.photoId),
-                        ),
-                      }}
-                    />
-                  ) : null}
-                  <View style={styles.description}>
-                    <Text style={styles.name}>{item.name}</Text>
-                    <Text style={styles.detail}>{details}</Text>
-                  </View>
-                  <View style={[styles.check, checked && styles.checked]}>
-                    <Text style={styles.tick}>{checked ? '✓' : ''}</Text>
-                  </View>
-                </Pressable>
+                  onToggle={toggle}
+                />
               );
             }}
           />
@@ -306,6 +279,61 @@ export function ProductPickerSheet({
     </Modal>
   );
 }
+
+// A selection or a batch of catalogue cards only changes a few visible rows.
+const UsedProductRow = memo(function UsedProductRow({
+  api,
+  item,
+  card,
+  labels,
+  money,
+  checked,
+  disabled,
+  onToggle,
+}: {
+  api: BusinessApi;
+  item: VisitSaleProduct;
+  card: CatalogProduct | undefined;
+  labels: Dictionary['products'];
+  money: (price: number) => string;
+  checked: boolean;
+  disabled: boolean;
+  onToggle: (id: string) => void;
+}) {
+  const stock = visitStockLabel(item, labels) || labels.stocktakeWasNone;
+  const details = [card?.brand, money(item.priceGrosze), stock].filter(Boolean).join(' · ');
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityLabel={item.name}
+      accessibilityHint={details}
+      accessibilityState={{ checked, disabled }}
+      aria-checked={checked}
+      aria-disabled={disabled}
+      disabled={disabled}
+      onPress={() => onToggle(item.id)}
+      style={styles.item}
+    >
+      {card?.photoId ? (
+        <Image
+          accessible={false}
+          style={styles.photo}
+          source={{
+            uri: api.absoluteUrl('/v1/public/photos/' + encodeURIComponent(card.photoId)),
+          }}
+        />
+      ) : null}
+      <View style={styles.description}>
+        <Text style={styles.name}>{item.name}</Text>
+        <Text style={styles.detail}>{details}</Text>
+      </View>
+      <View style={[styles.check, checked && styles.checked]}>
+        <Text style={styles.tick}>{checked ? '✓' : ''}</Text>
+      </View>
+    </Pressable>
+  );
+});
+
 const styles = StyleSheet.create({
   submit: {
     backgroundColor: colors.ink,

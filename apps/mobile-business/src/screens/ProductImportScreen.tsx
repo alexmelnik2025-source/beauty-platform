@@ -38,7 +38,64 @@ import { shopPolicyWords } from './shopPolicyWords';
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 function validRow(row: ImportRow) {
-  return typeof row?.key === 'string' && row.key.trim().length > 0 && typeof row.name === 'string';
+  return (
+    typeof row?.key === 'string' &&
+    row.key.trim().length > 0 &&
+    typeof row.name === 'string' &&
+    (row.priceGrosze === null || Number.isSafeInteger(row.priceGrosze)) &&
+    (row.stock === null || Number.isSafeInteger(row.stock))
+  );
+}
+
+type Service = ReturnType<BusinessApi['productImport']>;
+type Batch = Awaited<ReturnType<Service['fromFile'] | Service['fromBase']>>;
+type SkipReason = Batch['skipped'][number]['reason'];
+type Progress = ImportProgress & { skippedRows: Map<string, SkipReason> };
+
+// importSelected aggregates reasons. Keep their row keys too, but only for complete batches.
+function trackRows(service: Service, progress: Progress): Service {
+  function record<T extends Batch>(result: T, keys: string[], signal: AbortSignal): T {
+    const { created, updated, skipped } = result;
+    if (
+      signal.aborted ||
+      !Number.isSafeInteger(created) ||
+      created < 0 ||
+      !Number.isSafeInteger(updated) ||
+      updated < 0 ||
+      !Array.isArray(skipped) ||
+      created + updated + skipped.length !== keys.length
+    )
+      throw new Error('Invalid import counts');
+    const pending = new Set(keys);
+    const rows = new Map<string, SkipReason>();
+    for (const item of skipped) {
+      const key = 'key' in item ? item.key : item.externalId;
+      if (
+        !pending.delete(key) ||
+        !Object.hasOwn(importWords.en, item.reason) ||
+        !/^[A-Z_]+$/.test(item.reason)
+      )
+        throw new Error('Invalid skipped product');
+      rows.set(key, item.reason);
+    }
+    for (const [key, reason] of rows) progress.skippedRows.set(key, reason);
+    return result;
+  }
+  return {
+    ...service,
+    fromFile: async (id, items, signal) =>
+      record(
+        await service.fromFile(id, items, signal),
+        items.map((item) => item.key),
+        signal,
+      ),
+    fromBase: async (items, signal) =>
+      record(
+        await service.fromBase(items, signal),
+        items.map((item) => item.externalId),
+        signal,
+      ),
+  };
 }
 
 type Props = {
@@ -68,8 +125,10 @@ export default function ProductImportScreen({ api, salon, t, locale, onClose, on
   const [choosing, setChoosing] = useState(false);
   const [selected, setSelected] = useState(() => new Set<string>());
   const [busy, setBusy] = useState(false);
-  const [summary, setSummary] = useState<ImportSummary | null>(null);
-  const [unfinished, setUnfinished] = useState<ImportProgress | null>(null);
+  const [summary, setSummary] = useState<
+    (ImportSummary & { rows: { key: string; name: string; reason: SkipReason }[] }) | null
+  >(null);
+  const [unfinished, setUnfinished] = useState<Progress | null>(null);
   const picking = useRef(false);
 
   function show(next: Preview) {
@@ -129,6 +188,11 @@ export default function ProductImportScreen({ api, salon, t, locale, onClose, on
           return;
         }
         const file = asset.file ?? (await (await fetch(asset.uri)).blob());
+        if (signal.aborted) return;
+        if (!file.size) {
+          setError(w.invalid);
+          return;
+        }
         if (file.size > MAX_FILE_BYTES) {
           setError(w.large);
           return;
@@ -142,7 +206,9 @@ export default function ProductImportScreen({ api, salon, t, locale, onClose, on
           !Number.isSafeInteger(feed.unreadable) ||
           feed.unreadable < 0 ||
           !Array.isArray(feed.products) ||
-          !feed.products.every(validRow)
+          !feed.products.length ||
+          !feed.products.every(validRow) ||
+          new Set(feed.products.map((row) => row.key)).size !== feed.products.length
         ) {
           setError(w.invalid);
           return;
@@ -165,17 +231,26 @@ export default function ProductImportScreen({ api, salon, t, locale, onClose, on
     Keyboard.dismiss();
     setBusy(true);
     setError('');
-    const progress = unfinished ?? startProgress(preview.unreadable);
+    const progress = unfinished ?? {
+      ...startProgress(preview.unreadable),
+      skippedRows: new Map<string, SkipReason>(),
+    };
     try {
       const result = await importSelected(
-        service,
+        trackRows(service, progress),
         preview,
         selected,
         { inSalonShop, online },
         signal,
         progress,
       );
-      if (!signal.aborted) setSummary(result);
+      if (!signal.aborted) {
+        const rows = preview.products.flatMap(({ key, name }) => {
+          const reason = progress.skippedRows.get(key);
+          return reason ? [{ key, name, reason }] : [];
+        });
+        setSummary({ ...result, rows });
+      }
     } catch (cause) {
       if (!signal.aborted) {
         if (progress.done.size) setUnfinished(progress);
@@ -184,8 +259,10 @@ export default function ProductImportScreen({ api, salon, t, locale, onClose, on
     } finally {
       // A previous batch may have succeeded even if the last response was lost.
       statusCache.clear(salon);
-      onSynced?.();
-      if (!signal.aborted) setBusy(false);
+      if (!signal.aborted) {
+        setBusy(false);
+        onSynced?.();
+      }
     }
   }
 
@@ -224,22 +301,33 @@ export default function ProductImportScreen({ api, salon, t, locale, onClose, on
             </Pressable>
           )}
           {summary ? (
-            <ScrollView contentContainerStyle={styles.content}>
-              <Heading>{w.result}</Heading>
-              <Card>
-                <Text style={styles.name}>
-                  {w.loaded} · {summary.loaded}
+            <FlatList
+              data={summary.rows}
+              contentContainerStyle={styles.content}
+              ListHeaderComponent={
+                <View style={{ gap: 12 }}>
+                  <Heading>{w.result}</Heading>
+                  <Card>
+                    <Text style={styles.name}>
+                      {w.loaded} · {summary.loaded}
+                    </Text>
+                    <Text style={styles.name}>
+                      {w.skipped} · {summary.skipped}
+                    </Text>
+                    {[...summary.reasons].map(([reason, n]) => (
+                      <Text style={styles.hint} key={reason}>
+                        {w[reason]} · {n}
+                      </Text>
+                    ))}
+                  </Card>
+                </View>
+              }
+              renderItem={({ item }) => (
+                <Text style={styles.hint}>
+                  {item.name.trim() || item.key} · {w[item.reason]}
                 </Text>
-                <Text style={styles.name}>
-                  {w.skipped} · {summary.skipped}
-                </Text>
-                {[...summary.reasons].map(([reason, n]) => (
-                  <Text style={styles.hint} key={reason}>
-                    {w[reason]} · {n}
-                  </Text>
-                ))}
-              </Card>
-            </ScrollView>
+              )}
+            />
           ) : choosing && preview ? (
             <ProductChoices
               rows={preview.products}
