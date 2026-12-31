@@ -2138,8 +2138,16 @@ fieldset.field > legend {
   gap: 12px;
 }
 
+/* J087: "24 360,00 zł" fits its card in one piece — it used to be cut in the middle of the number. */
+@media (min-width: 761px) {
+  .stats {
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  }
+}
+
 .stat {
   display: grid;
+  container-type: inline-size;
   /* Audit 08.12: a long amount ("PLN 2,660.00", "2 660,00 PLN") stays inside its card at 320–430 px. */
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
@@ -2152,7 +2160,7 @@ fieldset.field > legend {
 .stat b {
   font-family: var(--font-display), var(--font-body);
   font-weight: 400;
-  font-size: clamp(1.125rem, 5.5vw, 1.5rem);
+  font-size: min(clamp(1.125rem, 5.5vw, 1.5rem), 10.2cqi);
   overflow-wrap: break-word;
 }
 
@@ -2225,6 +2233,10 @@ fieldset.field > legend {
   gap: 10px;
 }
 
+.report-payouts__head > :last-child {
+  flex: none;
+}
+
 .report-change {
   font-family: var(--font-body);
   font-size: 0.8125rem;
@@ -2264,6 +2276,7 @@ fieldset.field > legend {
 .report-table th:first-child {
   text-align: left;
   white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .report-table thead th {
@@ -4622,4 +4635,31 @@ ul.wish-photos {
   .install-banner-text {
     overflow-wrap: anywhere;
   }
+}
+
+/*
+ * J086: a list with a long name in it ("Pokaż produkty dostawcy"), or a long product name, made
+ * the whole shop wider than the phone.
+ */
+select {
+  max-width: 100%;
+}
+
+.shop-page {
+  overflow-wrap: anywhere;
+}
+
+.shop-page .stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.shop-page .row > details {
+  min-width: 0;
+}
+
+/* J087: what the salon typed in the day's till and a long name in a side card wrap. */
+.till-strip,
+.sheet h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

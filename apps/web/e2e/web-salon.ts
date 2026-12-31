@@ -384,11 +384,12 @@ export async function walkScreens(
         // The page is ready when its own buttons are there; an open sheet covers them.
         const root = (await sheet.count()) ? sheet.last() : page.locator('main');
         const target = root.getByRole('button', { name, exact: true }).first();
-        await target.click();
+        await target.click({ timeout: 15_000 });
       }
       await expect(
         ((await sheet.count()) ? sheet.last() : page.locator('main'))
           .getByText(screen.see(t))
+          .filter({ visible: true })
           .first(),
       ).toBeVisible();
       await expect(page.locator('main .spinner')).toHaveCount(0);
@@ -404,13 +405,24 @@ export async function walkScreens(
 }
 
 /** A specialist with an account of their own, invited by the salon and signed in. */
-export async function inviteStaff(api: APIRequestContext, salon: WebSalon, staffMemberId: string) {
+export async function inviteStaff(
+  api: APIRequestContext,
+  salon: WebSalon,
+  staffMemberId: string,
+  staffCategoryId?: string,
+) {
   const person = await registerOwner(api);
   const places = await salon.get<{ id: string }[]>(`${salon.org}/locations`);
   await json(
     await api.post(`${salon.org}/invitations`, {
       headers: salon.auth,
-      data: { email: person.email, role: 'staff', locationIds: [places[0]!.id], staffMemberId },
+      data: {
+        email: person.email,
+        role: 'staff',
+        locationIds: [places[0]!.id],
+        staffMemberId,
+        staffCategoryId,
+      },
     }),
   );
   const mail = await waitForEmail(person.email, /zapros|Zapros/i);
