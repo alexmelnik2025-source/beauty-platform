@@ -156,9 +156,11 @@ export function TabBarLens<T extends string>({
       pending = false;
       setReduce(value);
     });
-    void AccessibilityInfo.isReduceMotionEnabled().then((value) => {
-      if (pending) setReduce(value);
-    });
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .catch(() => true)
+      .then((value) => {
+        if (pending) setReduce(value);
+      });
     return () => {
       pending = false;
       sub?.remove();

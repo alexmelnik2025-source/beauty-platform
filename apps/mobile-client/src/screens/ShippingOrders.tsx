@@ -50,10 +50,13 @@ export function TrackingAction({ url, number, t }: { url: string; number: string
 }
 
 export function carrierName(carrier: ShippingOrder['carrier'], t: Dictionary) {
-  if (carrier === 'other') return t.shipping.other;
-  if (carrier === 'poczta_polska') return 'Poczta Polska';
-  if (carrier === 'inpost') return 'InPost';
-  return typeof carrier === 'string' ? carrier.toUpperCase() : undefined;
+  if (typeof carrier !== 'string') return undefined;
+  const code = carrier.trim().toLowerCase();
+  if (code === 'poczta_polska') return 'Poczta Polska';
+  if (code === 'inpost') return 'InPost';
+  // Keep carrier names and abbreviations (DPD, DHL), but never print snake_case keys.
+  if (code === 'other' || code.includes('_')) return t.shipping.other;
+  return carrier.trim().toUpperCase();
 }
 
 const orderStatuses: ShippingOrder['status'][] = [

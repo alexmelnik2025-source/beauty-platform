@@ -132,6 +132,20 @@ export function messageTiming(kind: MessageRow, values: MessagesForm, t: Diction
   }
 }
 
+function validateMessageSettings(saved: Location) {
+  if (
+    !Number.isSafeInteger(saved?.version) ||
+    !Number.isInteger(saved.reminderHoursBefore) ||
+    !Number.isInteger(saved.waitlistHoldMinutes) ||
+    !Number.isInteger(saved.rebookReminderDays) ||
+    (saved.rebookReminderText != null && typeof saved.rebookReminderText !== 'string') ||
+    (saved.winbackText != null && typeof saved.winbackText !== 'string')
+  ) {
+    throw new ApiError(200, 'Invalid message settings');
+  }
+  return saved;
+}
+
 export function useLocationForm<T>(
   api: BusinessApi,
   salon: SalonChoice,
@@ -153,11 +167,18 @@ export function useLocationForm<T>(
     try {
       const saved = await locationCache.read(
         salon,
-        () => api.location(salon.orgId, salon.locationId, signal),
+        () => api.location(salon.orgId, salon.locationId, signal).then(validateMessageSettings),
         undefined,
         signal,
       );
       if (signal.aborted) return;
+      // A different screen may have populated the shared cache.
+      try {
+        validateMessageSettings(saved);
+      } catch (e) {
+        if (locationCache.peek(salon) === saved) locationCache.clear(salon);
+        throw e;
+      }
       setError('');
       setLocation(saved);
       setForm(toForm(saved));
@@ -427,7 +448,15 @@ export function MessagesScreen(props: {
       const saved = await locationCache.read(salon, () =>
         withNetworkTimeout(
           api.updateLocation(salon.orgId, salon.locationId, location.version, checked.changes),
-        ),
+        ).then((result) => {
+          if (
+            !Number.isSafeInteger(result?.version) ||
+            !submittedFieldsMatch(result, checked.changes)
+          ) {
+            throw new ApiError(200, 'Unconfirmed message settings');
+          }
+          return validateMessageSettings({ ...location, ...result });
+        }),
       );
 
       if (signal.aborted) return;
@@ -672,7 +701,12 @@ export async function readMessagePreview(
   signal: AbortSignal,
 ) {
   const preview = await withNetworkTimeout(request, signal);
-  if (typeof preview.subject !== 'string' || typeof preview.text !== 'string') {
+  if (
+    typeof preview?.subject !== 'string' ||
+    !preview.subject.trim() ||
+    typeof preview.text !== 'string' ||
+    !preview.text.trim()
+  ) {
     throw new ApiError(200, 'Invalid notification preview');
   }
   return preview;

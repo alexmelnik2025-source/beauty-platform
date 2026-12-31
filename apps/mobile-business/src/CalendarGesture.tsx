@@ -42,6 +42,7 @@ export function CalendarGesture(props: CalendarGestureProps) {
   function finish(event: GestureResponderEvent, released: boolean) {
     const g = gesture.current;
     if (!g) return;
+    if (event.nativeEvent.touches?.length > 1) return cancel();
     const dy = event.nativeEvent.pageY - g.pageY;
     const dx = event.nativeEvent.pageX - g.pageX;
     if (g.armed) props.onDrag(g.y, dy, released, g.x + dx);
@@ -63,6 +64,7 @@ export function CalendarGesture(props: CalendarGestureProps) {
       }}
       onStartShouldSetResponder={() => true}
       onResponderGrant={(event) => {
+        cancel();
         const g = {
           x: event.nativeEvent.locationX,
           y: event.nativeEvent.locationY,

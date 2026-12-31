@@ -78,6 +78,18 @@ export const catalogLanguagesStore = {
 const RECENT_KEY = 'beauty.catalog.recent';
 let recentWrite = Promise.resolve();
 
+async function writeRecent(list: RecentSalon[]) {
+  const value = JSON.stringify(list);
+  if (Platform.OS === 'web') {
+    globalThis.localStorage.setItem(RECENT_KEY, value);
+    return;
+  }
+  // Serialize writes, but let the caller observe its own failure.
+  const write = recentWrite.then(() => SecureStore.setItemAsync(RECENT_KEY, value));
+  recentWrite = write.catch(() => undefined);
+  await write;
+}
+
 /** Task 402: "Ostatnio oglądane" — the salons opened last on this device (nothing is sent). */
 export const recentSalonsStore = {
   async get(): Promise<RecentSalon[]> {
@@ -92,21 +104,9 @@ export const recentSalonsStore = {
       return [];
     }
   },
-  async set(list: RecentSalon[]): Promise<void> {
-    try {
-      const value = JSON.stringify(list);
-      if (Platform.OS === 'web') globalThis.localStorage?.setItem(RECENT_KEY, value);
-      else {
-        // A slow native save must finish before a later revisit or clear.
-        recentWrite = recentWrite
-          .then(() => SecureStore.setItemAsync(RECENT_KEY, value))
-          .catch(() => {});
-        await recentWrite;
-      }
-    } catch {
-      // Private mode or no storage: the list is just not remembered.
-    }
-  },
+  // Automatic history updates are best effort. Explicit clears need confirmation.
+  set: (list: RecentSalon[]) => writeRecent(list).catch(() => undefined),
+  clear: () => writeRecent([]),
 };
 
 export const bookingRulesStore = {
