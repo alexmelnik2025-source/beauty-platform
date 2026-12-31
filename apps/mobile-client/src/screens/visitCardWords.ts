@@ -1,5 +1,18 @@
 import type { Locale } from '../api';
 
+const missingStaffName = {
+  pl: 'Brak imienia mistrza',
+  en: 'Specialist name unavailable',
+  uk: 'Ім’я майстра недоступне',
+  ru: 'Имя мастера недоступно',
+  tr: 'Uzmanın adı mevcut değil',
+  sq: 'Emri i specialistit nuk është i disponueshëm',
+} satisfies Record<Locale, string>;
+
+export function visitStaffName(value: unknown, locale: Locale) {
+  return typeof value === 'string' && value.trim() ? value : missingStaffName[locale];
+}
+
 export const missingCalendarLink = {
   pl: 'Link do kalendarza jest niedostępny.',
   en: 'The calendar link is unavailable.',

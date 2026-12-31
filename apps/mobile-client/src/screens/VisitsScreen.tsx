@@ -1,3 +1,4 @@
+import { visitStaffName } from './visitCardWords';
 import { wrapText } from './profile/text';
 import { useLargeText } from './useLargeText';
 import { visitRows } from './visitRows';
@@ -1196,10 +1197,11 @@ export const VisitCard = memo(function VisitCard({
       ? null
       : t.visits.status[visit.status];
   const again = past && visit.bookAgain;
+  const staffName = visitStaffName(visit.staff.displayName, locale);
   const title = `${visit.time} ${visit.service.name}, ${visit.salon.name}`;
   // Native screen readers can skip hints. Keep the date and staff in both button names.
   const day = formatDay(visit.date, locale);
-  const description = [day, visit.staff.displayName, status].filter(Boolean).join('. ');
+  const description = [day, staffName, status].filter(Boolean).join('. ');
   const nativeLabel = `${title}. ${description}`;
   const date = new Date(visit.date);
   const month = Number.isFinite(date.getTime())
@@ -1230,7 +1232,7 @@ export const VisitCard = memo(function VisitCard({
             {visit.service.name}
           </Text>
           <Text style={[styles.lineDetail, large && wrapText]}>
-            {visit.staff.displayName} · {visit.salon.name}
+            {staffName} · {visit.salon.name}
           </Text>
           {status && (
             <Text
@@ -1258,7 +1260,7 @@ export const VisitCard = memo(function VisitCard({
             Platform.OS === 'web' ? t.visits.repeat : `${t.visits.repeat}. ${nativeLabel}`
           }
           accessibilityHint={
-            Platform.OS === 'web' ? visit.service.name + ', ' + visit.staff.displayName : undefined
+            Platform.OS === 'web' ? visit.service.name + ', ' + staffName : undefined
           }
           style={[styles.repeat, !large && { maxWidth: '40%' }]}
           onPress={() =>
