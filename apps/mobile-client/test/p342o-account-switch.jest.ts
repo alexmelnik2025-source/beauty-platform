@@ -145,6 +145,7 @@ beforeEach(async () => {
       return Response.json({
         parts: [],
         revision: 1,
+        totalGrosze: 0,
         calculation: null,
         unavailable: [{ marketOfferId: owner, quantity: 2 }],
       });

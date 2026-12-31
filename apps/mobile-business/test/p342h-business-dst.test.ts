@@ -126,14 +126,12 @@ describe.each(cases)(
       }));
       const revenueGrosze = rows.length * 5000;
       const payments = [{ method: 'cash', amountGrosze: revenueGrosze }];
-      const authed = vi
-        .fn()
-        .mockResolvedValue({
-          date,
-          revenueGrosze,
-          payments,
-          staff: [{ id: staff.id, name: staff.displayName, rows, revenueGrosze, payments }],
-        });
+      const authed = vi.fn().mockResolvedValue({
+        date,
+        revenueGrosze,
+        payments,
+        staff: [{ id: staff.id, name: staff.displayName, rows, revenueGrosze, payments }],
+      });
       const report = await readDayReport(
         { authed } as unknown as BusinessApi,
         { orgId: 'o', locationId: 'l', currency: 'PLN', role: 'owner' },
