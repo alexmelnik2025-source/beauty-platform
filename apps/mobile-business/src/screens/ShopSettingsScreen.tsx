@@ -32,8 +32,20 @@ function validShopLocation(location: Location, salon: SalonChoice) {
     freeShippingFromGrosze,
     shippingNote,
   } = location;
+  // Metadata alone can be displayed read-only, but must never enable edits.
   return (
     Object.keys(location).length > 0 &&
+    (!Number.isSafeInteger(location.version) ||
+      location.version <= 0 ||
+      [
+        shopFulfillment,
+        shopPaused,
+        shopReservationDays,
+        shopLowStockAt,
+        shippingPriceGrosze,
+        freeShippingFromGrosze,
+        shippingNote,
+      ].some((value) => value !== undefined)) &&
     (id === undefined || id === salon.locationId) &&
     (organizationId === undefined || organizationId === salon.orgId) &&
     (shopReservationDays === undefined || inRange(shopReservationDays, 1, 90)) &&
@@ -178,7 +190,10 @@ export function ShopSettingsScreen({
       )}
       {settings && (
         <Card key={key}>
-          <ShippingSettingsCard {...settings} />
+          <ShippingSettingsCard
+            {...settings}
+            validateLocation={(value) => validShopLocation(value, salon)}
+          />
           <ShopPolicyRows {...settings} />
         </Card>
       )}
