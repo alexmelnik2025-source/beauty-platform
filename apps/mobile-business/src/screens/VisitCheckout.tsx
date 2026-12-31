@@ -5,9 +5,10 @@ import { BackHandler, useWindowDimensions, StyleSheet, Text, TextInput, View } f
 import type { AppointmentDetail, BusinessApi, Checkout, Locale } from '../api';
 import {
   checkoutAmounts,
+  isGrosze,
+  readVisitDue,
   splitMoney,
   splitVoucher,
-  visitDue,
   visitMoney,
   type Settlement,
 } from '../checkout';
@@ -28,24 +29,7 @@ type Method = Checkout['method'] | 'transfer' | 'other' | 'bonus';
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
-/** Everything about the payment on one screen: additions, discount, tip and how the client pays. */
-export function VisitCheckout({
-  api,
-  t,
-  locale,
-  salon,
-  visit,
-  busy,
-  error,
-  refusedVoucher,
-  mayTip = true,
-  sumsKey,
-  onProducts,
-  onVouchers,
-  onCame,
-  onClose,
-  onPay,
-}: {
+type Props = {
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;
@@ -66,9 +50,53 @@ export function VisitCheckout({
   onCame?: () => void;
   onClose: () => void;
   onPay: (settlement: Settlement) => void;
-}) {
-  const w = t.checkout;
+};
+
+/** Everything about the payment on one screen: additions, discount, tip and how the client pays. */
+export function VisitCheckout(props: Props) {
+  const { visit, t, busy, onClose } = props;
   useSettleHold();
+  const due = readVisitDue(visit);
+  if (
+    due === null ||
+    !visit.service ||
+    !visit.staff ||
+    visit.paidAt ||
+    !isGrosze(visit.tipGrosze) ||
+    !isGrosze(visit.availableBonusGrosze ?? 0) ||
+    (visit.serviceOptions != null &&
+      (!Array.isArray(visit.serviceOptions) ||
+        !visit.serviceOptions.every((item) => isGrosze(item?.priceGrosze))))
+  ) {
+    return (
+      <View style={s.body}>
+        <ErrorText>{t.checkout.changed}</ErrorText>
+        <Button label={t.visit.close} busy={busy} onPress={onClose} />
+      </View>
+    );
+  }
+  return <CheckoutForm key={visit.id} {...props} dueGrosze={due} />;
+}
+
+function CheckoutForm({
+  dueGrosze,
+  api,
+  t,
+  locale,
+  salon,
+  visit,
+  busy,
+  error,
+  refusedVoucher,
+  mayTip = true,
+  sumsKey,
+  onProducts,
+  onVouchers,
+  onCame,
+  onClose,
+  onPay,
+}: Props & { dueGrosze: number }) {
+  const w = t.checkout;
   const { fontScale } = useWindowDimensions();
   const [method, setMethod] = useState<Method>();
   const [restMethod, setRestMethod] = useState<PaymentMethod | null>(null);
@@ -127,15 +155,14 @@ export function VisitCheckout({
   const ask = tip > 0 && !!tipBy && tipBy !== 'cash' && !plain;
   const part = parseTip(cash) ?? 0;
   const invalidPart = mixed && (part <= 0 || part >= amounts.due);
-  const bonus = byBonus
-    ? Math.min(visit.availableBonusGrosze ?? 0, Math.max(0, visitDue(visit)))
-    : 0;
+  const bonus = byBonus ? Math.min(visit.availableBonusGrosze ?? 0, dueGrosze) : 0;
   const toPay = amounts.total - bonus;
   // The server's checkout adds services and a discount, but does not know these ways to pay.
   const blocked =
     plain &&
     (selected.length > 0 || !!amounts.discount || (!mayTip && tip !== (visit.tipGrosze ?? 0)));
   const invalid =
+    extras.length !== selected.length ||
     !amounts.validDiscount ||
     amounts.tip === null ||
     !method ||
@@ -157,17 +184,23 @@ export function VisitCheckout({
     return () => sub.remove();
   }, [busy, onClose]);
 
-  // Guard taps before VisitScreen commits busy. A fast failure can commit only the
-  // error (even the same one twice), so sync on every commit, not just busy changes.
-  const paying = useRef(busy);
+  // An unrelated render between a tap and the busy state must not unlock payment.
+  const paying = useRef(false);
+  const active = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
-    paying.current = busy;
+    active.current = pay;
+    return () => {
+      active.current = null;
+    };
+  });
+  useLayoutEffect(() => {
+    if (!busy && (error || refusedVoucher)) paying.current = false;
   });
 
   function pay() {
-    if (invalid || busy || paying.current || !method) return;
+    if (active.current !== pay || invalid || busy || paying.current || !method) return;
     paying.current = true;
-    const dueGrosze = visitDue(visit);
+
     setCodeEdited(false);
     if (method === 'transfer' || method === 'other' || method === 'bonus') {
       onPay({

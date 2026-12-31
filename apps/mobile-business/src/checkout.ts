@@ -4,6 +4,10 @@ import { amountDigits } from './day';
 import type { PaymentMethod } from './payment';
 import { parseTip } from './tip';
 
+export function isGrosze(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
 export function checkoutAmounts(
   service: number,
   products: number,
@@ -11,6 +15,9 @@ export function checkoutAmounts(
   prepaid: number,
   tip: 0 | 5 | 10 | string,
 ) {
+  if (![service, products, prepaid].every(isGrosze)) {
+    return { net: 0, due: 0, discount: null, tip: null, total: 0, validDiscount: false };
+  }
   const rebate = parseTip(discount);
   const net = service - (rebate ?? 0);
   const due = net - prepaid + products;
@@ -22,7 +29,7 @@ export function checkoutAmounts(
     discount: rebate,
     tip: gratuity,
     total: due + (gratuity ?? 0),
-    validDiscount: rebate !== null && net >= prepaid,
+    validDiscount: rebate !== null && net >= prepaid && isGrosze(due + (gratuity ?? 0)),
   };
 }
 
@@ -56,14 +63,32 @@ type Sums = Pick<
 >;
 
 /** What is still to pay before the additions made at checkout, from the server's sums. */
-export function visitDue(visit: Sums) {
-  return (
+export function readVisitDue(visit: Sums) {
+  // Null denotes hidden prices. Optional tenders and products default to zero.
+  if (
+    !visit ||
+    (visit.priceGrosze !== null && !isGrosze(visit.priceGrosze)) ||
+    ![
+      visit.discountGrosze ?? 0,
+      visit.paidBonusGrosze ?? 0,
+      visit.voucherGrosze ?? 0,
+      visit.productsGrosze ?? 0,
+    ].every(isGrosze)
+  )
+    return null;
+  const due =
     (visit.priceGrosze ?? 0) -
     (visit.discountGrosze ?? 0) -
     (visit.paidBonusGrosze ?? 0) -
     (visit.voucherGrosze ?? 0) +
-    (visit.productsGrosze ?? 0)
-  );
+    (visit.productsGrosze ?? 0);
+  return isGrosze(due) ? due : null;
+}
+
+export function visitDue(visit: Sums) {
+  const due = readVisitDue(visit);
+  if (due === null) throw new VisitAmountChanged();
+  return due;
 }
 
 export type Settlement = {
@@ -91,26 +116,41 @@ export async function settleVisit(
   settlement: Settlement,
   onStep: (visit: AppointmentDetail) => void,
 ): Promise<AppointmentDetail> {
+  if (
+    !visit?.id ||
+    visit.paidAt ||
+    !Number.isSafeInteger(visit.version) ||
+    readVisitDue(visit) === null ||
+    !isGrosze(settlement.dueGrosze) ||
+    (visit.status !== 'confirmed' && visit.status !== 'completed')
+  )
+    throw new VisitAmountChanged();
   const { id } = visit;
+  function checkStep(saved: AppointmentDetail, mutated: boolean) {
+    if (
+      saved?.id !== id ||
+      saved.status !== 'completed' ||
+      !Number.isSafeInteger(saved.version) ||
+      !isGrosze(saved.tipGrosze)
+    )
+      throw new VisitAmountChanged();
+    const changed = visitDue(saved) !== settlement.dueGrosze || !!saved.paidAt;
+    if (mutated || changed) onStep(saved);
+    if (changed) throw new VisitAmountChanged();
+  }
   let current = visit;
-  let server: AppointmentDetail | null = null;
   if (current.status === 'confirmed') {
     current = await api.setStatus(orgId, locationId, id, current.version, 'completed');
-    onStep(current);
-    server = current;
+    checkStep(current, true);
   } else if (!('checkout' in settlement)) {
     // Checkout compares the total on the server; the plain "paid" mark does not.
-    server = await api.appointment(orgId, locationId, id);
-  }
-  if (server && visitDue(server) !== settlement.dueGrosze) {
-    if (server !== current) onStep(server);
-    throw new VisitAmountChanged();
+    checkStep(await api.appointment(orgId, locationId, id), false);
   }
   if ('checkout' in settlement)
     return api.checkout(orgId, locationId, id, current.version, settlement.checkout);
   if (current.tipGrosze !== settlement.tipGrosze) {
     current = await api.setTip(orgId, locationId, id, current.version, settlement.tipGrosze);
-    onStep(current);
+    checkStep(current, true);
   }
   return api.setPaid(
     orgId,
