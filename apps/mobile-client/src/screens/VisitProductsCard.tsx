@@ -6,6 +6,7 @@ import {
   Modal,
   Platform,
   TextInput,
+  useWindowDimensions,
   Image,
   StyleSheet,
   Text,
@@ -422,9 +423,10 @@ export function VisitProductPicker({
       data={data}
       locale={locale}
       close={close}
-      renderTile={(p, quantity, removable) => (
+      renderTile={(p, quantity, removable, singleColumn) => (
         <ProductTile
           product={p}
+          singleColumn={singleColumn}
           price={formatPrice(p.priceGrosze, data.currency, locale)}
           quantity={quantity}
           removable={removable}
@@ -450,7 +452,12 @@ function ProductPicker({
   data: VisitProducts;
   locale: Locale;
   close: () => void;
-  renderTile: (product: Product, quantity: number, removable: boolean) => React.ReactElement;
+  renderTile: (
+    product: Product,
+    quantity: number,
+    removable: boolean,
+    singleColumn: boolean,
+  ) => React.ReactElement;
 }) {
   const words = visitProductsWords[locale];
   const [query, setQuery] = useState('');
@@ -484,6 +491,8 @@ function ProductPicker({
   const count = selected.reduce((sum, r) => sum + r.quantity, 0);
 
   const large = useLargeText();
+  const { width, fontScale } = useWindowDimensions();
+  const singleColumn = large || width < 360 || fontScale > 1.3;
   const summary = (
     <View style={styles.summary} accessibilityLiveRegion="polite">
       <Text style={styles.muted}>{fill(words.count, { n: productCount(locale, count) })}</Text>
@@ -557,9 +566,9 @@ function ProductPicker({
             )}
           </View>
           <FlatList
-            key={JSON.stringify([large, search])}
+            key={JSON.stringify([singleColumn, search])}
             keyboardShouldPersistTaps="handled"
-            numColumns={large ? 1 : 2}
+            numColumns={singleColumn ? 1 : 2}
             ListFooterComponent={large ? summary : undefined}
             style={{ flex: 1 }}
             contentContainerStyle={styles.grid}
@@ -571,7 +580,7 @@ function ProductPicker({
               </Text>
             }
             renderItem={({ item }) =>
-              renderTile(item, quantities.get(item.id) ?? 0, removable.has(item.id))
+              renderTile(item, quantities.get(item.id) ?? 0, removable.has(item.id), singleColumn)
             }
           />
           {!keyboard && (
@@ -590,6 +599,7 @@ type QuantityFailure = { message: string; change?: ReturnType<typeof quantityCha
 
 function ProductTile({
   product: p,
+  singleColumn,
   quantity,
   removable,
   price,
@@ -600,6 +610,7 @@ function ProductTile({
   change,
 }: {
   product: Product;
+  singleColumn: boolean;
   quantity: number;
   removable: boolean;
   price: string;
@@ -623,7 +634,7 @@ function ProductTile({
     .filter(Boolean)
     .join(' · ');
   return (
-    <View style={[styles.cell, large && { width: '100%' }]}>
+    <View style={[styles.cell, singleColumn && { width: '100%' }]}>
       <View style={styles.tile}>
         <View style={styles.image}>
           <ProductPhoto id={p.photoId} name={p.name} />
