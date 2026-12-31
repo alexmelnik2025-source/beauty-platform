@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, type BusinessApi, type OpenVisits } from '../api';
+import { isScheduleDate } from '../day';
 import { screenRead } from '../network';
 import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
@@ -8,6 +9,20 @@ const PAGE = 100;
 /** The server's own ceiling; the rest comes up as the first ones are closed. */
 const MOST = 1000;
 const cache = new SalonReadCache<OpenVisits>();
+
+export function isUsableOpenVisit(visit: OpenVisits['visits'][number]) {
+  return (
+    typeof visit?.appointmentId === 'string' &&
+    !!visit.appointmentId.trim() &&
+    typeof visit.date === 'string' &&
+    isScheduleDate(visit.date) &&
+    typeof visit.time === 'string' &&
+    /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(visit.time) &&
+    (visit.customerName == null || typeof visit.customerName === 'string') &&
+    typeof visit.serviceName === 'string' &&
+    typeof visit.staffName === 'string'
+  );
+}
 
 function initialState(salon: SalonChoice) {
   return { salon, list: cache.peek(salon) ?? null, failure: null as unknown, loading: true };
@@ -42,7 +57,7 @@ export function useOpenVisits(api: BusinessApi, salon: SalonChoice) {
         !Array.isArray(next.days) ||
         !Number.isSafeInteger(next.total) ||
         next.total < next.visits.length ||
-        (next.total > 0 && next.visits.length === 0)
+        (next.total > 0 && !next.visits.some(isUsableOpenVisit))
       ) {
         throw new ApiError(200, 'Invalid open visits');
       }
