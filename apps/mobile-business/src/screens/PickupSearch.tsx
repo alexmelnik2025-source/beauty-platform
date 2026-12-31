@@ -52,6 +52,12 @@ export function PickupSearch({
   const [failed, fail] = useState(false);
   // Native callbacks can arrive after the next scanner has opened.
   const scanId = useRef(0);
+  useEffect(
+    () => () => {
+      scanId.current++;
+    },
+    [],
+  );
   const [requesting, setRequesting] = useState(false);
   const problemId = useId();
   const order = orders && findPickup(orders, value);
@@ -67,17 +73,21 @@ export function PickupSearch({
           : '';
 
   async function scan() {
+    const id = ++scanId.current;
     setRequesting(true);
     setInvalid(false);
     fail(false);
     try {
       const module = await import('expo-camera');
-      if (!(await module.Camera.requestCameraPermissionsAsync()).granted) return fail(true);
-      setCamera({ CameraView: module.CameraView, id: ++scanId.current });
+      if (id !== scanId.current) return;
+      const permission = await module.Camera.requestCameraPermissionsAsync();
+      if (id !== scanId.current) return;
+      if (!permission?.granted) return fail(true);
+      setCamera({ CameraView: module.CameraView, id });
     } catch {
-      fail(true);
+      if (id === scanId.current) fail(true);
     } finally {
-      setRequesting(false);
+      if (id === scanId.current) setRequesting(false);
     }
   }
   return (
