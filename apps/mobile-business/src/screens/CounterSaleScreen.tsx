@@ -1,5 +1,12 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { BackHandler, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  BackHandler,
+  type ScrollViewInstance,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -79,6 +86,7 @@ export function CounterSaleScreen(props: {
   );
   const [staff, setStaff] = useState<StaffList>([]);
   const [error, setError] = useState('');
+  const paymentScroll = useRef<ScrollViewInstance>(null);
   const [sold, setSold] = useState<CounterSale | null>(null);
   const [asking, setAsking] = useState(false);
   const [pending, setPending] = useState<'sale' | 'retry' | 'cancel' | null>(null);
@@ -344,7 +352,8 @@ export function CounterSaleScreen(props: {
     return (
       <VisitActionLayout
         contentStyle={saleStyles.screen}
-        error={error ? <ErrorText>{error}</ErrorText> : null}
+        scrollRef={paymentScroll}
+        scrollableAction
         action={
           <Button
             label={fill(onBill ? w.addToBill : w.sell, { amount: money(total.amountGrosze) })}
@@ -459,6 +468,16 @@ export function CounterSaleScreen(props: {
           })}
         </View>
         {onBill ? <Text style={saleStyles.muted}>{w.onBillHint}</Text> : null}
+        {error ? (
+          <View
+            accessibilityLiveRegion="assertive"
+            onLayout={({ nativeEvent }) =>
+              paymentScroll.current?.scrollTo({ y: nativeEvent.layout.y, animated: false })
+            }
+          >
+            <ErrorText>{error}</ErrorText>
+          </View>
+        ) : null}
       </VisitActionLayout>
     );
   }
