@@ -38,6 +38,8 @@ export function NoticeCard({
   retryDisabled: boolean;
 }) {
   const n = t.notifications;
+  // Android clears the whole content description when accessibilityValue is removed.
+  const unreadInValue = Platform.OS === 'ios' && !notice.read;
   const place = [styles.card, first && styles.first, last && styles.last];
   const content = (
     <NoticeContent
@@ -61,8 +63,8 @@ export function NoticeCard({
     <View role="listitem" style={place}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={Platform.OS === 'web' && !notice.read ? `${n.unread}: ${label}` : label}
-        accessibilityValue={Platform.OS !== 'web' && !notice.read ? { text: n.unread } : undefined}
+        accessibilityLabel={!notice.read && !unreadInValue ? `${n.unread}: ${label}` : label}
+        accessibilityValue={unreadInValue ? { text: n.unread } : undefined}
         onPress={() => open(notice, target)}
         style={({ pressed }) => pressed && { opacity: 0.7 }}
       >
