@@ -45,7 +45,10 @@ export function usePagerDrag(
   const width = useRef(0);
   const drag = useRef<{ x: number; y: number; step: number } | null>(null);
   useLayoutEffect(() => {
-    drag.current = null;
+    // A changed tab list remounts the surface before the old gesture releases.
+    return () => {
+      drag.current = null;
+    };
   }, [index, enabled, reduced]);
   function distance(e: GestureResponderEvent) {
     const g = drag.current;
@@ -67,11 +70,12 @@ export function usePagerDrag(
       width.current = nextWidth;
     },
     onStartShouldSetResponderCapture(e: GestureResponderEvent) {
+      if (e.nativeEvent.touches.length !== 1) {
+        cancel();
+        return false;
+      }
       drag.current =
-        enabled &&
-        width.current > 0 &&
-        e.nativeEvent.touches.length === 1 &&
-        !ownsHorizontalTouch(e)
+        enabled && width.current > 0 && !ownsHorizontalTouch(e)
           ? { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, step: 0 }
           : null;
       return false;
