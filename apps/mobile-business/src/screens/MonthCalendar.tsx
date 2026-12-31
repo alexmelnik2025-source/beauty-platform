@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Locale } from '../api';
 import { addDays, INTL_LOCALE, isScheduleDate, monthTitle, weekdayName } from '../day';
 import type { Dictionary } from '../i18n';
@@ -32,8 +33,46 @@ export function MonthCalendar(props: {
     weeks.push(monday);
   }
   const days = [0, 1, 2, 3, 4, 5, 6];
+  function renderDay(date: string, i: number, list: boolean) {
+    if (date < month || date >= next) return list ? null : <View key={date} style={styles.day} />;
+    const on = from !== null && to !== null && date >= from && date <= to;
+    const past = date < min;
+    return (
+      <Pressable
+        key={date}
+        testID={'pick-' + date}
+        accessibilityRole="button"
+        accessibilityLabel={dayLabel.format(new Date(date))}
+        accessibilityState={{ selected: on, disabled: past || props.disabled }}
+        aria-pressed={on}
+        disabled={past || props.disabled}
+        onPress={() => props.onPick(date)}
+        style={[
+          list ? styles.row : styles.day,
+          on && styles.on,
+          on && (list || date === from || i === 0) && styles.first,
+          on && (list || date === to || i === 6) && styles.last,
+        ]}
+      >
+        <Text
+          adjustsFontSizeToFit={!list}
+          numberOfLines={list ? undefined : 1}
+          style={[styles.number, past && styles.past, on && styles.numberOn]}
+        >
+          {list
+            ? `${Number(date.slice(-2))} · ${weekdayName(i + 1, locale)}`
+            : Number(date.slice(-2))}
+        </Text>
+      </Pressable>
+    );
+  }
+
   return (
-    <View testID="month-calendar">
+    <CalendarLayout
+      renderList={() =>
+        weeks.flatMap((monday) => days.map((i) => renderDay(addDays(monday, i), i, true)))
+      }
+    >
       <View style={styles.header}>
         <Button
           kind="link"
@@ -62,40 +101,40 @@ export function MonthCalendar(props: {
       </View>
       {weeks.map((monday) => (
         <View key={monday} style={styles.week}>
-          {days.map((i) => {
-            const date = addDays(monday, i);
-            if (date < month || date >= next) return <View key={date} style={styles.day} />;
-            const on = from !== null && to !== null && date >= from && date <= to;
-            const past = date < min;
-            return (
-              <Pressable
-                key={date}
-                testID={'pick-' + date}
-                accessibilityRole="button"
-                accessibilityLabel={dayLabel.format(new Date(date))}
-                accessibilityState={{ selected: on, disabled: past || props.disabled }}
-                aria-pressed={on}
-                disabled={past || props.disabled}
-                onPress={() => props.onPick(date)}
-                style={[
-                  styles.day,
-                  on && styles.on,
-                  on && (date === from || i === 0) && styles.first,
-                  on && (date === to || i === 6) && styles.last,
-                ]}
-              >
-                <Text
-                  adjustsFontSizeToFit
-                  numberOfLines={1}
-                  style={[styles.number, past && styles.past, on && styles.numberOn]}
-                >
-                  {Number(date.slice(-2))}
-                </Text>
-              </Pressable>
-            );
-          })}
+          {days.map((i) => renderDay(addDays(monday, i), i, false))}
         </View>
       ))}
+    </CalendarLayout>
+  );
+}
+
+const target = 44;
+
+function CalendarLayout({
+  children: [header, weekdays, weeks],
+  renderList,
+}: {
+  children: [ReactNode, ReactNode, ReactNode];
+  renderList: () => ReactNode;
+}) {
+  const { fontScale } = useWindowDimensions();
+  const [width, setWidth] = useState<number>();
+  // Measure inside the form's padding and border. Keep extra room for enlarged weekday labels.
+  const list = width !== undefined && width < 7 * target * Math.max(1, fontScale);
+  return (
+    <View
+      testID="month-calendar"
+      onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
+    >
+      {header}
+      {list ? (
+        renderList()
+      ) : (
+        <>
+          {weekdays}
+          {weeks}
+        </>
+      )}
     </View>
   );
 }
@@ -112,8 +151,21 @@ const styles = StyleSheet.create({
   },
   week: { flexDirection: 'row', marginBottom: 2 },
   weekday: { flex: 1, minWidth: 0, textAlign: 'center', fontSize: 13, color: colors.muted },
-  // Seven columns share 320 px, so the width may fall below 44; the height never does.
-  day: { flex: 1, minWidth: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  row: {
+    minWidth: target,
+    minHeight: target,
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    marginBottom: 2,
+  },
+  day: {
+    flex: 1,
+    minWidth: target,
+    minHeight: target,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   on: { backgroundColor: colors.ink },
   first: { borderTopLeftRadius: 12, borderBottomLeftRadius: 12 },
   last: { borderTopRightRadius: 12, borderBottomRightRadius: 12 },
