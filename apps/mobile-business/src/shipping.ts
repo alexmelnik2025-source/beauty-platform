@@ -7,8 +7,8 @@ export function shippingAmount(input: string): number | null {
   return amount <= 10000000 ? amount : null;
 }
 
-export function shippingDone(order: Pick<ShippingOrder, 'status'>) {
-  return order.status === 'cancelled' || order.status === 'delivered';
+export function shippingDone(order: Pick<ShippingOrder, 'status'> | null | undefined) {
+  return order?.status === 'cancelled' || order?.status === 'delivered';
 }
 
 export function shippingErrorPath(error: unknown) {
