@@ -9,6 +9,21 @@ export const RETURN_MS = 10 * 60_000;
 
 export const settleKey = (settle: Settle) => `${settle.date}:${settle.staffId}`;
 
+export function validReminder(settle: Settle) {
+  return (
+    typeof settle.date === 'string' &&
+    isScheduleDate(settle.date) &&
+    typeof settle.staffId === 'string' &&
+    !!settle.staffId.trim() &&
+    (settle.required === true ||
+      (settle.required === false &&
+        Number.isSafeInteger(settle.missing) &&
+        settle.missing >= 0 &&
+        Number.isSafeInteger(settle.missingGrosze) &&
+        settle.missingGrosze >= 0))
+  );
+}
+
 export function windowOpen(state: {
   settle: Settle | null;
   /** The shift whose window was closed less than RETURN_MS ago. */
@@ -19,22 +34,9 @@ export function windowOpen(state: {
   held: boolean;
 }) {
   const { settle, closed, settling, held } = state;
-  if (!settle || held || settling === settle.date || !isScheduleDate(settle.date)) return false;
-  if (
-    typeof settle.staffId !== 'string' ||
-    !settle.staffId.trim() ||
-    typeof settle.required !== 'boolean'
-  )
-    return false;
-  // A required shift opens even without the count or the sum: the window only leaves them out.
-  if (settle.required) return true;
-  if (
-    !Number.isSafeInteger(settle.missing) ||
-    settle.missing < 0 ||
-    !Number.isSafeInteger(settle.missingGrosze)
-  )
-    return false;
-  return !settling && closed !== settleKey(settle);
+  if (!settle || held || settling === settle.date || !validReminder(settle)) return false;
+  // Required shifts remain accessible even without a count or amount.
+  return settle.required || (!settling && closed !== settleKey(settle));
 }
 
 type SettlementRules = Pick<Location, 'settlementMode' | 'countCash' | 'controlledAccounting'>;
