@@ -72,6 +72,16 @@ async function send(
   tools: ShareTools,
   copy: 'url' | 'message',
 ): Promise<ShareResult> {
+  // An empty URL is intentional for text-only gifts. Reject malformed links
+  // before the browser can resolve them relative to the current page.
+  if (content.url) {
+    if (!/^https?:\/\/[^/\\\s]/i.test(content.url)) return 'failed';
+    try {
+      new URL(content.url);
+    } catch {
+      return 'failed';
+    }
+  }
   if (tools.native) {
     if (nativeSheetOpen) return 'cancelled';
     nativeSheetOpen = true;
@@ -104,8 +114,10 @@ async function send(
     }
   }
   if (tools.copy) {
+    const text = copy === 'message' ? content.message : content.url;
+    if (!text.trim()) return 'failed';
     try {
-      await tools.copy(copy === 'message' ? content.message : content.url);
+      await tools.copy(text);
       return 'copied';
     } catch {
       return 'failed';

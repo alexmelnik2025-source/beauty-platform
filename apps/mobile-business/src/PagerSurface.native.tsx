@@ -14,6 +14,8 @@ export function PagerSurface(props: PagerProps) {
   const scrollEnabled = enabled && !reduced;
 
   useLayoutEffect(() => {
+    // React can confirm the previous swipe after the next touch has started.
+    if (scrollEnabled && position.current === index) return;
     userDrag.current = false;
     if (blocked.current) pager.current?.setScrollEnabled(scrollEnabled);
     blocked.current = false;

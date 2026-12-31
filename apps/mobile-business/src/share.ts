@@ -64,7 +64,7 @@ function usableId(value: string | null | undefined): value is string {
 
 function validWebLink(url: string): boolean {
   // URL alone repairs missing slashes, backslashes and embedded line breaks.
-  if (!/^https?:\/\/[^/]/i.test(url) || /[\\\s]/.test(url)) return false;
+  if (!/^https?:\/\/[^/]/i.test(url) || /[\\\s\p{Cc}\p{Cs}]/u.test(url)) return false;
   try {
     new URL(url);
     return true;

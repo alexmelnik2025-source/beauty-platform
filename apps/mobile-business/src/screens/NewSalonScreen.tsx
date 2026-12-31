@@ -327,7 +327,8 @@ function NewSalonFormScreen(props: NewSalonProps) {
             throw error;
           }
         }
-        if (!org.id) throw new Error('Missing organization ID');
+        if (typeof org?.id !== 'string' || !org.id.trim())
+          throw new Error('Missing organization ID');
         attempt.current = null;
         orgId = org.id;
         organization = { id: orgId, name: org.name ?? bodies.organization.name };
