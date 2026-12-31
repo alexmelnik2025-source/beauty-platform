@@ -1,4 +1,4 @@
-import { hasVisibleText, isDrink } from './wishes';
+import { drinkCode, hasVisibleText } from './wishes';
 import { colors } from './colors';
 import type { Calendar } from './api';
 import type { Dictionary } from './i18n';
@@ -28,7 +28,8 @@ export function calendarVisit(visit: Appointment, t: Dictionary, now = Date.now(
     : waiting
       ? colors.waitingBorder
       : colors.visitInk;
-  const { drink, drinkName } = visit.wishes ?? {};
+  const drinkName = visit.wishes?.drinkName;
+  const drink = drinkCode(visit.wishes?.drink);
   const products = Array.isArray(visit.reservedProducts)
     ? visit.reservedProducts
         .map((product) => product?.name)
@@ -41,7 +42,7 @@ export function calendarVisit(visit: Appointment, t: Dictionary, now = Date.now(
       ? t.day.reserveHint + ': ' + products
       : hasVisibleText(drinkName)
         ? drinkName
-        : isDrink(drink)
+        : drink
           ? t.visit.drink[drink]
           : undefined;
   return { current, hint, style: { backgroundColor, borderLeftColor, borderLeftWidth: 3 } };

@@ -13,8 +13,15 @@ export function hasVisibleText(value: unknown): value is string {
   return typeof value === 'string' && /[^\s\p{Default_Ignorable_Code_Point}]/u.test(value);
 }
 
-export function isDrink(value: unknown): value is keyof typeof DRINK_ICON {
-  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(DRINK_ICON, value);
+/** Normalize only enum fields, never a salon's menu name or a client's note. */
+function wishCode<T extends string>(value: unknown, icons: Record<T, string>): T | undefined {
+  if (typeof value !== 'string') return undefined;
+  const code = value.toLowerCase();
+  return Object.prototype.hasOwnProperty.call(icons, code) ? (code as T) : undefined;
+}
+
+export function drinkCode(value: unknown) {
+  return wishCode(value, DRINK_ICON);
 }
 
 /**
@@ -24,11 +31,13 @@ export function isDrink(value: unknown): value is keyof typeof DRINK_ICON {
 export function wishLines(wishes: Wishes | null | undefined, v: Dictionary['visit']): string[] {
   if (!wishes) return [];
   const lines: string[] = [];
-  const { mood, drink, note } = wishes;
-  if (typeof mood === 'string' && Object.prototype.hasOwnProperty.call(MOOD_ICON, mood)) {
+  const { note } = wishes;
+  const mood = wishCode(wishes.mood, MOOD_ICON);
+  const drink = drinkCode(wishes.drink);
+  if (mood) {
     lines.push(`${MOOD_ICON[mood]} ${v.mood[mood]}`);
   }
-  if (!hasVisibleText(wishes.drinkName) && isDrink(drink)) {
+  if (!hasVisibleText(wishes.drinkName) && drink) {
     lines.push(`${DRINK_ICON[drink]} ${v.drink[drink]}`);
   }
   // Pasted formatting marks alone should not create an empty note in the visit card.

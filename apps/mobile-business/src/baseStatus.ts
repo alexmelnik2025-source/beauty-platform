@@ -91,6 +91,8 @@ export function baseErrorText(code: string, t: Dictionary): string {
     case 'BASE_TOKEN_INVALID':
     case 'BASE_RECONNECT':
       return e.token;
+    case 'TIMEOUT':
+    case 'BASE_TIMEOUT':
     case 'BASE_UNREACHABLE':
       return e.unreachable;
     case 'BASE_SYNC_TOO_SOON':
