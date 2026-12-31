@@ -101,9 +101,18 @@ export function WeekScreen({
       if (action !== 'refresh' && ready) return ready;
       // The visible grid survives a failed refresh, but later ranges must fetch fresh data.
       if (ready) cache.weeks.delete(monday);
+      const sunday = addDays(monday, 6);
       const request = api
-        .calendarRange(orgId, locationId, monday, addDays(monday, 6))
+        .calendarRange(orgId, locationId, monday, sunday)
         .then((calendar) => {
+          // Check before onlyColumn turns missing collections into an empty schedule.
+          if (
+            (calendar.from !== undefined && calendar.from !== monday) ||
+            (calendar.to !== undefined && calendar.to !== sunday) ||
+            !Array.isArray(calendar.staff) ||
+            !Array.isArray(calendar.appointments)
+          )
+            throw new Error('Invalid calendar week');
           const days = weekLoad(
             onlyStaffId ? onlyColumn(calendar, onlyStaffId) : calendar,
             monday,
