@@ -1,3 +1,4 @@
+import { clientResponse } from './client-contract';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ClientPushService } from '../src/client-push/client-push.service';
 import { OutboxService } from '../src/booking/outbox.service';
@@ -668,4 +669,31 @@ describe('«Czym Cię stylizowaliśmy» after the visit', () => {
     await completedWith(id, 3, [{ name: 'Pomada', priceGrosze: 2500 }]);
     expect(await summaries().run(new Date(Date.now() + 3 * DAY_MS))).toBe(0);
   });
+});
+
+it('J039: turning push on and off returns no content, even on repeat', async () => {
+  const anna = await signIn();
+  for (const [path, payload] of [
+    ['push-devices', { token: TOKEN, platform: 'ios', locale: 'pl' }],
+    ['push-devices', { token: TOKEN, platform: 'android' }],
+    ['push-devices/remove', { token: TOKEN }],
+    ['push-devices/remove', { token: TOKEN }],
+  ] as const) {
+    await ctx
+      .http()
+      .post('/v1/client/' + path)
+      .set(anna)
+      .send(payload)
+      .expect(204)
+      .expect(clientResponse('post', path));
+  }
+  for (const path of ['push-devices', 'push-devices/remove']) {
+    const bad = await ctx
+      .http()
+      .post('/v1/client/' + path)
+      .set(anna)
+      .send({})
+      .expect(400);
+    expectError(bad.body, 'VALIDATION_ERROR');
+  }
 });

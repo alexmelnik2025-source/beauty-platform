@@ -1,3 +1,4 @@
+import { clientResponse } from './client-contract';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClientSession } from '../src/client/client-session';
 import { registeredResponseSchema } from '../src/common/openapi';
@@ -812,4 +813,72 @@ it('the migration switches selling on only where vouchers were already sold', as
   expect(await ctx.prisma.giftVoucherSettings.findMany()).toMatchObject([
     { locationId: salon.locationId, enabled: true, minGrosze: 5_000, maxGrosze: 200_000 },
   ]);
+});
+
+it('J039: voucher wallet, selling salons and orders expose only client fields', async () => {
+  const contract = (method: 'get' | 'post', path: string) =>
+    clientResponse(method, path, ANNA, 'Anna Nowak', '600100200', 'SALON_ONLY');
+  const get = (path: string, auth = anna) =>
+    ctx
+      .http()
+      .get('/v1/client/' + path)
+      .set(auth)
+      .expect(200)
+      .expect(contract('get', path));
+  for (const path of ['gift-vouchers', 'gift-voucher-salons']) {
+    expect((await get(path)).body.items).toEqual([]);
+    expectError(
+      (
+        await ctx
+          .http()
+          .get('/v1/client/' + path)
+          .expect(401)
+      ).body,
+      'UNAUTHORIZED',
+    );
+  }
+  const { id: personId } = await ctx.prisma.person.findUniqueOrThrow({ where: { email: ANNA } });
+  await ctx.prisma.clientFavorite.create({ data: { personId, locationId: salon.locationId } });
+  expect((await get('gift-voucher-salons')).body.items).toMatchObject([
+    { slug: salon.slug, rating: null, visited: false },
+  ]);
+  for (const [code, validUntil] of [
+    ['AAAA2222', null],
+    ['BBBB2222', new Date('2099-12-27')],
+  ] as const) {
+    await ctx.prisma.giftVoucher.create({
+      data: {
+        locationId: salon.locationId,
+        code,
+        validUntil,
+        amountGrosze: 10000,
+        balanceGrosze: 10000,
+        note: 'SALON_ONLY',
+        recipient: 'SALON_ONLY',
+      },
+    });
+    const { body } = await add(anna, code).expect(200).expect(contract('post', 'gift-vouchers'));
+    expect(body.voucher).toMatchObject({
+      code,
+      validUntil: validUntil ? '2099-12-27' : null,
+      uses: [],
+    });
+    expectError((await add(piotr, code).expect(404)).body, 'NOT_FOUND');
+  }
+  expect((await get('gift-vouchers')).body.items).toHaveLength(2);
+  expectError((await order(anna, { amountGrosze: 0 }).expect(400)).body, 'VALIDATION_ERROR');
+  for (const gift of [null, GIFT]) {
+    const { body } = await order(anna, gift ? { gift } : {})
+      .expect(201)
+      .expect(contract('post', 'gift-voucher-orders'));
+    expect(body.gift).toEqual(gift);
+    expect((await get('gift-vouchers')).body.orders).toEqual([body]);
+    expect((await get('gift-vouchers', piotr)).body).toEqual({ items: [], orders: [] });
+    expectError((await cancel(piotr, body.id).expect(404)).body, 'NOT_FOUND');
+    const cancelled = await cancel(anna, body.id)
+      .expect(200)
+      .expect(contract('post', 'gift-voucher-orders/{orderId}/cancel'));
+    expect(cancelled.body).toEqual({ ...body, status: 'cancelled', gift: null });
+    expect((await get('gift-vouchers')).body.orders).toEqual([]);
+  }
 });
