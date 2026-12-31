@@ -176,6 +176,14 @@ describe('a visit entered afterwards (walk-in)', () => {
     }
   });
 
+  it('gives every walk-in without a phone a card of their own', async () => {
+    const first = await walkIn(ago(3), { customer: { name: 'Jan', phone: '' } }).expect(201);
+    const second = await walkIn(ago(2), { customer: { name: 'Piotr', phone: '' } }).expect(201);
+    expect(second.body.customer).toMatchObject({ name: 'Piotr' });
+    expect(second.body.customer.id).not.toBe(first.body.customer.id);
+    expect(await ctx.prisma.customer.count({ where: { phone: '' } })).toBe(2);
+  });
+
   it('is saved as "came" without emails; a normal booking in the past is still refused', async () => {
     const before = await ctx.prisma.notificationOutbox.count();
     const res = await walkIn(ago(2)).expect(201);

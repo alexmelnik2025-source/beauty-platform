@@ -1398,7 +1398,8 @@ export class AppointmentsService {
     const contact = input.customer!;
     if (contact.email)
       return this.customerByEmail(tx, organizationId, { ...contact, email: contact.email });
-    if (m.permissions.viewClientContacts) {
+    // An empty phone means "left no number", not a number that several people share.
+    if (contact.phone && m.permissions.viewClientContacts) {
       await lockCustomerPhone(tx, organizationId, contact.phone);
       const matches = await tx.customer.findMany({
         where: { ...visible, phone: contact.phone, anonymizedAt: null },
