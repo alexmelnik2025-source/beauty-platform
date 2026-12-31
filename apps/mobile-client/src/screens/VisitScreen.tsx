@@ -8,6 +8,7 @@ import { withNetworkTimeout } from '../withNetworkTimeout';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { BackHandler, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
+  ApiError,
   type ClientApi,
   type ClientAppointment,
   type Locale,
@@ -124,7 +125,8 @@ function VisitDetails(props: VisitScreenProps) {
   // Keep only fields edited on this screen. Untouched wishes follow the refreshed appointment.
   const [wishEdits, setWishEdits] = useState<Partial<VisitWishes>>({});
   const wishDraft = { ...visit.wishes, ...wishEdits };
-  const [wishesOpen, setWishesOpen] = useState(false);
+  // A late read can remove all questions while the client is typing.
+  const [wishSource, setWishSource] = useState<ClientAppointment | null>(null);
   const [productsGrosze, setProductsGrosze] = useState(0);
   const productsTotal = useCallback((grosze: number) => setProductsGrosze(grosze), []);
 
@@ -266,7 +268,7 @@ function VisitDetails(props: VisitScreenProps) {
   // Android "back" closes the card instead of the app.
   useEffect(() => {
     // The page of wishes answers for itself: it may have unsaved answers.
-    if (wishesOpen) return;
+    if (wishSource) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (changingVisit.current) return true;
       if (delivery) setDelivery(null);
@@ -275,7 +277,7 @@ function VisitDetails(props: VisitScreenProps) {
       return true;
     });
     return () => sub.remove();
-  }, [onBack, moving, setMoving, changingVisit, delivery, wishesOpen]);
+  }, [onBack, moving, setMoving, changingVisit, delivery, wishSource]);
 
   const initialMove = useRef(props.initialAction === 'move');
   const beginInitialMove = useEffectEvent(startMoving);
@@ -345,7 +347,8 @@ function VisitDetails(props: VisitScreenProps) {
 
   /** Task 80: change the wishes until the visit starts. */
   async function saveWishes(wishes: VisitWishes) {
-    if (changingVisit.current || busy || !asksWishes(visit.wishQuestions)) return;
+    if (!visit.canChangeWishes || changingVisit.current || busy || !asksWishes(visit.wishQuestions))
+      return;
     changingVisit.current = true;
     setWishFailure(null);
     setInvalidWish(undefined);
@@ -358,10 +361,24 @@ function VisitDetails(props: VisitScreenProps) {
       );
       visitChanged(saved);
       setWishEdits({});
-      setWishesOpen(false);
+      setWishSource(null);
       setDone(t.wishStep.saved);
     } catch (e) {
       if (!api.signedIn) return onSessionEnded();
+      if (e instanceof ApiError && e.code === 'TOO_LATE_TO_CHANGE') {
+        setWishFailure({ message: t.visit.tooLate });
+        try {
+          const fresh = await withNetworkTimeout(api.appointment(visitId));
+          if (fresh.id === visitId) {
+            setVisit(fresh);
+            notifyListIfChanged(visit, fresh);
+          }
+        } catch {
+          // The rejected write is still definitive even if the latest status is unavailable.
+          if (!api.signedIn) onSessionEnded();
+        }
+        return;
+      }
       const field = validationField(e, wishFields);
       if (field) setInvalidWish(field);
       else setWishFailure(formFailure(e, t, () => void saveWishes(wishes)));
@@ -429,17 +446,34 @@ function VisitDetails(props: VisitScreenProps) {
 
   const wishes = wishesSummary(visit, t);
   const canAnswer = visit.canChangeWishes && asksWishes(visit.wishQuestions);
-  if (wishesOpen && asksWishes(visit.wishQuestions))
+  if (wishSource) {
+    const readOnly = !canAnswer;
+    const updates = [
+      wishSource.start !== visit.start && [day, visit.time].join(' · '),
+      wishSource.staff.id !== visit.staff.id && visit.staff.displayName,
+      wishSource.service.id !== visit.service.id && visit.service.name,
+      visit.wishes && wishesChanged(visit.wishes, wishSource.wishes) && (wishes || '—'),
+    ]
+      .filter(Boolean)
+      .join('\n');
+    const message =
+      visit.status === 'cancelled'
+        ? v.cancelled
+        : visit.status === 'confirmed'
+          ? v.tooLate
+          : t.visits.status[visit.status];
     return (
       <WishesPage
         t={t}
         locale={locale}
-        questions={visit.wishQuestions}
+        questions={readOnly ? wishSource.wishQuestions : visit.wishQuestions}
+        updated={readOnly ? undefined : updates}
         value={wishDraft}
         changed={wishesChanged(wishDraft, visit.wishes)}
         busy={busy}
         invalid={invalidWish}
-        failure={wishFailure}
+        failure={readOnly ? { message } : wishFailure}
+        readOnly={readOnly}
         onChange={(next) => {
           if (busy) return;
           const edited = Object.fromEntries(
@@ -456,10 +490,11 @@ function VisitDetails(props: VisitScreenProps) {
           setWishEdits({});
           setInvalidWish(undefined);
           setWishFailure(null);
-          setWishesOpen(false);
+          setWishSource(null);
         }}
       />
     );
+  }
 
   // A paid visit says in one place what bonuses and vouchers paid (PaidFromWallet).
   const payment = details?.payment;
@@ -665,7 +700,7 @@ function VisitDetails(props: VisitScreenProps) {
             canAnswer
               ? () => {
                   setDone('');
-                  setWishesOpen(true);
+                  setWishSource(visit);
                 }
               : undefined
           }

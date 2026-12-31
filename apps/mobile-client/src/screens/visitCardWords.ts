@@ -25,6 +25,7 @@ export const missingCalendarLink = {
 /** The short words of an upcoming visit: everything important fits the first screen. */
 export const visitCardWords = {
   pl: {
+    updated: 'Aktualne dane wizyty',
     route: 'Trasa',
     call: 'Zadzwoń',
     calendar: 'Do kalendarza',
@@ -38,6 +39,7 @@ export const visitCardWords = {
     discard: 'Nie zapisuj',
   },
   en: {
+    updated: 'Current visit details',
     route: 'Directions',
     call: 'Call',
     calendar: 'To calendar',
@@ -51,6 +53,7 @@ export const visitCardWords = {
     discard: 'Don’t save',
   },
   uk: {
+    updated: 'Актуальні дані візиту',
     route: 'Маршрут',
     call: 'Подзвонити',
     calendar: 'У календар',
@@ -64,6 +67,7 @@ export const visitCardWords = {
     discard: 'Не зберігати',
   },
   ru: {
+    updated: 'Текущие данные визита',
     route: 'Маршрут',
     call: 'Позвонить',
     calendar: 'В календарь',
@@ -77,6 +81,7 @@ export const visitCardWords = {
     discard: 'Не сохранять',
   },
   tr: {
+    updated: 'Güncel randevu bilgileri',
     route: 'Yol tarifi',
     call: 'Ara',
     calendar: 'Takvime ekle',
@@ -90,6 +95,7 @@ export const visitCardWords = {
     discard: 'Kaydetme',
   },
   sq: {
+    updated: 'Të dhënat aktuale të vizitës',
     route: 'Rruga',
     call: 'Telefono',
     calendar: 'Në kalendar',
@@ -105,6 +111,7 @@ export const visitCardWords = {
 } satisfies Record<
   Locale,
   Record<
+    | 'updated'
     | 'route'
     | 'call'
     | 'calendar'
