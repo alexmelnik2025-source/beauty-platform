@@ -120,11 +120,12 @@ function VoucherPayments(props: Props) {
   const { code } = draft;
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<VoucherError | null>(null);
+  const [error, setError] = useState<VoucherError | { field: 'action'; text: string } | null>(null);
   const codeInput = useRef<ComponentRef<typeof TextInput>>(null);
   const amountInput = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => {
-    if (error && !busy) (error.field === 'code' ? codeInput : amountInput).current?.focus();
+    if (error && error.field !== 'action' && !busy)
+      (error.field === 'code' ? codeInput : amountInput).current?.focus();
   }, [error, busy]);
   const [info, setInfo] = useState('');
   const money = (hundredths: number) => formatPrice(hundredths, salon.currency, props.locale);
@@ -303,9 +304,21 @@ function VoucherPayments(props: Props) {
       if (e instanceof ApiError && e.status === 404) setError({ field: 'code', text: v.notFound });
       else if (e instanceof ApiError && e.code === 'VOUCHER_BALANCE')
         setError({ field: 'amount', text });
-      else if (
+      else if (e instanceof ApiError && e.code === 'VALIDATION_ERROR') {
+        if (field === 'amount' && e.details.some(({ path }) => path === 'amountGrosze')) {
+          setError({ field, text: v.wrongAmount });
+        } else if (
+          field === 'code' &&
+          (!e.details.length || e.details.some(({ path }) => path === 'code' || path === ''))
+        ) {
+          // The lookup validates the code URL parameter directly, so its path can be empty.
+          setError({ field, text: v.notFound });
+        } else {
+          setError({ field: 'action', text: t.error.generic });
+        }
+      } else if (
         e instanceof ApiError &&
-        ['VOUCHER_EXPIRED', 'VOUCHER_CANCELLED', 'VALIDATION_ERROR'].includes(e.code ?? '')
+        ['VOUCHER_EXPIRED', 'VOUCHER_CANCELLED'].includes(e.code ?? '')
       )
         setError({ field: 'code', text });
       else setError(text ? { field, text } : null);
@@ -385,6 +398,7 @@ function VoucherPayments(props: Props) {
             }}
             field="amount"
           />
+          {error?.field === 'action' ? <ErrorText>{error.text}</ErrorText> : null}
           <View style={styles.row}>
             <Button label={v.pay} busy={busy} onPress={pay} />
             <Button
