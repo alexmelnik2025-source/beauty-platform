@@ -12,19 +12,34 @@ export function useDayList(
   timeZone: string,
   blockStaffId: string | null,
 ) {
-  const all = useMemo(
-    () => (calendar?.from === date ? visitsOfDay(calendar, date) : null),
-    [calendar, date],
-  );
+  const current = calendar?.from === date ? calendar : null;
+  // A stale calendar must not override the zone for independently loaded blocks.
+  const blockZone = current?.location?.timezone || timeZone;
+  const all = useMemo(() => {
+    if (!Array.isArray(current?.appointments)) return null;
+    const appointments = current.appointments.filter(
+      (a) => a?.id && typeof a.time === 'string' && typeof a.service?.name === 'string',
+    );
+    return visitsOfDay(
+      { ...current, location: { ...current.location, timezone: blockZone }, appointments },
+      date,
+    );
+  }, [current, date, blockZone]);
   const visits = useMemo(() => all && onlyMine(all, visitStaffId), [all, visitStaffId]);
-  const working = useMemo(
-    () => (calendar?.from === date ? staffOfDay(calendar, date, visitStaffId) : []),
-    [calendar, date, visitStaffId],
-  );
-  // The calendar may have a newer salon zone than the one saved at sign-in.
-  const blockZone = calendar?.from === date ? calendar.location.timezone || timeZone : timeZone;
+  const working = useMemo(() => {
+    if (!Array.isArray(current?.staff)) return [];
+    const staff = current.staff.flatMap((member) => {
+      if (!member?.id || typeof member.displayName !== 'string' || !Array.isArray(member.days))
+        return [];
+      const day = member.days.find((d) => d?.date === date);
+      if (!Array.isArray(day?.intervals)) return [];
+      const intervals = day.intervals.filter((i) => i?.start && i.end);
+      return [{ ...member, days: [{ ...day, intervals }] }];
+    });
+    return staffOfDay({ ...current, staff }, date, visitStaffId);
+  }, [current, date, visitStaffId]);
   const dayBlocks = useMemo(() => {
-    if (!blocks) return [];
+    if (!Array.isArray(blocks)) return [];
     const valid = blocks.filter(
       (block) =>
         block &&

@@ -51,7 +51,13 @@ export function SetupCard(props: {
       async () => {
         const [location, services, staff] = await Promise.all([
           api.location(salon.orgId, salon.locationId, signal).then((location) => {
-            if (!location || typeof location !== 'object' || Array.isArray(location))
+            if (
+              !location ||
+              typeof location !== 'object' ||
+              Array.isArray(location) ||
+              ('onlineBookingEnabled' in location &&
+                typeof location.onlineBookingEnabled !== 'boolean')
+            )
               throw new ApiError(200, 'Invalid setup location');
             // The menu still needs the booking link before the summary is first opened.
             if (!signal.aborted) menuLocationCache.set(salon, location, salonSelectionKey(salon));

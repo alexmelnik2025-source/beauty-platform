@@ -99,6 +99,7 @@ export function HomeScreen(props: {
   onSearch: (specialty?: Specialty, query?: string) => void;
   onOpen: (salon: RecentSalon) => void;
   onClear: () => void;
+  clearFailed?: boolean;
   onOpenNow: (query?: string) => void;
   onBestRated: (query?: string) => void;
   visible: boolean;
@@ -395,6 +396,7 @@ export function HomeScreen(props: {
             actionLabel={`${t.catalog.clearLanguages}: ${t.catalog.recent}`}
             onPress={props.onClear}
           />
+          {props.clearFailed && <ErrorText>{t.error.generic}</ErrorText>}
           {cards(recent, 'recent')}
         </View>
       )}
