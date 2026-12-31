@@ -27,12 +27,12 @@ export function overview(
     arrived: arrived.length,
     expected: visible ? own.reduce((sum, v) => sum + v.priceGrosze!, 0) : null,
     earned: visible
-      ? own.reduce(
-          (sum, v) =>
-            sum +
-            (v.status === 'completed' || v.paidAt ? v.priceGrosze! - (v.discountGrosze ?? 0) : 0),
-          0,
-        )
+      ? own.reduce<number | null>((sum, v) => {
+          if (v.status !== 'completed' && !v.paidAt) return sum;
+          const { discountGrosze = 0 } = v;
+          if (sum === null || discountGrosze === null) return null;
+          return sum + (v.priceGrosze! - discountGrosze);
+        }, 0)
       : null,
   };
 }
