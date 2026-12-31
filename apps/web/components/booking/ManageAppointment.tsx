@@ -6,7 +6,7 @@ import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { addDays, formatDay, formatPrice, todayIn, weekdayShort } from '@/lib/time';
 import type { PublicAppointment, Slot, VisitPhotoList } from '@/lib/types';
-import { ErrorBox, FieldError, LanguageSwitch, Spinner } from '../ui';
+import { ErrorBox, FieldError, LanguageSwitch, RetryBox, Spinner } from '../ui';
 import { downloadIcs } from './ics';
 import { VisitReviewForm } from '../reviews/VisitReviewForm';
 import { VisitProductsByLink } from './VisitProductsByLink';
@@ -144,6 +144,8 @@ export function AppointmentManager<T extends PublicAppointment>({
   const [pending, setPending] = useState<Slot | null>(null);
   /** Task 720: bumped to ask for the free times again (the chosen one was just taken). */
   const [slotsAsked, setSlotsAsked] = useState(0);
+  /** The free times could not be loaded: said in their place, with "Spróbuj ponownie". */
+  const [slotsError, setSlotsError] = useState('');
 
   /**
    * Task 720 (owner's rule: errors at the field): a panel opens and closes with a clean error
@@ -189,6 +191,7 @@ export function AppointmentManager<T extends PublicAppointment>({
     let active = true;
     const from = todayIn(a.timezone);
     setSlots(null);
+    setSlotsError('');
     setPending(null);
     api<{ slots: Slot[] }>(`/v1/public/locations/${a.salon.slug}/availability`, {
       auth: false,
@@ -201,7 +204,7 @@ export function AppointmentManager<T extends PublicAppointment>({
         setDay((was) => (res.slots.some((x) => x.date === was) ? was : (res.slots[0]?.date ?? '')));
       })
       .catch((err) => {
-        if (active) setError(errorText(t, err));
+        if (active) setSlotsError(errorText(t, err));
       });
     return () => {
       active = false;
@@ -228,6 +231,14 @@ export function AppointmentManager<T extends PublicAppointment>({
     if (opener) opener.focus();
     else summaryRef.current?.focus();
   }, [mode]);
+
+  // The question stands under all the free times (forty on a whole free day): the client is taken
+  // to it, and back to the tapped time after "Nie".
+  const questionRef = useRef<HTMLDivElement>(null);
+  const tapped = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (pending) questionRef.current?.focus();
+  }, [pending]);
 
   // A lost response leaves the outcome unknown. Retry only the same visit and payload.
   const retry = useRef<{ request: string; key: string } | null>(null);
@@ -497,7 +508,9 @@ export function AppointmentManager<T extends PublicAppointment>({
         {mode === 'move' ? (
           <section className="stack" ref={panelRef} tabIndex={-1} aria-label={t.manage.move}>
             <ErrorBox>{error}</ErrorBox>
-            {slots === null ? (
+            {slotsError ? (
+              <RetryBox onRetry={() => setSlotsAsked((n) => n + 1)}>{slotsError}</RetryBox>
+            ) : slots === null ? (
               <Spinner />
             ) : slots.length === 0 ? (
               <p className="note">{t.booking.noSlotsAtAll}</p>
@@ -530,7 +543,8 @@ export function AppointmentManager<T extends PublicAppointment>({
                         type="button"
                         disabled={busy}
                         aria-pressed={pending?.start === s.start}
-                        onClick={() => {
+                        onClick={(e) => {
+                          tapped.current = e.currentTarget;
                           setPending(s);
                           setActionError(null);
                         }}
@@ -540,7 +554,13 @@ export function AppointmentManager<T extends PublicAppointment>({
                     ))}
                 </div>
                 {pending ? (
-                  <div className="summary" role="alertdialog" aria-label={t.manage.move}>
+                  <div
+                    className="summary"
+                    role="alertdialog"
+                    aria-label={t.manage.move}
+                    ref={questionRef}
+                    tabIndex={-1}
+                  >
                     <span>
                       {fill(t.manage.moveConfirm, {
                         time: pending.time,
@@ -555,6 +575,7 @@ export function AppointmentManager<T extends PublicAppointment>({
                         onClick={() => {
                           setPending(null);
                           setActionError(null);
+                          tapped.current?.focus();
                         }}
                       >
                         {t.manage.moveNo}

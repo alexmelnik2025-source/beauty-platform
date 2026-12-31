@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import { useCallback, useEffect, useState } from 'react';
+import { api, ApiError } from '@/lib/api';
 import { errorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatDay } from '@/lib/time';
 import type { PublicWaitlistEntry } from '@/lib/types';
-import { FieldError, LanguageSwitch, Spinner } from '../ui';
+import { FieldError, LanguageSwitch, RetryBox, Spinner } from '../ui';
 
 /** Task 50: what the client waits for (salon, service, specialist, day) and "leave the list". */
 export function WaitlistEntryView({ token }: { token: string }) {
@@ -13,14 +13,21 @@ export function WaitlistEntryView({ token }: { token: string }) {
   const tag = LOCALE_TAGS[locale];
   const [entry, setEntry] = useState<PublicWaitlistEntry | null>(null);
   const [missing, setMissing] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setLoadError('');
     api<PublicWaitlistEntry>(`/v1/public/waitlist/${token}`, { auth: false })
       .then(setEntry)
-      .catch(() => setMissing(true));
-  }, [token]);
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 404) setMissing(true);
+        else setLoadError(errorText(t, err));
+      });
+  }, [token, t]);
+
+  useEffect(load, [load]);
 
   async function leave() {
     setBusy(true);
@@ -46,6 +53,12 @@ export function WaitlistEntryView({ token }: { token: string }) {
       </div>
     );
   }
+  if (loadError)
+    return (
+      <div className="narrow stack">
+        <RetryBox onRetry={load}>{loadError}</RetryBox>
+      </div>
+    );
   if (!entry) return <Spinner />;
 
   const query = new URLSearchParams({ service: entry.serviceId });
