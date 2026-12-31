@@ -81,7 +81,7 @@ export function businessMenuSections(
   );
 }
 
-export function specialistSection(id: string): 'work' | 'clients' | 'salon' {
+function specialistSection(id: string): 'work' | 'clients' | 'salon' {
   if (['schedule', 'analysis', 'reports'].includes(id)) return 'work';
   if (['myClients', 'myWaitlist', 'myLink', 'reviews', 'vouchers'].includes(id)) return 'clients';
   return 'salon';
