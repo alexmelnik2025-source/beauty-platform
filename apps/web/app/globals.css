@@ -2949,6 +2949,17 @@ label.btn:focus-within {
 .directory-salon {
   gap: 8px;
   padding: 16px 0;
+  overflow-wrap: anywhere;
+}
+
+.directory-grid > * {
+  min-width: 0;
+}
+
+.salon-products,
+.salon-products * {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .directory-salon h2 {
