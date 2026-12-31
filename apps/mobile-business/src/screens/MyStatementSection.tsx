@@ -70,7 +70,9 @@ function MonthlyStatement({ api, orgId, locationId, month, t, locale }: Props & 
     api
       .myStatement(orgId, locationId, month, controller.signal)
       .then((result) => {
-        if (!controller.signal.aborted) setRow(result);
+        if (controller.signal.aborted) return;
+        if (!result) setError(new ApiError(200, 'Missing staff statement'));
+        else setRow(result);
       })
       .catch((cause) => {
         if (!controller.signal.aborted) {
