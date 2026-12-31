@@ -2,7 +2,12 @@ import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Pressable, TextInput, Text } from 'react-native';
-import { ClientApi, type ClientWaitlistEntry, type PublicLocation } from '../src/api';
+import {
+  ClientApi,
+  type ClientAppointment,
+  type ClientWaitlistEntry,
+  type PublicLocation,
+} from '../src/api';
 import { formatDay } from '../src/format';
 import { DICTIONARIES } from '../src/i18n';
 import { WaitlistPanel } from '../src/screens/WaitlistPanel';
@@ -89,7 +94,11 @@ const offer = {
 };
 const show = (
   changes: Partial<typeof offer> = {},
-  salon: { name: string; timezone?: string } = { name: 'Studio', timezone: 'Europe/Warsaw' },
+  salon: { name: string; timezone?: string; slug?: string } = {
+    name: 'Studio',
+    timezone: 'Europe/Warsaw',
+    slug: 'studio',
+  },
 ) =>
   act(async () =>
     root.render(
@@ -203,3 +212,40 @@ it('does not repeat a lost join when the only row is incomplete', async () => {
   await press(t.retry);
   expect(button(label).accessibilityState?.selected).toBe(true);
 });
+it.each([30, 45])(
+  'checks the booked slot when the service ID is missing (%i min)',
+  async (durationMinutes) => {
+    const send = jest.spyOn(api, 'respondToOffer').mockResolvedValue({} as ClientWaitlistEntry);
+    jest.spyOn(api, 'waitlist').mockResolvedValue({ items: [] });
+    jest.spyOn(api, 'appointments').mockResolvedValue({
+      items: [
+        {
+          id: 'visit',
+          status: 'confirmed',
+          salon: { slug: saved.salon.slug },
+          date,
+          time: offer.time,
+          staff: { displayName: offer.staffName },
+          service: { id: 'cut', durationMinutes },
+        } as ClientAppointment,
+      ],
+    });
+    await show();
+    await press('Confirm');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(result.mock.calls).toEqual(durationMinutes === 30 ? [['confirm']] : []);
+  },
+);
+it.each(['waiting', 'offered', 'booked'] as const)(
+  'checks the entry after an empty decline reply (%s)',
+  async (status) => {
+    const send = jest.spyOn(api, 'respondToOffer').mockResolvedValue({} as ClientWaitlistEntry);
+    jest.spyOn(api, 'waitlist').mockResolvedValue({ items: [{ ...saved, status }] });
+    await show();
+    await press('Decline');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(result.mock.calls).toEqual(
+      status === 'offered' ? [] : [[status === 'waiting' ? 'decline' : 'confirm']],
+    );
+  },
+);
