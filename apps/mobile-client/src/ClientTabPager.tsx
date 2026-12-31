@@ -1,9 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
 import type { ClientTab } from './TabBar';
+import { pl } from './locales/pl';
 import { PagerSurface } from './PagerSurface';
 
 const tabs = ['home', 'market', 'visits', 'profile'] as const;
+
+const defaultLabels = { ...pl.navigation, visits: pl.appTitle, profile: pl.visits.profile };
+
+function tabLabel(tab: ClientTab, label: string | undefined) {
+  return typeof label === 'string' && label.trim() ? label : defaultLabels[tab];
+}
 
 export function ClientTabPager({
   selected,
@@ -28,12 +35,12 @@ export function ClientTabPager({
     let pending = true;
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', (value) => {
       pending = false;
-      setReduced(value);
+      setReduced(value !== false);
     });
     void AccessibilityInfo.isReduceMotionEnabled()
       .catch(() => true)
       .then((value) => {
-        if (pending) setReduced(value);
+        if (pending) setReduced(value !== false);
       });
     return () => {
       pending = false;
@@ -58,7 +65,7 @@ export function ClientTabPager({
           key={tab}
           collapsable={false}
           role="tabpanel"
-          aria-label={labels[tab]}
+          aria-label={tabLabel(tab, labels[tab])}
           accessibilityElementsHidden={tab !== selected}
           importantForAccessibility={tab === selected ? 'auto' : 'no-hide-descendants'}
           aria-hidden={tab !== selected}
