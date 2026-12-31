@@ -111,6 +111,7 @@ for (const locale of auditLocales) {
         }
         return route.fulfill({
           json: {
+            code: 'TEST',
             status: 'used',
             amountGrosze: 5000,
             balanceGrosze: 0,

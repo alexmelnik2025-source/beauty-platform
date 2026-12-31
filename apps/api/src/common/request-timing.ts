@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { NextFunction, Request, Response } from 'express';
+import { z } from 'zod';
 
 /** Database work done while answering one request. */
 interface TimingStore {
@@ -33,12 +34,16 @@ export function formatTiming(t: RequestTiming): string {
   return `${t.method} ${t.path} ${t.status} ${t.totalMs} ms (db: ${t.dbQueries} queries, ${t.dbMs} ms)`;
 }
 
-/** Personal links carry credentials in the path. Before routing even the path is untrusted. */
+const uuid = z.uuid();
+
+/** Use the registered template. Only internal salon UUIDs are useful for timing comparisons. */
 export function logPath(req: Request): string {
   const route: unknown = req.route?.path;
   if (typeof route !== 'string') return '<unmatched>';
-  if (route.includes(':token') || route.includes(':code') || route.includes('*')) return route;
-  return req.path;
+  return route.replace(/:(orgId|locationId)\b/g, (placeholder, key: string) => {
+    const id = uuid.safeParse(req.params[key]);
+    return id.success ? id.data : placeholder;
+  });
 }
 
 /**

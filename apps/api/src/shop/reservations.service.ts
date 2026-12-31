@@ -6,6 +6,7 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
+import { safeError } from '../common/safe-error';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import { ProductsService } from '../booking/products.service';
 import { creditedStaff, saleStaffSelect, saleStaffView } from '../booking/sale-staff';
@@ -157,7 +158,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
       const expired = await this.expireOverdue();
       if (expired > 0) this.logger.log(`Expired ${expired} product reservations not picked up`);
     } catch (error) {
-      this.logger.error(`Expiry failed: ${error instanceof Error ? error.message : error}`);
+      this.logger.error('Product reservation expiry failed', safeError(error));
     }
   }
 

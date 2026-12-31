@@ -44,7 +44,7 @@ export function paymentBody(
     ...(paid &&
       method !== undefined &&
       (method === null || PAYMENT_METHODS.includes(method)) && { method }),
-    ...(paid && bonusGrosze !== undefined && { bonusGrosze }),
+    ...(paid && bonusGrosze !== undefined && bonusGrosze !== 0 && { bonusGrosze }),
     ...(paid && paymentNote !== undefined && { paymentNote }),
   };
 }

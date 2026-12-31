@@ -154,6 +154,7 @@ export type OwnerGrant = (typeof OWNER_GRANTS)[number];
 
 function keptGrants(overrides: Member['overrides']): Member['overrides'] {
   const kept: Member['overrides'] = {};
+  if (!overrides) return kept;
   for (const key of OWNER_GRANTS) if (overrides[key] !== undefined) kept[key] = overrides[key];
   return kept;
 }
@@ -227,6 +228,7 @@ export function specialistsWithAccess(members: MemberList, locationId: string): 
 }
 
 export const samePermissions = (a: Member['overrides'], b: Member['overrides']) => {
+  if (!a || !b) return a === b;
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<PermissionKey>;
   return [...keys].every((k) => a[k] === b[k]);
 };

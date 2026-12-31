@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { safeError } from '../common/safe-error';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -47,7 +48,7 @@ export class ReviewRequestService implements OnModuleInit, OnModuleDestroy {
       const queued = await this.run();
       if (queued > 0) this.logger.log(`Queued ${queued} "how was your visit" emails`);
     } catch (error) {
-      this.logger.error(`Failed: ${error instanceof Error ? error.message : error}`);
+      this.logger.error('Failed to queue review requests', safeError(error));
     } finally {
       this.running = false;
     }

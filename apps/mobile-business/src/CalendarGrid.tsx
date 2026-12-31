@@ -528,8 +528,9 @@ function StaffGrid(
     }
     const staffId = target.person.id;
     // A slight drift during a hold must not snap an existing off-grid time.
+    const extending = resize && item.visit && Date.parse(item.visit.start) <= Date.now();
     const next =
-      Math.abs(dy) <= 4
+      Math.abs(dy) <= 4 || (extending && dy < 0)
         ? { start: item.start, end: item.end }
         : resize
           ? { start: item.start, end: resizeEnd(item, dy / scale, step) }
@@ -720,17 +721,19 @@ function StaffGrid(
         if (edit?.item.visit && item.id === edit.item.id + BUFFER) return null;
         const mayRemoveOff = !!item.off && salon.role !== 'staff';
         const mayEditBlock = !!item.block && canRemoveBlock(item.block, targets);
-        const editable =
+        const canChange =
           item.whole &&
           !cut &&
           (item.block
             ? mayEditBlock
             : item.visit &&
-              mayMoveOrCancel(
-                item.visit,
-                salon.role !== 'staff' ||
-                  mayInColumn(rights, props.mine, person.id, 'changeOwnAppointments'),
-              ));
+              (salon.role !== 'staff' ||
+                mayInColumn(rights, props.mine, person.id, 'changeOwnAppointments')));
+        const now = Date.now();
+        const editable = canChange && (!item.visit || mayMoveOrCancel(item.visit, true, now));
+        // A running appointment can grow at the end, but its start stays locked.
+        const canExtend =
+          canChange && item.visit?.status === 'confirmed' && Date.parse(item.visit.end) > now;
         const tap = () => {
           if (item.kind === 'visit') props.onVisit(item.id);
           else if (item.block && mayEditBlock) void act('block', item, item.block);
@@ -845,7 +848,7 @@ function StaffGrid(
                 {itemText}
               </View>
             )}
-            {editable && (
+            {(editable || canExtend) && (
               <View style={[styles.handle, { height: Math.min(14, itemHeight / 3) }]}>
                 <CalendarGesture
                   label={t.touch.resize + ' · ' + item.title}

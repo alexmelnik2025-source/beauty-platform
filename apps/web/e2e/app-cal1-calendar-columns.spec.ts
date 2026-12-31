@@ -58,6 +58,7 @@ async function openCalendar(page: Page, role: 'owner' | 'staff') {
     r.fulfill({
       json: {
         id: 'v4',
+        version: 1,
         staff: null,
         date,
         time: '14:00',

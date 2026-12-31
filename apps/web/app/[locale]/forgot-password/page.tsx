@@ -6,6 +6,7 @@ import { AuthPage } from '@/components/AuthPage';
 import { FieldError } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
+import { useLoginQuery } from '@/lib/login-return';
 
 /** A plain look at an e-mail address: something@something.something, no spaces. */
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -17,6 +18,7 @@ const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  */
 export default function ForgotPasswordPage() {
   const { t, locale } = useI18n();
+  const loginQuery = useLoginQuery();
   const [email, setEmail] = useState('');
   const [emailError, setEmailError] = useState('');
   /** A refusal not about the address (too many tries, no network), said under the button. */
@@ -63,7 +65,7 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <AuthPage>
+    <AuthPage query={loginQuery()}>
       <div className="stack">
         <h1>{t.auth.forgotTitle}</h1>
         {sent ? null : <p className="muted">{t.auth.forgotLead}</p>}
@@ -101,7 +103,7 @@ export default function ForgotPasswordPage() {
         </form>
       )}
       <p className="small">
-        <Link href={`/${locale}/login`}>{t.auth.backToLogin}</Link>
+        <Link href={`/${locale}/login${loginQuery()}`}>{t.auth.backToLogin}</Link>
       </p>
     </AuthPage>
   );

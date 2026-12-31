@@ -17,25 +17,37 @@ port="$(grep -E '^WEB_PORT=' .env | cut -d= -f2- | tr -d '"')"
 port="${port:-3000}"
 
 echo "Checking Beauty Platform"
-for service in postgres api web; do
-  state="$("${COMPOSE[@]}" ps --format '{{.Service}} {{.State}} {{.Health}}' | awk -v s="$service" '$1 == s')"
-  case "$state" in
-    *running\ healthy* | "web running "*) ok "$service: $state" ;;
-    *) bad "$service is not healthy: ${state:-not running}" ;;
-  esac
-done
-
-# Give a freshly started stack up to a minute.
-for _ in $(seq 1 12); do
-  curl -fsS "http://127.0.0.1:$port/v1/health" > /dev/null 2>&1 && break
+# Both app images have health checks. A running process can still be unhealthy.
+for attempt in {1..12}; do
+  if ! states="$("${COMPOSE[@]}" ps --format '{{.Service}} {{.State}} {{.Health}}')"; then
+    bad "Cannot read container health from Docker Compose"
+    exit 1
+  fi
+  [[ $states == *" running starting"* && $attempt -lt 12 ]] || break
   sleep 5
 done
-if curl -fsS "http://127.0.0.1:$port/v1/health" > /dev/null; then
-  ok "API answers through the web server (127.0.0.1:$port/v1/health)"
-else
-  bad "API does not answer on 127.0.0.1:$port/v1/health — see: docker compose -f compose.production.yml logs api"
-fi
-if curl -fsS -o /dev/null "http://127.0.0.1:$port/pl/salons"; then
+for service in postgres api web; do
+  state="$(awk -v s="$service" '$1 == s' <<< "$states")"
+  if [[ $state == "$service running healthy" ]]; then
+    ok "$state"
+  else
+    bad "$service is not healthy: ${state:-not running}"
+  fi
+done
+
+# Allow a brief delay between container readiness and the proxy accepting traffic.
+for attempt in {1..12}; do
+  if curl -fsS --max-time 5 "http://127.0.0.1:$port/v1/health" > /dev/null 2>&1; then
+    ok "API answers through the web server (127.0.0.1:$port/v1/health)"
+    break
+  fi
+  if [[ $attempt -eq 12 ]]; then
+    bad "API does not answer on 127.0.0.1:$port/v1/health — see: docker compose -f compose.production.yml logs api"
+  else
+    sleep 5
+  fi
+done
+if curl -fsS --max-time 15 -o /dev/null "http://127.0.0.1:$port/pl/salons"; then
   ok "Web pages open (catalogue)"
 else
   bad "Web page /pl/salons does not open — see: docker compose -f compose.production.yml logs web"

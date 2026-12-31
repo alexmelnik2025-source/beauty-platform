@@ -12,7 +12,15 @@ export async function placeByAddress(address: SalonAddress): Promise<FoundPlace>
   if (Platform.OS === 'android' && !(await requestForegroundPermissionsAsync()).granted)
     return null;
   for (const query of queries) {
-    const [found] = await geocodeAsync(query);
+    const results = await geocodeAsync(query);
+    if (!Array.isArray(results)) continue;
+    const found = results.find(
+      (place) =>
+        Number.isFinite(place?.latitude) &&
+        Math.abs(place.latitude) <= 90 &&
+        Number.isFinite(place.longitude) &&
+        Math.abs(place.longitude) <= 180,
+    );
     if (found) {
       const { latitude, longitude } = found;
       // Six digits are about 10 cm.

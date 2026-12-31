@@ -64,9 +64,9 @@ function LanguageEditor({ locale, staff, onSave, t }: StaffLanguagesProps) {
     <View style={styles.field}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={
-          staff.displayName + ' · ' + t.team.languages + (summary ? ' · ' + summary.label : '')
-        }
+        accessibilityLabel={[staff.displayName?.trim(), t.team.languages, summary?.label]
+          .filter(Boolean)
+          .join(' · ')}
         aria-expanded={open}
         accessibilityState={{ expanded: open, disabled: busy }}
         disabled={busy}

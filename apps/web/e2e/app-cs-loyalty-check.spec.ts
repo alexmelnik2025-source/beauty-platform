@@ -33,7 +33,7 @@ async function setup(page: Page) {
   await reply(path + 'bonus-rules', { rules: [] });
 }
 async function expectOfflineSave(page: Page, title: string) {
-  await expect(page.getByText(title, { exact: true })).toHaveCount(2);
+  await expect(page.getByText(title, { exact: true })).toHaveCount(1);
   await expect(page.getByRole('alert').filter({ hasText: title })).toHaveCount(1);
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(title);
 }

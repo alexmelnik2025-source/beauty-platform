@@ -118,6 +118,7 @@ for (const locale of auditLocales) {
           r.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND' } } }),
         );
         await reply(base + '/gift-vouchers/PAST', {
+          code: 'PAST',
           status: 'expired',
           validUntil: '2025-12-17',
           balanceGrosze: 2000,

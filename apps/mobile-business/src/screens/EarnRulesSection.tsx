@@ -6,6 +6,7 @@ import {
   earnRows,
   earnServices,
   earnToSave,
+  hasSavedEarnRules,
   MAX_EARN,
   type EarnRulesSave,
   type EarnRows,
@@ -130,7 +131,7 @@ export function EarnRulesSection(props: {
           !(await loyaltySections(api, salon).program.save(
             api.saveLoyaltyEarnRules(salon.orgId, salon.locationId, checked.save).then((saved) => {
               // Do not publish an incomplete program or discard the draft.
-              if (!Array.isArray(saved?.earnRules)) throw new Error('Missing earn rules');
+              if (!hasSavedEarnRules(saved)) throw new Error('Invalid earn rules');
               return saved;
             }),
           ))

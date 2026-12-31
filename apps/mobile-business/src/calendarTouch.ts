@@ -20,9 +20,16 @@ export type GridItem = Span & {
 export const BUFFER = '-buffer';
 
 export function minutes(clock: string) {
+  if (clock === '24:00') return 1440;
+  if (typeof clock !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(clock)) return NaN;
   const [h, m] = clock.split(':').map(Number);
   return h! * 60 + m!;
 }
+
+export function validSpan({ start, end }: Span) {
+  return Number.isFinite(start) && Number.isFinite(end) && start < end;
+}
+
 export const clock = (minute: number) => shiftTime('00:00', minute);
 export function salonStep(value: number | undefined) {
   return value && [5, 10, 15, 30].includes(value) ? value : 15;
@@ -276,7 +283,10 @@ export function gridHours(
   columns: { shifts: Span[]; items: HoursItem[] }[],
 ): { begin: number; finish: number } | null {
   const items = columns.flatMap((c) => c.items);
-  const spans = [...columns.flatMap((c) => c.shifts), ...items.filter((item) => !toMidnight(item))];
+  const spans = [
+    ...columns.flatMap((c) => c.shifts).filter(validSpan),
+    ...items.filter((item) => !toMidnight(item)),
+  ];
   if (!spans.length) return items.length ? { begin: 9 * 60, finish: 18 * 60 } : null;
   return {
     begin: Math.floor(Math.min(...spans.map((s) => s.start)) / 60) * 60,
@@ -340,6 +350,7 @@ export function freeRanges(shifts: Span[], items: Span[], step: number): Span[] 
   const gaps: Span[] = [];
   const sorted = [...items].sort((a, b) => a.start - b.start);
   for (const shift of shifts) {
+    if (!validSpan(shift)) continue;
     let cursor = shift.start;
     const gap = (end: number) => {
       const start = Math.ceil(cursor / step) * step,

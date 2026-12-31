@@ -62,6 +62,7 @@ function bonusProps() {
 
 it('hides the previous offer without a retry prompt when the next hold has zero bonuses', async () => {
   const props = bonusProps();
+  jest.spyOn(props.api, 'signedIn', 'get').mockReturnValue(true);
   const quote = jest
     .spyOn(props.api, 'visitBonus')
     .mockResolvedValueOnce({ availableGrosze: 2500 })

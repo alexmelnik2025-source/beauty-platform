@@ -36,6 +36,10 @@ export function oneDecimal(value: number, locale: Locale): string {
   }).format(value);
 }
 
+function validAverage(value: number | null | undefined): value is number {
+  return typeof value === 'number' && value >= 1 && value <= 5;
+}
+
 /** "★ 4,7 · opinie: 3"; null when there is nothing to show. */
 export function salonReviewSummary(
   data: Pick<PublicReviews, 'enabled' | 'count' | 'average'>,
@@ -46,8 +50,7 @@ export function salonReviewSummary(
     !data?.enabled ||
     !Number.isInteger(data.count) ||
     data.count <= 0 ||
-    data.average == null ||
-    !Number.isFinite(data.average)
+    !validAverage(data.average)
   )
     return null;
   return fill(t.salonReviews.summary, {
@@ -59,7 +62,7 @@ export function salonReviewSummary(
 /** "Kasia ★ 4,5 (2)" — a specialist's chip. */
 export function staffChip(staff: PublicReviews['staff'][number], locale: Locale): string {
   const avg =
-    staff.average == null || !Number.isFinite(staff.average)
+    staff.count === 0 || !validAverage(staff.average)
       ? ''
       : ` ★ ${oneDecimal(staff.average, locale)}`;
   const count = Number.isInteger(staff.count) && staff.count >= 0 ? ` (${staff.count})` : '';

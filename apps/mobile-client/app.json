@@ -16,7 +16,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "The app lets you add example photos (the look you want) to your booking.",
+          "photosPermission": "Attach photos to your booking to show the salon the look you want.",
           "cameraPermission": false,
           "microphonePermission": false
         }

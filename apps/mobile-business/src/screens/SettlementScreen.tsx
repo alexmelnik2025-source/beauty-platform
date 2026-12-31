@@ -72,17 +72,23 @@ function completeDay(day: DaySettlement) {
   );
 }
 
+function nonNegative(value: number) {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
 function completeShift(row: Shift) {
   return (
     typeof row.snapshot === 'string' &&
     !!row.snapshot.trim() &&
     typeof row.settled === 'boolean' &&
-    Number.isSafeInteger(row.clients) &&
+    nonNegative(row.clients) &&
     Number.isSafeInteger(row.missing) &&
-    row.missing >= 0 &&
-    [row.cashGrosze, row.cardGrosze, row.tipsOutGrosze, row.totalGrosze].every(
-      Number.isSafeInteger,
-    ) &&
+    (!row.settled || row.missing === 0) &&
+    [row.cashGrosze, row.cardGrosze, row.totalGrosze].every(nonNegative) &&
+    // Reversing a tip payout can make the net payout negative.
+    Number.isSafeInteger(row.tipsOutGrosze) &&
+    Number.isSafeInteger(row.cashGrosze + row.cardGrosze) &&
+    Number.isSafeInteger(row.cashGrosze - row.tipsOutGrosze) &&
     Array.isArray(row.visits) &&
     row.visits.every(
       (v) =>
@@ -94,12 +100,16 @@ function completeShift(row: Shift) {
         typeof v.completed === 'boolean' &&
         typeof v.paid === 'boolean' &&
         typeof v.marked === 'boolean' &&
+        (v.ended === undefined || typeof v.ended === 'boolean') &&
+        (v.noteLocked === undefined || typeof v.noteLocked === 'boolean') &&
         typeof v.tipPaidOut === 'boolean' &&
         (v.method === null || typeof v.method === 'string') &&
         [v.amountGrosze, v.dueGrosze, v.bonusGrosze, v.voucherGrosze, v.tipGrosze].every(
-          Number.isSafeInteger,
+          nonNegative,
         ),
-    )
+    ) &&
+    row.missing === row.visits.filter((v) => !v.marked).length &&
+    Number.isSafeInteger(row.visits.reduce((sum, v) => sum + v.tipGrosze, 0))
   );
 }
 
@@ -561,13 +571,18 @@ const ShiftCard = memo(function ShiftCard({
   );
 });
 
-export function SettlementScreen(
-  props: Props & {
-    timeZone: string;
-    /** Tells whether the specialist has finished every shift of this day. */
-    onBack: (settled: boolean) => void;
-  },
-) {
+type ScreenProps = Props & {
+  timeZone: string;
+  /** Tells whether the specialist has finished every shift of this day. */
+  onBack: (settled: boolean) => void;
+};
+
+export function SettlementScreen(props: ScreenProps) {
+  const { orgId, locationId, role } = props.salon;
+  return <SettlementDay key={JSON.stringify([orgId, locationId, role, props.date])} {...props} />;
+}
+
+function SettlementDay(props: ScreenProps) {
   const { api, salon, date, t, locale, onBack } = props;
   const w = t.accounting;
   const { orgId, locationId } = salon;
@@ -579,6 +594,13 @@ export function SettlementScreen(
   const [selected, select] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure>();
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   const pending = useRef(false);
   const came = useRef(new Map<string, number>());
   const stale = failure?.kind === 'refresh';
@@ -640,7 +662,8 @@ export function SettlementScreen(
         setSaved(matchesClose(count.close, submitted.current));
       }
       setDay(data);
-      if (orders) setWaitingFor(new Set(orders.orders.map((order) => order.appointmentId)));
+      if (Array.isArray(orders?.orders))
+        setWaitingFor(new Set(orders.orders.map((order) => order?.appointmentId)));
       setTill(count);
       if (initial && count?.close) {
         const f = count.close.fiscal;
@@ -670,7 +693,7 @@ export function SettlementScreen(
         cover?: string;
       } = {},
     ) => {
-      if (pending.current) return;
+      if (!active.current || pending.current) return;
       pending.current = true;
       setBusy(true);
       setFailure(undefined);
@@ -678,6 +701,7 @@ export function SettlementScreen(
       let visitId = options.visitId;
       try {
         if (write) await write();
+        if (!active.current) return;
         if (!options.close) {
           reading = true;
           const fresh = await refresh(options.initial);
@@ -687,6 +711,7 @@ export function SettlementScreen(
             // The payment went through: a refusal now is about the shift, not about the client.
             visitId = undefined;
             await api.settlement(orgId, locationId, date, shift);
+            if (!active.current) return;
             reading = true;
             await refresh();
           }

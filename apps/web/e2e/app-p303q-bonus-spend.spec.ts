@@ -44,7 +44,15 @@ test('coupon confirmation stays locked and reports a verified cancellation after
     expiresAt: null,
   };
   await page.route(path, (r) =>
-    r.fulfill({ json: { balance: 5, lifetimeEarned: 5, coupons: [coupon], transactions: [] } }),
+    r.fulfill({
+      json: {
+        customer: { id: client.id },
+        balance: 5,
+        lifetimeEarned: 5,
+        coupons: [coupon],
+        transactions: [],
+      },
+    }),
   );
   let writes = 0;
   let release!: () => void;

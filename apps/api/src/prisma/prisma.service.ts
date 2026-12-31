@@ -18,7 +18,12 @@ interface QueryEvents {
 export class PrismaService extends PrismaClient implements OnModuleDestroy {
   constructor(@Inject(APP_CONFIG) config: AppConfig) {
     super({
-      adapter: new PrismaPg({ connectionString: config.DATABASE_URL }),
+      // The adapter sends dates as UTC without an offset, and PostgreSQL reads them in the
+      // session's time zone. On a server set to another zone every stored time would shift.
+      adapter: new PrismaPg({
+        connectionString: config.DATABASE_URL,
+        options: '-c timezone=UTC',
+      }),
       log: [{ emit: 'event', level: 'query' }],
     });
     (this as unknown as QueryEvents).$on('query', (event) => recordDbQuery(Number(event.duration)));

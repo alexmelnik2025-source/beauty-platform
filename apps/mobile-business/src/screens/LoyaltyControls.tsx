@@ -1,13 +1,23 @@
 import { memo, createContext, useContext, useId, useRef, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, View } from 'react-native';
 import { FormScrollView } from '../FormScrollView';
-import { Button, colors, ErrorText, Pressable } from '../ui';
+import { BusinessNetworkContext, Button, colors, ErrorText, Pressable } from '../ui';
+import { useInlineError } from './SalonDraft';
 
 export const LoyaltyCloseLabel = createContext<string | undefined>(undefined);
 
-// The global offline banner already announces a failed write. Keep the same
-// message readable next to Save without firing a second live announcement.
-export function LoyaltySaveError({ message, offline }: { message: string; offline: string }) {
+// A modal covers the banner, so its save error must stay inside the sheet.
+export function LoyaltySaveError({
+  message,
+  offline,
+  inSheet,
+}: {
+  message: string;
+  offline: string;
+  inSheet?: boolean;
+}) {
+  const inlineError = useInlineError(useContext(BusinessNetworkContext), offline);
+  if (!inSheet && !inlineError(message)) return null;
   return message === offline ? (
     <Text style={{ color: colors.danger, fontSize: 15 }}>{message}</Text>
   ) : (

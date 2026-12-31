@@ -63,7 +63,14 @@ test('one bonus adjustment per confirmation, including after a failed attempt', 
   page,
 }) => {
   const b = pl.clients.bonus;
-  const account = { mode: 'stamps', balance: 3, lifetimeEarned: 3, coupons: [], transactions: [] };
+  const account = {
+    customer: { id: 'anna' },
+    mode: 'stamps',
+    balance: 3,
+    lifetimeEarned: 3,
+    coupons: [],
+    transactions: [],
+  };
   await reply(page, org + '/loyalty/program', { enabled: true });
   await reply(page, org + '/loyalty/rewards', []);
   await reply(page, accountPath, account);

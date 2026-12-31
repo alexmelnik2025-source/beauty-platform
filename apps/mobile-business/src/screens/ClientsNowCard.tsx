@@ -59,6 +59,13 @@ export const ClientsNowCard = memo(function ClientsNowCard(props: {
         typeof schedule?.timezone !== 'string' ||
         !schedule.timezone.trim() ||
         !Array.isArray(schedule.openingHours) ||
+        schedule.openingHours.some(
+          (day) =>
+            !Number.isInteger(day?.weekday) ||
+            day.weekday < 1 ||
+            day.weekday > 7 ||
+            !Array.isArray(day.intervals),
+        ) ||
         !Array.isArray(schedule.todayHours?.intervals) ||
         openStatus(schedule, salonNow(Date.now(), schedule.timezone)).kind === 'unknown'
       )

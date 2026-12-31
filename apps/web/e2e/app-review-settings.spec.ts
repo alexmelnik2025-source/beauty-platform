@@ -141,6 +141,8 @@ test('business app: the owner configures reviews and answers a long review at 32
       serviceName: 'Strzyżenie',
       customerName: 'Anna',
       visitStartAt: '2026-11-20T10:00:00Z',
+      updatedAt: '2026-11-20T12:00:00Z',
+      repliedAt: null,
       reply: null,
     };
     await phone.route(
@@ -166,7 +168,9 @@ test('business app: the owner configures reviews and answers a long review at 32
       (route) => {
         const { text } = route.request().postDataJSON() as { text: string };
         replies.push(text);
-        return route.fulfill({ json: { ...review, reply: text } });
+        return route.fulfill({
+          json: { ...review, repliedAt: '2026-11-20T13:00:00Z', reply: text },
+        });
       },
     );
     await openBusinessMenu(phone, 'Opinie');

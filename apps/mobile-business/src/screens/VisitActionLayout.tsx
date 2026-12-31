@@ -2,6 +2,7 @@ import { FormScrollView as ScrollView } from '../FormScrollView';
 import { Children, cloneElement, isValidElement, useState, type ReactNode, type Ref } from 'react';
 import {
   Platform,
+  ScrollView as ActionScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -43,17 +44,31 @@ function ActionRow({ children, style, ...props }: ViewProps) {
 
 export function VisitActionLayout({
   scrollRef,
+  scrollableAction,
   children,
   action,
   error,
   contentStyle,
 }: {
+  scrollableAction?: boolean;
   scrollRef?: Ref<ScrollViewInstance>;
   children: ReactNode;
   action: ReactNode;
   error?: ReactNode;
   contentStyle: ViewStyle;
 }) {
+  const footer = (
+    <View style={styles.footer}>
+      {error}
+      {isValidElement<ViewProps>(action) &&
+      action.type === View &&
+      StyleSheet.flatten(action.props.style)?.flexDirection === 'row' ? (
+        <ActionRow {...action.props} />
+      ) : (
+        <View style={styles.pill}>{action}</View>
+      )}
+    </View>
+  );
   return (
     <View style={styles.screen}>
       <ScrollView
@@ -63,18 +78,14 @@ export function VisitActionLayout({
       >
         {children}
       </ScrollView>
-      {action && (
-        <View style={styles.footer}>
-          {error}
-          {isValidElement<ViewProps>(action) &&
-          action.type === View &&
-          StyleSheet.flatten(action.props.style)?.flexDirection === 'row' ? (
-            <ActionRow {...action.props} />
-          ) : (
-            <View style={styles.pill}>{action}</View>
-          )}
-        </View>
-      )}
+      {action &&
+        (scrollableAction ? (
+          <ActionScrollView style={styles.actionScroll} keyboardShouldPersistTaps="handled">
+            {footer}
+          </ActionScrollView>
+        ) : (
+          footer
+        ))}
     </View>
   );
 }
@@ -84,6 +95,7 @@ const styles = StyleSheet.create({
   stack: { flexDirection: 'column' },
   full: { flexGrow: 0, flexBasis: 'auto' },
   screen: { flex: 1, backgroundColor: colors.background },
+  actionScroll: { flexGrow: 0, flexShrink: 0, maxHeight: '50%' },
   footer: { paddingHorizontal: 16, paddingVertical: 8, gap: 4, backgroundColor: colors.card },
   pill: { borderRadius: 24, overflow: 'hidden' },
 });

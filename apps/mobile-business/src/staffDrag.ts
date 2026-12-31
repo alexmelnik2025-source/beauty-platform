@@ -41,7 +41,14 @@ export async function saveStaffOrder(
   read?: () => Promise<StaffList>,
 ) {
   const member = team[from];
-  if (!member || from === to || member.active !== team[to]?.active) return;
+  if (!member || !team[to] || from === to || member.active !== team[to].active) return;
+  if (
+    new Set(team.map((row) => row?.id)).size !== team.length ||
+    !team.every(
+      (row) => typeof row?.id === 'string' && row.id.trim() && typeof row.active === 'boolean',
+    )
+  )
+    throw new Error('Incomplete staff order');
   const previous = pending.get(show);
   if (previous?.team === team && previous.from === from && previous.to === to) return previous.done;
 
@@ -58,7 +65,7 @@ export async function saveStaffOrder(
 }
 
 function checkedOrder(rows: StaffList) {
-  if (!rows.every((row) => Number.isFinite(row.sortOrder)))
+  if (!rows.every((row) => typeof row?.active === 'boolean' && Number.isFinite(row.sortOrder)))
     throw new Error('Incomplete staff order');
   return teamForProfiles(rows);
 }

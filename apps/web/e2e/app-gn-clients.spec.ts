@@ -62,16 +62,15 @@ for (const locale of ['pl', 'en'] as const) {
         field.fill(name),
       ]);
       await expect.poll(() => Boolean(stale)).toBe(true);
+      // The new query cancels the old one, and its late answer must change nothing.
       await Promise.all([
+        page.waitForEvent('requestfailed', (request) => request === stale!.request()),
         page.waitForResponse((r) => new URL(r.url()).searchParams.get('search') === customer.phone),
         field.fill('+48 600 100 200'),
       ]);
       const row = button(page, t.clients.card + ': ' + name);
       await expect(row).toBeVisible();
-      await Promise.all([
-        page.waitForEvent('requestfinished', (request) => request === stale!.request()),
-        stale!.fulfill({ json: [] }),
-      ]);
+      await stale!.fulfill({ json: [] }).catch(() => {});
       await page.evaluate(
         () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
       );

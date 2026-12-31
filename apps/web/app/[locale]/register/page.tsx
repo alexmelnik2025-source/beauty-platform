@@ -6,6 +6,7 @@ import { AuthPage } from '@/components/AuthPage';
 import { ErrorBox, FieldError } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
+import { useLoginQuery } from '@/lib/login-return';
 
 type Field = 'name' | 'email' | 'password';
 const FIELDS: Field[] = ['name', 'email', 'password'];
@@ -26,6 +27,7 @@ const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function RegisterPage() {
   const { t, locale } = useI18n();
+  const loginQuery = useLoginQuery();
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [error, setError] = useState('');
   /** Errors shown under their fields; typing in a field takes its error away. */
@@ -84,7 +86,7 @@ export default function RegisterPage() {
 
   if (sentTo) {
     return (
-      <AuthPage>
+      <AuthPage query={loginQuery()}>
         <h1>{t.auth.checkEmailTitle}</h1>
         <p>{fill(t.auth.checkEmail, { email: sentTo })}</p>
       </AuthPage>
@@ -92,7 +94,7 @@ export default function RegisterPage() {
   }
 
   return (
-    <AuthPage>
+    <AuthPage query={loginQuery()}>
       <h1>{t.auth.registerTitle}</h1>
       <form noValidate className="form" onSubmit={(e) => void submit(e)}>
         <ErrorBox>{error}</ErrorBox>
@@ -142,7 +144,7 @@ export default function RegisterPage() {
         </button>
       </form>
       <p className="small">
-        {t.auth.haveAccount} <Link href={`/${locale}/login`}>{t.auth.signIn}</Link>
+        {t.auth.haveAccount} <Link href={`/${locale}/login${loginQuery()}`}>{t.auth.signIn}</Link>
       </p>
     </AuthPage>
   );

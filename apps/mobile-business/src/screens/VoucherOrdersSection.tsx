@@ -16,6 +16,7 @@ import {
   type GiftVoucherSettings,
   type Locale,
 } from '../api';
+import { wrapAmount } from '../day';
 import { errorText } from '../errors';
 import { FormField } from '../formFields';
 import { FormScrollView as ScrollView } from '../FormScrollView';
@@ -50,6 +51,7 @@ export function WaitingOrders(props: {
   onPay: (order: GiftVoucherOrder) => void;
 }) {
   const { w, orders, count } = props;
+  if (!Array.isArray(orders)) return <ErrorText>{w.ordersFailed}</ErrorText>;
   const payable = orders.filter(payableOrder);
   const shown = payable.length === count ? String(count) : `${payable.length} / ${count}`;
   const labels = new Map<string, number>();
@@ -107,6 +109,13 @@ export function VoucherPayment(props: {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const paying = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   // One key for one payment: a repeated tap after a lost answer is the same payment.
   const attempt = useRef<{ method: OrderMethod; key: string } | null>(null);
   const amount = voucherMoney(order.amountGrosze, salon.currency, props.locale);
@@ -137,11 +146,13 @@ export function VoucherPayment(props: {
       if (
         result?.status !== 'paid' ||
         result.id !== order.id ||
+        result.number !== order.number ||
         result.amountGrosze !== order.amountGrosze
       ) {
         throw new Error('Unconfirmed voucher payment');
       }
     } catch (e) {
+      if (!mounted.current) return;
       const failure = orderPayError(e, t, w);
       if (failure.closed) return props.onDone(false, failure.text);
       paying.current = false;
@@ -149,7 +160,7 @@ export function VoucherPayment(props: {
       setBusy(false);
       return;
     }
-    props.onDone(true);
+    if (mounted.current) props.onDone(true);
   }
 
   const stack = width <= 320 || fontScale >= 1.3;
@@ -170,7 +181,7 @@ export function VoucherPayment(props: {
           {orderClient(order, w)} · № {order.number}
         </Text>
       </View>
-      <Text style={styles.amount}>{amount}</Text>
+      <Text style={styles.amount}>{stack ? wrapAmount(amount) : amount}</Text>
       <Text style={styles.subheading}>{w.method}</Text>
       <View
         style={stack ? styles.stack : styles.methods}

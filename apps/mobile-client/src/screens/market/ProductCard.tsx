@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useMarketPrice } from '../../clientMarket';
 import { OldPrice } from './OldPrice';
 import { Image, StyleSheet, Text, View } from 'react-native';
@@ -83,6 +84,7 @@ export function hasCompleteOffers(offers: ShopProduct['offers']) {
         o?.productId &&
         o.salon?.slug &&
         o.salon.name &&
+        typeof o.available === 'boolean' &&
         Number.isSafeInteger(o.priceGrosze) &&
         o.priceGrosze >= 0 &&
         o.currency,
@@ -117,6 +119,13 @@ export function ProductCard({
 } & ({ basket: string[]; selected?: never } | { selected: boolean; basket?: never })) {
   const surface = useProductSurface();
   const marketPrice = useMarketPrice();
+  const lastToggle = useRef<{ id: string; time: number } | null>(null);
+  function toggle(id: string) {
+    const now = Date.now();
+    if (lastToggle.current?.id === id && now - lastToggle.current.time < 350) return;
+    lastToggle.current = { id, time: now };
+    onToggle(id);
+  }
   const offers = hasCompleteOffers(p.offers) ? p.offers : [];
   const offer = offers[0];
   const sellers = new Set(offers.map((o) => o.salon.slug)).size;
@@ -172,7 +181,7 @@ export function ProductCard({
                   p.name
                 : (selected ? labels.remove : labels.add) + ': ' + p.name + ', ' + offer.salon.name
             }
-            onPress={multi ? onOpen : () => onToggle(offer.productId)}
+            onPress={multi ? onOpen : () => toggle(offer.productId)}
             style={styles.center}
           >
             <View style={styles.plus}>

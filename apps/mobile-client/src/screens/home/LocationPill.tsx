@@ -1,3 +1,4 @@
+import { useSingleTap } from '../profile/useSingleTap';
 import { useLargeText } from '../useLargeText';
 import { type ComponentRef, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
@@ -42,6 +43,13 @@ export const LocationPill = memo(function LocationPill(props: Props) {
   const anchor = useRef<ComponentRef<typeof View>>(null);
   const { height } = useWindowDimensions();
   const pickerOpen = useRef(false);
+  const measurement = useRef(0);
+  useLayoutEffect(
+    () => () => {
+      measurement.current++;
+    },
+    [],
+  );
   const scrollY = useRef(0);
   const [top, setTop] = useState<number>();
   const [recent, setRecent] = useState<string[]>([]);
@@ -69,8 +77,9 @@ export const LocationPill = memo(function LocationPill(props: Props) {
       void withNetworkTimeout(
         api.directory({ q: term, pageSize: 50 }, { locale, signal: controller.signal }),
       )
-        .then(({ items }) => {
+        .then((response) => {
           if (controller.signal.aborted) return;
+          const items = Array.isArray(response?.items) ? response.items : [];
           const places = items
             .filter((item) => typeof item?.city === 'string')
             .map(({ city, addressLine }) => ({
@@ -112,11 +121,7 @@ export const LocationPill = memo(function LocationPill(props: Props) {
     onSelect(place);
     close();
   }
-  function nearby() {
-    if (gps) {
-      choose(null);
-      return;
-    }
+  const requestLocation = useSingleTap(() => {
     if (Platform.OS === 'web') {
       setMessage(t.catalog.locationFailed);
       props.onRefresh();
@@ -126,7 +131,7 @@ export const LocationPill = memo(function LocationPill(props: Props) {
         if (request === settingsRequest.current) setMessage(t.catalog.locationFailed);
       });
     }
-  }
+  });
   const swipe = PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, g) =>
       scrollY.current <= 0 && g.dy > 10 && g.dy > Math.abs(g.dx),
@@ -144,13 +149,15 @@ export const LocationPill = memo(function LocationPill(props: Props) {
           accessibilityLabel={`${words.location}: ${name}, ${words.change}`}
           accessibilityState={{ expanded: open }}
           style={[styles.target, large && { maxWidth: '100%' }]}
-          onPress={() =>
+          onPress={() => {
+            const request = ++measurement.current;
             anchor.current?.measureInWindow((_, y, __, h) => {
+              if (request !== measurement.current || pickerOpen.current) return;
               pickerOpen.current = true;
               setTop(y + h);
               onOpenChange(true);
-            })
-          }
+            });
+          }}
         >
           <View style={[styles.pill, open && styles.active]}>
             <LocationArrow color={open ? colors.card : colors.ink} />
@@ -194,7 +201,7 @@ export const LocationPill = memo(function LocationPill(props: Props) {
                 <Pressable
                   role="button"
                   accessibilityState={{ selected: !!gps && !manual }}
-                  onPress={nearby}
+                  onPress={gps ? () => choose(null) : requestLocation}
                   style={[styles.near, large && { flexDirection: 'column' }]}
                 >
                   <Text aria-hidden>➤</Text>

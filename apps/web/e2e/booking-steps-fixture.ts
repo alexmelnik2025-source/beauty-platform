@@ -50,6 +50,9 @@ export async function mockBookingSteps(
       },
     }),
   );
+  await page.route(base + '/products', (r) =>
+    r.fulfill({ json: { currency: 'PLN', fulfillment: [], products: [] } }),
+  );
   await page.route(base + '/availability?*', (r) => r.fulfill({ json: { slots: [slot] } }));
   await page.route(base + '/holds', (r) =>
     r.fulfill({

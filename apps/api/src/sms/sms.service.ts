@@ -1,5 +1,7 @@
 import { HttpStatus, Logger } from '@nestjs/common';
 import { AppException } from '../common/app-exception';
+import { hashToken } from '../common/crypto';
+import { SmtpMailService } from '../mail/mail.service';
 
 // Leave time to roll back within Prisma's five-second transaction timeout.
 const LOGIN_SMS_TIMEOUT_MS = 3000;
@@ -12,7 +14,7 @@ export interface SmsMessage {
 
 /**
  * Sends text messages (one-time codes). Implementations: in-memory (tests), log (local
- * development: the text goes to the API log) and disabled (no SMS gateway connected).
+ * development with Mailpit) and disabled (no SMS gateway connected).
  * A real gateway is a paid service and is added only after the owner decides on it.
  */
 export abstract class SmsService {
@@ -57,19 +59,26 @@ export class DisabledSmsService extends SmsService {
 }
 
 /**
- * Local booking tests read booking codes from the development log.
- * Sign-in messages must never expose the phone or code.
+ * Keep the legacy "log" setting for local booking tests. Only the local Mailpit inbox
+ * receives the simulated SMS, never a configured external mail provider or the API log.
+ * Sign-in still falls back to email.
  */
 export class LogSmsService extends SmsService {
   readonly available = true;
   private readonly logger = new Logger('Sms');
+  private readonly mailbox = new SmtpMailService('smtp://127.0.0.1:1025', 'sms@localhost');
 
   override get loginAvailable(): boolean {
     return false;
   }
 
   async send(message: SmsMessage): Promise<void> {
-    this.logger.log(`SMS to ${message.to}: ${message.text}`);
+    await this.mailbox.send({
+      to: `${hashToken(message.to)}@sms.invalid`,
+      subject: 'Booking SMS',
+      text: message.text,
+    });
+    this.logger.log('Simulated booking SMS sent');
   }
 }
 

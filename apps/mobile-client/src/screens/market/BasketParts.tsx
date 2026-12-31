@@ -69,7 +69,7 @@ function Line({ line, salon, locale, busy }: PartLineProps) {
         accessibilityLabel={label + ': ' + description}
         disabled={disabled}
         accessibilityState={{ disabled }}
-        style={[styles.step, delta > 0 && { alignItems: 'flex-end' }, disabled && { opacity: 0.5 }]}
+        style={[styles.step, disabled && { opacity: 0.5 }]}
         onPress={() => line.onChange((now) => now + delta)}
       >
         <Text allowFontScaling={false} style={styles.symbol}>
@@ -110,15 +110,13 @@ function Line({ line, salon, locale, busy }: PartLineProps) {
           {product}
         </View>
       )}
-      <View style={[styles.stepper, large && { width: 150 }]}>
+      <View style={styles.stepper}>
         <View style={styles.pill} />
         {step(quantity === 1 ? marketText[locale].remove : labels.decrease, '−', -1)}
+        <Text aria-live="polite" style={[styles.value, styles.quantity]}>
+          {quantity}
+        </Text>
         {step(labels.increase, '+', 1)}
-        <View pointerEvents="none" style={styles.quantity}>
-          <Text aria-live="polite" style={styles.value}>
-            {quantity}
-          </Text>
-        </View>
       </View>
       {!!line.warning && <Text style={styles.warning}>{line.warning}</Text>}
       {!!line.sizes && <View style={{ flexBasis: '100%' }}>{line.sizes}</View>}
@@ -366,8 +364,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 14.5, fontWeight: '600', color: colors.ink },
   photo: { width: 42, height: 48, borderRadius: 6, overflow: 'hidden' },
   price: { fontSize: 14.5, fontWeight: '700', color: colors.ink },
-  // Drawn 36 high like a small control, while each half stays a full-size target.
-  stepper: { width: 92, minHeight: 44, flexDirection: 'row' },
+  stepper: { flexDirection: 'row' },
   pill: {
     position: 'absolute',
     left: 0,
@@ -377,9 +374,9 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     backgroundColor: quiet,
   },
-  step: { flex: 1, justifyContent: 'center', alignItems: 'flex-start' },
-  symbol: { width: 32, textAlign: 'center', fontSize: 19, color: colors.ink },
-  quantity: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  step: { justifyContent: 'center', alignItems: 'center' },
+  symbol: { fontSize: 19, color: colors.ink },
+  quantity: { alignSelf: 'center', paddingVertical: 4 },
   warning: { flexBasis: '100%', fontSize: 13, color: colors.danger },
   sum: {
     flexDirection: 'row',

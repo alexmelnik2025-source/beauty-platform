@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import nodemailer, { type Transporter } from 'nodemailer';
+import { parseConnectionUrl } from 'nodemailer/lib/shared';
 import { senderMailbox, textToHtml, type MailItem } from './compose';
 
 export interface MailMessage {
@@ -62,6 +63,7 @@ export function maskEmails(text: string): string {
 export class SmtpMailService extends MailService {
   private readonly logger = new Logger('Mail');
   private readonly transporter: Transporter;
+  private readonly deliveries = new Map<string, Promise<void>>();
 
   constructor(
     smtpUrl: string,
@@ -69,14 +71,47 @@ export class SmtpMailService extends MailService {
     private readonly webOrigin?: string,
   ) {
     super();
-    this.transporter = nodemailer.createTransport(smtpUrl, {
+    // The second argument to createTransport supplies message defaults, not socket options.
+    this.transporter = nodemailer.createTransport({
       connectionTimeout: 30_000,
       greetingTimeout: 30_000,
       socketTimeout: SEND_TIMEOUT_MS,
+      ...parseConnectionUrl(smtpUrl),
     });
   }
 
   async send(message: MailMessage, options: SendOptions = {}): Promise<void> {
+    const key = options.idempotencyKey;
+    if (!key) return this.deliver(message, options);
+
+    // A queue timeout does not cancel SMTP. Join the original send on retry,
+    // even if its acknowledgement arrived after the worker stopped waiting.
+    // Across processes this still requires a relay that honours the key.
+    const existing = this.deliveries.get(key);
+    if (existing) return existing;
+
+    const started = Date.now();
+    const delivery = this.deliver(message, options);
+    this.deliveries.set(key, delivery);
+    const forget = () => {
+      if (this.deliveries.get(key) === delivery) this.deliveries.delete(key);
+    };
+    // Bound a stuck send and cover the longest retry delay (8 minutes).
+    const expiry = setTimeout(forget, 10 * 60_000);
+    expiry.unref();
+    let acknowledgedLate = false;
+    try {
+      await delivery;
+      acknowledgedLate = Date.now() - started >= SEND_TIMEOUT_MS;
+    } finally {
+      if (!acknowledgedLate) {
+        clearTimeout(expiry);
+        forget();
+      }
+    }
+  }
+
+  private async deliver(message: MailMessage, options: SendOptions): Promise<void> {
     await this.transporter.sendMail({
       ...outgoing(message, this.from, this.webOrigin),
       ...(options.idempotencyKey

@@ -108,6 +108,12 @@ export function FormField({
       <TextInput
         placeholderTextColor={colors.placeholder}
         {...input}
+        accessibilityLabel={
+          input.accessibilityLabel ??
+          (input['aria-label'] || input['aria-labelledby'] || input.accessibilityLabelledBy
+            ? undefined
+            : input.placeholder)
+        }
         ref={field}
         onFocus={(event) => {
           focus?.(group);

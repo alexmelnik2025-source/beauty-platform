@@ -115,6 +115,8 @@ test('retry stalled staff times, correct the named field and await a single conf
     json: {
       manageToken: 'test',
       appointment: {
+        id: 'visit',
+        status: 'confirmed',
         date,
         time: '12:00',
         service,

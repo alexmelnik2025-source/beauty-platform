@@ -104,6 +104,16 @@ export const ProfileSettings = memo(function ProfileSettings(props: SettingsProp
     try {
       const data = await withNetworkTimeout(api.exportData());
       if (activeExport.current !== request || api.sessionId !== session || !api.signedIn) return;
+      // Only a real ISO calendar date can be used in the export filename.
+      const date =
+        typeof data?.exportedAt === 'string' ? data.exportedAt.split('T', 1)[0] : undefined;
+      if (
+        !date ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+        !Number.isFinite(Date.parse(date)) ||
+        new Date(date).toISOString().slice(0, 10) !== date
+      )
+        throw new ApiError(502, 'Invalid export date');
       await saveMyData(
         JSON.stringify(data, null, 2),
         myDataFileName(data),
@@ -247,6 +257,10 @@ const SummarySetting = memo(function SummarySetting({
   const current = useRef<AbortController | null>(null);
   const [pending, setPending] = useState(false);
   const session = api.sessionId;
+  // A 401 can clear this session, but must never sign out its replacement.
+  function obsolete(signal: AbortSignal) {
+    return signal.aborted || (api.signedIn && api.sessionId !== session);
+  }
   const loadSummary = useEffectEvent(async (signal: AbortSignal) => {
     const write = summaryWrites.get(api);
     if (write?.session === session) {
@@ -273,10 +287,10 @@ const SummarySetting = memo(function SummarySetting({
     withNetworkTimeout(loadSummary(request.signal))
       .then(
         (value) => {
-          if (!request.signal.aborted) setSummary(value);
+          if (!obsolete(request.signal)) setSummary(value);
         },
         (cause) => {
-          if (request.signal.aborted) return;
+          if (obsolete(request.signal)) return;
           if (sessionEnded(api, cause)) endSession();
           else setSummaryError({ cause });
         },
@@ -318,7 +332,7 @@ const SummarySetting = memo(function SummarySetting({
       if (saved?.receiveVisitSummary !== next)
         throw new ApiError(502, 'Unconfirmed visit summary preference');
     } catch (cause) {
-      if (request.signal.aborted) return;
+      if (obsolete(request.signal)) return;
       if (sessionEnded(api, cause)) return onSessionEnded();
       let failure = cause;
       if (isNetworkError(cause)) {
@@ -326,13 +340,13 @@ const SummarySetting = memo(function SummarySetting({
           const saved = await withNetworkTimeout(
             readSummary(api, request.signal, locale, 'verify'),
           );
-          if (request.signal.aborted || saved === next) return;
+          if (obsolete(request.signal) || saved === next) return;
           if (saved === undefined) {
             setSummary(undefined);
             return;
           }
         } catch (error) {
-          if (request.signal.aborted) return;
+          if (obsolete(request.signal)) return;
           if (sessionEnded(api, error)) return onSessionEnded();
           failure = error;
         }

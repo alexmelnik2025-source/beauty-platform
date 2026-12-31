@@ -94,6 +94,23 @@ type SettingsSection =
   | 'legal'
   | 'photos';
 
+// A partial response must never become the baseline for the next edit.
+function checkLocation(value: Location, salon: SalonChoice, changes?: object) {
+  if (
+    value?.id !== salon.locationId ||
+    (value.organizationId !== undefined && value.organizationId !== salon.orgId) ||
+    !Number.isInteger(value.version) ||
+    [value.name, value.addressLine, value.city, value.postalCode].some(
+      (field) => typeof field !== 'string',
+    ) ||
+    (changes && Object.keys(changes).some((key) => !Object.hasOwn(value, key))) ||
+    (value.drinkMenu !== undefined &&
+      (!Array.isArray(value.drinkMenu) ||
+        value.drinkMenu.some((row) => typeof row?.name !== 'string' || typeof row.id !== 'string')))
+  )
+    throw new TypeError('Incomplete salon settings');
+}
+
 const photoCache = new SalonReadCache<SalonPhoto[]>();
 
 type FieldProblem = SalonProblem | 'email';
@@ -190,6 +207,7 @@ export function SalonScreen(props: {
   const [fieldProblem, setFieldProblem] = useState<FieldProblem | null>(null);
   const invalidInput = useRef<ComponentRef<typeof TextInput>>(null);
   const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);
+  const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [validateMenu, setValidateMenu] = useState(false);
@@ -250,9 +268,8 @@ export function SalonScreen(props: {
   const invalidCountry =
     countryError ||
     (!!form &&
-      !!location &&
+      draft?.countryOrCurrencyChanged &&
       countries.length > 0 &&
-      (form.country !== location.country || form.currency !== location.currency) &&
       !countries.some((c) => c.country === form.country && c.currency === form.currency));
   const countryNotice = !loading && !countries.length && (
     <>
@@ -277,12 +294,14 @@ export function SalonScreen(props: {
   const dictionary = useRef(t);
   dictionary.current = t;
   const load = useCallback(async () => {
+    setLoadError('');
     const signal = lifetime.current!.signal;
     try {
       const saved = await readForScreen(locationCache, salon, signal, () =>
         api.location(salon.orgId, salon.locationId),
       );
       if (signal.aborted) return;
+      checkLocation(saved, salon);
       setLocation(saved);
       setDraft(SalonDraft.restore(saved, editsToRestore.current));
       if (editsToRestore.current) {
@@ -290,8 +309,10 @@ export function SalonScreen(props: {
         rememberEdits(null);
       }
     } catch (e) {
-      if (!signal.aborted)
-        setError(errorText(e, dictionary.current) || dictionary.current.error.network);
+      if (!signal.aborted) {
+        locationCache.clear(salon);
+        setLoadError(errorText(e, dictionary.current) || dictionary.current.error.network);
+      }
     }
   }, [api, salon, lifetime, rememberEdits]);
 
@@ -574,7 +595,7 @@ export function SalonScreen(props: {
       return;
     }
     const market = countries.find((c) => c.country === form.country);
-    const changedCountry = form.country !== location.country || form.currency !== location.currency;
+    const changedCountry = draft.countryOrCurrencyChanged;
     if (changedCountry && (!market || market.currency !== form.currency)) {
       setSection('country');
       return;
@@ -633,6 +654,7 @@ export function SalonScreen(props: {
         const version = locations.find((item) => item.id === salon.locationId)?.version;
         if (version !== location.version) {
           saved = await api.location(salon.orgId, salon.locationId, signal);
+          checkLocation(saved, salon);
           if (signal.aborted) return;
           uncertain.current = null;
           const confirmed = matchesSettings(saved, previous.changes);
@@ -661,6 +683,7 @@ export function SalonScreen(props: {
             location.version,
             changes,
           );
+          checkLocation(saved, salon, changes);
         } catch (cause) {
           if (signal.aborted) return;
           if (cause instanceof OfflineError || cause instanceof TypeError)
@@ -668,6 +691,7 @@ export function SalonScreen(props: {
           if (!(cause instanceof ApiError && cause.status === 409)) throw cause;
           locationCache.clear(salon);
           saved = await api.location(salon.orgId, salon.locationId, signal);
+          checkLocation(saved, salon);
           if (signal.aborted) return;
           if (!matchesSettings(saved, changes)) {
             setLocation(saved);
@@ -1027,7 +1051,113 @@ export function SalonScreen(props: {
             {info}
           </Text>
         ) : null}
-        {draft && form ? (
+        {selected?.key === 'photos' ? (
+          <Card>
+            <Text style={styles.section}>{s.photos}</Text>
+            <Text style={styles.small}>{s.photosHint}</Text>
+            {photos === null ? (
+              error ? (
+                <Button
+                  label={t.day.refresh}
+                  onPress={() => {
+                    setError('');
+                    setPhotoAttempt((attempt) => attempt + 1);
+                  }}
+                />
+              ) : (
+                <Text role="status" style={styles.small}>
+                  {t.loading}
+                </Text>
+              )
+            ) : null}
+            {photos && photos.length === 0 ? (
+              <Text style={[styles.small, { marginTop: 10 }]}>{s.photosNone}</Text>
+            ) : null}
+            <View style={[styles.row, { marginTop: 10 }]}>
+              {(photos ?? []).map((photo, i) => {
+                const name = fill(s.photo, { n: String(i + 1) });
+                return (
+                  <View key={photo.id} style={styles.photoBox}>
+                    <Thumbnail
+                      url={api.absoluteUrl(photo.url)}
+                      label={name}
+                      width={140}
+                      height={105}
+                    />
+                    {i === 0 ? (
+                      <Text>{t.salonProfile.cover}</Text>
+                    ) : (
+                      <Button
+                        kind="secondary"
+                        disabled={uploading || deletingPhoto}
+                        label={t.salonProfile.setCover}
+                        a11yLabel={t.salonProfile.setCover + ' · ' + name}
+                        onPress={() => movePhoto(i, 0)}
+                      />
+                    )}
+                    {(
+                      [
+                        [-1, t.salonProfile.earlier],
+                        [1, t.salonProfile.later],
+                      ] as const
+                    ).map(([offset, label]) => (
+                      <Button
+                        key={offset}
+                        kind="link"
+                        label={label}
+                        a11yLabel={label + ' · ' + name}
+                        disabled={
+                          uploading ||
+                          deletingPhoto ||
+                          i + offset < 0 ||
+                          i + offset >= (photos?.length ?? 0)
+                        }
+                        onPress={() => movePhoto(i, i + offset)}
+                      />
+                    ))}
+                    {removing === photo.id ? (
+                      <View style={{ gap: 4 }}>
+                        <Text style={styles.small}>{s.photoRemoveAsk}</Text>
+                        <Button
+                          kind="secondary"
+                          label={s.photoRemoveYes}
+                          a11yLabel={`${s.photoRemoveYes}: ${name}`}
+                          onPress={() => void removePhoto(photo.id)}
+                        />
+                        <Button kind="link" label={s.replaceNo} onPress={() => setRemoving(null)} />
+                      </View>
+                    ) : (
+                      <Button
+                        kind="link"
+                        label={s.photoRemove}
+                        disabled={uploading || deletingPhoto}
+                        a11yLabel={`${s.photoRemove}: ${name}`}
+                        onPress={() => setRemoving(photo.id)}
+                      />
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+            {error ? <ErrorText>{inlineError(error)}</ErrorText> : null}
+            {photos ? (
+              <View style={[styles.row, { marginTop: 10 }]}>
+                {pendingPhotos.current.length > 0 && !uploading && (
+                  <Button label={t.day.refresh} onPress={() => addPhotos(true)} />
+                )}
+                <Button
+                  kind="secondary"
+                  label={uploading ? s.photoUploading : s.photoAdd}
+                  disabled={uploading || deletingPhoto || photosLeft(photos.length) === 0}
+                  onPress={() => void addPhotos()}
+                />
+              </View>
+            ) : null}
+            {photos && photosLeft(photos.length) === 0 ? (
+              <Text style={styles.small}>{s.photosFull}</Text>
+            ) : null}
+          </Card>
+        ) : draft && form ? (
           selected ? (
             {
               accounting: () => <WhoSettlesSection draft={draft} t={t} />,
@@ -1085,7 +1215,13 @@ export function SalonScreen(props: {
                       {s.notOnMap}
                     </Text>
                   ) : null}
-                  <SalonPlace draft={draft} locale={locale} />
+                  <SalonPlace
+                    draft={draft}
+                    locale={locale}
+                    onFound={() =>
+                      setFieldProblem((current) => (current === 'coordinates' ? null : current))
+                    }
+                  />
                   {field('coordinates', s.map, {
                     maxLength: 60,
                     keyboardType: 'numbers-and-punctuation',
@@ -1306,117 +1442,6 @@ export function SalonScreen(props: {
                   <LegalPlaceholders draft={draft} t={t} />
                 </Card>
               ),
-              photos: () => (
-                <Card>
-                  <Text style={styles.section}>{s.photos}</Text>
-                  <Text style={styles.small}>{s.photosHint}</Text>
-                  {photos === null ? (
-                    error ? (
-                      <Button
-                        label={t.day.refresh}
-                        onPress={() => {
-                          setError('');
-                          setPhotoAttempt((attempt) => attempt + 1);
-                        }}
-                      />
-                    ) : (
-                      <Text role="status" style={styles.small}>
-                        {t.loading}
-                      </Text>
-                    )
-                  ) : null}
-                  {photos && photos.length === 0 ? (
-                    <Text style={[styles.small, { marginTop: 10 }]}>{s.photosNone}</Text>
-                  ) : null}
-                  <View style={[styles.row, { marginTop: 10 }]}>
-                    {(photos ?? []).map((photo, i) => {
-                      const name = fill(s.photo, { n: String(i + 1) });
-                      return (
-                        <View key={photo.id} style={styles.photoBox}>
-                          <Thumbnail
-                            url={api.absoluteUrl(photo.url)}
-                            label={name}
-                            width={140}
-                            height={105}
-                          />
-                          {i === 0 ? (
-                            <Text>{t.salonProfile.cover}</Text>
-                          ) : (
-                            <Button
-                              kind="secondary"
-                              disabled={uploading || deletingPhoto}
-                              label={t.salonProfile.setCover}
-                              a11yLabel={t.salonProfile.setCover + ' · ' + name}
-                              onPress={() => movePhoto(i, 0)}
-                            />
-                          )}
-                          {(
-                            [
-                              [-1, t.salonProfile.earlier],
-                              [1, t.salonProfile.later],
-                            ] as const
-                          ).map(([offset, label]) => (
-                            <Button
-                              key={offset}
-                              kind="link"
-                              label={label}
-                              a11yLabel={label + ' · ' + name}
-                              disabled={
-                                uploading ||
-                                deletingPhoto ||
-                                i + offset < 0 ||
-                                i + offset >= (photos?.length ?? 0)
-                              }
-                              onPress={() => movePhoto(i, i + offset)}
-                            />
-                          ))}
-                          {removing === photo.id ? (
-                            <View style={{ gap: 4 }}>
-                              <Text style={styles.small}>{s.photoRemoveAsk}</Text>
-                              <Button
-                                kind="secondary"
-                                label={s.photoRemoveYes}
-                                a11yLabel={`${s.photoRemoveYes}: ${name}`}
-                                onPress={() => void removePhoto(photo.id)}
-                              />
-                              <Button
-                                kind="link"
-                                label={s.replaceNo}
-                                onPress={() => setRemoving(null)}
-                              />
-                            </View>
-                          ) : (
-                            <Button
-                              kind="link"
-                              label={s.photoRemove}
-                              disabled={uploading || deletingPhoto}
-                              a11yLabel={`${s.photoRemove}: ${name}`}
-                              onPress={() => setRemoving(photo.id)}
-                            />
-                          )}
-                        </View>
-                      );
-                    })}
-                  </View>
-                  {error ? <ErrorText>{inlineError(error)}</ErrorText> : null}
-                  {photos ? (
-                    <View style={[styles.row, { marginTop: 10 }]}>
-                      {pendingPhotos.current.length > 0 && !uploading && (
-                        <Button label={t.day.refresh} onPress={() => addPhotos(true)} />
-                      )}
-                      <Button
-                        kind="secondary"
-                        label={uploading ? s.photoUploading : s.photoAdd}
-                        disabled={uploading || deletingPhoto || photosLeft(photos.length) === 0}
-                        onPress={() => void addPhotos()}
-                      />
-                    </View>
-                  ) : null}
-                  {photos && photosLeft(photos.length) === 0 ? (
-                    <Text style={styles.small}>{s.photosFull}</Text>
-                  ) : null}
-                </Card>
-              ),
             }[selected.key]()
           ) : (
             <Card>
@@ -1456,14 +1481,12 @@ export function SalonScreen(props: {
               ))}
             </Card>
           )
-        ) : error ? (
-          <Button
-            label={t.day.refresh}
-            onPress={() => {
-              setError('');
-              void load();
-            }}
-          />
+        ) : loadError ? (
+          <>
+            <ErrorText>{inlineError(loadError)}</ErrorText>
+            <Button label={t.day.refresh} onPress={() => void load()} />
+            <Button kind="secondary" label={s.photos} onPress={() => setSection('photos')} />
+          </>
         ) : (
           <Text style={styles.muted}>{t.loading}</Text>
         )}

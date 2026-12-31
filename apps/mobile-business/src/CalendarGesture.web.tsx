@@ -17,6 +17,7 @@ export function listenToCalendarGesture(
     left: number;
     armed: boolean;
     moved: boolean;
+    repeatClick: boolean;
   } | null = null;
   let pointerId: number | undefined;
   let timer: ReturnType<typeof setTimeout>;
@@ -31,6 +32,7 @@ export function listenToCalendarGesture(
       x: clientX,
       armed: mouse,
       moved: false,
+      repeatClick: false,
     };
     if (!mouse)
       timer = setTimeout(() => {
@@ -65,7 +67,8 @@ export function listenToCalendarGesture(
         released,
         clientX - gesture.left,
       );
-    else if (released && (mouse || !handlers.current.holdOnly)) handlers.current.onTap(gesture.y);
+    else if (released && (mouse ? !gesture.repeatClick : !handlers.current.holdOnly))
+      handlers.current.onTap(gesture.y);
     if (released) clear();
   }
   function cancel() {
@@ -80,6 +83,10 @@ export function listenToCalendarGesture(
     node.setPointerCapture(e.pointerId);
     start(e, true);
   };
+  // Only mousedown carries the browser click count. Keep a second press draggable.
+  function mouseDown(e: MouseEvent) {
+    if (gesture && pointerId !== undefined && e.button === 0) gesture.repeatClick = e.detail > 1;
+  }
   const drag = (e: PointerEvent) => {
     if (pointerId === e.pointerId) move(e, false);
   };
@@ -114,6 +121,9 @@ export function listenToCalendarGesture(
     if (e.changedTouches[0]) move(e.changedTouches[0], true);
   };
   node.addEventListener('pointerdown', down);
+  node.addEventListener('mousedown', mouseDown);
+  // Scrolling can move the grid under a stationary pointer.
+  node.addEventListener('wheel', cancel, { passive: true });
   node.addEventListener('pointermove', drag);
   node.addEventListener('pointerup', up);
   node.addEventListener('pointercancel', cancelMouse);
@@ -137,6 +147,8 @@ export function listenToCalendarGesture(
       handlers.current.onLock(false);
     }
     node.removeEventListener('pointerdown', down);
+    node.removeEventListener('mousedown', mouseDown);
+    node.removeEventListener('wheel', cancel);
     node.removeEventListener('pointermove', drag);
     node.removeEventListener('pointerup', up);
     node.removeEventListener('pointercancel', cancelMouse);

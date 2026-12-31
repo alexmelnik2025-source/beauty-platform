@@ -85,11 +85,19 @@ test('retries the reply in its rating filter and offers the next unanswered page
     visitStartAt: '2026-12-01T10:00:00Z',
     rating: 4,
     text: 'Znakomicie'.repeat(28),
-    reply: null,
+    updatedAt: '2026-12-01T12:00:00Z',
+    repliedAt: null as string | null,
+    reply: null as string | null,
   };
   const older = { ...first, id: 'old', customerName: 'Ola', text: 'Druga opinia' };
-  const five = { ...older, id: 'five', rating: 5, text: 'Pięć gwiazdek', reply: 'Dziękujemy!' };
-  let saved: string | null = null;
+  const five = {
+    ...older,
+    id: 'five',
+    rating: 5,
+    text: 'Pięć gwiazdek',
+    reply: 'Dziękujemy!',
+    repliedAt: '2026-12-01T13:00:00Z',
+  };
   await page.route(base + '/review-settings', (route) =>
     route.fulfill({ json: { enabled: true, requestHours: 24, version: 1 } }),
   );
@@ -97,7 +105,7 @@ test('retries the reply in its rating filter and offers the next unanswered page
   await page.route(base + '/reviews*', (route) => {
     const query = new URL(route.request().url()).searchParams;
     reads.push(query);
-    const rows = [{ ...first, reply: saved }, five, older];
+    const rows = [first, five, older];
     const start = rows.findIndex((item) => item.id === query.get('before')) + 1;
     const matches = rows
       .slice(start)
@@ -113,7 +121,7 @@ test('retries the reply in its rating filter and offers the next unanswered page
         count: 3,
         average: 4.3,
         stars: [0, 0, 0, 2, 1],
-        unanswered: saved ? 1 : 2,
+        unanswered: first.reply ? 1 : 2,
         staff: [],
         services: [],
         items,
@@ -126,8 +134,9 @@ test('retries the reply in its rating filter and offers the next unanswered page
     const body = route.request().postDataJSON();
     writes.push(body);
     if (writes.length === 1) return route.abort('connectionreset');
-    saved = body.text;
-    return route.fulfill({ json: { ...first, reply: saved } });
+    first.repliedAt = '2026-12-01T13:00:00Z';
+    first.reply = body.text;
+    return route.fulfill({ json: first });
   });
 
   await openBusinessMenu(page, r.open);
@@ -172,7 +181,12 @@ test('retries the reply in its rating filter and offers the next unanswered page
   await expect(field).toHaveValue(draft);
   await publish.click();
   await expect(row).toHaveCount(0);
-  expect(writes).toEqual([{ text: limit }, { text: limit }]);
+  const expectedWrite = {
+    text: limit,
+    expectedUpdatedAt: first.updatedAt,
+    expectedRepliedAt: null,
+  };
+  expect(writes).toEqual([expectedWrite, expectedWrite]);
   await expect(page.getByText(r.none, { exact: true })).toHaveCount(0);
   await button(r.more).click();
   await expect(page.getByText(older.text, { exact: true })).toBeVisible();

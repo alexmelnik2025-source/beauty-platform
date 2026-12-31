@@ -35,7 +35,9 @@ export function appendPage(shown: HistoryEntry[], page: HistoryEntry[]): History
 
 /** "Zmieniono usługę: Strzyżenie" — an action we do not know yet is shown as it is. */
 export function historyTitle(entry: HistoryEntry, t: Dictionary): string {
-  const action = t.history.actions[entry.action] ?? entry.action;
+  const code = typeof entry.action === 'string' ? entry.action.trim() : '';
+  const translated = t.history.actions[code];
+  const action = typeof translated === 'string' ? translated : code || t.history.otherChange;
   return typeof entry.entityName === 'string' && entry.entityName.trim()
     ? `${action}: ${entry.entityName}`
     : action;
@@ -75,8 +77,15 @@ export function historyLine(
 ): string {
   const actor = entry.actor?.name ?? t.history.system;
   const parts = typeof actor === 'string' && actor.trim() ? [actor] : [];
-  const when = Date.parse(entry.at);
-  if (Number.isFinite(when)) parts.push(formatters.timestamp.format(when));
+  // Date.parse fills in missing components and rolls impossible dates forward.
+  if (
+    typeof entry.at === 'string' &&
+    /^[Tt ]\d{2}:\d{2}/.test(entry.at.slice(10)) &&
+    isScheduleDate(entry.at.slice(0, 10))
+  ) {
+    const when = Date.parse(entry.at);
+    if (Number.isFinite(when)) parts.push(formatters.timestamp.format(when));
+  }
   if (entry.date && isScheduleDate(entry.date)) {
     parts.push(fill(t.history.day, { date: formatters.day.format(new Date(entry.date)) }));
   }

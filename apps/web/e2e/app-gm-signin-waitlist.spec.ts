@@ -121,6 +121,7 @@ for (const locale of ['pl', 'en'] as const) {
         checks++;
         return route.fulfill({
           json: {
+            code: 'OLD1234',
             status: 'expired',
             balanceGrosze: 1500,
             amountGrosze: 2000,

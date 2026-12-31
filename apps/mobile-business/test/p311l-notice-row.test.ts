@@ -114,7 +114,23 @@ describe.each(LOCALES)('notice details in %s', (locale) => {
   });
 
   it.each([
-    ['shop.sync_failed', { errorCode: 'TIMEOUT' }, 'TIMEOUT'],
+    ['BASE_TOKEN_INVALID', 'token'],
+    ['BASE_RECONNECT', 'token'],
+    ['BASE_UNREACHABLE', 'unreachable'],
+    ['BASE_SYNC_TOO_SOON', 'tooSoon'],
+    ['OTHER_MARKET', 'otherMarket'],
+    ['INTERNAL', 'other'],
+    ['FUTURE_FAILURE', 'other'],
+  ] as const)('translates %s for the owner and screen reader', (errorCode, key) => {
+    const card = row('shop.sync_failed', { errorCode, failures: 3 });
+    const message = fill(w.failures, { n: '3' }) + ' · ' + t.shop.base.errors[key];
+    expect(card.body).toBe(message);
+    expect(card.label).toContain(message);
+    expect(card.label).not.toContain(errorCode);
+  });
+
+  it.each([
+    ['shop.sync_failed', { errorCode: 'TIMEOUT' }, t.shop.base.errors.unreachable],
     ['shop.low_stock', { productName: 'Wax' }, 'Wax'],
     ['appointment.awaiting_approval', { customerName: 'Ewa' }, 'Ewa'],
   ] as const)('does not invent missing numbers for %s', (type, data, expected) => {

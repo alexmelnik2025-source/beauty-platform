@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { safeError } from '../common/safe-error';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import { POINTS_EXPIRING, type PointsExpiringNotification } from '../booking/outbox.service';
 import type { LoyaltyAccount, Prisma } from '../generated/prisma/client';
@@ -67,7 +68,7 @@ export class LoyaltyExpiryService implements OnModuleInit, OnModuleDestroy {
         this.logger.log(`Expired ${points} points on ${accounts} accounts, warned ${warned}`);
       }
     } catch (error) {
-      this.logger.error(`Expiry failed: ${error instanceof Error ? error.message : error}`);
+      this.logger.error('Loyalty expiry failed', safeError(error));
     } finally {
       this.running = false;
     }

@@ -92,6 +92,7 @@ export function ClientFiltersSheet({
             onTouchEnd={({ nativeEvent }) => {
               const start = swipe.current;
               swipe.current = null;
+              if (nativeEvent.touches.length > 0) return;
               const touch = nativeEvent.changedTouches[0];
               if (!touch || !start) return;
               const dy = touch.pageY - start.y;

@@ -1,3 +1,4 @@
+import { missingOrderEmail } from './orderWords';
 import {
   useEffect,
   useMemo,
@@ -222,14 +223,15 @@ export function ShippingCheckout({
         const phone = savedText(last?.phone ?? person.phone);
         const loaded = {
           ...initial,
-          email: person.email,
+          email: savedText(person.email),
           name: savedText(last?.name ?? person.name),
           phone: basket ? readablePhone(phone) : phone,
           street: savedText(last?.street),
           city: savedText(last?.city),
           postalCode: savedText(last?.postalCode),
         };
-        const complete = !invalidShippingFields(loaded, false).length;
+        const invalid = invalidShippingFields(loaded, false);
+        const complete = invalid.every((field) => field === 'email');
         setForm(loaded);
         setKnown(complete);
         setAddressOpen(!complete);
@@ -265,14 +267,17 @@ export function ShippingCheckout({
 
   async function submit(resend = false) {
     if (busy || cart?.soldOut) return;
-    const email = parseEmail(form.email);
+    const email = parseEmail(form.email) ?? '';
     const phone = normalizePhone(form.phone);
     const sendCode = !signedIn && (!sent || resend);
-    const invalid = invalidShippingFields(form, !signedIn && !sendCode);
+    // The authenticated endpoint uses the session. Only guests send an email.
+    const invalid = invalidShippingFields(form, !signedIn && !sendCode).filter(
+      (field) => !signedIn || field !== 'email',
+    );
     if (!signedIn && !sendCode && form.code === rejectedCode) return;
     showErrors(invalid);
     setFailure(null);
-    if (invalid.length || !email) return;
+    if (invalid.length || (!signedIn && !email)) return;
     if (!lock.acquire()) return;
     try {
       if (sendCode) {
@@ -383,7 +388,12 @@ export function ShippingCheckout({
     };
     const props: ComponentProps<typeof FieldInput> = {
       value: form[field],
-      error: field === 'code' && form.code === rejectedCode ? hints.code : errors[field],
+      error:
+        field === 'email' && emailUnavailable
+          ? missingOrderEmail[locale]
+          : field === 'code' && form.code === rejectedCode
+            ? hints.code
+            : errors[field],
       editable: !busy && !guestPending && !(signedIn && field === 'email'),
       autoCapitalize: field === 'email' ? 'none' : 'sentences',
       keyboardType:
@@ -429,6 +439,7 @@ export function ShippingCheckout({
       </KeyboardSafe>
     );
   };
+  const emailUnavailable = signedIn && invalidShippingFields(form, false).includes('email');
   const blank = (field: Field) => !form[field].trim();
   const missing = loading
     ? undefined
@@ -494,7 +505,7 @@ export function ShippingCheckout({
                     {input('city')}
                   </FieldPair>
                   {input('phone')}
-                  {(!signedIn || !!errors.email) && input('email')}
+                  {(!signedIn || emailUnavailable) && input('email')}
                 </>
               )}
               {!!offer.shippingNote && <Text style={styles.note}>{offer.shippingNote}</Text>}

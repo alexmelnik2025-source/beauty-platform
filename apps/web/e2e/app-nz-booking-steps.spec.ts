@@ -87,7 +87,12 @@ async function openTimes(page: Page, options: { asks: boolean; contact?: typeof 
   await page.route('**/v1/client/holds/nz/confirm', (r) => {
     bookings.push(r.request().postDataJSON());
     if (bookings.length > 1)
-      return r.fulfill({ json: { manageToken: 'nz', appointment: { ...slot, service, staff } } });
+      return r.fulfill({
+        json: {
+          manageToken: 'nz',
+          appointment: { id: 'visit', status: 'confirmed', ...slot, service, staff },
+        },
+      });
     return r.fulfill({
       status: 400,
       json: { error: { code: 'VALIDATION_ERROR', details: [{ path: 'phone' }] } },

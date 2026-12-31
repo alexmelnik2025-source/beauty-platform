@@ -19,7 +19,10 @@ export async function readMyWaitlist(
     salon,
     async () => {
       const list = await api.myWaitlist(salon.orgId, salon.locationId, signal);
-      if (!Array.isArray(list?.items) || list.items.some((item) => !item?.id)) {
+      if (
+        !Array.isArray(list?.items) ||
+        list.items.some((item) => typeof item?.id !== 'string' || !item.id.trim())
+      ) {
         throw new ApiError(200, 'Missing waiting clients');
       }
       return list;

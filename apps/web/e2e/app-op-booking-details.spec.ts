@@ -14,7 +14,12 @@ for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 750 });
     const { path, slot, service, staff } = await mockBookingSteps(page, '17:00');
     await page.route('**/v1/client/holds/nz/confirm', (r) =>
-      r.fulfill({ json: { manageToken: 'op', appointment: { ...slot, service, staff } } }),
+      r.fulfill({
+        json: {
+          manageToken: 'op',
+          appointment: { id: 'visit', status: 'confirmed', ...slot, service, staff },
+        },
+      }),
     );
     await context.route('**/calendar.ics', (r) => r.fulfill({ body: 'Calendar' }));
     await context.route('https://www.google.com/maps/**', (r) => r.fulfill({ body: 'Map' }));

@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto';
+import { safeError } from '../common/safe-error';
 import {
   HttpStatus,
   Inject,
@@ -122,7 +123,7 @@ export class VoucherOrdersService implements OnModuleInit, OnModuleDestroy {
       const expired = await this.expireOverdue();
       if (expired > 0) this.logger.log(`Expired ${expired} gift voucher orders not paid for`);
     } catch (error) {
-      this.logger.error(`Expiry failed: ${error instanceof Error ? error.message : error}`);
+      this.logger.error('Voucher order expiry failed', safeError(error));
     }
   }
 

@@ -6,6 +6,7 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
+import { safeError } from '../common/safe-error';
 import { AppException, notFound } from '../common/app-exception';
 import { generateToken, hashToken } from '../common/crypto';
 import { RateLimiterService } from '../common/rate-limiter.service';
@@ -181,7 +182,7 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
       const notified = await this.sweep();
       if (notified > 0) this.logger.log(`Offered a free time to ${notified} waiting clients`);
     } catch (error) {
-      this.logger.error(`Sweep failed: ${error instanceof Error ? error.message : error}`);
+      this.logger.error('Waitlist sweep failed', safeError(error));
     } finally {
       this.running = false;
     }

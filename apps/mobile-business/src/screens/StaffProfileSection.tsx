@@ -106,11 +106,25 @@ export function StaffProfileSection(props: {
     t,
   );
   const catalog = useTeamRead(
-    useCallback(
-      () =>
-        withNetworkTimeout(api.services(salon.orgId, salon.locationId), lifetime.current?.signal),
-      [api, salon, lifetime],
-    ),
+    useCallback(async () => {
+      const list = await withNetworkTimeout(
+        api.services(salon.orgId, salon.locationId),
+        lifetime.current?.signal,
+      );
+      if (
+        !Array.isArray(list) ||
+        !list.every(
+          (service) =>
+            typeof service?.id === 'string' &&
+            service.id.trim() &&
+            typeof service.name === 'string' &&
+            service.name.trim() &&
+            typeof service.active === 'boolean',
+        )
+      )
+        throw new ApiError(502, 'Incomplete service catalog');
+      return list;
+    }, [api, salon, lifetime]),
     t,
   );
   const { data: staff, setData: setStaff } = profile;
@@ -161,7 +175,8 @@ export function StaffProfileSection(props: {
   }
 
   async function save() {
-    if (!staff || !form) return;
+    const signal = lifetime.current?.signal;
+    if (!staff || !form || signal?.aborted) return;
     setError('');
     setInfo('');
     setRejectedFields([]);
@@ -186,7 +201,7 @@ export function StaffProfileSection(props: {
         // on the next save. A changed version needs review unless our fields match.
         if (verifyProfile.current || !Number.isSafeInteger(staff.version)) {
           const fresh = await profile.reload();
-          if (!fresh) return;
+          if (!fresh || signal?.aborted) return;
           if (!Number.isSafeInteger(fresh.version)) {
             setError(t.error.generic);
             return;
@@ -208,14 +223,16 @@ export function StaffProfileSection(props: {
               staff.version,
               checked.change,
             );
+            if (signal?.aborted) return;
             saved = checkedProfile(updated, staffId);
           } catch (e) {
+            if (signal?.aborted) return;
             if (!(e instanceof ApiError && e.code === 'VERSION_CONFLICT')) {
               verifyProfile.current = uncertainWrite(e);
               throw e;
             }
             const fresh = await profile.reload();
-            if (!fresh) return;
+            if (!fresh || signal?.aborted) return;
             if (!appliedProfileChange(fresh, checked.change)) {
               if (fresh.displayName !== staff.displayName) onRenamed(fresh.displayName);
               setError(p.changedMeanwhile);
@@ -232,7 +249,7 @@ export function StaffProfileSection(props: {
         let baseline = saved;
         if (!checked.change) {
           const fresh = await profile.reload();
-          if (!fresh) return;
+          if (!fresh || signal?.aborted) return;
           baseline = fresh;
         }
         if (baseline.active !== form.active) {
@@ -244,6 +261,7 @@ export function StaffProfileSection(props: {
           saved = baseline;
         } else {
           const updated = await api.setStaffServices(salon.orgId, salon.locationId, staffId, ids);
+          if (signal?.aborted) return;
           saved = checkedProfile(updated, staffId);
         }
       }
@@ -251,6 +269,7 @@ export function StaffProfileSection(props: {
       setDraft((current) => (current === draft ? null : current));
       setInfo(p.saved);
     } catch (e) {
+      if (signal?.aborted) return;
       // The profile PATCH can succeed even if updating its services fails. Retry only the services.
       if (saved !== staff) {
         setStaff(saved);
@@ -266,7 +285,7 @@ export function StaffProfileSection(props: {
       )
         setError(errorText(e, t) || t.error.network);
     } finally {
-      if (saved !== staff) {
+      if (!signal?.aborted && saved !== staff) {
         if (saved.displayName !== staff.displayName) onRenamed(saved.displayName);
         props.onSaved?.();
       }

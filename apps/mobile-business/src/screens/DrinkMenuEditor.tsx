@@ -1,5 +1,5 @@
 import { FormGroup } from '../FormScrollView';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, Platform, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import type { BusinessApi } from '../api';
@@ -33,7 +33,13 @@ export function DrinkMenuEditor({
   const wrap = Platform.OS === 'web' || width <= 320 || fontScale >= 1.5;
   const menu = draft.values.drinkMenu;
   const [confirm, setConfirm] = useState('');
-  const picking = useRef(false);
+  const picking = useRef<object | null>(null);
+  useEffect(
+    () => () => {
+      picking.current = null;
+    },
+    [draft],
+  );
   const [pickerError, setPickerError] = useState('');
   const s = t.salon;
   function update(key: string, change: Partial<DrinkDraft>) {
@@ -61,7 +67,8 @@ export function DrinkMenuEditor({
   }
   async function pick(key: string) {
     if (picking.current) return;
-    picking.current = true;
+    const request = {};
+    picking.current = request;
     setPickerError('');
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
@@ -69,11 +76,12 @@ export function DrinkMenuEditor({
         quality: 0.7,
       });
       const asset = result.assets?.[0];
-      if (asset) update(key, { photo: { uri: asset.uri, mimeType: asset.mimeType } });
+      if (picking.current === request && asset)
+        update(key, { photo: { uri: asset.uri, mimeType: asset.mimeType } });
     } catch {
-      setPickerError(key);
+      if (picking.current === request) setPickerError(key);
     } finally {
-      picking.current = false;
+      if (picking.current === request) picking.current = null;
     }
   }
   return (

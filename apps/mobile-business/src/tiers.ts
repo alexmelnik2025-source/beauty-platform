@@ -54,10 +54,13 @@ export function tiersToSave(
   for (const [row, r] of rows.entries()) {
     const name = r.name.trim();
     if (name.length < 1 || name.length > 40) return { ok: false, problem: 'name', row };
-    const raw = r.threshold.replace(/\s/g, '').replace(',', '.');
+    const input = r.threshold.trim();
+    // Only strip spaces that separate complete thousands groups.
+    if (!/^(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[.,]\d{1,2})?$/.test(input))
+      return { ok: false, problem: 'threshold', row };
+    const raw = input.replace(/\s/g, '').replace(',', '.');
     let threshold: number;
     if (basis === 'spend') {
-      if (!/^\d+(\.\d{1,2})?$/.test(raw)) return { ok: false, problem: 'threshold', row };
       threshold = Math.round(Number(raw) * 100);
     } else {
       if (!/^\d+$/.test(raw)) return { ok: false, problem: 'threshold', row };

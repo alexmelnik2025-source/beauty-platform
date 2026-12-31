@@ -26,6 +26,7 @@ jest.mock('react-native', () => ({
     views.push(style);
     return children;
   },
+  Text: 'span',
   TextInput: (props: Search) => {
     search = props;
     return null;

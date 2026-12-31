@@ -226,7 +226,9 @@ test.describe('calendar gesture boundaries', () => {
       return route.fulfill({ json: visit });
     });
     await page.route('**' + auditBase + '/appointments/visit', (r) =>
-      r.fulfill({ json: { ...visit, durationMinutes: 30, tipGrosze: 0, customer: null } }),
+      r.fulfill({
+        json: { ...visit, durationMinutes: 30, priceGrosze: null, tipGrosze: 0, customer: null },
+      }),
     );
     const app = await serveApp('mobile-business');
     const input = await page.context().newCDPSession(page);

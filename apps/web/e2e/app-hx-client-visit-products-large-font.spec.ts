@@ -99,6 +99,7 @@ test('visit products at 200% on 320px', async ({ page }) => {
                 productId: product.id,
                 status: 'reserved',
                 quantity: 1,
+                unitPriceGrosze: product.priceGrosze,
                 totalGrosze: 4900,
               },
             ]

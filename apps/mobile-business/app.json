@@ -18,7 +18,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Scan product barcodes for the salon catalogue.",
+          "cameraPermission": "Scan product barcodes for the salon catalogue and QR codes when customers pick up orders.",
           "recordAudioAndroid": false,
           "microphonePermission": false
         }
@@ -26,8 +26,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "The app lets the salon add photos of the salon to its booking page.",
-          "cameraPermission": "Scan product barcodes for the salon catalogue.",
+          "photosPermission": "Choose photos for the salon’s booking page, staff profiles, portfolios, services, products and drink menu.",
+          "cameraPermission": "Scan product barcodes for the salon catalogue and QR codes when customers pick up orders.",
           "microphonePermission": false
         }
       ]

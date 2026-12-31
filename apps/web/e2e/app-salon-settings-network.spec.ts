@@ -35,6 +35,7 @@ const member = {
   user: { id: 'kasia', name: 'Kasia' },
   version: 1,
   staffCategoryId: null,
+  permissions: {},
   overrides: {},
 };
 const team = [{ id: 'specialist', userId: 'kasia', active: true, displayName: 'Kasia' }];

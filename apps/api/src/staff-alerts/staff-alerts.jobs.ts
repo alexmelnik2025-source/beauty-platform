@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { safeError } from '../common/safe-error';
 import type { NotificationData } from '../common/system.responses';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import { Prisma, type StaffAlertSettings } from '../generated/prisma/client';
@@ -98,7 +99,7 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
       const made = await this.run();
       if (made > 0) this.logger.log(`Made ${made} salon alerts`);
     } catch (error) {
-      this.logger.error(`Failed: ${error instanceof Error ? error.message : error}`);
+      this.logger.error('Failed to create salon alerts', safeError(error));
     } finally {
       this.running = false;
     }

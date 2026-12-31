@@ -15,7 +15,8 @@ export function filterSalons(items: DirectorySalon[], query: string): DirectoryS
   const words = plain(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return items;
   return items.filter((s) => {
-    const text = plain(`${s.name} ${s.city} ${s.addressLine} ${s.postalCode}`);
+    if (!s) return false;
+    const text = plain([s.name, s.city, s.addressLine, s.postalCode].join(' '));
     return words.every((w) => text.includes(w));
   });
 }
@@ -104,7 +105,9 @@ export function directionsUrl(
   s: Pick<DirectorySalon, 'name' | 'addressLine' | 'postalCode' | 'city'>,
   platform: 'ios' | 'android' | 'web' | string,
 ): string {
-  const destination = encodeURIComponent([s.name, addressText(s)].filter(Boolean).join(', '));
+  const destination = encodeURIComponent(
+    [s.name?.trim(), addressText(s)].filter(Boolean).join(', '),
+  );
   return platform === 'ios'
     ? `https://maps.apple.com/?daddr=${destination}`
     : `https://www.google.com/maps/dir/?api=1&destination=${destination}`;
@@ -116,7 +119,8 @@ export function specialtyText(
   names: Record<PublicLocation['staff'][number]['specialties'][number], string>,
 ): string {
   const list = (staff.specialties ?? []).map((s) => names[s]).filter(Boolean);
-  if (staff.customSpecialty) list.push(staff.customSpecialty);
+  const custom = staff.customSpecialty?.trim();
+  if (custom) list.push(custom);
   return list.join(' · ');
 }
 

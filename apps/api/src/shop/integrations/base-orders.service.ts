@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { safeError } from '../../common/safe-error';
 import { APP_CONFIG, type AppConfig } from '../../config/config';
 import type { AppointmentStatus, Prisma, ShopIntegration } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -86,7 +87,7 @@ export class BaseOrdersService {
     if (this.config.OUTBOX_POLL_MS <= 0) return;
     setImmediate(() => {
       this.pushForLocation(locationId).catch((error: unknown) =>
-        this.logger.error(`Failed: ${error instanceof Error ? error.message : error}`),
+        this.logger.error('Failed to push orders to Base', safeError(error)),
       );
     });
   }

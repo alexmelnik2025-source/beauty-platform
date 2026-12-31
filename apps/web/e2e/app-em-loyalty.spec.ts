@@ -42,6 +42,7 @@ test('manager retries the bonus program in an empty customer account', async ({ 
     products: { purchases: [], totals: [] },
   });
   await reply(page, org + '/loyalty/accounts/anna', {
+    customer: { id: 'anna' },
     mode: 'stamps',
     balance: 0,
     lifetimeEarned: 0,

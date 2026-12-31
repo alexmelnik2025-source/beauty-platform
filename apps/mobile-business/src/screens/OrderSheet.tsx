@@ -158,6 +158,20 @@ function Detail({
   );
 }
 
+function validItems(items: Item[]) {
+  return (
+    Array.isArray(items) &&
+    items.length > 0 &&
+    items.every(
+      (item) =>
+        typeof item?.name === 'string' &&
+        item.name.trim() &&
+        Number.isSafeInteger(item.quantity) &&
+        item.quantity > 0,
+    )
+  );
+}
+
 export function OrderDetails({
   api,
   items,
@@ -179,27 +193,31 @@ export function OrderDetails({
   const o = t.businessMenu.orders;
   return (
     <>
-      {items.map((item, index) => {
-        const name = typeof item.name === 'string' ? item.name.trim() : '';
-        const quantity = fill(o.quantity, { n: String(item.quantity) });
-        return (
-          <View
-            key={index}
-            accessible
-            accessibilityLabel={[name, quantity].filter(Boolean).join(' · ')}
-            style={[
-              styles.product,
-              fontScale >= 1.5 && { flexDirection: 'column', alignItems: 'stretch' },
-            ]}
-          >
-            <OrderPhoto api={api} id={item.photoId} />
-            <View style={fontScale >= 1.5 ? undefined : { flex: 1 }}>
-              <Text style={styles.name}>{name}</Text>
-              <Text style={styles.note}>{quantity}</Text>
+      {validItems(items) ? (
+        items.map((item, index) => {
+          const name = item.name.trim();
+          const quantity = fill(o.quantity, { n: String(item.quantity) });
+          return (
+            <View
+              key={index}
+              accessible
+              accessibilityLabel={[name, quantity].filter(Boolean).join(' · ')}
+              style={[
+                styles.product,
+                fontScale >= 1.5 && { flexDirection: 'column', alignItems: 'stretch' },
+              ]}
+            >
+              <OrderPhoto api={api} id={item.photoId} />
+              <View style={fontScale >= 1.5 ? undefined : { flex: 1 }}>
+                <Text style={styles.name}>{name}</Text>
+                <Text style={styles.note}>{quantity}</Text>
+              </View>
             </View>
-          </View>
-        );
-      })}
+          );
+        })
+      ) : (
+        <ErrorText>{t.error.network}</ErrorText>
+      )}
       <Detail label={o.client} value={client} />
       {when && <Detail label={pickup ? o.pickup : o.visit} value={when} />}
       <Detail label={o.pays} value={amount} />
@@ -456,8 +474,9 @@ export function HandoverSheet(
               {onHand && (
                 <Button
                   label={o.confirmHand}
-                  disabled={busy}
-                  onPress={() =>
+                  disabled={busy || !validItems(props.items)}
+                  // Keep Button’s press lock until the parent can render its busy state.
+                  onPress={async () =>
                     onHand(choice && choice.id !== credit?.saleStaffId ? choice.id : undefined)
                   }
                 />

@@ -188,6 +188,13 @@ export function hasLocalEndpoints(date: string, interval: Interval, timezone: st
   );
 }
 
+/** Server shifts must be sortable as HH:mm, with 24:00 only at the end. */
+export function isWorkingInterval(shift: Interval): boolean {
+  const valid = (time: string) =>
+    typeof time === 'string' && /^\d{2}:\d{2}$/.test(time) && clock(time) !== null;
+  return !!shift && valid(shift.start) && valid(shift.end) && shift.start < shift.end;
+}
+
 /** Check the whole break against this date's shifts, including adjacent intervals. */
 export function scheduledBreak(hours: WorkingHours, date: string, text: string) {
   const range = hoursOff(date, text);
@@ -203,13 +210,7 @@ export function scheduledBreak(hours: WorkingHours, date: string, text: string) 
     hours.weekly?.find((day) => day.weekday === weekday);
   let covered = start;
   const intervals = (shifts?.intervals ?? [])
-    .filter(
-      (shift) =>
-        typeof shift?.start === 'string' &&
-        typeof shift.end === 'string' &&
-        shift.start &&
-        shift.start < shift.end,
-    )
+    .filter(isWorkingInterval)
     .sort((a, b) => a.start.localeCompare(b.start));
   for (const shift of intervals) {
     if (shift.start > covered) break;

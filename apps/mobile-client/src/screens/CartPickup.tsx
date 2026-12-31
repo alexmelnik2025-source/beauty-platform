@@ -146,7 +146,21 @@ export function CartPickup(props: CartProps) {
   );
   const snapshot = shared?.basket;
   const server =
-    snapshot && Array.isArray(snapshot.parts) && Array.isArray(snapshot.unavailable)
+    snapshot &&
+    Array.isArray(snapshot.parts) &&
+    Array.isArray(snapshot.unavailable) &&
+    (!snapshot.parts.length ||
+      (typeof snapshot.calculation?.version === 'string' &&
+        snapshot.calculation.version.trim() &&
+        snapshot.parts.every(
+          (part) =>
+            part?.salon?.slug &&
+            part.pickup &&
+            (part.pickup.at === null || typeof part.pickup.at === 'string') &&
+            Array.isArray(part.items) &&
+            part.items.length > 0 &&
+            part.items.every((item) => item?.name),
+        )))
       ? snapshot
       : undefined;
   const single = server?.parts.length === 1 && !separate.length;

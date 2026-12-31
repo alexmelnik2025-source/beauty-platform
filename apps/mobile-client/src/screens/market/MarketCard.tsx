@@ -39,7 +39,14 @@ export function MarketCard({
     withNetworkTimeout(marketCard(api, id, signal, country)).then(
       (card) => {
         if (signal.aborted) return;
-        if (!hasCompleteOffers(card.offers)) {
+        if (
+          !hasCompleteOffers(card.offers) ||
+          card.offers.some(
+            (offer) =>
+              typeof offer.available !== 'boolean' ||
+              (offer.variantLabel != null && typeof offer.variantLabel !== 'string'),
+          )
+        ) {
           setFailure(new Error('Incomplete product offers'));
           return;
         }

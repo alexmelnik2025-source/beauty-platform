@@ -8,7 +8,14 @@ function lastCompletedVisit(visits: PastVisit[], slug: string) {
   let latest: PastVisit | undefined;
   let latestStart = -Infinity;
   for (const visit of visits) {
-    if (visit.status !== 'completed' || visit.salon?.slug !== slug) continue;
+    if (
+      visit?.status !== 'completed' ||
+      typeof visit.id !== 'string' ||
+      !visit.id.trim() ||
+      typeof visit.start !== 'string' ||
+      visit.salon?.slug !== slug
+    )
+      continue;
     const start = Date.parse(visit.start);
     if (start > latestStart) {
       latestStart = start;
@@ -33,6 +40,12 @@ export function sameBookingContact(
   form: { name: string; phone: string },
   dial: string,
 ) {
+  if (
+    !saved ||
+    (saved.name !== null && typeof saved.name !== 'string') ||
+    (saved.phone !== null && typeof saved.phone !== 'string')
+  )
+    return false;
   const name = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
   return (
     (!saved.name || name(saved.name) === name(form.name)) &&
@@ -45,10 +58,18 @@ const MAX_PRODUCTS = 10;
 const MAX_PIECES = 10;
 
 export function remaining(product: BookingProduct) {
+  if (
+    product?.available !== true ||
+    typeof product.id !== 'string' ||
+    !product.id.trim() ||
+    typeof product.name !== 'string' ||
+    !product.name.trim() ||
+    !Number.isSafeInteger(product.priceGrosze) ||
+    product.priceGrosze < 0
+  )
+    return 0;
   const stock = product.stockQuantity ?? MAX_PIECES;
-  return product.available && Number.isSafeInteger(stock) && stock > 0
-    ? Math.min(stock, MAX_PIECES)
-    : 0;
+  return Number.isSafeInteger(stock) && stock > 0 ? Math.min(stock, MAX_PIECES) : 0;
 }
 
 export async function loadBookingProducts(
@@ -59,21 +80,34 @@ export async function loadBookingProducts(
   country?: string,
 ): Promise<BookingProducts | null> {
   const shop = await withNetworkTimeout(api.salonProducts(slug, signal, country));
-  if (signal?.aborted || !shop.fulfillment?.includes('pickup_at_salon')) return null;
+  if (signal?.aborted) return null;
+  if (
+    !Array.isArray(shop?.fulfillment) ||
+    !Array.isArray(shop.products) ||
+    typeof shop.currency !== 'string' ||
+    !/^[A-Z]{3}$/.test(shop.currency)
+  )
+    throw new TypeError('Invalid booking catalog');
+  if (!shop.fulfillment.includes('pickup_at_salon')) return null;
   const catalog = new Map(shop.products.filter((p) => remaining(p) > 0).map((p) => [p.id, p]));
   if (!catalog.size) return null;
 
   const previous: BookingProduct[] = [];
   if (includeHistory) {
-    const { items } = await withNetworkTimeout(api.appointments('past'));
-    const visit = lastCompletedVisit(items, slug);
-    if (visit && !signal?.aborted) {
+    const history = await withNetworkTimeout(api.appointments('past'));
+    if (signal?.aborted) return null;
+    if (!Array.isArray(history?.items)) throw new TypeError('Invalid visit history');
+    const visit = lastCompletedVisit(history.items, slug);
+    if (visit) {
       const used = await withNetworkTimeout(api.usedProducts(visit.id));
+      if (signal?.aborted) return null;
+      if (!Array.isArray(used?.products)) throw new TypeError('Invalid visit products');
       for (const p of used.products) {
+        if (!p) continue;
         const product = catalog.get(p.id);
         // A saved product is already transferred by the server. Never offer it again in the grid.
         catalog.delete(p.id);
-        if (product && p.available && !p.reservedForNext) previous.push(product);
+        if (product && p.available === true && p.reservedForNext === false) previous.push(product);
       }
     }
   }

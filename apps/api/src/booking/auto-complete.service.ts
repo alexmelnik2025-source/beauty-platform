@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { safeError } from '../common/safe-error';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import { PrismaService } from '../prisma/prisma.service';
@@ -44,7 +45,7 @@ export class AutoCompleteService implements OnModuleInit, OnModuleDestroy {
     try {
       await this.run();
     } catch (error) {
-      this.log.error(error);
+      this.log.error('Visit completion cycle failed', safeError(error));
     } finally {
       this.running = false;
     }
@@ -80,7 +81,7 @@ export class AutoCompleteService implements OnModuleInit, OnModuleDestroy {
         });
         completed += changed;
       } catch (error) {
-        this.log.error('Failed to complete visit ' + visit.id, error);
+        this.log.error('Failed to complete visit ' + visit.id, safeError(error));
       }
     }
     return completed;

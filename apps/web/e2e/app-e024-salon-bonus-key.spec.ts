@@ -33,7 +33,13 @@ test('one balance adjustment survives a lost reply and an in-flight retry', asyn
   });
   await reply('/loyalty/program', { enabled: true });
   const path = org + '/loyalty/accounts/cv';
-  const account = { balance: 5, lifetimeEarned: 5, coupons: [], transactions: [] };
+  const account = {
+    customer: { id: client.id },
+    balance: 5,
+    lifetimeEarned: 5,
+    coupons: [],
+    transactions: [],
+  };
   const keys: (string | undefined)[] = [];
   const applied = new Set<string>();
   await page.route(path + '/adjustments', (r) => {

@@ -21,6 +21,7 @@ const reservation = {
   name: expired,
   quantity: 1,
   productId: 'old',
+  unitPriceGrosze: 500,
   totalGrosze: 500,
   status: 'expired',
 };

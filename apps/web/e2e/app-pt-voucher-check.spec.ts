@@ -64,6 +64,7 @@ for (const width of [320, 390]) {
       if (requests.length === 1) return route.abort();
       return route.fulfill({
         json: {
+          code: 'ABCDEFGH',
           status: 'active',
           currency: 'PLN',
           balanceGrosze: 1500,

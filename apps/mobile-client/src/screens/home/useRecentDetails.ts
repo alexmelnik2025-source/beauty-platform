@@ -29,49 +29,71 @@ export function useRecentDetails(
   recommended: DirectorySalon[],
   nearby: DirectorySalon[],
 ) {
-  const [details, setDetails] = useState(new Map<string, DirectorySalon[]>());
-  const pending = useRef(new Map<string, ReturnType<typeof search>>());
+  const [results, setResults] = useState(new Map<string, DirectorySalon[]>());
+  // A null controller marks a completed search that still covers the same salons.
+  const tracked = useRef(new Map<string, AbortController | null>());
   // Order and distance changes don't change the searches. Branches may share a name.
-  const key = useMemo(() => {
+  const searches = useMemo(() => {
     const known = new Set([...recommended, ...nearby].map((s) => s.slug));
-    const names = recent.filter((s) => !known.has(s.slug)).map((s) => s.name);
-    return JSON.stringify([...new Set(names)].sort());
+    const branches = new Map<string, string[]>();
+    for (const { name, slug } of recent) {
+      if (known.has(slug)) continue;
+      const slugs = branches.get(name) ?? [];
+      slugs.push(slug);
+      branches.set(name, slugs);
+    }
+    // A replacement with the same name needs a fresh result, even after an empty search.
+    const queries = new Map<string, string>();
+    for (const [name, slugs] of branches) {
+      queries.set(JSON.stringify([name, slugs.sort()]), name);
+    }
+    return queries;
   }, [recent, recommended, nearby]);
 
   useEffect(() => {
-    setDetails((old) => (old.size ? new Map() : old));
-    const requests = pending.current;
+    setResults((old) => (old.size ? new Map() : old));
+    const requests = tracked.current;
     return () => {
-      for (const request of requests.values()) request.controller.abort();
+      for (const controller of requests.values()) controller?.abort();
       requests.clear();
     };
   }, [api, locale, ready]);
 
   useEffect(() => {
     if (!ready) return;
-    const names: string[] = JSON.parse(key);
     // A nearby result may cover one branch while another search is still running.
-    const requests = pending.current;
-    for (const [name, request] of requests) {
-      if (names.includes(name)) continue;
-      request.controller.abort();
-      requests.delete(name);
+    const requests = tracked.current;
+    let removed = false;
+    for (const [id, controller] of requests) {
+      if (searches.has(id)) continue;
+      controller?.abort();
+      removed = true;
+      requests.delete(id);
     }
-    setDetails((old) => {
-      const kept = new Map([...old].filter(([name]) => names.includes(name)));
-      return kept.size === old.size ? old : kept;
-    });
+    if (removed)
+      setResults((old) => {
+        return new Map([...old].filter(([id]) => searches.has(id)));
+      });
     // A slow search must not hold back the other cards.
-    for (const name of names) {
-      if (requests.has(name)) continue;
-      const request = search(api, locale, name);
-      requests.set(name, request);
-      void request.result.then((items) => {
-        if (requests.get(name) !== request) return;
-        requests.delete(name);
-        setDetails((old) => new Map(old).set(name, items));
+    for (const [id, name] of searches) {
+      if (requests.has(id)) continue;
+      const { controller, result } = search(api, locale, name);
+      requests.set(id, controller);
+      void result.then((items) => {
+        if (requests.get(id) !== controller) return;
+        requests.set(id, null);
+        setResults((old) => new Map(old).set(id, items));
       });
     }
-  }, [api, locale, ready, key]);
-  return details;
+  }, [api, locale, ready, searches]);
+  return useMemo(() => {
+    const details = new Map<string, DirectorySalon[]>();
+    if (ready) {
+      for (const [id, name] of searches) {
+        const items = results.get(id);
+        if (items) details.set(name, items);
+      }
+    }
+    return details;
+  }, [ready, searches, results]);
 }

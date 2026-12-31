@@ -45,9 +45,9 @@ export function VisitClientCard({
           </Text>
           {phone || email ? (
             <Text style={styles.muted}>{phone ? displayPhone(phone) : email}</Text>
-          ) : (
+          ) : phone === null ? (
             <Text style={styles.muted}>{v.contactsHidden}</Text>
-          )}
+          ) : null}
         </Pressable>
         {phone ? (
           <View style={{ flexDirection: 'row', gap: 6 }}>

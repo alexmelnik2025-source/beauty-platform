@@ -109,7 +109,7 @@ for (const width of [320, 390]) {
         await route.fulfill(
           id === 'expired'
             ? { status: 410, json: { error: { code: 'OFFER_GONE', message: 'expired' } } }
-            : { json: {} },
+            : { json: { id, status: id === 'decline' ? 'waiting' : 'booked', offer: null } },
         );
       });
       await page.goto(app.url);

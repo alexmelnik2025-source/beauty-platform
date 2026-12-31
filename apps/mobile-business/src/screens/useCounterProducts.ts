@@ -44,7 +44,12 @@ export function useCounterProducts(
         );
         if (signal.aborted) return null;
         // A partial list would silently drop cart lines during reconciliation.
-        if (!Array.isArray(list) || !list.every(validProduct)) {
+        // The picker keeps the first row per id, while the cart would use the last price.
+        if (
+          !Array.isArray(list) ||
+          !list.every(validProduct) ||
+          new Set(list.map((product) => product.id)).size !== list.length
+        ) {
           setError(t.error.generic);
           return null;
         }
@@ -57,10 +62,16 @@ export function useCounterProducts(
     },
     [api, orgId, locationId, t],
   );
+  const location = useRef({ orgId, locationId });
   useEffect(() => {
+    if (location.current.orgId !== orgId || location.current.locationId !== locationId) {
+      location.current = { orgId, locationId };
+      setProducts(null);
+      setError(null);
+    }
     if (!active) return;
     void load();
     return () => pending.current?.abort();
-  }, [active, load]);
+  }, [active, load, orgId, locationId]);
   return { products, error, load };
 }

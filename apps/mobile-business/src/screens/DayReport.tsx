@@ -9,7 +9,12 @@ import {
 import { Text, View, type ScrollViewProps } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
 import { amountDigits, dayTitle, INTL_LOCALE } from '../day';
-import { readDayReport, type DayReport as Report, type ReportPerson } from '../dayReport';
+import {
+  readDayReport,
+  reportCounts,
+  type DayReport as Report,
+  type ReportPerson,
+} from '../dayReport';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { moneyLocale } from '../money';
@@ -17,7 +22,7 @@ import { monthDay } from '../settleWindow';
 import { BusinessNetworkContext, Button, ErrorText } from '../ui';
 import { calendarHeaderWords } from './calendarHeaderWords';
 import { PersonDay, SaleDay, SalonDay, TeamDay, type Shared } from './DayReportScreens';
-import { counted, dayReportWords, servedText } from './dayReportWords';
+import { counted, dayReportWords } from './dayReportWords';
 import { DaySummaryScreen } from './DaySummaryScreen';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -93,8 +98,8 @@ function DayReportSteps({
   const team = !!step && !!report && !own;
   const personText = (row: ReportPerson) =>
     [
-      servedText(row, locale),
-      row.settled !== null &&
+      reportCounts(row, locale),
+      row.settled != null &&
         (row.settled
           ? t.accounting.done + (row.settledAt ? ' ' + fill(w.at, { time: row.settledAt }) : '')
           : t.accounting.pending),
@@ -154,7 +159,7 @@ function DayReportSteps({
           testID="day-team"
           back={day}
           title={w.team}
-          subtitle={servedText(report, locale)}
+          subtitle={reportCounts(report, locale)}
           hidden={hidden || !!person || !!sale}
           onBack={() => setStep(null)}
           refreshProps={refreshProps}

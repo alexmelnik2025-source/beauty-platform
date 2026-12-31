@@ -1,5 +1,6 @@
-import { memo, useMemo } from 'react';
+import { memo, useMemo, useRef } from 'react';
 import { useWindowDimensions, StyleSheet, Text, View } from 'react-native';
+import { timeDiscount } from '../DiscountedTime';
 import { useLargeText } from '../useLargeText';
 import type { Locale, Slot } from '../../api';
 import { dayParts } from '../../booking';
@@ -46,6 +47,14 @@ export const SlotList = memo(function SlotList({
 }) {
   const { fontScale } = useWindowDimensions();
   const large = useLargeText() || fontScale > 1.4;
+  const lastTap = useRef<{ start: string; at: number } | null>(null);
+  function select(slot: Slot) {
+    const at = performance.now();
+    const previous = lastTap.current;
+    if (busy || (previous?.start === slot.start && at - previous.at < 350)) return;
+    lastTap.current = { start: slot.start, at };
+    pickTime(slot);
+  }
   const parts = useMemo(() => {
     const valid = Array.isArray(slots)
       ? slots.filter(
@@ -63,9 +72,7 @@ export const SlotList = memo(function SlotList({
             {p.slots.map((slot, index) => {
               const time = p.labels[index]!;
               const selected = holdingSlot?.start === slot.start;
-              const percent = slot.discountPercent;
-              const discount =
-                typeof percent === 'number' && percent > 0 && percent <= 100 ? percent : null;
+              const discount = timeDiscount(slot.discountPercent);
               const staff = Array.isArray(slot.staffIds) ? slot.staffIds : [];
               const price = discount && staff[0] ? slotPrices.get(staff[0]) : undefined;
               const listPrice =
@@ -75,7 +82,7 @@ export const SlotList = memo(function SlotList({
               const label = [
                 time,
                 listPrice && `${t.visit.price} ${listPrice}`,
-                discount && `${t.visit.discount} −${discount}%`,
+                discount && `${t.visit.discount} ${discount}`,
               ]
                 .filter(Boolean)
                 .join(' · ');
@@ -87,7 +94,7 @@ export const SlotList = memo(function SlotList({
                     accessibilityState={{ selected, disabled: busy }}
                     aria-pressed={selected}
                     disabled={busy}
-                    onPress={() => pickTime(slot)}
+                    onPress={() => select(slot)}
                     style={[
                       styles.slot,
                       !!discount && styles.deal,
@@ -97,7 +104,7 @@ export const SlotList = memo(function SlotList({
                   >
                     <Text style={[styles.label, selected && styles.active]}>
                       {time}
-                      {discount ? ` · −${discount}%` : ''}
+                      {discount ? ` · ${discount}` : ''}
                     </Text>
                     {listPrice && (
                       <Text style={[styles.price, selected && styles.active]}>{listPrice}</Text>

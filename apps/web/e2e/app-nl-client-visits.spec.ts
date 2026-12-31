@@ -69,7 +69,15 @@ for (const width of [320, 390]) {
       totalGrosze: 2000,
       available: [],
       reservations: [
-        { id: 'item', status: 'reserved', name: 'Pomada', quantity: 2, totalGrosze: 2000 },
+        {
+          id: 'item',
+          productId: 'pomade',
+          status: 'reserved',
+          name: 'Pomada',
+          quantity: 2,
+          unitPriceGrosze: 1000,
+          totalGrosze: 2000,
+        },
       ],
     });
     await reply('shop/orders', {

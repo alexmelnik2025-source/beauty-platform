@@ -15,7 +15,12 @@ export function savedReducer(
   state: SavedState,
   action: { toggle: string } | { load: unknown },
 ): SavedState {
-  if ('toggle' in action) return { ...state, ids: toggleId(state.ids, action.toggle), dirty: true };
+  if ('toggle' in action) {
+    const ids = toggleId(state.ids, action.toggle);
+    // Before hydration, a second tap cancels the pending change and its write.
+    return { ...state, ids, dirty: state.loaded || ids.length > 0 };
+  }
+  if (state.loaded) return state;
   const list = Array.isArray(action.load) ? action.load : [];
   const stored = new Set<string>();
   for (const id of list) {

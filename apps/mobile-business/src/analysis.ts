@@ -39,7 +39,7 @@ export function analysisView(data: MyAnalysis, w: Words, locale: Locale, voice: 
   const bar = (label: string, e: Earnings) => ({
     label: capital(fill(label, { month: monthWord(w.months.name, e.from) })),
     amount: total(e) ?? w.notSet,
-    share: e.totalGrosze / longest,
+    share: Math.max(0, e.totalGrosze) / longest,
   });
 
   function comparison() {
@@ -115,10 +115,11 @@ export function goalView(data: MyAnalysis, w: Words, locale: Locale) {
   if (goal == null || !Number.isSafeInteger(goal) || goal < GOAL_MIN || goal > GOAL_MAX)
     return null;
   const earned = data.current.totalGrosze;
+  if (!Number.isSafeInteger(earned)) return null;
   const amount = analysisAmount(goal, data.currency, locale);
   const left = analysisAmount(goal - earned, data.currency, locale);
   return {
     text: earned >= goal ? fill(w.goal.done, { amount }) : fill(w.goal.left, { amount, left }),
-    share: Math.min(1, earned / goal),
+    share: Math.min(1, Math.max(0, earned) / goal),
   };
 }

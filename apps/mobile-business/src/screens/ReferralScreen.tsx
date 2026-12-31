@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type ReferralSettings } from '../api';
 import { percentText } from '../commissions';
@@ -17,7 +17,8 @@ import {
   type ReferralProblem,
 } from '../referral';
 import { referralWords } from '../referralWords';
-import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { BusinessNetworkContext, Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { useInlineError } from './SalonDraft';
 import type { SalonChoice } from './SalonsScreen';
 import { VisitActionLayout } from './VisitActionLayout';
 
@@ -39,8 +40,11 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
   const [settings, setSettings] = useState<ReferralSettings>();
   const [draft, setDraft] = useState<ReferralDraft>();
   const [attempt, retry] = useState(0);
-  const [loadError, setLoadError] = useState('');
-  const [error, setError] = useState('');
+  const [loadFailure, setLoadError] = useState('');
+  const [failure, setError] = useState('');
+  const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);
+  const error = inlineError(failure);
+  const loadError = inlineError(loadFailure);
   const [note, setNote] = useState('');
   const [problem, setProblem] = useState<ReferralProblem>();
   const [busy, setBusy] = useState(false);
@@ -192,7 +196,7 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
               }}
             />
           </>
-        ) : (
+        ) : loadFailure ? null : (
           <Text style={s.muted}>{t.loading}</Text>
         )
       ) : !settings.loyaltyEnabled ? (

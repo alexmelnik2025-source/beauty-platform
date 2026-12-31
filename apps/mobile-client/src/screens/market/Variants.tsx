@@ -18,21 +18,21 @@ export function Sizes({
   disabled?: boolean;
   soldOut: string;
 }) {
+  if (!offers.some((o) => o.variantLabel?.trim())) return null;
   const options = new Map<string, ShopOffer>();
   for (const o of offers) {
-    const key = o.variantLabel ?? o.salon.name;
+    const key = o.variantLabel?.trim() || o.salon.name;
     const previous = options.get(key);
     if (
       !previous ||
       (!previous.available && o.available) ||
-      o.productId === current?.productId ||
+      (o.productId === current?.productId && (o.available || !previous.available)) ||
       (o.available &&
         o.salon.slug === current?.salon.slug &&
         previous.salon.slug !== current.salon.slug)
     )
       options.set(key, o);
   }
-  if (!offers.some((o) => o.variantLabel)) return null;
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
       {Array.from(options, ([label, o]) => (

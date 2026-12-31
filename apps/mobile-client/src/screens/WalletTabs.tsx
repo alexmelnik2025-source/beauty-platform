@@ -20,7 +20,7 @@ export function WalletTabs(props: {
     <View
       role="tablist"
       aria-orientation={large ? 'vertical' : 'horizontal'}
-      aria-label={props.label?.trim() || words.subtitle}
+      aria-label={(typeof props.label === 'string' && props.label.trim()) || words.subtitle}
       style={[styles.tabs, large && { flexDirection: 'column' }]}
     >
       {(['bonuses', 'vouchers'] as const).map((tab) => {

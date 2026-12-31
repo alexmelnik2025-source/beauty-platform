@@ -116,6 +116,7 @@ test('reserving the last piece updates the catalog until cancellation on the vis
             name: serum.name,
             status: 'reserved',
             quantity: 1,
+            unitPriceGrosze: serum.priceGrosze,
             totalGrosze: serum.priceGrosze,
           },
         ]
