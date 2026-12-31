@@ -1,6 +1,7 @@
 import { memo, useMemo, useState, type ReactNode } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { Locale } from '../api';
+import { DICTIONARIES } from '../i18n';
 import type { MarketSelection } from '../shop';
 import { Chip, colors } from '../ui';
 import { marketWords } from './marketWords';
@@ -98,6 +99,11 @@ export const MarketFilters = memo(function MarketFilters(props: FilterProps) {
             style={styles.search}
           />
         )}
+        {text.length > 0 && found.length === 0 && (
+          <Text role="status" accessibilityLiveRegion="polite" style={styles.noMatch}>
+            {DICTIONARIES[locale].shop.noMatch}
+          </Text>
+        )}
         {([['', all], ...found] as const).map(([value, label]) => (
           <Chip
             key={value}
@@ -122,6 +128,7 @@ export const MarketFilters = memo(function MarketFilters(props: FilterProps) {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   choices: { width: '100%', flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingVertical: 6 },
+  noMatch: { width: '100%', color: colors.muted },
   search: {
     width: '100%',
     minHeight: 44,
