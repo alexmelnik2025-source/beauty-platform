@@ -124,8 +124,10 @@ describe('BookingDone', () => {
       expect(visits).toHaveBeenCalledTimes(1);
     },
   );
-  it.each(['service', 'staff'])('keeps the time without %s', async (field) => {
+  it.each(['id', 'status', 'service', 'staff'])('keeps the time without %s', async (field) => {
     await open({ ...response, appointment: { ...visit, [field]: null } });
+    expect(labels()).toContain(t.error.generic);
+    expect(labels()).not.toContain(t.book.doneTitle);
     expect(labels().join(' ')).toContain(visit.time);
     expect(button(t.visit.share)).toBeUndefined();
     expect(button(t.visit.move)).toBeUndefined();
@@ -135,6 +137,7 @@ describe('BookingDone', () => {
     async (locale) => {
       await open(response, locale);
       const words = DICTIONARIES[locale];
+      expect(labels()).toContain(words.book.doneTitle);
       expect(button(words.visit.share)).toBeDefined();
       expect(labels()).toContain(bookingDoneWords[locale].share);
       expect(button(words.visit.cancel)).toBeDefined();
@@ -156,6 +159,7 @@ describe('BookingDone', () => {
     await act(async () => button(t.visit.cancelYes)!.onPress!());
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(labels()).toContain(t.error.generic);
+    expect(labels()).toContain(t.book.doneTitle);
     expect(labels().join(' ')).toContain(visit.time);
   });
 

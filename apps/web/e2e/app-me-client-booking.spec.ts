@@ -187,7 +187,14 @@ for (const width of [320, 1280]) {
       await retry.fulfill({
         json: {
           manageToken: 'me',
-          appointment: { date, time: '11:00', service, staff: salon.staff[0] },
+          appointment: {
+            id: 'visit',
+            status: 'confirmed',
+            date,
+            time: '11:00',
+            service,
+            staff: salon.staff[0],
+          },
         },
       });
       await expect(page.getByRole('heading', { name: t.book.doneTitle })).toBeVisible();

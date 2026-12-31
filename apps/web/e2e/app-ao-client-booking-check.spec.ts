@@ -162,7 +162,10 @@ for (const width of [320, 390]) {
       await expect(reserve).toHaveAttribute('aria-busy', 'true');
       await expect.poll(() => requests.length).toBe(1);
       await requests[0]!.fulfill({
-        json: { manageToken: 'ao', appointment: { ...slot, service, staff } },
+        json: {
+          manageToken: 'ao',
+          appointment: { id: 'visit', status: 'confirmed', ...slot, service, staff },
+        },
       });
       await expect(page.getByRole('heading', { name: b.doneTitle })).toBeVisible();
       expect(requests).toHaveLength(1);

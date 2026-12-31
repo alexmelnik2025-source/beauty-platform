@@ -99,7 +99,12 @@ for (const width of [320, 390]) {
         keys.push(r.request().headers()['idempotency-key']!);
         return keys.length === 1
           ? r.abort()
-          : r.fulfill({ json: { appointment: { ...slot, staff, service }, manageToken: 'f045' } });
+          : r.fulfill({
+              json: {
+                appointment: { id: 'visit', status: 'confirmed', ...slot, staff, service },
+                manageToken: 'f045',
+              },
+            });
       });
       await page.goto(app.url + path.split('?')[0]);
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });

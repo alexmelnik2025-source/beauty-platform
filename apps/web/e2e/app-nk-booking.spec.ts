@@ -94,7 +94,10 @@ for (const [locale, t] of Object.entries({ pl, en, ru, uk })) {
           });
         contact = { ...contact, name: data.name, phone: data.phone };
         visits++;
-        return json(r, { appointment: { ...slot, service, staff }, manageToken: 'visit' });
+        return json(r, {
+          appointment: { id: 'visit', status: 'confirmed', ...slot, service, staff },
+          manageToken: 'visit',
+        });
       });
       const url = app.url + '/pl/b/nk?service=' + serviceId + '&staff=' + staffId;
       async function signIn() {

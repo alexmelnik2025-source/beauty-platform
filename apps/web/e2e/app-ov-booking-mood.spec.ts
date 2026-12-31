@@ -21,7 +21,12 @@ for (const width of [320, 390]) {
         drinkMenu: asking ? [{ id: 'latte', name: 'Latte', photoUrl: null }] : [],
       });
       await page.route('**/v1/client/holds/nz/confirm', (r) =>
-        r.fulfill({ json: { manageToken: 'ov', appointment: { ...slot, service, staff } } }),
+        r.fulfill({
+          json: {
+            manageToken: 'ov',
+            appointment: { id: 'visit', status: 'confirmed', ...slot, service, staff },
+          },
+        }),
       );
       await page.goto(app.url + path);
       const button = (name: string) => page.getByRole('button', { name, exact: true });
