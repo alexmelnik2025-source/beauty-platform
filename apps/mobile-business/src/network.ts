@@ -25,7 +25,7 @@ export function screenRead(retry: () => void) {
 }
 
 type Notice = { retry?: () => void; retrying?: boolean };
-type WaitingRead = (retry: boolean) => void;
+type WaitingRead = (retry: boolean, screens?: Set<ScreenRead>) => void;
 
 export class BusinessNetwork {
   access?: {
@@ -96,11 +96,16 @@ export class BusinessNetwork {
     this.publish(null);
   }
 
-  private waitForRetry(resource?: string, signal?: AbortSignal | null) {
+  private waitForRetry(resource?: string, signal?: AbortSignal | null, screen?: ScreenRead) {
     return new Promise<boolean>((resolve) => {
-      const finish = (retry: boolean) => {
+      const finish: WaitingRead = (retry, screens) => {
         this.waiting.delete(finish);
         signal?.removeEventListener('abort', abort);
+        // Parallel requests sharing one screen loader need only one restart per tap.
+        if (screen && screens) {
+          if (screens.has(screen)) return resolve(false);
+          screens.add(screen);
+        }
         resolve(retry);
       };
       const abort = () => {
@@ -116,7 +121,8 @@ export class BusinessNetwork {
         if (this.notice?.retry !== retry) return;
         this.publish({ retrying: true });
         // Resume the most recent failure first, including its parallel screen reads.
-        for (const resume of Array.from(this.waiting.keys()).reverse()) resume(true);
+        const screens = new Set<ScreenRead>();
+        for (const resume of Array.from(this.waiting.keys()).reverse()) resume(true, screens);
       };
       this.publish({ retry });
     });
@@ -148,7 +154,7 @@ export class BusinessNetwork {
       if (!screenRead || offered || signal?.aborted || scope !== this.scope) return;
       offered = true;
       this.failedAt = this.attempt;
-      void this.waitForRetry(resource, signal).then((again) => {
+      void this.waitForRetry(resource, signal, screenRead).then((again) => {
         if (canRetry(again)) screenRead.retry();
       });
     };
@@ -218,7 +224,7 @@ export function watchConnection(baseUrl: string, reconnect: () => void) {
     let online = false;
     try {
       const response = await fetch(baseUrl + '/v1/health', { signal: pending.signal });
-      online = response.ok;
+      online = !pending.signal.aborted && response.ok;
     } catch {
       // The server is still unreachable.
     } finally {
