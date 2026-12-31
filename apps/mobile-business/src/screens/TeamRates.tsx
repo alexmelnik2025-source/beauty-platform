@@ -123,7 +123,13 @@ export function TeamRates(props: Props) {
           );
         })}
         {editing && salon.role === 'owner' && (
-          <RateSheet {...props} large={large} initial={editing} close={() => edit(null)} />
+          <RateSheet
+            key={JSON.stringify([salon.orgId, salon.locationId, person.staffId])}
+            {...props}
+            large={large}
+            initial={editing}
+            close={() => edit(null)}
+          />
         )}
       </Card>
     </>
@@ -168,6 +174,7 @@ function RateSheet({
   const [error, setError] = useState<{ field: Rate; message: string }>();
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
+  const mounted = useRef(true);
   const scroll = useRef<ScrollViewInstance>(null);
   const [choosing, setChoosing] = useState(false);
   const [picked, pick] = useState<string[]>([]);
@@ -249,6 +256,7 @@ function RateSheet({
         );
         for (const { staffId } of people) requireSavedRate(updated, staffId, rule);
       } catch (e) {
+        if (!mounted.current) return;
         // Either the answer was lost, or somebody else changed the team: show what is stored now.
         updated = await withNetworkTimeout(readRates(api, salon)).catch(() => {
           throw e;
@@ -258,15 +266,18 @@ function RateSheet({
         const refused =
           e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408;
         if (refused || !applied) {
+          if (!mounted.current) return;
           onSaved(updated);
           throw e;
         }
       }
+      if (!mounted.current) return;
       commissionsCache.set(salon, updated);
       onSaved(updated);
       close();
       onShared?.(people.length);
     } catch (e) {
+      if (!mounted.current) return;
       const code = e instanceof ApiError ? e.code : '';
       setProblem(
         code === 'COMMISSION_CHANGED'
@@ -277,7 +288,7 @@ function RateSheet({
       );
     } finally {
       writing.current = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
   async function save() {
@@ -289,12 +300,14 @@ function RateSheet({
     writing.current = true;
     setBusy(true);
     setError(undefined);
+    commissionsCache.clear(salon);
     try {
       let updated: TeamRatesData;
       try {
         updated = await withNetworkTimeout(saveRates(api, salon, person.staffId, change, hasPlans));
         requireSavedRate(updated, person.staffId, change);
       } catch (e) {
+        if (!mounted.current) return;
         if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408) throw e;
         // A missing response does not tell us whether the server applied the change.
         commissionsCache.clear(salon);
@@ -311,10 +324,12 @@ function RateSheet({
           (current.productCommissionPercent ?? 0) === (person.productCommissionPercent ?? 0);
         if (servicesUnchanged && productsUnchanged) throw e;
       }
+      if (!mounted.current) return;
       commissionsCache.set(salon, updated);
       onSaved(updated);
       close();
     } catch (e) {
+      if (!mounted.current) return;
       commissionsCache.clear(salon);
       setError({
         field:
@@ -325,7 +340,7 @@ function RateSheet({
       });
     } finally {
       writing.current = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
   function example(field: Rate) {
@@ -360,7 +375,12 @@ function RateSheet({
           accessibilityLabel={t.team.cancel}
           onPress={dismiss}
         />
-        <View style={styles.sheet}>
+        <View
+          style={styles.sheet}
+          ref={(node) => {
+            mounted.current = node !== null;
+          }}
+        >
           <FormScrollView ref={scroll} contentContainerStyle={styles.content}>
             <View style={styles.handle} />
             <Text role="heading" style={styles.title}>
