@@ -54,6 +54,7 @@ export function ShippingSettingsCard({
   canEdit,
   onSaved,
   onRefresh,
+  validateLocation,
   t,
 }: {
   locale: Locale;
@@ -63,6 +64,7 @@ export function ShippingSettingsCard({
   canEdit: boolean;
   onSaved: (location: Location) => void;
   onRefresh: () => void;
+  validateLocation?: (value: Location) => boolean;
   t: Dictionary;
 }) {
   const s = t.shipping;
@@ -135,7 +137,11 @@ export function ShippingSettingsCard({
       if (uncertain.current) {
         base = await api.location(salon.orgId, salon.locationId, signal);
         if (signal.aborted) return;
-        if (!hasVersion(base) || !Array.isArray(base.shopFulfillment)) {
+        if (
+          !hasVersion(base) ||
+          validateLocation?.(base) === false ||
+          !Array.isArray(base.shopFulfillment)
+        ) {
           throw new ApiError(200, 'Incomplete location response');
         }
         uncertain.current = false;
@@ -152,6 +158,14 @@ export function ShippingSettingsCard({
         : await api.updateLocation(salon.orgId, salon.locationId, base.version, changes);
       if (signal.aborted) return;
       if (!hasVersion(updated)) throw new ApiError(200, 'Missing location version');
+      // A partial PATCH response can omit the fulfillment modes we just saved.
+      const next = {
+        ...base,
+        ...changes,
+        ...updated,
+        shopFulfillment: updated.shopFulfillment ?? shopFulfillment,
+      };
+      if (validateLocation?.(next) === false) throw new ApiError(200, 'Invalid shop settings');
       setDraft(null);
       if (enabled) {
         setSavedAmounts({ price, threshold });
@@ -159,13 +173,7 @@ export function ShippingSettingsCard({
         setThreshold(undefined);
         setNote(undefined);
       }
-      // A partial PATCH response can omit the fulfillment modes we just saved.
-      onSaved({
-        ...base,
-        ...changes,
-        ...updated,
-        shopFulfillment: updated.shopFulfillment ?? shopFulfillment,
-      });
+      onSaved(next);
       setSaved(true);
     } catch (cause) {
       if (signal.aborted) return;
