@@ -20,13 +20,18 @@ import { errorText } from '../errors';
 import { formatPrice, LOCALE_TAGS } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { Button, Pressable, colors, ErrorText } from '../ui';
-import { voucherLookupCode, voucherStatus } from '../voucherCode';
+import { compactVoucherCode, voucherLookupCode, voucherStatus } from '../voucherCode';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 
 export { voucherLookupCode };
 
-function hasVoucherDetails(voucher: PublicGiftVoucher | null): boolean {
-  if (!voucher) return false;
+function hasVoucherDetails(voucher: PublicGiftVoucher | null, lookupCode: string): boolean {
+  if (
+    !voucher ||
+    typeof voucher.code !== 'string' ||
+    compactVoucherCode(voucher.code) !== compactVoucherCode(lookupCode)
+  )
+    return false;
   const { amountGrosze, balanceGrosze, currency, status, validUntil } = voucher;
   if (
     !Number.isSafeInteger(amountGrosze) ||
@@ -202,7 +207,7 @@ function VoucherForm({ api, t, locale, slug, close }: VoucherProps & { close: ()
     try {
       const result = await withNetworkTimeout(reader.current.voucherBalance(slug, lookupCode));
       if (current !== pending.current) return;
-      if (hasVoucherDetails(result)) setVoucher(result);
+      if (hasVoucherDetails(result, lookupCode)) setVoucher(result);
       else setFailure('invalidResponse');
     } catch (err) {
       if (current !== pending.current) return;
