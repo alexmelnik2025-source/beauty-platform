@@ -70,9 +70,9 @@ describe('repeated payment notices', () => {
     expect(paymentNoticeAmount([amount])).toBeNull();
   });
 
-  it('hides an earlier amount when the repeated field is blank', () => {
+  it('hides the amount when repeated fields disagree, in either order', () => {
     const blank = { ...amount, message: '' };
     expect(paymentNoticeAmount([amount, currency, blank])).toBeNull();
-    expect(paymentNoticeAmount([blank, currency, amount])).toEqual({ value: 501, currency: 'EUR' });
+    expect(paymentNoticeAmount([blank, currency, amount])).toBeNull();
   });
 });
