@@ -8,6 +8,21 @@ import { VisitScreen } from './VisitScreen';
 
 type Props = Omit<ComponentProps<typeof VisitScreen>, 'visit'> & { id: string };
 
+// VisitScreen reads the nested details together and maps over coupons.
+function incompleteDetails(visit: ClientAppointment) {
+  const { salon, service, staff, coupons } = visit;
+  if ([salon, service, staff, coupons].every((field) => field === undefined)) return false;
+  return (
+    typeof salon?.name !== 'string' ||
+    typeof salon.addressLine !== 'string' ||
+    typeof salon.city !== 'string' ||
+    typeof service?.name !== 'string' ||
+    typeof staff?.displayName !== 'string' ||
+    !Array.isArray(coupons) ||
+    coupons.some((c) => !c)
+  );
+}
+
 export function PushVisit(props: Props) {
   return <VisitRequest key={JSON.stringify([props.id, props.api.sessionId])} {...props} />;
 }
@@ -21,6 +36,7 @@ function VisitRequest({ id, ...props }: Props) {
   const [error, setError] = useState<{ cause: unknown }>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    if (leaving.current) return;
     const controller = new AbortController();
     request.current = controller;
     const session = api.sessionId;
@@ -31,7 +47,7 @@ function VisitRequest({ id, ...props }: Props) {
         if (controller.signal.aborted) return;
         if (!api.signedIn) return sessionEnded();
         if (api.sessionId !== session) return;
-        if (typeof result?.id !== 'string' || !result.id.trim()) {
+        if (typeof result?.id !== 'string' || !result.id.trim() || incompleteDetails(result)) {
           setError({ cause: new ApiError(502, 'Invalid appointment response') });
           return;
         }
@@ -68,6 +84,7 @@ function VisitRequest({ id, ...props }: Props) {
             <Button
               label={t.retry}
               onPress={() => {
+                if (leaving.current) return;
                 setError(undefined);
                 setAttempt(attempt + 1);
               }}
