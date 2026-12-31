@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { fill, type Dictionary } from './i18n';
 import { Button, colors } from './ui';
@@ -13,8 +14,15 @@ export function VisitsInTheWay(props: {
   onBack: () => void;
 }) {
   const b = props.t.blocks;
+  const decided = useRef(false);
+  function decide(action: () => void) {
+    if (decided.current) return;
+    decided.current = true;
+    action();
+  }
+  const back = () => decide(props.onBack);
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={props.onBack}>
+    <Modal visible transparent animationType="slide" onRequestClose={back}>
       <View style={styles.overlay}>
         <View style={styles.sheet} role="alertdialog" aria-label={b.visitsTitle}>
           <ScrollView contentContainerStyle={styles.content}>
@@ -22,12 +30,12 @@ export function VisitsInTheWay(props: {
               {b.visitsTitle}
             </Text>
             <Text style={styles.text}>
-              {props.count
+              {props.count && Number.isSafeInteger(props.count) && props.count > 0
                 ? fill(b.visitsText, { count: String(props.count) })
                 : b.visitsTextUnknown}
             </Text>
-            <Button label={b.blockAnyway} onPress={props.onBlock} />
-            <Button kind="secondary" label={b.goBack} onPress={props.onBack} />
+            <Button label={b.blockAnyway} onPress={() => decide(props.onBlock)} />
+            <Button kind="secondary" label={b.goBack} onPress={back} />
           </ScrollView>
         </View>
       </View>
