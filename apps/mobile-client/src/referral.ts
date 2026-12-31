@@ -11,6 +11,12 @@ import { shareMessage, type ShareMessage } from './share';
 export type Referral = NonNullable<ClientLoyaltyCard['referral']>;
 export type ReferralFriend = Referral['friends'][number];
 
+function referralReward(grosze: number, currency: string, locale: Locale): string {
+  return Number.isInteger(grosze) && grosze >= 0 && grosze <= 10_000_000
+    ? formatPrice(grosze, currency, locale)
+    : '—';
+}
+
 function referralPercent(value: number, locale: Locale): string {
   return Number.isInteger(value) && value >= 1 && value <= 100 ? formatPercent(value, locale) : '';
 }
@@ -21,7 +27,7 @@ export function referralTerms(referral: Referral, currency: string, locale: Loca
   const percent = referralPercent(referral.friendPercent, locale);
   return fill(percent ? w.terms : w.termsWithoutPercent, {
     percent,
-    amount: formatPrice(referral.rewardGrosze, currency, locale),
+    amount: referralReward(referral.rewardGrosze, currency, locale),
   });
 }
 
@@ -71,7 +77,7 @@ export function referralFriend(friend: ReferralFriend, currency: string, locale:
   const rewarded = friend.status === 'rewarded';
   let badge = w.waiting;
   if (rewarded) {
-    const amount = formatPrice(friend.rewardGrosze, currency, locale);
+    const amount = referralReward(friend.rewardGrosze, currency, locale);
     badge = amount === '—' ? amount : '+' + amount;
   }
   return {
