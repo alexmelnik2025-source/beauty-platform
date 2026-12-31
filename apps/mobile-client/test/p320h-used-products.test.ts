@@ -124,13 +124,11 @@ it('recovers from a failed read and reserves once on double tap', async () => {
     .spyOn(api, 'usedProducts')
     .mockRejectedValueOnce(new TypeError('offline'))
     .mockResolvedValue(list);
-  const reserve = vi
-    .spyOn(api, 'reserveForNext')
-    .mockResolvedValue({
-      ...list,
-      products: [{ ...product, reservedForNext: true }],
-      nextVisit: {} as UsedProducts['nextVisit'],
-    });
+  const reserve = vi.spyOn(api, 'reserveForNext').mockResolvedValue({
+    ...list,
+    products: [{ ...product, reservedForNext: true }],
+    nextVisit: {} as UsedProducts['nextVisit'],
+  });
   await render('en');
   expect(vi.mocked(ErrorText).mock.lastCall?.[0].children).toBe(t.error.network);
   await act(async () =>
