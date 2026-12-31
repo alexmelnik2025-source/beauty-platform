@@ -1,5 +1,5 @@
 import type { BusinessApi, TimeBlock, PermissionCatalog, StaffList, TimeBlockList } from './api';
-import { addDays, isScheduleDate, salonFormatter, timeIn, todayIn } from './day';
+import { addDays, forLastTimeZone, isScheduleDate, salonFormatter, timeIn, todayIn } from './day';
 import { fill, type Dictionary } from './i18n';
 
 /** Blocked time of the day calendar (a break, a meeting, the salon closed) — plain functions. */
@@ -132,18 +132,23 @@ export function blockRange(date: string, from: string, to: string, timeZone: str
   return Date.parse(start) < Date.parse(end) ? { start, end } : null;
 }
 
+const offsetFormat = forLastTimeZone(
+  (timeZone) =>
+    new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }),
+);
+
 /** How far the salon's clock is ahead of UTC at that moment. */
 function offsetMs(utc: number, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).formatToParts(new Date(utc));
+  const parts = offsetFormat(timeZone).formatToParts(new Date(utc));
   const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
   const asUtc = Date.UTC(
     get('year'),

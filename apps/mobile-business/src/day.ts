@@ -19,12 +19,30 @@ export function salonFormatter(
   }
 }
 
+// Keep only the last zone for each calendar format. Offsets still depend on the instant.
+export function forLastTimeZone<T>(create: (zone: string) => T) {
+  let last: { zone: string; value: T } | undefined;
+  return (zone: string) => {
+    if (!last || last.zone !== zone) last = { zone, value: create(zone) };
+    return last.value;
+  };
+}
+
+const dayFormat = forLastTimeZone((timeZone) => {
+  const options = { year: 'numeric', month: '2-digit', day: '2-digit' } as const;
+  return (
+    salonFormatter(timeZone, options) ??
+    new Intl.DateTimeFormat('en-GB', { ...options, timeZone: DEFAULT_TIME_ZONE })
+  );
+});
+
+const clockFormat = forLastTimeZone((timeZone) =>
+  salonFormatter(timeZone, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
+);
+
 /** Today in the salon's time zone (not the phone's). */
 export function todayIn(timeZone = DEFAULT_TIME_ZONE, now = new Date()): string {
-  const options = { year: 'numeric', month: '2-digit', day: '2-digit' } as const;
-  const format =
-    salonFormatter(timeZone, options) ??
-    new Intl.DateTimeFormat('en-GB', { ...options, timeZone: DEFAULT_TIME_ZONE });
+  const format = dayFormat(timeZone);
   const parts = format.formatToParts(now);
   const field = (type: 'year' | 'month' | 'day') => parts.find((part) => part.type === type)!.value;
   return `${field('year')}-${field('month')}-${field('day')}`;
@@ -104,7 +122,7 @@ export function calendarDate(date: string, locale: DayLocale): string {
 
 /** HH:MM of a moment in the salon's time zone. */
 export function timeIn(iso: string, timeZone: string): string {
-  const format = salonFormatter(timeZone, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const format = clockFormat(timeZone);
   const at = Date.parse(iso);
   return format && Number.isFinite(at) ? format.format(at) : '—';
 }
@@ -130,11 +148,7 @@ export type DayVisit = {
  * expired holds and cancelled visits are not shown — the list is what will happen.
  */
 export function visitsOfDay(calendar: Calendar, date: string): DayVisit[] {
-  const clock = salonFormatter(calendar.location.timezone, {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  });
+  const clock = clockFormat(calendar.location.timezone);
   const zone = salonFormatter(calendar.location.timezone, { timeZoneName: 'shortOffset' });
   const offset = (instant: number) =>
     Number.isFinite(instant)
