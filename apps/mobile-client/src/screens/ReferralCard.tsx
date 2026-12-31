@@ -1,4 +1,4 @@
-import { memo, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { bookingUrl, type ClientLoyaltyCard, type Locale } from '../api';
 import { WEB_URL } from '../config';
@@ -28,25 +28,39 @@ export const ReferralCard = memo(function ReferralCard({ card, locale }: Referra
   const rawCode = typeof card.referral.code === 'string' ? card.referral.code.trim() : '';
   // Match referralShare so a salon-only message is never reported as containing a code.
   const code = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/i.test(rawCode) ? rawCode.toUpperCase() : '';
+  const slug = typeof card.bookingSlug === 'string' ? card.bookingSlug.trim() : '';
   return (
     <ReferralContent
-      key={JSON.stringify([card.organization.id, code])}
+      key={JSON.stringify([card.organization.id, name, code, slug, card.referral.friendPercent])}
       card={card}
       locale={locale}
       code={code}
+      slug={slug}
     />
   );
 });
 
-function ReferralContent({ card, locale, code }: ReferralCardProps & { code: string }) {
+function ReferralContent({
+  card,
+  locale,
+  code,
+  slug,
+}: ReferralCardProps & { code: string; slug: string }) {
   const [info, setInfo] = useState<'copied' | 'textCopied' | 'failed' | null>(null);
+  const [pending, setPending] = useState<'copy' | 'share' | null>(null);
   const busy = useRef(false);
+  const active = useRef(true);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   const referral = card.referral;
   if (!referral) return null;
   const w = referralWords[locale];
   const salon = card.organization.name;
 
-  const slug = typeof card.bookingSlug === 'string' ? card.bookingSlug.trim() : '';
   const friends = Array.isArray(referral.friends)
     ? referral.friends.filter(
         (friend) => friend?.status === 'waiting' || friend?.status === 'rewarded',
@@ -56,24 +70,42 @@ function ReferralContent({ card, locale, code }: ReferralCardProps & { code: str
 
   async function send(action: 'copy' | 'share') {
     // Sharing can also write to the clipboard when the share sheet is unavailable.
-    if (busy.current) return;
+    if (!active.current || busy.current) return;
     busy.current = true;
+    setPending(action);
+    setInfo(null);
     try {
       const tools = shareTools();
       if (action === 'copy') {
         if (!tools.copy) throw new Error('No clipboard');
         await tools.copy(code);
-        setInfo('copied');
+        if (active.current) setInfo('copied');
       } else {
         const url = bookingUrl(WEB_URL, locale, slug);
         const content = referralShare({ ...referral!, code }, salon, url, locale);
-        const result = await shareSalon(content, tools, 'message');
+        // A dismissed card must never overwrite the clipboard on a late share failure.
+        const copy = tools.copy;
+        const result = await shareSalon(
+          content,
+          {
+            ...tools,
+            copy:
+              copy &&
+              (async (text) => {
+                if (!active.current) throw new Error('Stale invitation');
+                await copy(text);
+              }),
+          },
+          'message',
+        );
+        if (!active.current) return;
         setInfo(result === 'copied' ? 'textCopied' : result === 'failed' ? 'failed' : null);
       }
     } catch {
-      setInfo('failed');
+      if (active.current) setInfo('failed');
     } finally {
       busy.current = false;
+      if (active.current) setPending(null);
     }
   }
 
@@ -88,7 +120,12 @@ function ReferralContent({ card, locale, code }: ReferralCardProps & { code: str
             <Text style={styles.text}>{referralTerms(referral, card.currency, locale)}</Text>
             <View style={styles.codeBox}>
               <Text style={styles.muted}>{w.yourCode}</Text>
-              <Text selectable testID="referral-code" style={styles.code}>
+              <Text
+                selectable
+                accessibilityLabel={`${w.yourCode}: ${code.split('').join(' ')}`}
+                testID="referral-code"
+                style={styles.code}
+              >
                 {code}
               </Text>
             </View>
@@ -97,6 +134,8 @@ function ReferralContent({ card, locale, code }: ReferralCardProps & { code: str
                 <View style={styles.share}>
                   <Button
                     label={w.share}
+                    busy={pending === 'share'}
+                    disabled={pending === 'copy'}
                     a11yLabel={`${w.share}: ${w.title}, ${salon}`}
                     onPress={() => void send('share')}
                   />
@@ -106,6 +145,8 @@ function ReferralContent({ card, locale, code }: ReferralCardProps & { code: str
                 <Button
                   kind="secondary"
                   label={w.copy}
+                  busy={pending === 'copy'}
+                  disabled={pending === 'share'}
                   a11yLabel={`${w.copy}: ${w.yourCode}, ${salon}`}
                   onPress={() => void send('copy')}
                 />
