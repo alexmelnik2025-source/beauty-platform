@@ -11,6 +11,8 @@ vi.mock('react', async (original) => ({
   useState: vi.fn(),
   useEffect: vi.fn(),
   useRef: vi.fn(),
+  useContext: () => null,
+  useSyncExternalStore: (_: unknown, read: () => unknown) => read(),
 }));
 
 const saved = {

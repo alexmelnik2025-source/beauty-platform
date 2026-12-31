@@ -67,7 +67,9 @@ export function LoyaltySpendSheet(props: {
       }}
       footer={
         <>
-          {props.error && <LoyaltySaveError message={props.error} offline={t.offline.title} />}
+          {props.error && (
+            <LoyaltySaveError inSheet message={props.error} offline={t.offline.title} />
+          )}
           {props.refreshNotice}
           <Button
             disabled={!!props.refreshNotice}
