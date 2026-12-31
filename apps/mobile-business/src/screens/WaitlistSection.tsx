@@ -33,6 +33,16 @@ function checkedWaitlist(list: SalonWaitlist, date: string) {
     if (typeof entry.id !== 'string' || !entry.id.trim())
       throw new ApiError(200, 'Missing waitlist entry id');
     if (
+      typeof entry.name !== 'string' ||
+      !entry.name.trim() ||
+      typeof entry.serviceName !== 'string' ||
+      !entry.serviceName.trim() ||
+      (entry.staffName != null && typeof entry.staffName !== 'string') ||
+      (entry.phone != null && typeof entry.phone !== 'string') ||
+      (entry.email != null && typeof entry.email !== 'string')
+    )
+      throw new ApiError(200, 'Invalid waitlist details');
+    if (
       (canBookEntry(entry) && !validTimestamp(entry.createdAt)) ||
       (entry.status === 'notified' && entry.notifiedAt && !validTimestamp(entry.notifiedAt)) ||
       (entry.status === 'offered' &&
@@ -230,8 +240,11 @@ function DayWaitlist(props: DayWaitlistProps) {
         setEntries(next);
         setReadFailure(null);
         const current = next.find((item) => item.id === entry.id);
-        if (current && canBookEntry(current)) props.onBook(current);
-        else setNotice('changed');
+        if (current && canBookEntry(current)) {
+          if (typeof current.serviceId !== 'string' || !current.serviceId.trim())
+            throw new ApiError(200, 'Missing waitlist service id');
+          props.onBook(current);
+        } else setNotice('changed');
         return;
       }
 
