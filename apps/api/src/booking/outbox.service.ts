@@ -35,7 +35,7 @@ import {
   visitSummaryMessages,
   type VisitSummaryNotification,
 } from '../visit-summary/visit-summary';
-import { MailService, maskEmails, type MailMessage } from '../mail/mail.service';
+import { MailService, maskEmails, SEND_TIMEOUT_MS, type MailMessage } from '../mail/mail.service';
 import {
   renderWaitlistFreeEmail,
   renderWaitlistJoinedEmail,
@@ -113,7 +113,7 @@ export type { FailedEmail, OutboxStats } from '../common/system.responses';
 interface ClaimedRow {
   id: string;
   type: string;
-  payload: AppointmentNotification;
+  payload: AppointmentNotification & { deliveredTo?: string[] };
   attempts: number;
   next_attempt_at: Date;
   pushed_at: Date | null;
@@ -137,7 +137,7 @@ interface PushSlot {
 export class OutboxService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger('Outbox');
   private timer: NodeJS.Timeout | undefined;
-  private running = false;
+  private activePolls = 0;
   private lastCleanupAt = 0;
   private lastAlertCheckAt = 0;
   private lastAlertAt = 0;
@@ -223,9 +223,14 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
 
   /** One worker cycle: housekeeping, then send what is due. */
   private async tick(): Promise<void> {
-    if (this.running) return;
-    this.running = true;
+    // Allow one more worker to pick up unrelated visits during a slow delivery.
+    if (this.activePolls >= 2) return;
+    this.activePolls++;
     try {
+      if (this.activePolls === 2) {
+        await this.drain();
+        return;
+      }
       await this.expireHolds();
       await this.drain();
       const now = Date.now();
@@ -240,7 +245,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     } catch (error) {
       this.logger.error('Outbox cycle failed', safeError(error));
     } finally {
-      this.running = false;
+      this.activePolls--;
     }
   }
 
@@ -282,15 +287,31 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           SELECT id FROM notification_outbox AS candidate
           WHERE status = 'pending' AND next_attempt_at <= now()
             AND (locked_until IS NULL OR locked_until < now())
-            -- A confirmation may be locked by another worker or waiting for a retry.
-            -- Only moves for the same visit must wait for earlier versions to finish.
-            AND (candidate.type NOT IN ('client_rescheduled', 'client_changed') OR NOT EXISTS (
-              SELECT 1 FROM notification_outbox AS earlier
-              WHERE earlier.status = 'pending'
-                AND earlier.type IN ('client_confirmation', 'client_rescheduled', 'client_changed')
-                AND earlier.payload ->> 'appointmentId' = candidate.payload ->> 'appointmentId'
-                AND earlier.payload -> 'version' < candidate.payload -> 'version'
-            ))
+            -- Include both in-flight messages and retries, but only for the same
+            -- visit and audience. Reminders can share the confirmation's version.
+            AND (candidate.type NOT IN ('client_rescheduled', 'client_changed',
+                  'client_reminder', 'client_reminder_days', 'salon_client_rescheduled',
+                  'client_cancelled', 'salon_client_cancelled')
+              OR NOT EXISTS (
+                SELECT 1 FROM notification_outbox AS earlier
+                WHERE earlier.status = 'pending'
+                  AND earlier.payload ->> 'appointmentId' = candidate.payload ->> 'appointmentId'
+                  AND CASE
+                    -- A cancellation supersedes queued retries. Only wait for a
+                    -- delivery already in progress, not the next back-off period.
+                    WHEN candidate.type IN ('client_cancelled', 'salon_client_cancelled') THEN
+                      earlier.locked_until > now()
+                      AND split_part(earlier.type, '_', 1) = split_part(candidate.type, '_', 1)
+                    WHEN candidate.type = 'salon_client_rescheduled' THEN
+                      earlier.type IN ('salon_new_booking', 'salon_client_rescheduled')
+                      AND earlier.payload -> 'version' < candidate.payload -> 'version'
+                    ELSE
+                      earlier.type IN ('client_confirmation', 'client_rescheduled', 'client_changed')
+                      AND (earlier.payload -> 'version' < candidate.payload -> 'version'
+                        OR (candidate.type IN ('client_reminder', 'client_reminder_days')
+                          AND earlier.payload -> 'version' = candidate.payload -> 'version'))
+                  END
+              ))
           ORDER BY next_attempt_at, id
           LIMIT 1
           FOR UPDATE SKIP LOCKED
@@ -323,11 +344,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
               data: { pushedAt: new Date() },
             });
           }
-          for (const [index, message] of messages.entries()) {
-            // Salon membership can change between attempts, shifting recipient indices.
-            const recipient = row.type.startsWith('salon_') ? hashToken(message.to) : index;
-            await this.mail.send(message, { idempotencyKey: `${row.id}-${recipient}` });
-          }
+          await this.sendMessages(row, messages);
           options.afterSend?.();
           await this.finish(row.id, 'sent');
         } catch (error) {
@@ -335,6 +352,46 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           await this.retryLater(row, error);
         }
       }
+    }
+  }
+
+  private async sendMessages(row: ClaimedRow, messages: MailMessage[]): Promise<void> {
+    if (!row.type.startsWith('salon_')) {
+      for (const [index, message] of messages.entries()) {
+        await this.sendWithDeadline(message, `${row.id}-${index}`);
+      }
+      return;
+    }
+
+    // Recheck membership on every attempt. Keep only hashes, never addresses or
+    // positions in a list that may change. One refusal must not stop other copies.
+    const delivered = new Set(row.payload.deliveredTo);
+    const results = await Promise.allSettled(
+      messages.map(async (message) => {
+        const recipient = hashToken(message.to);
+        if (delivered.has(recipient)) return;
+        await this.sendWithDeadline(message, `${row.id}-${recipient}`);
+        delivered.add(recipient);
+      }),
+    );
+    const failure = results.find((result) => result.status === 'rejected');
+    if (failure) {
+      row.payload.deliveredTo = [...delivered];
+      throw failure.reason;
+    }
+  }
+
+  // SMTP socket timeouts measure inactivity, not the total time spent sending.
+  private async sendWithDeadline(message: MailMessage, idempotencyKey: string): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Email send timed out')), SEND_TIMEOUT_MS);
+      timer.unref();
+    });
+    try {
+      await Promise.race([this.mail.send(message, { idempotencyKey }), deadline]);
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -355,6 +412,9 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       where: { id: row.id },
       data: {
         status: failed ? 'failed' : 'pending',
+        ...(row.payload.deliveredTo && {
+          payload: row.payload as unknown as Prisma.InputJsonValue,
+        }),
         lastError: Array.from(message.slice(0, 1000)).slice(0, 500).join(''),
         lockedUntil: null,
         nextAttemptAt: new Date(Date.now() + delayMs),
@@ -783,7 +843,8 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     if (
       (kind === 'client_confirmation' ||
         kind === 'client_rescheduled' ||
-        kind === 'salon_new_booking') &&
+        kind === 'salon_new_booking' ||
+        kind === 'salon_client_rescheduled') &&
       appointment.status !== 'confirmed'
     ) {
       return null;
