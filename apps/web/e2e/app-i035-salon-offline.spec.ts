@@ -146,6 +146,7 @@ for (const referral of [false, true]) {
           return;
         }
         const banner = await oneNotice(page);
+        await expect(page.getByText(pl.loading, { exact: true })).toHaveCount(0);
         await expect(button(page, pl.retry)).toHaveCount(1);
         await banner.getByRole('button', { name: pl.offline.retry }).click();
         await expect(
