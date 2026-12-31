@@ -1,7 +1,7 @@
 import { useRef, useState, useLayoutEffect, type ComponentRef } from 'react';
 import { Platform, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { colors, Button, Pressable } from './ui';
-import { clock, minutes } from './calendarTouch';
+import { clock, minutes, salonStep } from './calendarTouch';
 import type { Dictionary } from './i18n';
 
 function Wheel({
@@ -125,7 +125,7 @@ function Wheel({
 /** The hour and minute wheels; a minute off the step stays on the list. */
 export function TimeWheels({
   value,
-  step,
+  step: requestedStep,
   end,
   label,
   onChange,
@@ -138,6 +138,7 @@ export function TimeWheels({
   onChange: (value: string) => void;
   t: Dictionary;
 }) {
+  const step = salonStep(requestedStep);
   const total = minutes(value),
     hour = Math.floor(total / 60),
     minute = total % 60;
@@ -164,7 +165,7 @@ export function TimeWheels({
 }
 export function CalendarTimePicker({
   value,
-  step,
+  step: requestedStep,
   end,
   label,
   onChange,
@@ -182,6 +183,7 @@ export function CalendarTimePicker({
   const [open, setOpen] = useState(false);
   const { width } = useWindowDimensions();
   if (Platform.OS === 'web' && width >= 700) {
+    const step = salonStep(requestedStep);
     const total = minutes(value);
     const times = Array.from({ length: 1440 / step + (end ? 1 : 0) }, (_, i) => i * step);
     if (!times.includes(total)) times.push(total);
@@ -216,7 +218,14 @@ export function CalendarTimePicker({
         onPress={() => setOpen(!open)}
       />
       {open && !disabled ? (
-        <TimeWheels value={value} step={step} end={end} label={label} onChange={onChange} t={t} />
+        <TimeWheels
+          value={value}
+          step={requestedStep}
+          end={end}
+          label={label}
+          onChange={onChange}
+          t={t}
+        />
       ) : null}
     </View>
   );

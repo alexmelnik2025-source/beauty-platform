@@ -43,15 +43,19 @@ export function confirmedStocktake(
 ): Stocktake | null {
   if (!lines?.length) return null;
   const stock = new Map(products.map((x) => [x.id, x.stockQuantity]));
+  if (lines.some(({ productId, quantity }) => stock.get(productId) !== quantity)) return null;
+  return { products, ...stocktakeTotals(lines) };
+}
+
+function stocktakeTotals(lines: DeliveryLine[]) {
   let missingPieces = 0;
   let extraPieces = 0;
-  for (const { productId, quantity, before } of lines) {
-    if (stock.get(productId) !== quantity) return null;
+  for (const { quantity, before } of lines) {
     if (before === null) continue;
     missingPieces += Math.max(0, before - quantity);
     extraPieces += Math.max(0, quantity - before);
   }
-  return { products, changed: lines.length, missingPieces, extraPieces };
+  return { changed: lines.length, missingPieces, extraPieces };
 }
 
 function validQuantity(value: number) {
@@ -330,11 +334,12 @@ export function StocktakeCard(props: {
         const result = await withNetworkTimeout(
           api.stocktake(salon.orgId, salon.locationId, counts, attempt.key),
         ).then((receipt) => checkedProducts(receipt, submitted));
-        // An incomplete receipt leaves the write unconfirmed until the next stock read.
+        // Totals describe the transaction, even if a later sale changed the returned stock.
+        const expected = stocktakeTotals(submitted);
         if (
-          !validQuantity(result.changed) ||
-          !validQuantity(result.missingPieces) ||
-          !validQuantity(result.extraPieces)
+          result.changed !== expected.changed ||
+          result.missingPieces !== expected.missingPieces ||
+          result.extraPieces !== expected.extraPieces
         )
           throw new Error('Incomplete stocktake receipt');
         complete(result, signal);

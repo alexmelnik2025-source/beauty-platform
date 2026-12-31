@@ -80,6 +80,7 @@ export function MonthlyGoalSection({
           // The parent replaces the entire analysis, including both monthly cards.
           if (
             !validGoal(latest?.goal) ||
+            latest.goal.version <= data.goal.version ||
             !latest.current?.from ||
             !latest.previous?.from ||
             !Array.isArray(latest.returning) ||
@@ -120,6 +121,11 @@ export function MonthlyGoalSection({
     return data.own ? <ErrorText>{t.error.generic}</ErrorText> : null;
   }
   const goal = goalView(data, t.analysis, locale);
+  // Multiply before dividing so exact percentages such as 29% are not rounded down.
+  const target = data.goal.amountGrosze;
+  const progress = target
+    ? Math.floor((Math.max(0, Math.min(data.current.totalGrosze, target)) * 100) / target)
+    : 0;
   if (!goal && !data.own) return null;
   const limit = (grosze: number) => analysisAmount(grosze, data.currency, locale);
   return (
@@ -186,7 +192,7 @@ export function MonthlyGoalSection({
             )}
           </View>
           <View aria-hidden style={styles.track}>
-            <View style={[styles.bar, { width: `${Math.floor(goal.share * 100)}%` }]} />
+            <View style={[styles.bar, { width: `${progress}%` }]} />
           </View>
         </>
       ) : (
