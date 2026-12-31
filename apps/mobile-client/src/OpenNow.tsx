@@ -3,12 +3,67 @@ import { StyleSheet, Text, type TextProps } from 'react-native';
 import type { DirectorySalon, Locale } from './api';
 import { fill, type Dictionary } from './i18n';
 import { oneDecimal } from './salonReviews';
-import { isValidInterval, openStatus, openStatusText, salonNow } from './salon';
+import { isValidInterval, openStatus, openStatusText, salonNow, type OpenStatus } from './salon';
 import { colors } from './ui';
 
 // A page of salons often shares one local clock. Only today's hours differ between cards.
-const zoneClocks = new Map<string, ReturnType<typeof salonNow>>();
+type LocalTime = ReturnType<typeof salonNow>;
+type ZoneClock = LocalTime & { change?: { before: number; after: number } };
+const zoneClocks = new Map<string, ZoneClock>();
 let clockMinute = -1;
+// The predicted midnight changes when the offset changes, even within the same date.
+const midnights = new Map<string, { minute: number; change: ZoneClock['change'] }>();
+
+// Find the first minute where the wall clock diverges from elapsed time.
+// Check the predicted midnight once per zone and offset for the day.
+function zoneClock(minute: number, timezone: string): ZoneClock {
+  const now = salonNow(minute * 60_000, timezone);
+  const midnight = minute + 1440 - now.minute;
+  const cached = midnights.get(timezone);
+  if (cached?.minute === midnight) return { ...now, change: cached.change };
+  const change = clockChange(now, minute, timezone, midnight);
+  midnights.set(timezone, { minute: midnight, change });
+  return { ...now, change };
+}
+
+function clockChange(now: LocalTime, minute: number, timezone: string, midnight: number) {
+  const clock = new Intl.DateTimeFormat('en-GB', {
+    timeZone: timezone,
+    hourCycle: 'h23',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  if (clock.format(midnight * 60_000) === '00:00') return;
+  let low = 0;
+  let high = midnight - minute;
+  const at = (delta: number) => salonNow((minute + delta) * 60_000, timezone);
+  while (high - low > 1) {
+    const mid = Math.floor((low + high) / 2);
+    const local = at(mid);
+    if (local.date === now.date && local.minute === now.minute + mid) low = mid;
+    else high = mid;
+  }
+  const next = at(high);
+  if (next.date !== now.date) return;
+  return { before: now.minute + high, after: next.minute };
+}
+
+function cardStatus(intervals: DirectorySalon['todayHours'], now: ZoneClock): OpenStatus {
+  const schedule = { openingHours: [], todayHours: { date: now.date, intervals } };
+  const status = openStatus(schedule, now);
+  const { change } = now;
+  if (!change) return status;
+  const clock = (minute: number) =>
+    `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+  // A boundary before the jump is still reachable. Otherwise resume at the
+  // first real minute after the jump, including a second pass through a shift.
+  if (status.kind === 'open' && status.until < clock(change.before)) return status;
+  if (status.kind === 'opensToday' && status.at < clock(change.before)) return status;
+  const next = openStatus(schedule, { ...now, minute: change.after });
+  if (status.kind === 'open')
+    return next.kind === 'open' ? next : { kind: 'open', until: clock(change.after) };
+  return next.kind === 'open' ? { kind: 'opensToday', at: clock(change.after) } : next;
+}
 
 function localClock(minute: number, timezone: string) {
   if (clockMinute !== minute) {
@@ -19,7 +74,7 @@ function localClock(minute: number, timezone: string) {
   if (clock) return clock;
   if (typeof timezone !== 'string' || !timezone) return null;
   try {
-    const now = salonNow(minute * 60_000, timezone);
+    const now = zoneClock(minute, timezone);
     zoneClocks.set(timezone, now);
     return now;
   } catch (error) {
@@ -30,13 +85,13 @@ function localClock(minute: number, timezone: string) {
 
 const currentMinute = () => Math.floor(Date.now() / 60_000);
 const subscribers = new Set<() => void>();
-let timer: ReturnType<typeof setTimeout>;
+let timer: ReturnType<typeof setTimeout> | undefined;
 
 function scheduleTick() {
   timer = setTimeout(
     () => {
-      for (const notify of subscribers) notify();
-      if (subscribers.size) scheduleTick();
+      scheduleTick();
+      for (const notify of [...subscribers]) if (subscribers.has(notify)) notify();
     },
     60_000 - (Date.now() % 60_000),
   );
@@ -44,10 +99,13 @@ function scheduleTick() {
 
 export function subscribeToClock(notify: () => void) {
   subscribers.add(notify);
-  if (subscribers.size === 1) scheduleTick();
+  if (timer === undefined) scheduleTick();
   return () => {
     subscribers.delete(notify);
-    if (!subscribers.size) clearTimeout(timer);
+    if (!subscribers.size) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
   };
 }
 
@@ -90,8 +148,7 @@ export function useOpenNow(props: OpenNowProps) {
     const firstDate = dates.get(timezone);
     if (firstDate && firstDate !== now.date) return null;
     if (!firstDate) dates.set(timezone, now.date);
-    const hours = { date: now.date, intervals: todayHours };
-    const status = openStatus({ openingHours: [], todayHours: hours }, now);
+    const status = cardStatus(todayHours, now);
     const text = openStatusText(status, t.salon, locale);
     return {
       text,
