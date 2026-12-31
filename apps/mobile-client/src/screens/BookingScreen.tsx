@@ -1023,19 +1023,26 @@ export function BookingScreen(props: {
     setChangeStaff(false);
     setStep('time');
   }
-  /** Photos, wishes and bonuses must not follow the client into another account. */
-  function forgetAccount() {
-    if (hold) void api.releaseHold(hold);
+  /** Wishes, bonuses and the code must not follow the client into another account. */
+  function forgetPersonal() {
     formOwner.current = undefined;
     setWishes(NO_WISHES);
     setBonus(undefined);
     promo.clear();
+  }
+  function releaseTime() {
+    if (hold) void api.releaseHold(hold);
+    setPhotosOpen(false);
     backToTimes('');
   }
-  // A session that ended on its own keeps the booking for the same client only.
+  // After a session that ended on its own another client keeps the time and the products, but
+  // nothing personal. Example photos belong to the held time, so with them it is given back.
   const owner = useRef(person?.id);
   const changeOwner = useEffectEvent((id: string) => {
-    if (owner.current && owner.current !== id && !done) forgetAccount();
+    if (owner.current && owner.current !== id && !done) {
+      forgetPersonal();
+      if (photosOpen) releaseTime();
+    }
     owner.current = id;
   });
   useEffect(() => {
@@ -1056,7 +1063,8 @@ export function BookingScreen(props: {
     } finally {
       setSubmitting(false);
     }
-    forgetAccount();
+    forgetPersonal();
+    releaseTime();
     onSessionEnded();
   }
 

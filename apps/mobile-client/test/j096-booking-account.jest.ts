@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { ClientApi, type ClientPerson, type PublicLocation, type Slot } from '../src/api';
 import { DICTIONARIES } from '../src/i18n';
 import { BookingScreen } from '../src/screens/BookingScreen';
+import { Button } from '../src/ui';
 import { SignInForm } from '../src/screens/SignInScreen';
 import { WishesPicker } from '../src/WishesPicker';
 import { VisitBonus } from '../src/screens/booking/VisitBonus';
@@ -29,7 +30,7 @@ jest.mock('../src/storage', () => ({
 }));
 jest.mock('../src/ui', () => ({
   colors: {},
-  Button: () => null,
+  Button: jest.fn(() => null),
   Chip: () => null,
   Pressable: () => null,
   FieldInput: () => null,
@@ -69,7 +70,14 @@ const salon = {
   categories: [],
   wishQuestions: { mood: true, note: true, drinks: [] },
   services: [
-    { id: 'cut', name: 'Cut', durationMinutes: 30, priceFromGrosze: 9000, priceToGrosze: 9000 },
+    {
+      id: 'cut',
+      name: 'Cut',
+      durationMinutes: 30,
+      priceFromGrosze: 9000,
+      priceToGrosze: 9000,
+      wishPhotos: true,
+    },
   ],
   staff: [{ id: 'anna', displayName: 'Anna', serviceIds: ['cut'], prices: [], languages: [] }],
 } as unknown as PublicLocation;
@@ -203,16 +211,29 @@ it('J095: the same client signs in again and nothing typed is lost', async () =>
   expect(released).toEqual([]);
 });
 
-it('J096: wishes, photos of the held time and bonuses do not follow into another account', async () => {
+it('J096: another account keeps the time but not the wishes and bonuses', async () => {
+  await signInAs('second');
+  expect(released).toEqual([]);
+  await next();
+  expect(confirmations).toHaveLength(1);
+  expect(confirmations[0]!.body).toMatchObject({ holdToken: 'test-hold' });
+  expect(JSON.stringify(confirmations[0]!.body)).not.toContain('private note');
+  expect(confirmations[0]!.body.bonusGrosze).toBeUndefined();
+});
+
+it('J096: a time with example photos is given back when another account signs in', async () => {
+  await signInAs('first');
+  const photos = jest
+    .mocked(Button)
+    .mock.calls.map(([props]) => props)
+    .findLast((props) => props.label === DICTIONARIES.pl.wishStep.photosQ)!;
+  await act(async () => photos.onPress());
+  ended = false;
+  await next();
+  expect(ended).toBe(true);
   jest.mocked(SlotList).mockClear();
   await signInAs('second');
-  // The photos belong to the held time, so the next client picks a time again.
   expect(released).toHaveLength(1);
   await act(async () => last(SlotList).pickTime(slot));
   expect(last(WishesPicker).value).toEqual({ mood: null, drink: null, note: null });
-  await next();
-  await next();
-  expect(confirmations).toHaveLength(1);
-  expect(JSON.stringify(confirmations[0]!.body)).not.toContain('private note');
-  expect(confirmations[0]!.body.bonusGrosze).toBeUndefined();
 });
