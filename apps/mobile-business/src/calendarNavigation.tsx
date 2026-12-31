@@ -67,8 +67,15 @@ export function useCalendarJump(calendar: Calendar | null, date: string, staffId
       const content = view?.getInnerViewRef();
       if (!view || !content) return;
       // Measure in content coordinates even if the user has already started scrolling.
-      strip.current?.measureLayout(content, (_, y, _width, height) => {
-        if (!active || jump.current !== target || view !== target.viewport.current) return;
+      const measuredStrip = strip.current;
+      measuredStrip?.measureLayout(content, (_, y, _width, height) => {
+        if (
+          !active ||
+          measuredStrip !== strip.current ||
+          jump.current !== target ||
+          view !== target.viewport.current
+        )
+          return;
         let offset: number;
         try {
           offset = hourOffset(calendar, date, staffId, target.hour, fontScale);

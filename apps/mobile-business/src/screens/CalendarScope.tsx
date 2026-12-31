@@ -15,6 +15,14 @@ export function CalendarScope({
   onChange: (own: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
+  // Both presses can arrive before the sheet unmounts.
+  let changed = false;
+  function select(value: boolean) {
+    setOpen(false);
+    if (value === own || changed) return;
+    changed = true;
+    onChange(value);
+  }
   const words = t.navigation;
   const label = own ? words.myCalendar : words.allStaff;
   return (
@@ -42,10 +50,7 @@ export function CalendarScope({
               role="radio"
               label={value ? words.myCalendar : words.allStaff}
               checked={value === own}
-              onPress={() => {
-                setOpen(false);
-                if (value !== own) onChange(value);
-              }}
+              onPress={() => select(value)}
             />
           ))}
         </ClientFiltersSheet>
