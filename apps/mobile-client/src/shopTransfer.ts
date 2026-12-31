@@ -29,6 +29,8 @@ export function moveRows(reservations: Reservation[]): Transferable[] {
 }
 
 /** Booking requests one piece per ID, including separate reservations of the same product. */
-export function productIdsForBooking(reservations: Transferable[]): string[] {
-  return reservations.flatMap(({ productId, quantity }) => Array<string>(quantity).fill(productId));
+export function productIdsForBooking(reservations: Reservation[]): string[] {
+  return moveRows(reservations).flatMap(({ productId, quantity }) =>
+    Array<string>(quantity).fill(productId),
+  );
 }
