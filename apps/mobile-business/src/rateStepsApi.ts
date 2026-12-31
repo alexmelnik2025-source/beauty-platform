@@ -81,7 +81,7 @@ export async function readRates(api: BusinessApi, salon: Salon): Promise<TeamRat
   } catch (e) {
     // Older servers only expose the fixed rates. Never request the team list for a specialist.
     if (salon.role !== 'staff' && e instanceof ApiError && (e.status === 404 || e.status === 501))
-      return api.commissions(salon.orgId, salon.locationId);
+      return api.commissions(salon.orgId, salon.locationId).then(checkedRates);
     throw e;
   }
 }
@@ -108,7 +108,9 @@ export function saveRates(
   hasPlans: boolean,
 ): Promise<TeamRatesData> {
   if (!change.ratePlan && !hasPlans)
-    return api.setCommission(salon.orgId, salon.locationId, id, change);
+    return api
+      .setCommission(salon.orgId, salon.locationId, id, change)
+      .then((data) => checkedSave(data, [id], false));
   return api['authed']<TeamRatesData>(
     'PATCH',
     reports(salon) + 'commissions/' + encodeURIComponent(id),
