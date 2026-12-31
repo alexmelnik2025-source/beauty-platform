@@ -44,6 +44,11 @@ export function rewardChoices(
       r.id.trim().length > 0 &&
       typeof r.name === 'string' &&
       r.name.trim().length > 0 &&
+      (r.kind !== 'discount_percent' ||
+        (r.discountPercent !== null &&
+          Number.isInteger(r.discountPercent) &&
+          r.discountPercent >= 1 &&
+          r.discountPercent <= 100)) &&
       Number.isInteger(r.cost) &&
       r.cost >= 1 &&
       r.cost <= 100_000 &&
@@ -93,8 +98,8 @@ export function showBonusCard(
     return false;
   return (
     programEnabled ||
-    account.balance > 0 ||
-    account.lifetimeEarned > 0 ||
+    (Number.isFinite(account.balance) && account.balance > 0) ||
+    (Number.isFinite(account.lifetimeEarned) && account.lifetimeEarned > 0) ||
     (Array.isArray(account.coupons) && account.coupons.length > 0) ||
     account.transactions.length > 0
   );
