@@ -3,7 +3,7 @@ import { AccessibilityInfo } from 'react-native';
 
 // React Native Web keys listeners by their string representation, so identical
 // callbacks from separate hook instances can unsubscribe each other.
-const listeners = new Set<(value: boolean) => void>();
+let listeners = new Set<(value: boolean) => void>();
 let subscription: ReturnType<typeof AccessibilityInfo.addEventListener> | undefined;
 
 export function useReducedMotion() {
@@ -16,13 +16,16 @@ export function useReducedMotion() {
     };
     listeners.add(onChange);
     if (listeners.size === 1) {
+      // Queued events must only reach the group that subscribed.
+      const group = listeners;
       subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', (value) => {
-        for (const listener of listeners) listener(value);
+        if (typeof value !== 'boolean') return;
+        for (const listener of group) listener(value);
       });
     }
     void AccessibilityInfo.isReduceMotionEnabled().then(
       (value) => {
-        if (pending) setReduce(value);
+        if (pending && typeof value === 'boolean') setReduce(value);
       },
       () => {
         // Keep the motion-safe default if the device setting is unavailable.
@@ -32,6 +35,7 @@ export function useReducedMotion() {
       pending = false;
       listeners.delete(onChange);
       if (!listeners.size) {
+        listeners = new Set();
         subscription?.remove();
         subscription = undefined;
       }
