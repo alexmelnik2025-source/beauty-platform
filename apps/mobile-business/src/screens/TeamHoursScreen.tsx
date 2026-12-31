@@ -16,6 +16,25 @@ import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { ScheduleScreen } from './ScheduleScreen';
 import type { SalonChoice } from './SalonsScreen';
 
+function checkedStaff(rows: StaffList): StaffList {
+  const ids = new Set<string>();
+  if (!Array.isArray(rows)) throw new OfflineError();
+  for (const row of rows) {
+    if (
+      typeof row?.id !== 'string' ||
+      !row.id.trim() ||
+      ids.has(row.id) ||
+      typeof row.displayName !== 'string' ||
+      !row.displayName.trim() ||
+      typeof row.active !== 'boolean' ||
+      !Number.isFinite(row.sortOrder)
+    )
+      throw new OfflineError();
+    ids.add(row.id);
+  }
+  return rows;
+}
+
 // Invalid JSON after a successful write and gateway timeouts also need verification.
 async function staffWrite<T>(request: Promise<T>) {
   try {
@@ -68,15 +87,20 @@ export function TeamHoursScreen(props: {
     null,
   );
 
+  const mounted = useRef(true);
   /** Task 372: only the latest read is shown — an older answer arriving later is dropped. */
   const reads = useRef(0);
   const freshUntil = useRef(0);
+  const readStaff = useCallback(
+    () => withNetworkTimeout(api.staff(salon.orgId, salon.locationId)).then(checkedStaff),
+    [api, salon],
+  );
   const load = useCallback(async () => {
     const n = ++reads.current;
     freshUntil.current = Infinity; // Back can reuse an in-flight profile refresh.
     setLoadError('');
     try {
-      const staff = await withNetworkTimeout(api.staff(salon.orgId, salon.locationId));
+      const staff = await readStaff();
       if (n === reads.current) {
         freshUntil.current = Date.now() + 60_000;
         setTeam(teamForProfiles(staff));
@@ -87,11 +111,13 @@ export function TeamHoursScreen(props: {
         setLoadError(errorText(e, t) || t.error.network);
       }
     }
-  }, [api, salon, t]);
+  }, [readStaff, t]);
 
   useEffect(() => {
+    mounted.current = true;
     void load();
     return () => {
+      mounted.current = false;
       reads.current++;
     };
   }, [load]);
@@ -152,8 +178,9 @@ export function TeamHoursScreen(props: {
         index,
         to,
         setTeam,
-        (ids) => staffWrite(api.reorderStaff(salon.orgId, salon.locationId, ids)),
-        () => withNetworkTimeout(api.staff(salon.orgId, salon.locationId)),
+        (ids) =>
+          staffWrite(api.reorderStaff(salon.orgId, salon.locationId, ids)).then(checkedStaff),
+        readStaff,
       );
       setInfo(p.orderSaved);
     } catch (e) {
@@ -180,7 +207,8 @@ export function TeamHoursScreen(props: {
     try {
       let roster = team;
       if (pending) {
-        roster = await withNetworkTimeout(api.staff(salon.orgId, salon.locationId));
+        roster = await readStaff();
+        if (!mounted.current) return;
         setTeam(teamForProfiles(roster));
         const added = roster.filter(
           (person) =>
@@ -198,6 +226,17 @@ export function TeamHoursScreen(props: {
         }
       }
       const services = await withNetworkTimeout(api.services(salon.orgId, salon.locationId));
+      if (!mounted.current) return;
+      if (
+        !Array.isArray(services) ||
+        services.some(
+          (service) =>
+            typeof service?.active !== 'boolean' ||
+            typeof service.id !== 'string' ||
+            !service.id.trim(),
+        )
+      )
+        throw new OfflineError();
       setPending({ name: displayName, ids: roster.map((person) => person.id) });
       freshUntil.current = 0;
       submitted = true;
@@ -208,11 +247,14 @@ export function TeamHoursScreen(props: {
           serviceIds: services.filter((x) => x.active).map((x) => x.id),
         }),
       );
+      if (!mounted.current) return;
+      checkedStaff([created]);
       setPending(null);
       resetNewName();
       // Straight to their page: the working hours come next.
       setOpen({ id: created.id, name: created.displayName, notice: p.created });
     } catch (e) {
+      if (!mounted.current) return;
       if (submitted && !uncertainWrite(e)) setPending(null);
       if (e instanceof ApiError && e.details.some(({ path }) => path === 'displayName')) {
         setNameError(t.error.generic);
