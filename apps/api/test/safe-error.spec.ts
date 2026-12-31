@@ -21,6 +21,8 @@ describe('safeError', () => {
 
   it('drops the stack when the message was changed after the error was made', () => {
     const changed = new Error('Anna\n    at secret:1:2)');
+    // The stack is written on the first read and keeps the message of that moment.
+    expect(changed.stack).toContain('secret');
     changed.message = 'other';
     expect(safeError(changed)).toBe('Error');
   });
