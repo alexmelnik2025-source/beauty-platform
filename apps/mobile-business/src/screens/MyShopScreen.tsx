@@ -17,6 +17,18 @@ import { ProductListSection } from './ProductListSection';
 import { ShopSettingsScreen } from './ShopSettingsScreen';
 import type { SalonChoice } from './SalonsScreen';
 
+function validProduct(product: Product) {
+  if (typeof product?.name !== 'string' || !product.name.trim()) return false;
+  return (
+    typeof product.id === 'string' &&
+    product.id.trim().length > 0 &&
+    Number.isSafeInteger(product.priceGrosze) &&
+    product.priceGrosze >= 0 &&
+    (product.stockQuantity === null ||
+      (Number.isSafeInteger(product.stockQuantity) && product.stockQuantity >= 0))
+  );
+}
+
 function checkedInventory(list: ProductList): ProductList {
   if (
     !Array.isArray(list?.products) ||
@@ -37,8 +49,32 @@ function checkedInventory(list: ProductList): ProductList {
 }
 
 // A missing sales summary should not hide the catalogue or change the cached response.
-function ShopProducts(props: React.ComponentProps<typeof ProductListSection>) {
-  const { inventory } = props;
+function ShopProducts({
+  incomplete,
+  ...props
+}: React.ComponentProps<typeof ProductListSection> & { incomplete: boolean }) {
+  const { inventory, t, onReload } = props;
+  // Reservations can still be opened when the catalogue rows are incomplete.
+  if (incomplete) {
+    return (
+      <ProductListSection
+        {...props}
+        inventory={null}
+        loadFailed
+        header={
+          <>
+            {props.header}
+            {!props.loadFailed && (
+              <>
+                <ErrorText>{t.error.generic}</ErrorText>
+                <Button label={t.retry} onPress={onReload} />
+              </>
+            )}
+          </>
+        }
+      />
+    );
+  }
   return (
     <ProductListSection
       {...props}
@@ -65,10 +101,12 @@ export function MyShopScreen(props: {
   const [productId, setProductId] = useState<string | null>(null);
   const active = useTabPage(tab !== 'products' || productId !== null);
   const [inventory, setInventory] = useState<ProductList | null>(null);
+  const [incomplete, setIncomplete] = useState(false);
   const inventoryRevision = useRef(0);
   const updateProducts = (products: Product[]) => {
     inventoryRevision.current++;
     inventoryCache.clear(salon);
+    setIncomplete(!products.every(validProduct));
     setInventory((current) => current && { ...current, products });
   };
   const [error, setError] = useState<string | null>(null);
@@ -92,6 +130,9 @@ export function MyShopScreen(props: {
           controller.signal,
         );
         if (revision === inventoryRevision.current) {
+          const missingFields = !list.products.every(validProduct);
+          if (missingFields) inventoryCache.clear(salon);
+          setIncomplete(missingFields);
           setInventory(list);
         }
       } catch (cause) {
@@ -223,6 +264,7 @@ export function MyShopScreen(props: {
   return (
     <ShopProducts
       {...props}
+      incomplete={incomplete}
       expandedId={productId}
       onSelect={setProductId}
       inventory={inventory}
