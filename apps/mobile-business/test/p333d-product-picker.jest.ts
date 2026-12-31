@@ -240,3 +240,31 @@ it('keeps search instructions outside the single line input at 320px and 200% te
   expect(find(name)?.style?.maxWidth).toBe('100%');
   expect(find(name)?.numberOfLines).toBeUndefined();
 });
+
+it('I047: marking one product leaves the other 299 price labels alone', async () => {
+  const products = Array.from({ length: 300 }, (_, i) => ({
+    ...wax,
+    id: String(i),
+    name: 'Wax ' + i,
+    priceGrosze: 2500 + i,
+  }));
+  const money = jest.fn((price: number) => String(price));
+  await act(async () =>
+    root.render(
+      createElement(ProductPickerSheet, {
+        ...common,
+        products,
+        busy: false,
+        error: '',
+        money,
+        onClose: jest.fn(),
+      }),
+    ),
+  );
+  expect(money).toHaveBeenCalledTimes(products.length);
+  money.mockClear();
+  await act(async () => find('Wax 12')!.onPress!());
+  expect(find('Wax 12')?.accessibilityState?.checked).toBe(true);
+  expect(find('Wax 13')?.accessibilityState?.checked).toBe(false);
+  expect(money.mock.calls.map(([price]) => price)).toEqual([2512]);
+});
