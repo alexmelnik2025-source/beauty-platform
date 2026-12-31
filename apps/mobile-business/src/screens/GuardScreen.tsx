@@ -50,15 +50,24 @@ function checkedSettings(value: CancellationGuard) {
   return value;
 }
 
+function validCount(value: number) {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
 function checkedClients(value: GuardedClients) {
   if (
-    !Array.isArray(value?.items) ||
+    typeof value?.currency !== 'string' ||
+    !value.currency.trim() ||
+    !Array.isArray(value.items) ||
     !value.items.every(
       (client) =>
         typeof client?.customerId === 'string' &&
         client.customerId.trim() &&
         typeof client.name === 'string' &&
-        Array.isArray(client.reasons),
+        Array.isArray(client.reasons) &&
+        (!client.reasons.includes('changes') || validCount(client.changes)) &&
+        (!client.reasons.includes('late_cancel') || validCount(client.lateCancellations)) &&
+        (!client.reasons.includes('no_shows') || validCount(client.noShows)),
     )
   )
     throw new ApiError(502, 'Incomplete guarded clients');
@@ -71,13 +80,20 @@ function checkedClients(value: GuardedClients) {
  * block with an optional note. Task 349: "Zmień zasady" — which rules count (often cancels or
  * moves within N days, cancels late, misses visits) and what happens then.
  */
-export function GuardScreen(props: {
+type GuardProps = {
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;
   salon: SalonChoice;
   onBack: () => void;
-}) {
+};
+export function GuardScreen(props: GuardProps) {
+  const { orgId, locationId, role } = props.salon;
+  // Drop private rows and pending actions before rendering a different salon.
+  return <SalonGuard key={JSON.stringify([orgId, locationId, role])} {...props} />;
+}
+
+function SalonGuard(props: GuardProps) {
   const { api, t, salon, onBack } = props;
   const g = t.guard;
   const [settings, setSettings] = useState<CancellationGuard | null>(null);
@@ -320,21 +336,25 @@ export function GuardScreen(props: {
         // Automatic marks disappear when another manager releases them. A personal
         // booking rule can keep the client on the list even after a release.
         const beforeRetry = uncertain.current.get(customerId);
-        if (client?.rule === 'salon' || beforeRetry !== undefined) {
+        const checkRelease = async () => {
           const list = await withNetworkTimeout(
             api.guardedClients(salon.orgId, salon.locationId, signal).then(checkedClients),
             signal,
           );
-          released = alreadyReleased(
+          return alreadyReleased(
             list,
             customerId,
             beforeRetry === undefined ? previous : beforeRetry,
           );
+        };
+        if (client?.rule === 'salon' || beforeRetry !== undefined) {
+          released = await checkRelease();
         }
         if (!released) {
           uncertain.current.set(customerId, previous);
+          let result;
           try {
-            await withNetworkTimeout(
+            result = await withNetworkTimeout(
               api.releaseGuard(salon.orgId, salon.locationId, customerId, note),
               signal,
             );
@@ -342,6 +362,14 @@ export function GuardScreen(props: {
             if (!unconfirmedWrite(e)) uncertain.current.delete(customerId);
             throw e;
           }
+          const confirmed =
+            result?.customerId === customerId &&
+            typeof result.releasedAt === 'string' &&
+            Number.isFinite(Date.parse(result.releasedAt)) &&
+            result.releasedAt !== previous;
+          // A partial response may follow a committed write. Verify without resubmitting.
+          if (!confirmed && !(await checkRelease()))
+            throw new ApiError(502, 'Unconfirmed guard release');
         }
         uncertain.current.delete(customerId);
         setMarked(
