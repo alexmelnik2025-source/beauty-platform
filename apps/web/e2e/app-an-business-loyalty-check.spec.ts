@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
+import type { TiersSave } from '../../mobile-business/src/tiers';
 import { loyaltyWords } from '../../mobile-business/src/loyaltyWords';
 import {
   auditBase,
@@ -78,18 +79,21 @@ for (const width of [320, 390]) {
           return route.fulfill({ status: 400, json: { code: 'BAD_REQUEST' } });
         return route.fulfill({ json: { ...program, ...req.postDataJSON(), version: 2 } });
       });
-      const tiers: unknown[] = [];
+      const tiers: TiersSave[] = [];
       await page.route(path + 'tiers', (route) => {
         const req = route.request();
         if (req.method() === 'GET')
           return route.fulfill({ json: { basis: 'visits', periodDays: 365, tiers: [] } });
-        tiers.push(req.postDataJSON());
+        const body: TiersSave = req.postDataJSON();
+        tiers.push(body);
         if (tiers.length === 1)
           return route.fulfill({ status: 400, json: { code: 'BAD_REQUEST' } });
-        // The server gives every saved tier its id.
-        const saved = req.postDataJSON();
-        const rows = saved.tiers.map((tier: object, i: number) => ({ id: 'tier-' + i, ...tier }));
-        return route.fulfill({ json: { ...saved, tiers: rows } });
+        return route.fulfill({
+          json: {
+            ...body,
+            tiers: body.tiers.map((tier, i) => ({ ...tier, id: 'tier-' + i })),
+          },
+        });
       });
       await openAuditSalon(page, preview());
       const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -143,6 +147,9 @@ for (const width of [320, 390]) {
       await expect(page.getByRole('alert')).toHaveText(t.error.generic);
       await expect(threshold).toHaveValue('12');
       expect(tiers).toHaveLength(1);
+      expect(tiers[0]?.tiers).toEqual([
+        { name: 'Stali klienci z długim stażem', threshold: 12, discountPercent: 0 },
+      ]);
       await twice(save);
       await expect(page.getByRole('status')).toHaveText(l.tiersSaved);
       expect(tiers).toEqual([tiers[0], tiers[0]]);
