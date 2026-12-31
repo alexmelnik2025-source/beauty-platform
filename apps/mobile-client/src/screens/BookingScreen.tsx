@@ -4,6 +4,7 @@ import { staffLanguageCodes } from '../staffLanguageCodes';
 import { choiceLabel, filterLabel } from './clientAccessibility';
 import { PhotoThumbnail, StaffPortfolio } from '../SalonPhotos';
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -266,6 +267,36 @@ function useBookingTimes(slug: string, query: AvailabilityQuery | null, preferre
   return { dates, result, reload };
 }
 
+const BookingDay = memo(function BookingDay({
+  date,
+  locale,
+  on,
+  busy,
+  onSelect,
+}: {
+  date: string;
+  locale: Locale;
+  on: boolean;
+  busy: boolean;
+  onSelect: (date: string) => void;
+}) {
+  const chip = dayChip(date, locale);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={formatDay(date, locale)}
+      aria-pressed={on}
+      accessibilityState={{ selected: on, disabled: busy }}
+      disabled={busy}
+      onPress={() => onSelect(date)}
+      style={[styles.dayChip, on && styles.dayChipOn]}
+    >
+      <Text style={[styles.dayWeek, on && styles.onText]}>{chip.weekday}</Text>
+      <Text style={[styles.dayNumber, on && styles.onText]}>{chip.day}</Text>
+    </Pressable>
+  );
+});
+
 export function BookingScreen(props: {
   api: ClientApi;
   t: Dictionary;
@@ -399,6 +430,10 @@ export function BookingScreen(props: {
     null,
   );
   const [invalidWish, setInvalidWish] = useState<WishField>();
+  const selectDay = useCallback((date: string) => {
+    setFailure(null);
+    setDay(date);
+  }, []);
   const setError = useCallback((message: string) => setFailure(message ? { message } : null), []);
   const fail = useCallback(
     (error: unknown, retry: () => void, confirming = false) => {
@@ -1247,28 +1282,16 @@ export function BookingScreen(props: {
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.days}
                 >
-                  {visibleDates.map((date) => {
-                    const chip = dayChip(date, locale);
-                    const on = date === day;
-                    return (
-                      <Pressable
-                        key={date}
-                        accessibilityRole="button"
-                        accessibilityLabel={formatDay(date, locale)}
-                        aria-pressed={on}
-                        accessibilityState={{ selected: on, disabled: busy }}
-                        disabled={busy}
-                        onPress={() => {
-                          setFailure(null);
-                          setDay(date);
-                        }}
-                        style={[styles.dayChip, on && styles.dayChipOn]}
-                      >
-                        <Text style={[styles.dayWeek, on && styles.onText]}>{chip.weekday}</Text>
-                        <Text style={[styles.dayNumber, on && styles.onText]}>{chip.day}</Text>
-                      </Pressable>
-                    );
-                  })}
+                  {visibleDates.map((date) => (
+                    <BookingDay
+                      key={date}
+                      date={date}
+                      locale={locale}
+                      on={date === day}
+                      busy={busy}
+                      onSelect={selectDay}
+                    />
+                  ))}
                 </ScrollView>
                 {day ? (
                   <Text testID="booking-selection" aria-live="polite" style={styles.strong}>
