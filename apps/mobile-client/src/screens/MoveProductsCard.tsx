@@ -46,23 +46,21 @@ function hasTransferDetails(result: VisitProducts) {
         (canMove(previous) || canMove(row)) &&
         (previous.status !== row.status ||
           previous.productId !== row.productId ||
-          previous.quantity !== row.quantity)
+          previous.quantity !== row.quantity ||
+          previous.totalGrosze !== row.totalGrosze)
       )
         return false;
       seen.set(row.id, row);
       if (row.status !== 'reserved') return ['handed', 'expired', 'cancelled'].includes(row.status);
       if (row.productId === null) return true;
-      // Both reserveProduct and booking accept up to ten pieces per reservation.
       return (
-        typeof row.id === 'string' &&
-        row.id.trim() !== '' &&
-        typeof row.productId === 'string' &&
-        row.productId.trim() !== '' &&
+        canMove(row) &&
         typeof row.name === 'string' &&
         row.name.trim() !== '' &&
-        Number.isInteger(row.quantity) &&
-        row.quantity > 0 &&
-        row.quantity <= 10
+        typeof result.currency === 'string' &&
+        /^[a-z]{3}$/i.test(result.currency) &&
+        Number.isSafeInteger(row.totalGrosze) &&
+        row.totalGrosze >= 0
       );
     })
   );
