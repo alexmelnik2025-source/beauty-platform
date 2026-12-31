@@ -70,7 +70,10 @@ function teamColumns(
   salon: Pick<SalonChoice, 'locationId'>,
 ): Calendar {
   const remaining = new Map(
-    (day.staff ?? []).filter((person) => person?.id).map((person) => [person.id, person]),
+    (day.staff ?? []).flatMap((person) => {
+      const id = person?.id;
+      return id ? [[id, person] as const] : [];
+    }),
   );
   const staff = new Map<string, Column>();
   for (const person of teamForProfiles((team ?? []).filter((person) => person?.id))) {

@@ -63,11 +63,13 @@ vi.mock('../src/screens/VisitActionLayout', () => ({
     action,
     children,
     scrollRef,
+    scrollableAction,
   }: {
     action: ReactNode;
     children: ReactNode;
     scrollRef?: unknown;
-  }) => createElement(Fragment, null, scrollRef ? null : children, action),
+    scrollableAction?: boolean;
+  }) => createElement(Fragment, null, scrollRef && !scrollableAction ? null : children, action),
 }));
 vi.mock('../src/screens/ProductSalesSection', () => ({
   ProductSalesSection: () => null,
@@ -240,6 +242,7 @@ async function openVisit(status: 'confirmed' | 'completed') {
     paidAt: null,
     priceGrosze: status === 'confirmed' ? null : 9000,
     tipGrosze: 0,
+    date: '2025-01-15',
     time: '11:00',
     start: '2025-01-15T10:00:00Z',
     end: '2025-01-15T10:30:00Z',

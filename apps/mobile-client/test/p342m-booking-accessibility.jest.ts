@@ -155,31 +155,27 @@ it.each(['pl', 'ru'] as const)(
     jest
       .spyOn(api, 'clientContact')
       .mockResolvedValue({ email: 'anna@example.org', name: 'Anna Nowak', phone: '+48600100200' });
-    jest
-      .spyOn(ClientApi.prototype, 'availability')
-      .mockResolvedValue({
-        timezone: salon.timezone,
-        serviceId: 'cut',
-        slots: [today, slot],
-        durationMinutes: 30,
-      });
+    jest.spyOn(ClientApi.prototype, 'availability').mockResolvedValue({
+      timezone: salon.timezone,
+      serviceId: 'cut',
+      slots: [today, slot],
+      durationMinutes: 30,
+    });
     jest.spyOn(api, 'releaseHold').mockResolvedValue();
-    jest
-      .spyOn(api, 'hold')
-      .mockResolvedValue({
-        ...slot,
-        holdId: 'hold',
-        holdToken: 'token',
-        expiresAt: '2027-01-11T07:10:00Z',
-        end: '2027-01-12T11:00:00Z',
-        staffId: 'Ewa',
-        staffName: 'Ewa',
-        serviceName: 'Haircut',
-        priceGrosze: 8000,
-        listPriceGrosze: 10000,
-        happyHourPercent: 20,
-        currency: 'PLN',
-      });
+    jest.spyOn(api, 'hold').mockResolvedValue({
+      ...slot,
+      holdId: 'hold',
+      holdToken: 'token',
+      expiresAt: '2027-01-11T07:10:00Z',
+      end: '2027-01-12T11:00:00Z',
+      staffId: 'Ewa',
+      staffName: 'Ewa',
+      serviceName: 'Haircut',
+      priceGrosze: 8000,
+      listPriceGrosze: 10000,
+      happyHourPercent: 20,
+      currency: 'PLN',
+    });
     const onOpen = jest.fn();
     await act(async () =>
       root.render(h(HomeSalonCard, { salon: recent, variant: 'recent', locale, t, onOpen })),

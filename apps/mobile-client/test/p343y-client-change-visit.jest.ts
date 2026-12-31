@@ -132,14 +132,12 @@ it('moves a visit from a reminder with bonuses, then refreshes the waitlist afte
   const reserve = jest
     .spyOn(api, 'reserveBonus')
     .mockResolvedValue({ ...visit, reservedBonusGrosze: 2000 });
-  jest
-    .spyOn(api, 'freeTimes')
-    .mockResolvedValue({
-      timezone: visit.timezone,
-      serviceId: 'cut',
-      durationMinutes: 60,
-      slots: [slot],
-    });
+  jest.spyOn(api, 'freeTimes').mockResolvedValue({
+    timezone: visit.timezone,
+    serviceId: 'cut',
+    durationMinutes: 60,
+    slots: [slot],
+  });
   const move = jest.spyOn(api, 'reschedule').mockResolvedValue(moved);
   const cancel = jest.spyOn(api, 'cancel').mockResolvedValue(cancelled);
   const shared = {
