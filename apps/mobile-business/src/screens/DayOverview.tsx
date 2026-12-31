@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Calendar, Locale, ServiceList } from '../api';
 import { clock } from '../calendarTouch';
 import { reportMoney } from '../reports';
@@ -48,12 +48,13 @@ function Tile(props: {
   open: boolean;
   onPress: () => void;
 }) {
+  const { fontScale } = useWindowDimensions();
   return (
     <Pressable
       accessibilityRole="button"
       aria-expanded={props.open}
       accessibilityLabel={(props.count ?? '—') + ' · ' + (props.name ?? props.label)}
-      style={styles.tile}
+      style={{ ...styles.tile, flexBasis: 84 * fontScale }}
       onPress={props.onPress}
     >
       <Text style={styles.tileNumber}>{props.count ?? '—'}</Text>
@@ -198,10 +199,11 @@ const styles = StyleSheet.create({
   number: { fontSize: 18, fontWeight: '700' },
   caption: { fontSize: 12, color: colors.muted },
   tile: {
-    minWidth: 0,
+    // On web the browser can enlarge text independently of fontScale.
+    // Let the longest word set the minimum width before the row wraps.
+    minWidth: 'auto',
     flexGrow: 1,
     flexShrink: 1,
-    flexBasis: 144,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 44,

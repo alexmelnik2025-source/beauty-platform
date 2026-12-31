@@ -97,11 +97,13 @@ type Control = {
   numberOfLines?: number;
   style?: { flexBasis?: number; minHeight?: number };
 };
+let fontScale = 1;
 let tile: Control;
 let retry: Control | undefined;
 const texts: Control[] = [];
 vi.mock('react-native', async () => ({
   ...(await vi.importActual('react-native-web')),
+  useWindowDimensions: () => ({ fontScale }),
   View: ({ children }: Control) => children,
   Text: (props: Control) => {
     texts.push(props);
@@ -141,6 +143,7 @@ beforeEach(() => {
     addEventListener: vi.fn(),
     ownerDocument: { addEventListener: vi.fn() },
   });
+  fontScale = 1;
   retry = undefined;
   texts.length = 0;
 });
@@ -184,7 +187,14 @@ it.each([
     expect(texts.some((t) => t.children === pl.day.noWindows)).toBe(true);
   },
 );
+it('keeps both tiles in one row at 130% in a 320px viewport', async () => {
+  fontScale = 1.3;
+  await render(async () => services);
+  expect(tile.style?.flexBasis).toBeGreaterThan(0);
+  expect(2 * tile.style!.flexBasis! + 6).toBeLessThanOrEqual(320 - 2 * 16 - 2 * 16);
+});
 it('ignores a late response and keeps the expanded tile readable after the clock jumps', async () => {
+  fontScale = 2;
   let finish!: (value: ServiceList) => void;
   await render(
     () =>
@@ -197,7 +207,7 @@ it('ignores a late response and keeps the expanded tile readable after the clock
   expect(tile.accessibilityLabel).toBe('2 · ' + pl.day.windows);
   act(() => tile.onPress());
   expect(tile['aria-expanded']).toBe(true);
-  // Two tiles must wrap inside a 320px viewport with 16px margins and a 6px gap.
+  // At double text size two tiles must wrap inside a 320px viewport with 16px margins and a 6px gap.
   expect(2 * (tile.style?.flexBasis ?? 0) + 6).toBeGreaterThan(320 - 2 * 16);
   expect(tile.style?.minHeight).toBeGreaterThanOrEqual(44);
   expect(texts.find((t) => t.children === pl.day.windowsToday)).toBeDefined();
