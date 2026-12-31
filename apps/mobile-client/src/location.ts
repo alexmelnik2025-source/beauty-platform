@@ -45,10 +45,12 @@ export function locate(geolocation?: Geolocation, timeoutMs = 10_000): Promise<P
 
   const request = new Promise<Place | null>((resolve) => {
     // The provider's timeout starts after the user has answered the permission prompt.
+    const deadline = performance.now() + timeoutMs;
     const timer = setTimeout(() => resolve(null), timeoutMs);
     const finish = (place: Place | null) => {
       clearTimeout(timer);
-      resolve(place);
+      // On resume, a queued position can arrive before the overdue timer runs.
+      resolve(performance.now() >= deadline ? null : place);
     };
     try {
       provider.getCurrentPosition(
