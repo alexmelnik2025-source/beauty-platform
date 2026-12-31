@@ -402,6 +402,8 @@ for (const locale of auditLocales) {
       await reply(page, '**/v1/client/holds/held/confirm', {
         manageToken: 'audit-new',
         appointment: {
+          id: 'visit',
+          status: 'confirmed',
           ...slot,
           service: visit.service,
           staff: visit.staff,

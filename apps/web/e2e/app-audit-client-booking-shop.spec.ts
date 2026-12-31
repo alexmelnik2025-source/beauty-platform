@@ -268,7 +268,13 @@ for (const locale of auditLocales) {
         '**/v1/client/holds/' + hold.holdId + '/confirm',
         {
           manageToken: 'test-visit',
-          appointment: { ...slot, service: { name: service.name }, staff: { displayName: 'Kaja' } },
+          appointment: {
+            id: 'visit',
+            status: 'confirmed',
+            ...slot,
+            service: { name: service.name },
+            staff: { displayName: 'Kaja' },
+          },
         },
       );
       await expectFits(heading(b.doneTitle));

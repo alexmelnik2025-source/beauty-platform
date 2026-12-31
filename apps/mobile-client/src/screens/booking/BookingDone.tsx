@@ -28,7 +28,7 @@ import { promoDiscount, promoWords } from './promoWords';
 import { SoftButton } from './SoftButton';
 
 /** The last screen of the booking: the visit can still be changed or cancelled right here. */
-export function BookingDone(props: {
+type BookingDoneProps = {
   api: ClientApi;
   t: Dictionary;
   locale: Locale;
@@ -40,17 +40,77 @@ export function BookingDone(props: {
   onSessionEnded: () => void;
   onClose: () => void;
   onVisits: () => void;
-}) {
+};
+
+function hasVisitDetails(visit: BookingConfirmed['appointment']) {
+  return !!(
+    visit?.id?.trim() &&
+    visit.status &&
+    visit.service?.name &&
+    visit.staff?.displayName &&
+    visit.date &&
+    visit.time
+  );
+}
+
+export function BookingDone(props: BookingDoneProps) {
+  const { booked, t, locale } = props;
+  const visit = booked?.appointment;
+  if (!hasVisitDetails(visit) || !booked.manageToken?.trim()) {
+    return (
+      <View style={styles.screen}>
+        <Button kind="link" label="×" a11yLabel={t.salon.closePhoto} onPress={props.onClose} />
+        <ErrorText>{t.error.generic}</ErrorText>
+        {visit?.time && visit.date ? (
+          <Text style={styles.big}>
+            {visit.time} · {formatDay(visit.date, locale)}
+          </Text>
+        ) : null}
+        <Button label={t.book.toVisits} onPress={props.onVisits} />
+      </View>
+    );
+  }
+  return <VisitDetails key={visit.id} {...props} />;
+}
+
+function VisitDetails(props: BookingDoneProps) {
   const { api, t, locale, salon, booked, onChanged, onSessionEnded } = props;
   const b = t.book;
   const words = bookingDoneWords[locale];
   const large = useLargeText();
+  const muted = [styles.muted, large && { lineHeight: undefined }];
+  const text = [styles.text, large && { lineHeight: undefined }];
   const [visit, setVisit] = useState(booked.appointment);
   const access = useMemo(
     () => bookedVisitApi(api, booked.manageToken, onSessionEnded),
     [api, booked.manageToken, onSessionEnded],
   );
   const [calendarInfo, setCalendarInfo] = useState<'opened' | 'error'>();
+  const calendarRequest = useRef<symbol | null>(null);
+  useEffect(
+    () => () => {
+      calendarRequest.current = null;
+    },
+    [],
+  );
+
+  async function openCalendar() {
+    if (calendarRequest.current) return;
+    const request = Symbol();
+    calendarRequest.current = request;
+    setCalendarInfo(undefined);
+    try {
+      await Linking.openURL(
+        `${API_URL}/v1/public/appointments/${encodeURIComponent(booked.manageToken)}/calendar.ics`,
+      );
+      if (calendarRequest.current === request) setCalendarInfo('opened');
+    } catch {
+      if (calendarRequest.current === request) setCalendarInfo('error');
+    } finally {
+      if (calendarRequest.current === request) calendarRequest.current = null;
+    }
+  }
+
   const [mapFailed, setMapFailed] = useState(false);
   // Task 418: what "Udostępnij wizytę" says after it ran (copied, failed).
   const [shareInfo, setShareInfo] = useState('');
@@ -60,7 +120,14 @@ export function BookingDone(props: {
   // The answer about a code was lost: it may already be on the visit.
   const promoUncertain = useRef(false);
 
+  function checkUpdate(updated: typeof visit) {
+    if (!hasVisitDetails(updated) || updated.id !== visit.id) {
+      throw new ApiError(500, 'Invalid appointment update');
+    }
+  }
+
   function changed(updated: typeof visit) {
+    checkUpdate(updated);
     // Moved to a time with a bigger discount: the server took the code off.
     setPromoReplaced(
       updated.start !== visit.start &&
@@ -70,6 +137,7 @@ export function BookingDone(props: {
     );
     setVisit(updated);
     // Both messages were about the previous time.
+    calendarRequest.current = null;
     setCalendarInfo(undefined);
     setShareInfo('');
     onChanged();
@@ -93,6 +161,7 @@ export function BookingDone(props: {
   const { changing, busy, moving, asking, stopMoving, keepVisit } = changes;
 
   function promoApplied(updated: typeof visit) {
+    checkUpdate(updated);
     promoUncertain.current = false;
     setPromoReplaced(false);
     setVisit(updated);
@@ -180,11 +249,7 @@ export function BookingDone(props: {
           <Heading>
             {cancelled ? t.visit.cancelled : waiting ? b.doneTitleWaiting : b.doneTitle}
           </Heading>
-          {cancelled ? null : (
-            <Text style={[styles.muted, large && { lineHeight: undefined }]}>
-              {waiting ? b.doneLeadWaiting : b.doneLead}
-            </Text>
-          )}
+          {cancelled ? null : <Text style={muted}>{waiting ? b.doneLeadWaiting : b.doneLead}</Text>}
         </View>
       </View>
       {!cancelled && changes.done ? (
@@ -193,7 +258,7 @@ export function BookingDone(props: {
         </Text>
       ) : null}
       {!cancelled && promoReplaced ? (
-        <Text role="status" aria-live="polite" style={styles.text}>
+        <Text role="status" aria-live="polite" style={text}>
           {promoWords[locale].replaced}
         </Text>
       ) : null}
@@ -201,11 +266,11 @@ export function BookingDone(props: {
         <Text style={[styles.big, cancelled && styles.faded]}>
           {visit.time} · {day}
         </Text>
-        <Text style={styles.text}>
+        <Text style={text}>
           {visit.service.name} · {visit.staff.displayName} ·{' '}
           {formatPrice(visitPrice(visit), visit.currency, locale)}
         </Text>
-        <Text style={styles.muted}>
+        <Text style={muted}>
           {salon.addressLine}, {salon.city}
         </Text>
         <FormFeedback failure={changes.error} retryLabel={t.retry} busy={busy} />
@@ -230,7 +295,7 @@ export function BookingDone(props: {
             {changes.lateAction ? (
               <ErrorText>{t.visit.tooLate}</ErrorText>
             ) : (
-              <Text style={styles.muted}>{t.visit.tooLateHint}</Text>
+              <Text style={muted}>{t.visit.tooLateHint}</Text>
             )}
             {salon.phone ? (
               <SoftButton
@@ -278,18 +343,10 @@ export function BookingDone(props: {
           <Button
             label={t.visit.addToCalendar}
             disabled={busy}
-            onPress={() =>
-              // The file is made when it is opened, so it always has the visit's current time.
-              void Linking.openURL(
-                `${API_URL}/v1/public/appointments/${encodeURIComponent(booked.manageToken)}/calendar.ics`,
-              ).then(
-                () => setCalendarInfo('opened'),
-                () => setCalendarInfo('error'),
-              )
-            }
+            onPress={() => void openCalendar()}
           />
           {calendarInfo === 'opened' && (
-            <Text role="status" style={styles.muted}>
+            <Text role="status" style={muted}>
               {t.visit.calendarAdded}
             </Text>
           )}
@@ -350,7 +407,7 @@ export function BookingDone(props: {
         <Button kind="link" label={b.toVisits} disabled={busy} onPress={props.onVisits} />
       </View>
       {shareInfo ? (
-        <Text role="status" style={[styles.muted, { textAlign: 'center' }]}>
+        <Text role="status" style={[muted, { textAlign: 'center' }]}>
           {shareInfo}
         </Text>
       ) : null}

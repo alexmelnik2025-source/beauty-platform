@@ -208,7 +208,7 @@ test('moving products keeps every reserved piece through booking confirmation', 
   });
   await reply(page, '**/v1/client/holds/held/confirm', {
     manageToken: 'new-visit',
-    appointment: { ...slot, service, staff },
+    appointment: { id: 'visit', status: 'confirmed', ...slot, service, staff },
   });
   const pickups: unknown[] = [];
   await page.route('**/v1/public/appointments/new-visit/products', (route) => {

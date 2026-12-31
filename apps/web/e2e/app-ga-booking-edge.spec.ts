@@ -182,7 +182,16 @@ test('retry after lost replies replays the same hold and confirmation, even past
     return confirmKeys.length === 1
       ? r.fulfill({ contentType: 'application/json', body: '{' })
       : r.fulfill({
-          json: { manageToken: 'ga-visit', appointment: { ...original, service, staff: staff[1] } },
+          json: {
+            manageToken: 'ga-visit',
+            appointment: {
+              id: 'visit',
+              status: 'confirmed',
+              ...original,
+              service,
+              staff: staff[1],
+            },
+          },
         });
   });
   await selectStaff(page);

@@ -157,6 +157,8 @@ async function mockBooking(page: Page, service: string, specialist: string) {
       json: {
         manageToken: 'test',
         appointment: {
+          id: 'visit',
+          status: 'confirmed',
           date,
           time,
           currency: 'PLN',

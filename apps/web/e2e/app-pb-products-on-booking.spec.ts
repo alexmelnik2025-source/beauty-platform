@@ -286,7 +286,7 @@ test('a product saved for the next visit is neither suggested nor posted again',
   });
   await reply(page, '**/v1/client/holds/nz/confirm', {
     manageToken: 'saved',
-    appointment: { ...slot, service, staff },
+    appointment: { id: 'visit', status: 'confirmed', ...slot, service, staff },
   });
   let reservations = 0;
   await page.route('**/v1/public/appointments/saved/products', (r) => {
@@ -356,7 +356,10 @@ async function summary(
     await reply(page, '**/v1/client/auth/code', { codeExpiresAt: slot.start });
     await reply(page, '**/v1/client/auth/verify', { person, token: 'vf4-session' });
   }
-  await reply(page, confirmUrl, { manageToken: 'vf4', appointment: { ...slot, service, staff } });
+  await reply(page, confirmUrl, {
+    manageToken: 'vf4',
+    appointment: { id: 'visit', status: 'confirmed', ...slot, service, staff },
+  });
   await page.goto(client.url + path);
   if (scenario === 'guest') {
     await page.getByLabel('E-mail', { exact: true }).fill(person.email);

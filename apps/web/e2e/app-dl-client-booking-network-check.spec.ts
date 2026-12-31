@@ -38,7 +38,10 @@ for (const locale of ['pl', 'en'] as const) {
         const key = r.request().headers()['idempotency-key']!;
         confirmations.push(key);
         if (!visits.has(key))
-          visits.set(key, { appointment: { ...slot, service, staff }, manageToken: 'dl' });
+          visits.set(key, {
+            appointment: { id: 'visit', status: 'confirmed', ...slot, service, staff },
+            manageToken: 'dl',
+          });
         if (confirmations.length > 1) return r.fulfill({ json: visits.get(key) });
         return locale === 'pl' ? r.abort() : page.clock.fastForward(30_001);
       });
