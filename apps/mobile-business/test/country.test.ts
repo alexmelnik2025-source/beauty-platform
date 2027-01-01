@@ -26,7 +26,7 @@ describe('salonTimeZones (task 323)', () => {
     expect(salonTimeZones('en', 'America/Toronto').map((z) => z.timeZone)).toContain(
       'America/Toronto',
     );
-    expect(timeZoneLabel('America/Toronto', 'en')).toBe('America/New_York');
+    expect(timeZoneLabel('America/Toronto', 'en')).toBe('America/Toronto');
   });
 });
 

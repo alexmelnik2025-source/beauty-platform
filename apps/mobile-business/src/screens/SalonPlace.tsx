@@ -280,7 +280,13 @@ export function SalonPlace({
     setNote(null);
     try {
       const found = await withNetworkTimeout(
-        placeByAddress({ addressLine, city, postalCode, country, state }),
+        placeByAddress({
+          addressLine,
+          city,
+          postalCode,
+          country,
+          ...(country === 'US' && state ? { state } : {}),
+        }),
       );
       if (pending.current !== request) return;
       if (!found) return setNote('unknown');
