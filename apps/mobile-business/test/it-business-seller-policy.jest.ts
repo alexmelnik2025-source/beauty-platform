@@ -3,7 +3,7 @@ import { act, createElement as h, isValidElement, type ReactNode } from 'react';
 import { ApiError, type BusinessApi, type Location, type SellerProfile } from '../src/api';
 import { DICTIONARIES, fill } from '../src/i18n';
 import { OfflineError } from '../src/network';
-import { locationCache } from '../src/screens/HistoryScreen';
+import { locationCache } from '../src/salonReadCache';
 import { ShippingSettingsCard } from '../src/screens/ShippingSettingsCard';
 import { simpleShopWords } from '../src/screens/simpleShopWords';
 import { SellerProfileCard } from '../src/screens/SellerProfileCard';

@@ -34,13 +34,9 @@ import {
 } from '../messages';
 import { saveProblem } from '../salon';
 import { Button, colors, ErrorText, Heading, Pressable, switchTouchTarget } from '../ui';
+import { locationCache } from '../salonReadCache';
 import type { SalonChoice } from './SalonsScreen';
-import {
-  LoadingSkeleton,
-  locationCache,
-  useScreenLifetime,
-  withNetworkTimeout,
-} from './HistoryScreen';
+import { LoadingSkeleton, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 
 // Ignore stale previews when the draft changes or the sheet closes.
 export class MessagePreviewRequests {

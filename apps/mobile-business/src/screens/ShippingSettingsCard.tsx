@@ -1,7 +1,8 @@
 import { money } from '../loyalty';
 import { currencySign } from '../money';
 import { simpleShopWords } from './simpleShopWords';
-import { useScreenLifetime, locationCache } from './HistoryScreen';
+import { locationCache } from '../salonReadCache';
+import { useScreenLifetime } from './HistoryScreen';
 import { matchesSettings, useInlineError } from './SalonDraft';
 import { OfflineError } from '../network';
 import { useContext, useRef, useState } from 'react';
