@@ -1,17 +1,21 @@
 import { FormGroup } from '../FormScrollView';
 import { useEffect, useRef, useState } from 'react';
-import { Image, Platform, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Image, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import type { BusinessApi } from '../api';
+import { drinkEmoji } from '../drinkEmoji';
 import { fill, type Dictionary } from '../i18n';
 import type { DrinkDraft } from '../salon';
-import { Button, colors, ErrorText } from '../ui';
+import { Button, colors, ErrorText, Pressable } from '../ui';
+import { BottomSheet } from './SaveBar';
 import type { SalonDraft } from './SalonDraft';
 
 // The section can unmount between edits. Each save supplies a new errors object.
 const correctedPhotos = new WeakMap<Record<string, string>, Set<string>>();
 const maxNameLength = 30;
 let nextKey = 0;
+
+/** The salon's drinks as tiles; a tap opens one of them. Everything waits for the save button. */
 export function DrinkMenuEditor({
   draft,
   t,
@@ -30,9 +34,8 @@ export function DrinkMenuEditor({
   errors: Record<string, string>;
 }) {
   const { width, fontScale } = useWindowDimensions();
-  const wrap = Platform.OS === 'web' || width <= 320 || fontScale >= 1.5;
   const menu = draft.values.drinkMenu;
-  const [confirm, setConfirm] = useState('');
+  const [openKey, setOpenKey] = useState<string | null>(null);
   const picking = useRef<object | null>(null);
   useEffect(
     () => () => {
@@ -42,6 +45,7 @@ export function DrinkMenuEditor({
   );
   const [pickerError, setPickerError] = useState('');
   const s = t.salon;
+  const w = t.settings.questions;
   function update(key: string, change: Partial<DrinkDraft>) {
     if (
       change.photo !== undefined &&
@@ -84,153 +88,261 @@ export function DrinkMenuEditor({
       if (picking.current === request) picking.current = null;
     }
   }
+  function add() {
+    const current = draft.values.drinkMenu;
+    if (current.length !== menu.length) return;
+    // Browser drafts can outlive the module counter.
+    let key: string;
+    do {
+      key = 'new-' + ++nextKey;
+    } while (current.some((row) => row.key === key));
+    draft.change('drinkMenu', [...current, { key, name: '', photoUrl: null }]);
+    setOpenKey(key);
+  }
+  function remove(key: string) {
+    draft.change(
+      'drinkMenu',
+      draft.values.drinkMenu.filter((row) => row.key !== key),
+    );
+    setOpenKey(null);
+  }
+  function close() {
+    // A tile added by mistake leaves nothing behind.
+    const row = draft.values.drinkMenu.find((item) => item.key === openKey);
+    if (row && !row.id && !row.name.trim() && !row.photo) remove(row.key);
+    else setOpenKey(null);
+  }
+
+  function details(row: DrinkDraft, i: number) {
+    const photo =
+      row.photo === undefined ? row.photoUrl && api.absoluteUrl(row.photoUrl) : row.photo?.uri;
+    const trimmed = row.name.trim();
+    const duplicate = menu.some((other, index) => index !== i && other.name.trim() === trimmed);
+    const name = trimmed ? (duplicate ? trimmed + ' · ' + (i + 1) : trimmed) : w.newDrink;
+    const error = correctedPhotos.get(errors)?.has(row.key) ? undefined : errors[row.key];
+    const photoOffline = error === t.error.network;
+    const formatError = error === s.drinkPhotoFormat;
+    const accessError = pickerError === row.key && s.photoNoAccess;
+    const nameIssue =
+      validate && (!trimmed || trimmed.length > maxNameLength)
+        ? s.drinkNameError
+        : !photoOffline && !formatError && error;
+    return {
+      photo,
+      name,
+      nameIssue: nameIssue || undefined,
+      photoIssue: accessError || (formatError && error) || undefined,
+      photoOffline,
+    };
+  }
+
+  const openIndex = menu.findIndex((row) => row.key === openKey);
+  const openRow = menu[openIndex];
+  const open = openRow && details(openRow, openIndex);
+  const broken = menu
+    .map((row, i) => ({ row, ...details(row, i) }))
+    .filter((item) => item.nameIssue || item.photoIssue || item.photoOffline);
+  const tile = [styles.tile, (fontScale >= 1.5 || width < 300) && styles.wideTile];
   return (
-    <View style={{ gap: 12 }}>
-      <Text>{s.drinksOffered}</Text>
-      {menu.map((row, i) => {
-        const photo =
-          row.photo === undefined ? row.photoUrl && api.absoluteUrl(row.photoUrl) : row.photo?.uri;
-        const trimmed = row.name.trim();
-        const duplicate = menu.some((other, index) => index !== i && other.name.trim() === trimmed);
-        const name = trimmed ? (duplicate ? trimmed + ' · ' + (i + 1) : trimmed) : String(i + 1);
-        const errorId = `drink-error-${row.key}`;
-        const error = correctedPhotos.get(errors)?.has(row.key) ? undefined : errors[row.key];
-        const photoOffline = error === t.error.network;
-        const photoLabel = (photo ? s.changeDrinkPhoto : s.photoAdd) + ' · ' + name;
-        const accessError = pickerError === row.key && s.photoNoAccess;
-        const formatError = error === s.drinkPhotoFormat;
-        const photoIssue = accessError || (formatError && error);
-        const photoHint =
-          accessError ||
-          (photoOffline && t.error.network) ||
-          (Platform.OS !== 'web' && formatError && error);
-        const issue =
-          validate && (!trimmed || trimmed.length > maxNameLength)
-            ? s.drinkNameError
-            : !photoOffline && !formatError && error;
-        return (
-          <View key={row.key} style={{ gap: 4 }}>
-            {photo ? (
-              <Image
-                source={{ uri: photo }}
-                accessibilityLabel={name}
-                style={{ width: 48, height: 48, borderRadius: 6 }}
-              />
+    <View style={{ gap: 10, marginTop: 12 }}>
+      <View style={styles.tiles}>
+        {menu.map((row, i) => {
+          const { photo, name } = details(row, i);
+          const bad = broken.some((item) => item.row.key === row.key);
+          return (
+            <View key={row.key} style={tile}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={w.drink + ': ' + name}
+                disabled={busy}
+                onPress={() => setOpenKey(row.key)}
+                style={[styles.face, bad && { borderColor: colors.danger }]}
+              >
+                {photo ? (
+                  <Image source={{ uri: photo }} aria-hidden style={styles.photo} />
+                ) : (
+                  <Text aria-hidden style={styles.emoji}>
+                    {drinkEmoji(row.name)}
+                  </Text>
+                )}
+                <Text numberOfLines={2} style={styles.name}>
+                  {name}
+                </Text>
+              </Pressable>
+            </View>
+          );
+        })}
+        {menu.length < 12 ? (
+          <View style={tile}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={s.addDrink}
+              disabled={busy}
+              onPress={add}
+              style={[styles.face, styles.add]}
+            >
+              <Text aria-hidden style={styles.plus}>
+                +
+              </Text>
+              <Text style={[styles.name, { color: colors.muted }]}>{w.add}</Text>
+            </Pressable>
+          </View>
+        ) : null}
+      </View>
+      {open
+        ? null
+        : broken.map(({ row, name, nameIssue, photoIssue, photoOffline }) => {
+            const text =
+              nameIssue ?? photoIssue ?? (photoOffline ? inlineError(t.error.network) : '');
+            return text ? (
+              <ErrorText key={row.key}>
+                ! {name}: {text}
+              </ErrorText>
+            ) : null;
+          })}
+      {openRow && open ? (
+        <BottomSheet title={w.drink} closeLabel={t.settings.close} busy={busy} onClose={close}>
+          <FormGroup style={{ gap: 6 }}>
+            <Text style={styles.label}>{s.drinkName}</Text>
+            <TextInput
+              accessibilityLabel={s.drinkName}
+              editable={!busy}
+              autoFocus={!openRow.id && !openRow.name}
+              maxLength={maxNameLength}
+              aria-invalid={Boolean(open.nameIssue)}
+              aria-describedby={open.nameIssue ? 'drink-name-error' : undefined}
+              accessibilityHint={open.nameIssue}
+              value={openRow.name}
+              onChangeText={(name) => update(openRow.key, { name: name.replace(/[\r\n]+/g, ' ') })}
+              onSubmitEditing={close}
+              style={[styles.input, open.nameIssue && { borderColor: colors.danger }]}
+            />
+            {open.nameIssue ? (
+              <ErrorText nativeID="drink-name-error">! {open.nameIssue}</ErrorText>
             ) : null}
-            <Text>{s.drinkName}</Text>
-            <FormGroup>
-              <TextInput
-                accessibilityLabel={s.drinkName + ' ' + (i + 1)}
-                editable={!busy}
-                multiline={wrap}
-                submitBehavior="blurAndSubmit"
-                scrollEnabled={!wrap}
-                maxLength={maxNameLength}
-                aria-invalid={Boolean(issue)}
-                aria-describedby={issue || (formatError && !accessError) ? errorId : undefined}
-                accessibilityHint={issue || undefined}
-                value={row.name}
-                onChangeText={(name) => update(row.key, { name: name.replace(/[\r\n]+/g, ' ') })}
-                style={{
-                  minHeight: 44,
-                  minWidth: 0,
-                  ...Platform.select({ web: { fieldSizing: 'content' } }),
-                  borderWidth: 1,
-                  borderRadius: 6,
-                  paddingHorizontal: 8,
-                  borderColor: issue ? colors.danger : colors.line,
-                }}
-              />
-              {issue ? <ErrorText nativeID={errorId}>! {issue}</ErrorText> : null}
-            </FormGroup>
-            {photoIssue ? (
-              <ErrorText nativeID={issue ? undefined : errorId}>! {photoIssue}</ErrorText>
-            ) : null}
-            {photoOffline ? <ErrorText>{inlineError(t.error.network)}</ErrorText> : null}
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
+          </FormGroup>
+          <View style={styles.row}>
+            <View style={styles.preview}>
+              {open.photo ? (
+                <Image
+                  source={{ uri: open.photo }}
+                  accessibilityLabel={open.name}
+                  style={styles.previewPhoto}
+                />
+              ) : (
+                <Text aria-hidden style={styles.emoji}>
+                  {drinkEmoji(openRow.name)}
+                </Text>
+              )}
+            </View>
+            <View style={{ flex: 1, gap: 4 }}>
               <Button
                 kind="secondary"
                 disabled={busy}
-                label={photo ? s.changeDrinkPhoto : s.photoAdd}
-                a11yLabel={photoHint ? photoLabel + '. ' + photoHint : photoLabel}
-                onPress={() => pick(row.key)}
+                label={open.photo ? s.changeDrinkPhoto : w.addPhoto}
+                onPress={() => pick(openRow.key)}
               />
-              {photo ? (
+              {open.photo ? (
                 <Button
                   kind="link"
+                  compact
                   disabled={busy}
                   label={t.staffProfile.photoRemove}
-                  a11yLabel={t.staffProfile.photoRemove + ' · ' + name}
                   onPress={() => {
-                    if (pickerError === row.key) setPickerError('');
-                    update(row.key, { photo: null });
+                    if (pickerError === openRow.key) setPickerError('');
+                    update(openRow.key, { photo: null });
                   }}
                 />
               ) : null}
+            </View>
+          </View>
+          {open.photoIssue ? <ErrorText>! {open.photoIssue}</ErrorText> : null}
+          {open.photoOffline ? <ErrorText>{inlineError(t.error.network)}</ErrorText> : null}
+          <View style={styles.row}>
+            <View style={{ flex: 1 }}>
               <Button
                 kind="secondary"
-                disabled={busy || i === 0}
-                label="↑"
-                a11yLabel={fill(t.services.up, { name })}
-                onPress={() => move(i, -1)}
-              />
-              <Button
-                kind="secondary"
-                disabled={busy || i === menu.length - 1}
-                label="↓"
-                a11yLabel={fill(t.services.down, { name })}
-                onPress={() => move(i, 1)}
-              />
-              <Button
-                kind="link"
-                disabled={busy}
-                label={s.photoRemove}
-                a11yLabel={s.photoRemove + ' · ' + name}
-                onPress={() => setConfirm(row.key)}
+                disabled={busy || openIndex === 0}
+                label={w.up}
+                a11yLabel={fill(t.services.up, { name: open.name })}
+                onPress={() => move(openIndex, -1)}
               />
             </View>
-            {confirm === row.key ? (
-              <>
-                <Text accessibilityLiveRegion="polite" role="alert">
-                  {s.removeDrinkAsk} {name}
-                </Text>
-                <Button
-                  disabled={busy}
-                  label={s.photoRemoveYes}
-                  onPress={() => {
-                    draft.change(
-                      'drinkMenu',
-                      draft.values.drinkMenu.filter((r) => r.key !== row.key),
-                    );
-                    setConfirm('');
-                  }}
-                />
-                <Button
-                  kind="link"
-                  disabled={busy}
-                  label={t.services.cancel}
-                  onPress={() => setConfirm('')}
-                />
-              </>
-            ) : null}
+            <View style={{ flex: 1 }}>
+              <Button
+                kind="secondary"
+                disabled={busy || openIndex === menu.length - 1}
+                label={w.down}
+                a11yLabel={fill(t.services.down, { name: open.name })}
+                onPress={() => move(openIndex, 1)}
+              />
+            </View>
           </View>
-        );
-      })}
-      <Button
-        kind="secondary"
-        label={s.addDrink}
-        disabled={busy || menu.length >= 12}
-        onPress={() => {
-          const current = draft.values.drinkMenu;
-          if (current.length !== menu.length) return;
-          // Browser drafts can outlive the module counter.
-          let key: string;
-          do {
-            key = 'new-' + ++nextKey;
-          } while (current.some((row) => row.key === key));
-          draft.change('drinkMenu', [...current, { key, name: '', photoUrl: null }]);
-        }}
-      />
+          <Button label={t.settings.done} disabled={busy} onPress={close} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={w.remove}
+            disabled={busy}
+            onPress={() => remove(openRow.key)}
+            style={styles.remove}
+          >
+            <Text style={styles.removeText}>{w.remove}</Text>
+          </Pressable>
+        </BottomSheet>
+      ) : null}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4, rowGap: 8 },
+  tile: { width: '33.333%', paddingHorizontal: 4 },
+  wideTile: { width: '50%' },
+  face: {
+    minHeight: 96,
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    padding: 6,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+  },
+  add: { borderStyle: 'dashed' },
+  plus: { fontSize: 26, lineHeight: 34, color: colors.ink },
+  emoji: { fontSize: 32, lineHeight: 40 },
+  photo: { width: 40, height: 40, borderRadius: 10 },
+  name: {
+    maxWidth: '100%',
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.ink,
+    textAlign: 'center',
+  },
+  label: { fontSize: 14, color: colors.muted },
+  input: {
+    minHeight: 50,
+    minWidth: 0,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    fontSize: 16,
+    color: colors.ink,
+  },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  preview: {
+    width: 64,
+    height: 64,
+    borderRadius: 14,
+    backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  previewPhoto: { width: 64, height: 64 },
+  remove: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  removeText: { fontSize: 16, fontWeight: '600', color: colors.danger },
+});

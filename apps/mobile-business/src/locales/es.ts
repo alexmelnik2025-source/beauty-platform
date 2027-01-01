@@ -1,4 +1,5 @@
 import type { Dictionary } from './pl';
+import { settingsWords } from './settingsWords';
 
 export const es: Dictionary = {
   sellerProfile: {
@@ -2228,6 +2229,7 @@ export const es: Dictionary = {
   },
   changeSalon: 'Cambiar de salón',
   signOut: 'Cerrar sesión',
+  settings: settingsWords.en,
   navigation: {
     calendar: 'Calendario',
     more: 'Más',

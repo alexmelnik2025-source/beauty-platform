@@ -66,6 +66,7 @@ export type ShopOrders = components['schemas']['ShopOrders'];
 export type Locale = 'pl' | 'uk' | 'ru' | 'en';
 export type LocationList = components['schemas']['LocationList'];
 export type LocationCountry = components['schemas']['LocationCountries'][number];
+export type { LegalTemplates };
 export type Organization = components['schemas']['Organization'];
 export type StaffList = components['schemas']['StaffList'];
 export type CustomerExport = components['schemas']['CustomerExport'];
@@ -449,6 +450,19 @@ export class BusinessApi {
   /** Task 350, "Załóż salon": a new company; the person becomes its owner. */
   createOrganization(body: { name: string; country?: string }): Promise<Organization> {
     return this.authed<Organization>('POST', '/v1/organizations', body);
+  }
+
+  /** The company behind the salons: its name, address and tax numbers go into the legal texts. */
+  organization(orgId: string): Promise<Organization> {
+    return this.authed<Organization>('GET', `/v1/organizations/${enc(orgId)}`);
+  }
+
+  /** The owner changes the company details (the server refuses everyone else). */
+  updateOrganization(
+    orgId: string,
+    change: { name?: string; nip?: string; address?: string; registryNumber?: string },
+  ): Promise<Organization> {
+    return this.authed<Organization>('PATCH', `/v1/organizations/${enc(orgId)}`, change);
   }
 
   /** Task 350: the company's first salon (online booking off until terms and privacy are added). */

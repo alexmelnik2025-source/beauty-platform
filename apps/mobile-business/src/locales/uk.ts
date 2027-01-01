@@ -1,4 +1,5 @@
 import type { Dictionary } from './pl';
+import { settingsWords } from './settingsWords';
 
 export const uk: Dictionary = {
   sellerProfile: {
@@ -2192,6 +2193,7 @@ export const uk: Dictionary = {
   },
   changeSalon: 'Змінити салон',
   signOut: 'Вийти',
+  settings: settingsWords.uk,
   navigation: {
     calendar: 'Календар',
     more: 'Більше',

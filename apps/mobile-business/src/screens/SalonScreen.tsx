@@ -1,5 +1,4 @@
 import { OfflineError } from '../network';
-import { staffLanguageCodes } from '../staffLanguageCodes';
 import { FormGroup, FormScrollView as ScrollView } from '../FormScrollView';
 import { checkedPhotoType, Thumbnail } from './ProfilePhotos';
 import * as ImagePicker from 'expo-image-picker';
@@ -13,7 +12,6 @@ import {
   type ComponentRef,
 } from 'react';
 import {
-  BackHandler,
   FlatList,
   Modal,
   Platform,
@@ -42,15 +40,7 @@ import { currencyName, matching, salonTimeZones } from '../country';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
-import {
-  LEGAL_KEYS,
-  placeholders,
-  SLOT_STEPS,
-  salonChanges,
-  saveProblem,
-  type LegalKey,
-  type SalonProblem,
-} from '../salon';
+import { LEGAL_KEYS, salonChanges, saveProblem, type SalonProblem } from '../salon';
 import {
   BusinessNetworkContext,
   Button,
@@ -61,9 +51,12 @@ import {
   Pressable,
   switchTouchTarget,
 } from '../ui';
-import { SPOKEN, toggleLanguage } from '../profile';
-import { DrinkMenuEditor } from './DrinkMenuEditor';
-import { DRINK_ICON, MOOD_ICON } from '../wishes';
+import { countText } from '../bookingRules';
+import { BookingQuestionsSection } from './BookingQuestionsSection';
+import { BookingRulesSection } from './BookingRulesSection';
+import { LegalScreen } from './LegalScreen';
+import { SalonLanguagesScreen } from './SalonLanguagesScreen';
+import { SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
 import type { SalonChoice } from './SalonsScreen';
 import { WhoSettlesSection } from './WhoSettlesSection';
 import { VatSettingsScreen } from './VatSettingsScreen';
@@ -76,6 +69,7 @@ import {
   matchesSettings,
   drinkPhotos,
   useSalonValue,
+  type SalonEdits,
   type StoredSalonEdits,
 } from './SalonDraft';
 import { SalonPlace } from './SalonPlace';
@@ -93,6 +87,28 @@ type SettingsSection =
   | 'questions'
   | 'legal'
   | 'photos';
+
+/** What each section changes: its save button and "save changes?" look at these fields only. */
+const sectionFields: Partial<Record<SettingsSection, readonly (keyof SalonEdits)[]>> = {
+  accounting: ['settlementMode', 'countCash'],
+  online: ['onlineBookingEnabled'],
+  details: [
+    'name',
+    'addressLine',
+    'city',
+    'postalCode',
+    'phone',
+    'email',
+    'description',
+    'coordinates',
+  ],
+  country: ['country', 'timezone', 'currency'],
+  rules: ['minLeadMinutes', 'bookingHorizonDays', 'clientCancelDeadlineMinutes', 'slotStepMinutes'],
+  questions: ['askMood', 'askDrink', 'drinks', 'drinkMenu', 'askNote'],
+  legal: LEGAL_KEYS,
+};
+/** These draw their own pages and answer Android "back" themselves. */
+const ownPages: readonly (string | null)[] = ['vat', 'languages', 'legal'];
 
 // A partial response must never become the baseline for the next edit.
 function checkLocation(value: Location, salon: SalonChoice, changes?: object) {
@@ -175,12 +191,9 @@ function SettingsHeading({ children }: { children: string }) {
  * "Salon" (task 131): the owner or a manager changes the salon's name, address, phone and
  * description and switches online booking on or off. Opening hours, prices and the booking
  * terms stay in their own places (the team's schedule, "Usługi", the salon dashboard).
- * Task 319: "Zasady rezerwacji" — the lead time, how far ahead, the change deadline, the step.
- * Task 320: "Pytania przy rezerwacji" — mood, a drink (and which ones the salon has), a note.
+ * Booking rules, booking questions, languages and the legal texts are in their own files.
  * Task 321: "Miejsce na mapie katalogu" — the coordinates as Google Maps gives them.
- * Task 322: "Języki w salonie" — the languages shown on the booking page.
  * Task 323: "Kraj i strefa czasowa" and "Waluta cen" — chosen from the cabinet's lists.
- * Task 324: "Regulamin i prywatność" — the two texts, with the server's template to start from.
  * Task 325: "Zdjęcia salonu" — the photos on the booking page; one is removed at once (after
  * "Usunąć?"). Task 337: "+ Dodaj zdjęcie" — from the phone's gallery (several at once, up to 10).
  */
@@ -219,10 +232,8 @@ export function SalonScreen(props: {
   const beforeUpload = useRef<Set<string> | null>(null);
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
-  /** Task 324: the text whose template waits for "replace?"; a template was put in (not saved). */
-  const [replacing, setReplacing] = useState<LegalKey | null>(null);
-  const [missingLegal, setMissingLegal] = useState<LegalKey[]>([]);
-  const [templated, setTemplated] = useState(false);
+  /** A failed save opened this section: it keeps the save button though nothing changed in it. */
+  const [sentTo, setSentTo] = useState<SettingsSection | null>(null);
   /** Task 325: the salon's photos (null while loading) and the one waiting for "remove?". */
   const [photos, setPhotos] = useState<SalonPhoto[] | null>(null);
   const [photoAttempt, setPhotoAttempt] = useState(0);
@@ -277,19 +288,19 @@ export function SalonScreen(props: {
       <Button label={failed ? t.retry : t.day.refresh} onPress={reload} />
     </>
   );
-  const dirty = useSalonValue(draft, () => draft?.dirty ?? false);
-  // Text inputs subscribe separately. The only other editable control in a
-  // section with text fields is the booking time step.
-  useSalonValue(draft, () => {
-    if (section === 'details' || section === 'legal') return null;
-    if (section === 'rules') return draft?.values.slotStepMinutes;
-    return draft?.values;
-  });
-  const templateRequests = useRef(new Map<LegalKey, object>());
-  useEffect(() => {
-    const pending = templateRequests.current;
-    return () => pending.clear();
-  }, [section, draft]);
+  const changedHere = useSalonValue(
+    draft,
+    () =>
+      !!draft &&
+      !!section &&
+      (section === sentTo
+        ? draft.dirty
+        : section !== 'vat' && draft.changedIn(sectionFields[section] ?? [])),
+  );
+  // These sections follow their own values, so typing does not redraw the whole screen.
+  useSalonValue(draft, () =>
+    section && ['details', 'rules', 'questions', 'legal'].includes(section) ? null : draft?.values,
+  );
 
   const dictionary = useRef(t);
   dictionary.current = t;
@@ -487,7 +498,7 @@ export function SalonScreen(props: {
     }
   }
 
-  const showErrorBySave = dirty && section === 'details';
+  const showErrorBySave = changedHere && section === 'details';
 
   const leaveProfile = useCallback(
     (open: () => void) => {
@@ -502,24 +513,39 @@ export function SalonScreen(props: {
     return open && (() => leaveProfile(open));
   }
 
-  const goBack = useCallback(() => {
+  const check = useLeaveCheck({
+    t,
+    dirty: changedHere,
+    what:
+      section === 'legal'
+        ? t.settings.changed.online
+        : section && section !== 'photos'
+          ? t.settings.changed[section]
+          : '',
+    busy,
+    save,
+    discard: () => {
+      if (section === sentTo) discard();
+      else if (section && section !== 'vat') draft?.revert(sectionFields[section] ?? []);
+      setError('');
+      setFieldProblem(null);
+      setDrinkErrors({});
+      setCountryError(false);
+    },
+  });
+  function goBack() {
     if (busy || photoWrite.current) return;
-    if (section) {
-      setSection(null);
+    if (!section) return leaveProfile(onBack);
+    if (!changedHere) {
       setError('');
       setInfo('');
-    } else {
-      leaveProfile(onBack);
     }
-  }, [section, busy, leaveProfile, onBack]);
-
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      goBack();
-      return true;
+    check.leave(() => {
+      setSection(null);
+      setSentTo(null);
     });
-    return () => sub.remove();
-  }, [goBack]);
+  }
+  useBackButton(goBack, !ownPages.includes(section));
 
   useEffect(() => {
     if (fieldProblem) invalidInput.current?.focus();
@@ -535,9 +561,7 @@ export function SalonScreen(props: {
     setError('');
     setInfo('');
     setFieldProblem(null);
-    setMissingLegal([]);
-    setReplacing(null);
-    setTemplated(false);
+    setSentTo(null);
   }
 
   const problems: Record<FieldProblem, string> = {
@@ -554,69 +578,47 @@ export function SalonScreen(props: {
     legalTooLong: s.legalTooLong,
   };
 
-  /** Task 324: the template replaces the text (asked first when something is written). */
-  async function insertTemplate(key: LegalKey, confirmed = false) {
-    if (!draft || templateRequests.current.has(key)) return;
-    const original = draft.values[key];
-    if (original.trim() && !confirmed) {
-      setReplacing(key);
-      return;
-    }
-    const signal = lifetime.current!.signal;
-    const request = {};
-    templateRequests.current.set(key, request);
-    const current = () => !signal.aborted && templateRequests.current.get(key) === request;
-    setReplacing(null);
-    setError('');
-    try {
-      const templates = await api.legalTemplates(salon.orgId, salon.locationId);
-      if (!current() || draft.values[key] !== original) return;
-      draft.change(key, templates[key]);
-      setMissingLegal((keys) => keys.filter((field) => field !== key));
-      setTemplated(true);
-    } catch (e) {
-      if (current()) setError(errorText(e, t) || t.error.network);
-    } finally {
-      if (current()) templateRequests.current.delete(key);
-    }
+  /** The save could not finish: show where the person has to look. */
+  function sendTo(next: SettingsSection) {
+    setSection(next);
+    setSentTo(next);
   }
 
-  async function save() {
-    if (!location || !draft || saving.current) return;
+  async function save(): Promise<boolean> {
+    if (!location || !draft || saving.current) return false;
     const form = draft.values;
     setError('');
     setInfo('');
     setFieldProblem(null);
-    setMissingLegal([]);
     setValidateMenu(true);
     setDrinkErrors({});
     if (form.drinkMenu.some((row) => !row.name.trim())) {
-      setSection('questions');
-      return;
+      sendTo('questions');
+      return false;
     }
     const market = countries.find((c) => c.country === form.country);
     const changedCountry = draft.countryOrCurrencyChanged;
     if (changedCountry && (!market || market.currency !== form.currency)) {
-      setSection('country');
-      return;
+      sendTo('country');
+      return false;
     }
     // A country change can invalidate even an untouched postal code.
     const postalCode = changedCountry
       ? normalizePostalCode(form.postalCode, market?.postalCodePattern)
       : form.postalCode;
     if (postalCode === null) {
-      setSection('details');
+      sendTo('details');
       setFieldProblem('postalCode');
-      return;
+      return false;
     }
     const checked = salonChanges(location, { ...form, postalCode }, market?.postalCodePattern);
     if ('problem' in checked) {
-      if (checked.problem === 'legalTooLong') setSection('legal');
-      else if (['lead', 'horizon', 'deadline'].includes(checked.problem)) setSection('rules');
-      else setSection('details');
+      if (checked.problem === 'legalTooLong') sendTo('legal');
+      else if (['lead', 'horizon', 'deadline'].includes(checked.problem)) sendTo('rules');
+      else sendTo('details');
       if (checked.problem === 'legalTooLong') setError(problems.legalTooLong);
       else setFieldProblem(checked.problem);
-      return;
+      return false;
     }
     const email =
       form.email === (location.email ?? '')
@@ -624,21 +626,21 @@ export function SalonScreen(props: {
         : form.email.trim().toLowerCase() || null;
     const contact = email ? parseContact(email) : null;
     if (email !== location.email && email && (!contact || !('email' in contact))) {
-      setSection('details');
+      sendTo('details');
       setFieldProblem('email');
-      return;
+      return false;
     }
     const changes = email === location.email ? checked.changes : { ...checked.changes, email };
     const hasPhotoEdits = form.drinkMenu.some((row) => row.photo !== undefined);
     if (!hasPhotoEdits && Object.keys(changes).length === 0) {
       setDraft(new SalonDraft(settingsForm(location)));
-      setTemplated(false);
+      setSentTo(null);
       setInfo(s.nothing);
-      return;
+      return true;
     }
     if (draft.hasConflict && error !== s.changedMeanwhile) {
       setError(s.changedMeanwhile);
-      return;
+      return false;
     }
     const signal = lifetime.current!.signal;
     saving.current = true;
@@ -650,12 +652,12 @@ export function SalonScreen(props: {
         // Check the version before replaying a lost PATCH. The list omits the
         // drink menu, so fetch full details whenever the version has advanced.
         const locations = await withNetworkTimeout(api.locations(salon.orgId), signal);
-        if (signal.aborted) return;
+        if (signal.aborted) return false;
         const version = locations.find((item) => item.id === salon.locationId)?.version;
         if (version !== location.version) {
           saved = await api.location(salon.orgId, salon.locationId, signal);
           checkLocation(saved, salon);
-          if (signal.aborted) return;
+          if (signal.aborted) return false;
           uncertain.current = null;
           const confirmed = matchesSettings(saved, previous.changes);
           // A field reverted to its old value drops out of the new PATCH.
@@ -670,7 +672,7 @@ export function SalonScreen(props: {
             if (saved.name !== location.name) onRenamed(saved.name);
             if (saved.currency !== location.currency) updateCurrency?.(saved.id, saved.currency);
             if (!confirmed) setError(s.changedMeanwhile);
-            return;
+            return false;
           }
         }
         uncertain.current = null;
@@ -685,29 +687,29 @@ export function SalonScreen(props: {
           );
           checkLocation(saved, salon, changes);
         } catch (cause) {
-          if (signal.aborted) return;
+          if (signal.aborted) return false;
           if (cause instanceof OfflineError || cause instanceof TypeError)
             uncertain.current = { changes, submitted: form };
           if (!(cause instanceof ApiError && cause.status === 409)) throw cause;
           locationCache.clear(salon);
           saved = await api.location(salon.orgId, salon.locationId, signal);
           checkLocation(saved, salon);
-          if (signal.aborted) return;
+          if (signal.aborted) return false;
           if (!matchesSettings(saved, changes)) {
             setLocation(saved);
             setDraft(draft.afterConflict(saved));
             setError(s.changedMeanwhile);
-            return;
+            return false;
           }
         }
       }
-      if (signal.aborted) return;
+      if (signal.aborted) return false;
       const pendingById = drinkPhotos(form.drinkMenu, saved.drinkMenu ?? []);
       if (!pendingById) {
         setLocation(saved);
         setDraft(draft.afterConflict(saved));
         setError(s.changedMeanwhile);
-        return;
+        return false;
       }
       // Drink PUT replaces the photo and gives it a new URL. Check only
       // interrupted files still selected for the same drink, before replay.
@@ -716,7 +718,7 @@ export function SalonScreen(props: {
       );
       if (interrupted.length && saved.drinkMenu) {
         const fresh = await api.location(salon.orgId, salon.locationId, signal);
-        if (signal.aborted) return;
+        if (signal.aborted) return false;
         const menu = saved.drinkMenu.map((row) => {
           const pending = interrupted.find(([id]) => id === row.id);
           const current = fresh.drinkMenu?.find((item) => item.id === row.id);
@@ -770,7 +772,7 @@ export function SalonScreen(props: {
         );
         saved = { ...saved, drinkMenu: updated };
       }
-      if (signal.aborted) return;
+      if (signal.aborted) return false;
       locationCache.set(salon, saved);
       setLocation(saved);
       const next = draft.afterSave(form, saved);
@@ -782,29 +784,30 @@ export function SalonScreen(props: {
           ),
         );
         setDrinkErrors(failed);
-        setSection('questions');
+        sendTo('questions');
       }
       setDraft(next);
-      setTemplated(false);
-      if (!Object.keys(failed).length) setInfo(s.saved);
+      const complete = !Object.keys(failed).length;
+      if (complete) {
+        setSentTo(null);
+        setInfo(s.saved);
+      }
       if (saved.currency !== location.currency) updateCurrency?.(saved.id, saved.currency);
       if (saved.name !== location.name) onRenamed(saved.name);
+      return complete;
     } catch (e) {
       locationCache.clear(salon);
-      if (signal.aborted) return;
+      if (signal.aborted) return false;
       const problem = saveProblem(e);
       if (
         e instanceof ApiError &&
         e.details.some((d) => d.path === 'country' || d.path === 'currency')
       ) {
-        setSection('country');
+        sendTo('country');
         setCountryError(true);
         reload();
       } else if (problem === 'legalTexts') {
-        setSection('legal');
-        const missing = LEGAL_KEYS.filter((key) => !draft.values[key].trim());
-        if (missing.length) setMissingLegal(missing);
-        else setError(s.legalTexts);
+        sendTo('legal');
       } else if (problem === 'changedMeanwhile') {
         setError(s.changedMeanwhile);
       } else {
@@ -820,7 +823,7 @@ export function SalonScreen(props: {
             )
             .find((issue) => issue !== undefined);
         if (field) {
-          setSection(['lead', 'horizon', 'deadline'].includes(field) ? 'rules' : 'details');
+          sendTo(['lead', 'horizon', 'deadline'].includes(field) ? 'rules' : 'details');
           setFieldProblem(field);
         } else if (changes.drinkMenu?.length && e instanceof ApiError) {
           const index = Number(e.details[0]?.path.match(/drinkMenu\.(\d+)/)?.[1]) || 0;
@@ -828,9 +831,10 @@ export function SalonScreen(props: {
             [form.drinkMenu[index]?.key ?? form.drinkMenu[0]!.key]:
               errorText(e, t) || t.error.network,
           });
-          setSection('questions');
+          sendTo('questions');
         } else setError(errorText(e, t) || t.error.network);
       }
+      return false;
     } finally {
       saving.current = false;
       if (!signal.aborted) setBusy(false);
@@ -838,17 +842,7 @@ export function SalonScreen(props: {
   }
 
   const field = (
-    key:
-      | 'name'
-      | 'addressLine'
-      | 'city'
-      | 'postalCode'
-      | 'phone'
-      | 'email'
-      | 'minLeadMinutes'
-      | 'bookingHorizonDays'
-      | 'clientCancelDeadlineMinutes'
-      | 'coordinates',
+    key: 'name' | 'addressLine' | 'city' | 'postalCode' | 'phone' | 'email' | 'coordinates',
     label: string,
     options: {
       maxLength?: number;
@@ -892,24 +886,11 @@ export function SalonScreen(props: {
     ) : null;
   };
 
-  /** Task 320: one question on the last booking step, switched on or off. */
-  const question = (key: 'askMood' | 'askDrink' | 'askNote', text: string, label: string) =>
-    form && draft ? (
-      <View style={[styles.switchRow, { marginTop: 10 }]}>
-        <Text aria-hidden style={[styles.value, { flex: 1, fontWeight: '400' }]}>
-          {text}
-        </Text>
-        <Switch
-          style={switchTouchTarget}
-          accessibilityLabel={label}
-          value={form[key]}
-          onValueChange={(on) => draft.change(key, on)}
-          trackColor={{ true: colors.accent, false: colors.line }}
-        />
-      </View>
-    ) : null;
-
-  const languages = staffLanguageCodes(form?.languages ?? [], locale);
+  const w = t.settings;
+  const days = Number(form?.bookingHorizonDays);
+  const rulesHint = days
+    ? `${w.rules.horizon} ${fill(w.rules.ahead, { n: countText(days, 'day', locale) })}`
+    : w.rules.step;
   const sections: { key: SettingsSection; icon: string; title: string; hint: string }[] = [
     {
       key: 'online',
@@ -933,11 +914,16 @@ export function SalonScreen(props: {
             hint: t.accounting[form?.settlementMode ?? 'managers'],
           },
         ]),
-    { key: 'languages', icon: '◎', title: s.languages, hint: s.languagesHint },
+    { key: 'languages', icon: '◎', title: s.languages, hint: w.languages.hint },
     { key: 'country', icon: '◷', title: s.country, hint: s.timeZoneHint },
-    { key: 'rules', icon: '▦', title: s.rules, hint: s.stepHint },
-    { key: 'questions', icon: '?', title: s.questions, hint: s.questionsHint },
-    { key: 'legal', icon: '§', title: s.legal, hint: s.legalHint },
+    { key: 'rules', icon: '▦', title: s.rules, hint: rulesHint },
+    { key: 'questions', icon: '?', title: s.questions, hint: w.questions.hint },
+    {
+      key: 'legal',
+      icon: '§',
+      title: w.legal.title,
+      hint: `${w.legal.terms} · ${w.legal.privacy}`,
+    },
     { key: 'photos', icon: '▧', title: s.photos, hint: s.photosHint },
   ];
   const vat = {
@@ -975,6 +961,36 @@ export function SalonScreen(props: {
           if (props.openPercents) leaveProfile(props.openPercents);
         }}
       />
+    );
+  if (section === 'languages')
+    return (
+      <SalonLanguagesScreen
+        api={api}
+        t={t}
+        locale={locale}
+        salon={salon}
+        title={s.languages}
+        onBack={goBack}
+      />
+    );
+  if (section === 'legal' && draft && location)
+    return (
+      <>
+        <LegalScreen
+          api={api}
+          t={t}
+          salon={salon}
+          location={location}
+          draft={draft}
+          busy={busy}
+          error={inlineError(error)}
+          info={info}
+          blocked={sentTo === 'legal'}
+          save={save}
+          onBack={goBack}
+        />
+        {check.sheet}
+      </>
     );
   return (
     <View style={{ flex: 1 }}>
@@ -1174,10 +1190,7 @@ export function SalonScreen(props: {
                       style={switchTouchTarget}
                       accessibilityLabel={s.online}
                       value={form.onlineBookingEnabled}
-                      onValueChange={(onlineBookingEnabled) => {
-                        draft.change('onlineBookingEnabled', onlineBookingEnabled);
-                        if (!onlineBookingEnabled) setMissingLegal([]);
-                      }}
+                      onValueChange={(on) => draft.change('onlineBookingEnabled', on)}
                       trackColor={{ true: colors.accent, false: colors.line }}
                     />
                   </View>
@@ -1230,34 +1243,6 @@ export function SalonScreen(props: {
                   })}
                 </Card>
               ),
-              languages: () => (
-                <Card>
-                  <Text style={styles.section}>{s.languages}</Text>
-                  <Text style={styles.small}>{s.languagesHint}</Text>
-                  <View style={[styles.row, { marginTop: 10 }]}>
-                    {SPOKEN.map((l) => {
-                      const on = form.languages.includes(l.code);
-                      return (
-                        <Pressable
-                          key={l.code}
-                          accessibilityRole="checkbox"
-                          accessibilityLabel={l.name}
-                          accessibilityState={{ checked: on }}
-                          aria-checked={on}
-                          onPress={() =>
-                            draft.change('languages', toggleLanguage(form.languages, l.code))
-                          }
-                          style={[styles.chip, on && styles.chipOn]}
-                        >
-                          <Text style={[styles.chipText, on && { color: colors.card }]}>
-                            {l.flag} {l.name}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </Card>
-              ),
               country: () => (
                 <Card>
                   <Text style={styles.section}>{s.country}</Text>
@@ -1306,153 +1291,40 @@ export function SalonScreen(props: {
                 </Card>
               ),
               rules: () => (
-                <Card>
-                  <Text style={styles.section}>{s.rules}</Text>
-                  {field('minLeadMinutes', s.lead, {
-                    maxLength: 5,
-                    keyboardType: 'number-pad',
-                    hint: s.leadHint,
-                  })}
-                  {field('bookingHorizonDays', s.horizon, {
-                    maxLength: 3,
-                    keyboardType: 'number-pad',
-                  })}
-                  {field('clientCancelDeadlineMinutes', s.deadline, {
-                    maxLength: 5,
-                    keyboardType: 'number-pad',
-                    hint: s.deadlineHint,
-                  })}
-                  <View style={styles.field}>
-                    <Text style={styles.label}>{s.step}</Text>
-                    <View role="group" accessibilityLabel={s.step} style={styles.row}>
-                      {SLOT_STEPS.map((minutes) => (
-                        <Chip
-                          key={minutes}
-                          label={fill(s.stepMinutes, { n: String(minutes) })}
-                          on={form.slotStepMinutes === minutes}
-                          onPress={() => draft.change('slotStepMinutes', minutes)}
-                        />
-                      ))}
-                    </View>
-                    <Text style={styles.small}>{s.stepHint}</Text>
-                  </View>
-                </Card>
+                <BookingRulesSection
+                  draft={draft}
+                  t={t}
+                  locale={locale}
+                  problems={
+                    fieldProblem === 'lead' ||
+                    fieldProblem === 'horizon' ||
+                    fieldProblem === 'deadline'
+                      ? { [fieldProblem]: problems[fieldProblem] }
+                      : {}
+                  }
+                />
               ),
               questions: () => (
-                <Card>
-                  <Text style={styles.section}>{s.questions}</Text>
-                  <Text style={styles.small}>{s.questionsHint}</Text>
-                  {question(
-                    'askMood',
-                    `${MOOD_ICON.chat} ${MOOD_ICON.quiet} ${MOOD_ICON.relax} ${s.askMood}`,
-                    s.askMood,
-                  )}
-                  {question('askDrink', `${DRINK_ICON.coffee} ${s.askDrink}`, s.askDrink)}
-                  {form.askDrink ||
-                  Object.keys(drinkErrors).length > 0 ||
-                  (validateMenu && form.drinkMenu.some((row) => !row.name.trim())) ? (
-                    <DrinkMenuEditor
-                      draft={draft}
-                      api={api}
-                      t={t}
-                      busy={busy}
-                      validate={validateMenu}
-                      errors={drinkErrors}
-                      inlineError={inlineError}
-                    />
-                  ) : null}
-                  {question('askNote', `✍️ ${s.askNote}`, s.askNote)}
-                </Card>
+                <BookingQuestionsSection
+                  draft={draft}
+                  api={api}
+                  t={t}
+                  busy={busy}
+                  validate={validateMenu}
+                  errors={drinkErrors}
+                  inlineError={inlineError}
+                />
               ),
-              legal: () => (
-                <Card>
-                  <Text style={styles.section}>{s.legal}</Text>
-                  <Text style={styles.small}>{s.legalHint}</Text>
-                  {missingLegal.length === LEGAL_KEYS.length && (
-                    <Text role="note" style={styles.note}>
-                      {s.legalTexts}
-                    </Text>
-                  )}
-                  {LEGAL_KEYS.map((key) => {
-                    const required = missingLegal.includes(key);
-                    const label = key === 'bookingTerms' ? s.terms : s.privacy;
-                    return (
-                      <View key={key} style={[styles.field, { marginTop: 10 }]}>
-                        <Text style={styles.label}>{label}</Text>
-                        <FormGroup>
-                          <SalonDraftInput
-                            draft={draft}
-                            field={key}
-                            accessibilityLabel={label}
-                            aria-invalid={required}
-                            aria-describedby={required ? `salon-error-${key}` : undefined}
-                            accessibilityHint={required ? s.legalRequired : undefined}
-                            onEdited={() => {
-                              if (replacing === key) setReplacing(null);
-                              if (required && draft.values[key].trim()) {
-                                setMissingLegal((keys) => keys.filter((field) => field !== key));
-                              }
-                            }}
-                            maxLength={50000}
-                            multiline
-                            numberOfLines={8}
-                            style={[styles.input, styles.legal, required && styles.invalid]}
-                          />
-                          {required && (
-                            <View nativeID={`salon-error-${key}`}>
-                              <ErrorText>{`! ${s.legalRequired}`}</ErrorText>
-                            </View>
-                          )}
-                        </FormGroup>
-                        {replacing === key ? (
-                          <View style={styles.row}>
-                            <Text style={[styles.small, { flexBasis: '100%' }]}>
-                              {s.replaceAsk}
-                            </Text>
-                            <Button
-                              kind="secondary"
-                              label={s.replaceYes}
-                              onPress={() => void insertTemplate(key, true)}
-                            />
-                            <Button
-                              kind="link"
-                              label={s.replaceNo}
-                              onPress={() => setReplacing(null)}
-                            />
-                          </View>
-                        ) : (
-                          <View style={styles.row}>
-                            <Button
-                              kind="link"
-                              label={s.useTemplate}
-                              a11yLabel={`${s.useTemplate}: ${label}`}
-                              onPress={() => void insertTemplate(key)}
-                            />
-                          </View>
-                        )}
-                      </View>
-                    );
-                  })}
-                  <Text style={styles.small}>{s.markdownHint}</Text>
-                  {templated ? (
-                    <Text role="note" style={[styles.note, { marginTop: 10 }]}>
-                      {s.templateNote}
-                    </Text>
-                  ) : null}
-                  <LegalPlaceholders draft={draft} t={t} />
-                </Card>
-              ),
+              // Shown by their own screens above, as soon as the salon is read.
+              languages: () => null,
+              legal: () => null,
             }[selected.key]()
           ) : (
             <Card>
               {menu.map((item) => (
                 <Pressable
                   accessibilityLabel={item.title}
-                  accessibilityHint={
-                    item.key === 'details' && languages
-                      ? item.hint + ' · ' + languages.label
-                      : item.hint
-                  }
+                  accessibilityHint={item.hint}
                   key={item.key}
                   accessibilityRole="button"
                   onPress={() => {
@@ -1468,11 +1340,6 @@ export function SalonScreen(props: {
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.value}>{item.title}</Text>
                     <Text style={styles.small}>{item.hint}</Text>
-                    {item.key === 'details' && languages && (
-                      <Text accessibilityLabel={languages.label} style={styles.small}>
-                        {languages.text}
-                      </Text>
-                    )}
                   </View>
                   <Text aria-hidden style={styles.small}>
                     ›
@@ -1491,39 +1358,17 @@ export function SalonScreen(props: {
           <Text style={styles.muted}>{t.loading}</Text>
         )}
       </ScrollView>
-      {dirty ? (
-        <View style={styles.saveBar}>
-          {error && showErrorBySave ? <ErrorText>{inlineError(error)}</ErrorText> : null}
-          <View style={styles.saveActions}>
-            <Text accessibilityLiveRegion="polite" style={styles.value}>
-              {t.navigation.unsaved}
-            </Text>
-            <View style={[styles.row, { maxWidth: '100%' }]}>
-              <Button
-                compact
-                kind="secondary"
-                label={t.navigation.discard}
-                disabled={busy}
-                onPress={discard}
-              />
-              <Button compact label={s.save} busy={busy} onPress={() => void save()} />
-            </View>
-          </View>
-        </View>
+      {changedHere ? (
+        <SaveBar
+          label={s.save}
+          busy={busy}
+          error={error && showErrorBySave ? inlineError(error) : undefined}
+          onSave={save}
+        />
       ) : null}
+      {check.sheet}
     </View>
   );
-}
-
-function LegalPlaceholders({ draft, t }: { draft: SalonDraft; t: Dictionary }) {
-  const missing = useSalonValue(draft, () =>
-    placeholders(draft.values.bookingTerms, draft.values.privacyPolicy).join(', '),
-  );
-  return missing ? (
-    <Text role="status" style={[styles.note, { marginTop: 10 }]}>
-      {fill(t.salon.missing, { list: missing })}
-    </Text>
-  ) : null;
 }
 
 /**
@@ -1630,21 +1475,6 @@ export function ChoiceList<T extends string>(props: {
   );
 }
 
-function Chip(props: { label: string; on: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityLabel={props.label}
-      accessibilityRole="button"
-      aria-pressed={props.on}
-      accessibilityState={{ selected: props.on }}
-      onPress={props.onPress}
-      style={[styles.chip, props.on && styles.chipOn]}
-    >
-      <Text style={[styles.chipText, props.on && { color: colors.card }]}>{props.label}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   invalid: { borderColor: colors.danger },
   measure: { position: 'absolute', opacity: 0, fontSize: 16 },
@@ -1657,20 +1487,6 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.line,
   },
   settingsIcon: { color: colors.ink, fontSize: 19, width: 24, textAlign: 'center' },
-  saveBar: {
-    backgroundColor: colors.card,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-    padding: 8,
-    gap: 6,
-  },
-  saveActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
   screen: { padding: 20, gap: 12 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   switchRow: { flexDirection: 'row', gap: 12, alignItems: 'center' },

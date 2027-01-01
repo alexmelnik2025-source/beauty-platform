@@ -182,6 +182,19 @@ export class SalonDraft {
     return this.changed.has('country') || this.changed.has('currency');
   }
 
+  /** Did anything in this part of the settings change? */
+  changedIn(keys: readonly (keyof SalonEdits)[]) {
+    return keys.some((key) => this.changed.has(key));
+  }
+
+  /** "Не сохранять": these fields get their saved values back. */
+  revert(keys: readonly (keyof SalonEdits)[]) {
+    const saved = Object.fromEntries(keys.map((key) => [key, this.saved[key]]));
+    this.values = { ...this.values, ...saved };
+    for (const key of keys) this.changed.delete(key);
+    this.listeners.forEach((listener) => listener());
+  }
+
   get dirty() {
     return this.changed.size > 0;
   }

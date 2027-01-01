@@ -1,9 +1,10 @@
 import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
+import { SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
 import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -283,26 +284,25 @@ export function ScheduleScreen(props: {
     setSpecialProblem(false);
     setOffProblem('');
   }
+  const check = useLeaveCheck({
+    t,
+    dirty: canEdit && weekChanged,
+    what: t.settings.changed.hours,
+    busy,
+    save: saveWeek,
+    discard: () => {
+      resetWeek();
+      setBadDay(null);
+    },
+  });
   function goBack() {
     if (page) {
       if (writing.current) return;
       setError('');
       closePage();
-    } else onBack();
+    } else check.leave(onBack);
   }
-  const latestBack = useRef(goBack);
-  useEffect(() => {
-    latestBack.current = goBack;
-  });
-
-  // Android "back" closes the open page or the schedule instead of the app.
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      latestBack.current();
-      return true;
-    });
-    return () => sub.remove();
-  }, []);
+  useBackButton(goBack);
 
   const failedWrite = useRef<'hours' | 'offs'>('hours');
   async function run(
@@ -310,8 +310,8 @@ export function ScheduleScreen(props: {
     action: () => Promise<void | false>,
     done: string,
     onSuccess?: () => void,
-  ) {
-    if (!canEdit || writing.current) return;
+  ): Promise<boolean> {
+    if (!canEdit || writing.current) return false;
     writing.current = true;
     // Verification reads must reach the server, even after an uncertain write.
     scheduleReads[section].clear(salon);
@@ -319,12 +319,14 @@ export function ScheduleScreen(props: {
     setError('');
     setInfo('');
     try {
-      if ((await action()) === false) return;
+      if ((await action()) === false) return false;
       onSuccess?.();
       setInfo(done);
+      return true;
     } catch (e) {
       failedWrite.current = section;
       setError(errorText(e, t) || t.error.network);
+      return false;
     } finally {
       scheduleReads[section].clear(salon);
       writing.current = false;
@@ -414,17 +416,15 @@ export function ScheduleScreen(props: {
     );
   }
 
-  async function saveWeek() {
-    if (!week) return;
-    if (!weekChanged) {
-      setError('');
-      setInfo(t.rights.nothing);
-      return;
-    }
+  async function saveWeek(): Promise<boolean> {
+    if (!week) return false;
     const body = weeklyBody(week);
-    if (!body.ok) return setBadDay(body.weekday);
+    if (!body.ok) {
+      setBadDay(body.weekday);
+      return false;
+    }
     setBadDay(null);
-    await run(
+    return run(
       'hours',
       async () => {
         if (verifyWeek.current) {
@@ -811,22 +811,6 @@ export function ScheduleScreen(props: {
                     );
                   })}
                 </View>
-                {weekChanged ? (
-                  <View style={styles.row}>
-                    <Text role="status" style={styles.small}>
-                      {t.navigation.unsaved}
-                    </Text>
-                    <Button
-                      kind="link"
-                      disabled={busy}
-                      label={s.cancel}
-                      onPress={() => {
-                        resetWeek();
-                        setBadDay(null);
-                      }}
-                    />
-                  </View>
-                ) : null}
                 <Button
                   kind="secondary"
                   disabled={busy || !week[1]}
@@ -1046,11 +1030,10 @@ export function ScheduleScreen(props: {
           />
         ) : null}
       </ScrollView>
-      {canEdit && week && !addingBreak ? (
-        <View style={styles.footer}>
-          <Button label={s.saveWeek} busy={busy} onPress={() => void saveWeek()} />
-        </View>
+      {canEdit && weekChanged && !addingBreak ? (
+        <SaveBar label={t.settings.save} busy={busy} onSave={saveWeek} />
       ) : null}
+      {check.sheet}
     </View>
   );
 }

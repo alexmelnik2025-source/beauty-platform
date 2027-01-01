@@ -56,7 +56,10 @@ export function hasWeeklyHours(hours: Pick<WorkingHours, 'weekly'>): boolean {
 }
 
 export function setupState(input: {
-  location: Pick<Location, 'bookingTerms' | 'privacyPolicy' | 'onlineBookingEnabled'>;
+  location: Pick<
+    Location,
+    'bookingTerms' | 'privacyPolicy' | 'onlineBookingEnabled' | 'legalReady'
+  >;
   services: ServiceList;
   staff: StaffList;
   /** Whether a bookable specialist has weekly hours (false when nobody is bookable). */
@@ -67,7 +70,10 @@ export function setupState(input: {
     services: Array.isArray(input.services) && input.services.some(isActiveService),
     team: hasTeam,
     hours: hasTeam && input.hoursSet === true,
-    legal: hasText(input.location?.bookingTerms) && hasText(input.location?.privacyPolicy),
+    // A Polish salon with its company details filled in already has the base texts.
+    legal:
+      input.location?.legalReady ??
+      (hasText(input.location?.bookingTerms) && hasText(input.location?.privacyPolicy)),
     online: input.location?.onlineBookingEnabled === true,
   };
   return SETUP_STEPS.map((step) => ({ step, done: done[step] }));

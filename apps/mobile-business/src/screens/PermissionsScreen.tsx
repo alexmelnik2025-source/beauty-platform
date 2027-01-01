@@ -1,6 +1,6 @@
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { BackHandler, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -40,6 +40,7 @@ import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { permissionDifferences } from './permissionDifferences';
 import { readWhileOpen } from './BookingLinkScreen';
 import { SalonReadCache } from './HistoryScreen';
+import { SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
 import type { SalonChoice } from './SalonsScreen';
 
 function permissionLabel(key: string, t: Dictionary) {
@@ -246,22 +247,34 @@ function SalonPermissions(props: Props) {
 
   const personOpen = !!editing;
   const tuning = personOpen && !!editor?.tune && rights?.access !== 'reception';
-  /** One step back: "Ustaw osobno" → the person → the list → the team. Choices stay as a draft. */
-  const goBack = useCallback(() => {
+  const memberDirty =
+    !!member &&
+    !!editing &&
+    !memberUnchanged(member, editing.categoryId, editing.overrides, editing.access);
+  const categoryDirty =
+    !!savedCategory &&
+    !!catForm &&
+    (savedCategory.name !== catForm.name ||
+      Object.entries(catForm.permissions).some(
+        ([key, on]) => savedCategory.permissions[key as PermissionKey] !== on,
+      ));
+  const check = useLeaveCheck({
+    t,
+    dirty: personOpen ? memberDirty : categoryDirty,
+    what: t.settings.changed.rights,
+    busy,
+    save: async () => (member ? saveMember(member) : saveCategory()),
+    discard: closeEditor,
+  });
+  /** One step back: "Ustaw osobno" → the person → the list → the team. */
+  function goBack() {
     if (pending.current) return;
     setError('');
     if (tuning) setEditor((current) => current && { ...current, tune: false });
-    else if (personOpen) setEditor(null);
-    else onBack();
-  }, [tuning, personOpen, setEditor, onBack]);
-
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      goBack();
-      return true;
-    });
-    return () => sub.remove();
-  }, [goBack]);
+    else if (personOpen) check.leave(() => setEditor(null));
+    else check.leave(categoryDirty ? () => {} : onBack);
+  }
+  useBackButton(goBack);
 
   async function run(
     action: (() => Promise<Directory>) | 'reload',
@@ -325,8 +338,8 @@ function SalonPermissions(props: Props) {
     setNameError(undefined);
   }
 
-  async function saveMember(member: Member) {
-    if (!editing) return;
+  async function saveMember(member: Member): Promise<boolean> {
+    if (!editing) return false;
     const matches = (current: Directory) =>
       current.people.some(
         (person) =>
@@ -335,15 +348,14 @@ function SalonPermissions(props: Props) {
       );
     // A conflict invalidated the member version. Retry only the failed read.
     if (loadFailure) {
-      await run('reload', r.saved, closeEditor, matches);
-      return;
+      return run('reload', r.saved, closeEditor, matches);
     }
     if (memberUnchanged(member, editing.categoryId, editing.overrides, editing.access)) {
       closeEditor();
       setInfo(r.nothing);
-      return;
+      return true;
     }
-    await run(
+    return run(
       async () => {
         const saved = await api.setMemberPermissions(salon.orgId, member.membershipId, {
           version: member.version,
@@ -380,14 +392,14 @@ function SalonPermissions(props: Props) {
     );
   }
 
-  async function saveCategory() {
-    if (!catForm || !categoryId || !catalog) return;
+  async function saveCategory(): Promise<boolean> {
+    if (!catForm || !categoryId || !catalog) return false;
     const body = categoryBody(catForm);
     if (!body.ok) {
       setError('');
       setNameError(r.noName);
       categoryNameInput.current?.focus();
-      return;
+      return false;
     }
     const existing = categoriesById.get(categoryId);
     const matches = (category: Category) =>
@@ -397,7 +409,7 @@ function SalonPermissions(props: Props) {
       retry &&
       retry.name === body.name &&
       catalog.every(({ key }) => retry.permissions[key] === body.permissions[key]);
-    await run(
+    return run(
       async () => {
         let list = categories;
         if (canRecover) {
@@ -676,7 +688,6 @@ function SalonPermissions(props: Props) {
   }
 
   function personPage(member: Member, open: MemberRights) {
-    const unchanged = memberUnchanged(member, open.categoryId, open.overrides, open.access);
     return (
       <View style={styles.page}>
         <ScrollView
@@ -701,27 +712,20 @@ function SalonPermissions(props: Props) {
               onChange={toggleSelling}
             />
           ) : null}
-          {!unchanged ? (
-            <View style={styles.row}>
-              <Text role="status" style={styles.small}>
-                {t.navigation.unsaved}
-              </Text>
-              <Button kind="link" disabled={busy} label={r.cancel} onPress={closeEditor} />
-            </View>
-          ) : null}
         </ScrollView>
-        <View style={styles.footer}>
-          {loadFailure
-            ? actionError(errorText(loadFailure.cause, t) || t.error.network)
-            : error
-              ? actionError(error)
-              : null}
-          <Button
+        {loadFailure || error ? (
+          <View style={{ paddingHorizontal: 20 }}>
+            {actionError(loadFailure ? errorText(loadFailure.cause, t) || t.error.network : error)}
+          </View>
+        ) : null}
+        {memberDirty || loadFailure ? (
+          <SaveBar
             label={loadFailure ? t.retry : r.save}
             busy={busy}
-            onPress={() => saveMember(member)}
+            onSave={() => saveMember(member)}
           />
-        </View>
+        ) : null}
+        {check.sheet}
       </View>
     );
   }
@@ -753,9 +757,6 @@ function SalonPermissions(props: Props) {
 
   function categoryEditor() {
     if (!catForm || !catalog || !savedCategory) return null;
-    const dirty =
-      savedCategory.name !== catForm.name ||
-      catalog.some(({ key }) => savedCategory.permissions[key] !== catForm.permissions[key]);
     return (
       <Card>
         <Text nativeID="category-name-label" style={styles.label}>
@@ -791,16 +792,18 @@ function SalonPermissions(props: Props) {
           </Text>
         ) : null}
         {categorySwitches}
-        {dirty ? (
-          <Text role="status" style={styles.label}>
-            {t.navigation.unsaved}
-          </Text>
-        ) : null}
         {error ? actionError(error) : null}
-        <View style={styles.row}>
-          <Button label={r.save} busy={busy} onPress={saveCategory} />
+        {categoryDirty ? (
+          <Button
+            label={r.save}
+            busy={busy}
+            onPress={async () => {
+              await saveCategory();
+            }}
+          />
+        ) : (
           <Button kind="link" disabled={busy} label={r.cancel} onPress={closeEditor} />
-        </View>
+        )}
       </Card>
     );
   }
@@ -923,6 +926,7 @@ function SalonPermissions(props: Props) {
           ) : null}
         </>
       )}
+      {check.sheet}
     </ScrollView>
   );
 }

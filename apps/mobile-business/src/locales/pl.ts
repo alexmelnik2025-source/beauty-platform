@@ -1,3 +1,5 @@
+import { settingsWords } from './settingsWords';
+
 /** Polish — the base dictionary; the other languages must have exactly the same keys. */
 export const pl = {
   sellerProfile: {
@@ -2190,6 +2192,7 @@ export const pl = {
   },
   changeSalon: 'Zmień salon',
   signOut: 'Wyloguj się',
+  settings: settingsWords.pl,
   navigation: {
     calendar: 'Kalendarz',
     more: 'Więcej',
