@@ -60,7 +60,8 @@ export const createBlockSeriesSchema = z
     allowAppointments,
   })
   .refine(
-    (b) => b.start < b.end && b.end - b.start <= 24 * 60 * MINUTE_MS,
+    // The day the clocks go back has 25 hours; `createSeries` knows the salon's time zone.
+    (b) => b.start < b.end && b.end - b.start <= 25 * 60 * MINUTE_MS,
     'end must be after start, at most a day later',
   );
 export type CreateBlockSeriesInput = z.infer<typeof createBlockSeriesSchema>;
@@ -184,6 +185,28 @@ export class TimeBlocksService {
     const tz = location.timezone;
     const first = instantToLocal(input.start, tz);
     const duration = input.end - input.start;
+    const nextDay = addDays(first.date, 1);
+    if (duration > 24 * 60 * MINUTE_MS && input.end > zonedToInstant(nextDay, first.minute, tz)) {
+      throw new AppException(
+        HttpStatus.BAD_REQUEST,
+        'VALIDATION_ERROR',
+        'end must be after start, at most a day later',
+      );
+    }
+    // Within one day the block ends by the salon's clock, so a whole day stays whole when it has
+    // 23 or 25 hours. An overnight block keeps its length.
+    const last = instantToLocal(input.end, tz);
+    const endMinute =
+      last.date === first.date
+        ? last.minute
+        : last.date === nextDay && last.minute === 0
+          ? 24 * 60
+          : null;
+    const endOn = (date: string, start: number): number => {
+      const end = endMinute === null ? null : zonedToInstant(date, endMinute, tz);
+      // The clocks can skip the whole block (02:00–03:00 in spring).
+      return end !== null && end > start ? end : start + duration;
+    };
     const seriesId = randomUUID();
     const skippedDates: string[] = [];
     const blocks = await this.prisma.$transaction(async (tx) => {
@@ -194,7 +217,7 @@ export class TimeBlocksService {
       for (let week = 0; week < input.weeks; week++) {
         const date = addDays(first.date, 7 * week);
         const start = week === 0 ? input.start : zonedToInstant(date, first.minute, tz);
-        const end = start + duration;
+        const end = week === 0 ? input.end : endOn(date, start);
         const inTheWay = input.allowAppointments
           ? []
           : await this.inTheWay(tx, location, input.staffId, start, end);
