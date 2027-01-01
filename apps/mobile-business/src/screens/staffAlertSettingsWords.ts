@@ -112,7 +112,7 @@ export const alertSettingsWords = {
     noShowRebookOfferHint:
       'Klientas gaus el. laišką su rezervacijos nuoroda tik vieną kartą už vizitą.',
     tillDifference: '„Uždaryti kasą“: įspėti, kai grynųjų ar kortelių skirtumas viršija',
-    tillDifferenceValue: '{amount} zł',
+    tillDifferenceValue: '{amount} {currency}',
     save: 'Išsaugoti',
     saved: 'Išsaugota.',
   },
@@ -138,7 +138,7 @@ export const alertSettingsWords = {
     noShowRebookOfferHint: 'Der Kunde erhält pro Termin nur eine E-Mail mit Buchungslink.',
     tillDifference:
       '„Kasse abschließen“: warnen, wenn die Differenz bei Bargeld oder Karte größer ist als',
-    tillDifferenceValue: '{amount} zł',
+    tillDifferenceValue: '{amount} {currency}',
     save: 'Speichern',
     saved: 'Gespeichert.',
   },
@@ -164,7 +164,7 @@ export const alertSettingsWords = {
     noShowRebookOfferHint:
       'Le client reçoit un seul e-mail avec le lien de réservation par rendez-vous.',
     tillDifference: '« Clôturer la caisse » : avertir si l’écart en espèces ou carte dépasse',
-    tillDifferenceValue: '{amount} zł',
+    tillDifferenceValue: '{amount} {currency}',
     save: 'Enregistrer',
     saved: 'Enregistré.',
   },
@@ -188,7 +188,7 @@ export const alertSettingsWords = {
     noShowRebookOffer: 'Botón «Proponer otra fecha» en una cita «No asistió»',
     noShowRebookOfferHint: 'El cliente recibe un solo correo con el enlace de reserva por cita.',
     tillDifference: '«Cerrar caja»: avisar si la diferencia de efectivo o tarjeta supera',
-    tillDifferenceValue: '{amount} zł',
+    tillDifferenceValue: '{amount} {currency}',
     save: 'Guardar',
     saved: 'Guardado.',
   },
@@ -214,7 +214,7 @@ export const alertSettingsWords = {
     noShowRebookOfferHint:
       'Il cliente riceve una sola email con il link di prenotazione per appuntamento.',
     tillDifference: '«Chiudi cassa»: avvisa se la differenza in contanti o carta supera',
-    tillDifferenceValue: '{amount} zł',
+    tillDifferenceValue: '{amount} {currency}',
     save: 'Salva',
     saved: 'Salvato.',
   },
@@ -239,7 +239,7 @@ export const alertSettingsWords = {
     noShowRebookOfferHint:
       'O cliente recebe um só email com a ligação para marcar por cada marcação.',
     tillDifference: '«Fechar caixa»: avisar se a diferença em dinheiro ou cartão ultrapassar',
-    tillDifferenceValue: '{amount} zł',
+    tillDifferenceValue: '{amount} {currency}',
     save: 'Guardar',
     saved: 'Guardado.',
   },
