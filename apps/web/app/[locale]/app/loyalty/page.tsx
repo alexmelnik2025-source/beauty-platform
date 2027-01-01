@@ -351,7 +351,7 @@ export default function LoyaltyPage() {
               );
             })}
             {numberField('spendPercent', t.loyalty.spendCap)}
-            {numberField('minimumBalance', t.loyalty.minBalance)}
+            {numberField('minimumBalance', fill(t.loyalty.minBalance, { currency: symbol }))}
           </fieldset>
           {numberField('validityMonths', t.loyalty.months)}
           <span className="small muted">{t.loyalty.noLimitHint}</span>
@@ -369,7 +369,7 @@ export default function LoyaltyPage() {
           <summary>{t.loyalty.moreSettings}</summary>
           <TiersForm org={org} currency={symbol} />
 
-          <BonusRulesForm org={org} base={base} />
+          <BonusRulesForm org={org} base={base} currency={symbol} />
 
           <form
             noValidate
@@ -457,11 +457,15 @@ export default function LoyaltyPage() {
                 <span style={{ textAlign: 'right', marginLeft: 'auto' }}>
                   <strong>
                     {h.points > 0 ? '+' : ''}
-                    {formatPrice(Math.round(h.points * 100), 'PLN', tag)}
+                    {formatPrice(Math.round(h.points * 100), session.location.currency, tag)}
                   </strong>
                   <span className="muted" style={{ display: 'block' }}>
                     {fill(t.loyalty.balanceAfter, {
-                      count: formatPrice(Math.round(h.balanceAfter * 100), 'PLN', tag),
+                      count: formatPrice(
+                        Math.round(h.balanceAfter * 100),
+                        session.location.currency,
+                        tag,
+                      ),
                     })}
                   </span>
                 </span>

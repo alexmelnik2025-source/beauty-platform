@@ -7,7 +7,7 @@ import { ErrorBox, FieldError, Spinner } from '@/components/ui';
 import { useSubmitLock } from '@/lib/submit-lock';
 import { api, newIdempotencyKey } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
-import { formatPrice } from '@/lib/time';
+import { currencySymbol, formatPrice } from '@/lib/time';
 import type { LoyaltyAccount, LoyaltyProgram } from '@/lib/types';
 
 /** Salon bonuses, manual adjustments and existing coupons in the client card. */
@@ -77,7 +77,8 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
     );
   }
 
-  const money = (amount: number) => formatPrice(Math.round(amount * 100), 'PLN', tag);
+  const money = (amount: number) => formatPrice(Math.round(amount * 100), currency, tag);
+  const symbol = currencySymbol(currency, tag);
   const date = (iso: string) =>
     new Intl.DateTimeFormat(tag, {
       timeZone: timezone,
@@ -97,7 +98,7 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
       points === 0 ||
       Math.abs(points) > 100000
     ) {
-      found.points = t.loyalty.adjustPointsInvalid;
+      found.points = fill(t.loyalty.adjustPointsInvalid, { currency: symbol });
     }
     if (!adjust.reason.trim()) found.reason = t.onboarding.fieldRequired;
     else if (adjust.reason.trim().length < 3) found.reason = t.loyalty.adjustReasonShort;
@@ -217,7 +218,7 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
         <h4>{t.loyalty.adjustTitle}</h4>
         <div className="row">
           <label className="field" style={{ flex: '0 1 140px' }}>
-            <span>{t.loyalty.adjustPoints}</span>
+            <span>{fill(t.loyalty.adjustPoints, { currency: symbol })}</span>
             <input
               type="text"
               required
