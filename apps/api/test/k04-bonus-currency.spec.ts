@@ -264,9 +264,15 @@ it('one client, a salon in Lithuania and one in Poland: two balances, each in it
       place.owner.auth,
     ).expect(200);
     expect(report.body.bonusPayment).toMatchObject({ paid: 1, serviceGrosze: 2000 });
+    // The visits began an hour ago (see paidVisit): just after midnight that is yesterday's till.
+    const { startAt, location } = await ctx.prisma.appointment.findUniqueOrThrow({
+      where: { id },
+      select: { startAt: true, location: { select: { timezone: true } } },
+    });
+    const tillDay = localToday(+startAt, location.timezone);
     const till = await call(
       'get',
-      `${place.base}/reports/till-close?date=${today}`,
+      `${place.base}/reports/till-close?date=${tillDay}`,
       place.owner.auth,
     ).expect(200);
     // Every visit of the day in cash, less the bonuses.
