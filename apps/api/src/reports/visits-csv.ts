@@ -269,8 +269,8 @@ const TEXTS: Record<CsvLocale, CsvTexts> = {
       'Kuponai',
       'Lygio nuolaida',
       'Happy hours',
-      'Komisinis atlygis',
-      'Produktai',
+      'Komisiniai',
+      'Prekės',
       'Apmokėta dovanų kortele',
     ],
     method: {

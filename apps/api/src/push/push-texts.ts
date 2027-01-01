@@ -52,7 +52,7 @@ const TITLES: Record<Locale, Record<string, string>> = {
     'appointment.created': 'Naujas vizitas',
     'appointment.rescheduled': 'Vizitas perkeltas',
     'appointment.cancelled': 'Vizitas atšauktas',
-    'appointment.product_added': 'Klientas pridėjo produktą prie vizito',
+    'appointment.product_added': 'Klientas pridėjo prekę prie vizito',
   },
   de: {
     'appointment.booked': 'Neue Online-Buchung',

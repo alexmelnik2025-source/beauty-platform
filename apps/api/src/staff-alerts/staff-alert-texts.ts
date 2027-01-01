@@ -636,7 +636,7 @@ export const MONTHLY_WORDS: Record<Locale, MonthlyWords> = {
     statementSubject: 'Jūsų atsiskaitymas {month} — {salon}',
     statementLead: 'Sveiki, {name}!\n\nPateikiame Jūsų {month} atsiskaitymą, salonas {salon}:',
     services: 'Paslaugos',
-    products: 'Produktai',
+    products: 'Prekės',
     tips: 'Arbatpinigiai',
     payout: 'Išmokėtina suma',
     footer: 'Šį pranešimą galima išjungti programėlėje: Pranešimai → Pranešimų nustatymai.',

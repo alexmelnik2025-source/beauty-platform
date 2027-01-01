@@ -720,7 +720,7 @@ const USE_HEADERS: Record<CsvLocale, string[]> = {
     'Suma',
     'Už ką',
     'Priėmė',
-    'Grąžinta',
+    'Atšaukta',
     'Vizitas',
     'Vizito specialistas',
   ],

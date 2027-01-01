@@ -157,11 +157,11 @@ const WORDS: Record<Locale, Words> = {
     next: 'Nëse nuk përgjigjeni, do t’ia ofrojmë personit tjetër në listë.',
   },
   lt: {
-    joinedSubject: 'Jūs laukiančiųjų sąraše',
+    joinedSubject: 'Esate laukimo sąraše',
     joinedHold: (m) =>
       `Kai atsilaisvins laikas, palaikysime jį Jums ${m} ${minuteUnit('lt', m, 'minutę', 'minučių', 'minutes')} — tereikės patvirtinti programėlėje arba el. laiške.`,
     joined: (what, day) =>
-      `Įtraukėme Jus į laukiančiųjų sąrašą: ${what}, ${day}. Kai atsilaisvins laikas, Jums parašysime.`,
+      `Įtraukėme Jus į laukimo sąrašą: ${what}, ${day}. Kai atsilaisvins laikas, Jums parašysime.`,
     freeSubject: 'Atsilaisvino laikas',
     free: (what, day, times) =>
       `Atsilaisvino laikas: ${what}, ${day}. Laisvi laikai: ${times}. Kas pirmesnis, tam ir atiteks.`,

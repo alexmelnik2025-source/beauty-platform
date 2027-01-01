@@ -728,12 +728,12 @@ export const lt: Dictionary = {
     // Task 269: the owner downloads all clients.
     csv: 'Atsisiųsti klientų CSV',
     csvHint:
-      'Visi tinklo klientai „Excel“ faile: kontaktai, sutikimai, vizitai, neatvykimai, kitas vizitas ir kiek sumokėjo. Atsisiuntimas įrašomas į pakeitimų istoriją.',
+      'Visi tinklo klientai „Excel“ faile: kontaktai, sutikimai, vizitai, neatvykimai, kitas vizitas ir kiek sumokėjo. Atsisiuntimas įrašomas į pakeitimų žurnalą.',
     csvHintPhone:
-      'Visi tinklo klientai (su kontaktais) – failą siųskite tik sau: el. paštu arba į pastabas. Atsisiuntimas įrašomas į pakeitimų istoriją.',
+      'Visi tinklo klientai (su kontaktais) – failą siųskite tik sau: el. paštu arba į pastabas. Atsisiuntimas įrašomas į pakeitimų žurnalą.',
     csvList: 'Atsisiųsti šio sąrašo CSV',
     csvListHint:
-      'Tik klientai iš žemiau esančio sąrašo – su įjungtais filtrais ir paieška (su kontaktais: failą siųskite tik sau). Atsisiuntimas įrašomas į pakeitimų istoriją.',
+      'Tik klientai iš žemiau esančio sąrašo – su įjungtais filtrais ir paieška (su kontaktais: failą siųskite tik sau). Atsisiuntimas įrašomas į pakeitimų žurnalą.',
     csvFailed: 'Nepavyko išsaugoti failo.',
     consentedNone: 'Dar niekas nesutiko gauti salono žinučių.',
     birthdaysNone: 'Per artimiausias 7 dienas gimtadienių nėra.',
@@ -1152,7 +1152,7 @@ export const lt: Dictionary = {
     noTimes: 'Šią dieną laisvo laiko nėra. Pasirinkite kitą dieną.',
     noServices: 'Salone dar nėra paslaugų su priskirtais specialistais. Pridėkite jų paskyroje.',
     noStaff: 'Nė vienas Jūsų specialistas neteikia šios paslaugos.',
-    walkIn: 'Klientas jau buvo – įvedu vizitą vėliau',
+    walkIn: 'Klientas jau buvo – įvedu atgaline data',
     walkInHint:
       'Šiandienos arba vakarykštis vizitas bus išsaugotas kaip „Įvyko“. Klientas el. laiško negaus.',
     today: 'Šiandien',
@@ -1191,7 +1191,7 @@ export const lt: Dictionary = {
       taken: 'Šis specialistas tuo metu jau turi vizitą. Pasirinkite kitą laiką.',
       outsideHours: 'Tai ne specialisto darbo laikas. Pasirinkite kitą laiką.',
       past: 'Šis laikas jau praėjo. Pasirinkite kitą laiką arba „Klientas jau buvo“.',
-      tooLongAgo: 'Vėliau galima įvesti tik šiandienos arba vakarykštį vizitą.',
+      tooLongAgo: 'Atgaline data galima įvesti tik šiandienos arba vakarykštį vizitą.',
       notStarted: 'Šis laikas dar neatėjo – tokį vizitą įrašykite įprastai.',
       forbidden: 'Neturite leidimo šiam vizitui. Kreipkitės į salono savininką.',
     },
@@ -1426,7 +1426,7 @@ export const lt: Dictionary = {
     noticeHint:
       'Kiek laiko prieš vizitą klientai atšaukė šio laikotarpio vizitus (salono atšaukimai neskaičiuojami). Daug atšaukimų paskutinę minutę? Nustatymuose verta įjungti „Apsaugą nuo atšaukimų“.',
     leadHint:
-      'Prieš kiek dienų klientai rezervavo vizitą (neatšaukti vizitai). Padeda nuspręsti, kiek dienų į priekį atverti grafiką. Vėliau įrašyti vizitai neskaičiuojami.',
+      'Prieš kiek dienų klientai rezervavo vizitą (neatšaukti vizitai). Padeda nuspręsti, kiek dienų į priekį atverti grafiką. Atgaline data įrašyti vizitai neskaičiuojami.',
     row: 'įvyko: {completed} · neatvyko: {noShow}',
     rowCancelled: 'atšaukta: {n} ({split})',
     csv: 'Atsisiųsti CSV',
@@ -1774,7 +1774,7 @@ export const lt: Dictionary = {
     badPostalCode: 'Įveskite pašto kodą.',
     badPhone: 'Įveskite telefono numerį, pvz., 600 100 200.',
     rules: 'Rezervacijos taisyklės',
-    lead: 'Anksčiausiai: minučių iki vizito',
+    lead: 'Vėliausiai: minučių iki vizito',
     step: 'Laikai kas',
     badLead: 'Įveskite minučių skaičių nuo 0 iki 10080 (savaitė).',
     badHorizon: 'Įveskite dienų skaičių nuo 1 iki 365.',
@@ -1790,8 +1790,7 @@ export const lt: Dictionary = {
     timeZone: 'Šalis ir laiko juosta',
     timeZoneHint: 'Darbo laikas, vizitai ir el. laiškai rodomi šios juostos laiku.',
     currency: 'Kainų valiuta',
-    currencyHint:
-      'Paslaugų kainos ir lojalumo programos sumos yra šia valiuta. Pakeitus valiutą kainos neperskaičiuojamos – pataisykite jas skiltyje „Paslaugos“.',
+    currencyHint: 'Paslaugų kainos ir lojalumo programos sumos yra šia valiuta.',
     choiceChange: 'Keisti',
     choiceClose: 'Uždaryti',
     choiceSearch: 'Ieškoti: {what}',
@@ -1917,7 +1916,7 @@ export const lt: Dictionary = {
     scheduled: 'Valandos / dienos',
     lastMinuteHours: 'Likus kiek valandų iki vizito?',
     badLastMinuteHours: 'Įveskite nuo 1 iki 72 valandų.',
-    lastMinuteSummary: 'Last Minute · likus iki {hours} val. prieš vizitą',
+    lastMinuteSummary: 'Last Minute · likus ne daugiau kaip {hours} val. iki vizito',
     promotionSaved: 'Akcija išsaugota.',
     days: 'Savaitės dienos',
     start: 'Nuo (pvz., 10:00)',

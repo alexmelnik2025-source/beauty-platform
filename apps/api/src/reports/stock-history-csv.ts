@@ -84,7 +84,7 @@ const TEXTS: Record<CsvLocale, { header: Header; kinds: Record<StockHistoryKind,
     header: [
       'Data',
       'Laikas',
-      'Produktas',
+      'Prekė',
       'Pakeitimas',
       'Vienetai',
       'Likutis po to',

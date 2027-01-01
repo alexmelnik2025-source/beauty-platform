@@ -192,8 +192,8 @@ export const VISIT_SUMMARY_WORDS: Record<Locale, SummaryWords> = {
   lt: {
     title: 'Kuo Jus stilizavome',
     intro: (salon, service, staff) =>
-      `Produktai, naudoti per Jūsų vizitą salone ${salon} (${service}, ${staff}):`,
-    pickup: 'Galite juos rezervuoti ir atsiimti salone — mokėsite vietoje.',
+      `Prekės, naudotos per Jūsų vizitą salone ${salon} (${service}, ${staff}):`,
+    pickup: 'Galite jas atidėti ir atsiimti salone — mokėsite vietoje.',
     action: 'Atsiimkite salone',
   },
   de: {
