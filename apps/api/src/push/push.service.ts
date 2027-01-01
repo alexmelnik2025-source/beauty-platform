@@ -306,11 +306,20 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     )
       return false;
     const { user } = current;
-    const message = pushMessage(user.locale as Locale, {
-      type: row.type,
-      appointmentId: row.appointment_id,
-      data: row.data,
-    });
+    const locationId = z
+      .uuid()
+      .safeParse((row.data as { locationId?: unknown } | null)?.locationId);
+    const salon = locationId.success
+      ? await this.prisma.location.findUnique({
+          where: { id: locationId.data },
+          select: { timezone: true },
+        })
+      : null;
+    const message = pushMessage(
+      user.locale as Locale,
+      { type: row.type, appointmentId: row.appointment_id, data: row.data },
+      salon?.timezone,
+    );
     let failed = 0;
     const delivered = new Set(current.pushDeliveredTo);
     const gone: Prisma.PushSubscriptionWhereInput[] = [];

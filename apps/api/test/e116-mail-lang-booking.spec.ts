@@ -7,6 +7,7 @@ const salon = {
   name: 'Студия <А & "Б">',
   addressLine: 'Puławska 1',
   postalCode: '02-515',
+  state: null,
   city: 'Warszawa',
   currency: 'PLN',
   timezone: 'Europe/Warsaw',
@@ -74,7 +75,12 @@ for (const [locale, month, product, confirmation, reasonLabel, missed, greeting]
         salon.name,
         'https://example.com',
         'https://example.com',
-        { code: 'DEMO-2026', percent: 10, validThrough: `2027-01-0${days}` },
+        {
+          code: 'DEMO-2026',
+          percent: 10,
+          validThrough: `2027-01-0${days}`,
+          timeZone: 'Europe/Warsaw',
+        },
       );
       expect(message.subject).toContain(greeting);
       expect(message.text).toContain(`${days} ${month} 2027`);

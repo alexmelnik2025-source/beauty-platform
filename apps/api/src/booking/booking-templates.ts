@@ -1,3 +1,4 @@
+import { clockParts, plainSpaces, salonTag } from '../common/usa';
 import type { Locale } from '../generated/prisma/client';
 import { formatMoney } from '../common/currency';
 
@@ -383,14 +384,14 @@ const WORDS: Record<Locale, Words> = {
     moveVisit: 'Termin verschieben',
     cancelVisit: 'Absagen',
     reservedProducts: 'Liegt im Salon für Sie bereit',
-    salonProducts: (l) => `Der Kunde möchte kaufen: ${l} — bitte zurücklegen.`,
+    salonProducts: (l) => `Der Kunde möchte kaufen: ${l} – bitte zurücklegen.`,
     subjects: {
       client_confirmation: 'Termin bestätigt',
       client_rescheduled: 'Termin verschoben',
       client_cancelled: 'Termin abgesagt',
       client_reminder: 'Erinnerung an Ihren Termin',
-      salon_new_booking: 'Neue Online-Buchung',
-      salon_client_cancelled: 'Kunde hat den Termin abgesagt',
+      salon_new_booking: 'Neue Onlinebuchung',
+      salon_client_cancelled: 'Kunde hat den Termin storniert',
       salon_client_rescheduled: 'Kunde hat den Termin verschoben',
       client_awaiting_approval: 'Ihre Buchung wartet auf Bestätigung durch den Salon',
       salon_approval_needed: 'Buchung zu bestätigen',
@@ -400,13 +401,13 @@ const WORDS: Record<Locale, Words> = {
       client_rescheduled: 'Ihr Termin wurde verschoben.',
       client_cancelled: 'Ihr Termin wurde abgesagt.',
       client_reminder: 'Wir erinnern Sie an Ihren Termin.',
-      salon_new_booking: 'Eine neue Online-Buchung.',
-      salon_client_cancelled: 'Ein Kunde hat seinen Termin abgesagt.',
+      salon_new_booking: 'Eine neue Onlinebuchung.',
+      salon_client_cancelled: 'Ein Kunde hat seinen Termin storniert.',
       salon_client_rescheduled: 'Ein Kunde hat seinen Termin verschoben.',
       client_awaiting_approval:
-        'Der Salon bestätigt Ihre Buchung noch — die Zeit ist für Sie reserviert. Wir schreiben Ihnen, sobald der Salon sie annimmt.',
+        'Der Salon bestätigt Ihre Buchung noch – die Zeit ist für Sie reserviert. Wir schreiben Ihnen, sobald der Salon sie annimmt.',
       salon_approval_needed:
-        'Ein Kunde hat online gebucht. Nach den Regeln zum Schutz vor Absagen wartet dieser Termin auf Bestätigung — nehmen Sie ihn im Kalender an oder sagen Sie ihn ab.',
+        'Ein Kunde hat online gebucht. Nach den Regeln „Stornoschutz“ wartet dieser Termin auf Bestätigung – nehmen Sie ihn im Kalender an oder stornieren Sie ihn.',
     },
     service: 'Leistung',
     staff: 'Fachkraft',
@@ -480,7 +481,7 @@ const WORDS: Record<Locale, Words> = {
       client_rescheduled: 'La hora de la cita ha cambiado',
       client_cancelled: 'Cita cancelada',
       client_reminder: 'Recordatorio de su cita',
-      salon_new_booking: 'Nueva reserva online',
+      salon_new_booking: 'Nueva reserva en línea',
       salon_client_cancelled: 'Un cliente ha cancelado su cita',
       salon_client_rescheduled: 'Un cliente ha cambiado la hora de su cita',
       client_awaiting_approval: 'Su reserva espera la confirmación del salón',
@@ -491,16 +492,16 @@ const WORDS: Record<Locale, Words> = {
       client_rescheduled: 'La hora de su cita ha cambiado.',
       client_cancelled: 'Su cita se ha cancelado.',
       client_reminder: 'Le recordamos su cita.',
-      salon_new_booking: 'Una nueva reserva por internet.',
+      salon_new_booking: 'Una nueva reserva en línea.',
       salon_client_cancelled: 'Un cliente ha cancelado su cita.',
       salon_client_rescheduled: 'Un cliente ha cambiado su cita a otra hora.',
       client_awaiting_approval:
         'El salón confirmará su reserva; la hora ya está guardada para usted. Le escribiremos cuando el salón la acepte.',
       salon_approval_needed:
-        'Un cliente ha reservado online. Según las reglas de protección contra cancelaciones, esta cita espera confirmación: acéptela o cancélela en el calendario.',
+        'Un cliente ha reservado en línea. Según las reglas de protección ante cancelaciones, esta cita espera confirmación: acéptela o cancélela en el calendario.',
     },
     service: 'Servicio',
-    staff: 'Profesional',
+    staff: 'Especialista',
     when: 'Fecha y hora',
     where: 'Dirección',
     price: 'Precio',
@@ -517,13 +518,13 @@ const WORDS: Record<Locale, Words> = {
   it: {
     confirmVisit: 'Conferma l’appuntamento',
     moveVisit: 'Sposta',
-    cancelVisit: 'Annulla',
+    cancelVisit: 'Disdici',
     reservedProducts: 'La aspetta in salone',
     salonProducts: (l) => `Il cliente vuole acquistare: ${l} — da mettere da parte.`,
     subjects: {
       client_confirmation: 'Appuntamento confermato',
       client_rescheduled: 'Appuntamento spostato',
-      client_cancelled: 'Appuntamento annullato',
+      client_cancelled: 'Appuntamento disdetto',
       client_reminder: 'Promemoria: il Suo appuntamento',
       salon_new_booking: 'Nuova prenotazione online',
       salon_client_cancelled: 'Un cliente ha annullato l’appuntamento',
@@ -534,7 +535,7 @@ const WORDS: Record<Locale, Words> = {
     intro: {
       client_confirmation: 'Il Suo appuntamento è confermato.',
       client_rescheduled: 'Il Suo appuntamento è stato spostato.',
-      client_cancelled: 'Il Suo appuntamento è stato annullato.',
+      client_cancelled: 'Il Suo appuntamento è stato disdetto.',
       client_reminder: 'Le ricordiamo il Suo appuntamento.',
       salon_new_booking: 'Una nuova prenotazione online.',
       salon_client_cancelled: 'Un cliente ha annullato l’appuntamento.',
@@ -542,7 +543,7 @@ const WORDS: Record<Locale, Words> = {
       client_awaiting_approval:
         'Il salone confermerà la prenotazione: l’orario è già riservato per Lei. Le scriveremo quando il salone la accetterà.',
       salon_approval_needed:
-        'Un cliente ha prenotato online. Secondo le regole di protezione dalle cancellazioni, questo appuntamento attende conferma: lo accetti o lo annulli nel calendario.',
+        'Un cliente ha prenotato online. Secondo le regole di protezione contro le disdette, questo appuntamento attende conferma: lo accetti o lo annulli nel calendario.',
     },
     service: 'Servizio',
     staff: 'Specialista',
@@ -550,7 +551,7 @@ const WORDS: Record<Locale, Words> = {
     where: 'Indirizzo',
     price: 'Prezzo',
     client: 'Cliente',
-    manage: 'Modifica o annulla l’appuntamento',
+    manage: 'Modifica o disdici l’appuntamento',
     directions: 'Indicazioni stradali',
     addToCalendar: 'Aggiungi al calendario',
     reason: 'Motivo',
@@ -581,7 +582,7 @@ const WORDS: Record<Locale, Words> = {
       client_rescheduled: 'O horário da sua marcação foi alterado.',
       client_cancelled: 'A sua marcação foi cancelada.',
       client_reminder: 'Lembramos a sua marcação.',
-      salon_new_booking: 'Uma nova marcação pela internet.',
+      salon_new_booking: 'Uma nova marcação online.',
       salon_client_cancelled: 'Um cliente cancelou a marcação.',
       salon_client_rescheduled: 'Um cliente mudou a marcação para outro horário.',
       client_awaiting_approval:
@@ -590,7 +591,7 @@ const WORDS: Record<Locale, Words> = {
         'Um cliente fez uma marcação online. Segundo as regras de proteção contra cancelamentos, esta marcação aguarda confirmação — aceite-a ou cancele-a no calendário.',
     },
     service: 'Serviço',
-    staff: 'Profissional',
+    staff: 'Especialista',
     when: 'Data e hora',
     where: 'Morada',
     price: 'Preço',
@@ -795,7 +796,7 @@ const WORDS: Record<Locale, Words> = {
       client_rescheduled: 'Afspraak verzet',
       client_cancelled: 'Afspraak geannuleerd',
       client_reminder: 'Herinnering aan je afspraak',
-      salon_new_booking: 'Nieuwe online boeking',
+      salon_new_booking: 'Nieuwe onlineboeking',
       salon_client_cancelled: 'Klant heeft een afspraak geannuleerd',
       salon_client_rescheduled: 'Klant heeft een afspraak verzet',
       client_awaiting_approval: 'Je boeking wacht op bevestiging van de salon',
@@ -806,7 +807,7 @@ const WORDS: Record<Locale, Words> = {
       client_rescheduled: 'Je afspraak is verzet.',
       client_cancelled: 'Je afspraak is geannuleerd.',
       client_reminder: 'We herinneren je aan je afspraak.',
-      salon_new_booking: 'Een nieuwe online boeking.',
+      salon_new_booking: 'Een nieuwe onlineboeking.',
       salon_client_cancelled: 'Een klant heeft de afspraak geannuleerd.',
       salon_client_rescheduled: 'Een klant heeft de afspraak verzet.',
       client_awaiting_approval:
@@ -1266,15 +1267,17 @@ export const LOCALE_TAGS: Record<Locale, string> = {
 };
 
 export function formatWhen(date: Date, timeZone: string, locale: Locale): string {
-  return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
-    timeZone,
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(date);
+  const tag = salonTag(LOCALE_TAGS[locale], timeZone);
+  return plainSpaces(
+    new Intl.DateTimeFormat(tag, {
+      timeZone,
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      ...clockParts(tag),
+    }).format(date),
+  );
 }
 
 /** An amount in hundredths of the salon's currency, in the reader's language. */
@@ -1467,7 +1470,7 @@ export function renderPointsExpiringEmail(
 ): { subject: string; text: string } {
   const [subject, body] = BONUS_EXPIRING[locale];
   const amount = formatPrice(input.points, input.currency, locale);
-  const date = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+  const date = new Intl.DateTimeFormat(salonTag(LOCALE_TAGS[locale], input.timeZone), {
     timeZone: input.timeZone,
     day: 'numeric',
     month: 'long',

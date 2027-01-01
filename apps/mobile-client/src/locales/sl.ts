@@ -537,7 +537,7 @@ export const sl: Dictionary = {
     title: 'Čakalni seznam',
     lead: 'Izberite dan brez prostih ur. Ko nekdo odpove termin, prejmete e-pošto — kdor prej pride, prej melje.',
     signInFirst:
-      'Za čakalni seznam v aplikaciji se prijavite v »Moji termini« (ali se prijavite nanj na strani za rezervacijo salona).',
+      'Za čakalni seznam v aplikaciji se prijavite v »Moji termini« (ali se nanj prijavite na salonovi strani za rezervacije).',
     noFullDays: 'V naslednjih dneh so prosti termini — izberite enega zgoraj.',
     nameNeeded: 'Vnesite ime in priimek.',
     wait: 'Čakam na termin',

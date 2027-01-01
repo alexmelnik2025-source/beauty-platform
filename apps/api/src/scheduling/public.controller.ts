@@ -163,6 +163,7 @@ export class PublicLocationsController {
       addressLine: location.addressLine,
       city: location.city,
       postalCode: location.postalCode,
+      state: location.state,
       phone: location.phone,
       timezone: location.timezone,
       currency: location.currency,

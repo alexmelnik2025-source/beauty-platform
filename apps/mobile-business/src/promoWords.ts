@@ -267,7 +267,7 @@ export const promoWords = {
     invalid: 'Inserisca 4–20 lettere o cifre.',
     duplicate: 'Questo codice esiste già.',
     badPercent: 'Inserisca un numero intero da 1 a 100.',
-    badAmount: 'Inserisca un importo: 0,01–100 000 (fino a 2 decimali).',
+    badAmount: 'Inserisca un importo: 0,01–100.000 (fino a 2 decimali).',
     badDate: 'Inserisca la data come AAAA-MM-GG.',
     date: 'AAAA-MM-GG',
     on: 'su',

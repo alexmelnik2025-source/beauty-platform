@@ -1,3 +1,4 @@
+import { addressText } from '../common/usa';
 import type { Location, Organization } from '../generated/prisma/client';
 import { BOOKING_TERMS_TEMPLATE_PL, PRIVACY_POLICY_TEMPLATE_PL } from './legal-templates';
 
@@ -15,6 +16,7 @@ type Salon = Pick<
   | 'country'
   | 'addressLine'
   | 'postalCode'
+  | 'state'
   | 'city'
   | 'phone'
   | 'email'
@@ -60,7 +62,7 @@ export function baseLegalTexts(company: Company, salon: Salon, webUrl: string) {
   ].filter(Boolean);
   const values: Record<string, string | null> = {
     NAZWA_SALONU: salon.name,
-    ADRES_SALONU: `${salon.addressLine}, ${salon.postalCode} ${salon.city}`,
+    ADRES_SALONU: addressText(salon),
     NAZWA_FIRMY: company.name,
     ADRES_FIRMY: company.address,
     NIP: company.nip,

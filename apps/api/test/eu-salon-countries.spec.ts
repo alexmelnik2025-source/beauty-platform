@@ -102,9 +102,9 @@ it.each(COUNTRIES)(
   },
 );
 
-it('lists all 27 countries, and an older client without a country still opens in Poland', async () => {
+it('lists the EU and the USA, and an older client without a country still opens in Poland', async () => {
   const choices = await read('/v1/organizations/location-countries');
-  expect(choices).toHaveLength(27);
+  expect(choices).toHaveLength(28);
   expect(choices[0]).toMatchObject({ country: 'PL', currency: 'PLN' });
   expect(await open({})).toMatchObject({ country: 'PL', currency: 'PLN' });
 });
@@ -129,7 +129,7 @@ it('can run again and keeps settings a country already has', async () => {
   try {
     await ctx.prisma.$executeRawUnsafe(sql);
     expect(await ctx.prisma.countrySettings.findUnique({ where: latvia })).toEqual(own);
-    expect(await locationCountries(ctx.prisma)).toHaveLength(27);
+    expect(await locationCountries(ctx.prisma)).toHaveLength(28);
   } finally {
     await ctx.prisma.countrySettings.update({ where: latvia, data: { marketEnabled: false } });
     await ctx.prisma.countrySettings.update({

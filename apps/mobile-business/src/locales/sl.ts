@@ -1290,7 +1290,7 @@ export const sl: Dictionary = {
     searchNone: 'Ni zadetkov — preverite ime ali kodo.',
     stockCostValue: 'Po nabavnih cenah: {amount}.',
     costHint:
-      'Nabavna cena: koliko salon plača dobavitelju za kos, z dostavo in carino. Če salon plačuje DDV, jo vnesite brez DDV. Vidita jo samo lastnik in vodja; iz nje poročila izračunajo maržo.',
+      'Nabavna cena: koliko salon plača dobavitelju za kos, z dostavo in carino. Če je salon zavezanec za DDV, jo vnesite brez DDV. Vidita jo samo lastnik in vodja; iz nje poročila izračunajo maržo.',
     history: 'Zgodovina',
     historyFor: 'Zgodovina zaloge — {name}',
     historyEmpty: 'Zaloga se še ni spremenila.',

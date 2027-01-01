@@ -2775,7 +2775,7 @@ export const hu: Dictionary = {
       badAddress: 'Adja meg a cég címét.',
       badNip: 'A NIP 10 számjegyből áll.',
       badKrs: 'A KRS 10 számjegyből áll.',
-      contact: 'Adja meg a szalon telefonszámát vagy e-mail-címét is a „A szalon adatai” részben.',
+      contact: 'Adja meg a szalon telefonszámát vagy e-mail-címét is „A szalon adatai” részben.',
       ownerOnly: 'A cégadatokat a tulajdonos módosíthatja.',
     },
   },

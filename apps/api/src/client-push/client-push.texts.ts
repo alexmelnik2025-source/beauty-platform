@@ -1,3 +1,4 @@
+import { clockParts, clockText, plainSpaces, salonTag } from '../common/usa';
 import { formatWholeMoney } from '../common/currency';
 import { clientSubject, formatPrice, LOCALE_TAGS } from '../booking/booking-templates';
 import type { Locale } from '../generated/prisma/client';
@@ -23,14 +24,16 @@ const SALON_MAX = 30;
 
 /** "pt 12 gru, 10:00" — short enough for a lock screen. */
 export function shortWhen(date: Date, timeZone: string, locale: Locale): string {
-  return new Intl.DateTimeFormat(LOCALE_TAGS[pushLocale(locale)], {
-    timeZone,
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(date);
+  const tag = salonTag(LOCALE_TAGS[pushLocale(locale)], timeZone);
+  return plainSpaces(
+    new Intl.DateTimeFormat(tag, {
+      timeZone,
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      ...clockParts(tag),
+    }).format(date),
+  );
 }
 
 /**
@@ -192,15 +195,15 @@ export const VISIT_SUMMARY_WORDS: Record<Locale, SummaryWords> = {
   lt: {
     title: 'Kuo Jus stilizavome',
     intro: (salon, service, staff) =>
-      `Produktai, naudoti per Jūsų vizitą salone ${salon} (${service}, ${staff}):`,
-    pickup: 'Galite juos rezervuoti ir atsiimti salone — mokėsite vietoje.',
+      `Prekės, naudotos per Jūsų vizitą salone ${salon} (${service}, ${staff}):`,
+    pickup: 'Galite jas atidėti ir atsiimti salone — mokėsite vietoje.',
     action: 'Atsiimkite salone',
   },
   de: {
     title: 'Damit haben wir Sie gestylt',
     intro: (salon, service, staff) =>
       `Produkte von Ihrem Termin bei ${salon} (${service}, ${staff}):`,
-    pickup: 'Sie können sie zurücklegen lassen und im Salon abholen — Zahlung vor Ort.',
+    pickup: 'Sie können sie zurücklegen lassen und im Salon abholen – Zahlung vor Ort.',
     action: 'Im Salon abholen',
   },
   fr: {
@@ -394,7 +397,7 @@ const WAITLIST_OFFER_WORDS: Record<
   de: {
     title: 'Ein Termin wartet auf Sie',
     body: (day, time, m) =>
-      `Termin frei: ${day}, ${time} — bitte innerhalb von ${m} Min. bestätigen`,
+      `Termin frei: ${day}, ${time} – bitte innerhalb von ${m} Min. bestätigen`,
   },
   fr: {
     title: 'Un créneau vous attend',
@@ -474,12 +477,19 @@ const WAITLIST_OFFER_WORDS: Record<
 /** The push of a waiting-list offer: the day and time held, how long to confirm, the salon. */
 export function waitlistOfferPushText(
   locale: Locale,
-  offer: { salonName: string; serviceName: string; date: string; time: string; minutes: number },
+  offer: {
+    salonName: string;
+    serviceName: string;
+    date: string;
+    time: string;
+    timeZone: string;
+    minutes: number;
+  },
 ): PushText {
   locale = pushLocale(locale);
   const words = WAITLIST_OFFER_WORDS[locale];
   const [y, m, d] = offer.date.split('-').map(Number) as [number, number, number];
-  const day = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+  const day = new Intl.DateTimeFormat(salonTag(LOCALE_TAGS[locale], offer.timeZone), {
     timeZone: 'UTC',
     weekday: 'short',
     day: 'numeric',
@@ -488,7 +498,7 @@ export function waitlistOfferPushText(
   return {
     title: words.title,
     body: pushBody([
-      words.body(day, offer.time, offer.minutes),
+      words.body(day, clockText(offer.time, LOCALE_TAGS[locale], offer.timeZone), offer.minutes),
       serviceField(offer.serviceName),
       { text: offer.salonName, max: SALON_MAX },
     ]),
@@ -646,11 +656,17 @@ const BIRTHDAY_GIFT_WORDS: Record<
  */
 export function birthdayGiftPushText(
   locale: Locale,
-  gift: { salonName: string; percent: number; validThrough: string; early: boolean },
+  gift: {
+    salonName: string;
+    percent: number;
+    validThrough: string;
+    early: boolean;
+    timeZone: string;
+  },
 ): PushText {
   const words = BIRTHDAY_GIFT_WORDS[locale] ?? BIRTHDAY_GIFT_WORDS.pl;
   const [y, m, d] = gift.validThrough.split('-').map(Number) as [number, number, number];
-  const day = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+  const day = new Intl.DateTimeFormat(salonTag(LOCALE_TAGS[locale], gift.timeZone), {
     timeZone: 'UTC',
     day: 'numeric',
     month: 'long',
@@ -743,9 +759,9 @@ const VOUCHER_PAID_WORDS: Record<
     gift: 'Galite ją padovanoti!',
   },
   de: {
-    paid: (a) => `Der Gutschein über ${a} ist bezahlt.`,
-    mine: 'Sie können ihn einlösen!',
-    gift: 'Sie können ihn verschenken!',
+    paid: (a) => `Die Geschenkkarte über ${a} ist bezahlt.`,
+    mine: 'Sie können sie einlösen!',
+    gift: 'Sie können sie verschenken!',
   },
   fr: {
     paid: (a) => `La carte cadeau de ${a} est payée.`,

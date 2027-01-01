@@ -1,3 +1,5 @@
+import { LOCALE_TAGS } from '../booking/booking-templates';
+import { clockText, salonTag } from '../common/usa';
 import type { Appointment, Locale } from '../generated/prisma/client';
 import type { MailMessage } from '../mail/mail.service';
 import type { PrismaService } from '../prisma/prisma.service';
@@ -58,8 +60,8 @@ export const NO_SHOW_WORDS: Record<Locale, Words> = {
     button: 'Pasirinkti naują laiką',
   },
   de: {
-    subject: 'Neuen Termin buchen — {salon}',
-    text: 'Guten Tag {name},\n\nwir hatten am {date} um {time} Uhr einen Termin ({service}), haben uns aber leider nicht gesehen. Das verstehen wir — manchmal kommt etwas dazwischen.\n\nWenn Sie möchten, wählen Sie einen neuen passenden Termin:\n{link}\n\nBis bald!\n{salon}',
+    subject: 'Neuen Termin buchen – {salon}',
+    text: 'Guten Tag {name},\n\nwir hatten am {date} um {time} Uhr einen Termin ({service}), haben uns aber leider nicht gesehen. Das verstehen wir – manchmal kommt etwas dazwischen.\n\nWenn Sie möchten, wählen Sie einen neuen passenden Termin:\n{link}\n\nBis bald!\n{salon}',
     button: 'Neuen Termin buchen',
   },
   fr: {
@@ -158,15 +160,30 @@ function fill(text: string, values: Record<string, string>): string {
   return text.replace(/\{(\w+)\}/g, (all, key: string) => values[key] ?? all);
 }
 
-/** 2026-12-10 → 10.12.2026 (every client language reads this form). */
+/** 2026-12-10 → 10.12.2026 (every client language reads this form, except in the USA). */
 const dotted = (date: string) => `${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(0, 4)}`;
 
 export function renderNoShowRebook(
   locale: Locale,
-  v: { name: string; date: string; time: string; service: string; salon: string; link: string },
+  v: {
+    name: string;
+    date: string;
+    time: string;
+    timeZone: string;
+    service: string;
+    salon: string;
+    link: string;
+  },
 ): { subject: string; text: string; button: string } {
   const w = NO_SHOW_WORDS[locale];
-  const values = { ...v, date: dotted(v.date) };
+  const tag = LOCALE_TAGS[locale];
+  const values = {
+    ...v,
+    date: salonTag(tag, v.timeZone).endsWith('-US')
+      ? `${v.date.slice(5, 7)}/${v.date.slice(8, 10)}/${v.date.slice(0, 4)}`
+      : dotted(v.date),
+    time: clockText(v.time, tag, v.timeZone),
+  };
   return { subject: fill(w.subject, values), text: fill(w.text, values), button: w.button };
 }
 
@@ -225,6 +242,7 @@ export async function noShowRebookMail(
     name: customer.name,
     date: local.date,
     time: local.time,
+    timeZone: visit.location.timezone,
     service: visit.service.name,
     salon: visit.location.name,
     link,

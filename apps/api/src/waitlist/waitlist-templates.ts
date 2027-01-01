@@ -1,3 +1,4 @@
+import { clockText, salonTag } from '../common/usa';
 import { LOCALE_TAGS } from '../booking/booking-templates';
 import type { Locale } from '../generated/prisma/client';
 
@@ -11,6 +12,7 @@ export interface WaitlistDetails {
   date: string;
   /** Owner 08.12.2026: "12:00–19:00" when the client waits only for those hours. */
   window?: string | null;
+  timeZone: string;
 }
 
 interface Words {
@@ -157,11 +159,11 @@ const WORDS: Record<Locale, Words> = {
     next: 'Nëse nuk përgjigjeni, do t’ia ofrojmë personit tjetër në listë.',
   },
   lt: {
-    joinedSubject: 'Jūs laukiančiųjų sąraše',
+    joinedSubject: 'Esate laukimo sąraše',
     joinedHold: (m) =>
       `Kai atsilaisvins laikas, palaikysime jį Jums ${m} ${minuteUnit('lt', m, 'minutę', 'minučių', 'minutes')} — tereikės patvirtinti programėlėje arba el. laiške.`,
     joined: (what, day) =>
-      `Įtraukėme Jus į laukiančiųjų sąrašą: ${what}, ${day}. Kai atsilaisvins laikas, Jums parašysime.`,
+      `Įtraukėme Jus į laukimo sąrašą: ${what}, ${day}. Kai atsilaisvins laikas, Jums parašysime.`,
     freeSubject: 'Atsilaisvino laikas',
     free: (what, day, times) =>
       `Atsilaisvino laikas: ${what}, ${day}. Laisvi laikai: ${times}. Kas pirmesnis, tam ir atiteks.`,
@@ -179,7 +181,7 @@ const WORDS: Record<Locale, Words> = {
   de: {
     joinedSubject: 'Sie stehen auf der Warteliste',
     joinedHold: (m) =>
-      `Sobald ein Termin frei wird, halten wir ihn ${m} ${minuteUnit('de', m, 'Minute', 'Minuten')} für Sie frei — bestätigen Sie ihn einfach in der App oder in der E-Mail.`,
+      `Sobald ein Termin frei wird, halten wir ihn ${m} ${minuteUnit('de', m, 'Minute', 'Minuten')} für Sie frei – bestätigen Sie ihn einfach in der App oder in der E-Mail.`,
     joined: (what, day) =>
       `Sie stehen auf der Warteliste: ${what}, ${day}. Sobald ein Termin frei wird, schreiben wir Ihnen.`,
     freeSubject: 'Ein Termin ist frei geworden',
@@ -222,7 +224,7 @@ const WORDS: Record<Locale, Words> = {
       `Está en la lista de espera: ${what}, ${day}. Cuando se libere una hora, le escribiremos.`,
     freeSubject: 'Se ha liberado una hora',
     free: (what, day, times) =>
-      `Se ha liberado una hora: ${what}, ${day}. Horas libres: ${times}. Por orden de llegada.`,
+      `Se ha liberado una hora: ${what}, ${day}. Horas libres: ${times}. Será para quien reserve primero.`,
     at: (name) => `con ${name}`,
     book: 'Reservar',
     leave: '¿Ya no quiere esperar? Salga de la lista',
@@ -260,7 +262,7 @@ const WORDS: Record<Locale, Words> = {
       `Está na lista de espera: ${what}, ${day}. Quando um horário ficar livre, escrevemos-lhe.`,
     freeSubject: 'Ficou livre um horário',
     free: (what, day, times) =>
-      `Ficou livre um horário: ${what}, ${day}. Horas livres: ${times}. Por ordem de chegada.`,
+      `Ficou livre um horário: ${what}, ${day}. Horas livres: ${times}. Fica para quem marcar primeiro.`,
     at: (name) => `com ${name}`,
     book: 'Marcar',
     leave: 'Já não quer esperar? Saia da lista',
@@ -539,9 +541,9 @@ const WORDS: Record<Locale, Words> = {
   },
 };
 
-function dayText(date: string, locale: Locale): string {
+function dayText({ date, timeZone }: WaitlistDetails, locale: Locale): string {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];
-  return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+  return new Intl.DateTimeFormat(salonTag(LOCALE_TAGS[locale], timeZone), {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -549,14 +551,22 @@ function dayText(date: string, locale: Locale): string {
   }).format(new Date(Date.UTC(y, m - 1, d)));
 }
 
+const clock = (d: WaitlistDetails, time: string, locale: Locale) =>
+  clockText(time, LOCALE_TAGS[locale], d.timeZone);
+
 function what(words: Words, d: WaitlistDetails): string {
   return `${d.serviceName}${d.staffName ? ` ${words.at(d.staffName)}` : ''} (${d.salonName})`;
 }
 
 /** The day, and the client's hours when they gave them: "środa, 10 grudnia, 12:00–19:00". */
 function whenText(d: WaitlistDetails, locale: Locale): string {
-  const day = dayText(d.date, locale);
-  return d.window ? `${day}, ${d.window}` : day;
+  const day = dayText(d, locale);
+  return d.window
+    ? `${day}, ${d.window
+        .split('–')
+        .map((time) => clock(d, time, locale))
+        .join('–')}`
+    : day;
 }
 
 /** `holdMinutes` > 0: a freed time will be held for the client to confirm (owner 08.12.2026). */
@@ -590,7 +600,7 @@ export function renderWaitlistFreeEmail(
   return {
     subject: `${words.freeSubject}: ${d.salonName}`,
     text:
-      `${words.free(what(words, d), whenText(d, locale), times.join(', '))}\n\n` +
+      `${words.free(what(words, d), whenText(d, locale), times.map((time) => clock(d, time, locale)).join(', '))}\n\n` +
       `${words.book}: ${bookLink}\n\n${words.once}`,
   };
 }
@@ -607,7 +617,7 @@ export function renderWaitlistOfferEmail(
   return {
     subject: `${words.offerSubject}: ${d.salonName}`,
     text:
-      `${words.offer(what(words, d), dayText(d.date, locale), time, minutes)}\n\n` +
+      `${words.offer(what(words, d), dayText(d, locale), clock(d, time, locale), minutes)}\n\n` +
       `${words.answer}: ${offerLink}\n\n${words.next}`,
   };
 }

@@ -45,6 +45,7 @@ export const orderRows = {
       addressLine: true,
       postalCode: true,
       city: true,
+      state: true,
     },
   },
   seller: { select: { name: true } },

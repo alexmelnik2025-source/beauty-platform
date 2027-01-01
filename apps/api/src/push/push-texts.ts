@@ -1,3 +1,5 @@
+import { LOCALE_TAGS } from '../booking/booking-templates';
+import { clockText, shortDate } from '../common/usa';
 import type { Locale } from '../generated/prisma/client';
 import { alertPushMessage, isAlertType } from '../staff-alerts/alert-push';
 import type { NotificationData } from '../common/system.responses';
@@ -52,13 +54,13 @@ const TITLES: Record<Locale, Record<string, string>> = {
     'appointment.created': 'Naujas vizitas',
     'appointment.rescheduled': 'Vizitas perkeltas',
     'appointment.cancelled': 'Vizitas atšauktas',
-    'appointment.product_added': 'Klientas pridėjo produktą prie vizito',
+    'appointment.product_added': 'Klientas pridėjo prekę prie vizito',
   },
   de: {
-    'appointment.booked': 'Neue Online-Buchung',
+    'appointment.booked': 'Neue Onlinebuchung',
     'appointment.created': 'Neuer Termin',
     'appointment.rescheduled': 'Termin verschoben',
-    'appointment.cancelled': 'Termin abgesagt',
+    'appointment.cancelled': 'Termin storniert',
     'appointment.product_added': 'Kunde hat ein Produkt hinzugefügt',
   },
   fr: {
@@ -69,7 +71,7 @@ const TITLES: Record<Locale, Record<string, string>> = {
     'appointment.product_added': 'Un client a ajouté un produit',
   },
   es: {
-    'appointment.booked': 'Nueva reserva online',
+    'appointment.booked': 'Nueva reserva en línea',
     'appointment.created': 'Nueva cita',
     'appointment.rescheduled': 'Cita cambiada de hora',
     'appointment.cancelled': 'Cita cancelada',
@@ -118,7 +120,7 @@ const TITLES: Record<Locale, Record<string, string>> = {
     'appointment.product_added': 'Klient pridal produkt k návšteve',
   },
   nl: {
-    'appointment.booked': 'Nieuwe online boeking',
+    'appointment.booked': 'Nieuwe onlineboeking',
     'appointment.created': 'Nieuwe afspraak',
     'appointment.rescheduled': 'Afspraak verzet',
     'appointment.cancelled': 'Afspraak geannuleerd',
@@ -260,11 +262,17 @@ export function pushLocale(locale: Locale): Locale {
 export function pushMessage(
   locale: Locale,
   notification: { type: string; appointmentId: string | null; data: unknown },
+  /** The salon's: dates and times read the American way in a US salon. */
+  timeZone = 'Europe/Warsaw',
 ): PushMessage {
   locale = pushLocale(locale);
   const data = (notification.data ?? {}) as Partial<NotificationData>;
   if (isAlertType(notification.type)) {
-    const message = alertPushMessage(locale, { ...notification, type: notification.type });
+    const message = alertPushMessage(
+      locale,
+      { ...notification, type: notification.type },
+      timeZone,
+    );
     message.body ||= message.title;
     return message;
   }
@@ -273,8 +281,9 @@ export function pushMessage(
     ? titles[notification.type]!
     : UPDATES[locale];
   // 2026-10-31 → 31.10
-  const day = data.date ? `${data.date.slice(8, 10)}.${data.date.slice(5, 7)}` : '';
-  const when = [day, data.time].filter(Boolean).join(' ');
+  const tag = LOCALE_TAGS[locale];
+  const day = data.date ? shortDate(data.date, tag, timeZone) : '';
+  const when = [day, data.time && clockText(data.time, tag, timeZone)].filter(Boolean).join(' ');
   const body = pushBody([
     when,
     firstName(data.customerName),

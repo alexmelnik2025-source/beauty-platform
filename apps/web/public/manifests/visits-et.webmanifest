@@ -1,8 +1,8 @@
 {
   "id": "/c",
-  "name": "GESTALT · Minu broneeringud",
+  "name": "GESTALT · Minu visiidid",
   "short_name": "Visiidid",
-  "description": "Teie broneeringud kõigis salongides",
+  "description": "Teie visiidid kõigis salongides",
   "lang": "et",
   "start_url": "/et/c",
   "scope": "/",

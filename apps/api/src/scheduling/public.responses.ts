@@ -29,6 +29,7 @@ export const publicLocationSchema = responseSchema(
       addressLine: z.string(),
       city: z.string(),
       postalCode: z.string(),
+      state: z.string().nullable().describe('"TX" in the USA, null elsewhere'),
       phone: z.string().nullable(),
       timezone: z.string(),
       currency: z.string().describe('ISO 4217; prices are in hundredths of it'),

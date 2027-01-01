@@ -1,8 +1,8 @@
 {
   "id": "/c",
-  "name": "GESTALT · Mani pieraksti",
+  "name": "GESTALT · Manas vizītes",
   "short_name": "Vizītes",
-  "description": "Jūsu pieraksti visos salonos",
+  "description": "Jūsu vizītes visos salonos",
   "lang": "lv",
   "start_url": "/lv/c",
   "scope": "/",

@@ -1105,7 +1105,7 @@ export const fi: Dictionary = {
     servicesHint: 'Mitä tämä tekijä tekee. Asiakkaat voivat varata hänelle vain näitä palveluja.',
     servicesCount: 'Palvelut: {count} / {all}',
     hidden: 'piilotettu',
-    noServices: 'Ei tee mitään palvelua – asiakkaat eivät voi varata häntä netissä.',
+    noServices: 'Ei tee mitään palvelua – asiakkaat eivät voi varata hänelle aikaa netissä.',
     save: 'Tallenna profiili',
     cancel: 'Peruuta',
     saved: 'Profiili tallennettu.',

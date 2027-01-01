@@ -1,8 +1,8 @@
 {
   "id": "/c",
-  "name": "GESTALT · Foglalásaim",
+  "name": "GESTALT · Időpontjaim",
   "short_name": "Időpontok",
-  "description": "Foglalásai minden szalonban",
+  "description": "Időpontjai minden szalonban",
   "lang": "hu",
   "start_url": "/hu/c",
   "scope": "/",

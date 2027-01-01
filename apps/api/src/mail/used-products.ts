@@ -26,7 +26,7 @@ const words = {
   lt: ['naudojo', 'Pirkti', 'Atidėti kitam vizitui'],
   de: ['hat verwendet', 'Kaufen', 'Für den nächsten Termin zurücklegen'],
   fr: ['a utilisé\u00a0', 'Acheter\u00a0', 'Mettre de côté pour le prochain rendez-vous\u00a0'],
-  es: ['ha usado', 'Comprar', 'Reservar para la próxima cita'],
+  es: ['ha usado', 'Comprar', 'Apartar para la próxima cita'],
   it: ['ha usato', 'Acquista', 'Metti da parte per il prossimo appuntamento'],
   pt: ['usou', 'Comprar', 'Reservar para a próxima marcação'],
   lv: ['izmantoja', 'Pirkt', 'Atlikt nākamajai vizītei'],

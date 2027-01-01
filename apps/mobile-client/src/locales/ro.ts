@@ -281,7 +281,7 @@ export const ro: Dictionary = {
     speaksAll: 'Toți',
     pickTime: 'Alegeți ora',
     badName: 'Introduceți prenumele și numele.',
-    badPhone: 'Introduceți un număr de telefon, de ex. 600 100 200.',
+    badPhone: 'Introduceți un număr de telefon, de ex. +40 712 345 678.',
     badEmail: 'Introduceți o adresă de e-mail, de ex. anna@example.com.',
     termsNeeded: 'Bifați că acceptați regulile de programare.',
     noCodeNeeded: 'Contul este conectat — nu este nevoie de cod.',
