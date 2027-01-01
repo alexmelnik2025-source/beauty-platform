@@ -65,7 +65,7 @@
     pt: { book: 'Fazer marcação', close: 'Fechar' },
     lv: { book: 'Pierakstīties', close: 'Aizvērt' },
     et: { book: 'Broneeri aeg', close: 'Sulge' },
-    cs: { book: 'Rezervovat termín', close: 'Zavřít' },
+    cs: { book: 'Rezervovat návštěvu', close: 'Zavřít' },
     sk: { book: 'Rezervovať termín', close: 'Zavrieť' },
     nl: { book: 'Afspraak maken', close: 'Sluiten' },
     ro: { book: 'Programează-te', close: 'Închide' },
