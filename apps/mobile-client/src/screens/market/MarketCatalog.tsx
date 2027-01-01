@@ -255,12 +255,16 @@ export function MarketCatalog(props: CatalogProps) {
       initialNumToRender={4}
       maxToRenderPerBatch={4}
       windowSize={5}
-      columnWrapperStyle={large ? undefined : { gap: 10 }}
+      columnWrapperStyle={large ? undefined : styles.row}
       keyboardShouldPersistTaps="handled"
-      renderItem={({ item }) => <View style={{ width: cardWidth }}>{card(item)}</View>}
+      renderItem={({ item }) => (
+        <View style={[{ width: cardWidth }, large && { paddingTop: GAP }]}>{card(item)}</View>
+      )}
       ListFooterComponent={
         props.onMore ? (
-          <Button kind="secondary" label={t.shop.more} onPress={props.onMore} />
+          <View style={{ paddingTop: GAP }}>
+            <Button kind="secondary" label={t.shop.more} onPress={props.onMore} />
+          </View>
         ) : undefined
       }
       ListHeaderComponent={
@@ -489,9 +493,13 @@ export function MarketCatalog(props: CatalogProps) {
   );
 }
 
+// Inside the rows, never a `gap` of the list: when the end of the drawn area falls between two
+// rows, the list finds no row there and draws every product at once.
+const GAP = 18;
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.card },
-  screen: { padding: 16, paddingBottom: 48, gap: 18 },
+  screen: { padding: 16, paddingBottom: 48 },
+  row: { gap: 10, paddingTop: GAP },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   top: { marginHorizontal: -16, marginTop: -16, paddingTop: 6, paddingRight: 12 },
   heading: { minHeight: 44 },
