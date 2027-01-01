@@ -590,7 +590,12 @@ export const tr: Dictionary = {
     moveBook: 'Yeni bir saat seçin',
   },
   units: { h: 'sa', min: 'dk' },
-  spoken: { pl: 'Lehçe', uk: 'Ukraynaca', ru: 'Rusça', be: 'Belarusça', en: 'İngilizce',
+  spoken: {
+    pl: 'Lehçe',
+    uk: 'Ukraynaca',
+    ru: 'Rusça',
+    be: 'Belarusça',
+    en: 'İngilizce',
     sq: 'Arnavutça',
     ar: 'Arapça',
     hy: 'Ermenice',

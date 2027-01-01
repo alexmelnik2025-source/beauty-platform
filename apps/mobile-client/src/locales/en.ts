@@ -584,7 +584,12 @@ export const en: Dictionary = {
     moveBook: 'Choose a new time',
   },
   units: { h: 'h', min: 'min' },
-  spoken: { pl: 'Polish', uk: 'Ukrainian', ru: 'Russian', be: 'Belarusian', en: 'English',
+  spoken: {
+    pl: 'Polish',
+    uk: 'Ukrainian',
+    ru: 'Russian',
+    be: 'Belarusian',
+    en: 'English',
     sq: 'Albanian',
     ar: 'Arabic',
     hy: 'Armenian',

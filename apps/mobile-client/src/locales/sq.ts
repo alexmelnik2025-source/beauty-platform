@@ -590,7 +590,12 @@ export const sq: Dictionary = {
     moveBook: 'Zgjidhni një orar të ri',
   },
   units: { h: 'orë', min: 'min' },
-  spoken: { pl: 'Polonisht', uk: 'Ukrainisht', ru: 'Rusisht', be: 'Bjellorusisht', en: 'Anglisht',
+  spoken: {
+    pl: 'Polonisht',
+    uk: 'Ukrainisht',
+    ru: 'Rusisht',
+    be: 'Bjellorusisht',
+    en: 'Anglisht',
     sq: 'Shqip',
     ar: 'Arabisht',
     hy: 'Armenisht',

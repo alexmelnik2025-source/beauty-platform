@@ -23,6 +23,7 @@ const sharedLabels: Partial<Record<(typeof LOCALES)[number], Record<string, stri
     'visit.salon': 'Salon',
     'units.min': 'min',
     'specialty.barber': 'Barber',
+    'spoken.hi': 'Hindi',
   },
   tr: {
     'navigation.market': 'Market',

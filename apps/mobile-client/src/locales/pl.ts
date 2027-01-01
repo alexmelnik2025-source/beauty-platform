@@ -583,7 +583,12 @@ export const pl = {
     moveBook: 'Wybierz nowy termin',
   },
   units: { h: 'godz.', min: 'min' },
-  spoken: { pl: 'polski', uk: 'ukraiński', ru: 'rosyjski', be: 'białoruski', en: 'angielski',
+  spoken: {
+    pl: 'polski',
+    uk: 'ukraiński',
+    ru: 'rosyjski',
+    be: 'białoruski',
+    en: 'angielski',
     sq: 'albański',
     ar: 'arabski',
     hy: 'ormiański',

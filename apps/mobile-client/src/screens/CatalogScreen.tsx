@@ -13,7 +13,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { shortLanguage, SPOKEN_ORDER } from '../staffLanguageCodes';
+import { languageChip, SPOKEN_ORDER } from '../staffLanguageCodes';
 import type {
   ClientApi,
   DirectorySalon,
@@ -570,10 +570,10 @@ export function CatalogScreen(props: {
                     pressed={!chosen.length}
                     onPress={() => choose([])}
                   />
-                  {availableOptions(SPOKEN, languageCounts).map((l) => (
+                  {availableOptions([...SPOKEN], languageCounts).map((l) => (
                     <Chip
                       key={l}
-                      label={`${shortLanguage(l)} (${languageCounts[l]})`}
+                      label={`${languageChip(l, t)} (${languageCounts[l]})`}
                       a11yLabel={`${t.spoken[l]} (${languageCounts[l]})`}
                       pressed={chosen.includes(l)}
                       onPress={() => toggle(l)}
