@@ -227,7 +227,7 @@ export async function queueOrderMail(
           fr: 'Prête à retirer',
           es: 'Listo para recoger',
           it: 'Pronto per il ritiro',
-          pt: 'Pronta para levantamento',
+          pt: 'Pronta a levantar',
           lv: 'Gatavs saņemšanai',
           et: 'Kättesaamiseks valmis',
           cs: 'Připraveno k vyzvednutí',

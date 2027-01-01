@@ -455,7 +455,7 @@ const TEXTS: Record<CsvLocale, CsvTexts> = {
     header: [
       'Data',
       'Hora',
-      'Profissional',
+      'Especialista',
       'Serviço',
       'Cliente',
       'Estado',

@@ -257,7 +257,7 @@ const TEXTS: Record<CsvLocale, VoucherCsvTexts> = {
       'Nota',
       'Forma de pagamento',
     ],
-    status: { active: 'Ativo', used: 'Usado', expired: 'Expirado', cancelled: 'Anulado' },
+    status: { active: 'Ativo', used: 'Usado', expired: 'Expirado', cancelled: 'Cancelado' },
     payment: {
       cash: 'Dinheiro',
       card: 'Cartão',
@@ -782,7 +782,7 @@ const USE_HEADERS: Record<CsvLocale, string[]> = {
     'Recebido por',
     'Anulado em',
     'Marcação',
-    'Profissional da marcação',
+    'Especialista da marcação',
   ],
   lv: [
     'Datums',

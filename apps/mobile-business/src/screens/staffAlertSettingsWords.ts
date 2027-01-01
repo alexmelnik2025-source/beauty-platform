@@ -230,7 +230,7 @@ export const alertSettingsWords = {
     lowStock: 'Um produto está a acabar (o limite define-se no produto)',
     shopOrders: 'Nova encomenda na loja e encomenda cancelada pelo cliente',
     syncFailure:
-      'A sincronização com o Base falha 2 vezes seguidas (proprietário, também por email)',
+      'A sincronização com a Base falha 2 vezes seguidas (proprietário, também por email)',
     monthlySummary:
       'Resumo do mês no dia 1 às 9:00: receita, pagamentos, faltas (proprietário, também por email)',
     masterStatement:

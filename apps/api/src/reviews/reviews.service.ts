@@ -148,7 +148,7 @@ const REVIEW_CSV_COLUMNS = {
   pt: [
     'Data da avaliação',
     'Estrelas',
-    'Profissional',
+    'Especialista',
     'Serviço',
     'Data da marcação',
     'Cliente',

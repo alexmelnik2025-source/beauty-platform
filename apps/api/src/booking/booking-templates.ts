@@ -581,7 +581,7 @@ const WORDS: Record<Locale, Words> = {
       client_rescheduled: 'O horário da sua marcação foi alterado.',
       client_cancelled: 'A sua marcação foi cancelada.',
       client_reminder: 'Lembramos a sua marcação.',
-      salon_new_booking: 'Uma nova marcação pela internet.',
+      salon_new_booking: 'Uma nova marcação online.',
       salon_client_cancelled: 'Um cliente cancelou a marcação.',
       salon_client_rescheduled: 'Um cliente mudou a marcação para outro horário.',
       client_awaiting_approval:
@@ -590,7 +590,7 @@ const WORDS: Record<Locale, Words> = {
         'Um cliente fez uma marcação online. Segundo as regras de proteção contra cancelamentos, esta marcação aguarda confirmação — aceite-a ou cancele-a no calendário.',
     },
     service: 'Serviço',
-    staff: 'Profissional',
+    staff: 'Especialista',
     when: 'Data e hora',
     where: 'Morada',
     price: 'Preço',

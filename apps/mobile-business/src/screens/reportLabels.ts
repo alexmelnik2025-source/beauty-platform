@@ -466,7 +466,7 @@ export const reportLabels = {
     inventory: 'Inventário',
     deliveries: 'Entregas',
     unbookedHint: 'Sem marcações, excluindo as canceladas.',
-    discountHint: 'A receita já inclui os descontos.',
+    discountHint: 'A receita já reflete os descontos.',
     occupancyHint: 'Horas ocupadas e receita por hora de horário.',
     busyHoursHint: 'Horas de início das marcações, sem cancelamentos.',
     byDayHint: 'O melhor dia está a negrito. Toque para abrir o calendário.',

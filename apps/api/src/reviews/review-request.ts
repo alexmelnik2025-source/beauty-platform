@@ -106,7 +106,7 @@ const WORDS: Record<
   pt: {
     subject: (salon) => `${salon}: como correu?`,
     body: (salon, service, staff) =>
-      `Obrigado pela sua visita a ${salon} (${service}, ${staff}). Como correu? A sua avaliação ajuda outros clientes e o profissional.`,
+      `Obrigado pela sua visita a ${salon} (${service}, ${staff}). Como correu? A sua avaliação ajuda outros clientes e o especialista.`,
     rate: 'Avaliar a visita',
   },
   lv: {

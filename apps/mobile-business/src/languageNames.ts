@@ -436,7 +436,7 @@ export const languageNames: Record<Locale, Record<SpokenLanguage, string>> = {
     ar: 'Árabe',
     hy: 'Arménio',
     az: 'Azerbaijano',
-    bn: 'Bengalês',
+    bn: 'Bengali',
     bg: 'Búlgaro',
     zh: 'Chinês',
     hr: 'Croata',
