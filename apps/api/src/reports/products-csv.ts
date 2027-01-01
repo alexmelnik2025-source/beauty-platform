@@ -44,6 +44,12 @@ const COST_HEADERS: Record<CsvLocale, [cost: string, margin: string]> = {
   uk: ['Закупівельна ціна', 'Маржа'],
   ru: ['Закупочная цена', 'Маржа'],
   en: ['Purchase price', 'Margin'],
+  lt: ['Pirkimo kaina', 'Marža'],
+  de: ['Einkaufspreis', 'Marge'],
+  fr: ['Prix d’achat', 'Marge'],
+  es: ['Precio de compra', 'Margen'],
+  it: ['Prezzo di acquisto', 'Margine'],
+  pt: ['Preço de compra', 'Margem'],
 };
 
 const NET_COST_HEADERS: typeof COST_HEADERS = {
@@ -51,6 +57,12 @@ const NET_COST_HEADERS: typeof COST_HEADERS = {
   uk: ['Закупівельна ціна без VAT', 'Маржа без VAT'],
   ru: ['Закупочная цена без VAT', 'Маржа без VAT'],
   en: ['Purchase price without VAT', 'Margin without VAT'],
+  lt: ['Pirkimo kaina be PVM', 'Marža be PVM'],
+  de: ['Einkaufspreis ohne MwSt.', 'Marge ohne MwSt.'],
+  fr: ['Prix d’achat HT', 'Marge HT'],
+  es: ['Precio de compra sin IVA', 'Margen sin IVA'],
+  it: ['Prezzo di acquisto senza IVA', 'Margine senza IVA'],
+  pt: ['Preço de compra sem IVA', 'Margem sem IVA'],
 };
 
 const HEADERS: Record<CsvLocale, { header: Header; total: string }> = {
@@ -68,6 +80,30 @@ const HEADERS: Record<CsvLocale, { header: Header; total: string }> = {
   },
   en: {
     header: ['Date', 'Time', 'Specialist', 'Product', 'Quantity', 'Price', 'Total'],
+    total: 'Total',
+  },
+  lt: {
+    header: ['Data', 'Laikas', 'Specialistas', 'Produktas', 'Kiekis', 'Kaina', 'Suma'],
+    total: 'Iš viso',
+  },
+  de: {
+    header: ['Datum', 'Uhrzeit', 'Fachkraft', 'Produkt', 'Menge', 'Preis', 'Summe'],
+    total: 'Gesamt',
+  },
+  fr: {
+    header: ['Date', 'Heure', 'Spécialiste', 'Produit', 'Quantité', 'Prix', 'Montant'],
+    total: 'Total',
+  },
+  es: {
+    header: ['Fecha', 'Hora', 'Profesional', 'Producto', 'Cantidad', 'Precio', 'Importe'],
+    total: 'Total',
+  },
+  it: {
+    header: ['Data', 'Ora', 'Specialista', 'Prodotto', 'Quantità', 'Prezzo', 'Importo'],
+    total: 'Totale',
+  },
+  pt: {
+    header: ['Data', 'Hora', 'Profissional', 'Produto', 'Quantidade', 'Preço', 'Valor'],
     total: 'Total',
   },
 };
@@ -100,6 +136,54 @@ const COUNTER: Record<CsvLocale, { header: string; methods: Record<PaymentMethod
   en: {
     header: 'Sold without a visit',
     methods: { cash: 'Cash', card: 'Card', blik: 'BLIK', transfer: 'Transfer', other: 'Other' },
+  },
+  lt: {
+    header: 'Parduota be vizito',
+    methods: {
+      cash: 'Grynieji',
+      card: 'Kortelė',
+      blik: 'BLIK',
+      transfer: 'Pavedimas',
+      other: 'Kita',
+    },
+  },
+  de: {
+    header: 'Verkauf ohne Termin',
+    methods: { cash: 'Bar', card: 'Karte', blik: 'BLIK', transfer: 'Überweisung', other: 'Andere' },
+  },
+  fr: {
+    header: 'Vente sans rendez-vous',
+    methods: { cash: 'Espèces', card: 'Carte', blik: 'BLIK', transfer: 'Virement', other: 'Autre' },
+  },
+  es: {
+    header: 'Venta sin cita',
+    methods: {
+      cash: 'Efectivo',
+      card: 'Tarjeta',
+      blik: 'BLIK',
+      transfer: 'Transferencia',
+      other: 'Otra',
+    },
+  },
+  it: {
+    header: 'Vendita senza appuntamento',
+    methods: {
+      cash: 'Contanti',
+      card: 'Carta',
+      blik: 'BLIK',
+      transfer: 'Bonifico',
+      other: 'Altro',
+    },
+  },
+  pt: {
+    header: 'Venda sem marcação',
+    methods: {
+      cash: 'Dinheiro',
+      card: 'Cartão',
+      blik: 'BLIK',
+      transfer: 'Transferência',
+      other: 'Outra',
+    },
   },
 };
 

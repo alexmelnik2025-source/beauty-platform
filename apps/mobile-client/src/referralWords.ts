@@ -132,4 +132,135 @@ export const referralWords = {
     booked: 'vizitë e rezervuar për {date}',
     waiting: 'presim vizitën',
   },
+  lt: {
+    title: 'Pakvieskite draugą',
+    terms: 'Draugas gaus −{percent} pirmam vizitui.\nJūs gausite {amount} bonusais po šio vizito.',
+    termsWithoutPercent:
+      'Draugas gaus nuolaidą pirmam vizitui.\nJūs gausite {amount} bonusais po šio vizito.',
+    shareWithoutPercent:
+      '{salon}: su mano kodu {code} gausite nuolaidą pirmam vizitui. Rezervuokite internetu: {url}',
+    yourCode: 'Jūsų kodas',
+    share: 'Dalytis',
+    copy: 'Kopijuoti',
+    copied: 'Kodas nukopijuotas.',
+    textCopied: 'Tekstas su kodu nukopijuotas.',
+    failed: 'Nepavyko. Nusirašykite kodą: {code}',
+    shareText:
+      '{salon}: su mano kodu {code} gausite −{percent} pirmam vizitui. Rezervuokite internetu: {url}',
+    friends: 'Kas atėjo su mano kodu',
+    friend: 'Draugas',
+    visited: 'vizitas {date}',
+    booked: 'vizitas rezervuotas {date}',
+    waiting: 'laukiame vizito',
+  },
+  de: {
+    title: 'Freunde einladen',
+    terms:
+      'Ihr Freund erhält −{percent} auf den ersten Termin.\nSie erhalten danach {amount} als Bonus.',
+    termsWithoutPercent:
+      'Ihr Freund erhält Rabatt auf den ersten Termin.\nSie erhalten danach {amount} als Bonus.',
+    shareWithoutPercent:
+      '{salon}: Mit meinem Code {code} gibt es Rabatt auf den ersten Termin. Online buchen: {url}',
+    yourCode: 'Ihr Code',
+    share: 'Teilen',
+    copy: 'Kopieren',
+    copied: 'Code kopiert.',
+    textCopied: 'Text mit dem Code kopiert.',
+    failed: 'Das hat nicht geklappt. Notieren Sie den Code: {code}',
+    shareText:
+      '{salon}: Mit meinem Code {code} gibt es −{percent} auf den ersten Termin. Online buchen: {url}',
+    friends: 'Wer mit meinem Code kam',
+    friend: 'Freund/in',
+    visited: 'Termin am {date}',
+    booked: 'Termin gebucht für {date}',
+    waiting: 'wir warten auf den Termin',
+  },
+  fr: {
+    title: 'Inviter un ami',
+    terms:
+      'Votre ami profite de −{percent} sur son premier rendez-vous.\nVous recevez ensuite {amount} en bonus.',
+    termsWithoutPercent:
+      'Votre ami profite d’une remise sur son premier rendez-vous.\nVous recevez ensuite {amount} en bonus.',
+    shareWithoutPercent:
+      '{salon} : avec mon code {code}, vous avez une remise sur le premier rendez-vous. Réservez en ligne : {url}',
+    yourCode: 'Votre code',
+    share: 'Partager',
+    copy: 'Copier',
+    copied: 'Code copié.',
+    textCopied: 'Texte avec le code copié.',
+    failed: 'Échec. Notez le code : {code}',
+    shareText:
+      '{salon} : avec mon code {code}, vous avez −{percent} sur le premier rendez-vous. Réservez en ligne : {url}',
+    friends: 'Venus avec mon code',
+    friend: 'Un ami',
+    visited: 'rendez-vous le {date}',
+    booked: 'rendez-vous prévu le {date}',
+    waiting: 'en attente du rendez-vous',
+  },
+  es: {
+    title: 'Recomiende a un amigo',
+    terms:
+      'Su amigo tendrá −{percent} en la primera cita.\nUsted recibirá {amount} en bonus después de esa cita.',
+    termsWithoutPercent:
+      'Su amigo tendrá un descuento en la primera cita.\nUsted recibirá {amount} en bonus después de esa cita.',
+    shareWithoutPercent:
+      '{salon}: con mi código {code} hay descuento en la primera cita. Reserva en línea: {url}',
+    yourCode: 'Su código',
+    share: 'Compartir',
+    copy: 'Copiar',
+    copied: 'Código copiado.',
+    textCopied: 'Texto con el código copiado.',
+    failed: 'No ha funcionado. Anote el código: {code}',
+    shareText:
+      '{salon}: con mi código {code} hay −{percent} en la primera cita. Reserva en línea: {url}',
+    friends: 'Quién vino con mi código',
+    friend: 'Amigo/a',
+    visited: 'cita el {date}',
+    booked: 'cita reservada para el {date}',
+    waiting: 'esperando la cita',
+  },
+  it: {
+    title: 'Invita un amico',
+    terms:
+      'Il Suo amico avrà −{percent} sul primo appuntamento.\nLei riceverà {amount} in bonus dopo quell’appuntamento.',
+    termsWithoutPercent:
+      'Il Suo amico avrà uno sconto sul primo appuntamento.\nLei riceverà {amount} in bonus dopo quell’appuntamento.',
+    shareWithoutPercent:
+      '{salon}: con il mio codice {code} c’è uno sconto sul primo appuntamento. Prenota online: {url}',
+    yourCode: 'Il Suo codice',
+    share: 'Condividi',
+    copy: 'Copia',
+    copied: 'Codice copiato.',
+    textCopied: 'Testo con il codice copiato.',
+    failed: 'Non riuscito. Annoti il codice: {code}',
+    shareText:
+      '{salon}: con il mio codice {code} c’è −{percent} sul primo appuntamento. Prenota online: {url}',
+    friends: 'Chi è venuto con il mio codice',
+    friend: 'Amico/a',
+    visited: 'appuntamento il {date}',
+    booked: 'appuntamento fissato per il {date}',
+    waiting: 'in attesa dell’appuntamento',
+  },
+  pt: {
+    title: 'Convidar um amigo',
+    terms:
+      'O seu amigo tem −{percent} na primeira marcação.\nDepois dela, recebe {amount} em bónus.',
+    termsWithoutPercent:
+      'O seu amigo tem desconto na primeira marcação.\nDepois dela, recebe {amount} em bónus.',
+    shareWithoutPercent:
+      '{salon}: com o meu código {code} há desconto na primeira marcação. Marcação online: {url}',
+    yourCode: 'O seu código',
+    share: 'Partilhar',
+    copy: 'Copiar',
+    copied: 'Código copiado.',
+    textCopied: 'Texto com o código copiado.',
+    failed: 'Não resultou. Anote o código: {code}',
+    shareText:
+      '{salon}: com o meu código {code} há −{percent} na primeira marcação. Marcação online: {url}',
+    friends: 'Quem veio com o meu código',
+    friend: 'Amigo/a',
+    visited: 'marcação de {date}',
+    booked: 'marcação feita para {date}',
+    waiting: 'à espera da marcação',
+  },
 } satisfies Record<Locale, Record<string, string>>;

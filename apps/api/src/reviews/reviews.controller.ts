@@ -27,6 +27,7 @@ import { ApiZodBody, ApiZodResponse } from '../common/openapi';
 import { RateLimiterService } from '../common/rate-limiter.service';
 import type { AppRequest, AuthContext, MembershipContext } from '../common/request-context';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { CSV_LOCALES } from '../reports/visits-csv';
 import {
   CurrentMembership,
   MembershipGuard,
@@ -159,7 +160,7 @@ export class ReviewsController {
   @ApiQuery({ name: 'staffId', required: false, description: 'Only reviews of this specialist' })
   @ApiQuery({ name: 'rating', required: false, type: Number, description: 'Only this many stars' })
   @ApiQuery({ name: 'unanswered', required: false, enum: ['true', 'false'] })
-  @ApiQuery({ name: 'lang', required: false, enum: ['pl', 'uk', 'ru', 'en'] })
+  @ApiQuery({ name: 'lang', required: false, enum: CSV_LOCALES })
   @ApiProduces('text/csv')
   @ApiOkResponse({ description: 'The CSV file', schema: { type: 'string' } })
   async exportCsv(

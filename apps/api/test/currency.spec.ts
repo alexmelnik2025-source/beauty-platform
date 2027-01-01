@@ -143,6 +143,12 @@ describe('currency of a location', () => {
 
   it('is shown with the prices on the booking page, in the booking steps, calendar and emails', async () => {
     await publishMarket(ctx, 'DE', 'EUR', 'Europe/Berlin');
+    // A salon with prices cannot change its currency (eu-salon-countries.spec.ts): this one
+    // opened in Germany.
+    await ctx.prisma.location.update({
+      where: { id: locationId },
+      data: { country: 'DE', currency: 'EUR' },
+    });
     const saved = await setCurrency('EUR', 200, 'DE');
     expect(saved.body.currency).toBe('EUR');
 

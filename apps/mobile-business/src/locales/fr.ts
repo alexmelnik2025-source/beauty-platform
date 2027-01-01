@@ -57,6 +57,12 @@ export const fr: Dictionary = {
     unavailable: 'Aucun pays disponible.',
     hint: 'Le pays du salon détermine la devise.',
     zone: 'Fuseau horaire',
+    currencyLocked:
+      'Le salon a déjà des prix, des rendez-vous ou d’autres montants en {currency}. Choisissez un pays avec la même devise. Une autre devise demande un salon séparé.',
+    shopClosed:
+      'La boutique pour les clients et le Market ne fonctionnent pas encore dans le pays de ce salon. La vente au salon fonctionne normalement.',
+    polishText:
+      'Le texte prêt à l’emploi suit le droit polonais. Montrez-le à un juriste local avant de l’utiliser.',
   },
   reminder: {
     title: 'Clôturez votre journée',
@@ -1789,8 +1795,7 @@ export const fr: Dictionary = {
     timeZone: 'Pays et fuseau horaire',
     timeZoneHint: 'Les horaires, rendez-vous et e-mails utilisent l’heure de ce fuseau.',
     currency: 'Devise des prix',
-    currencyHint:
-      'Devise des prestations et du programme de fidélité. Le changement de devise ne convertit pas les prix. Ajustez-les dans « Prestations ».',
+    currencyHint: 'Devise des prestations et du programme de fidélité.',
     choiceChange: 'Modifier',
     choiceClose: 'Fermer',
     choiceSearch: 'Rechercher : {what}',

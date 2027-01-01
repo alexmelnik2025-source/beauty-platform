@@ -7,4 +7,28 @@ export const shippingSummary = {
   ru: { details: 'Детали суммы', total: 'Итого с доставкой {price}' },
   tr: { details: 'Fiyat ayrıntıları', total: 'Teslimat dahil toplam {price}' },
   sq: { details: 'Detajet e çmimit', total: 'Gjithsej me dërgesën {price}' },
+  lt: {
+    details: 'Sumos informacija',
+    total: 'Iš viso su pristatymu {price}',
+  },
+  de: {
+    details: 'Preisdetails',
+    total: 'Gesamt mit Lieferung {price}',
+  },
+  fr: {
+    details: 'Détail du montant',
+    total: 'Total avec livraison {price}',
+  },
+  es: {
+    details: 'Detalle del importe',
+    total: 'Total con envío {price}',
+  },
+  it: {
+    details: 'Dettagli dell’importo',
+    total: 'Totale con consegna {price}',
+  },
+  pt: {
+    details: 'Detalhes do valor',
+    total: 'Total com entrega {price}',
+  },
 } satisfies Record<Locale, { details: string; total: string }>;

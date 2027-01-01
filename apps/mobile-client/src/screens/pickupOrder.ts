@@ -6,7 +6,7 @@ import { parseInstant } from '../format';
 import { tokenStore } from '../storage';
 
 export type Schedule = components['schemas']['PickupSchedule'];
-type PickupBody =
+type PickupRequest =
   paths['/v1/client/locations/{slug}/shop/pickups']['post']['requestBody']['content']['application/json'];
 
 export function pickupGroups(items: StockItem[]) {
@@ -112,7 +112,7 @@ function validPickupTime({ pickupAt, pickupTimezone }: Ticket) {
 
 export async function orderPickup(
   slug: string,
-  body: PickupBody,
+  body: PickupRequest,
   key: string,
   guest?: { email: string; code: string },
 ) {

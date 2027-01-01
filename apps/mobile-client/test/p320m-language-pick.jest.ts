@@ -73,7 +73,20 @@ it.each(LOCALES)('shows all names and marks only %s at 320px and 200%%', async (
   expect(t.language.trim()).toBeTruthy();
   choices.length = names.length = 0;
   await act(async () => buttons.at(-1)!.onPress());
-  expect(LOCALES.slice().sort()).toEqual(['en', 'pl', 'ru', 'sq', 'tr', 'uk']);
+  expect(LOCALES.slice().sort()).toEqual([
+    'de',
+    'en',
+    'es',
+    'fr',
+    'it',
+    'lt',
+    'pl',
+    'pt',
+    'ru',
+    'sq',
+    'tr',
+    'uk',
+  ]);
   expect(group).toMatchObject({ accessibilityLabel: t.language });
   expect(StyleSheet.flatten(group.style)).toMatchObject({ flexWrap: 'wrap' });
   expect(choices).toHaveLength(LOCALES.length);

@@ -57,6 +57,12 @@ export const pl = {
     unavailable: 'Brak dostępnych krajów.',
     hint: 'Waluta zależy od kraju salonu.',
     zone: 'Strefa czasowa',
+    currencyLocked:
+      'W salonie są już ceny, wizyty lub inne kwoty w {currency}. Wybierz kraj z tą samą walutą. Dla innej waluty potrzebny jest osobny salon.',
+    shopClosed:
+      'Sklep dla klientów i Market jeszcze nie działają w kraju tego salonu. W salonie sprzedajesz normalnie.',
+    polishText:
+      'Gotowy tekst napisano według polskich przepisów. Zanim go użyjesz, pokaż go miejscowemu prawnikowi.',
   },
   reminder: {
     title: 'Rozlicz swój dzień',
@@ -1773,8 +1779,7 @@ export const pl = {
     timeZone: 'Kraj i strefa czasowa',
     timeZoneHint: 'Godziny pracy, wizyty i e-maile są w czasie tej strefy.',
     currency: 'Waluta cen',
-    currencyHint:
-      'Ceny usług i kwoty w programie lojalnościowym są w tej walucie. Zmiana waluty nie przelicza cen — popraw je w „Usługi”.',
+    currencyHint: 'Ceny usług i kwoty w programie lojalnościowym są w tej walucie.',
     choiceChange: 'Zmień',
     choiceClose: 'Zamknij',
     choiceSearch: 'Szukaj: {what}',

@@ -29,6 +29,7 @@ export function ProductVisibility({
   salon,
   t,
   card,
+  closed = false,
   onReload,
 }: {
   locale: Locale;
@@ -40,6 +41,8 @@ export function ProductVisibility({
   salon: SalonChoice;
   t: Dictionary;
   card?: CatalogProduct;
+  /** The shop for clients does not work in the salon's country yet. */
+  closed?: boolean;
   onReload: () => Promise<void>;
 }) {
   const s = t.shop;
@@ -169,31 +172,35 @@ export function ProductVisibility({
   return (
     <View style={styles.section}>
       {error ? <ErrorText>{inlineError(error)}</ErrorText> : null}
-      <Card>
-        <VisibilitySwitch
-          label={words.salon}
-          value={product.inSalonShop}
-          disabled={busy}
-          onChange={(value) =>
-            void patch({ inSalonShop: value, ...(!value ? { inMarketplace: false } : {}) })
-          }
-        />
-        {(product.canPublishToMarket !== false || product.inMarketplace) && (
-          <>
-            <VisibilitySwitch
-              label={words.market}
-              value={product.inMarketplace}
-              disabled={busy || (!canMarket && !product.inMarketplace)}
-              onChange={(value) => void patch({ inMarketplace: value })}
-            />
-            {!canMarket && (
-              <Text style={styles.small}>
-                {!product.inSalonShop ? s.marketNeedsSalonShop : s.marketNeedsCard}
-              </Text>
-            )}
-          </>
-        )}
-      </Card>
+      {closed ? (
+        <Text style={styles.small}>{t.salonCountry.shopClosed}</Text>
+      ) : (
+        <Card>
+          <VisibilitySwitch
+            label={words.salon}
+            value={product.inSalonShop}
+            disabled={busy}
+            onChange={(value) =>
+              void patch({ inSalonShop: value, ...(!value ? { inMarketplace: false } : {}) })
+            }
+          />
+          {(product.canPublishToMarket !== false || product.inMarketplace) && (
+            <>
+              <VisibilitySwitch
+                label={words.market}
+                value={product.inMarketplace}
+                disabled={busy || (!canMarket && !product.inMarketplace)}
+                onChange={(value) => void patch({ inMarketplace: value })}
+              />
+              {!canMarket && (
+                <Text style={styles.small}>
+                  {!product.inSalonShop ? s.marketNeedsSalonShop : s.marketNeedsCard}
+                </Text>
+              )}
+            </>
+          )}
+        </Card>
+      )}
       {children}
       {more && (
         <ShopStockPanel

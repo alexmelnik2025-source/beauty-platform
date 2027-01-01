@@ -76,6 +76,48 @@ const WORDS: Record<
     book: 'Rezervo online',
     unsubscribe: 'Nuk dëshironi mesazhe të tilla nga salloni? Çregjistrohuni',
   },
+  lt: {
+    subject: (salon) => `${salon}: metas kitam vizitui?`,
+    body: (salon, date, service, staff) =>
+      `Paskutinį kartą salone ${salon} lankėtės ${date} (${service}, ${staff}). Gal jau metas kitam vizitui?`,
+    book: 'Rezervuoti internetu',
+    unsubscribe: 'Nenorite tokių salono laiškų? Atsisakykite',
+  },
+  de: {
+    subject: (salon) => `${salon}: Zeit für den nächsten Termin?`,
+    body: (salon, date, service, staff) =>
+      `Ihr letzter Termin bei ${salon} war am ${date} (${service}, ${staff}). Zeit für den nächsten?`,
+    book: 'Online buchen',
+    unsubscribe: 'Sie möchten solche Nachrichten vom Salon nicht mehr? Abbestellen',
+  },
+  fr: {
+    subject: (salon) => `${salon}\u00a0: l’heure du prochain rendez-vous\u00a0?`,
+    body: (salon, date, service, staff) =>
+      `Votre dernier rendez-vous chez ${salon} était le ${date} (${service}, ${staff}). Et si vous repreniez rendez-vous\u00a0?`,
+    book: 'Réserver en ligne\u00a0',
+    unsubscribe: 'Vous ne voulez plus recevoir ces messages du salon\u00a0? Désabonnez-vous\u00a0',
+  },
+  es: {
+    subject: (salon) => `${salon}: ¿hora de su próxima cita?`,
+    body: (salon, date, service, staff) =>
+      `Su última cita en ${salon} fue el ${date} (${service}, ${staff}). ¿Es hora de la próxima?`,
+    book: 'Reservar online',
+    unsubscribe: '¿No quiere recibir estos mensajes del salón? Darse de baja',
+  },
+  it: {
+    subject: (salon) => `${salon}: è ora del prossimo appuntamento?`,
+    body: (salon, date, service, staff) =>
+      `La Sua ultima visita da ${salon} è stata il ${date} (${service}, ${staff}). È ora della prossima?`,
+    book: 'Prenota online',
+    unsubscribe: 'Non vuole più ricevere questi messaggi dal salone? Annulli l’iscrizione',
+  },
+  pt: {
+    subject: (salon) => `${salon}: está na hora da próxima marcação?`,
+    body: (salon, date, service, staff) =>
+      `A sua última visita a ${salon} foi a ${date} (${service}, ${staff}). Está na hora da próxima?`,
+    book: 'Marcar online',
+    unsubscribe: 'Não quer receber estas mensagens do salão? Cancele a subscrição',
+  },
 };
 
 /** The email text: the salon's own words (or the platform's), the booking link and "unsubscribe". */

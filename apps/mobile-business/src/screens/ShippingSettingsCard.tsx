@@ -1,6 +1,7 @@
 import { money } from '../loyalty';
 import { currencySign } from '../money';
 import { simpleShopWords } from './simpleShopWords';
+import { locationCache } from '../salonReadCache';
 import { useScreenLifetime } from './HistoryScreen';
 import { matchesSettings, useInlineError } from './SalonDraft';
 import { OfflineError } from '../network';
@@ -191,6 +192,7 @@ export function ShippingSettingsCard({
       setErrors(shippingSaveErrors(cause, enabled, t));
       if (cause instanceof ApiError && cause.status === 409) onRefresh();
     } finally {
+      locationCache.clear(salon);
       lock.current = false;
       if (!signal.aborted) setBusy(false);
     }

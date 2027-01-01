@@ -57,6 +57,11 @@ export const pt: Dictionary = {
     unavailable: 'Não há países disponíveis.',
     hint: 'O país do salão determina a moeda.',
     zone: 'Fuso horário',
+    currencyLocked:
+      'O salão já tem preços, visitas ou outros valores em {currency}. Escolha um país com a mesma moeda. Para outra moeda é preciso um salão separado.',
+    shopClosed:
+      'A loja para clientes e o Market ainda não funcionam no país deste salão. No salão vende normalmente.',
+    polishText: 'O texto pronto segue a lei polaca. Mostre-o a um advogado local antes de o usar.',
   },
   reminder: {
     title: 'Fechar o dia',
@@ -1819,8 +1824,7 @@ export const pt: Dictionary = {
     timeZone: 'País e fuso horário',
     timeZoneHint: 'Os horários, as visitas e os emails seguem este fuso horário.',
     currency: 'Moeda dos preços',
-    currencyHint:
-      'Os preços dos serviços e os valores do programa de fidelização usam esta moeda. Mudar a moeda não converte os preços. Ajuste-os em «Serviços».',
+    currencyHint: 'Os preços dos serviços e os valores do programa de fidelização usam esta moeda.',
     choiceChange: 'Alterar',
     choiceClose: 'Fechar',
     choiceSearch: 'Pesquisar: {what}',

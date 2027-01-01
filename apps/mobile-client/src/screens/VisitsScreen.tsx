@@ -47,7 +47,7 @@ import {
 } from '../api';
 import type { BookingPreset } from '../booking';
 import { errorText } from '../errors';
-import { formatDay, LOCALE_TAGS, salonsOf, visitSummaryLines } from '../format';
+import { formatDay, salonsOf, shortMonth, visitSummaryLines } from '../format';
 import { recentSpecialists } from '../favorite';
 import { fill, type Dictionary } from '../i18n';
 import { ProfileIcon } from './profile/ProfileIcon';
@@ -1231,11 +1231,7 @@ export const VisitCard = memo(function VisitCard({
   const description = [day, staffName, status].filter(Boolean).join('. ');
   const nativeLabel = `${title}. ${description}`;
   const date = new Date(visit.date);
-  const month = Number.isFinite(date.getTime())
-    ? new Intl.DateTimeFormat(LOCALE_TAGS[locale], { month: 'short', timeZone: 'UTC' })
-        .format(date)
-        .replace(/\.$/, '')
-    : '';
+  const month = Number.isFinite(date.getTime()) ? shortMonth(date, locale) : '';
   return (
     <View style={[styles.visit, large && { flexDirection: 'column', alignItems: 'stretch' }]}>
       <Pressable

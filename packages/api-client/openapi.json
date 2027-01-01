@@ -35,7 +35,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   }
                 },
@@ -131,7 +137,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   }
                 },
@@ -248,7 +260,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   }
                 }
@@ -323,7 +341,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   }
                 },
@@ -435,7 +459,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   }
                 },
@@ -918,7 +948,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   },
                   "slotStepMinutes": {
@@ -1472,7 +1508,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   },
                   "slotStepMinutes": {
@@ -2520,7 +2562,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   }
                 },
@@ -6576,7 +6624,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   },
                   "acceptTerms": {
@@ -7304,7 +7358,13 @@
                           "ru",
                           "en",
                           "tr",
-                          "sq"
+                          "sq",
+                          "lt",
+                          "de",
+                          "fr",
+                          "es",
+                          "it",
+                          "pt"
                         ]
                       }
                     },
@@ -8516,7 +8576,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   },
                   "note": {
@@ -8586,7 +8652,13 @@
                 "pl",
                 "uk",
                 "ru",
-                "en"
+                "en",
+                "lt",
+                "de",
+                "fr",
+                "es",
+                "it",
+                "pt"
               ],
               "type": "string"
             }
@@ -8759,7 +8831,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   },
                   "note": {
@@ -10315,7 +10393,13 @@
                 "pl",
                 "uk",
                 "ru",
-                "en"
+                "en",
+                "lt",
+                "de",
+                "fr",
+                "es",
+                "it",
+                "pt"
               ],
               "type": "string"
             }
@@ -13455,7 +13539,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   }
                 },
@@ -13689,7 +13779,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   },
                   "country": {
@@ -13818,7 +13914,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   },
                   "country": {
@@ -13956,7 +14058,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   }
                 },
@@ -14013,7 +14121,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   },
                   "clientType": {
@@ -14116,7 +14230,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   },
                   "receiveVisitSummary": {
@@ -14326,7 +14446,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   },
                   "acceptTerms": {
@@ -15394,7 +15520,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   },
                   "acceptTerms": {
@@ -16102,7 +16234,13 @@
                       "uk",
                       "ru",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   }
                 },
@@ -16475,7 +16613,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   },
                   "acceptTerms": {
@@ -17027,7 +17171,13 @@
                 "pl",
                 "uk",
                 "ru",
-                "en"
+                "en",
+                "lt",
+                "de",
+                "fr",
+                "es",
+                "it",
+                "pt"
               ],
               "type": "string"
             }
@@ -17530,7 +17680,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   }
                 },
@@ -17615,7 +17771,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   },
                   "country": {
@@ -17739,7 +17901,13 @@
                       "ru",
                       "en",
                       "tr",
-                      "sq"
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt"
                     ]
                   },
                   "country": {
@@ -21215,7 +21383,13 @@
                 "pl",
                 "uk",
                 "ru",
-                "en"
+                "en",
+                "lt",
+                "de",
+                "fr",
+                "es",
+                "it",
+                "pt"
               ],
               "type": "string"
             }
@@ -21266,7 +21440,13 @@
                 "pl",
                 "uk",
                 "ru",
-                "en"
+                "en",
+                "lt",
+                "de",
+                "fr",
+                "es",
+                "it",
+                "pt"
               ],
               "type": "string"
             }
@@ -22684,7 +22864,13 @@
                 "pl",
                 "uk",
                 "ru",
-                "en"
+                "en",
+                "lt",
+                "de",
+                "fr",
+                "es",
+                "it",
+                "pt"
               ],
               "type": "string"
             }
@@ -22751,7 +22937,13 @@
                 "pl",
                 "uk",
                 "ru",
-                "en"
+                "en",
+                "lt",
+                "de",
+                "fr",
+                "es",
+                "it",
+                "pt"
               ],
               "type": "string"
             }
@@ -22818,7 +23010,13 @@
                 "pl",
                 "uk",
                 "ru",
-                "en"
+                "en",
+                "lt",
+                "de",
+                "fr",
+                "es",
+                "it",
+                "pt"
               ],
               "type": "string"
             }
@@ -22885,7 +23083,13 @@
                 "pl",
                 "uk",
                 "ru",
-                "en"
+                "en",
+                "lt",
+                "de",
+                "fr",
+                "es",
+                "it",
+                "pt"
               ],
               "type": "string"
             }
@@ -22952,7 +23156,13 @@
                 "pl",
                 "uk",
                 "ru",
-                "en"
+                "en",
+                "lt",
+                "de",
+                "fr",
+                "es",
+                "it",
+                "pt"
               ],
               "type": "string"
             }
@@ -29069,7 +29279,13 @@
                   "ru",
                   "en",
                   "tr",
-                  "sq"
+                  "sq",
+                  "lt",
+                  "de",
+                  "fr",
+                  "es",
+                  "it",
+                  "pt"
                 ]
               },
               "birthday": {
@@ -29124,7 +29340,13 @@
                         "ru",
                         "en",
                         "tr",
-                        "sq"
+                        "sq",
+                        "lt",
+                        "de",
+                        "fr",
+                        "es",
+                        "it",
+                        "pt"
                       ]
                     },
                     "birthday": {
@@ -31094,7 +31316,13 @@
               "ru",
               "en",
               "tr",
-              "sq"
+              "sq",
+              "lt",
+              "de",
+              "fr",
+              "es",
+              "it",
+              "pt"
             ]
           },
           "receiveVisitSummary": {
@@ -31136,7 +31364,13 @@
                   "ru",
                   "en",
                   "tr",
-                  "sq"
+                  "sq",
+                  "lt",
+                  "de",
+                  "fr",
+                  "es",
+                  "it",
+                  "pt"
                 ]
               },
               "receiveVisitSummary": {
@@ -32605,7 +32839,13 @@
               "ru",
               "en",
               "tr",
-              "sq"
+              "sq",
+              "lt",
+              "de",
+              "fr",
+              "es",
+              "it",
+              "pt"
             ]
           },
           "note": {
@@ -32681,7 +32921,13 @@
               "ru",
               "en",
               "tr",
-              "sq"
+              "sq",
+              "lt",
+              "de",
+              "fr",
+              "es",
+              "it",
+              "pt"
             ]
           },
           "note": {
@@ -33163,7 +33409,13 @@
                   "ru",
                   "en",
                   "tr",
-                  "sq"
+                  "sq",
+                  "lt",
+                  "de",
+                  "fr",
+                  "es",
+                  "it",
+                  "pt"
                 ]
               },
               "note": {
@@ -33669,7 +33921,13 @@
                 "ru",
                 "en",
                 "tr",
-                "sq"
+                "sq",
+                "lt",
+                "de",
+                "fr",
+                "es",
+                "it",
+                "pt"
               ]
             },
             "note": {
@@ -37473,7 +37731,13 @@
               "ru",
               "en",
               "tr",
-              "sq"
+              "sq",
+              "lt",
+              "de",
+              "fr",
+              "es",
+              "it",
+              "pt"
             ]
           },
           "slotStepMinutes": {
@@ -37561,6 +37825,10 @@
             "type": "boolean"
           },
           "marketVerified": {
+            "type": "boolean"
+          },
+          "clientShop": {
+            "description": "false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do",
             "type": "boolean"
           },
           "shopFulfillment": {
@@ -37924,7 +38192,13 @@
                 "ru",
                 "en",
                 "tr",
-                "sq"
+                "sq",
+                "lt",
+                "de",
+                "fr",
+                "es",
+                "it",
+                "pt"
               ]
             },
             "slotStepMinutes": {
@@ -38012,6 +38286,10 @@
               "type": "boolean"
             },
             "marketVerified": {
+              "type": "boolean"
+            },
+            "clientShop": {
+              "description": "false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do",
               "type": "boolean"
             },
             "shopFulfillment": {
@@ -40084,7 +40362,13 @@
                   "ru",
                   "en",
                   "tr",
-                  "sq"
+                  "sq",
+                  "lt",
+                  "de",
+                  "fr",
+                  "es",
+                  "it",
+                  "pt"
                 ]
               },
               "emailVerified": {
@@ -43558,6 +43842,10 @@
       "ProductFormSettings": {
         "type": "object",
         "properties": {
+          "clientShop": {
+            "description": "false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do",
+            "type": "boolean"
+          },
           "marketVerified": {
             "type": "boolean"
           },
@@ -43785,6 +44073,10 @@
       "ProductList": {
         "type": "object",
         "properties": {
+          "clientShop": {
+            "description": "false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do",
+            "type": "boolean"
+          },
           "products": {
             "type": "array",
             "items": {
@@ -52624,7 +52916,13 @@
                   "ru",
                   "en",
                   "tr",
-                  "sq"
+                  "sq",
+                  "lt",
+                  "de",
+                  "fr",
+                  "es",
+                  "it",
+                  "pt"
                 ]
               },
               "emailVerified": {
@@ -52816,7 +53114,13 @@
               "ru",
               "en",
               "tr",
-              "sq"
+              "sq",
+              "lt",
+              "de",
+              "fr",
+              "es",
+              "it",
+              "pt"
             ]
           },
           "emailVerified": {

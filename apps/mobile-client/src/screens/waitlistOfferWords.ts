@@ -56,4 +56,63 @@ export const waitlistOfferWords = {
     decline: 'Refuzo',
     declinedStay: 'U refuzua. Mbeteni në listë — do t’ju njoftojmë për një orar tjetër.',
   },
+  lt: {
+    wholeDay: 'visa diena',
+    offerCard: 'Atsilaisvino laikas: {day}, {time}. Patvirtinkite iki {until}',
+    offerLeft: 'Liko {min} min.',
+    offerGone: 'Patvirtinimo laikas baigėsi, todėl vieta atiteks kitam. Liekate sąraše.',
+    confirm: 'Patvirtinti',
+    decline: 'Atmesti',
+    declinedStay: 'Atmesta. Liekate sąraše – pranešime apie kitą laiką.',
+  },
+  de: {
+    wholeDay: 'ganzer Tag',
+    offerCard: 'Termin frei: {day}, {time} Uhr. Bestätigen Sie bis {until} Uhr',
+    offerLeft: 'Noch {min} Min.',
+    offerGone:
+      'Die Zeit zum Bestätigen ist abgelaufen, der Termin geht an die nächste Person. Sie bleiben auf der Liste.',
+    confirm: 'Bestätigen',
+    decline: 'Ablehnen',
+    declinedStay: 'Abgelehnt. Sie bleiben auf der Liste, wir melden uns bei einem anderen Termin.',
+  },
+  fr: {
+    wholeDay: 'toute la journée',
+    offerCard: 'Un créneau s’est libéré : {day}, {time}. Confirmez avant {until}',
+    offerLeft: 'Il reste {min} min',
+    offerGone:
+      'Le délai de confirmation est passé, le créneau va à la personne suivante. Vous restez sur la liste.',
+    confirm: 'Confirmer',
+    decline: 'Refuser',
+    declinedStay: 'Refusé. Vous restez sur la liste, nous vous préviendrons pour un autre créneau.',
+  },
+  es: {
+    wholeDay: 'todo el día',
+    offerCard: 'Se ha liberado una hora: {day}, {time}. Confirme antes de las {until}',
+    offerLeft: 'Quedan {min} min',
+    offerGone:
+      'El tiempo para confirmar ha terminado y la hora pasa a la siguiente persona. Usted sigue en la lista.',
+    confirm: 'Confirmar',
+    decline: 'Rechazar',
+    declinedStay: 'Rechazado. Sigue en la lista; le avisaremos de otra hora.',
+  },
+  it: {
+    wholeDay: 'tutto il giorno',
+    offerCard: 'Si è liberato un orario: {day}, {time}. Confermi entro le {until}',
+    offerLeft: 'Restano {min} min',
+    offerGone:
+      'Il tempo per confermare è scaduto: l’orario va alla persona successiva. Lei resta in lista.',
+    confirm: 'Conferma',
+    decline: 'Rifiuta',
+    declinedStay: 'Rifiutato. Resta in lista: La avviseremo per un altro orario.',
+  },
+  pt: {
+    wholeDay: 'todo o dia',
+    offerCard: 'Ficou livre um horário: {day}, {time}. Confirme até às {until}',
+    offerLeft: 'Restam {min} min',
+    offerGone:
+      'O tempo para confirmar terminou e o horário passa para a pessoa seguinte. Continua na lista.',
+    confirm: 'Confirmar',
+    decline: 'Recusar',
+    declinedStay: 'Recusado. Continua na lista; avisamos quando houver outro horário.',
+  },
 } satisfies Record<Locale, Record<string, string>>;

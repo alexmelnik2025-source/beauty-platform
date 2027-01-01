@@ -3650,7 +3650,7 @@ describe('salon report', () => {
     );
     expect(english).toContain('Wosk;25.50;yes;;;no;;"Barber; Hurt";0;');
     expect(english).toContain('"Pomada; mocna";45.00;yes;1;2;yes;20.50;Hairgum;2;5901234123457');
-    await csv({ locale: 'de' }).expect(400);
+    await csv({ locale: 'cs' }).expect(400);
 
     // Task 462: the list for one supplier only — the name in any letter case.
     const hairgum = (await csv({ supplier: 'HAIRGUM' }).expect(200)).body as string;

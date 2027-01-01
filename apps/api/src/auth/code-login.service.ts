@@ -25,6 +25,13 @@ const SMS_TEXT: Record<Locale, (code: string) => string> = {
   tr: (code) => `Salon uygulaması giriş kodu: ${code}. ${LOGIN_CODE_MINUTES} dk geçerli.`,
   sq: (code) =>
     `Kodi i hyrjes në aplikacionin e sallonit: ${code}. I vlefshëm ${LOGIN_CODE_MINUTES} min.`,
+  lt: (code) =>
+    `Prisijungimo prie salono programėlės kodas: ${code}. Galioja ${LOGIN_CODE_MINUTES} min.`,
+  de: (code) => `Anmeldecode für die Salon-App: ${code}. ${LOGIN_CODE_MINUTES} Min. gültig.`,
+  fr: (code) => `Code de connexion à l'app du salon : ${code}. Valable ${LOGIN_CODE_MINUTES} min.`,
+  es: (code) => `Código de acceso a la app del salón: ${code}. Válido ${LOGIN_CODE_MINUTES} min.`,
+  it: (code) => `Codice di accesso all'app del salone: ${code}. Valido ${LOGIN_CODE_MINUTES} min.`,
+  pt: (code) => `Código de acesso à aplicação do salão: ${code}. Válido ${LOGIN_CODE_MINUTES} min.`,
 };
 
 const WORDS: Record<Locale, { subject: string; text: (code: string) => string }> = {
@@ -57,6 +64,36 @@ const WORDS: Record<Locale, { subject: string; text: (code: string) => string }>
     subject: 'Kodi i hyrjes në aplikacionin e sallonit',
     text: (code) =>
       `Kodi: ${code}\n\nShkruajeni në aplikacion për t'u identifikuar. Kodi është i vlefshëm ${LOGIN_CODE_MINUTES} minuta.\n\nNëse nuk ishit ju, injorojeni këtë email.`,
+  },
+  lt: {
+    subject: 'Prisijungimo prie salono programėlės kodas',
+    text: (code) =>
+      `Kodas: ${code}\n\nĮveskite jį programėlėje, kad prisijungtumėte. Kodas galioja ${LOGIN_CODE_MINUTES} minučių.\n\nJei tai ne Jūs, nekreipkite dėmesio į šį laišką.`,
+  },
+  de: {
+    subject: 'Anmeldecode für die Salon-App',
+    text: (code) =>
+      `Code: ${code}\n\nGeben Sie ihn in der App ein, um sich anzumelden. Der Code ist ${LOGIN_CODE_MINUTES} Minuten gültig.\n\nFalls Sie das nicht waren, ignorieren Sie diese E-Mail.`,
+  },
+  fr: {
+    subject: 'Code de connexion à l’application du salon',
+    text: (code) =>
+      `Code\u00a0: ${code}\n\nSaisissez-le dans l’application pour vous connecter. Le code est valable ${LOGIN_CODE_MINUTES} minutes.\n\nSi ce n’était pas vous, ignorez cet e-mail.`,
+  },
+  es: {
+    subject: 'Código de acceso a la aplicación del salón',
+    text: (code) =>
+      `Código: ${code}\n\nIntrodúzcalo en la aplicación para iniciar sesión. El código es válido durante ${LOGIN_CODE_MINUTES} minutos.\n\nSi no ha sido usted, ignore este correo.`,
+  },
+  it: {
+    subject: 'Codice di accesso all’app del salone',
+    text: (code) =>
+      `Codice: ${code}\n\nLo inserisca nell’app per accedere. Il codice è valido per ${LOGIN_CODE_MINUTES} minuti.\n\nSe non è stato Lei a richiederlo, ignori questa e-mail.`,
+  },
+  pt: {
+    subject: 'Código de acesso à aplicação do salão',
+    text: (code) =>
+      `Código: ${code}\n\nIntroduza-o na aplicação para iniciar sessão. O código é válido durante ${LOGIN_CODE_MINUTES} minutos.\n\nSe não foi o próprio a pedi-lo, ignore este e-mail.`,
   },
 };
 

@@ -38,8 +38,9 @@ import { appLocale, pickLocale } from './i18n';
  * same code is tested with Vitest (test/api.test.ts).
  */
 
-/** pl, uk, ru, en, tr (Turkish), sq (Albanian) — the same list as the API. */
-export type Locale = 'pl' | 'uk' | 'ru' | 'en' | 'tr' | 'sq';
+/** The languages of the app — the same list as the API. */
+export type Locale =
+  'pl' | 'uk' | 'ru' | 'en' | 'tr' | 'sq' | 'lt' | 'de' | 'fr' | 'es' | 'it' | 'pt';
 export type Scope = 'upcoming' | 'past';
 /** Languages a salon or specialist can speak with clients (Belarusian too). */
 export type SpokenLanguage = PublicSalonDirectory['items'][number]['languages'][number];

@@ -21,6 +21,36 @@ const words = {
   ru: { pay: 'Заплатить бонусами', cancel: 'Отменить выбор бонусов', paid: 'Оплачено бонусами' },
   tr: { pay: 'Bonuslarla öde', cancel: 'Bonusları kaldır', paid: 'Bonuslarla ödendi' },
   sq: { pay: 'Paguaj me bonuse', cancel: 'Hiq bonuset', paid: 'Paguar me bonuse' },
+  lt: {
+    pay: 'Mokėti bonusais',
+    cancel: 'Nenaudoti bonusų',
+    paid: 'Sumokėta bonusais',
+  },
+  de: {
+    pay: 'Mit Bonus bezahlen',
+    cancel: 'Bonus nicht nutzen',
+    paid: 'Mit Bonus bezahlt',
+  },
+  fr: {
+    pay: 'Payer avec les bonus',
+    cancel: 'Ne pas utiliser les bonus',
+    paid: 'Payé avec les bonus',
+  },
+  es: {
+    pay: 'Pagar con bonus',
+    cancel: 'No usar los bonus',
+    paid: 'Pagado con bonus',
+  },
+  it: {
+    pay: 'Paga con i bonus',
+    cancel: 'Non usare i bonus',
+    paid: 'Pagato con i bonus',
+  },
+  pt: {
+    pay: 'Pagar com bónus',
+    cancel: 'Não usar o bónus',
+    paid: 'Pago com bónus',
+  },
 };
 
 function validAmount(value: number | undefined): value is number {

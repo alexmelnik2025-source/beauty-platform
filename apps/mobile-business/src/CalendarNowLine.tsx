@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useReducer, type ReactNode } from 'react';
 import { AppState, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { serverNow } from './serverClock';
 import { clock, minutes } from './calendarTouch';
 import { timeIn, todayIn } from './day';
 import { useTabPage } from './tabPage';
@@ -10,7 +11,7 @@ const MINUTE = 60_000;
 const LABEL = 14;
 
 /** Minutes since the salon's midnight, or NaN when `date` is not today there. */
-export function nowMinute(date: string, timezone: string, now = new Date()) {
+export function nowMinute(date: string, timezone: string, now = new Date(serverNow())) {
   return date === todayIn(timezone, now) ? minutes(timeIn(now.toISOString(), timezone)) : NaN;
 }
 
@@ -24,7 +25,7 @@ export function watchMinutes(tick: () => void) {
         tick();
         schedule();
       },
-      MINUTE - (Date.now() % MINUTE) + 50,
+      MINUTE - (serverNow() % MINUTE) + 50,
     );
   };
   const subscription = AppState.addEventListener('change', (state) => {

@@ -47,6 +47,48 @@ const TITLES: Record<Locale, Record<string, string>> = {
     'appointment.cancelled': 'Takimi u anulua',
     'appointment.product_added': 'Klienti shtoi një produkt në takim',
   },
+  lt: {
+    'appointment.booked': 'Nauja internetinė rezervacija',
+    'appointment.created': 'Naujas vizitas',
+    'appointment.rescheduled': 'Vizitas perkeltas',
+    'appointment.cancelled': 'Vizitas atšauktas',
+    'appointment.product_added': 'Klientas pridėjo produktą prie vizito',
+  },
+  de: {
+    'appointment.booked': 'Neue Online-Buchung',
+    'appointment.created': 'Neuer Termin',
+    'appointment.rescheduled': 'Termin verschoben',
+    'appointment.cancelled': 'Termin abgesagt',
+    'appointment.product_added': 'Kunde hat ein Produkt hinzugefügt',
+  },
+  fr: {
+    'appointment.booked': 'Nouvelle réservation en ligne',
+    'appointment.created': 'Nouveau rendez-vous',
+    'appointment.rescheduled': 'Rendez-vous déplacé',
+    'appointment.cancelled': 'Rendez-vous annulé',
+    'appointment.product_added': 'Un client a ajouté un produit',
+  },
+  es: {
+    'appointment.booked': 'Nueva reserva online',
+    'appointment.created': 'Nueva cita',
+    'appointment.rescheduled': 'Cita cambiada de hora',
+    'appointment.cancelled': 'Cita cancelada',
+    'appointment.product_added': 'Un cliente ha añadido un producto a su cita',
+  },
+  it: {
+    'appointment.booked': 'Nuova prenotazione online',
+    'appointment.created': 'Nuovo appuntamento',
+    'appointment.rescheduled': 'Appuntamento spostato',
+    'appointment.cancelled': 'Appuntamento annullato',
+    'appointment.product_added': 'Un cliente ha aggiunto un prodotto',
+  },
+  pt: {
+    'appointment.booked': 'Nova marcação online',
+    'appointment.created': 'Nova marcação',
+    'appointment.rescheduled': 'Marcação alterada',
+    'appointment.cancelled': 'Marcação cancelada',
+    'appointment.product_added': 'Um cliente adicionou um produto à marcação',
+  },
 };
 
 /** "Dodaj produkt do wizyty": before the products the client chose, for the salon to put aside. */
@@ -57,6 +99,12 @@ const PUT_ASIDE: Record<Locale, string> = {
   en: 'Put aside',
   tr: 'Ayır',
   sq: 'Lëri mënjanë',
+  lt: 'Atidėti',
+  de: 'Zurücklegen',
+  fr: 'À mettre de côté\u00a0',
+  es: 'Reservar',
+  it: 'Da mettere da parte',
+  pt: 'Reservar',
 };
 
 const UPDATES: Record<Locale, string> = {
@@ -66,6 +114,12 @@ const UPDATES: Record<Locale, string> = {
   en: 'New notification',
   tr: 'Yeni bildirim',
   sq: 'Njoftim i ri',
+  lt: 'Naujas pranešimas',
+  de: 'Neue Mitteilung',
+  fr: 'Nouvelle notification',
+  es: 'Nueva notificación',
+  it: 'Nuova notifica',
+  pt: 'Nova notificação',
 };
 
 export function pushLocale(locale: Locale): Locale {

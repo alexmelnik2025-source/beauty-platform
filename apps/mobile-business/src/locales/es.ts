@@ -58,6 +58,12 @@ export const es: Dictionary = {
     unavailable: 'No hay países disponibles.',
     hint: 'El país del salón determina la moneda.',
     zone: 'Zona horaria',
+    currencyLocked:
+      'El salón ya tiene precios, visitas u otros importes en {currency}. Elija un país con la misma moneda. Para otra moneda se necesita un salón aparte.',
+    shopClosed:
+      'La tienda para clientes y el Market aún no funcionan en el país de este salón. En el salón puede vender con normalidad.',
+    polishText:
+      'El texto preparado sigue la ley polaca. Muéstrelo a un abogado local antes de usarlo.',
   },
   reminder: {
     title: 'Cierre del día',
@@ -1806,7 +1812,7 @@ export const es: Dictionary = {
     timeZoneHint: 'Los horarios, las visitas y los correos usan la hora de esta zona.',
     currency: 'Moneda de los precios',
     currencyHint:
-      'Los precios de los servicios y los importes del programa de fidelidad usan esta moneda. Cambiarla no convierte los precios. Ajústelos en «Servicios».',
+      'Los precios de los servicios y los importes del programa de fidelidad usan esta moneda.',
     choiceChange: 'Cambiar',
     choiceClose: 'Cerrar',
     choiceSearch: 'Buscar: {what}',

@@ -10,6 +10,12 @@ export const LOCALE_TAGS: Record<Locale, string> = {
   en: 'en-GB',
   tr: 'tr-TR',
   sq: 'sq-AL',
+  lt: 'lt-LT',
+  de: 'de-DE',
+  fr: 'fr-FR',
+  es: 'es-ES',
+  it: 'it-IT',
+  pt: 'pt-PT',
 };
 
 /** A salon-local YYYY-MM-DD. Reject impossible days before Date can roll them forward. */
@@ -36,6 +42,22 @@ export function formatDay(date: string, locale: Locale): string {
     day: 'numeric',
     month: 'long',
   }).format(day);
+}
+
+/** Intl has no short Lithuanian months: it answers "12" for December. */
+const LT_MONTHS = 'saus. vas. kov. bal. geg. birž. liep. rugpj. rugs. spal. lapkr. gruod.'.split(
+  ' ',
+);
+
+/** The month under the day on a visit's card: "gru", "Dez", "gruod". */
+export function shortMonth(date: Date, locale: Locale): string {
+  const month =
+    locale === 'lt'
+      ? LT_MONTHS[date.getUTCMonth()]!
+      : new Intl.DateTimeFormat(LOCALE_TAGS[locale], { month: 'short', timeZone: 'UTC' }).format(
+          date,
+        );
+  return month.replace(/\.$/, '');
 }
 
 /** Salon currencies Intl rounds to whole units, though their prices are kept in hundredths. */

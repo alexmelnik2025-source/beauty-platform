@@ -19,7 +19,7 @@ import { NotificationsService } from '../booking/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { BaseOrdersService } from './integrations/base-orders.service';
 import { addDays, instantToLocal, zonedToInstant } from '../scheduling/time';
-import { requirePurchaseMarket } from './country-settings';
+import { requirePurchaseMarket, salonHasClientShop } from './country-settings';
 import { heldQuantities, LIVE_VISIT, putAside } from './put-aside';
 import type {
   ReserveProductInput,
@@ -249,7 +249,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
     location: Pick<Location, 'id' | 'currency' | 'timezone'>,
   ): Promise<UsedProductsResponse> {
     const rows =
-      visit.status === 'completed'
+      visit.status === 'completed' && (await salonHasClientShop(this.prisma, location.id))
         ? await this.prisma.product.findMany({
             where: { locationId: location.id, visitUses: { some: { appointmentId: visit.id } } },
             include: {
@@ -381,12 +381,13 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
     location: Pick<Location, 'id' | 'currency' | 'onlineBookingEnabled'>,
   ): Promise<VisitProductsResponse> {
     const canChange = this.canChange(visit);
+    const offered = canChange && (await salonHasClientShop(this.prisma, location.id));
     const rows = await this.prisma.productReservation.findMany({
       where: { appointmentId: visit.id, status: { not: 'cancelled' } },
       include: reservationInclude,
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
-    const products = canChange
+    const products = offered
       ? await this.prisma.product.findMany({
           where: { locationId: location.id, active: true, inSalonShop: true },
           include: {

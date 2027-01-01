@@ -22,10 +22,20 @@ const july = {
   en: '14 July at',
   tr: '14 Temmuz',
   sq: '14 korrik në',
+  lt: 'liepos 14 d.',
+  de: '14. Juli um',
+  fr: '14 juillet à',
+  es: '14 de julio a las',
+  it: '14 luglio alle ore',
+  pt: '14 de julho às',
 };
 
 describe.each(LOCALES)('client formats in %s', (locale) => {
-  const million = locale === 'tr' ? '1.000.000' : locale === 'en' ? '1,000,000' : '1 000 000';
+  const million = ['tr', 'de', 'es', 'it'].includes(locale)
+    ? '1.000.000'
+    : locale === 'en'
+      ? '1,000,000'
+      : '1 000 000';
   const decimal = locale === 'en' ? '.' : ',';
 
   it('distinguishes salon midnight from noon on the same summer day', () => {
@@ -63,7 +73,7 @@ describe.each(LOCALES)('client formats in %s', (locale) => {
     expect(offer(1_000_000, 0)).toBe(million + ' €');
     expect(offer(1, 3)).toBe('0' + decimal + '001 €');
     expect(offer(0, 2)).toBe('0 €');
-    expect(offer(-1, 2)).toBe('-0' + decimal + '01 €');
+    expect(offer(-1, 2)).toBe((locale === 'lt' ? '−' : '-') + '0' + decimal + '01 €');
   });
 
   it('signs ledger amounts in major units only after rounding to grosze', () => {
@@ -94,6 +104,8 @@ describe.each(LOCALES)('client formats in %s', (locale) => {
     const expected = {
       pl: ['one', 'many', 'many', 'many', 'few', 'other'],
       east: ['one', 'many', 'many', 'one', 'few', 'other'],
+      lt: ['one', 'other', 'other', 'one', 'few', 'many'],
+      fr: ['one', 'other', 'other', 'other', 'other', 'one'],
       simple: ['one', 'other', 'other', 'other', 'other', 'other'],
     };
     expect(counts.map((n) => pluralForm(locale, n))).toEqual(
@@ -101,7 +113,9 @@ describe.each(LOCALES)('client formats in %s', (locale) => {
         ? expected.pl
         : locale === 'uk' || locale === 'ru'
           ? expected.east
-          : expected.simple,
+          : locale === 'lt' || locale === 'fr'
+            ? expected[locale]
+            : expected.simple,
     );
   });
 });

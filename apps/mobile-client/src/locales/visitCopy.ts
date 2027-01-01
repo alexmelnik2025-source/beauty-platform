@@ -43,6 +43,48 @@ export const visitCopy = {
     directionsOpened: 'U hap itinerari.',
     openLinkError: 'Lidhja nuk u hap.',
   },
+  lt: {
+    pastTab: 'Buvę',
+    ordersTab: 'Užsakymai',
+    calendarOpened: 'Kalendoriaus failas atidarytas.',
+    directionsOpened: 'Maršrutas atidarytas.',
+    openLinkError: 'Nuorodos atidaryti nepavyko.',
+  },
+  de: {
+    pastTab: 'Frühere',
+    ordersTab: 'Bestellungen',
+    calendarOpened: 'Die Kalenderdatei ist geöffnet.',
+    directionsOpened: 'Die Route ist geöffnet.',
+    openLinkError: 'Der Link konnte nicht geöffnet werden.',
+  },
+  fr: {
+    pastTab: 'Passés',
+    ordersTab: 'Commandes',
+    calendarOpened: 'Le fichier de calendrier est ouvert.',
+    directionsOpened: 'L’itinéraire est ouvert.',
+    openLinkError: 'Impossible d’ouvrir le lien.',
+  },
+  es: {
+    pastTab: 'Pasadas',
+    ordersTab: 'Pedidos',
+    calendarOpened: 'Archivo de calendario abierto.',
+    directionsOpened: 'Ruta abierta.',
+    openLinkError: 'No se ha podido abrir el enlace.',
+  },
+  it: {
+    pastTab: 'Passati',
+    ordersTab: 'Ordini',
+    calendarOpened: 'File del calendario aperto.',
+    directionsOpened: 'Percorso aperto.',
+    openLinkError: 'Impossibile aprire il link.',
+  },
+  pt: {
+    pastTab: 'Passadas',
+    ordersTab: 'Encomendas',
+    calendarOpened: 'Ficheiro de calendário aberto.',
+    directionsOpened: 'Percurso aberto.',
+    openLinkError: 'Não foi possível abrir a ligação.',
+  },
 } satisfies Record<
   Locale,
   Record<'pastTab' | 'ordersTab' | 'calendarOpened' | 'directionsOpened' | 'openLinkError', string>

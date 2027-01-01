@@ -1,8 +1,8 @@
 import type { Specialty } from '../generated/prisma/client';
 
 /** Letters with marks the search ignores, and what they become. */
-export const MARKED = 'ąàáâãäåćçčďęèéêëěğíìîïıłńñňóòôõöøřśšşťúùûüůýźżžßёґ';
-export const PLAIN = 'aaaaaaacccdeeeeeegiiiiilnnnoooooorssstuuuuuyzzzsег';
+export const MARKED = 'ąàáâãäåćçčďęèéêëěėğíìîïıįłńñňóòôõöøřśšşťúùûüůųūýźżžßёґ';
+export const PLAIN = 'aaaaaaacccdeeeeeeegiiiiiilnnnoooooorssstuuuuuuuyzzzsег';
 
 const plainOf = new Map([...MARKED].map((ch, at) => [ch, [...PLAIN][at]!]));
 
@@ -16,7 +16,7 @@ type Trade = {
   specialties: Specialty[];
   /**
    * Beginnings of words, without marks; `$` closes a whole word. Languages: pl, uk, ru, be, en,
-   * es, fr, de, it, pt, tr, sq.
+   * es, fr, de, it, pt, lt, tr, sq.
    */
   words: string;
 };
@@ -32,20 +32,20 @@ const TRADES: Trade[] = [
       bart$ bartpfl bartras mjekr sakal$ sakall shave shaving rasur rasier rasage afeitad golen
       барбер борода$ бороды$ бороди$ бороду$ барада$ барады$ брить голенн голінн meski$ meska$
       meskie$ meskich$ мужск чоловіч мужчын men$ mens$ men's$ herren hombre caballero homme$ hommes$
-      uomo$ uomini$ homem$ homens$ masculin erkek meshkuj`,
+      uomo$ uomini$ homem$ homens$ masculin erkek meshkuj barzd vyrisk vyru$ vyrams$`,
   },
   {
     specialties: ['hairdresser', 'barber'],
     words: `wlos fryzj fryzu fryzury strzyz ostrzyz hair cut$ cuts$ trim$ coiff cheveu coupe$ haar$
       haare$ haarschn haarstud haarpfl friseu friseur frisor frisur schneiden peluquer pelo$ cabell
       corte$ cortes$ capell parrucch taglio$ cabel cabeleir kuafor sac$ saclar kesim$ kesimi$ floke
-      parukier parukeri prerje berberhane волос стриж стригу подстри постриг парикмах перукар причес
+      parukier parukeri prerje berberhane kirpy kirpim plauk волос стриж стригу подстри постриг парикмах перукар причес
       зачіск цырул валас`,
   },
   {
     specialties: ['nails'],
     words: `paznok nail manic manik manuc pedic pedik hybryd unas$ unghi unha ongle onglerie nagel
-      tirnak oje$ thonj маник манік педик педік педыкюр ногт ногот нігт пазног`,
+      tirnak oje$ thonj nagai$ nagu$ nagus$ nagams$ маник манік педик педік педыкюр ногт ногот нігт пазног`,
   },
   {
     specialties: ['cosmetologist'],
@@ -55,13 +55,13 @@ const TRADES: Trade[] = [
   {
     specialties: ['brows_lashes'],
     words: `brwi$ brew$ rzes brow$ brows$ eyebrow lash lashes eyelash ceja pestan sourcil cil$ cils$
-      augenbr wimper sopraccig ciglia$ sobrancel cilios$ kas$ kirpik vetull qerpik бров брів брыв
+      augenbr wimper sopraccig ciglia$ sobrancel cilios$ kas$ kirpik vetull qerpik antak blakst бров брів брыв
       ресниц ресничк вії$ вій$ вейк`,
   },
   {
     specialties: ['makeup'],
     words: `makijaz makeup make-up make$ visag wizaz maquill maquiag maquilh schmink trucco$ makyaj
-      grim$ макияж макіяж макіяжу визаж візаж`,
+      makiaz grim$ макияж макіяж макіяжу визаж візаж`,
   },
   {
     specialties: ['massage'],
@@ -75,16 +75,16 @@ const TRADES: Trade[] = [
   {
     specialties: [],
     words: `koloryz farbow tonow refleks baleyage balejaz balay balaya color colour colorac haarfarb
-      farben$ strahn meches$ mechas$ highlight tintur tinte$ boya$ boyama ngjyros окраш окрас
+      farben$ strahn meches$ mechas$ highlight tintur tinte$ boya$ boyama ngjyros dazym окраш окрас
       покрас мелир мелір фарбув фарбав тонир тонув балаяж`,
   },
   {
     specialties: [],
-    words: `styliz styling ulozen upiec brushing peinado acconciatur penteado fohn fon$ укладк вкладк`,
+    words: `styliz styling ulozen upiec brushing peinado acconciatur penteado sukuos fohn fon$ укладк вкладк`,
   },
   {
     specialties: [],
-    words: `tatu tattoo tatou tatuaj tatuagg tatuag tatow dovme тату`,
+    words: `tatu tattoo tatou tatuaj tatuagg tatuag tatow tatuir dovme тату`,
   },
 ];
 

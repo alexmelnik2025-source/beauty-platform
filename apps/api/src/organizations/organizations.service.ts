@@ -1,4 +1,9 @@
-import { locationCountries, locationMarket, registrationCountry } from '../shop/country-settings';
+import {
+  clientShopOpened,
+  locationCountries,
+  locationMarket,
+  registrationCountry,
+} from '../shop/country-settings';
 import { menuItem, menuQuery, saveDrinkMenu, type MenuRow } from './location-drinks';
 import { wishQuestions } from '../booking/visit-wishes';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
@@ -19,6 +24,7 @@ import type {
 import { baseLegalTexts, effectiveLegalTexts } from './legal-texts';
 import { LocationAccessService } from './location-access.service';
 import { membershipPermissions } from './permissions';
+import { moveSalon } from './salon-currency';
 import { slugify } from './slug';
 import type {
   LegalTemplatesResponse,
@@ -107,11 +113,11 @@ function toOrganization(
 function toLocation(
   location: Location & { drinkMenu?: MenuRow[] },
   membership: MembershipContext,
-  legalReady?: boolean,
+  extra: { legalReady?: boolean; clientShop?: boolean },
 ): LocationResponse {
   return {
     ...location,
-    legalReady,
+    ...extra,
     controlledAccounting: staffSettles(location),
     // Legal drafts can contain company details and are not yet on the booking page.
     ...(!membership.permissions.manageSettings && !location.onlineBookingEnabled
@@ -257,7 +263,7 @@ export class OrganizationsService {
           );
           return created;
         });
-        return toLocation(location, membership, await this.legalReady(location));
+        return toLocation(location, membership, await this.single(location));
       } catch (error) {
         const taken =
           isUniqueViolation(error) ||
@@ -287,7 +293,15 @@ export class OrganizationsService {
       },
       orderBy: { createdAt: 'asc' },
     });
-    return locations.map((location) => toLocation(location, membership));
+    const countries = [...new Set(locations.map(({ country }) => country))];
+    const open = await Promise.all(countries.map((c) => clientShopOpened(this.prisma, c)));
+    return locations.map((location) =>
+      toLocation(
+        location,
+        membership,
+        open[countries.indexOf(location.country)] ? {} : { clientShop: false },
+      ),
+    );
   }
 
   async getLocation(membership: MembershipContext, locationId: string): Promise<LocationResponse> {
@@ -296,7 +310,7 @@ export class OrganizationsService {
       where: { locationId },
       ...menuQuery,
     });
-    return toLocation({ ...location, drinkMenu }, membership, await this.legalReady(location));
+    return toLocation({ ...location, drinkMenu }, membership, await this.single(location));
   }
 
   /** Owners, and managers of this location. Rejects stale versions instead of overwriting. */
@@ -326,11 +340,12 @@ export class OrganizationsService {
         // Never rewrite a legacy currency when saving unrelated settings. Moving to a
         // different currency requires an explicit matching pair from the owner.
         if (before && (fields.country !== undefined || fields.currency !== undefined)) {
-          await locationMarket(
+          const to = await locationMarket(
             tx,
             fields.country ?? before.country,
             fields.currency ?? before.currency,
           );
+          await moveSalon(tx, before, to);
         }
         const result = await tx.location.updateMany({
           where: { id: locationId, organizationId: membership.organizationId, version },
@@ -390,7 +405,7 @@ export class OrganizationsService {
         }
         return after;
       });
-      return toLocation(location, membership, await this.legalReady(location));
+      return toLocation(location, membership, await this.single(location));
     } catch (error) {
       if (isUniqueViolation(error)) throw slugTaken();
       throw error;
@@ -418,6 +433,15 @@ export class OrganizationsService {
       where: { id: location.organizationId },
     });
     return { ...location, ...effectiveLegalTexts(org, location, this.config.APP_WEB_URL) };
+  }
+
+  /** What only the answer about one location tells. */
+  private async single(location: Location) {
+    const [legalReady, clientShop] = await Promise.all([
+      this.legalReady(location),
+      clientShopOpened(this.prisma, location.country),
+    ]);
+    return { legalReady, ...(clientShop ? {} : { clientShop }) };
   }
 
   /** Are both texts there for clients — the salon's own or the complete base ones? */
