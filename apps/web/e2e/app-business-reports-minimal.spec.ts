@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
 import { openBusinessMenu } from './mobile-app';
+import { chooseReportRange, openReportCalendar } from './report-period';
 
 const preview = useAuditPreview();
 const r = DICTIONARIES.pl.reports;
@@ -102,10 +103,7 @@ for (const width of [320, 390]) {
       const summary = page.getByTestId('report-summary');
       await expect(summary).toBeInViewport({ ratio: 1 });
       const button = (name: string) => page.getByRole('button', { name, exact: true });
-      await button(r.custom).click();
-      await page.getByLabel('Od', { exact: true }).fill(from);
-      await page.getByLabel('Do', { exact: true }).fill(to);
-      await button(r.showReport).click();
+      await chooseReportRange(page, from, to, r.showReport);
       await expect(summary.getByText(/170,00/).first()).toBeInViewport({ ratio: 1 });
       await page.getByTestId('report-open-services').click();
       await expect(page.getByText('Kolor', { exact: true })).toBeVisible();
@@ -169,7 +167,7 @@ test('the monthly summary arriving during a press keeps the 30-day shortcut and 
   await page.goto(preview());
   await openBusinessMenu(page, r.open);
   await expect.poll(() => !!deliverMonth).toBe(true);
-  await page.getByRole('button', { name: r.custom, exact: true }).click();
+  await openReportCalendar(page);
   const shortcut = page.getByRole('button', { name: r.last30, exact: true });
   await shortcut.hover();
   await page.mouse.down();
@@ -178,10 +176,13 @@ test('the monthly summary arriving during a press keeps the 30-day shortcut and 
   await page.mouse.up();
   const period = page.getByRole('button', { name: r.custom, exact: true });
   await expect(period).toHaveAttribute('aria-pressed', 'true');
-  await period.click();
+  await openReportCalendar(page);
   await expect(shortcut).toHaveAttribute('aria-pressed', 'true');
-  await period.click();
-  await expect(period).toHaveAttribute('aria-expanded', 'false');
+  // The browser hands Escape to the sheet only after it has slid in.
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(shortcut).toHaveCount(0, { timeout: 500 });
+  }).toPass();
   for (const [section, id] of [
     ['stock', 'report-write-offs'],
     ['payments', 'report-till-closes'],

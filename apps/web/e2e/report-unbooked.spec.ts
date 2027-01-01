@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { chooseReportPreset } from './report-period';
 
 /**
  * Task 259: "Usługi bez wizyt" in the report — bookable services nobody booked in the period,
@@ -229,8 +230,7 @@ test('the report lists the services nobody booked', async ({ browser, request })
     await app.getByRole('button', { name: 'Zaloguj się' }).click();
     await expect(app.getByRole('button', { name: 'Dziś' })).toBeVisible();
     await openBusinessMenu(app, 'Raporty');
-    await app.getByRole('button', { name: 'Własny', exact: true }).click();
-    await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+    await chooseReportPreset(app, 'last30');
     await app.getByTestId('report-open-services').click();
     const block = app.getByTestId('report-unbooked');
     await block.scrollIntoViewIfNeeded();

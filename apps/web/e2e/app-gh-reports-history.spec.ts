@@ -9,6 +9,7 @@ import {
   scaleAuditText,
 } from './audit-business';
 import { serveApp } from './mobile-app';
+import { chooseReportPreset, openReportCalendar } from './report-period';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -137,11 +138,9 @@ for (const locale of ['pl', 'en'] as const) {
           page.getByRole('heading', { name: t.reports.title, exact: true }),
         );
         await expectAuditTextFits(page.getByText(t.reports.empty, { exact: true }));
-        await button(t.reports.custom).click();
-        await button(t.reports.lastMonth).click();
+        await chooseReportPreset(page, 'lastMonth');
         await expect.poll(() => !!delayed).toBe(true);
-        await button(t.reports.custom).click();
-        await button(t.reports.last30).click();
+        await chooseReportPreset(page, 'last30');
         await page.getByTestId('report-open-team').click();
         const payout = page.getByTestId('report-payout');
         const total = fill(t.reports.payoutTotal, { amount: formatPrice(132, 'PLN', locale) });
@@ -166,7 +165,7 @@ for (const locale of ['pl', 'en'] as const) {
         await expect(button(t.reports.commissionsSet)).toHaveCount(own ? 0 : 1);
         await expect(page.getByText(t.reports.ownHint, { exact: true })).toHaveCount(own ? 1 : 0);
         await button('‹ ' + t.reports.title).click();
-        await button(t.reports.custom).click();
+        await openReportCalendar(page);
         await expect(button(t.reports.last30)).toHaveAttribute('aria-pressed', 'true');
       });
     }
@@ -207,8 +206,7 @@ test('owner exports the selected period and sees export errors even without visi
   await button(t.reports.payoutCsv).click();
   await expect.poll(() => !!delayed).toBe(true);
   await button('‹ ' + t.reports.title).click();
-  await button(t.reports.custom).click();
-  await button(t.reports.lastMonth).click();
+  await chooseReportPreset(page, 'lastMonth');
   await expect(page.getByText(t.reports.empty, { exact: true })).toBeVisible();
   await delayed!.fulfill({ contentType: 'text/csv', body: 'old' });
   await page.getByTestId('report-open-files').click();

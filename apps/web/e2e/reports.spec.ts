@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { chooseReportPreset } from './report-period';
 
 /**
  * "Raporty" in the cabinet (task 14): the owner sees revenue, the average ticket, visits that
@@ -607,8 +608,7 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     await expect(app.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
     await openBusinessMenu(app, 'Raporty');
     await expect(app.getByRole('heading', { name: 'Raporty' })).toBeVisible();
-    await app.getByRole('button', { name: 'Własny', exact: true }).click();
-    await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+    await chooseReportPreset(app, 'last30');
     await expect(
       app
         .getByTestId('report-summary')
@@ -674,8 +674,7 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     rateSinceTheVisits(staff[1]!);
     await app.getByRole('button', { name: '‹ Raporty', exact: true }).click();
     await app.getByRole('button', { name: 'Miesiąc', exact: true }).click();
-    await app.getByRole('button', { name: 'Własny', exact: true }).click();
-    await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+    await chooseReportPreset(app, 'last30');
     await app.getByTestId('report-open-team').click();
     await marek.getByRole('button').click();
     await expect(marek.getByText('odwołane: 1 (klient: 1 · salon: 0)')).toBeVisible();
@@ -804,8 +803,7 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
       ),
     );
     await openBusinessMenu(app, 'Raporty');
-    await app.getByRole('button', { name: 'Własny', exact: true }).click();
-    await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+    await chooseReportPreset(app, 'last30');
     await app.getByTestId('report-open-services').click();
     await days.getByRole('button', { name: 'Pokaż wszystkie' }).click();
     const dayRow = days.getByRole('button', { name: new RegExp(`^${visitDayShort} · `) });
