@@ -145,7 +145,13 @@ export async function reviewRequestMail(
   });
   const earn = visit.loyaltyEntries[0];
   const receipt = earn
-    ? bonusReceipt(locale, visit.location.name, earn.points, earn.account.balance)
+    ? bonusReceipt(
+        locale,
+        visit.location.name,
+        earn.points,
+        earn.account.balance,
+        visit.location.currency,
+      )
     : '';
   return [
     {

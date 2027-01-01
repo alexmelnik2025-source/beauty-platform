@@ -6,9 +6,10 @@ export function bonusReceipt(
   salon: string,
   earned: number,
   balance: number,
+  currency: string,
 ): string {
-  const amount = formatMoney(earned, 'PLN', locale);
-  const total = formatMoney(balance, 'PLN', locale);
+  const amount = formatMoney(earned, currency, locale);
+  const total = formatMoney(balance, currency, locale);
   return {
     pl: `Dostałeś ${amount} bonusów w ${salon} (razem: ${total}).`,
     en: `You earned ${amount} in bonuses at ${salon}. Your balance is ${total}.`,

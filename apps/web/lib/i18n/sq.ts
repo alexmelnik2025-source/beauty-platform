@@ -146,6 +146,8 @@ export const sq: Dict = {
   },
   errors: {
     ...en.errors,
+    BONUS_CURRENCY_IN_USE:
+      'Klientët kanë bonuse në monedhën aktuale dhe ky ndryshim do t’i kthente 1:1 në një tjetër. Së pari shlyeni bonuset e klientëve.',
     INVALID_CREDENTIALS: 'Emaili ose fjalëkalimi është i gabuar.',
     EMAIL_NOT_VERIFIED: 'Konfirmoni fillimisht adresën e emailit përmes lidhjes në mesazhin tonë.',
     PORTFOLIO_FULL: 'Mund të shtoni deri në 20 punë.',

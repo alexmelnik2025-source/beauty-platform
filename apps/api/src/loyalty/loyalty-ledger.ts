@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException } from '../common/app-exception';
 import { daysBetween, instantToLocal, isoWeekday } from '../scheduling/time';
+import { usesBonuses } from './bonus-currency';
 import { bonusAllocation, bonusExpiry, couponExpiry, type BonusVisit } from './salon-bonuses';
 import { withBonus } from './loyalty-bonus';
 import type {
@@ -206,7 +207,7 @@ export async function creditDueBy(
 @Injectable()
 export class LoyaltyLedger {
   /**
-   * Cashback in PLN grosze for a visit just marked as paid. Returns what was earned (0 = nothing,
+   * Cashback in hundredths of the bonus currency for a visit just marked as paid. Returns what was earned (0 = nothing,
    * also for every visit not booked in the client app — see `earnsLoyalty`).
    */
   async earnForVisit(
@@ -219,12 +220,12 @@ export class LoyaltyLedger {
       where: { id: visit.id, customerId: visit.customerId },
       select: {
         bookedInApp: true,
-        location: { select: { currency: true } },
+        location: { select: { organizationId: true, currency: true } },
         customer: { select: { anonymizedAt: true } },
       },
     });
     if (!booked?.customer || booked.customer.anonymizedAt) return 0;
-    if (!earnsLoyalty(booked) || booked.location.currency !== 'PLN') return 0;
+    if (!earnsLoyalty(booked) || !(await usesBonuses(tx, booked.location))) return 0;
     const program = await tx.loyaltyProgram.findUnique({
       where: { organizationId: visit.organizationId },
       include: { earnRules: { where: { serviceId: visit.serviceId } }, bonusRules: true },
@@ -282,6 +283,8 @@ export class LoyaltyLedger {
     if (points <= 0) return 0;
 
     const account = await this.lockedAccount(tx, program.id, visit.customerId);
+    // The salon may have got another currency while this payment waited for the account.
+    if (!(await usesBonuses(tx, booked.location))) return 0;
     // Earned again after a refund: a new key, but never two earns for one payment.
     const earlier = await tx.loyaltyTransaction.count({
       where: { appointmentId: visit.id, type: 'earn' },
@@ -555,20 +558,21 @@ export class LoyaltyLedger {
         referralRewardGrosze: true,
         referralCode: { select: { customerId: true, organizationId: true } },
         locationId: true,
-        location: { select: { currency: true } },
+        location: { select: { organizationId: true, currency: true } },
       },
     });
     const points = visit?.referralRewardGrosze ?? 0;
     const code = visit?.referralCode;
     if (!visit || !code || points <= 0) return 0;
-    if (visit.status !== 'completed' || !visit.paidAt || visit.location.currency !== 'PLN')
-      return 0;
+    if (visit.status !== 'completed' || !visit.paidAt) return 0;
+    if (!(await usesBonuses(tx, visit.location))) return 0;
     if (code.customerId === visit.customerId) return 0;
     const program = await tx.loyaltyProgram.findUnique({
       where: { organizationId: code.organizationId },
     });
     if (!program?.enabled) return 0;
     const account = await this.lockedAccount(tx, program.id, code.customerId);
+    if (!(await usesBonuses(tx, visit.location))) return 0;
     const key = referralKey(appointmentId);
     const earlier = await tx.loyaltyTransaction.findMany({
       where: { accountId: account.id, dedupeKey: { startsWith: key } },

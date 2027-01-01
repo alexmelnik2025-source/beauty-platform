@@ -10,6 +10,7 @@ import type { MembershipContext } from '../common/request-context';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal } from '../scheduling/time';
+import { bonusCurrency } from './bonus-currency';
 import { CODE_ALPHABET, REFERRAL_KEY, uuidV7, type ReferralRewardPayload } from './loyalty-ledger';
 
 /**
@@ -224,14 +225,10 @@ export class ReferralService {
 
   async get(m: MembershipContext): Promise<ReferralSettingsResponse> {
     const organizationId = m.organizationId;
-    const [settings, program, place, friendsCame] = await Promise.all([
+    const [settings, program, currency, friendsCame] = await Promise.all([
       this.prisma.referralSettings.findUnique({ where: { organizationId } }),
       this.prisma.loyaltyProgram.findUnique({ where: { organizationId } }),
-      this.prisma.location.findFirst({
-        where: { organizationId },
-        orderBy: { createdAt: 'asc' },
-        select: { currency: true },
-      }),
+      bonusCurrency(this.prisma, organizationId),
       this.prisma.appointment.count({
         where: {
           location: { organizationId },
@@ -258,7 +255,7 @@ export class ReferralService {
       friendPercent: settings?.friendPercent ?? DEFAULT_REFERRAL.friendPercent,
       rewardGrosze: settings?.rewardGrosze ?? DEFAULT_REFERRAL.rewardGrosze,
       loyaltyEnabled: program?.enabled ?? false,
-      currency: place?.currency ?? 'PLN',
+      currency,
       friendsCame,
       bonusesGivenGrosze: given?._sum.points ?? 0,
     };

@@ -1,4 +1,5 @@
 import type { LoyaltyProgram, Prisma } from '../generated/prisma/client';
+import { usesBonuses } from './bonus-currency';
 import { addDays, localToday, zonedToInstant } from '../scheduling/time';
 
 export const cashbackDefaults = {
@@ -45,9 +46,9 @@ export async function bonusAllocation(
   const zero = { service: 0, products: 0 };
   if (
     !program.enabled ||
-    visit.location.currency !== 'PLN' ||
     balance <= 0 ||
-    balance < program.minimumBalanceGrosze
+    balance < program.minimumBalanceGrosze ||
+    !(await usesBonuses(db, visit.location))
   )
     return zero;
   const [sales, vouchers] = await Promise.all([

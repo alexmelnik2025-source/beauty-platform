@@ -28,6 +28,7 @@ import {
   type MarkedClient,
 } from '../guard';
 import { fill, type Dictionary } from '../i18n';
+import { currencySign } from '../money';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { useBackButton, useLeaveCheck } from './SaveBar';
 import type { SalonChoice } from './SalonsScreen';
@@ -649,6 +650,7 @@ function SalonGuard(props: GuardProps) {
           <ClientDetails client={client} currency={marked!.currency} locale={props.locale} t={t} />
           {releaseId === client.customerId ? (
             <ReleaseForm
+              currency={marked!.currency}
               draftKey={`${draftKey}.client.${client.customerId}.note`}
               label={fill(g.releaseOne, { name: client.name })}
               tooLong={t.messages.badText}
@@ -694,6 +696,7 @@ const ReleaseButton = memo(function ReleaseButton({
 });
 
 function ReleaseForm(props: {
+  currency: string;
   tooLong: string;
   error: ReleaseError | null;
   clearError: () => void;
@@ -705,6 +708,7 @@ function ReleaseForm(props: {
   onCancel: () => void;
 }) {
   const { g, busy } = props;
+  const noteLabel = fill(g.note, { currency: currencySign(props.currency) });
   const [note, setNote] = useFormDraft(props.draftKey, '');
   const errorId = useId();
   const invalid = note.trim().length > 500;
@@ -714,13 +718,13 @@ function ReleaseForm(props: {
       <Text style={styles.text}>{g.releaseAsk}</Text>
       <FormGroup>
         <TextInput
-          accessibilityLabel={g.note}
+          accessibilityLabel={noteLabel}
           editable={!busy}
           aria-invalid={!!message}
           aria-describedby={message ? errorId : undefined}
           accessibilityHint={message || undefined}
           multiline
-          placeholder={g.note}
+          placeholder={noteLabel}
           placeholderTextColor={colors.placeholder}
           value={note}
           onChangeText={(value) => {

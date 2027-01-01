@@ -12,6 +12,7 @@ import type {
 } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { bonusCurrency } from './bonus-currency';
 import { cashbackDefaults } from './salon-bonuses';
 import { availableBalance } from './loyalty-expiry.service';
 import { LoyaltyLedger } from './loyalty-ledger';
@@ -238,6 +239,7 @@ export class LoyaltyService {
       : null;
     return {
       customer,
+      currency: await bonusCurrency(this.prisma, m.organizationId),
       mode: program?.mode ?? DEFAULTS.mode,
       balance: (await availableBalance(this.prisma, this.ledger, account)) / 100,
       lifetimeEarned: (account?.lifetimeEarned ?? 0) / 100,
@@ -709,6 +711,7 @@ export class LoyaltyService {
         points: r.points,
       })),
       version: program?.version ?? 0,
+      currency: await bonusCurrency(this.prisma, m.organizationId),
     };
   }
 }

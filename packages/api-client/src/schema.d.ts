@@ -6163,7 +6163,7 @@ export interface components {
             }[];
             productsGrosze?: number;
             voucherGrosze?: number;
-            /** @description Amount this visit can pay now from the client’s balance in this salon, in PLN grosze */
+            /** @description Amount this visit can pay now from the client’s balance in this salon, in hundredths of its currency */
             availableBonusGrosze?: number;
             history: {
                 type: string;
@@ -7198,7 +7198,9 @@ export interface components {
                 }[];
                 /** @description Loyalty cards in this salon (one per program) */
                 loyalty: {
-                    /** @description Bonus balance in złoty */
+                    /** @description ISO 4217 of the bonuses in this salon */
+                    currency?: string;
+                    /** @description Bonus balance in `currency` */
                     balance: number;
                     lifetimeEarned: number;
                     history: {
@@ -7356,22 +7358,22 @@ export interface components {
                 };
                 /** @description A location of the salon that takes online booking */
                 bookingSlug: string | null;
-                /** @description ISO 4217; the amounts in earning are in hundredths of it */
+                /** @description ISO 4217 of the bonuses; the amounts in earning are in hundredths of it */
                 currency: string;
                 /** @description false: the salon switched the program off; coupons already taken are shown */
                 enabled: boolean;
                 /** @enum {string} */
                 mode: "stamps" | "points";
-                /** @description Salon bonus balance in PLN */
+                /** @description Salon bonus balance in `currency` */
                 balance: number;
                 lifetimeEarned: number;
                 /** @description How my bonuses may be spent now; null = the salon has the program off */
                 spending?: {
                     /** @description Bonuses pay at most this share of a visit; 0 = nothing */
                     percent: number;
-                    /** @description PLN that must be collected before they may be used */
+                    /** @description What must be collected before they may be used */
                     minimumBalance: number;
-                    /** @description PLN still to collect until then; 0 = enough already */
+                    /** @description Still to collect until then; 0 = enough already */
                     missing: number;
                     /** @description Not every service or product may be paid with bonuses */
                     partly: boolean;
@@ -7437,7 +7439,7 @@ export interface components {
                     id: string;
                     /** @enum {string} */
                     type: "earn" | "reverse" | "redeem" | "adjust" | "expire";
-                    /** @description Signed PLN: + earned, − taken back or spent */
+                    /** @description Signed, in `currency`: + earned, − taken back or spent */
                     points: number;
                     balanceAfter: number;
                     /** @description The visit it was for, if any */
@@ -9391,8 +9393,10 @@ export interface components {
             };
             /** @enum {string} */
             mode: "stamps" | "points";
-            /** @description Salon bonus balance in PLN */
+            /** @description Salon bonus balance in `currency` */
             balance: number;
+            /** @description ISO 4217 of the salon bonuses of the whole company: 1 bonus = 1 unit of it */
+            currency?: string;
             lifetimeEarned: number;
             /** @description Newest first, at most 100 */
             transactions: {
@@ -9403,7 +9407,7 @@ export interface components {
                 };
                 /** @enum {string} */
                 type: "earn" | "reverse" | "redeem" | "adjust" | "expire";
-                /** @description Signed salon bonuses in PLN, including fractional bonuses */
+                /** @description Signed salon bonuses in the program’s currency, including fractional bonuses */
                 points: number;
                 balanceAfter: number;
                 appointmentId: string | null;
@@ -9546,6 +9550,8 @@ export interface components {
             }[];
             /** @description 0 = never saved, these are the defaults */
             version: number;
+            /** @description ISO 4217 of the salon bonuses of the whole company: 1 bonus = 1 unit of it */
+            currency?: string;
         };
         LoyaltyReward: {
             id: string;
@@ -9632,7 +9638,7 @@ export interface components {
             };
             /** @enum {string} */
             type: "earn" | "reverse" | "redeem" | "adjust" | "expire";
-            /** @description Signed salon bonuses in PLN, including fractional bonuses */
+            /** @description Signed salon bonuses in the program’s currency, including fractional bonuses */
             points: number;
             balanceAfter: number;
             appointmentId: string | null;
@@ -9651,7 +9657,7 @@ export interface components {
             };
             /** @enum {string} */
             type: "earn" | "reverse" | "redeem" | "adjust" | "expire";
-            /** @description Signed salon bonuses in PLN, including fractional bonuses */
+            /** @description Signed salon bonuses in the program’s currency, including fractional bonuses */
             points: number;
             balanceAfter: number;
             appointmentId: string | null;

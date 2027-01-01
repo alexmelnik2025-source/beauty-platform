@@ -15,6 +15,12 @@ export const loyaltyTransactionTypeSchema = z.enum([
   'expire',
 ] satisfies LoyaltyTransactionType[]);
 
+// Optional in the contract: an app may talk to a server that does not say it yet.
+const bonusCurrencyField = z
+  .string()
+  .optional()
+  .describe('ISO 4217 of the salon bonuses of the whole company: 1 bonus = 1 unit of it');
+
 export const loyaltyProgramSchema = responseSchema(
   'LoyaltyProgram',
   z.strictObject({
@@ -53,6 +59,7 @@ export const loyaltyProgramSchema = responseSchema(
       )
       .describe('Only services of the locations the caller can see'),
     version: z.number().int().describe('0 = never saved, these are the defaults'),
+    currency: bonusCurrencyField,
   }),
 );
 export type LoyaltyProgramResponse = z.infer<typeof loyaltyProgramSchema>;
@@ -63,7 +70,9 @@ export const loyaltyTransactionSchema = responseSchema(
     id: z.string(),
     customer: z.strictObject({ id: z.string(), name: z.string() }),
     type: loyaltyTransactionTypeSchema,
-    points: z.number().describe('Signed salon bonuses in PLN, including fractional bonuses'),
+    points: z
+      .number()
+      .describe('Signed salon bonuses in the program’s currency, including fractional bonuses'),
     balanceAfter: z.number(),
     appointmentId: z.string().nullable(),
     reversesId: z.string().nullable().describe('reverse: the entry it takes back'),
@@ -207,7 +216,8 @@ export const loyaltyAccountSchema = responseSchema(
   z.strictObject({
     customer: z.strictObject({ id: z.string(), name: z.string() }),
     mode: loyaltyModeSchema,
-    balance: z.number().describe('Salon bonus balance in PLN'),
+    balance: z.number().describe('Salon bonus balance in `currency`'),
+    currency: bonusCurrencyField,
     lifetimeEarned: z.number(),
     transactions: z.array(loyaltyTransactionSchema).describe('Newest first, at most 100'),
     coupons: z.array(loyaltyCouponSchema).describe('Newest first, at most 100'),

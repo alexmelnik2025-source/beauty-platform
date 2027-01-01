@@ -14,7 +14,7 @@ import type { LoyaltyAccount, LoyaltyProgram } from '@/lib/types';
 export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId: string }) {
   const { t, locale } = useI18n();
   const tag = LOCALE_TAGS[locale];
-  const { currency, timezone } = useSession().location;
+  const { currency: salonCurrency, timezone } = useSession().location;
   const org = `/v1/organizations/${orgId}`;
   const [account, setAccount] = useState<LoyaltyAccount | null>(null);
   const [program, setProgram] = useState<LoyaltyProgram | null>(null);
@@ -77,6 +77,8 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
     );
   }
 
+  // The bonuses of a company have one currency, maybe not that of this branch.
+  const currency = account.currency ?? salonCurrency;
   const money = (amount: number) => formatPrice(Math.round(amount * 100), currency, tag);
   const symbol = currencySymbol(currency, tag);
   const date = (iso: string) =>

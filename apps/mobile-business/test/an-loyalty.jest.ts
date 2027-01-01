@@ -1,6 +1,9 @@
 import { afterEach, expect, it, jest } from '@jest/globals';
 import React, { createElement, type ReactNode } from 'react';
-import { BusinessApi, type LoyaltyProgram } from '../src/api';
+import { ApiError, BusinessApi, type LoyaltyProgram } from '../src/api';
+import { formatPrice } from '../src/day';
+import { errorText } from '../src/errors';
+import { currencySign } from '../src/money';
 import { DICTIONARIES, fill } from '../src/i18n';
 import { cashbackForm } from '../src/loyalty';
 import { loyaltyWords } from '../src/loyaltyWords';
@@ -115,6 +118,59 @@ it('names the program and client balance actions', () => {
   );
   expect(client).toContain('aria-label="' + t.clients.bonus.adjustOpen + '"');
 });
+
+it.each([
+  ['EUR', 'PLN', '20\u00a0€', '(EUR)'],
+  ['PLN', 'EUR', '20\u00a0zł', '(zł)'],
+])('shows bonuses of a company in %s also in a branch in %s', (currency, branch, sum, sign) => {
+  const { t } = props;
+  const salon = { ...props.salon, currency: branch };
+  const euro = { ...program, currency, minimumBalanceGrosze: 2000 };
+  const state = jest.spyOn(React, 'useState');
+  state.mockReturnValueOnce([euro, jest.fn()]);
+  const closed = render(createElement(LoyaltyScreen, { ...props, salon, onBack: jest.fn() }));
+  expect(closed.replaceAll('&nbsp;', '\u00a0')).toContain(sum);
+  expect(fill(t.loyalty.minBalance, { currency: currencySign(currency) })).toBe('Od salda ' + sign);
+  state.mockReturnValueOnce([true, jest.fn()]);
+  const client = render(
+    createElement(ClientBonusSection, {
+      ...props,
+      salon,
+      customerId: 'c',
+      onAccount: jest.fn(),
+      account: {
+        customer: { id: 'c', name: 'Ada' },
+        currency,
+        mode: 'points',
+        balance: 20,
+        lifetimeEarned: 30,
+        coupons: [],
+        transactions: [],
+        tier: null,
+      },
+    }),
+  );
+  expect(client).toContain(formatPrice(2000, currency, 'pl'));
+});
+
+it.each(Object.keys(DICTIONARIES) as (keyof typeof DICTIONARIES)[])(
+  'names the currency of the salon in the bonus and note labels (%s)',
+  (locale) => {
+    const t = DICTIONARIES[locale];
+    for (const text of [
+      t.loyalty.minBalance,
+      t.loyalty.bonusExtra,
+      t.guard.note,
+      t.clients.guard.note,
+    ]) {
+      expect(fill(text, { currency: 'EUR', n: '1' })).toContain('EUR');
+      expect(fill(text, { currency: 'EUR', n: '1' })).not.toMatch(/zł|\{/);
+    }
+    expect(errorText(new ApiError(409, '', 'BONUS_CURRENCY_IN_USE'), t)).toBe(
+      t.reports.bonusCurrencyInUse,
+    );
+  },
+);
 
 it('keeps tier and promotion editors reachable with localized names', () => {
   const section = { ...props, open: false, onOpen: jest.fn() };

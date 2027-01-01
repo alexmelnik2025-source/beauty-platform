@@ -41,7 +41,7 @@ const clientLoyaltyCouponSchema = z.strictObject({
 const clientLoyaltyHistorySchema = z.strictObject({
   id: z.string(),
   type: loyaltyTransactionTypeSchema,
-  points: z.number().describe('Signed PLN: + earned, − taken back or spent'),
+  points: z.number().describe('Signed, in `currency`: + earned, − taken back or spent'),
   balanceAfter: z.number(),
   serviceName: z.string().nullable().describe('The visit it was for, if any'),
   expiresAt: z.string().nullable(),
@@ -52,19 +52,21 @@ export const clientLoyaltyCardSchema = z.strictObject({
   // name: the salon as clients know it (its online-booking place), not the legal name.
   organization: z.strictObject({ id: z.string(), name: z.string() }),
   bookingSlug: z.string().nullable().describe('A location of the salon that takes online booking'),
-  currency: z.string().describe('ISO 4217; the amounts in earning are in hundredths of it'),
+  currency: z
+    .string()
+    .describe('ISO 4217 of the bonuses; the amounts in earning are in hundredths of it'),
   enabled: z
     .boolean()
     .describe('false: the salon switched the program off; coupons already taken are shown'),
   mode: loyaltyModeSchema,
-  balance: z.number().describe('Salon bonus balance in PLN'),
+  balance: z.number().describe('Salon bonus balance in `currency`'),
   lifetimeEarned: z.number(),
   // Optional in the contract, like `referral` below.
   spending: z
     .strictObject({
       percent: z.number().int().describe('Bonuses pay at most this share of a visit; 0 = nothing'),
-      minimumBalance: z.number().describe('PLN that must be collected before they may be used'),
-      missing: z.number().describe('PLN still to collect until then; 0 = enough already'),
+      minimumBalance: z.number().describe('What must be collected before they may be used'),
+      missing: z.number().describe('Still to collect until then; 0 = enough already'),
       partly: z.boolean().describe('Not every service or product may be paid with bonuses'),
     })
     .nullable()

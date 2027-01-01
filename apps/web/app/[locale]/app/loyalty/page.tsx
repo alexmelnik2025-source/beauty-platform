@@ -139,8 +139,9 @@ export default function LoyaltyPage() {
 
   if (!program || !form) return error ? <ErrorBox>{error}</ErrorBox> : <Spinner />;
   const tag = LOCALE_TAGS[locale];
-  // Amounts of the program are in the salon's currency (launch task L5).
-  const symbol = currencySymbol(session.location.currency, tag);
+  // Amounts of the program are in the currency of the company's bonuses (launch task L5).
+  const currency = program.currency ?? session.location.currency;
+  const symbol = currencySymbol(currency, tag);
   const rangeText = ([min, max]: [number, number]) =>
     fill(t.guard.numberRange, {
       min: min.toLocaleString(tag),
@@ -457,15 +458,11 @@ export default function LoyaltyPage() {
                 <span style={{ textAlign: 'right', marginLeft: 'auto' }}>
                   <strong>
                     {h.points > 0 ? '+' : ''}
-                    {formatPrice(Math.round(h.points * 100), session.location.currency, tag)}
+                    {formatPrice(Math.round(h.points * 100), currency, tag)}
                   </strong>
                   <span className="muted" style={{ display: 'block' }}>
                     {fill(t.loyalty.balanceAfter, {
-                      count: formatPrice(
-                        Math.round(h.balanceAfter * 100),
-                        session.location.currency,
-                        tag,
-                      ),
+                      count: formatPrice(Math.round(h.balanceAfter * 100), currency, tag),
                     })}
                   </span>
                 </span>

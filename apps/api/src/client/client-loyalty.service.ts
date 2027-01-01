@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { DEFAULT_CURRENCY } from '../common/currency';
+import { bonusCurrency } from '../loyalty/bonus-currency';
 import type { LoyaltyCoupon, LoyaltyReward } from '../generated/prisma/client';
 import { availableBalance } from '../loyalty/loyalty-expiry.service';
 import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
@@ -42,7 +42,7 @@ export class ClientLoyaltyService {
             name: true,
             // The client knows the salon by its place, not the company's legal name (T9).
             locations: {
-              select: { name: true, slug: true, onlineBookingEnabled: true, currency: true },
+              select: { name: true, slug: true, onlineBookingEnabled: true },
               orderBy: { createdAt: 'asc' },
               take: 20,
             },
@@ -129,7 +129,7 @@ export class ClientLoyaltyService {
       items.push({
         organization: { id: p.organization.id, name: shownAs?.name ?? p.organization.name },
         bookingSlug: online?.slug ?? null,
-        currency: shownAs?.currency ?? DEFAULT_CURRENCY,
+        currency: await bonusCurrency(this.prisma, p.organizationId),
         enabled: p.enabled,
         mode: p.mode,
         balance: balance / 100,
@@ -185,11 +185,9 @@ export class ClientLoyaltyService {
               // A rule only for specialists who left says nothing to the client.
               .filter((b, i) => p.bonusRules[i]!.staffIds.length === 0 || b.staffNames.length > 0)
           : [],
-        // Salon bonuses are in PLN only, and so is the reward.
-        referral:
-          customerId && p.organization.locations.some((l) => l.currency === 'PLN')
-            ? await clientReferral(this.prisma, p.organizationId, customerId, account?.id)
-            : null,
+        referral: customerId
+          ? await clientReferral(this.prisma, p.organizationId, customerId, account?.id)
+          : null,
         history: (account?.transactions ?? []).map((t) => ({
           id: t.id,
           type: t.type,

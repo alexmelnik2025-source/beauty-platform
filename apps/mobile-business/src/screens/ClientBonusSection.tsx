@@ -274,7 +274,11 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
   if (!loadError && (enabled === null || !showBonusCard(account, enabled))) return null;
 
   const money = (amount: number) =>
-    formatPrice(Math.round(amount * 100), salon.currency ?? 'PLN', props.locale);
+    formatPrice(
+      Math.round(amount * 100),
+      account?.currency ?? salon.currency ?? 'PLN',
+      props.locale,
+    );
   const tier = account.tier?.current
     ? `${account.tier.current.name}${account.tier.current.discountPercent > 0 ? ` · −${account.tier.current.discountPercent}%` : ''}`
     : null;
@@ -453,7 +457,13 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
             <View key={entry.id} style={styles.item}>
               <Text style={styles.value}>{t.loyalty.types[entry.type] ?? entry.type}</Text>
               <Text style={styles.muted}>
-                {operationLine(entry, t, props.locale, props.timeZone, salon.currency)}
+                {operationLine(
+                  entry,
+                  t,
+                  props.locale,
+                  props.timeZone,
+                  account.currency ?? salon.currency,
+                )}
               </Text>
               {entry.note ? <Text style={styles.muted}>{entry.note}</Text> : null}
             </View>

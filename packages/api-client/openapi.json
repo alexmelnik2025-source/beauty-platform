@@ -25401,7 +25401,7 @@
             "maximum": 9007199254740991
           },
           "availableBonusGrosze": {
-            "description": "Amount this visit can pay now from the client’s balance in this salon, in PLN grosze",
+            "description": "Amount this visit can pay now from the client’s balance in this salon, in hundredths of its currency",
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
@@ -29449,9 +29449,13 @@
                   "items": {
                     "type": "object",
                     "properties": {
+                      "currency": {
+                        "description": "ISO 4217 of the bonuses in this salon",
+                        "type": "string"
+                      },
                       "balance": {
                         "type": "number",
-                        "description": "Bonus balance in złoty"
+                        "description": "Bonus balance in `currency`"
                       },
                       "lifetimeEarned": {
                         "type": "number"
@@ -30162,7 +30166,7 @@
                 },
                 "currency": {
                   "type": "string",
-                  "description": "ISO 4217; the amounts in earning are in hundredths of it"
+                  "description": "ISO 4217 of the bonuses; the amounts in earning are in hundredths of it"
                 },
                 "enabled": {
                   "type": "boolean",
@@ -30177,7 +30181,7 @@
                 },
                 "balance": {
                   "type": "number",
-                  "description": "Salon bonus balance in PLN"
+                  "description": "Salon bonus balance in `currency`"
                 },
                 "lifetimeEarned": {
                   "type": "number"
@@ -30195,11 +30199,11 @@
                     },
                     "minimumBalance": {
                       "type": "number",
-                      "description": "PLN that must be collected before they may be used"
+                      "description": "What must be collected before they may be used"
                     },
                     "missing": {
                       "type": "number",
-                      "description": "PLN still to collect until then; 0 = enough already"
+                      "description": "Still to collect until then; 0 = enough already"
                     },
                     "partly": {
                       "type": "boolean",
@@ -30459,7 +30463,7 @@
                       },
                       "points": {
                         "type": "number",
-                        "description": "Signed PLN: + earned, − taken back or spent"
+                        "description": "Signed, in `currency`: + earned, − taken back or spent"
                       },
                       "balanceAfter": {
                         "type": "number"
@@ -38281,7 +38285,11 @@
           },
           "balance": {
             "type": "number",
-            "description": "Salon bonus balance in PLN"
+            "description": "Salon bonus balance in `currency`"
+          },
+          "currency": {
+            "description": "ISO 4217 of the salon bonuses of the whole company: 1 bonus = 1 unit of it",
+            "type": "string"
           },
           "lifetimeEarned": {
             "type": "number"
@@ -38322,7 +38330,7 @@
                 },
                 "points": {
                   "type": "number",
-                  "description": "Signed salon bonuses in PLN, including fractional bonuses"
+                  "description": "Signed salon bonuses in the program’s currency, including fractional bonuses"
                 },
                 "balanceAfter": {
                   "type": "number"
@@ -38882,6 +38890,10 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
             "description": "0 = never saved, these are the defaults"
+          },
+          "currency": {
+            "description": "ISO 4217 of the salon bonuses of the whole company: 1 bonus = 1 unit of it",
+            "type": "string"
           }
         },
         "required": [
@@ -39232,7 +39244,7 @@
           },
           "points": {
             "type": "number",
-            "description": "Signed salon bonuses in PLN, including fractional bonuses"
+            "description": "Signed salon bonuses in the program’s currency, including fractional bonuses"
           },
           "balanceAfter": {
             "type": "number"
@@ -39313,7 +39325,7 @@
             },
             "points": {
               "type": "number",
-              "description": "Signed salon bonuses in PLN, including fractional bonuses"
+              "description": "Signed salon bonuses in the program’s currency, including fractional bonuses"
             },
             "balanceAfter": {
               "type": "number"

@@ -21,6 +21,8 @@ export function errorText(error: unknown, t: Dictionary): string {
         return t.clientCard.phoneExists;
       case 'COMMISSION_STEPS_SET':
         return t.reports.commissionStepsSet;
+      case 'BONUS_CURRENCY_IN_USE':
+        return t.reports.bonusCurrencyInUse;
       case 'SLOT_TAKEN':
         return t.newVisit.problem.taken;
       case 'OUTSIDE_WORKING_HOURS':

@@ -506,6 +506,7 @@ function VisitDetails(props: VisitScreenProps) {
         api={api}
         locale={locale}
         t={t}
+        currency={details.currency}
         quoted={details.availableBonusGrosze ?? 0}
         selected={details.reservedBonusGrosze ?? 0}
         paid={details.paidBonusGrosze}

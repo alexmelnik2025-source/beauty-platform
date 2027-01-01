@@ -8,6 +8,7 @@ import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import type { Location, MembershipRole, Organization } from '../generated/prisma/client';
+import { assertBonusCurrencyKept } from '../loyalty/bonus-currency';
 import { settlementChange, staffSettles } from '../reports/settlement-mode';
 import { PrismaService } from '../prisma/prisma.service';
 import type {
@@ -240,6 +241,10 @@ export class OrganizationsService {
               organizationId: membership.organizationId,
             },
           });
+          await assertBonusCurrencyKept(tx, membership.organizationId, {
+            locationId: created.id,
+            from: null,
+          });
           // The unique slug write waits for a concurrent rename to commit. Only then
           // can we see its history entry and roll back a claim on the old link.
           if (await tx.locationSlugHistory.findUnique({ where: { slug } })) throw slugTaken();
@@ -347,6 +352,12 @@ export class OrganizationsService {
             'VERSION_CONFLICT',
             'The location was changed by someone else. Reload and try again',
           );
+        }
+        if (before && fields.currency !== undefined && fields.currency !== before.currency) {
+          await assertBonusCurrencyKept(tx, membership.organizationId, {
+            locationId,
+            from: before.currency,
+          });
         }
         // Task 625: the old link stays reserved for this salon; another salon's old link is taken.
         if (before && fields.slug !== undefined && fields.slug !== before.slug) {

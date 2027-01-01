@@ -26,6 +26,7 @@ import {
   REFERRAL_REWARD,
   type ReferralRewardPayload,
 } from '../loyalty/loyalty-ledger';
+import { bonusCurrency } from '../loyalty/bonus-currency';
 import { referralRewardPush } from '../loyalty/referral';
 import { holdMinutesFor, timeOfDay } from '../waitlist/waitlist-rules';
 import {
@@ -581,6 +582,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     const { subject, text } = renderPointsExpiringEmail(locale, {
       salonName,
       points,
+      currency: await bonusCurrency(this.prisma, organization.id),
       expiresAt,
       timeZone,
     });

@@ -145,6 +145,8 @@ export const tr: Dict = {
   },
   errors: {
     ...en.errors,
+    BONUS_CURRENCY_IN_USE:
+      'Müşterilerin mevcut para biriminde bonusları var; bu değişiklik onları 1:1 başka bir birime çevirirdi. Önce müşterilerin bonuslarını kapatın.',
     INVALID_CREDENTIALS: 'E-posta adresi veya şifre yanlış.',
     EMAIL_NOT_VERIFIED: 'Önce e-postadaki bağlantıyla adresinizi doğrulayın.',
     EMAIL_TAKEN: 'Bu hesap zaten var. Giriş yapın.',

@@ -37,6 +37,8 @@ function completeTiers(data: LoyaltyTiers) {
 }
 
 type TiersProps = {
+  /** The currency of the company's bonuses, when it is known. */
+  currency?: string;
   open: boolean;
   onOpen: () => void;
   api: BusinessApi;
@@ -52,6 +54,7 @@ export function TiersSection(props: TiersProps) {
 
 function TiersEditor(props: TiersProps) {
   const { api, t, salon } = props;
+  const currency = props.currency ?? salon.currency;
   const l = t.loyalty;
   const w = loyaltyWords[props.locale];
   const [editing, setEditing] = useState<string[]>([]);
@@ -105,7 +108,7 @@ function TiersEditor(props: TiersProps) {
         onPress={props.onOpen}
       />
     );
-  const money = (value: number) => loyaltyMoney(value, salon.currency, props.locale);
+  const money = (value: number) => loyaltyMoney(value, currency, props.locale);
 
   const message = note ? (
     note.bad ? (
@@ -256,7 +259,7 @@ function TiersEditor(props: TiersProps) {
               );
             const thresholdLabel =
               basis === 'spend'
-                ? fill(l.tierThresholdSpend, { ...n, currency: currencySign(salon.currency) })
+                ? fill(l.tierThresholdSpend, { ...n, currency: currencySign(currency) })
                 : fill(l.tierThresholdVisits, n);
             return (
               <View key={key} style={styles.tier}>

@@ -5,6 +5,7 @@ import { readChoice } from './client-market';
 import { Injectable } from '@nestjs/common';
 import { RateLimiterService } from '../common/rate-limiter.service';
 import { sameText } from '../common/same-text';
+import { bonusCurrency } from '../loyalty/bonus-currency';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal } from '../scheduling/time';
 import type { ClientExportResponse, ClientExportSalon } from './client-export.responses';
@@ -138,6 +139,12 @@ export class ClientExportService {
         createdAt: e.createdAt.toISOString(),
       }));
 
+    // The balances of different companies may be in different currencies.
+    const currencies = new Map<string, string>();
+    for (const { organizationId, loyaltyAccounts } of customers)
+      if (loyaltyAccounts.length)
+        currencies.set(organizationId, await bonusCurrency(this.prisma, organizationId));
+
     const salons: ClientExportSalon[] = customers.map((c) => ({
       salon: c.organization.locations[0]?.name ?? c.organization.name,
       company: c.organization.name,
@@ -197,7 +204,8 @@ export class ClientExportService {
         };
       }),
       loyalty: c.loyaltyAccounts.map((account) => ({
-        // Bonuses are kept in grosze; the export shows złoty like the other client endpoints.
+        // Kept in hundredths; the export shows whole units like the other client endpoints.
+        currency: currencies.get(c.organizationId),
         balance: account.balance / 100,
         lifetimeEarned: account.lifetimeEarned / 100,
         history: account.transactions.map((t) => ({
