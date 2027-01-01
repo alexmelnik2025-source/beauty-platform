@@ -115,6 +115,7 @@ const render = (busy = false, error?: string) =>
         visit,
         t,
         locale: 'ru',
+        timeZone: 'Europe/Warsaw',
         busy,
         error,
         onPay,

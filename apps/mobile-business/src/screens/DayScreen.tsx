@@ -1036,6 +1036,7 @@ function SalonDay(props: DayScreenProps) {
         salon={salon}
         timeZone={props.timeZone}
         canChange={canChange}
+        ownStaffId={mineId}
         ownName={
           salon.role === 'staff'
             ? (staffList.find((person) => person.id === mineId)?.displayName ?? null)

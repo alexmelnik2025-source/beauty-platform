@@ -59,6 +59,8 @@ type InboxProps = {
   canChange: boolean;
   /** A specialist's own name (null until known), not repeated in their rows; see `shownStaff`. */
   ownName?: string | null;
+  /** They sell products only at their own visits. */
+  ownStaffId?: string | null;
   /** The person works in several salons: say which one the visits to close are in. */
   showSalon?: boolean;
   onBack: () => void;
@@ -401,6 +403,7 @@ function Inbox(props: InboxProps) {
         id={openId}
         timeZone={props.timeZone}
         canChange={props.canChange}
+        ownStaffId={props.ownStaffId}
         onBack={() => {
           opening.current = false;
           setOpenId(null);
