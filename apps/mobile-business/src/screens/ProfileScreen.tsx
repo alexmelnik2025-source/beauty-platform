@@ -55,6 +55,13 @@ type ProfileProps = {
   canViewEarnings?: boolean;
   onBack: () => void;
 };
+async function readProfile(api: BusinessApi, salon: SalonChoice, staffId: string) {
+  const staff = await api.staff(salon.orgId, salon.locationId);
+  const mine = staff.find((member) => member?.id === staffId);
+  if (!mine) throw new ApiError(404, 'Profile not found');
+  return checkedProfile(mine, staffId);
+}
+
 export function ProfileScreen(props: ProfileProps) {
   return (
     <StaffProfile
@@ -110,17 +117,7 @@ function StaffProfile(props: ProfileProps) {
     const controller = new AbortController();
     const { signal } = controller;
     profiles
-      .read(
-        salon,
-        async () => {
-          const staff = await api.staff(salon.orgId, salon.locationId);
-          const mine = staff.find((member) => member?.id === staffId);
-          if (!mine) throw new ApiError(404, 'Profile not found');
-          return checkedProfile(mine, staffId);
-        },
-        cacheKey,
-        signal,
-      )
+      .read(salon, () => readProfile(api, salon, staffId), cacheKey, signal)
       .then((mine) => {
         if (signal.aborted) return;
         setLoadError(null);
@@ -142,11 +139,15 @@ function StaffProfile(props: ProfileProps) {
       const updatedProfile = await profiles.read(
         salon,
         async () => {
+          // After a failed try the owner may have changed the same list: add to what is there now.
+          const wanted = saveFailure
+            ? selectedLanguages((await readProfile(api, salon, staffId)).languages, edits)
+            : chosen;
           const updated = checkedProfile(
-            await saveLanguages(api, salon.orgId, salon.locationId, staffId, chosen),
+            await saveLanguages(api, salon.orgId, salon.locationId, staffId, wanted),
             staffId,
           );
-          if (languagesChanged(updated.languages, chosen)) {
+          if (languagesChanged(updated.languages, wanted)) {
             throw new ApiError(502, 'Unconfirmed language selection');
           }
           return updated;

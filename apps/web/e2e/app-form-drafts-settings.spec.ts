@@ -88,9 +88,9 @@ test('salon details keep only the edited fields after a failed save, and leaving
   page,
 }) => {
   const other = { ...salon, id: 'other', name: 'Studio Rynek', city: 'Kielce' };
-  await reply(page, locationsPath, [salon, other]);
   await reply(page, locationsPath + '/other', other);
   let current = salon;
+  await page.route(locationsPath, (route) => route.fulfill({ json: [current, other] }));
   const writes: unknown[] = [];
   await page.route(salonPath, (route) => {
     if (route.request().method() === 'GET') return route.fulfill({ json: current });
@@ -115,7 +115,11 @@ test('salon details keep only the edited fields after a failed save, and leaving
   await button(page, '‹ ' + pl.navigation.settings).click();
   await stayWithEdits(page, pl.settings.changed.details);
   await expect(city).toHaveValue('Łódź');
-  // Only the city was edited: the newer address stays.
+  // The save then meets a newer version: its address appears, the edited city stays.
+  await save.click();
+  await expect(page.getByText(pl.salon.changedMeanwhile)).toBeVisible();
+  await expect(city).toHaveValue('Łódź');
+  await expect(field(page, pl.salon.address)).toHaveValue('Bema 92');
   await save.click();
   await expect(page.getByText(pl.salon.saved, { exact: true })).toBeVisible();
   await expect(city).toHaveValue('Łódź');
