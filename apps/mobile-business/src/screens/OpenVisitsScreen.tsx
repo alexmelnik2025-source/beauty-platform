@@ -1,14 +1,7 @@
-import { memo, useCallback, useContext, useRef, type ComponentRef, type RefObject } from 'react';
-import {
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { useContext, useRef, type ComponentRef, type ReactNode, type RefObject } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Locale, OpenVisits } from '../api';
-import { dateRange, dayTitle, isScheduleDate } from '../day';
+import { dateRange, isScheduleDate, weekdayName } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { OfflineError } from '../network';
@@ -16,9 +9,9 @@ import { pluralForm } from '../plural';
 import { BusinessNetworkContext, Button, colors, ErrorText, Heading, Pressable } from '../ui';
 import { LoadingSkeleton } from './HistoryScreen';
 import { useInlineError } from './SalonDraft';
-import { isUsableOpenVisit, type OpenVisitsState } from './useOpenVisits';
-
-type OpenVisit = OpenVisits['visits'][number];
+import { openVisitDays, type OpenVisit } from './openVisitDays';
+import { openVisitsWords } from './openVisitsWords';
+import type { OpenVisitsState } from './useOpenVisits';
 
 /** "Не закрыто 16 визитов", the days and the button: the one thing to do above the news. */
 export function OpenVisitsCard({
@@ -90,71 +83,20 @@ export function OpenVisitsFailure({
   );
 }
 
-/** «Закрыть визиты»: every visit not closed yet, by day; a row opens the visit card. */
-export function OpenVisitsScreen({
+/** The scrolling part of both screens; the visit card takes its place and gives the offset back. */
+export function OpenVisitsList({
   state,
-  t,
-  locale,
-  salonName,
-  showStaff,
   offset,
-  onVisit,
-  onBack,
+  leaving,
+  children,
 }: {
   state: OpenVisitsState;
-  t: Dictionary;
-  locale: Locale;
-  salonName?: string;
-  showStaff: boolean;
-  /** Where the list was scrolled to; the visit card takes the place of this screen. */
   offset: RefObject<number>;
-  onVisit: (id: string) => void;
-  onBack: () => void;
+  leaving: RefObject<boolean>;
+  children: ReactNode;
 }) {
-  const n = t.notifications;
-  const w = n.openVisits;
-  const { list, loading, more } = state;
-  // Rows arrive in salon order. The summary includes counts beyond the loaded page.
-  const { width, fontScale } = useWindowDimensions();
-  const stacked = width / fontScale < 280;
-  const counts = new Map<string, number>();
-  for (const day of list?.days ?? []) {
-    if (Number.isSafeInteger(day?.count) && day.count > 0) counts.set(day.date, day.count);
-  }
-  const groups = new Map<
-    string,
-    { visit: OpenVisit; client: string; staff?: string; label: string }[]
-  >();
-  // Only announce the day when the same button label occurs on different days.
-  const labelDays = new Map<string, string | null>();
-  let incomplete = !!list?.total && !list.visits?.length;
-  for (const visit of list?.visits ?? []) {
-    if (!isUsableOpenVisit(visit)) {
-      incomplete = true;
-      continue;
-    }
-    const client = visit.customerName?.trim() || t.day.walkIn;
-    const staff = showStaff ? visit.staffName : undefined;
-    const label = [visit.time, client, visit.serviceName, staff].filter(Boolean).join(', ');
-    const seen = labelDays.get(label);
-    labelDays.set(label, seen === undefined || seen === visit.date ? visit.date : null);
-    const row = { visit, client, staff, label };
-    const group = groups.get(visit.date);
-    if (group) group.push(row);
-    else groups.set(visit.date, [row]);
-  }
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const restored = useRef(false);
-  const leaving = useRef(false);
-  const openVisit = useCallback(
-    (id: string) => {
-      // A browser reports the end of a scroll late, when this list is gone and its offset is 0.
-      if (leaving.current) return;
-      leaving.current = true;
-      onVisit(id);
-    },
-    [onVisit],
-  );
   return (
     <ScrollView
       ref={scroll}
@@ -163,10 +105,14 @@ export function OpenVisitsScreen({
       style={styles.list}
       contentContainerStyle={styles.screen}
       refreshControl={
-        <RefreshControl refreshing={loading && !!list} onRefresh={() => void state.load()} />
+        <RefreshControl
+          refreshing={state.loading && !!state.list}
+          onRefresh={() => void state.load()}
+        />
       }
       scrollEventThrottle={16}
       onScroll={(event) => {
+        // A browser reports the end of a scroll late, when this list is gone and its offset is 0.
         if (!leaving.current) offset.current = event.nativeEvent.contentOffset.y;
       }}
       onContentSizeChange={() => {
@@ -175,6 +121,39 @@ export function OpenVisitsScreen({
         if (offset.current > 0) scroll.current?.scrollTo({ y: offset.current, animated: false });
       }}
     >
+      {children}
+    </ScrollView>
+  );
+}
+
+/** «Закрыть визиты»: first only the days with visits not closed yet. */
+export function OpenVisitsScreen({
+  state,
+  t,
+  locale,
+  salonName,
+  showStaff,
+  offset,
+  onDay,
+  onBack,
+}: {
+  state: OpenVisitsState;
+  t: Dictionary;
+  locale: Locale;
+  salonName?: string;
+  showStaff: boolean;
+  /** Where the list was scrolled to; the day takes the place of this screen. */
+  offset: RefObject<number>;
+  onDay: (date: string) => void;
+  onBack: () => void;
+}) {
+  const n = t.notifications;
+  const w = n.openVisits;
+  const { list, loading } = state;
+  const leaving = useRef(false);
+  const { days, incomplete } = openVisitDays(list);
+  return (
+    <OpenVisitsList state={state} offset={offset} leaving={leaving}>
       <View style={styles.back}>
         <Button kind="link" label={`‹ ${n.title}`} onPress={onBack} />
       </View>
@@ -188,82 +167,60 @@ export function OpenVisitsScreen({
         <Text role="status" accessibilityLiveRegion="polite" style={styles.hint}>
           {w.empty}
         </Text>
-      ) : (
-        Array.from(groups, ([date, visits]) => {
-          const count = counts.get(date);
-          const day = dayTitle(date, locale);
-          return (
-            <View key={date} style={styles.day}>
-              <Text role="heading" aria-level={2} style={styles.dayTitle}>
-                {`${day.charAt(0).toLocaleUpperCase()}${day.slice(1)}${count != null ? ` · ${count}` : ''}`}
-              </Text>
-              <View role="list" style={styles.card}>
-                {visits.map(({ visit, client, staff, label }, i) => (
-                  <VisitRow
-                    key={visit.appointmentId}
-                    visit={visit}
-                    stacked={stacked}
-                    label={labelDays.get(label) === null ? `${day}, ${label}` : label}
-                    client={client}
-                    staff={staff}
-                    divided={i > 0}
-                    onVisit={openVisit}
-                  />
-                ))}
+      ) : days.length > 0 ? (
+        <View role="list" style={styles.card}>
+          {days.map(({ date, count, visits }, i) => {
+            const title = dateRange(date, date, locale);
+            const weekday = weekdayName(new Date(date).getUTCDay() || 7, locale);
+            const details = [
+              weekday.charAt(0).toLocaleUpperCase() + weekday.slice(1),
+              // Names only when every visit of the day is here: one more may be a colleague's.
+              showStaff && visits.length >= count && staffOfVisits(visits, locale),
+            ]
+              .filter(Boolean)
+              .join(' · ');
+            return (
+              <View key={date} role="listitem" style={i > 0 && styles.divided}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={[
+                    title,
+                    details,
+                    fill(w.count[pluralForm(locale, count)], { n: String(count) }),
+                  ].join(', ')}
+                  onPress={() => {
+                    if (leaving.current) return;
+                    leaving.current = true;
+                    onDay(date);
+                  }}
+                  style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}
+                >
+                  <View style={styles.words}>
+                    <Text style={styles.client}>{title}</Text>
+                    <Text style={styles.details}>{details}</Text>
+                  </View>
+                  <View style={styles.badge}>
+                    <Text style={styles.badgeText}>{count}</Text>
+                  </View>
+                  <Text aria-hidden style={styles.chevron}>
+                    ›
+                  </Text>
+                </Pressable>
               </View>
-            </View>
-          );
-        })
-      )}
-      {more && <Button kind="secondary" label={t.history.more} busy={loading} onPress={more} />}
-    </ScrollView>
+            );
+          })}
+        </View>
+      ) : null}
+    </OpenVisitsList>
   );
 }
 
-const VisitRow = memo(function VisitRow({
-  visit,
-  label,
-  client,
-  staff,
-  stacked,
-  divided,
-  onVisit,
-}: {
-  visit: OpenVisit;
-  label: string;
-  client: string;
-  staff?: string;
-  stacked: boolean;
-  divided: boolean;
-  onVisit: (id: string) => void;
-}) {
-  const details = [visit.serviceName, staff].filter(Boolean).join(' · ');
-  return (
-    <View role="listitem" style={divided && styles.divided}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        onPress={() => onVisit(visit.appointmentId)}
-        style={({ pressed }) => [
-          styles.row,
-          stacked && styles.stacked,
-          pressed && { opacity: 0.7 },
-        ]}
-      >
-        <Text style={styles.time}>{visit.time}</Text>
-        <View style={stacked ? styles.stackedWords : styles.words}>
-          <Text style={styles.client}>{client}</Text>
-          <Text style={styles.details}>{details}</Text>
-        </View>
-        {!stacked && (
-          <Text aria-hidden style={styles.chevron}>
-            ›
-          </Text>
-        )}
-      </Pressable>
-    </View>
-  );
-});
+/** "Ilya", or "4 мастера" when the day has visits of several. */
+function staffOfVisits(visits: OpenVisit[], locale: Locale) {
+  const names = new Set(visits.map((visit) => visit.staffName));
+  if (names.size === 1) return visits[0]!.staffName;
+  return `${names.size} ${openVisitsWords[locale].staff[pluralForm(locale, names.size)]}`;
+}
 
 const styles = StyleSheet.create({
   black: { backgroundColor: colors.ink, borderRadius: 18, padding: 16, gap: 4 },
@@ -285,8 +242,6 @@ const styles = StyleSheet.create({
   back: { alignItems: 'flex-start' },
   salon: { color: colors.ink, fontSize: 15, fontWeight: '600' },
   hint: { color: colors.muted, fontSize: 15 },
-  day: { gap: 8, marginTop: 8 },
-  dayTitle: { color: colors.muted, fontSize: 14, fontWeight: '600', paddingHorizontal: 2 },
   card: {
     backgroundColor: colors.card,
     borderColor: colors.line,
@@ -296,11 +251,19 @@ const styles = StyleSheet.create({
   },
   divided: { borderTopWidth: 1, borderColor: colors.line },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
-  stacked: { flexDirection: 'column', alignItems: 'stretch', gap: 2 },
-  stackedWords: { gap: 2 },
-  time: { minWidth: 48, color: colors.ink, fontSize: 16, fontWeight: '700' },
   words: { flex: 1, minWidth: 0, gap: 2 },
   client: { color: colors.ink, fontSize: 16, fontWeight: '700' },
   details: { color: colors.muted, fontSize: 15 },
+  badge: {
+    minWidth: 28,
+    minHeight: 28,
+    borderRadius: 14,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.ink,
+  },
+  badgeText: { color: colors.card, fontSize: 14, fontWeight: '700' },
   chevron: { color: colors.muted, fontSize: 20 },
 });

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
 import { act, createElement, type ReactNode } from 'react';
 import { BusinessApi, type OpenVisits } from '../src/api';
 import { DICTIONARIES } from '../src/i18n';
+import { OpenVisitsDay } from '../src/screens/OpenVisitsDay';
 import { OpenVisitsScreen } from '../src/screens/OpenVisitsScreen';
 import type { SalonChoice } from '../src/screens/SalonsScreen';
 import { useOpenVisits, type OpenVisitsState } from '../src/screens/useOpenVisits';
@@ -127,27 +128,40 @@ it('keeps the last good page on a missing first page and accepts a confirmed emp
 
 const t = DICTIONARIES.ru;
 function show(list: OpenVisits) {
-  const onVisit = jest.fn();
-  act(() =>
-    root.render(
-      createElement(OpenVisitsScreen, {
-        state: {
-          list,
-          loading: false,
-          failure: null,
-          more: undefined,
-          load: jest.fn<OpenVisitsState['load']>(),
-        },
-        t,
-        locale: 'ru',
-        showStaff: true,
-        onVisit,
-        onBack: jest.fn(),
-        offset: { current: 0 },
-      }),
-    ),
-  );
-  return onVisit;
+  const open = jest.fn();
+  const props = {
+    state: {
+      list,
+      loading: false,
+      failure: null,
+      more: undefined,
+      load: jest.fn<OpenVisitsState['load']>(),
+    },
+    t,
+    locale: 'ru',
+    showStaff: true,
+    onBack: jest.fn(),
+    offset: { current: 0 },
+  } as const;
+  const days = () =>
+    act(() => root.render(createElement(OpenVisitsScreen, { ...props, onDay: open })));
+  const day = (onQueue?: (ids: string[]) => void, staff: string | null = null) => {
+    controls.length = 0;
+    act(() =>
+      root.render(
+        createElement(OpenVisitsDay, {
+          ...props,
+          date,
+          staff,
+          onStaff: open,
+          onVisit: open,
+          onQueue,
+        }),
+      ),
+    );
+  };
+  days();
+  return { open, day };
 }
 it('announces an empty list without a visit or pagination action', () => {
   show(empty);
@@ -157,7 +171,8 @@ it('announces an empty list without a visit or pagination action', () => {
   expect(controls.some((c) => c.role === 'listitem' || c.children === t.history.more)).toBe(false);
 });
 it('keeps a full spoken label and opens the visit only once on a double tap', () => {
-  const onVisit = show(page);
+  const { open: onVisit, day } = show(page);
+  day();
   const row = controls.find((c) => c.accessibilityLabel === '19:20, Ada, Cut, Eva');
   const name = controls.find((c) => c.children === 'Ada');
   expect(name).toBeDefined();
@@ -167,4 +182,57 @@ it('keeps a full spoken label and opens the visit only once on a double tap', ()
   row?.onPress?.();
   expect(onVisit).toHaveBeenCalledWith('a');
   expect(onVisit).toHaveBeenCalledTimes(1);
+});
+
+const visit = page.visits[0]!;
+const many: OpenVisits = {
+  total: 1003,
+  days: [
+    { date, count: 3 },
+    { date: '2026-12-28', count: 1000 },
+  ],
+  visits: [
+    visit,
+    { ...visit, appointmentId: 'b', staffName: 'Olga' },
+    { ...visit, appointmentId: 'c' },
+    { ...visit, appointmentId: 'd', date: '2026-12-28' },
+  ],
+};
+const pressable = (label: string) => controls.find((c) => c.accessibilityLabel === label);
+it('lists only days and names the specialists once all visits of the day are here', () => {
+  const { open } = show(many);
+  const row = pressable('29 декабря, Вторник · 2 мастера, Не закрыто 3 визита');
+  expect(controls.filter((c) => c.role === 'listitem')).toHaveLength(2);
+  // 999 visits are missing: one of them may be a colleague's.
+  expect(pressable('28 декабря, Понедельник, Не закрыто 1000 визитов')).toBeDefined();
+  row?.onPress?.();
+  row?.onPress?.();
+  expect(open.mock.calls).toEqual([[date]]);
+});
+it('settles in turn only the visits of the picked specialist', () => {
+  const { open, day } = show(many);
+  const onQueue = jest.fn();
+  day(onQueue);
+  expect(pressable('Все 3')).toBeDefined();
+  pressable('Olga 1')?.onPress?.();
+  expect(open.mock.calls).toEqual([['Olga']]);
+  day(onQueue, 'Eva');
+  const start = pressable('Рассчитать по очереди');
+  start?.onPress?.();
+  start?.onPress?.();
+  expect(onQueue.mock.calls).toEqual([[['a', 'c']]]);
+});
+it('shows the whole day again when the picked specialist has nothing left', () => {
+  const { day } = show(many);
+  day(jest.fn(), 'Nobody');
+  expect(controls.filter((c) => c.role === 'listitem')).toHaveLength(3);
+});
+it('offers no queue to a person who may not change visits', () => {
+  const { day } = show(many);
+  day();
+  expect(pressable('Рассчитать по очереди')).toBeUndefined();
+});
+it('says how many visits of the day could not be loaded at once', () => {
+  show({ ...many, days: [{ date, count: 900 }] }).day();
+  expect(controls.some((c) => String(c.children).startsWith('Загружено 3 из 900.'))).toBe(true);
 });

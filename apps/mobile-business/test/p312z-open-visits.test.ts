@@ -1,8 +1,9 @@
 import { createElement, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { OpenVisits } from '../src/api';
-import { dateRange, dayTitle } from '../src/day';
+import { dateRange } from '../src/day';
 import { DICTIONARIES, LOCALES } from '../src/i18n';
+import { OpenVisitsDay } from '../src/screens/OpenVisitsDay';
 import { OpenVisitsCard, OpenVisitsScreen } from '../src/screens/OpenVisitsScreen';
 
 vi.mock('react-native', () => vi.importActual('react-native-web'));
@@ -27,25 +28,35 @@ const list = { total: 4, days, visits: [visit, previous] };
 
 describe.each(LOCALES)('open visits in %s', (locale) => {
   const t = DICTIONARIES[locale];
-  function screen(data: OpenVisits) {
-    return renderToStaticMarkup(
-      createElement(OpenVisitsScreen, {
-        state: { list: data, failure: null, loading: false, load: vi.fn(), more: vi.fn() },
-        t,
-        locale,
-        showStaff: true,
-        offset: { current: 0 },
+  const props = (data: OpenVisits) => ({
+    state: { list: data, failure: null, loading: false, load: vi.fn(), more: vi.fn() },
+    t,
+    locale,
+    showStaff: true,
+    offset: { current: 0 },
+    onBack: vi.fn(),
+  });
+  const screen = (data: OpenVisits) =>
+    renderToStaticMarkup(createElement(OpenVisitsScreen, { ...props(data), onDay: vi.fn() }));
+  const dayScreen = (data: OpenVisits, date: string) =>
+    renderToStaticMarkup(
+      createElement(OpenVisitsDay, {
+        ...props(data),
+        date,
+        staff: null,
+        onStaff: vi.fn(),
         onVisit: vi.fn(),
-        onBack: vi.fn(),
       }),
     );
-  }
 
-  it('keeps loaded rows in order when the day summary misses a day', () => {
+  it('keeps loaded days in order when the day summary misses a day', () => {
     const html = screen({ ...list, days: days.slice(1) });
-    expect(html.match(/>Ada</g)).toHaveLength(2);
-    expect(html).toContain(' · 3<');
-    expect(html.indexOf('>Ada<')).toBeLessThan(html.indexOf(' · 3<'));
+    const day = (date: string) => html.indexOf('>' + dateRange(date, date, locale) + '<');
+    expect(html.match(/role="listitem"/g)).toHaveLength(2);
+    expect(day(visit.date)).toBeGreaterThan(-1);
+    expect(day(visit.date)).toBeLessThan(day(previous.date));
+    expect(html).toContain('>3<');
+    expect(html).not.toContain('>Ada<');
   });
 
   it('skips malformed summary dates on the notification card', () => {
@@ -61,23 +72,22 @@ describe.each(LOCALES)('open visits in %s', (locale) => {
   });
 
   it('offers retry for unusable rows while keeping valid visits available', () => {
-    const html = screen({
+    const broken = {
       ...list,
       visits: [visit, { ...previous, date: '2026-02-30' }, { ...previous, appointmentId: '' }],
-    });
+    };
+    expect(screen(broken)).toContain(t.retry);
+    const html = dayScreen(broken, visit.date);
     expect(html).toContain(t.notifications.openVisits.loadError);
     expect(html).toContain(t.retry);
     expect(html.match(/>Ada</g)).toHaveLength(1);
   });
 
-  it('keeps the short label for a unique visit', () => {
-    expect(screen({ ...list, visits: [visit] })).toContain('aria-label="00:00, Ada, Cut, Ewa"');
-  });
-
-  it('identifies otherwise identical midnight buttons by salon day', () => {
-    const html = screen(list);
+  it('opens the visits of one day only, first thing at midnight', () => {
     for (const { date } of list.visits) {
-      expect(html).toContain(`aria-label="${dayTitle(date, locale)}, 00:00, Ada, Cut, Ewa"`);
+      const html = dayScreen(list, date);
+      expect(html).toContain('>' + dateRange(date, date, locale) + '<');
+      expect(html.match(/aria-label="00:00, Ada, Cut, Ewa"/g)).toHaveLength(1);
     }
   });
 });

@@ -14,6 +14,7 @@ import { ShopSettingsScreen } from './ShopSettingsScreen';
 import { StaffAlertSettingsSection } from './StaffAlertSettingsSection';
 import { NoticeRow } from './NoticeRow';
 import { OpenVisitsCard, OpenVisitsFailure, OpenVisitsScreen } from './OpenVisitsScreen';
+import { OpenVisitsDay, OpenVisitsStep } from './OpenVisitsDay';
 import { useOpenVisits } from './useOpenVisits';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
@@ -80,6 +81,27 @@ function Inbox(props: InboxProps) {
   const { load: loadVisits } = visits;
   const [closing, setClosing] = useState(false);
   const listOffset = useRef(0);
+  /** The day opened in «Закрыть визиты», with the specialist picked there. */
+  const [closingDay, setClosingDay] = useState<{ date: string; staff: string | null } | null>(null);
+  const dayOffset = useRef(0);
+  /** Its visits being settled one after another. */
+  const [queue, setQueue] = useState<{ ids: string[]; index: number } | null>(null);
+  const loadRest = visits.failure || visits.loading ? undefined : visits.more;
+  useEffect(() => {
+    // The days say who works on them, so the list has to be whole.
+    if (closing) void loadRest?.();
+  }, [closing, loadRest]);
+  const { list: openList, loading: listLoading, failure: listFailure } = visits;
+  const closedDay =
+    !!closingDay &&
+    !!openList &&
+    !listLoading &&
+    !listFailure &&
+    !openList.days.some((day) => day?.date === closingDay.date) &&
+    !openList.visits.some((visit) => visit?.date === closingDay.date);
+  useEffect(() => {
+    if (closedDay) setClosingDay(null);
+  }, [closedDay]);
   const today = todayIn(timeZone);
   const [, refreshDay] = useState(0);
   useEffect(() => {
@@ -225,15 +247,16 @@ function Inbox(props: InboxProps) {
     void loadVisits();
   }, [loadVisits]);
   useEffect(() => {
-    if (openId || destination?.screen === 'stock') return;
+    if (openId || queue || destination?.screen === 'stock') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (destination) closeDestination();
+      else if (closingDay) setClosingDay(null);
       else if (closing) setClosing(false);
       else onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack, openId, destination, closing, closeDestination]);
+  }, [onBack, openId, queue, destination, closing, closingDay, closeDestination]);
 
   const markRead = useCallback(
     async (id?: string) => {
@@ -391,6 +414,50 @@ function Inbox(props: InboxProps) {
     [days, salon],
   );
 
+  const leaveVisit = () => {
+    opening.current = false;
+    setQueue(null);
+    setOpenId(null);
+    void loadVisits();
+  };
+  const step = queue?.index ?? 0;
+  const settleNext = useCallback(() => {
+    days.clear(salon);
+    void loadVisits();
+    setQueue((current) =>
+      current && current.index === step && step + 1 < current.ids.length
+        ? { ...current, index: step + 1 }
+        : null,
+    );
+  }, [days, salon, loadVisits, step]);
+
+  if (queue && closingDay) {
+    return (
+      <View style={styles.queue}>
+        <OpenVisitsStep
+          date={closingDay.date}
+          step={step + 1}
+          total={queue.ids.length}
+          locale={locale}
+          onBack={leaveVisit}
+        />
+        <VisitScreen
+          key={queue.ids[step]}
+          api={api}
+          t={t}
+          locale={locale}
+          salon={salon}
+          id={queue.ids[step]!}
+          timeZone={timeZone}
+          canChange={props.canChange}
+          onBack={leaveVisit}
+          onChanged={() => undefined}
+          onSettled={settleNext}
+        />
+      </View>
+    );
+  }
+
   if (openId) {
     return (
       <VisitScreen
@@ -401,11 +468,7 @@ function Inbox(props: InboxProps) {
         id={openId}
         timeZone={props.timeZone}
         canChange={props.canChange}
-        onBack={() => {
-          opening.current = false;
-          setOpenId(null);
-          void loadVisits();
-        }}
+        onBack={leaveVisit}
         onChanged={() => undefined}
       />
     );
@@ -449,6 +512,24 @@ function Inbox(props: InboxProps) {
     );
 
   const salonName = props.showSalon ? salon.locationName : undefined;
+  if (closing && closingDay)
+    return (
+      <OpenVisitsDay
+        key={closingDay.date}
+        state={visits}
+        date={closingDay.date}
+        staff={closingDay.staff}
+        t={t}
+        locale={locale}
+        salonName={salonName}
+        showStaff={salon.role !== 'staff'}
+        offset={dayOffset}
+        onStaff={(staff) => setClosingDay({ ...closingDay, staff })}
+        onVisit={openVisit}
+        onQueue={props.canChange ? (ids) => setQueue({ ids, index: 0 }) : undefined}
+        onBack={() => setClosingDay(null)}
+      />
+    );
   if (closing)
     return (
       <OpenVisitsScreen
@@ -458,7 +539,10 @@ function Inbox(props: InboxProps) {
         salonName={salonName}
         showStaff={salon.role !== 'staff'}
         offset={listOffset}
-        onVisit={openVisit}
+        onDay={(date) => {
+          dayOffset.current = 0;
+          setClosingDay({ date, staff: null });
+        }}
         onBack={() => setClosing(false)}
       />
     );
@@ -586,6 +670,7 @@ function Inbox(props: InboxProps) {
 const styles = StyleSheet.create({
   header: { gap: 12 },
   screen: { padding: 20 },
+  queue: { flex: 1 },
   footer: { gap: 12, marginTop: 16 },
   top: {
     flexDirection: 'row',

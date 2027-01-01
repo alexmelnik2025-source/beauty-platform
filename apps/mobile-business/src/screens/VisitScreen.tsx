@@ -79,6 +79,8 @@ type VisitProps = {
   onChanged: () => void;
   /** Task 223: "Umów ponownie" — absent when this person may not add visits. */
   onBookAgain?: (preset: NewVisitPreset) => void;
+  /** Visits settled one after another: opens at the checkout; called once the visit is closed. */
+  onSettled?: () => void;
 };
 
 export function VisitScreen(props: VisitProps) {
@@ -159,7 +161,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     setSalesKey((key) => key + 1);
   }, [salon]);
   const productsGrosze = soldTotal ?? visit?.productsGrosze;
-  const [checkout, setCheckout] = useState(false);
+  const [checkout, setCheckout] = useState(!!props.onSettled);
   const [clientOpen, setClientOpen] = useState(false);
   const [selling, setSelling] = useState(false);
   const [bought, setBought] = useState<ReturnType<typeof boughtBefore>>([]);
@@ -329,14 +331,26 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   }, [api, orgId, customerId, id, lookOnly, props.timeZone, props.locale]);
 
   // Android "back" closes the card instead of the app (the client card handles it itself).
+  const checkingOut =
+    checkout && !!visit && visitPrimaryAction(visit, props.canChange, now) === 'payment';
   useEffect(() => {
-    if (clientOpen || checkout || selling) return;
+    if (clientOpen || checkingOut || selling) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!isDraftSave(locked.current)) onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack, clientOpen, checkout, selling]);
+  }, [onBack, clientOpen, checkingOut, selling]);
+
+  const { onSettled } = props;
+  const settled =
+    !!visit &&
+    (!!visit.paidAt || visit.status === 'no_show' || visit.status === 'cancelled') &&
+    !busy &&
+    !actionError;
+  useEffect(() => {
+    if (settled) onSettled?.();
+  }, [settled, onSettled]);
 
   async function run(
     name: VisitAction,
@@ -553,6 +567,21 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         busy={busy}
         error={actionError?.voucher ? undefined : checkoutError}
         refusedVoucher={actionError?.voucher ? checkoutError : undefined}
+        noShow={
+          !onSettled ? null : visit.status === 'confirmed' || (auto && mayCorrect) ? (
+            <>
+              {inlineError('status')}
+              <Button
+                kind="link"
+                label={t.accounting.cameNot}
+                disabled={busy}
+                onPress={() => askCorrection('no_show')}
+              />
+            </>
+          ) : auto ? (
+            <Text style={styles.muted}>{t.accounting.noShowHint}</Text>
+          ) : null
+        }
         onClose={() => {
           setCheckout(false);
           setActionError(null);

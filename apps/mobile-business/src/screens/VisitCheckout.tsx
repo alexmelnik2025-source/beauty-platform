@@ -52,6 +52,8 @@ type Props = {
   timeZone: string;
   /** A product put aside was handed over and is on the bill now. */
   onHanded?: () => void;
+  /** Under the payment: the client did not come. */
+  noShow?: ReactNode;
   onClose: () => void;
   onPay: (settlement: Settlement) => void;
 };
@@ -99,6 +101,7 @@ function CheckoutForm({
   onCame,
   timeZone,
   onHanded,
+  noShow,
   onClose,
   onPay,
 }: Props & { dueGrosze: number }) {
@@ -605,6 +608,7 @@ function CheckoutForm({
         ) : null}
         {ask && payout ? line(w.out, '−' + money(tip)) : null}
       </View>
+      {noShow}
     </VisitActionLayout>
   );
 }

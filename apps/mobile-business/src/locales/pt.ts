@@ -943,7 +943,7 @@ export const pt: Dictionary = {
     },
     openVisits: {
       title: 'Fechar visitas',
-      hint: 'Toque numa visita e indique se o cliente compareceu e como pagou.',
+      hint: 'Escolha um dia.',
       empty: 'Todas as visitas estão fechadas.',
       loadError: 'Não foi possível carregar as visitas em aberto.',
       count: {

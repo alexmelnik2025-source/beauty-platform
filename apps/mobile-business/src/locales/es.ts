@@ -931,7 +931,7 @@ export const es: Dictionary = {
     },
     openVisits: {
       title: 'Cerrar visitas',
-      hint: 'Pulse una visita e indique si el cliente asistió y cómo pagó.',
+      hint: 'Elija un día.',
       empty: 'Todas las visitas están cerradas.',
       loadError: 'No se pudieron cargar las visitas sin cerrar.',
       count: {
