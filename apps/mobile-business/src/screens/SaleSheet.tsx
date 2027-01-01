@@ -267,7 +267,8 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.line,
   },
-  text: { flexGrow: 1, flexShrink: 1, flexBasis: 90, minWidth: 0, gap: 1 },
+  // A long word at a large font moves the buttons below instead of breaking in two.
+  text: { flexGrow: 1, flexShrink: 1, flexBasis: 90, minWidth: 'auto', gap: 1 },
   name: { fontSize: 16, fontWeight: '600', color: colors.ink },
   muted: { fontSize: 14, color: colors.muted },
   steps: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 6 },

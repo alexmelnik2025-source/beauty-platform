@@ -157,6 +157,34 @@ for (const locale of ['pl', 'ru'] as const)
     });
   }
 
+for (const locale of ['pl', 'ru'] as const)
+  test.describe(`${locale} 320px at 200%`, () => {
+    test.use({ viewport: { width: 320, height: 700 }, isMobile: true, locale });
+
+    test('the row, the sheet and the bill fit', async ({ page }) => {
+      await counterSalon(page, 'owner', { locale });
+      await openVisit(page);
+      await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
+      const w = words(page, locale);
+      await w.plus.click();
+      const paste = NAMES[locale].paste;
+      await w.more(paste).click();
+      for (const row of await w.sheet.getByTestId('sale-product').all()) {
+        await row.scrollIntoViewIfNeeded();
+        await expectAuditTextFits(row);
+      }
+      await expect(w.add(120)).toBeInViewport({ ratio: 1 });
+      await checkScreen(page);
+      await shot(page, `${locale}-large-sheet`);
+      await w.add(120).click();
+      await expect(page.getByTestId('bill-sale')).toContainText(paste);
+      await expectAuditTextFits(page.getByTestId('visit-bill-sales'));
+      await checkScreen(page);
+      await w.plus.scrollIntoViewIfNeeded();
+      await shot(page, `${locale}-large-sold`);
+    });
+  });
+
 test.describe('someone else’s visit', () => {
   test.use({ viewport: { width: 390, height: 800 }, isMobile: true, locale: 'pl-PL' });
 
