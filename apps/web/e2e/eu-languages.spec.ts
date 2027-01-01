@@ -98,10 +98,25 @@ test.describe('in the browser', () => {
     page.route('**/v1/client/**', (r) =>
       r.fulfill({ status: 401, json: { error: { code: 'UNAUTHORIZED' } } }),
     );
+  /** A salon catalogue with nothing in it. */
+  const emptyCatalogue = (page: Page) =>
+    page.route('**/v1/public/locations?*', (r) =>
+      r.fulfill({
+        json: {
+          items: [],
+          total: 0,
+          page: 1,
+          pageCount: 1,
+          openNowCount: 0,
+          specialtyCounts: {},
+          languageCounts: {},
+        },
+      }),
+    );
 
   test('the list of twelve languages fits 320 px and is easy to tap', async ({ page }) => {
     await signedOut(page);
-    await page.route('**/v1/public/**', (r) => r.fulfill({ json: { items: [] } }));
+    await emptyCatalogue(page);
     for (const path of ['', '/c', '/salons']) {
       await page.goto('/de' + path);
       await page.locator('.lang-menu summary').click();
@@ -140,6 +155,7 @@ test.describe('in the browser', () => {
       await judge('details');
 
       await signedOut(page);
+      await emptyCatalogue(page);
       for (const [path, see] of [
         ['', t.clientNav.homeTitle],
         ['/salons', t.directory.title],

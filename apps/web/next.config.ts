@@ -4,7 +4,7 @@ import { join } from 'node:path';
 /** Where the API runs. The browser only talks to this web server; /v1/* is passed on. */
 const apiUrl = process.env.API_URL ?? 'http://127.0.0.1:4000';
 
-/** Every language of the site (LOCALES in lib/i18n/locales.ts), as a route pattern. */
+/** Every language of the site (LOCALES in lib/i18n/languages.ts), as a route pattern. */
 const languages = 'pl|uk|ru|en|tr|sq|lt|de|fr|es|it|pt';
 
 const config: NextConfig = {

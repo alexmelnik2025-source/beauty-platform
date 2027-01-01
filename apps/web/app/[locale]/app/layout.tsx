@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { CabinetLayout } from '@/components/CabinetLayout';
-import { DASHBOARD_LOCALES, isLocale } from '@/lib/i18n/locales';
+import { DASHBOARD_LOCALES, isLocale } from '@/lib/i18n/languages';
 
 /** The cabinet can be installed as an app; its manifest follows the interface language. */
 export async function generateMetadata({
