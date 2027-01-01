@@ -1093,7 +1093,7 @@ const TEXTS: Record<CsvLocale, CsvTexts> = {
       other: 'egyéb',
     },
     status: {
-      confirmed: 'Visszaigazolva',
+      confirmed: 'Közelgő',
       completed: 'Befejezve',
       no_show: 'Nem jött el',
       cancelled: 'A szalon lemondta',
