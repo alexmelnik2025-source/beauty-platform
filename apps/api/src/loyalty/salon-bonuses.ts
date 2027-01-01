@@ -61,10 +61,11 @@ export async function bonusAllocation(
     }),
   ]);
   const servicePrice = visit.priceGrosze - visit.discountGrosze;
+  const voucherGrosze = vouchers._sum.amountGrosze ?? 0;
   const eligibleService =
     program.spendServices &&
     (!program.spendServiceIds.length || program.spendServiceIds.includes(visit.serviceId))
-      ? Math.max(0, servicePrice - (vouchers._sum.amountGrosze ?? 0))
+      ? Math.max(0, servicePrice - voucherGrosze)
       : 0;
   let products = 0;
   let eligibleProducts = 0;
@@ -79,6 +80,8 @@ export async function bonusAllocation(
       eligibleProducts += price;
   }
   const cap = Math.min(
+    // A voucher applied under the visit lock can also cover part or all of the products.
+    Math.max(0, servicePrice + products - voucherGrosze),
     balance,
     Math.floor(((servicePrice + products) * program.spendPercent) / 100),
   );
