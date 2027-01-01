@@ -12,13 +12,17 @@ it.each(LOCALES)('handles signs, hundreds and teen boundaries in %s', (locale) =
     uk: eastern,
     ru: eastern,
     en: ['other', 'one', 'other', 'other', 'other', 'other', 'other', 'other'],
+    fr: ['one', 'one', 'other', 'other', 'other', 'other', 'other', 'other'],
+    lt: ['other', 'one', 'few', 'few', 'other', 'other', 'one', 'few'],
   };
-  const expected = locale === 'tr' || locale === 'sq' ? forms.en : forms[locale];
+  const expected = locale in forms ? forms[locale as keyof typeof forms] : forms.en;
   for (const sign of [-1, 1]) {
     expect(counts.map((n) => pluralForm(locale, sign * n))).toEqual(expected);
   }
   for (const n of [1.5, -2.1, NaN, Infinity, -Infinity])
-    expect(pluralForm(locale, n)).toBe('other');
+    expect(pluralForm(locale, n)).toBe(
+      locale === 'lt' ? 'many' : locale === 'fr' && Math.abs(n) < 2 ? 'one' : 'other',
+    );
 });
 
 it.each(LOCALES)('reads only supported staff languages once in %s', (locale) => {

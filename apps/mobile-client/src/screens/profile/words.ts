@@ -40,4 +40,40 @@ export const profileWords: Record<
     summary: 'Përmbledhja e vizitës me email',
     consents: 'Pëlqimet',
   },
+  lt: {
+    favorites: 'salonai ir prekės',
+    settings: 'Nustatymai',
+    summary: 'Vizito santrauka el. paštu',
+    consents: 'Sutikimai',
+  },
+  de: {
+    favorites: 'Salons und Produkte',
+    settings: 'Einstellungen',
+    summary: 'Terminübersicht per E-Mail',
+    consents: 'Einwilligungen',
+  },
+  fr: {
+    favorites: 'salons et produits',
+    settings: 'Réglages',
+    summary: 'Résumé du rendez-vous par e-mail',
+    consents: 'Consentements',
+  },
+  es: {
+    favorites: 'salones y productos',
+    settings: 'Ajustes',
+    summary: 'Resumen de la cita por correo',
+    consents: 'Consentimientos',
+  },
+  it: {
+    favorites: 'saloni e prodotti',
+    settings: 'Impostazioni',
+    summary: 'Riepilogo dell’appuntamento via e-mail',
+    consents: 'Consensi',
+  },
+  pt: {
+    favorites: 'salões e produtos',
+    settings: 'Definições',
+    summary: 'Resumo da marcação por e-mail',
+    consents: 'Consentimentos',
+  },
 };

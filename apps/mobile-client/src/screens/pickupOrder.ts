@@ -1,13 +1,15 @@
 import type { components, paths } from '@beauty/api-client';
 import type { StockItem } from './market/catalog';
-import { ApiError, type ShippingOrder } from '../api';
+import { ApiError, type Locale, type ShippingOrder } from '../api';
 import { API_URL } from '../config';
 import { parseInstant } from '../format';
 import { tokenStore } from '../storage';
 
 export type Schedule = components['schemas']['PickupSchedule'];
-type PickupBody =
+type PickupRequest =
   paths['/v1/client/locations/{slug}/shop/pickups']['post']['requestBody']['content']['application/json'];
+// The app's own languages: the generated client does not know the newest ones yet.
+type PickupBody = Omit<PickupRequest, 'locale'> & { locale?: Locale };
 
 export function pickupGroups(items: StockItem[]) {
   const groups = new Map<string, StockItem[]>();

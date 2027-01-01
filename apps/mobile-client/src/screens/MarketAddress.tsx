@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { Locale, MarketChoice, MarketCountry } from '../api';
 import { ClientMarketContext, type useClientMarket } from '../clientMarket';
 import { errorText, validationField } from '../errors';
+import { LOCALE_TAGS } from '../format';
 import type { Dictionary } from '../i18n';
 import { addressWords } from '../locales/marketAddress';
 import { Button, Chip, colors, ErrorText, FieldInput, Pressable } from '../ui';
@@ -22,7 +23,7 @@ function addressDraft(address?: Address | null): Address {
 
 function countryName(c: MarketCountry, locale: Locale) {
   try {
-    return new Intl.DisplayNames([locale], { type: 'region' }).of(c.country) ?? c.name;
+    return new Intl.DisplayNames([LOCALE_TAGS[locale]], { type: 'region' }).of(c.country) ?? c.name;
   } catch {
     return c.name;
   }

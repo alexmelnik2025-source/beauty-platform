@@ -1,14 +1,47 @@
 import type { Locale } from './api';
 import type { DayCount } from './locales/dayCount';
+import { de } from './locales/de';
 import { en } from './locales/en';
+import { es } from './locales/es';
+import { fr } from './locales/fr';
+import { it } from './locales/it';
+import { lt } from './locales/lt';
 import { pl, type Dictionary } from './locales/pl';
+import { pt } from './locales/pt';
 import { ru } from './locales/ru';
 import { sq } from './locales/sq';
 import { tr } from './locales/tr';
 import { uk } from './locales/uk';
+import { pluralForm } from './plural';
 
-export const DICTIONARIES: Record<Locale, Dictionary> = { pl, uk, ru, en, tr, sq };
-export const LOCALES: Locale[] = ['pl', 'uk', 'ru', 'en', 'tr', 'sq'];
+export const DICTIONARIES: Record<Locale, Dictionary> = {
+  pl,
+  uk,
+  ru,
+  en,
+  tr,
+  sq,
+  lt,
+  de,
+  fr,
+  es,
+  it,
+  pt,
+};
+export const LOCALES: Locale[] = [
+  'pl',
+  'uk',
+  'ru',
+  'en',
+  'tr',
+  'sq',
+  'lt',
+  'de',
+  'fr',
+  'es',
+  'it',
+  'pt',
+];
 /** Each language is named in itself on the switcher. */
 export const LANGUAGE_NAMES: Record<Locale, string> = {
   pl: 'Polski',
@@ -17,6 +50,12 @@ export const LANGUAGE_NAMES: Record<Locale, string> = {
   en: 'English',
   tr: 'Türkçe',
   sq: 'Shqip',
+  lt: 'Lietuvių',
+  de: 'Deutsch',
+  fr: 'Français',
+  es: 'Español',
+  it: 'Italiano',
+  pt: 'Português',
 };
 
 /** Use the profile language when supported, otherwise Polish. */
@@ -33,19 +72,9 @@ export function pickLocale(tag: string | undefined): Locale {
 }
 
 function dayTemplate(message: DayCount, days: string | undefined): string {
-  const count = Number(days);
-  if (count === 1) return message.one;
-  // Day limits are whole numbers. In Ukrainian and Russian, 21, 22 and 25
-  // follow 1, 2 and 5, while 11–14 always take the plural.
-  if (message.locale === 'uk' || message.locale === 'ru') {
-    const lastTwo = count % 100;
-    const last = count % 10;
-    if (lastTwo < 11 || lastTwo > 14) {
-      if (last === 1) return message.one;
-      if (last >= 2 && last <= 4) return message.few;
-    }
-  }
-  return message.other;
+  // The same rules as for the other counted words: 21 is "день" and "dieną", 11 is not.
+  const form = pluralForm(message.locale, Number(days));
+  return form === 'one' ? message.one : form === 'few' ? message.few : message.other;
 }
 
 /** "Wysłaliśmy kod na {email}." → fills in {email}. */

@@ -12,6 +12,12 @@ const countdown = {
   ru: (n: string) => `На подтверждение: ${n} мин`,
   tr: (n: string) => `${n} dk kaldı`,
   sq: (n: string) => `Koha e mbetur: ${n} min`,
+  lt: (n: string) => `Liko ${n} min.`,
+  de: (n: string) => `Noch ${n} Min.`,
+  fr: (n: string) => `Il reste ${n} min`,
+  es: (n: string) => `Quedan ${n} min`,
+  it: (n: string) => `Restano ${n} min`,
+  pt: (n: string) => `Restam ${n} min`,
 } satisfies Record<Locale, (n: string) => string>;
 
 for (const locale of Object.keys(countdown) as Locale[]) {

@@ -73,6 +73,30 @@ export const visitLabels = {
     rate: 'Vlerëso vizitën',
     again: 'Rezervo përsëri',
   },
+  lt: {
+    rate: 'Įvertinti vizitą',
+    again: 'Rezervuoti vėl',
+  },
+  de: {
+    rate: 'Termin bewerten',
+    again: 'Erneut buchen',
+  },
+  fr: {
+    rate: 'Noter le rendez-vous',
+    again: 'Réserver à nouveau',
+  },
+  es: {
+    rate: 'Valorar la cita',
+    again: 'Reservar otra vez',
+  },
+  it: {
+    rate: 'Valuta l’appuntamento',
+    again: 'Prenota di nuovo',
+  },
+  pt: {
+    rate: 'Avaliar a marcação',
+    again: 'Marcar novamente',
+  },
 } satisfies Record<Locale, Record<'rate' | 'again', string>>;
 
 export function visitDrink(visit: ClientAppointment, t: Dictionary) {

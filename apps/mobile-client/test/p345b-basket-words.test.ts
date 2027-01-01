@@ -13,6 +13,12 @@ const forms = {
   ru: ['дней', 'день', 'дня', 'дней', 'день', 'дней'],
   tr: ['gün', 'gün', 'gün', 'gün', 'gün', 'gün'],
   sq: ['ditë', 'ditë', 'ditë', 'ditë', 'ditë', 'ditë'],
+  lt: ['dienų', 'dieną', 'dienas', 'dienas', 'dieną', 'dienų'],
+  de: ['Tage', 'Tag', 'Tage', 'Tage', 'Tage', 'Tage'],
+  fr: ['jour', 'jour', 'jours', 'jours', 'jours', 'jours'],
+  es: ['días', 'día', 'días', 'días', 'días', 'días'],
+  it: ['giorni', 'giorno', 'giorni', 'giorni', 'giorni', 'giorni'],
+  pt: ['dias', 'dia', 'dias', 'dias', 'dias', 'dias'],
 } as const satisfies Record<Locale, readonly string[]>;
 
 describe.each(LOCALES)('basket and delivery messages in %s', (locale) => {
