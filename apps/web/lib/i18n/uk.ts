@@ -2058,6 +2058,8 @@ export const uk: Dict = {
     bonusTender: 'Бонуси',
     moreSettings: 'Додаткові налаштування',
     months: 'Термін дії (міс.)',
+    sameNumber: 'Число однакове в кожній валюті, без перерахунку.',
+    otherBalance: 'Баланс в іншій валюті: {amount}',
     minBalance: 'Мінімальний баланс ({currency})',
     spendCap: 'Максимальна частка візиту бонусами (%)',
     selectedOnly: 'Лише вибрані (порожньо — усі)',

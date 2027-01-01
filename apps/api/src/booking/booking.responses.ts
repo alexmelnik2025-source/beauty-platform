@@ -174,7 +174,7 @@ export const appointmentDetailSchema = responseSchema(
       .int()
       .optional()
       .describe(
-        'Amount this visit can pay now from the client’s balance in this salon, in PLN grosze',
+        'Amount this visit can pay now from the client’s balance in this salon, in hundredths of its currency',
       ),
     history: z.array(
       z.strictObject({

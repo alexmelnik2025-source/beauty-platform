@@ -853,6 +853,8 @@ export const tr: Dict = {
   },
   loyalty: {
     ...en.loyalty,
+    sameNumber: 'Sayı her para biriminde aynıdır, çevrilmez.',
+    otherBalance: 'Başka para birimindeki bakiye: {amount}',
     stampsCount: 'damga: {count}',
     pointsCount: 'puan: {count}',
     discountLabel: '%{percent} indirim',

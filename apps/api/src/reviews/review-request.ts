@@ -134,7 +134,7 @@ export async function reviewRequestCandidate(db: Db, appointmentId: string, now:
       review: true,
       loyaltyEntries: {
         where: { type: 'earn', reversedBy: null },
-        select: { points: true, account: { select: { balance: true } } },
+        select: { points: true, account: { select: { balance: true, currency: true } } },
         take: 1,
       },
     },
@@ -181,7 +181,13 @@ export async function reviewRequestMail(
   });
   const earn = visit.loyaltyEntries[0];
   const receipt = earn
-    ? bonusReceipt(locale, visit.location.name, earn.points, earn.account.balance)
+    ? bonusReceipt(
+        locale,
+        visit.location.name,
+        earn.points,
+        earn.account.balance,
+        earn.account.currency,
+      )
     : '';
   return [
     {

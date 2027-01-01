@@ -831,6 +831,8 @@ export const sq: Dict = {
   },
   loyalty: {
     ...en.loyalty,
+    sameNumber: 'Numri është i njëjtë në çdo monedhë, pa konvertim.',
+    otherBalance: 'Bilanci në një monedhë tjetër: {amount}',
     stampsCount: 'vula: {count}',
     pointsCount: 'pikë: {count}',
     discountLabel: '{percent}% zbritje',

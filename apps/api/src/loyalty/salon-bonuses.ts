@@ -43,13 +43,7 @@ export async function bonusAllocation(
   balance: number,
 ) {
   const zero = { service: 0, products: 0 };
-  if (
-    !program.enabled ||
-    visit.location.currency !== 'PLN' ||
-    balance <= 0 ||
-    balance < program.minimumBalanceGrosze
-  )
-    return zero;
+  if (!program.enabled || balance <= 0 || balance < program.minimumBalanceGrosze) return zero;
   const [sales, vouchers] = await Promise.all([
     db.productSale.findMany({
       where: { appointmentId: visit.id },

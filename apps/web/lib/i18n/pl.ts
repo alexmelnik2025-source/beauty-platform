@@ -2064,6 +2064,8 @@ export const pl = {
     bonusTender: 'Bonusy',
     moreSettings: 'Więcej ustawień',
     months: 'Ważność (mies.)',
+    sameNumber: 'Liczba jest taka sama w każdej walucie, bez przeliczania.',
+    otherBalance: 'Saldo w innej walucie: {amount}',
     minBalance: 'Od salda ({currency})',
     spendCap: 'Maksymalnie % wizyty bonusami',
     selectedOnly: 'Tylko wybrane (puste = wszystkie)',

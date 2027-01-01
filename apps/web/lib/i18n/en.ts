@@ -2069,6 +2069,8 @@ export const en: Dict = {
     bonusTender: 'Bonuses',
     moreSettings: 'More settings',
     months: 'Validity (months)',
+    sameNumber: 'The number is the same in every currency, without conversion.',
+    otherBalance: 'Balance in another currency: {amount}',
     minBalance: 'Minimum balance ({currency})',
     spendCap: 'Maximum visit share paid with bonuses (%)',
     selectedOnly: 'Selected items only (empty = all)',

@@ -2067,6 +2067,8 @@ export const ru: Dict = {
     bonusTender: 'Бонусы',
     moreSettings: 'Другие настройки',
     months: 'Срок действия (мес.)',
+    sameNumber: 'Число одинаковое в каждой валюте, без пересчёта.',
+    otherBalance: 'Баланс в другой валюте: {amount}',
     minBalance: 'Минимальный баланс ({currency})',
     spendCap: 'Максимальная доля визита бонусами (%)',
     selectedOnly: 'Только выбранные (пусто — все)',

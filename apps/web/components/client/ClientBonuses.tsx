@@ -78,7 +78,13 @@ export function ClientBonuses({ onSignedOut }: { onSignedOut: () => void }) {
 function BonusCard({ card }: { card: ClientLoyaltyCard }) {
   const { t, locale } = useI18n();
   const tag = LOCALE_TAGS[locale];
-  const money = (amount: number) => formatPrice(Math.round(amount * 100), card.currency, tag);
+  const money = (amount: number, currency: string) =>
+    formatPrice(Math.round(amount * 100), currency, tag);
+  // One balance per currency of the salon's branches (owner 01.01.2027), never added up.
+  const accounts = card.accounts ?? [card];
+  const history = accounts
+    .flatMap((a) => a.history.map((h) => ({ ...h, currency: a.currency })))
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   const date = (iso: string) =>
     new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'short', year: 'numeric' }).format(
       new Date(iso),
@@ -94,9 +100,11 @@ function BonusCard({ card }: { card: ClientLoyaltyCard }) {
           </Link>
         ) : null}
       </div>
-      <p className="bonus-balance">
-        <strong>{money(card.balance)}</strong>
-      </p>
+      {accounts.map((a) => (
+        <p key={a.currency} className="bonus-balance">
+          <strong>{money(a.balance, a.currency)}</strong>
+        </p>
+      ))}
       {!card.enabled ? <p className="small muted">{t.bonuses.programOff}</p> : null}
 
       {card.enabled ? (
@@ -119,7 +127,11 @@ function BonusCard({ card }: { card: ClientLoyaltyCard }) {
                       })
                     : fill(t.bonuses.tierNextSpend, {
                         name: card.tier.next.name,
-                        amount: formatPrice(card.tier.next.missing, card.currency, tag),
+                        amount: formatPrice(
+                          card.tier.next.missing,
+                          card.tier.currency ?? card.currency,
+                          tag,
+                        ),
                       })}
               </span>
             </p>
@@ -130,11 +142,11 @@ function BonusCard({ card }: { card: ClientLoyaltyCard }) {
 
       <Coupons coupons={card.coupons} date={date} />
 
-      {card.history.length ? (
+      {history.length ? (
         <details className="bonus-history">
           <summary>{t.bonuses.history}</summary>
           <ul className="history">
-            {card.history.map((h) => (
+            {history.map((h) => (
               <li key={h.id}>
                 <span>
                   {t.loyalty[`type_${h.type}`]}
@@ -148,13 +160,15 @@ function BonusCard({ card }: { card: ClientLoyaltyCard }) {
                 </span>
                 <strong>
                   {h.points > 0 ? '+' : ''}
-                  {money(h.points)}
+                  {money(h.points, h.currency)}
                 </strong>
               </li>
             ))}
           </ul>
           <p className="small muted">
-            {fill(t.loyalty.lifetime, { count: money(card.lifetimeEarned) })}
+            {fill(t.loyalty.lifetime, {
+              count: accounts.map((a) => money(a.lifetimeEarned, a.currency)).join(' · '),
+            })}
           </p>
         </details>
       ) : null}
@@ -195,7 +209,11 @@ function Extras({ card }: { card: ClientLoyaltyCard }) {
             <span className="chip chip--ready">
               {[
                 b.multiplier > 1 ? `×${b.multiplier}` : '',
-                b.extraPoints ? `+${formatPrice(b.extraPoints * 100, card.currency, tag)}` : '',
+                b.extraPoints
+                  ? (card.accounts ?? [card])
+                      .map((a) => `+${formatPrice(b.extraPoints * 100, a.currency, tag)}`)
+                      .join(' / ')
+                  : '',
               ]
                 .filter(Boolean)
                 .join(' ')}

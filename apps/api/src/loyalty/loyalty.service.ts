@@ -12,6 +12,7 @@ import type {
 } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { bonusCurrencies, chosenCurrency, shownAccounts } from './bonus-currency';
 import { cashbackDefaults } from './salon-bonuses';
 import { availableBalance } from './loyalty-expiry.service';
 import { LoyaltyLedger } from './loyalty-ledger';
@@ -76,11 +77,16 @@ const programConflict = (): AppException =>
   );
 
 type TransactionWithCustomer = LoyaltyTransaction & {
-  account: { customer: { id: string; name: string; anonymizedAt: Date | null } };
+  account: {
+    currency: string;
+    customer: { id: string; name: string; anonymizedAt: Date | null };
+  };
 };
 
 const withCustomer = {
-  account: { select: { customer: { select: { id: true, name: true, anonymizedAt: true } } } },
+  account: {
+    select: { currency: true, customer: { select: { id: true, name: true, anonymizedAt: true } } },
+  },
 } as const;
 
 /**
@@ -223,9 +229,9 @@ export class LoyaltyService {
         tiers: true,
       },
     });
-    const account = program
-      ? await this.prisma.loyaltyAccount.findUnique({
-          where: { programId_customerId: { programId: program.id, customerId } },
+    const accounts = program
+      ? await this.prisma.loyaltyAccount.findMany({
+          where: { programId: program.id, customerId },
           include: {
             transactions: {
               orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -235,14 +241,27 @@ export class LoyaltyService {
             coupons: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 100 },
           },
         })
-      : null;
+      : [];
+    const currencies = await bonusCurrencies(this.prisma, m.organizationId);
+    const balances = await Promise.all(
+      shownAccounts(accounts, currencies).map(async ({ currency, account }) => ({
+        currency,
+        balance: (await availableBalance(this.prisma, this.ledger, account)) / 100,
+        lifetimeEarned: (account?.lifetimeEarned ?? 0) / 100,
+        transactions: (account?.transactions ?? []).map(toTransactionResponse),
+      })),
+    );
     return {
       customer,
       mode: program?.mode ?? DEFAULTS.mode,
-      balance: (await availableBalance(this.prisma, this.ledger, account)) / 100,
-      lifetimeEarned: (account?.lifetimeEarned ?? 0) / 100,
-      transactions: (account?.transactions ?? []).map(toTransactionResponse),
-      coupons: (account?.coupons ?? []).map(toCouponResponse),
+      ...balances[0]!,
+      accounts: balances,
+      // A coupon works in every branch, whichever balance it was taken from.
+      coupons: accounts
+        .flatMap((a) => a.coupons)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1))
+        .slice(0, 100)
+        .map(toCouponResponse),
       // Task 613: no tier while the program is off — the card said "Gold 10 %" although the tier
       // discount could not be used (409 TIER_NO_DISCOUNT), as on the visit and in the client app.
       tier: program?.enabled ? await tierStatus(this.prisma, program, customerId) : null,
@@ -480,7 +499,14 @@ export class LoyaltyService {
     if (!reward) throw notFound('Reward');
     if (!reward.program.enabled) throw programDisabled();
     const coupon = await this.prisma.$transaction(async (tx) => {
-      const created = await this.ledger.redeem(tx, reward.program, customerId, reward, userId);
+      const created = await this.ledger.redeem(
+        tx,
+        reward.program,
+        customerId,
+        await chosenCurrency(tx, reward.program, customerId, input.currency),
+        reward,
+        userId,
+      );
       await this.audit.record(
         {
           organizationId: m.organizationId,
@@ -548,10 +574,13 @@ export class LoyaltyService {
         create: { organizationId: m.organizationId },
         update: {},
       });
+      const currency = await chosenCurrency(tx, program, customerId, input.currency);
       // A debit must not consume expired credit in place of a real correction.
       if (input.points < 0) {
         const account = await tx.loyaltyAccount.findUnique({
-          where: { programId_customerId: { programId: program.id, customerId } },
+          where: {
+            programId_customerId_currency: { programId: program.id, customerId, currency },
+          },
           select: { id: true },
         });
         if (account) await this.ledger.expireDue(tx, account.id);
@@ -560,6 +589,7 @@ export class LoyaltyService {
         tx,
         program,
         customerId,
+        currency,
         Math.round(input.points * 100),
         input.reason,
         userId,
@@ -571,7 +601,7 @@ export class LoyaltyService {
           action: 'loyalty.balance.adjusted',
           entityType: 'customer',
           entityId: customerId,
-          metadata: { points: input.points, reason: input.reason },
+          metadata: { points: input.points, currency, reason: input.reason },
         },
         tx,
       );
@@ -645,6 +675,9 @@ export class LoyaltyService {
         account: {
           program: { organizationId: m.organizationId },
           ...(query.customerId ? { customerId: query.customerId } : {}),
+          ...(query.currencies
+            ? {}
+            : { currency: (await bonusCurrencies(this.prisma, m.organizationId))[0] }),
         },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -683,6 +716,7 @@ export class LoyaltyService {
         })
       : [];
     const settings = program ?? DEFAULTS;
+    const currencies = await bonusCurrencies(this.prisma, m.organizationId);
     return {
       cashbackPercent: settings.cashbackPercent,
       validityMonths: settings.validityMonths,
@@ -709,6 +743,8 @@ export class LoyaltyService {
         points: r.points,
       })),
       version: program?.version ?? 0,
+      currency: currencies[0],
+      currencies,
     };
   }
 }
@@ -719,6 +755,7 @@ function toTransactionResponse(t: TransactionWithCustomer): LoyaltyTransactionRe
     id: t.id,
     customer,
     type: t.type,
+    currency: t.account.currency,
     points: t.points / 100,
     balanceAfter: t.balanceAfter / 100,
     appointmentId: t.appointmentId,

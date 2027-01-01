@@ -6,6 +6,7 @@ import type { LoyaltyAccount, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { addDays, localToday, zonedToInstant } from '../scheduling/time';
 import { optedOut } from '../visit-summary/visit-summary';
+import { bonusBranch } from './bonus-currency';
 import { LoyaltyLedger } from './loyalty-ledger';
 
 // `through`: a sent daily total may cover deadlines that fall on different dates in a new zone.
@@ -146,6 +147,7 @@ export class LoyaltyExpiryService implements OnModuleInit, OnModuleDestroy {
     const account = await tx.loyaltyAccount.findUnique({
       where: { id },
       select: {
+        currency: true,
         balance: true,
         reservedGrosze: true,
         customer: { select: { id: true, email: true, anonymizedAt: true } },
@@ -155,7 +157,10 @@ export class LoyaltyExpiryService implements OnModuleInit, OnModuleDestroy {
             enabled: true,
             organization: {
               select: {
-                locations: { orderBy: { createdAt: 'asc' }, take: 1, select: { timezone: true } },
+                locations: {
+                  orderBy: { createdAt: 'asc' },
+                  select: { timezone: true, currency: true },
+                },
               },
             },
           },
@@ -164,7 +169,9 @@ export class LoyaltyExpiryService implements OnModuleInit, OnModuleDestroy {
       },
     });
     if (!account) return 0;
-    const zone = account.program.organization.locations[0]?.timezone ?? 'Europe/Warsaw';
+    const zone =
+      bonusBranch(account.program.organization.locations, account.currency)?.timezone ??
+      'Europe/Warsaw';
     const available = account.balance - account.reservedGrosze;
     const wanted = new Map<string, Warning>();
     if (

@@ -1768,6 +1768,8 @@ model LoyaltyAccount {
   id             String   @id @default(uuid(7)) @db.Uuid
   programId      String   @map("program_id") @db.Uuid
   customerId     String   @map("customer_id") @db.Uuid
+  /// ISO 4217. One account per currency: balances are never added up or converted.
+  currency       String   @default("PLN") @db.Char(3)
   balance        Int      @default(0)
   lifetimeEarned Int      @default(0) @map("lifetime_earned")
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -1778,7 +1780,7 @@ model LoyaltyAccount {
   transactions LoyaltyTransaction[]
   coupons      LoyaltyCoupon[]
 
-  @@unique([programId, customerId])
+  @@unique([programId, customerId, currency])
   @@index([customerId])
   @@map("loyalty_account")
 }
