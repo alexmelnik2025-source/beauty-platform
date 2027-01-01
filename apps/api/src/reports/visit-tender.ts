@@ -19,10 +19,15 @@ function voucherParts(visit: {
   return { service, before, serviceDue, taken, onService: Math.min(taken, serviceDue) };
 }
 
-/** The part of the service paid with a voucher together with another method, in one payment. */
+/** Service amount covered by vouchers redeemed before or during a split payment. */
 export const splitVoucherService = (
   visit: Parameters<typeof voucherParts>[0] & { checkoutMethod: string | null },
-) => (visit.checkoutMethod === 'voucher' ? 0 : voucherParts(visit).onService);
+) => {
+  // A voucher-only checkout already puts the entire service under "other".
+  if (visit.checkoutMethod === 'voucher') return 0;
+  const { before, onService } = voucherParts(visit);
+  return before + onService;
+};
 
 /** The portion of a paid visit received at the till, excluding tips and prepaid tender. */
 export function visitTender(visit: {

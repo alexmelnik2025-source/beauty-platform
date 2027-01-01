@@ -425,7 +425,11 @@ export class ReportsService {
           totals.discountGrosze += a.discountGrosze;
           const method: PaymentKey = a.paymentMethod ?? 'unknown';
 
-          const cash = Math.min(a.splitCashGrosze, paid - a.bonusServiceGrosze);
+          const voucher = method === 'other' ? 0 : splitVoucherService(a);
+          const cash = Math.min(
+            a.splitCashGrosze,
+            Math.max(0, paid - a.bonusServiceGrosze - voucher),
+          );
           if (cash) {
             const row =
               payments.get('cash') ??
@@ -434,7 +438,6 @@ export class ReportsService {
             row.revenueGrosze += cash;
           }
           // A voucher is "other" here, also when only a part was paid with it.
-          const voucher = splitVoucherService(a);
           if (voucher) {
             const row =
               payments.get('other') ??
