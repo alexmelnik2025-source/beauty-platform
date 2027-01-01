@@ -142,7 +142,7 @@ export const waitlistChanged = {
   lv: 'Gaidīšanas saraksts ir mainījies. Atgriezieties sarakstā un pārbaudiet klienta statusu.',
   et: 'Ootenimekiri on muutunud. Minge tagasi nimekirja ja kontrollige kliendi olekut.',
   cs: 'Čekací listina se změnila. Vraťte se na seznam a zkontrolujte stav klienta.',
-  sk: 'Čakacia listina sa zmenila. Vráťte sa na zoznam a skontrolujte stav klienta.',
+  sk: 'Čakacia listina sa zmenila. Vráťte sa k zoznamu a skontrolujte stav klienta.',
   nl: 'De wachtlijst is gewijzigd. Ga terug naar de lijst en controleer de status van de klant.',
   ro: 'Lista de așteptare s-a schimbat. Reveniți la listă și verificați starea clientului.',
   bg: 'Списъкът на чакащите се промени. Върнете се към списъка и проверете статуса на клиента.',

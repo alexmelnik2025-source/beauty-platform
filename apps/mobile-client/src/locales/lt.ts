@@ -201,7 +201,7 @@ export const lt: Dictionary = {
     validUntil: 'galioja iki {date}',
     type: {
       earn: 'Už vizitą',
-      reverse: 'Grąžinimas',
+      reverse: 'Atšaukta',
       redeem: 'Mokėjimas bonusais',
       adjust: 'Pakeista rankiniu būdu',
       expire: 'Nebegalioja',

@@ -219,7 +219,7 @@ export const cs: Dict = {
     myVisits: 'Moje návštěvy',
     signIn: 'Přihlásit se',
     signInHint: 'bez hesla — kód e-mailem',
-    homeTitle: 'Rezervujte si salon',
+    homeTitle: 'Rezervujte si termín v salonu',
     homeLead:
       'Barber, kadeřník, kosmetika — najděte salon, vyberte termín a potvrďte ho kódem z e-mailu. Účet není potřeba.',
     findSalonHint: 'Salony s online rezervací, ceny a volné termíny',

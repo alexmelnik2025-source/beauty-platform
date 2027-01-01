@@ -214,6 +214,7 @@ export class PublicDirectoryController {
           addressLine: true,
           city: true,
           postalCode: true,
+          state: true,
           languages: true,
           latitude: true,
           longitude: true,

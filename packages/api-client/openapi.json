@@ -968,6 +968,69 @@
                     "minLength": 3,
                     "maxLength": 12
                   },
+                  "state": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "AL",
+                          "AK",
+                          "AZ",
+                          "AR",
+                          "CA",
+                          "CO",
+                          "CT",
+                          "DE",
+                          "DC",
+                          "FL",
+                          "GA",
+                          "HI",
+                          "ID",
+                          "IL",
+                          "IN",
+                          "IA",
+                          "KS",
+                          "KY",
+                          "LA",
+                          "ME",
+                          "MD",
+                          "MA",
+                          "MI",
+                          "MN",
+                          "MS",
+                          "MO",
+                          "MT",
+                          "NE",
+                          "NV",
+                          "NH",
+                          "NJ",
+                          "NM",
+                          "NY",
+                          "NC",
+                          "ND",
+                          "OH",
+                          "OK",
+                          "OR",
+                          "PA",
+                          "RI",
+                          "SC",
+                          "SD",
+                          "TN",
+                          "TX",
+                          "UT",
+                          "VT",
+                          "VA",
+                          "WA",
+                          "WV",
+                          "WI",
+                          "WY"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "latitude": {
                     "anyOf": [
                       {
@@ -1542,6 +1605,69 @@
                     "type": "string",
                     "minLength": 3,
                     "maxLength": 12
+                  },
+                  "state": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "AL",
+                          "AK",
+                          "AZ",
+                          "AR",
+                          "CA",
+                          "CO",
+                          "CT",
+                          "DE",
+                          "DC",
+                          "FL",
+                          "GA",
+                          "HI",
+                          "ID",
+                          "IL",
+                          "IN",
+                          "IA",
+                          "KS",
+                          "KY",
+                          "LA",
+                          "ME",
+                          "MD",
+                          "MA",
+                          "MI",
+                          "MN",
+                          "MS",
+                          "MO",
+                          "MT",
+                          "NE",
+                          "NV",
+                          "NH",
+                          "NJ",
+                          "NM",
+                          "NY",
+                          "NC",
+                          "ND",
+                          "OH",
+                          "OK",
+                          "OR",
+                          "PA",
+                          "RI",
+                          "SC",
+                          "SD",
+                          "TN",
+                          "TX",
+                          "UT",
+                          "VT",
+                          "VA",
+                          "WA",
+                          "WV",
+                          "WI",
+                          "WY"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "latitude": {
                     "anyOf": [
@@ -27530,6 +27656,11 @@
                   "postalCode": {
                     "type": "string"
                   },
+                  "state": {
+                    "nullable": true,
+                    "description": "\"TX\" in the USA, null elsewhere",
+                    "type": "string"
+                  },
                   "phone": {
                     "nullable": true,
                     "type": "string"
@@ -27541,6 +27672,7 @@
                   "addressLine",
                   "city",
                   "postalCode",
+                  "state",
                   "phone"
                 ],
                 "additionalProperties": false
@@ -28992,6 +29124,11 @@
               "postalCode": {
                 "type": "string"
               },
+              "state": {
+                "nullable": true,
+                "description": "\"TX\" in the USA, null elsewhere",
+                "type": "string"
+              },
               "phone": {
                 "nullable": true,
                 "type": "string"
@@ -29003,6 +29140,7 @@
               "addressLine",
               "city",
               "postalCode",
+              "state",
               "phone"
             ],
             "additionalProperties": false
@@ -29431,6 +29569,11 @@
                     "postalCode": {
                       "type": "string"
                     },
+                    "state": {
+                      "nullable": true,
+                      "description": "\"TX\" in the USA, null elsewhere",
+                      "type": "string"
+                    },
                     "phone": {
                       "nullable": true,
                       "type": "string"
@@ -29442,6 +29585,7 @@
                     "addressLine",
                     "city",
                     "postalCode",
+                    "state",
                     "phone"
                   ],
                   "additionalProperties": false
@@ -30890,6 +31034,11 @@
                 "postalCode": {
                   "type": "string"
                 },
+                "state": {
+                  "nullable": true,
+                  "description": "\"TX\" in the USA, null elsewhere",
+                  "type": "string"
+                },
                 "bookable": {
                   "type": "boolean"
                 },
@@ -30927,6 +31076,7 @@
                 "addressLine",
                 "city",
                 "postalCode",
+                "state",
                 "bookable",
                 "addedAt",
                 "timezone",
@@ -38479,6 +38629,11 @@
           "postalCode": {
             "type": "string"
           },
+          "state": {
+            "nullable": true,
+            "description": "\"TX\" in the USA, null elsewhere",
+            "type": "string"
+          },
           "latitude": {
             "nullable": true,
             "type": "number"
@@ -38803,6 +38958,7 @@
           "addressLine",
           "city",
           "postalCode",
+          "state",
           "latitude",
           "longitude",
           "phone",
@@ -38952,6 +39108,11 @@
               "type": "string"
             },
             "postalCode": {
+              "type": "string"
+            },
+            "state": {
+              "nullable": true,
+              "description": "\"TX\" in the USA, null elsewhere",
               "type": "string"
             },
             "latitude": {
@@ -39278,6 +39439,7 @@
             "addressLine",
             "city",
             "postalCode",
+            "state",
             "latitude",
             "longitude",
             "phone",
@@ -45505,6 +45667,11 @@
               "postalCode": {
                 "type": "string"
               },
+              "state": {
+                "nullable": true,
+                "description": "\"TX\" in the USA, null elsewhere",
+                "type": "string"
+              },
               "phone": {
                 "nullable": true,
                 "type": "string"
@@ -45516,6 +45683,7 @@
               "addressLine",
               "city",
               "postalCode",
+              "state",
               "phone"
             ],
             "additionalProperties": false
@@ -45782,6 +45950,11 @@
             "type": "string"
           },
           "postalCode": {
+            "type": "string"
+          },
+          "state": {
+            "nullable": true,
+            "description": "\"TX\" in the USA, null elsewhere",
             "type": "string"
           },
           "phone": {
@@ -46353,6 +46526,7 @@
           "addressLine",
           "city",
           "postalCode",
+          "state",
           "phone",
           "timezone",
           "currency",
@@ -46523,6 +46697,11 @@
                 "postalCode": {
                   "type": "string"
                 },
+                "state": {
+                  "nullable": true,
+                  "description": "\"TX\" in the USA, null elsewhere",
+                  "type": "string"
+                },
                 "languages": {
                   "type": "array",
                   "items": {
@@ -46660,6 +46839,7 @@
                 "addressLine",
                 "city",
                 "postalCode",
+                "state",
                 "languages",
                 "latitude",
                 "longitude",

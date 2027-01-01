@@ -1,3 +1,5 @@
+import { LOCALE_TAGS } from '../booking/booking-templates';
+import { clockText, shortDate } from '../common/usa';
 import type { Locale } from '../generated/prisma/client';
 import { alertPushMessage, isAlertType } from '../staff-alerts/alert-push';
 import type { NotificationData } from '../common/system.responses';
@@ -52,7 +54,7 @@ const TITLES: Record<Locale, Record<string, string>> = {
     'appointment.created': 'Naujas vizitas',
     'appointment.rescheduled': 'Vizitas perkeltas',
     'appointment.cancelled': 'Vizitas atšauktas',
-    'appointment.product_added': 'Klientas pridėjo produktą prie vizito',
+    'appointment.product_added': 'Klientas pridėjo prekę prie vizito',
   },
   de: {
     'appointment.booked': 'Neue Online-Buchung',
@@ -260,11 +262,17 @@ export function pushLocale(locale: Locale): Locale {
 export function pushMessage(
   locale: Locale,
   notification: { type: string; appointmentId: string | null; data: unknown },
+  /** The salon's: dates and times read the American way in a US salon. */
+  timeZone = 'Europe/Warsaw',
 ): PushMessage {
   locale = pushLocale(locale);
   const data = (notification.data ?? {}) as Partial<NotificationData>;
   if (isAlertType(notification.type)) {
-    const message = alertPushMessage(locale, { ...notification, type: notification.type });
+    const message = alertPushMessage(
+      locale,
+      { ...notification, type: notification.type },
+      timeZone,
+    );
     message.body ||= message.title;
     return message;
   }
@@ -273,8 +281,9 @@ export function pushMessage(
     ? titles[notification.type]!
     : UPDATES[locale];
   // 2026-10-31 → 31.10
-  const day = data.date ? `${data.date.slice(8, 10)}.${data.date.slice(5, 7)}` : '';
-  const when = [day, data.time].filter(Boolean).join(' ');
+  const tag = LOCALE_TAGS[locale];
+  const day = data.date ? shortDate(data.date, tag, timeZone) : '';
+  const when = [day, data.time && clockText(data.time, tag, timeZone)].filter(Boolean).join(' ');
   const body = pushBody([
     when,
     firstName(data.customerName),

@@ -723,6 +723,8 @@ model Location {
   currency                    String            @default("PLN") @db.Char(3)
   addressLine                 String            @map("address_line")
   city                        String
+  /// "TX" in the USA, null elsewhere.
+  state                       String?           @db.Char(2)
   postalCode                  String            @map("postal_code")
   latitude                    Float?
   longitude                   Float?

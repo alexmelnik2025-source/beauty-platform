@@ -86,7 +86,7 @@ export const referralWords = {
     changed: 'Кто-то изменил эти настройки. Проверьте их и сохраните ещё раз.',
   },
   lt: {
-    title: 'Pakviesk draugą',
+    title: 'Pakvieskite draugą',
     toggle: 'Klientai kviečia draugus',
     toggleHint: 'kiekvienas klientas turi savo kodą',
     discount: 'Nuolaida draugui pirmam vizitui',

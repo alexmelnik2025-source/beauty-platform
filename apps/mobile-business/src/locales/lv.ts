@@ -1151,7 +1151,7 @@ export const lv: Dictionary = {
     noTimes: 'Šajā dienā nav brīvu laiku. Izvēlieties citu dienu.',
     noServices: 'Salonā vēl nav pakalpojumu ar speciālistiem. Pievienojiet tos vadības panelī.',
     noStaff: 'Neviens no Jūsu speciālistiem neveic šo pakalpojumu.',
-    walkIn: 'Klients jau bija – pievienoju vizīti vēlāk',
+    walkIn: 'Klients jau bija – pievienoju pēc vizītes',
     walkInHint:
       'Šodienas vai vakardienas vizīte tiks saglabāta kā „Notikusi”. Klients e-pastu nesaņems.',
     today: 'Šodien',
@@ -1190,7 +1190,7 @@ export const lv: Dictionary = {
       taken: 'Šim speciālistam šajā laikā jau ir vizīte. Izvēlieties citu laiku.',
       outsideHours: 'Tas ir ārpus speciālista darba laika. Izvēlieties citu laiku.',
       past: 'Šis laiks jau ir pagājis. Izvēlieties citu vai „Klients jau bija”.',
-      tooLongAgo: 'Vēlāk var pievienot tikai šodienas vai vakardienas vizīti.',
+      tooLongAgo: 'Ar atpakaļejošu datumu var pievienot tikai šodienas vai vakardienas vizīti.',
       notStarted: 'Šis laiks vēl nav pienācis – šādu vizīti pievienojiet parastajā veidā.',
       forbidden: 'Jums nav atļaujas pievienot šo vizīti. Vērsieties pie salona īpašnieka.',
     },
@@ -1425,7 +1425,7 @@ export const lv: Dictionary = {
     noticeHint:
       'Cik ilgi pirms vizītes klienti atcēla šī perioda vizītes (salona atceltās neskaita). Ja daudzas tiek atceltas pēdējā brīdī, vērts iestatījumos ieslēgt „Aizsardzību pret atcelšanu”.',
     leadHint:
-      'Cik dienas pirms vizītes klienti to rezervēja (neatceltās vizītes). Palīdz izlemt, cik tālu uz priekšu atvērt grafiku. Vēlāk pievienotās vizītes neskaita.',
+      'Cik dienas pirms vizītes klienti to rezervēja (neatceltās vizītes). Palīdz izlemt, cik tālu uz priekšu atvērt grafiku. Ar atpakaļejošu datumu pievienotās vizītes neskaita.',
     row: 'notikušas: {completed} · neieradās: {noShow}',
     rowCancelled: 'atceltas: {n} ({split})',
     csv: 'Lejupielādēt CSV',

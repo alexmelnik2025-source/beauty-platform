@@ -95,6 +95,7 @@ const ownTexts: Record<OwnTextPushType, (locale: (typeof locales)[number]) => Pu
   waitlist_offer: (locale) => waitlistOfferPushText(locale, visit),
   birthday_gift: (locale) =>
     birthdayGiftPushText(locale, {
+      timeZone: 'Europe/Warsaw',
       salonName: 'Studio',
       percent: 15,
       validThrough: '2026-07-23',

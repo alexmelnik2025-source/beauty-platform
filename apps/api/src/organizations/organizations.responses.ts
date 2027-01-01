@@ -66,6 +66,7 @@ export const locationSchema = responseSchema(
     addressLine: z.string(),
     city: z.string(),
     postalCode: z.string(),
+    state: z.string().nullable().describe('"TX" in the USA, null elsewhere'),
     latitude: z.number().nullable(),
     longitude: z.number().nullable(),
     phone: z.string().nullable(),

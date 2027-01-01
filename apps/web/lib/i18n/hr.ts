@@ -33,7 +33,7 @@ export const hr: Dict = {
     other: 'Druga dostavna služba',
     preparing: 'U pripremi',
     showCode: 'Pokažite kod u salonu',
-    due: 'Za platiti u salonu',
+    due: 'Za plaćanje u salonu',
     payment: 'plaćanje u salonu',
     margin: '±15 min',
     fee: 'Dostava',
@@ -455,7 +455,7 @@ export const hr: Dict = {
     couponUse: 'Iskoristi',
     couponRemove: 'Nemoj koristiti',
     couponUsed: 'Kupon',
-    toPay: 'Za platiti',
+    toPay: 'Za plaćanje',
     couponProblem: {
       EXPIRED: 'istekao',
       NOT_FOR_SERVICE: 'ne vrijedi za ovu uslugu',

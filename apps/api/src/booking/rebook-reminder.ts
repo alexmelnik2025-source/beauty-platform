@@ -1,3 +1,4 @@
+import { salonTag } from '../common/usa';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Locale } from '../generated/prisma/client';
 import type { MailMessage } from '../mail/mail.service';
@@ -233,7 +234,7 @@ export function renderRebookEmail(
   },
 ): { subject: string; text: string } {
   const w = WORDS[locale];
-  const date = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+  const date = new Intl.DateTimeFormat(salonTag(LOCALE_TAGS[locale], input.timeZone), {
     timeZone: input.timeZone,
     day: 'numeric',
     month: 'long',
