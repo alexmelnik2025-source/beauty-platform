@@ -18,7 +18,7 @@ import {
   requireMatchingMarket,
   requirePurchaseMarket,
 } from './country-settings';
-import { heldQuantities } from './put-aside';
+import { heldQuantities, markHeld } from './put-aside';
 import { expiresAt } from './reservations.service';
 import { codeSubject, queueOrderMail } from './shipping-mail';
 import { alertAboutOrder } from '../staff-alerts/order-alerts';
@@ -369,6 +369,7 @@ export class ShippingService {
         totalGrosze,
         items: { create: items },
       });
+      await markHeld(tx, productIds);
       await queueOrderMail(tx, created, location, this.url(id));
       return created;
     });

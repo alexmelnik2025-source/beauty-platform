@@ -339,6 +339,44 @@ describe('the last piece', () => {
     }
   });
 
+  it('put aside while the till already waits for the product: the till sells no piece of it', async () => {
+    const online = await bookOnline(ctx, salon, at(dayAhead(6), 12));
+    const { id: productId } = await wax(1);
+    const waiting = async (count: number) => {
+      await expect
+        .poll(async () => {
+          const [row] = await ctx.prisma.$queryRaw<{ n: number }[]>`
+            SELECT count(*)::int AS n FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+          return row!.n;
+        })
+        .toBe(count);
+    };
+    // Both stand behind the same lock, the client first.
+    const [client, till] = await ctx.prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM product WHERE id = ${productId}::uuid FOR UPDATE`;
+        const aside = ctx
+          .http()
+          .post(`/v1/public/appointments/${online.manageToken}/products`)
+          .send({ productId })
+          .then((r) => r);
+        await waiting(1);
+        const sale = post('/counter-sales', {
+          items: [{ productId, quantity: 1, unitPriceGrosze: PIECE, available: 1 }],
+          paymentMethod: 'cash',
+        })
+          .set('Idempotency-Key', randomUUID())
+          .then((r) => r);
+        await waiting(2);
+        return [aside, sale].map((sent) => () => sent);
+      },
+      { timeout: 20_000 },
+    );
+    expect([(await client!()).status, (await till!()).status]).toEqual([200, 409]);
+    expect([await stock(productId), await held(productId)]).toEqual([1, 1]);
+  });
+
   it('handed over while the client does not come or cancels: sold once or free again', async () => {
     const { id: productId } = await wax(ROUNDS);
     let sold = 0;
