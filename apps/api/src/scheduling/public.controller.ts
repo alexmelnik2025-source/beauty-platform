@@ -247,10 +247,16 @@ export class PublicLocationsController {
     const org = await this.prisma.organization.findUniqueOrThrow({
       where: { id: location.organizationId },
     });
+    const texts = effectiveLegalTexts(org, location, this.config.APP_WEB_URL);
+    // A base text also changes with the company's details.
+    const base =
+      texts.bookingTerms !== location.bookingTerms ||
+      texts.privacyPolicy !== location.privacyPolicy;
+    const changed = Math.max(+location.updatedAt, base ? +org.updatedAt : 0);
     return {
       name: location.name,
-      ...effectiveLegalTexts(org, location, this.config.APP_WEB_URL),
-      updatedAt: location.updatedAt.toISOString(),
+      ...texts,
+      updatedAt: new Date(changed).toISOString(),
     };
   }
 

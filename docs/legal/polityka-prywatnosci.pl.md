@@ -15,13 +15,12 @@ Kontakt w sprawie danych: {KONTAKT}.
 
 ## 3. Cele i podstawy prawne
 
-| Cel                                                         | Podstawa (RODO)                                    |
-| ----------------------------------------------------------- | -------------------------------------------------- |
-| Rezerwacja i wykonanie usługi, kontakt w sprawie wizyty     | art. 6 ust. 1 lit. b — umowa                       |
-| Program lojalnościowy                                       | art. 6 ust. 1 lit. b — umowa (zasady programu)     |
-| Wiadomości o nowościach Salonu (tylko po zaznaczeniu zgody) | art. 6 ust. 1 lit. a — zgoda                       |
-| Rachunkowość i podatki                                      | art. 6 ust. 1 lit. c — obowiązek prawny            |
-| Bezpieczeństwo serwisu, dochodzenie i obrona roszczeń       | art. 6 ust. 1 lit. f — prawnie uzasadniony interes |
+- rezerwacja i wykonanie usługi, kontakt w sprawie wizyty — umowa (art. 6 ust. 1 lit. b RODO);
+- program lojalnościowy — umowa, czyli zasady programu (art. 6 ust. 1 lit. b RODO);
+- wiadomości o nowościach Salonu, tylko po zaznaczeniu zgody — zgoda (art. 6 ust. 1 lit. a RODO);
+- rachunkowość i podatki — obowiązek prawny (art. 6 ust. 1 lit. c RODO);
+- bezpieczeństwo serwisu, dochodzenie i obrona roszczeń — prawnie uzasadniony interes
+  (art. 6 ust. 1 lit. f RODO).
 
 Podanie danych jest dobrowolne, ale bez imienia, telefonu i e-maila nie da się zarezerwować wizyty online.
 

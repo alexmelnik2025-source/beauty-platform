@@ -419,10 +419,22 @@ describe('spoken languages', () => {
     expect(created.body.languages).toEqual(['uk', 'en']);
 
     const page = await ctx.http().get(`/v1/public/locations/${loc.body.slug}`).expect(200);
-    expect(page.body.languages).toEqual(['pl', 'uk', 'ru']);
+    // Owner 01.01.2027: what the bookable specialists speak (Oksana does no service yet), not the
+    // salon's own old list.
+    expect(page.body.languages).toEqual(['pl', 'ru', 'be']);
     expect(page.body.staff).toEqual([
       expect.objectContaining({ id: staffId, languages: ['be', 'ru', 'pl'] }),
     ]);
+
+    // While nobody has chosen a language, the salon's own old list still counts.
+    await ctx
+      .http()
+      .patch(`${base}/staff/${staffId}`)
+      .set(owner.auth)
+      .send({ version: updated.body.version, languages: [] })
+      .expect(200);
+    const old = await ctx.http().get(`/v1/public/locations/${loc.body.slug}`).expect(200);
+    expect(old.body.languages).toEqual(['pl', 'uk', 'ru']);
 
     // An empty list clears them.
     const cleared = await enable({ languages: [] });
@@ -430,7 +442,7 @@ describe('spoken languages', () => {
   });
 
   it('rejects unknown languages', async () => {
-    const res = await enable({ languages: ['pl', 'de'] });
+    const res = await enable({ languages: ['pl', 'xx'] });
     expect(res.status).toBe(400);
     expectError(res.body, 'VALIDATION_ERROR');
     const bad = await ctx
@@ -440,6 +452,13 @@ describe('spoken languages', () => {
       .send({ displayName: 'X', languages: 'pl' })
       .expect(400);
     expectError(bad.body, 'VALIDATION_ERROR');
+    const more = await ctx
+      .http()
+      .post(`${base}/staff`)
+      .set(owner.auth)
+      .send({ displayName: 'Lan', languages: ['vi', 'de', 'zh'] })
+      .expect(201);
+    expect(more.body.languages).toEqual(['vi', 'de', 'zh']);
   });
 
   it('staff cannot change the salon languages', async () => {

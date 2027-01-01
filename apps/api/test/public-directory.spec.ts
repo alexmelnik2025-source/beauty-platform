@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LANGUAGES } from '../src/common/enums.schemas';
 import { registeredResponseSchema } from '../src/common/openapi';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
@@ -23,6 +24,12 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await resetState(ctx);
+});
+
+/** Every language has its number; the ones not named are zero. */
+const counted = (some: Partial<Record<(typeof LANGUAGES)[number], number>>) => ({
+  ...Object.fromEntries(LANGUAGES.map((code) => [code, 0])),
+  ...some,
 });
 
 /** A service and a staff member, so clients can book the salon. */
@@ -227,7 +234,7 @@ describe('public salon directory', () => {
     const none = await ctx.http().get('/v1/public/locations').query({ language: 'en' }).expect(200);
     expect(none.body).toMatchObject({ items: [], page: 1, pageSize: 12, total: 0, pageCount: 0 });
     // Nobody active is left: the salon is not bookable, so it counts nowhere.
-    expect(none.body.languageCounts).toEqual({ pl: 0, uk: 0, ru: 0, be: 0, en: 0 });
+    expect(none.body.languageCounts).toEqual(counted({}));
   });
 
   it('a profile without services (a reception desk) neither lists the salon nor adds its language (task 624)', async () => {
@@ -307,7 +314,7 @@ describe('public salon directory', () => {
     expect(
       registeredResponseSchema('PublicSalonDirectory').safeParse(all.body).error?.issues ?? [],
     ).toEqual([]);
-    expect(all.body.languageCounts).toEqual({ pl: 2, uk: 1, ru: 0, be: 0, en: 0 });
+    expect(all.body.languageCounts).toEqual(counted({ pl: 2, uk: 1 }));
     expect(all.body.specialtyCounts).toMatchObject({ barber: 1, nails: 1, hairdresser: 0 });
     const bySlug = (body: { items: { slug: string }[] }, slug: string) =>
       body.items.find((s) => s.slug === slug) as Record<string, unknown>;
@@ -338,7 +345,7 @@ describe('public salon directory', () => {
       .query({ specialty: 'nails' })
       .expect(200);
     expect(nailSalons.body.items.map((s: { slug: string }) => s.slug)).toEqual([nails.slug]);
-    expect(nailSalons.body.languageCounts).toEqual({ pl: 1, uk: 0, ru: 0, be: 0, en: 0 });
+    expect(nailSalons.body.languageCounts).toEqual(counted({ pl: 1 }));
     await ctx.http().get('/v1/public/locations').query({ specialty: 'tattoo' }).expect(400);
   });
 
@@ -372,14 +379,14 @@ describe('public salon directory', () => {
     expect(slugs(eastern.body)).toEqual([ua.slug, ru.slug].sort());
     expect(eastern.body.total).toBe(2);
     // Each chip still counts its own language.
-    expect(eastern.body.languageCounts).toEqual({ pl: 3, uk: 2, ru: 1, be: 0, en: 1 });
+    expect(eastern.body.languageCounts).toEqual(counted({ uk: 2, ru: 1, en: 1 }));
     // A specialist counts once, whichever of the languages they speak.
     const bySlug = (slug: string) =>
       eastern.body.items.find((s: { slug: string }) => s.slug === slug);
     expect(bySlug(ru.slug).staffSpeaking).toBe(1);
     expect(bySlug(ua.slug).staffSpeaking).toBe(1);
 
-    await ctx.http().get('/v1/public/locations').query({ language: 'uk,fr' }).expect(400);
+    await ctx.http().get('/v1/public/locations').query({ language: 'uk,xx' }).expect(400);
   });
 
   it('finds salons by words in the name, city, street or a service, with or without Polish letters (task 180b)', async () => {
@@ -1030,7 +1037,7 @@ describe('public salon directory', () => {
   });
 
   it('rejects unsupported language filters and out-of-range pagination', async () => {
-    await ctx.http().get('/v1/public/locations').query({ language: 'fr' }).expect(400);
+    await ctx.http().get('/v1/public/locations').query({ language: 'xx' }).expect(400);
     await ctx.http().get('/v1/public/locations').query({ page: 0 }).expect(400);
     await ctx.http().get('/v1/public/locations').query({ pageSize: 51 }).expect(400);
   });
