@@ -145,7 +145,7 @@ function show(list: OpenVisits) {
   } as const;
   const days = () =>
     act(() => root.render(createElement(OpenVisitsScreen, { ...props, onDay: open })));
-  const day = (onQueue?: (ids: string[]) => void, staff: string | null = null) => {
+  const day = (onQueue?: (visits: OpenVisits['visits']) => void, staff: string | null = null) => {
     controls.length = 0;
     act(() =>
       root.render(
@@ -211,7 +211,7 @@ it('lists only days and names the specialists once all visits of the day are her
 });
 it('settles in turn only the visits of the picked specialist', () => {
   const { open, day } = show(many);
-  const onQueue = jest.fn();
+  const onQueue = jest.fn<(visits: OpenVisits['visits']) => void>();
   day(onQueue);
   expect(pressable('Все 3')).toBeDefined();
   pressable('Olga 1')?.onPress?.();
@@ -220,7 +220,8 @@ it('settles in turn only the visits of the picked specialist', () => {
   const start = pressable('Рассчитать по очереди');
   start?.onPress?.();
   start?.onPress?.();
-  expect(onQueue.mock.calls).toEqual([[['a', 'c']]]);
+  expect(onQueue).toHaveBeenCalledTimes(1);
+  expect(onQueue.mock.calls[0]![0].map((v) => v.appointmentId)).toEqual(['a', 'c']);
 });
 it('shows the whole day again when the picked specialist has nothing left', () => {
   const { day } = show(many);

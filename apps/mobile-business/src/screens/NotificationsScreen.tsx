@@ -15,6 +15,7 @@ import { StaffAlertSettingsSection } from './StaffAlertSettingsSection';
 import { NoticeRow } from './NoticeRow';
 import { OpenVisitsCard, OpenVisitsFailure, OpenVisitsScreen } from './OpenVisitsScreen';
 import { OpenVisitsDay, OpenVisitsStep } from './OpenVisitsDay';
+import type { OpenVisit } from './openVisitDays';
 import { useOpenVisits } from './useOpenVisits';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
@@ -85,7 +86,7 @@ function Inbox(props: InboxProps) {
   const [closingDay, setClosingDay] = useState<{ date: string; staff: string | null } | null>(null);
   const dayOffset = useRef(0);
   /** Its visits being settled one after another. */
-  const [queue, setQueue] = useState<{ ids: string[]; index: number } | null>(null);
+  const [queue, setQueue] = useState<{ visits: OpenVisit[]; index: number } | null>(null);
   const loadRest = visits.failure || visits.loading ? undefined : visits.more;
   useEffect(() => {
     // The days say who works on them, so the list has to be whole.
@@ -425,29 +426,31 @@ function Inbox(props: InboxProps) {
     days.clear(salon);
     void loadVisits();
     setQueue((current) =>
-      current && current.index === step && step + 1 < current.ids.length
+      current && current.index === step && step + 1 < current.visits.length
         ? { ...current, index: step + 1 }
         : null,
     );
   }, [days, salon, loadVisits, step]);
 
-  if (queue && closingDay) {
+  const current = queue?.visits[step];
+  if (queue && current) {
     return (
       <View style={styles.queue}>
         <OpenVisitsStep
-          date={closingDay.date}
+          visit={current}
           step={step + 1}
-          total={queue.ids.length}
+          total={queue.visits.length}
+          t={t}
           locale={locale}
           onBack={leaveVisit}
         />
         <VisitScreen
-          key={queue.ids[step]}
+          key={current.appointmentId}
           api={api}
           t={t}
           locale={locale}
           salon={salon}
-          id={queue.ids[step]!}
+          id={current.appointmentId}
           timeZone={timeZone}
           canChange={props.canChange}
           onBack={leaveVisit}
@@ -526,7 +529,7 @@ function Inbox(props: InboxProps) {
         offset={dayOffset}
         onStaff={(staff) => setClosingDay({ ...closingDay, staff })}
         onVisit={openVisit}
-        onQueue={props.canChange ? (ids) => setQueue({ ids, index: 0 }) : undefined}
+        onQueue={props.canChange ? (chosen) => setQueue({ visits: chosen, index: 0 }) : undefined}
         onBack={() => setClosingDay(null)}
       />
     );

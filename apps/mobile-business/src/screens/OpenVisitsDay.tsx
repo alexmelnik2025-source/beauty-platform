@@ -40,7 +40,7 @@ export function OpenVisitsDay({
   onStaff: (name: string | null) => void;
   onVisit: (id: string) => void;
   /** Settle these visits one after another; absent when this person may not change visits. */
-  onQueue?: (ids: string[]) => void;
+  onQueue?: (visits: OpenVisit[]) => void;
   onBack: () => void;
 }) {
   const w = openVisitsWords[locale];
@@ -127,7 +127,7 @@ export function OpenVisitsDay({
             onPress={() => {
               if (leaving.current) return;
               leaving.current = true;
-              onQueue(visits.map((visit) => visit.appointmentId));
+              onQueue(visits);
             }}
           />
         </View>
@@ -182,25 +182,35 @@ const VisitRow = memo(function VisitRow({
   );
 });
 
-/** «‹ 14 декабря» and «Визит 1 из 24» above the visit being settled. */
+/** «‹ 14 декабря», «Визит 1 из 24» and whose visit it is, above the visit being settled. */
 export function OpenVisitsStep({
-  date,
+  visit,
   step,
   total,
+  t,
   locale,
   onBack,
 }: {
-  date: string;
+  visit: OpenVisit;
   step: number;
   total: number;
+  t: Dictionary;
   locale: Locale;
   onBack: () => void;
 }) {
   return (
     <View style={styles.step}>
-      <Button kind="link" compact label={`‹ ${dateRange(date, date, locale)}`} onPress={onBack} />
+      <Button
+        kind="link"
+        compact
+        label={`‹ ${dateRange(visit.date, visit.date, locale)}`}
+        onPress={onBack}
+      />
       <Text testID="open-visits-step" accessibilityLiveRegion="polite" style={styles.stepText}>
         {fill(openVisitsWords[locale].step, { n: String(step), total: String(total) })}
+      </Text>
+      <Text style={styles.stepClient}>
+        {[visit.time, visit.customerName?.trim() || t.day.walkIn].join(' · ')}
       </Text>
     </View>
   );
@@ -237,5 +247,6 @@ const styles = StyleSheet.create({
     columnGap: 12,
     paddingHorizontal: 16,
   },
+  stepClient: { width: '100%', color: colors.ink, fontSize: 16, fontWeight: '700' },
   stepText: { color: colors.muted, fontSize: 15, fontWeight: '600' },
 });
