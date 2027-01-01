@@ -2481,7 +2481,7 @@ export const ro: Dictionary = {
     shortShare: 'Distribuie linkul scurt',
     embedTitle: 'Buton de programare pentru site-ul dvs.',
     embedHint:
-      'Lipiți acest cod pe site-ul dvs. înainte de </body>. În colț apare butonul „Fă o programare”, iar programarea se deschide într-o fereastră — clientul rămâne pe site.',
+      'Lipiți acest cod pe site-ul dvs. înainte de </body>. În colț apare butonul „Programează-te”, iar programarea se deschide într-o fereastră — clientul rămâne pe site.',
     embedCopy: 'Copiază codul',
     codeCopied: 'Codul a fost copiat.',
     qrTitle: 'Cod QR',

@@ -1050,7 +1050,7 @@ export const buyWords = {
   ro: {
     back: 'Înapoi',
     buy: 'Cumpără un card cadou',
-    pickSalon: 'La ce salon?',
+    pickSalon: 'Pentru ce salon?',
     visited: 'Aici ați mai fost',
     favorites: 'Favorite',
     noSalons: 'Aici apar saloanele la care ați fost și cele favorite, dacă vând carduri cadou.',
