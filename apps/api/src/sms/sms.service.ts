@@ -1,13 +1,13 @@
 import { HttpStatus, Logger } from '@nestjs/common';
-import { AppException } from '../common/app-exception';
+import { AppException, DeliveryTimeout } from '../common/app-exception';
 import { hashToken } from '../common/crypto';
 import { SmtpMailService } from '../mail/mail.service';
 
 // A silent gateway must not keep the person waiting for the code.
 const CODE_SMS_TIMEOUT_MS = 3000;
 
-const smsUnavailable = (): AppException =>
-  new AppException(
+const smsUnavailable = (Failure = AppException): AppException =>
+  new Failure(
     HttpStatus.SERVICE_UNAVAILABLE,
     'SMS_UNAVAILABLE',
     'Could not send the SMS. Try again or choose email',
@@ -38,15 +38,16 @@ export abstract class SmsService {
     await this.sendCode(to, text);
   }
 
-  /** A one-time code: a rejected or silent gateway is 503 SMS_UNAVAILABLE. */
+  /** A one-time code: a rejected or silent (DeliveryTimeout) gateway is 503 SMS_UNAVAILABLE. */
   async sendCode(to: string, text: string): Promise<void> {
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(reject, CODE_SMS_TIMEOUT_MS);
+      timer = setTimeout(() => reject(smsUnavailable(DeliveryTimeout)), CODE_SMS_TIMEOUT_MS);
     });
     try {
       await Promise.race([this.send({ to, text }), timeout]);
-    } catch {
+    } catch (error) {
+      if (error instanceof DeliveryTimeout) throw error;
       // A gateway error may contain the message body. Never pass it to the server log.
       throw smsUnavailable();
     } finally {

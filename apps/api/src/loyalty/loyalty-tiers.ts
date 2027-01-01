@@ -37,7 +37,8 @@ function periodStart(now: Date, days: number, timezone: string): Date {
 
 /**
  * A client's tier in the salon (task 10e): paid, "came" visits over the last periodDays — or
- * what they paid for them after coupons. No tier for an erased card, even at threshold zero.
+ * what they paid for them after coupons. `currency` is the one of the branch where the tier is
+ * used: only money spent in it counts there. No tier for an erased card, even at threshold zero.
  */
 export async function tierStatus(
   db: Prisma.TransactionClient,
@@ -49,6 +50,7 @@ export async function tierStatus(
   },
   customerId: string,
   now = new Date(),
+  currency?: string,
 ): Promise<TierStatus | null> {
   if (program.tiers.length === 0) return null;
   const zones = await db.location.findMany({
@@ -67,9 +69,9 @@ export async function tierStatus(
         customerId,
         status: 'completed',
         paidAt: { not: null },
-        OR: places.map(({ timezone, currency }) => ({
-          location: { organizationId: program.organizationId, timezone, currency },
-          startAt: { gte: periodStart(now, program.tierPeriodDays, timezone) },
+        OR: places.map((place) => ({
+          location: { organizationId: program.organizationId, ...place },
+          startAt: { gte: periodStart(now, program.tierPeriodDays, place.timezone) },
         })),
       },
       _count: { _all: true },
@@ -80,12 +82,13 @@ export async function tierStatus(
     const value = (await sums(zones))._count._all;
     return { basis, periodDays, value, ...tierFor(tiers, value) };
   }
-  // Money of different currencies is never added up: the one the client spent most in counts.
+  // Money of different currencies is never added up. A card for the whole company shows the one
+  // the client spent most in.
   let best: { value: number; currency: string } | undefined;
-  for (const currency of new Set(zones.map((z) => z.currency))) {
-    const { _sum } = await sums(zones.filter((z) => z.currency === currency));
+  for (const each of currency ? [currency] : new Set(zones.map((z) => z.currency))) {
+    const { _sum } = await sums(zones.filter((z) => z.currency === each));
     const value = (_sum.priceGrosze ?? 0) - (_sum.discountGrosze ?? 0);
-    if (!best || value > best.value) best = { value, currency };
+    if (!best || value > best.value) best = { value, currency: each };
   }
   return { basis, periodDays, ...best!, ...tierFor(tiers, best!.value) };
 }

@@ -1,7 +1,7 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { parseConnectionUrl } from 'nodemailer/lib/shared';
-import { AppException } from '../common/app-exception';
+import { AppException, DeliveryTimeout } from '../common/app-exception';
 import { senderMailbox, textToHtml, type MailItem } from './compose';
 
 export interface MailMessage {
@@ -48,8 +48,11 @@ export interface SendOptions {
   idempotencyKey?: string;
 }
 
-/** The person waits for the code on the screen. A slower letter would bring a code taken back. */
+/** The person waits for the code on the screen. The code of a slower letter still works. */
 const CODE_TIMEOUT_MS = 10_000;
+
+/** The provider gave no answer in time: the letter may still arrive. */
+export class MailTimeoutError extends Error {}
 
 /** Sends transactional email. Implementations: SMTP (Mailpit locally), Resend API, in-memory (tests). */
 export abstract class MailService {
@@ -63,7 +66,7 @@ export abstract class MailService {
   ): Promise<void> {
     let timer: NodeJS.Timeout | undefined;
     const deadline = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error('Email send timed out')), timeoutMs);
+      timer = setTimeout(() => reject(new MailTimeoutError('Email send timed out')), timeoutMs);
       timer.unref();
     });
     try {
@@ -73,12 +76,13 @@ export abstract class MailService {
     }
   }
 
-  /** A one-time code: a rejected or silent provider is 503 EMAIL_UNAVAILABLE. */
+  /** A one-time code: a rejected or silent (DeliveryTimeout) provider is 503 EMAIL_UNAVAILABLE. */
   async sendCode(message: MailMessage): Promise<void> {
     try {
       await this.sendWithDeadline(message, undefined, CODE_TIMEOUT_MS);
-    } catch {
-      throw new AppException(
+    } catch (error) {
+      const Failure = error instanceof MailTimeoutError ? DeliveryTimeout : AppException;
+      throw new Failure(
         HttpStatus.SERVICE_UNAVAILABLE,
         'EMAIL_UNAVAILABLE',
         'Could not send the email. Try again',

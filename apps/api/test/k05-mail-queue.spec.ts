@@ -63,13 +63,21 @@ it.each(['email', 'sms'])(
   },
 );
 
-it('bounds a silent email provider and preserves the previous client sign-in code', async () => {
+it('bounds a silent email provider; only the code of the late letter works', async () => {
   const send = () => ctx.http().post('/v1/client/auth/code').send({ email: CLIENT.email });
   await send().expect(202);
-  const code = lastCode(ctx, CLIENT.email);
-  vi.spyOn(ctx.mail, 'send').mockReturnValueOnce(new Promise<void>(() => {}));
+  const previous = lastCode(ctx, CLIENT.email);
+  const deliver = ctx.mail.send.bind(ctx.mail);
+  vi.spyOn(ctx.mail, 'send').mockImplementationOnce(async (message) => {
+    await deliver(message);
+    return new Promise<void>(() => {});
+  });
   await send().timeout(12000).expect(503);
-  await ctx.http().post('/v1/client/auth/verify').send({ email: CLIENT.email, code }).expect(200);
+  const code = lastCode(ctx, CLIENT.email);
+  const verify = (value: string) =>
+    ctx.http().post('/v1/client/auth/verify').send({ email: CLIENT.email, code: value });
+  if (previous !== code) await verify(previous).expect(400);
+  await verify(code).expect(200);
 }, 20000);
 
 it('retires old failed shop mail, delivers the next letter and retries recent failures', async () => {
