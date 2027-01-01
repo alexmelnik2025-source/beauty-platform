@@ -1,9 +1,25 @@
 import { changeSaleStaff, reservationAction } from '../orderSales';
-import { OrderCard, OrderTab } from './OrderCard';
+import { ClientOrdersCard, OrderCard, OrderTab } from './OrderCard';
+import {
+  openOrderCount,
+  readReservations,
+  readShipping,
+  shippingCache,
+  validShippingOrder,
+} from './orderReads';
+import { simpleShopWords } from './simpleShopWords';
+import {
+  groupOrders,
+  handable,
+  orderCount,
+  type ClientOrders,
+  type VisitOrder,
+  type WaitingOrder,
+} from '../orderGroups';
 import { HandoverSheet, OrderSheet, OrderDetails, SaleCredit, orderTime } from './OrderSheet';
 import { pluralForm } from '../plural';
 import { screenRead } from '../network';
-import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
+import { withNetworkTimeout } from './HistoryScreen';
 import { memo, useMemo, type ReactElement, useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import {
@@ -16,15 +32,9 @@ import {
 } from '../api';
 import { businessMenuAccess } from '../businessMenu';
 import { shippingDone } from '../shipping';
-import {
-  reservations,
-  OrdersBusy,
-  OrderButton,
-  ShippingOrderRow,
-  validOrderContents,
-} from './ShippingOrderRow';
+import { reservations, OrdersBusy, OrderButton, ShippingOrderRow } from './ShippingOrderRow';
 import { errorText } from '../errors';
-import { DEFAULT_TIME_ZONE, formatPrice, todayIn, timeIn } from '../day';
+import { calendarDate, DEFAULT_TIME_ZONE, formatPrice, todayIn, timeIn } from '../day';
 import { PickupSearch } from './PickupSearch';
 import { matchPickup, isPickupCode, normalizeCode } from '../pickupCode';
 import { pickupDesk, pickupWords } from '../pickupWords';
@@ -34,7 +44,7 @@ import type { SalonChoice } from './SalonsScreen';
 import { invalidateVisitReservations } from './ToHandSection';
 import { invalidateSaleStock } from './ProductSalesSection';
 
-export const shippingCache = new SalonReadCache<ShippingOrder[]>();
+export { shippingCache };
 // A verified status change discards the old tracking form, including after a lost response.
 const DeliveryRow = memo(function DeliveryRow(props: Parameters<typeof ShippingOrderRow>[0]) {
   return <ShippingOrderRow key={props.order.status} {...props} />;
@@ -55,36 +65,34 @@ function rowCache() {
   };
 }
 
+// The same for a client's card: it is kept while its orders are the same objects.
+function groupCache() {
+  const groups = new WeakMap<object, { rows: object[]; element: ReactElement }>();
+  return (group: ClientOrders, transient: boolean, render: () => ReactElement) => {
+    if (transient) return render();
+    const rows = group.orders.map((order) => order.row);
+    const cached = groups.get(rows[0]!);
+    if (cached?.rows.length === rows.length && rows.every((row, i) => row === cached.rows[i]))
+      return cached.element;
+    const element = render();
+    groups.set(rows[0]!, { rows, element });
+    return element;
+  };
+}
+
 // Without an answer, or with a server error, the change can still have been saved.
 function mayHaveSaved(cause: unknown) {
   return !(cause instanceof ApiError) || cause.status < 400 || cause.status >= 500;
 }
 
-function validDate(value: unknown) {
-  return value == null || (typeof value === 'string' && Number.isFinite(Date.parse(value)));
-}
-
-function validCurrency(value: unknown) {
-  return typeof value === 'string' && /^[a-z]{3}$/i.test(value);
-}
-
-function validShippingOrder(row: ShippingOrder) {
-  return (
-    typeof row?.id === 'string' &&
-    !!row.id.trim() &&
-    typeof row.name === 'string' &&
-    ['new', 'accepted', 'shipped', 'delivered', 'cancelled'].includes(row.status) &&
-    validCurrency(row.currency) &&
-    validOrderContents(row) &&
-    [row.pickupAt, row.createdAt, row.deliveredAt, row.cancelledAt].every(validDate)
-  );
-}
+type Failure = { message: string; uncertain: boolean };
 
 type Props = {
   api: BusinessApi;
   t: Dictionary;
   locale: Locale;
   salon: SalonChoice & { timeZone?: string };
+  timeZone?: string;
   onBack: () => void;
 };
 
@@ -136,7 +144,15 @@ export function ShopOrdersScreen(props: Props) {
   );
 }
 
-function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: boolean }) {
+function Orders({
+  api,
+  t,
+  locale,
+  salon,
+  timeZone,
+  onBack,
+  canShip,
+}: Props & { canShip: boolean }) {
   const o = t.businessMenu.orders;
   const [status, setStatus] = useState<'open' | 'done'>('open');
   const [revision, refresh] = useState(0);
@@ -151,7 +167,8 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
     const timer = setTimeout(() => notify(0), 2000);
     return () => clearTimeout(timer);
   }, [notice]);
-  const zone = salon.timeZone;
+  const words = simpleShopWords[locale];
+  const zone = salon.timeZone ?? timeZone;
   const pendingShipments = useRef(0);
   const [shippingBusy, setShippingBusy] = useState(false);
   const busy = acting || shippingBusy;
@@ -161,49 +178,24 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
   const [largeText, setLargeText] = useState(false);
   const reservationRow = useMemo(rowCache, [api, salon, t, locale, data?.currency, largeText]);
   const pickupRow = useMemo(rowCache, [api, salon, t, locale]);
+  const groupRow = useMemo(groupCache, [api, salon, t, locale, data?.currency]);
 
   useEffect(() => {
     const read = screenRead(() => refresh((n) => n + 1));
     setError(null);
     setData(null);
-    reservations[status]
-      .read(
-        salon,
-        async () => {
-          const result = await api.shopOrders(salon.orgId, salon.locationId, status, read.signal);
-          if (
-            !Array.isArray(result?.orders) ||
-            !validCurrency(result.currency ?? salon.currency) ||
-            result.orders.some(
-              (row) =>
-                typeof row?.id !== 'string' ||
-                !row.id.trim() ||
-                ((row.canHandOver || row.canCancel || row.saleId) &&
-                  (typeof row.appointmentId !== 'string' || !row.appointmentId.trim())) ||
-                (row.clientName != null && typeof row.clientName !== 'string') ||
-                !Number.isFinite(row.totalGrosze) ||
-                !validDate(row.visitDate) ||
-                !validDate(row.updatedAt),
-            )
-          )
-            throw new Error('Invalid visit orders');
-          return result;
-        },
-        scope,
-        read.signal,
-      )
-      .then(
-        (result) => {
-          if (!read.signal.aborted) setData(result);
-        },
-        (cause) => {
-          if (!read.signal.aborted) setError(errorText(cause, t));
-        },
-      );
+    readReservations(api, salon, status, read.signal).then(
+      (result) => {
+        if (!read.signal.aborted) setData(result);
+      },
+      (cause) => {
+        if (!read.signal.aborted) setError(errorText(cause, t));
+      },
+    );
     return () => {
       read.abort();
     };
-  }, [api, salon, status, revision, t, scope]);
+  }, [api, salon, status, revision, t]);
 
   const [shippingRevision, refreshShipping] = useState(0);
   const [shipping, setShipping] = useState<ShippingOrder[] | null>(null);
@@ -222,20 +214,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
     const read = screenRead(reloadShipping);
     setReading(true);
     setShippingError(null);
-    async function load() {
-      if (!canShip) return [];
-      return shippingCache.read(
-        salon,
-        async () => {
-          const { orders } = await api.shippingOrders(salon.orgId, salon.locationId, read.signal);
-          if (!Array.isArray(orders) || !orders.every(validShippingOrder))
-            throw new Error('Invalid shipping orders');
-          return orders;
-        },
-        scope,
-        read.signal,
-      );
-    }
+    const load = async () => (canShip ? readShipping(api, salon, read.signal) : []);
     load().then(
       (rows) => {
         if (read.signal.aborted) return;
@@ -263,7 +242,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
     return () => {
       read.abort();
     };
-  }, [api, salon, t, shippingRevision, canShip, scope, reloadShipping]);
+  }, [api, salon, t, shippingRevision, canShip, reloadShipping]);
   const [code, setCode] = useState('');
   const query = status === 'open' ? code.trim().toLowerCase() : '';
   const searching = !!query;
@@ -290,15 +269,47 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
       !query ||
       (!isPickupCode(code) && (row.clientName ?? t.day.walkIn).toLowerCase().includes(query)),
   );
+  const today = todayIn(zone);
+  const waiting: WaitingOrder[] =
+    status === 'open'
+      ? [
+          ...visibleVisits.map((row) => ({
+            kind: 'visit' as const,
+            id: row.id,
+            row,
+            date: row.visitDate ?? '',
+            time: row.visitTime ?? '',
+            currency: data?.currency ?? salon.currency,
+          })),
+          ...visibleShipping
+            .filter((row) => row.pickupAt)
+            .map((row) => {
+              const pickupZone = row.pickupTimezone ?? zone ?? DEFAULT_TIME_ZONE;
+              return {
+                kind: 'pickup' as const,
+                id: row.id,
+                row,
+                date: todayIn(pickupZone, new Date(row.pickupAt!)),
+                time: timeIn(row.pickupAt!, pickupZone),
+                currency: row.currency,
+              };
+            }),
+        ]
+      : [];
+  const sections = groupOrders(waiting, today);
+  const deliveries = visibleShipping.filter((row) => status === 'open' && !row.pickupAt);
   const openCount =
     data?.openCount ??
     (status === 'open' ? data?.orders.length : reservations.open.peek(salon, scope)?.openCount);
   const count =
     openCount !== undefined && shipping
-      ? openCount + shipping.filter((row) => !shippingDone(row)).length
+      ? openOrderCount({ openCount, orders: [], currency: '' }, shipping)
       : undefined;
   const visit = visibleVisits.find((row) => row.id === selected);
   const shop = visibleShipping.find((row) => row.id === selected);
+  const together = [...sections.today, ...sections.earlier, ...sections.later].find(
+    (group) => group.key === selected,
+  );
   const close = () => open(null);
 
   const shipment = useMemo(
@@ -332,6 +343,22 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
     setBusy(true);
     setActionError(null);
     try {
+      const failed = await tryPickup(order, status);
+      if (!failed && status !== 'accepted') setCode('');
+      if (failed) setActionError({ id: order.id, message: failed.message });
+    } finally {
+      close();
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+
+  /** Returns what went wrong; nothing when the server confirmed the new status. */
+  async function tryPickup(
+    order: ShippingOrder,
+    status: 'accepted' | 'delivered' | 'cancelled',
+  ): Promise<Failure | null> {
+    try {
       const updated = await api.updateShippingOrder(salon.orgId, salon.locationId, order.id, {
         status,
       });
@@ -344,24 +371,24 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
         updated.items.length !== order.items.length
       )
         throw new Error('Invalid pickup response');
-      if (status !== 'accepted') setCode('');
       shipment.onChanged(updated);
+      return null;
     } catch (cause) {
-      setActionError({
-        id: order.id,
-        message:
-          cause instanceof ApiError && cause.code === 'OUT_OF_STOCK'
-            ? t.products.outOfStock
-            : errorText(cause, t) || t.error.network,
-      });
       invalidateSaleStock(salon, status === 'delivered');
       pending.current = { id: order.id, status };
       reloadShipping();
-    } finally {
-      close();
-      submitting.current = false;
-      setBusy(false);
+      return failure(cause);
     }
+  }
+
+  function failure(cause: unknown): Failure {
+    return {
+      message:
+        cause instanceof ApiError && cause.code === 'OUT_OF_STOCK'
+          ? t.products.outOfStock
+          : errorText(cause, t) || t.error.network,
+      uncertain: mayHaveSaved(cause),
+    };
   }
 
   async function act(
@@ -373,10 +400,30 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
     submitting.current = true;
     setBusy(true);
     setActionError(null);
-    let confirmed = false;
+    let failed: Failure | null = null;
+    try {
+      failed = await tryReservation(order, action, saleStaffId);
+      if (failed) setActionError({ id: order.id, message: failed.message });
+    } finally {
+      close();
+      if (!failed) {
+        setCode('');
+        if (action === 'hand-over') notify((n) => n + 1);
+      }
+      settleReservations(failed ? [] : [order.id], !!failed, action === 'hand-over');
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function tryReservation(
+    order: VisitOrder,
+    action: 'hand-over' | 'cancel',
+    saleStaffId?: string | null,
+  ): Promise<Failure | null> {
     try {
       await reservationAction(api, salon, order.appointmentId, order.id, action, saleStaffId);
-      confirmed = true;
+      return null;
     } catch (cause) {
       // A lost response can follow a committed sale or cancellation. Check that exact row
       // before offering the action again.
@@ -392,43 +439,84 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
         if (
           Array.isArray(visit?.reservations) &&
           visit.reservations.some((row) => row?.id === order.id && row.status === expected)
-        ) {
-          confirmed = true;
-          return;
-        }
+        )
+          return null;
       }
-      const message =
-        cause instanceof ApiError && cause.code === 'OUT_OF_STOCK'
-          ? t.products.outOfStock
-          : errorText(cause, t) || t.error.network;
-      setActionError({ id: order.id, message });
+      return failure(cause);
+    }
+  }
+
+  /** Take the confirmed orders off the list; after a failure read it again. */
+  function settleReservations(ids: string[], failed: boolean, sold: boolean) {
+    invalidateVisitReservations(salon);
+    const cached = reservations.open.peek(salon, scope);
+    invalidateSaleStock(salon, sold);
+    if (failed) {
+      // Reconcile uncertain or rejected writes with the server.
+      reservations.open.clear(salon);
+      setData(null);
+      refresh((n) => n + 1);
+      return;
+    }
+    const remove = (list: ShopOrders) => ({
+      ...list,
+      openCount: Math.max(0, list.openCount - ids.length),
+      orders: list.orders.filter((row) => !ids.includes(row.id)),
+    });
+    if (cached) reservations.open.set(salon, remove(cached), scope);
+    setData((list) => (list ? remove(list) : null));
+  }
+
+  /** "Wydaj" on a card of one client: every order that is ready, one after another. */
+  async function handAll(ready: WaitingOrder[]) {
+    if (submitting.current || pendingShipments.current > 0) return;
+    if (stale && ready.some((order) => order.kind === 'pickup')) return;
+    submitting.current = true;
+    setBusy(true);
+    setActionError(null);
+    const handed: string[] = [];
+    const visits: string[] = [];
+    let first: { order: WaitingOrder; failed: Failure } | null = null;
+    let visitFailed = false;
+    try {
+      for (const order of ready) {
+        const failed =
+          order.kind === 'visit'
+            ? await tryReservation(order.row, 'hand-over')
+            : await tryPickup(order.row, 'delivered');
+        if (!failed) {
+          handed.push(order.id);
+          if (order.kind === 'visit') visits.push(order.id);
+          continue;
+        }
+        first ??= { order, failed };
+        if (order.kind === 'visit') visitFailed = true;
+        // Without a connection the rest would only wait for the same answer.
+        if (failed.uncertain) break;
+      }
+      if (first) {
+        const missed = ready.filter((order) => !handed.includes(order.id));
+        setActionError({
+          id: first.order.id,
+          message: fill(words.partial, {
+            done: String(handed.length),
+            all: String(ready.length),
+            names: missed.map(orderName).join(', '),
+            reason: first.failed.message,
+          }),
+        });
+      } else {
+        setCode('');
+      }
+      if (handed.length) notify((n) => n + 1);
     } finally {
       close();
-      invalidateVisitReservations(salon);
-      const cached = reservations.open.peek(salon, scope);
-      invalidateSaleStock(salon, action === 'hand-over');
-      if (confirmed) {
-        setCode('');
-        if (action === 'hand-over') notify((n) => n + 1);
-        const remove = (list: ShopOrders) => ({
-          ...list,
-          openCount: Math.max(0, list.openCount - 1),
-          orders: list.orders.filter((row) => row.id !== order.id),
-        });
-        if (cached) reservations.open.set(salon, remove(cached), scope);
-        setData((list) => (list ? remove(list) : null));
-      } else {
-        // Reconcile uncertain or rejected writes with the server.
-        reservations.open.clear(salon);
-        setData(null);
-        refresh((n) => n + 1);
-      }
+      if (visits.length || visitFailed) settleReservations(visits, visitFailed, true);
       submitting.current = false;
       setBusy(false);
     }
   }
 
-  type VisitOrder = ShopOrders['orders'][number];
   async function changeStaff(row: VisitOrder, id: string | null) {
     if (!row.saleId || salon.role !== 'owner' || submitting.current) return;
     submitting.current = true;
@@ -492,48 +580,66 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
   const visitAmount = (row: VisitOrder) =>
     formatPrice(row.totalGrosze, data?.currency ?? salon.currency, locale);
   const shopAmount = (row: ShippingOrder) => formatPrice(row.totalGrosze, row.currency, locale);
+  const orderItems = (order: WaitingOrder) =>
+    (order.kind === 'visit' ? [order.row] : order.row.items).map((item) => ({
+      name: item.name + (item.quantity > 1 ? ' × ' + item.quantity : ''),
+      photoId: item.photoId,
+    }));
+  const orderName = (order: WaitingOrder) =>
+    orderItems(order)
+      .map((item) => item.name)
+      .join(', ');
+  const orderAmount = (order: WaitingOrder) =>
+    order.kind === 'visit' ? visitAmount(order.row) : shopAmount(order.row);
+  const clientName = (order: WaitingOrder) =>
+    order.kind === 'visit' ? (order.row.clientName ?? t.day.walkIn) : order.row.name;
+  const specialist = (name: string) => {
+    const text = fill(o.specialist, { name });
+    return text.charAt(0).toLocaleLowerCase(locale) + text.slice(1);
+  };
+  /** "11:40 · мастер Ilian", and for an earlier day "25.12 · мастер Alexandr". */
+  const orderDetail = (order: WaitingOrder) =>
+    [
+      !order.date || order.date >= today
+        ? orderTime(t, locale, order.date, order.time, zone, true)
+        : calendarDate(order.date, locale),
+      order.kind === 'pickup'
+        ? number(order.row)
+        : order.row.staffName
+          ? specialist(order.row.staffName)
+          : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  const notReady = (order: WaitingOrder) =>
+    order.kind === 'visit' && order.row.visitStatus !== 'completed' ? o.afterVisit : o.reserved;
+
   function visitCard(row: VisitOrder) {
-    return reservationRow(row, actionError?.id === row.id, () => {
+    return reservationRow(row, false, () => {
       const client = row.clientName ?? t.day.walkIn;
+      const product = row.name + (row.quantity > 1 ? ' × ' + row.quantity : '');
       const name = row.saleStaffName ?? (row.saleStaffId === null ? null : row.staffName);
-      const label = [row.name, client, row.visitDate, row.visitTime].join(' · ');
       const detail = [
         name ? fill(o.specialist, { name }) : o.withoutStaff,
         visitTime(row, true),
         visitAmount(row),
-      ]
-        .filter(Boolean)
-        .join(' · ');
+      ];
       return (
-        <View key={row.id} role="group" accessibilityLabel={label}>
+        <View
+          key={row.id}
+          role="group"
+          accessibilityLabel={[row.name, client, row.visitDate, row.visitTime].join(' · ')}
+        >
           <OrderCard
             api={api}
-            photoId={row.photoId}
-            label={[
-              done
-                ? o[row.status]
-                : row.canHandOver
-                  ? o.handOver
-                  : row.visitStatus === 'completed'
-                    ? o.reserved
-                    : o.afterVisit,
-              client,
-              row.name + (row.quantity > 1 ? ' × ' + row.quantity : ''),
-              detail,
-            ].join(' · ')}
+            label={[o[row.status], client, product, ...detail].filter(Boolean).join(' · ')}
             client={client}
-            product={row.name + (row.quantity > 1 ? ' × ' + row.quantity : '')}
-            detail={done ? visitAmount(row) : detail}
-            action={!done && row.canHandOver ? o.handOver : undefined}
-            finished={done ? o[row.status] : undefined}
+            product={product}
+            detail={visitAmount(row)}
+            finished={o[row.status]}
             success={row.status === 'handed'}
             onPress={() => open(row.id)}
-          >
-            <Text style={{ maxWidth: largeText ? '100%' : 80, color: colors.muted }}>
-              {row.visitStatus === 'completed' ? o.reserved : o.afterVisit}
-            </Text>
-          </OrderCard>
-          {actionError?.id === row.id && <ErrorText>{actionError.message}</ErrorText>}
+          />
         </View>
       );
     });
@@ -541,9 +647,8 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
   function shopCard(row: ShippingOrder) {
     return pickupRow(row, stale || actionError?.id === row.id, () => {
       const pickup = !!row.pickupAt;
-      const action = pickup
-        ? o.handOver
-        : row.status === 'new'
+      const action =
+        row.status === 'new'
           ? t.shipping.accept
           : row.status === 'accepted'
             ? t.shipping.ship
@@ -554,9 +659,7 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
         row.items.length === 1
           ? row.items[0]!.name + (n > 1 ? ' × ' + n : '')
           : n + ' ' + o[form === 'other' ? 'many' : form];
-      const detail = [pickup ? pickupTime(row, true) : t.shipping.title, shopAmount(row)].join(
-        ' · ',
-      );
+      const detail = pickup ? pickupTime(row, true) : t.shipping.title;
       const finished =
         row.status === 'cancelled' ? o.cancelled : pickup ? o.handed : t.shipping.delivered;
       return (
@@ -569,9 +672,20 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
             api={api}
             client={row.name}
             product={product}
-            photoId={row.items[0]?.photoId}
-            detail={done ? shopAmount(row) : detail}
-            label={[done ? finished : action, number(row), row.name, product, detail].join(' · ')}
+            items={row.items.map((item) => ({
+              name: item.name + (item.quantity > 1 ? ' × ' + item.quantity : ''),
+              photoId: item.photoId,
+            }))}
+            detail={done ? shopAmount(row) : number(row)}
+            amount={shopAmount(row)}
+            label={[
+              done ? finished : action,
+              number(row),
+              row.name,
+              product,
+              detail,
+              shopAmount(row),
+            ].join(' · ')}
             disabled={stale}
             action={action}
             finished={done ? finished : undefined}
@@ -583,8 +697,92 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
       );
     });
   }
+  /** Everything one client ordered: a single order opens at once, several have a common button. */
+  function clientCard(group: ClientOrders) {
+    const { orders } = group;
+    const order = orders[0]!;
+    const pickups = orders.some((row) => row.kind === 'pickup');
+    const failed = orders.find((row) => row.id === actionError?.id);
+    const off = pickups && stale;
+    return groupRow(group, off || !!failed, () => {
+      const client = clientName(order);
+      const message = failed && !(reading && failed.kind === 'pickup') && (
+        <ErrorText>{actionError!.message}</ErrorText>
+      );
+      if (orders.length === 1)
+        return (
+          <View
+            key={group.key}
+            role="group"
+            accessibilityLabel={
+              order.kind === 'visit'
+                ? [order.row.name, client, order.date, order.time].join(' · ')
+                : client + ' · ' + number(order.row)
+            }
+          >
+            <OrderCard
+              api={api}
+              client={client}
+              product={orderName(order)}
+              items={orderItems(order)}
+              detail={orderDetail(order)}
+              amount={orderAmount(order)}
+              label={[
+                handable(order) ? words.hand : notReady(order),
+                client,
+                orderName(order),
+                orderDetail(order),
+                orderAmount(order),
+              ].join(' · ')}
+              disabled={off}
+              action={handable(order) ? words.hand : undefined}
+              onPress={() => open(order.id)}
+            >
+              <Text style={{ color: colors.muted, fontSize: 14 }}>{notReady(order)}</Text>
+            </OrderCard>
+            {message}
+          </View>
+        );
+      const ready = orders.filter(handable);
+      const waits = orders.filter((row) => !handable(row));
+      const count = fill(words.several, { n: String(orders.length) });
+      return (
+        <View key={group.key} role="group" accessibilityLabel={client + ' · ' + count}>
+          <ClientOrdersCard
+            api={api}
+            client={client}
+            detail={orderDetail(order)}
+            amount={total(orders)}
+            count={count}
+            items={orders.flatMap(orderItems)}
+            action={ready.length ? words.hand : undefined}
+            actionLabel={[words.hand, client, total(ready)].join(' · ')}
+            disabled={off}
+            onAction={() => open(group.key)}
+            note={
+              waits.length
+                ? waits.map((row) => orderName(row) + ' — ' + notReady(row)).join('\n')
+                : undefined
+            }
+            orders={orders.map((row) => ({
+              id: row.id,
+              text: orderName(row) + ' · ' + orderDetail(row),
+              amount: orderAmount(row),
+              onPress: () => open(row.id),
+            }))}
+          />
+          {message}
+        </View>
+      );
+    });
+  }
+  const total = (orders: WaitingOrder[]) =>
+    formatPrice(
+      orders.reduce((sum, order) => sum + order.row.totalGrosze, 0),
+      orders[0]?.currency ?? salon.currency,
+      locale,
+    );
   function history() {
-    const today = todayIn(zone);
     const entries = [
       ...visibleVisits.map((row) => ({ at: row.updatedAt, card: visitCard(row) })),
       ...visibleShipping.map((row) => ({
@@ -615,15 +813,18 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
       </View>
     ));
   }
-  function heading(title: string, subtitle: string) {
-    return (
-      <View style={{ marginTop: 6 }}>
-        <Text accessibilityRole="header" style={{ fontWeight: '800', fontSize: 16 }}>
+  function section(title: string, cards: ReactElement[]) {
+    return cards.length ? (
+      <>
+        <Text
+          accessibilityRole="header"
+          style={{ marginTop: 6, fontWeight: '700', fontSize: 15, color: colors.muted }}
+        >
           {title}
         </Text>
-        <Text style={{ color: colors.muted, fontSize: 14 }}>{subtitle}</Text>
-      </View>
-    );
+        {cards}
+      </>
+    ) : null;
   }
   return (
     <OrdersBusy.Provider value={busy}>
@@ -646,20 +847,19 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
             {canShip ? '‹ ' + t.shop.title : t.shop.back}
           </Text>
         </Pressable>
-        <Heading>{o.title}</Heading>
+        <Heading>{words.hand + (count === undefined ? '' : ' · ' + count)}</Heading>
         <View
           style={{
             flexDirection: 'row',
             padding: 4,
-            borderRadius: 28,
-            backgroundColor: colors.card,
+            borderRadius: 16,
+            backgroundColor: colors.soft,
           }}
         >
           {(['open', 'done'] as const).map((mode) => (
             <OrderTab
               key={mode}
-              label={mode === 'open' ? o.handOver : o.tabDone}
-              count={mode === 'open' ? count : undefined}
+              label={mode === 'open' ? words.waiting : words.given}
               selected={mode === status}
               disabled={busy}
               onPress={() => {
@@ -747,13 +947,43 @@ function Orders({ api, t, locale, salon, onBack, canShip }: Props & { canShip: b
           history()
         ) : (
           <>
-            {visibleVisits.length > 0 && heading(o.forVisit, o.byStaff)}
-            {visibleVisits.map(visitCard)}
-            {visibleShipping.length > 0 && heading(o.fromShop, o.noStaff)}
-            {visibleShipping.map(shopCard)}
+            {section(t.day.today, sections.today.map(clientCard))}
+            {section(words.courier, deliveries.map(shopCard))}
+            {section(
+              words.earlier + ' · ' + orderCount(sections.earlier),
+              sections.earlier.map(clientCard),
+            )}
+            {section(words.later, sections.later.map(clientCard))}
           </>
         )}
       </ScrollView>
+      {together && (
+        <HandoverSheet
+          key={together.key}
+          api={api}
+          t={t}
+          salon={salon}
+          busy={busy || (stale && together.orders.some((order) => order.kind === 'pickup'))}
+          items={together.orders
+            .filter(handable)
+            .flatMap((order) => (order.kind === 'visit' ? [order.row] : order.row.items))}
+          client={clientName(together.orders[0]!)}
+          when={orderDetail(together.orders[0]!)}
+          amount={total(together.orders.filter(handable))}
+          onClose={close}
+          onHand={() => void handAll(together.orders.filter(handable))}
+        >
+          <Text style={{ color: colors.muted }}>
+            {[
+              together.orders.some((order) => order.kind === 'visit' && handable(order)) &&
+                o.visitPayment,
+              together.orders.some((order) => order.kind === 'pickup') && o.shopPayment,
+            ]
+              .filter(Boolean)
+              .join(' ')}
+          </Text>
+        </HandoverSheet>
+      )}
       {visit &&
         (done ? (
           <SaleCredit

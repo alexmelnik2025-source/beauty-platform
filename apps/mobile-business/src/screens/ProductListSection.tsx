@@ -23,17 +23,16 @@ import type {
   ProductList,
   StockHistory,
 } from '../api';
-import { formatPrice, todayIn } from '../day';
-import { reportRange } from '../reports';
+import { formatPrice } from '../day';
+import { splitVolume } from '../productVolume';
 import { ApiError } from '../api';
 import { screenRead } from '../network';
 import { withNetworkTimeout } from './HistoryScreen';
 import { errorText } from '../errors';
 import { pluralForm } from '../plural';
 import { fill, type Dictionary } from '../i18n';
-import { shareCsv, shareText } from '../share';
 import { isBarcodeTaken, matchesProductSearch, parseBarcode } from '../barcode';
-import { needsReorder, orderText, parseDelivery, parseStock, toOrderNames } from '../stock';
+import { needsReorder, parseDelivery, parseStock } from '../stock';
 import { parseTip as parseAmount, tipInput as amountInput } from '../tip';
 
 export function parseProductPrice(text: string): number | null {
@@ -41,14 +40,11 @@ export function parseProductPrice(text: string): number | null {
 }
 
 import { Button, Card, Disclosure, colors, ErrorText, Pressable, switchTouchTarget } from '../ui';
-import { csvTools, orderShareTools } from './csvTools';
 import { invalidateSaleStock } from './ProductSalesSection';
 import { ProductVisibility } from './ProductVisibility';
 
-import { DeliveryCard } from './DeliveryCard';
 import { purchaseNet } from './productFormModel';
 import { PurchaseVat, purchaseLabel } from './ProductPurchase';
-import { StocktakeCard } from './StocktakeCard';
 import type { SalonChoice } from './SalonsScreen';
 
 type ProductFilter = 'all' | 'active' | 'low';
@@ -108,13 +104,7 @@ export function ProductListSection(props: {
   const { expandedId, onSelect } = props;
   const words = simpleShopWords[props.locale];
   const [showMore, setShowMore] = useState(false);
-  // Bring stock tools above search on demand, even in a long virtualized list.
-  const [stockFirst, setStockFirst] = useState(false);
-  // FlatList adds rows in batches and pushes its footer down each time, so a tap on a stock
-  // tool there could be lost. Show the tools below a long list only after its last row.
-  const [endRendered, setEndRendered] = useState(false);
   const [filter, setFilter] = useState<ProductFilter>('all');
-  const [moreOpen, setMoreOpen] = useState(false);
   const [adding, setAdding] = useFormDraft('products.adding', false);
   const { inventory, onProductsChanged, onReload } = props;
   const products = inventory?.products;
@@ -345,30 +335,24 @@ export function ProductListSection(props: {
   const costLabel =
     formWords[props.locale].purchase + ' · ' + purchaseLabel(props.locale, vat, draft.costHasVat);
   const draftCost = purchaseNet(draft.cost, draft.costHasVat, vat);
-  const draftStock = parseStock(draft.stock ?? '');
+  // Null means the number was not touched: a sale made meanwhile must not be overwritten.
+  const edited = editId ? products?.find((x) => x.id === editId) : undefined;
+  const piecesText = draft.stock ?? String(edited?.stockQuantity ?? '');
+  const draftPieces = parseStock(piecesText);
+  const steppedStock = (by: 1 | -1) => parseStock(String(Math.max(0, (draftPieces ?? 0) + by)));
+  const stepStock = (by: 1 | -1) => {
+    const next = steppedStock(by);
+    if (next !== undefined) setDraft({ ...draft, stock: String(next) });
+  };
   const draftLow = parseStock(draft.low);
   const draftBarcode = parseBarcode(draft.barcode);
   const shown = useMemo(
     () => filterProducts(products, query, filter, [editId, askRemove, writeOffId, deliveryId]),
     [products, editId, askRemove, writeOffId, deliveryId, query, filter],
   );
-  const shortList = shown.length <= SHORT_LIST;
   const deliveryCount = parseDelivery(delivery);
   const writeOffCount = parseDelivery(writeOff.quantity);
-  const summary = useMemo(() => {
-    if (!products) return null;
-    const active = products.filter((x) => x.active);
-    return {
-      hasInactive: active.length < products.length,
-      text: fill(
-        pluralForm(props.locale, active.length) === 'one' ? t.shop.summaryOne : t.shop.summary,
-        {
-          shown: String(active.filter((x) => x.inSalonShop).length),
-          all: String(active.length),
-        },
-      ),
-    };
-  }, [products, t.shop, props.locale]);
+  const hasInactive = useMemo(() => !!products?.some((x) => !x.active), [products]);
   const header = (
     <View style={styles.header}>
       {props.header}
@@ -376,25 +360,18 @@ export function ProductListSection(props: {
         {error && error !== p.barcodeTaken ? <ErrorText>{error}</ErrorText> : null}
         {!selected && (
           <>
-            <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 8 }}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={p.add}
-                style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.7 }]}
+            <View style={styles.heading}>
+              <Text role="heading" aria-level={2} style={styles.title}>
+                {t.navigation.products}
+              </Text>
+              <Button
+                kind="secondary"
+                compact
+                label={words.add}
+                a11yLabel={p.add}
                 onPress={() => setAdding(true)}
-              >
-                <Text style={styles.addLabel}>{words.add}</Text>
-              </Pressable>
-              <View style={{ flex: 1 }}>
-                <Button
-                  kind="secondary"
-                  label={t.navigation.inventory}
-                  expanded={stockFirst}
-                  onPress={() => setStockFirst(!stockFirst)}
-                />
-              </View>
+              />
             </View>
-            {stockFirst && operations}
             {products && products.length === 0 ? (
               <Text role="status" accessibilityLiveRegion="polite" style={styles.muted}>
                 {p.empty}
@@ -418,7 +395,7 @@ export function ProductListSection(props: {
                 testID="products-search"
               />
             ) : null}
-            {summary?.hasInactive ? (
+            {hasInactive ? (
               <View style={styles.row}>
                 <Switch
                   trackColor={{ true: colors.accent, false: colors.line }}
@@ -439,7 +416,7 @@ export function ProductListSection(props: {
                 accessibilityLiveRegion="polite"
                 testID="products-search-none"
               >
-                {!query && filter === 'low' && !toOrder.length ? p.nothingToOrder : p.searchNone}
+                {p.searchNone}
               </Text>
             ) : null}
           </>
@@ -473,8 +450,7 @@ export function ProductListSection(props: {
       ListHeaderComponent={header}
       ListHeaderComponentStyle={shown.length ? styles.headerSpacing : undefined}
       ItemSeparatorComponent={ProductSeparator}
-      // A short list is rendered at once, so its stock tools do not wait for the batches.
-      initialNumToRender={shortList ? SHORT_LIST : 8}
+      initialNumToRender={8}
       maxToRenderPerBatch={8}
       windowSize={5}
       ref={list}
@@ -482,103 +458,127 @@ export function ProductListSection(props: {
       onScroll={(event) => {
         if (!expandedId) listOffset.current = Math.max(0, event.nativeEvent.contentOffset.y);
       }}
-      ListFooterComponent={
-        !selected && !stockFirst && (shortList || endRendered) ? operations : undefined
-      }
       data={selected ? [selected] : shown}
       keyExtractor={selected ? detailKey : productKey}
-      renderItem={({ item: x, index }) =>
+      renderItem={({ item: x }) =>
         editId === x.id ? (
-          <FormCard>
-            {!selected && index === shown.length - 1 ? (
-              <ListEnd onRendered={setEndRendered} />
-            ) : null}
-            {verification(x.id)}
-            <FormField
-              error={nameMissing && !draft.name.trim() ? p.nameRequired : undefined}
-              accessibilityLabel={p.name}
-              value={draft.name}
-              maxLength={80}
-              onChangeText={(name) => setDraft({ ...draft, name })}
-              style={styles.input}
-            />
-            <FormField
-              error={draftPrice === null ? p.priceInvalid : undefined}
-              accessibilityLabel={fill(p.priceIn, { currency: currencySign(salon.currency) })}
-              keyboardType="decimal-pad"
-              value={draft.price}
-              onChangeText={(price) => setDraft({ ...draft, price })}
-              style={[styles.input, { marginTop: 8 }]}
-            />
-            {vat ? <Text style={[styles.muted, { marginTop: 8 }]}>{costLabel}</Text> : null}
-            <FormField
-              error={draftCost === undefined ? p.priceInvalid : undefined}
-              accessibilityLabel={
-                vat ? costLabel : `${p.costNew} (${currencySign(salon.currency)})`
-              }
-              placeholder={`${p.costNew} (${currencySign(salon.currency)})`}
-              placeholderTextColor={colors.placeholder}
-              keyboardType="decimal-pad"
-              value={draft.cost}
-              onChangeText={(cost) => setDraft({ ...draft, cost })}
-              style={[styles.input, { marginTop: 8 }]}
-            />
-            <PurchaseVat
-              locale={props.locale}
-              vat={vat}
-              cost={draft.cost}
-              hasVat={draft.costHasVat}
-              money={money}
-              onChange={(costHasVat) => setDraft({ ...draft, costHasVat })}
-            />
-            <FormField
-              accessibilityLabel={p.supplierNew}
-              placeholder={p.supplierNew}
-              placeholderTextColor={colors.placeholder}
-              value={draft.supplier}
-              maxLength={80}
-              onChangeText={(supplier) => setDraft({ ...draft, supplier })}
-              style={[styles.input, { marginTop: 8 }]}
-            />
-            <FormField
-              error={
-                draftBarcode === undefined
-                  ? p.barcodeInvalid
-                  : error === p.barcodeTaken
-                    ? error
-                    : undefined
-              }
-              accessibilityLabel={p.barcodeNew}
-              placeholder={p.barcodeNew}
-              placeholderTextColor={colors.placeholder}
-              value={draft.barcode}
-              maxLength={40}
-              autoCapitalize="characters"
-              autoCorrect={false}
-              onChangeText={(barcode) => setDraft({ ...draft, barcode })}
-              style={[styles.input, { marginTop: 8 }]}
-            />
-            <FormField
-              error={draftStock === undefined ? p.stockInvalid : undefined}
-              accessibilityLabel={p.stockIn}
-              placeholder={p.stockIn}
-              placeholderTextColor={colors.placeholder}
-              keyboardType="number-pad"
-              value={draft.stock ?? String(x.stockQuantity ?? '')}
-              onChangeText={(stock) => setDraft({ ...draft, stock })}
-              style={[styles.input, { marginTop: 8 }]}
-            />
-            <FormField
-              error={draftLow === undefined ? p.stockInvalid : undefined}
-              accessibilityLabel={p.lowIn}
-              placeholder={p.lowIn}
-              placeholderTextColor={colors.placeholder}
-              keyboardType="number-pad"
-              value={draft.low}
-              onChangeText={(low) => setDraft({ ...draft, low })}
-              style={[styles.input, { marginTop: 8 }]}
-            />
-            <View style={styles.row}>
+          <View style={{ gap: 12 }}>
+            <EditedProduct product={x} api={api} loadCard={loadCard} />
+            <FormCard>
+              <Text role="heading" aria-level={2} style={styles.title}>
+                {p.change}
+              </Text>
+              {verification(x.id)}
+              <Labelled label={words.pieces}>
+                <View style={styles.stepper}>
+                  <StepButton
+                    label={words.fewer}
+                    sign="−"
+                    disabled={!draftPieces}
+                    onPress={() => stepStock(-1)}
+                  />
+                  <FormField
+                    error={draftPieces === undefined ? p.stockInvalid : undefined}
+                    accessibilityLabel={p.stockIn}
+                    keyboardType="number-pad"
+                    value={piecesText}
+                    onChangeText={(stock) => setDraft({ ...draft, stock })}
+                    containerStyle={{ flex: 1 }}
+                    style={[styles.input, styles.pieces]}
+                  />
+                  <StepButton
+                    label={words.moreStock}
+                    sign="+"
+                    disabled={draftPieces === undefined || steppedStock(1) === undefined}
+                    onPress={() => stepStock(1)}
+                  />
+                </View>
+              </Labelled>
+              <Labelled label={words.price + ' (' + currencySign(salon.currency) + ')'}>
+                <FormField
+                  error={draftPrice === null ? p.priceInvalid : undefined}
+                  accessibilityLabel={fill(p.priceIn, { currency: currencySign(salon.currency) })}
+                  keyboardType="decimal-pad"
+                  value={draft.price}
+                  onChangeText={(price) => setDraft({ ...draft, price })}
+                  style={styles.input}
+                />
+              </Labelled>
+              <Labelled label={words.name}>
+                <FormField
+                  error={nameMissing && !draft.name.trim() ? p.nameRequired : undefined}
+                  accessibilityLabel={p.name}
+                  value={draft.name}
+                  maxLength={80}
+                  onChangeText={(name) => setDraft({ ...draft, name })}
+                  style={styles.input}
+                />
+              </Labelled>
+              <Labelled label={words.barcode}>
+                <FormField
+                  error={
+                    draftBarcode === undefined
+                      ? p.barcodeInvalid
+                      : error === p.barcodeTaken
+                        ? error
+                        : undefined
+                  }
+                  accessibilityLabel={p.barcodeNew}
+                  placeholder="—"
+                  placeholderTextColor={colors.placeholder}
+                  value={draft.barcode}
+                  maxLength={40}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  onChangeText={(barcode) => setDraft({ ...draft, barcode })}
+                  style={styles.input}
+                />
+              </Labelled>
+              <Labelled label={vat ? costLabel : `${words.cost} (${currencySign(salon.currency)})`}>
+                <FormField
+                  error={draftCost === undefined ? p.priceInvalid : undefined}
+                  accessibilityLabel={
+                    vat ? costLabel : `${p.costNew} (${currencySign(salon.currency)})`
+                  }
+                  placeholder="—"
+                  placeholderTextColor={colors.placeholder}
+                  keyboardType="decimal-pad"
+                  value={draft.cost}
+                  onChangeText={(cost) => setDraft({ ...draft, cost })}
+                  style={styles.input}
+                />
+              </Labelled>
+              <PurchaseVat
+                locale={props.locale}
+                vat={vat}
+                cost={draft.cost}
+                hasVat={draft.costHasVat}
+                money={money}
+                onChange={(costHasVat) => setDraft({ ...draft, costHasVat })}
+              />
+              <Labelled label={words.supplier}>
+                <FormField
+                  accessibilityLabel={p.supplierNew}
+                  placeholder="—"
+                  placeholderTextColor={colors.placeholder}
+                  value={draft.supplier}
+                  maxLength={80}
+                  onChangeText={(supplier) => setDraft({ ...draft, supplier })}
+                  style={styles.input}
+                />
+              </Labelled>
+              <Labelled label={words.low}>
+                <FormField
+                  error={draftLow === undefined ? p.stockInvalid : undefined}
+                  accessibilityLabel={p.lowIn}
+                  placeholder="—"
+                  placeholderTextColor={colors.placeholder}
+                  keyboardType="number-pad"
+                  value={draft.low}
+                  onChangeText={(low) => setDraft({ ...draft, low })}
+                  style={styles.input}
+                />
+              </Labelled>
               <FormButton
                 label={p.save}
                 busy={busy}
@@ -586,7 +586,7 @@ export function ProductListSection(props: {
                   !!unconfirmed[x.id] ||
                   draftPrice === null ||
                   draftCost === undefined ||
-                  draftStock === undefined ||
+                  draftPieces === undefined ||
                   draftLow === undefined ||
                   draftBarcode === undefined
                 }
@@ -601,7 +601,7 @@ export function ProductListSection(props: {
                       name: draft.name.trim(),
                       priceGrosze: draftPrice ?? x.priceGrosze,
                       purchasePriceGrosze: draftCost ?? null,
-                      ...(draft.stock === null ? {} : { stockQuantity: draftStock ?? null }),
+                      ...(draft.stock === null ? {} : { stockQuantity: draftPieces ?? null }),
                       lowStockAt: draftLow ?? null,
                       supplier: draft.supplier.trim() || null,
                       barcode: draftBarcode ?? null,
@@ -609,12 +609,11 @@ export function ProductListSection(props: {
                   ).then((ok) => ok && setEditId(null));
                 }}
               />
-              <Button kind="secondary" label={p.cancel} onPress={() => setEditId(null)} />
-            </View>
-          </FormCard>
+              <Button kind="link" label={p.cancel} onPress={() => setEditId(null)} />
+            </FormCard>
+          </View>
         ) : (
           <ProductRow
-            onRendered={!selected && index === shown.length - 1 ? setEndRendered : undefined}
             product={x}
             t={t}
             api={api}
@@ -922,15 +921,6 @@ function ProductSeparator() {
   return <View style={styles.separator} />;
 }
 
-/** Up to this many products are rendered without batches. */
-const SHORT_LIST = 40;
-
-/** Reports that the last row of the list has been rendered. */
-function ListEnd({ onRendered }: { onRendered: (rendered: boolean) => void }) {
-  useEffect(() => onRendered(true), [onRendered]);
-  return null;
-}
-
 const productKey = (product: Product) => product.id;
 // Keep the taller detail view out of the list row measurement cache.
 const detailKey = (product: Product) => 'detail-' + product.id;
@@ -950,6 +940,93 @@ export function createCatalogCardLoader(fetchCard: (id: string) => Promise<Catal
   };
 }
 
+function useCatalogCard(id: string | null, loadCard: (id: string) => Promise<CatalogProduct>) {
+  const [result, setResult] = useState<
+    { id: string; card: CatalogProduct } | { id: string; error: unknown } | null
+  >(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!id) return;
+    let current = true;
+    loadCard(id).then(
+      (card) => {
+        if (current) setResult({ id, card });
+      },
+      (error: unknown) => {
+        if (current) setResult({ id, error: error ?? null });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [id, loadCard, attempt]);
+  const details = result?.id === id ? result : null;
+  return {
+    card: details && 'card' in details ? details.card : undefined,
+    error: details && 'error' in details ? details.error : undefined,
+    retry: () => {
+      setResult(null);
+      setAttempt((value) => value + 1);
+    },
+  };
+}
+
+/** The product being edited, above its form. */
+function EditedProduct({
+  product,
+  api,
+  loadCard,
+}: {
+  product: Product;
+  api: BusinessApi;
+  loadCard: (id: string) => Promise<CatalogProduct>;
+}) {
+  const { card } = useCatalogCard(product.catalogProductId, loadCard);
+  const { name, volume } = splitVolume(product.name);
+  return (
+    <View style={[styles.listCard, styles.productRow]}>
+      <ProductPhoto expanded={false} photoId={card?.photoId} api={api} />
+      <Text style={[styles.name, { flex: 1 }]}>{[name, volume].filter(Boolean).join(' · ')}</Text>
+    </View>
+  );
+}
+
+function Labelled({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <View style={{ gap: 4 }}>
+      <Text style={styles.muted}>{label}</Text>
+      {children}
+    </View>
+  );
+}
+
+function StepButton({
+  label,
+  sign,
+  disabled,
+  onPress,
+}: {
+  label: string;
+  sign: string;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.step, disabled && { opacity: 0.5 }]}
+    >
+      <Text aria-hidden style={styles.stepText}>
+        {sign}
+      </Text>
+    </Pressable>
+  );
+}
+
 const ProductRow = memo(function ProductRow({
   product,
   t,
@@ -962,7 +1039,6 @@ const ProductRow = memo(function ProductRow({
   more,
   onToggle,
   onReload,
-  onRendered,
   children,
 }: {
   product: Product;
@@ -976,33 +1052,10 @@ const ProductRow = memo(function ProductRow({
   more: boolean;
   onToggle: (id: string | null) => void;
   onReload: () => Promise<void>;
-  /** Set only on the last row of the list. */
-  onRendered: ((rendered: boolean) => void) | undefined;
   children: ReactNode;
 }) {
-  useEffect(() => onRendered?.(true), [onRendered]);
   const id = product.catalogProductId;
-  const [result, setResult] = useState<
-    { id: string; card: CatalogProduct } | { id: string; error: unknown } | null
-  >(null);
-  const [attempt, retry] = useState(0);
-  useEffect(() => {
-    if (!id) return;
-    let current = true;
-    loadCard(id).then(
-      (card) => {
-        if (current) setResult({ id, card });
-      },
-      (error: unknown) => {
-        if (current) setResult({ id, error });
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [id, loadCard, attempt]);
-  const details = result?.id === id ? result : null;
-  const card = details && 'card' in details ? details.card : undefined;
+  const { card, error, retry } = useCatalogCard(id, loadCard);
   const p = t.products;
   const price = useMemo(
     () =>
@@ -1017,6 +1070,7 @@ const ProductRow = memo(function ProductRow({
       : product.stockQuantity === 0
         ? p.stockNone
         : fill(t.shop.pieces, { n: String(product.stockQuantity) });
+  const { name, volume } = splitVolume(product.name);
   const status = !product.active ? p.notSold : !product.inSalonShop ? p.hidden : null;
   return (
     <View style={expanded ? styles.detail : styles.listCard}>
@@ -1032,7 +1086,8 @@ const ProductRow = memo(function ProductRow({
         <ProductPhoto expanded={expanded} photoId={card?.photoId} api={api} />
         <View style={[styles.summaryBody, expanded && styles.detailBody]}>
           <View style={expanded ? undefined : styles.productName}>
-            <Text style={styles.name}>{product.name}</Text>
+            <Text style={styles.name}>{name}</Text>
+            {volume && <Text style={styles.muted}>{volume}</Text>}
             {status && <Text style={styles.muted}>{status}</Text>}
           </View>
           <View style={expanded ? styles.detailAmounts : styles.productAmounts}>
@@ -1057,17 +1112,10 @@ const ProductRow = memo(function ProductRow({
           {children}
           {id &&
             !card &&
-            (details && 'error' in details ? (
+            (error !== undefined ? (
               <View>
-                <ErrorText>{errorText(details.error, t)}</ErrorText>
-                <Button
-                  kind="secondary"
-                  label={t.day.refresh}
-                  onPress={() => {
-                    setResult(null);
-                    retry((value) => value + 1);
-                  }}
-                />
+                <ErrorText>{errorText(error, t)}</ErrorText>
+                <Button kind="secondary" label={t.day.refresh} onPress={retry} />
               </View>
             ) : (
               <Text style={styles.muted} role="status">
@@ -1150,25 +1198,25 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
   },
-  addButton: {
-    flex: 1,
-    backgroundColor: colors.ink,
-    minHeight: 48,
-    borderRadius: 28,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    justifyContent: 'center',
+  heading: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-  },
-  addLabel: { color: colors.card, fontSize: 16, fontWeight: '700', textAlign: 'center' },
-  operations: {
-    marginVertical: 8,
+    justifyContent: 'space-between',
     gap: 8,
-    padding: 14,
-    borderRadius: 16,
-    backgroundColor: colors.card,
   },
-  summary: { color: colors.ink, fontSize: 15, fontWeight: '600' },
+  title: { fontSize: 18, fontWeight: '700', color: colors.ink, flexShrink: 1 },
+  stepper: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  step: {
+    minWidth: 52,
+    minHeight: 52,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.soft,
+  },
+  stepText: { fontSize: 24, fontWeight: '600', color: colors.ink },
+  pieces: { minHeight: 52, textAlign: 'center', fontSize: 20, fontWeight: '700' },
   headerSpacing: { paddingBottom: 8 },
   separator: { height: 8 },
   header: { gap: 12 },

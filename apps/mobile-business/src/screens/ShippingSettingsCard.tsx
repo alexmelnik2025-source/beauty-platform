@@ -72,7 +72,7 @@ export function ShippingSettingsCard({
   const words = simpleShopWords[locale];
   const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);
   const [draft, setDraft] = useState<boolean | null>(null);
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
   // Keep only local edits so a version refresh updates the other fields before retry.
   const [priceDraft, setPrice] = useState<string>();
   const [thresholdDraft, setThreshold] = useState<string>();
@@ -98,7 +98,7 @@ export function ShippingSettingsCard({
   );
   const toggleError = retryToggle ? inlineError(errors.form ?? '') || t.offline.title : '';
   const changed = enabled !== confirmed;
-  const showDetails = (enabled || changed) && expanded;
+  const showDetails = expanded;
   function edit(field?: string) {
     setErrors((previous) => (field ? { ...previous, [field]: undefined, form: undefined } : {}));
     setSaved(false);
@@ -193,52 +193,63 @@ export function ShippingSettingsCard({
   }
   return (
     <>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
-        <Pressable
-          style={{
-            flexGrow: 1,
-            flexBasis: fontScale >= 1.5 ? '100%' : 0,
-            minWidth: 'auto',
-            maxWidth: '100%',
-            minHeight: 48,
-            justifyContent: 'center',
-          }}
-          accessibilityRole={enabled ? 'button' : 'header'}
-          accessibilityLabel={
-            Platform.OS === 'web' ? s.title : words.courier + '. ' + words.payment
-          }
-          accessibilityState={{ expanded: enabled ? showDetails : undefined }}
-          aria-expanded={enabled ? showDetails : undefined}
-          disabled={!enabled || hasErrors || busy}
-          onPress={() => setExpanded(!showDetails)}
-        >
+      <Pressable
+        style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+        accessibilityRole="button"
+        accessibilityLabel={Platform.OS === 'web' ? s.title : words.courier}
+        accessibilityHint={words.courierHint}
+        accessibilityState={{ expanded: showDetails }}
+        aria-expanded={showDetails}
+        // An unsaved change or its error must stay in sight.
+        disabled={showDetails && (changed || hasErrors || busy)}
+        onPress={() => setExpanded(!showDetails)}
+      >
+        <View style={{ flex: 1 }}>
           <Text style={{ fontWeight: '600', fontSize: 16, color: colors.ink }}>
             {words.courier}
           </Text>
-          <Text style={{ color: colors.muted }}>{words.payment}</Text>
-        </Pressable>
-        <Switch
-          trackColor={{ true: colors.accent, false: colors.line }}
-          ios_backgroundColor={colors.line}
-          thumbColor={colors.card}
-          style={switchTouchTarget}
-          accessibilityLabel={toggleError ? s.enable + '. ' + toggleError : s.enable}
-          value={checked}
-          disabled={!editable}
-          onValueChange={(value) => {
-            edit();
-            setDraft(value);
-            setExpanded(true);
-          }}
-        />
-      </View>
-      {retryToggle &&
+          <Text style={{ fontSize: 14, color: colors.muted }}>{words.courierHint}</Text>
+        </View>
+        <Text aria-hidden style={{ fontSize: 20, color: colors.muted }}>
+          {showDetails ? '⌄' : '›'}
+        </Text>
+      </Pressable>
+      {showDetails && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+          <View
+            style={{
+              flexGrow: 1,
+              flexBasis: fontScale >= 1.5 ? '100%' : 0,
+              minWidth: 'auto',
+              maxWidth: '100%',
+            }}
+          >
+            <Text style={{ fontSize: 16, color: colors.ink }}>{s.enable}</Text>
+            </View>
+          <Switch
+            trackColor={{ true: colors.accent, false: colors.line }}
+            ios_backgroundColor={colors.line}
+            thumbColor={colors.card}
+            style={switchTouchTarget}
+            accessibilityLabel={toggleError ? s.enable + '. ' + toggleError : s.enable}
+            value={checked}
+            disabled={!editable}
+            onValueChange={(value) => {
+              edit();
+              setDraft(value);
+              setExpanded(true);
+            }}
+          />
+        </View>
+      )}
+      {showDetails &&
+        retryToggle &&
         (errors.form ? (
           <FieldError message={inlineError(errors.form ?? '')} />
         ) : (
           <Text style={{ color: colors.danger }}>{t.retry}</Text>
         ))}
-      {showDetails && (
+      {showDetails && (enabled || changed) && (
         <>
           {(
             [
@@ -273,15 +284,15 @@ export function ShippingSettingsCard({
           <Text style={{ color: colors.muted }}>{s.returns}</Text>
         </>
       )}
-      {!retryToggle && <FieldError message={inlineError(errors.form ?? '')} />}
-      {canEdit && (enabled || changed) && (
+      {showDetails && !retryToggle && <FieldError message={inlineError(errors.form ?? '')} />}
+      {showDetails && canEdit && (enabled || changed) && (
         <Button
           label={retryToggle ? s.save + ' · ' + (enabled ? t.visit.yes : t.visit.no) : s.save}
           busy={busy}
           onPress={save}
         />
       )}
-      {saved && (
+      {showDetails && saved && (
         <Text role="status" accessibilityLiveRegion="polite">
           {t.salon.saved}
         </Text>

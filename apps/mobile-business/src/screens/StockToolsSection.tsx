@@ -134,13 +134,10 @@ export function StockToolsSection({
   const summary = useMemo(() => {
     if (!products) return '';
     const active = products.filter((x) => x.active);
-    return fill(
-      pluralForm(locale, active.length) === 'one' ? t.shop.summaryOne : t.shop.summary,
-      {
-        shown: String(active.filter((x) => x.inSalonShop).length),
-        all: String(active.length),
-      },
-    );
+    return fill(pluralForm(locale, active.length) === 'one' ? t.shop.summaryOne : t.shop.summary, {
+      shown: String(active.filter((x) => x.inSalonShop).length),
+      all: String(active.length),
+    });
   }, [products, t.shop, locale]);
   return (
     <View style={styles.operations}>
@@ -195,7 +192,7 @@ export function StockToolsSection({
           onSaved={(result) => {
             onProductsChanged(result.list);
             setDeliveryOpen(false);
-                        setDeliveryDone(
+            setDeliveryDone(
               fill(p.deliveryDone, {
                 pieces: String(result.pieces),
                 products: String(result.products),
@@ -215,7 +212,7 @@ export function StockToolsSection({
           onSaved={(result) => {
             onProductsChanged(result.products);
             setStocktake(false);
-                        setStocktakeDone(
+            setStocktakeDone(
               fill(p.stocktakeDone, {
                 changed: String(result.changed),
                 missing: String(result.missingPieces),

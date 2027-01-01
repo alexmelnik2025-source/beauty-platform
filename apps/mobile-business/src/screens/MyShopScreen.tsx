@@ -1,16 +1,15 @@
 import { screenRead } from '../network';
 import { useTabPage } from '../tabPage';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale, Product, ProductList } from '../api';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { CounterSaleScreen } from './CounterSaleScreen';
-import { counterSaleWords } from './counterSaleWords';
 import { ShopOrdersScreen } from './ShopOrdersScreen';
-import { reservations } from './ShippingOrderRow';
-import { pickupQuantity } from './pickupQuantity';
-import { fill } from '../i18n';
+import { useOrderCount } from './orderReads';
+import { simpleShopWords } from './simpleShopWords';
+import { StockToolsSection } from './StockToolsSection';
 import { Button, colors, ErrorText, Heading, Pressable } from '../ui';
 import { inventoryCache, invalidateSaleStock } from './ProductSalesSection';
 import { ProductListSection } from './ProductListSection';
@@ -97,7 +96,8 @@ export function MyShopScreen(props: {
 }) {
   const { api, t, salon, onBack } = props;
   const s = t.shop;
-  const [tab, setTab] = useState<'products' | 'shopSettingsTab' | 'orders' | 'sale'>('products');
+  const words = simpleShopWords[props.locale];
+  const [tab, setTab] = useState<'products' | 'settings' | 'stock' | 'orders' | 'sale'>('products');
   const [productId, setProductId] = useState<string | null>(null);
   const active = useTabPage(tab !== 'products' || productId !== null);
   const [inventory, setInventory] = useState<ProductList | null>(null);
@@ -110,6 +110,7 @@ export function MyShopScreen(props: {
     setInventory((current) => current && { ...current, products });
   };
   const [error, setError] = useState<string | null>(null);
+  const orders = useOrderCount(api, salon, active && tab === 'products');
   const pendingRead = useRef<AbortController | null>(null);
   const load = useCallback(
     async function readProducts(force = true) {
@@ -151,25 +152,13 @@ export function MyShopScreen(props: {
       setTab('products');
       return;
     }
-    if (tab === 'shopSettingsTab') {
+    if (tab === 'settings') {
       // The first import can be made in the cabinet while Base is being configured.
       if (!inventoryCache.peek(salon, salon.orgId + '/' + salon.locationId)?.products.length)
         inventoryCache.clear(salon);
       return;
     }
-    if (tab === 'orders') {
-      return () => {
-        // This shortcut is only available for nonzero stock reservations.
-        // An empty or unfinished order read cannot confirm the badge on return.
-        const scope = salon.orgId + '/' + salon.locationId;
-        const open = reservations.open.peek(salon, scope);
-        if (!open?.orders.length) inventoryCache.clear(salon);
-        // Keep the catalogue on a failed refresh, but discard a count contradicted by orders.
-        if (open?.orders.length === 0) {
-          setInventory((current) => current && { ...current, reserved: [] });
-        }
-      };
-    }
+    if (tab === 'orders') return;
     void load(false);
     return () => {
       inventoryRevision.current++;
@@ -183,7 +172,8 @@ export function MyShopScreen(props: {
     if (!active || tab === 'sale') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (productId) setProductId(null);
-      else if (tab === 'orders') setTab('products');
+      else if (tab === 'stock') setTab('settings');
+      else if (tab !== 'products') setTab('products');
       else onBack();
       return true;
     });
@@ -192,75 +182,111 @@ export function MyShopScreen(props: {
 
   if (tab === 'orders') return <ShopOrdersScreen {...props} onBack={() => setTab('products')} />;
   if (tab === 'sale') return <CounterSaleScreen {...props} onBack={() => setTab('products')} />;
-  const pending = pickupQuantity(inventory?.reserved);
-  const header = (
-    <View style={styles.header}>
-      {productId ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={s.back}
-          style={{ minHeight: 44, justifyContent: 'center' }}
-          onPress={() => setProductId(null)}
-        >
-          <Text style={styles.pickupLabel}>‹ {s.title}</Text>
-        </Pressable>
-      ) : (
-        <>
-          <Heading>{s.title}</Heading>
-          <Button label={counterSaleWords[props.locale].title} onPress={() => setTab('sale')} />
-          {tab === 'products' && pending > 0 && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setTab('orders')}
-              style={styles.pickup}
-            >
-              <Text style={styles.pickupLabel}>
-                {t.businessMenu.orders.tabOpen} · {fill(s.pieces, { n: String(pending) })}
-              </Text>
-            </Pressable>
-          )}
-          <View style={styles.tabs} accessibilityRole="tablist">
-            {(['products', 'shopSettingsTab'] as const).map((item) => (
-              <Pressable
-                accessibilityLabel={t.navigation[item]}
-                key={item}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: tab === item }}
-                aria-selected={tab === item}
-                onPress={() => {
-                  if (item !== tab) {
-                    setError(null);
-                    setTab(item);
-                  }
-                }}
-                style={[styles.tab, tab === item && styles.tabOn]}
-              >
-                <Text style={[styles.tabText, tab === item && styles.selectedText]}>
-                  {t.navigation[item]}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </>
-      )}
-      {error ? (
-        <>
-          <ErrorText>{error}</ErrorText>
-          <Button label={t.retry} onPress={load} />
-        </>
-      ) : null}
-    </View>
-  );
-
-  if (tab === 'shopSettingsTab') {
+  if (tab === 'settings')
     return (
       <ShopSettingsScreen
         {...props}
-        header={header}
+        onBack={() => setTab('products')}
+        onStock={() => {
+          setError(null);
+          setTab('stock');
+        }}
         onSynced={() => invalidateSaleStock(salon, false)}
       />
     );
-  }
+  const problem = error ? (
+    <>
+      <ErrorText>{error}</ErrorText>
+      <Button label={t.retry} onPress={load} />
+    </>
+  ) : null;
+  if (tab === 'stock')
+    return (
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        style={{ backgroundColor: colors.background }}
+        contentContainerStyle={{ padding: 16, gap: 12 }}
+      >
+        <Back label={words.settings} a11yLabel={s.back} onPress={() => setTab('settings')} />
+        <Heading>{words.stock}</Heading>
+        {problem}
+        {!error && incomplete ? (
+          <>
+            <ErrorText>{t.error.generic}</ErrorText>
+            <Button label={t.retry} onPress={load} />
+          </>
+        ) : null}
+        {inventory && !incomplete ? (
+          <StockToolsSection
+            api={api}
+            t={t}
+            locale={props.locale}
+            salon={salon}
+            inventory={inventory}
+            onProductsChanged={updateProducts}
+          />
+        ) : !error && !incomplete ? (
+          <Text role="status" accessibilityLiveRegion="polite">
+            {t.loading}
+          </Text>
+        ) : null}
+      </ScrollView>
+    );
+  const header = (
+    <View style={styles.header}>
+      {productId ? (
+        <Back label={s.title} a11yLabel={s.back} onPress={() => setProductId(null)} />
+      ) : (
+        <>
+          <View style={styles.top}>
+            <Heading>{s.title}</Heading>
+            <Button
+              kind="secondary"
+              compact
+              label={'⚙ ' + t.navigation.shopSettingsTab}
+              a11yLabel={words.settings}
+              onPress={() => {
+                setError(null);
+                setTab('settings');
+              }}
+            />
+          </View>
+          <View style={styles.tiles}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={words.sell}
+              accessibilityHint={words.sellHint}
+              onPress={() => setTab('sale')}
+              style={[styles.tile, styles.sell]}
+            >
+              <Text style={[styles.tileTitle, { color: colors.card }]}>{words.sell}</Text>
+              <Text style={[styles.tileHint, { color: colors.card }]}>{words.sellHint}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={orders ? words.hand + ' · ' + orders : words.hand}
+              accessibilityHint={words.handHint}
+              onPress={() => setTab('orders')}
+              style={styles.tile}
+            >
+              <View style={styles.tileTop}>
+                <Text style={styles.tileTitle}>{words.hand}</Text>
+                {orders ? (
+                  <View style={styles.badge} testID="orders-badge">
+                    <Text style={styles.badgeText}>{orders}</Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text style={styles.tileHint}>{words.handHint}</Text>
+            </Pressable>
+          </View>
+        </>
+      )}
+      {problem}
+    </View>
+  );
+
   return (
     <ShopProducts
       {...props}
@@ -276,41 +302,76 @@ export function MyShopScreen(props: {
   );
 }
 
+function Back({
+  label,
+  a11yLabel,
+  onPress,
+}: {
+  label: string;
+  a11yLabel: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={a11yLabel}
+      style={styles.back}
+      onPress={onPress}
+    >
+      <Text style={styles.backText}>‹ {label}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   header: { gap: 12 },
-  pickup: {
-    backgroundColor: colors.card,
-    borderRadius: 16,
-    minHeight: 48,
-    padding: 14,
+  back: {
+    minHeight: 44,
     justifyContent: 'center',
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
   },
-  pickupLabel: { fontWeight: '700', fontSize: 16, color: colors.ink },
-  tabs: {
+  backText: { fontWeight: '700', fontSize: 16, color: colors.ink },
+  top: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    padding: 4,
-    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  // Side by side on a phone; large letters put the second tile on its own line.
+  tile: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 130,
+    minWidth: 'auto',
+    minHeight: 120,
+    padding: 14,
+    gap: 12,
+    justifyContent: 'space-between',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: colors.line,
     backgroundColor: colors.card,
   },
-  tab: {
-    flexGrow: 1,
-    minWidth: '50%',
-    maxWidth: '100%',
-    paddingVertical: 6,
-    minHeight: 44,
-    paddingHorizontal: 4,
+  sell: { backgroundColor: colors.ink, borderColor: colors.ink },
+  tileTop: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 24,
+    justifyContent: 'space-between',
+    gap: 6,
   },
-  tabOn: { backgroundColor: colors.ink },
-  selectedText: { color: colors.card },
-  tabText: {
-    textAlign: 'center',
-    maxWidth: '100%',
-    color: colors.ink,
-    fontSize: 13,
-    fontWeight: '600',
+  tileTitle: { fontSize: 19, fontWeight: '700', color: colors.ink },
+  tileHint: { fontSize: 14, color: colors.muted },
+  badge: {
+    minWidth: 28,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 14,
+    alignItems: 'center',
+    backgroundColor: colors.tabActive,
   },
+  badgeText: { fontSize: 14, fontWeight: '700', color: colors.card },
 });

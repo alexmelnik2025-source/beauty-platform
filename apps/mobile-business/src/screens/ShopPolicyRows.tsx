@@ -140,6 +140,19 @@ export function ShopPolicyRows({
   const presets = [...new Set([3, 7, 14, 30, confirmedDays, days])];
   return (
     <>
+      <View style={[styles.row, { flexWrap: 'wrap' }]}>
+        {label(w.pause, w.reason)}
+        <Switch
+          trackColor={{ true: colors.accent, false: colors.line }}
+          ios_backgroundColor={colors.line}
+          thumbColor={colors.card}
+          style={switchTouchTarget}
+          accessibilityLabel={w.pause}
+          disabled={disabled}
+          value={location.shopPaused ?? false}
+          onValueChange={(shopPaused) => void save({ shopPaused })}
+        />
+      </View>
       {(
         [
           ['days', w.hold, w.missed, holdLabel(locale, confirmedDays)],
@@ -172,19 +185,6 @@ export function ShopPolicyRows({
           <Text style={{ ...styles.muted, fontSize: 16, maxWidth: '100%' }}>{value} ›</Text>
         </Pressable>
       ))}
-      <View style={[styles.row, { flexWrap: 'wrap' }]}>
-        {label(w.pause, w.reason)}
-        <Switch
-          trackColor={{ true: colors.accent, false: colors.line }}
-          ios_backgroundColor={colors.line}
-          thumbColor={colors.card}
-          style={switchTouchTarget}
-          accessibilityLabel={w.pause}
-          disabled={disabled}
-          value={location.shopPaused ?? false}
-          onValueChange={(shopPaused) => void save({ shopPaused })}
-        />
-      </View>
       {!sheet && <FieldError message={error.message} />}
       {sheet && (
         <Modal transparent animationType="slide" onRequestClose={close}>
