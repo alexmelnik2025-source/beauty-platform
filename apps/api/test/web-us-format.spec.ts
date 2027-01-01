@@ -5,7 +5,9 @@ import { DICTIONARIES } from '../../web/lib/i18n/locales';
 import { distanceText } from '../../web/lib/location';
 import { openStatus, openStatusText, salonNow } from '../../web/lib/open-status';
 import { dialForTimeZone, dialOf, formatPhone, normalizePhone } from '../../web/lib/phone';
+import { salonJsonLd, salonMetadata } from '../../web/lib/seo';
 import { formatDay, formatMoment, formatPrice, formatServicePrice } from '../../web/lib/time';
+import type { PublicLocation } from '../../web/lib/types';
 import {
   addressText,
   clockText,
@@ -148,6 +150,33 @@ describe('website: American salons', () => {
       expect(addressText({ ...warsaw, state })).toBe('ul. Prosta 1, 00-001 Warszawa');
       expect(addressText({ ...warsaw, state }, { short: true })).toBe('ul. Prosta 1, Warszawa');
     }
+  });
+
+  it('tells search engines the state', () => {
+    const salon = {
+      slug: 'main-st',
+      name: 'Main St Barbers',
+      addressLine: '123 Main St',
+      postalCode: '78701',
+      city: 'Austin',
+      timezone: 'America/Chicago',
+      currency: 'USD',
+      photos: [],
+      services: [],
+      openingHours: [],
+    } as unknown as PublicLocation;
+    const us = { ...salon, state: 'TX' } as PublicLocation;
+    expect(salonJsonLd(us, 'en').address).toMatchObject({
+      addressRegion: 'TX',
+      addressCountry: 'US',
+    });
+    expect(salonMetadata(us, 'en').description).toContain('123 Main St, Austin, TX');
+    expect(salonJsonLd(salon, 'en').address).toEqual({
+      '@type': 'PostalAddress',
+      streetAddress: '123 Main St',
+      addressLocality: 'Austin',
+      postalCode: '78701',
+    });
   });
 
   it('knows 50 states and DC, each with a zone a salon can choose', () => {

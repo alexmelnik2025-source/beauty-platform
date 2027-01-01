@@ -5,8 +5,9 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { api, ApiError } from '@/lib/api';
 import { announceClientSession } from '@/lib/client-session';
 import { bookWithHref, favoriteSpecialists, type FavoriteSpecialist } from '@/lib/favorite';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { formatDay, formatPrice } from '@/lib/time';
+import { clockText, deviceTimeZone, salonTag } from '@/lib/us';
 import type {
   ClientAppointment,
   ClientDataExport,
@@ -299,7 +300,6 @@ function VisitList({
   onSignedOut: () => void;
 }) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
   const [items, setItems] = useState<ClientAppointment[] | null>(null);
   // Task 203: "Twoi specjaliści" above the coming visits, from the client's own history.
   const [mine, setMine] = useState<FavoriteSpecialist[]>([]);
@@ -481,13 +481,14 @@ function VisitList({
       ) : (
         <ul className="list">
           {shown.map((a) => {
+            const tag = salonTag(locale, a.timezone);
             const again = scope === 'past' ? bookAgainHref(locale, a) : null;
             return (
               <li key={a.id}>
                 <Link className="list-row" href={`/${locale}/c/${a.id}`}>
                   <span className="grow">
                     <strong>
-                      {a.time} · {formatDay(a.date, tag, { short: true })}
+                      {clockText(a.time, tag)} · {formatDay(a.date, tag, { short: true })}
                     </strong>
                     <span className="small">
                       {a.service.name} · {a.staff.displayName} ·{' '}
@@ -607,7 +608,8 @@ function VisitSummaryToggle({
 /** Task 292: how many visits took place, in how many salons, since when, and what they cost. */
 function VisitSummary({ summary }: { summary: ClientVisitSummary }) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  // Visits in every salon together: the reader's own place decides.
+  const tag = salonTag(locale, deviceTimeZone());
   const since = summary.firstVisitAt
     ? new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'long', year: 'numeric' }).format(
         new Date(summary.firstVisitAt),

@@ -7,6 +7,7 @@ import { api, ApiError } from '@/lib/api';
 import { errorText, useI18n } from '@/lib/i18n';
 import { useOnReturn } from '@/lib/on-return';
 import type { ClientFavorites as Favorites, FavoriteSalon } from '@/lib/types';
+import { addressText } from '@/lib/us';
 import { FieldError, RetryBox, Spinner } from '../ui';
 
 /**
@@ -78,9 +79,7 @@ export function ClientFavorites({ onSignedOut }: { onSignedOut: () => void }) {
               <h2>
                 <Link href={`/${locale}/b/${salon.slug}`}>{salon.name}</Link>
               </h2>
-              <span className="muted small">
-                {salon.addressLine}, {salon.postalCode} {salon.city}
-              </span>
+              <span className="muted small">{addressText(salon)}</span>
               {salon.bookable ? (
                 <OpenNow salon={salon} />
               ) : (

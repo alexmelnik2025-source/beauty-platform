@@ -2,15 +2,17 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { errorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, useI18n } from '@/lib/i18n';
 import { formatDay } from '@/lib/time';
 import type { PublicWaitlistEntry } from '@/lib/types';
+import { clockText, deviceTimeZone, salonTag } from '@/lib/us';
 import { FieldError, LanguageSwitch, RetryBox, Spinner } from '../ui';
 
 /** Task 50: what the client waits for (salon, service, specialist, day) and "leave the list". */
 export function WaitlistEntryView({ token }: { token: string }) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  // The entry does not say where the salon is: the reader's own place decides.
+  const tag = salonTag(locale, deviceTimeZone());
   const [entry, setEntry] = useState<PublicWaitlistEntry | null>(null);
   const [missing, setMissing] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -82,7 +84,9 @@ export function WaitlistEntryView({ token }: { token: string }) {
           </p>
           <p className="muted">
             {formatDay(entry.date, tag)}
-            {entry.windowFrom && entry.windowTo ? `, ${entry.windowFrom}–${entry.windowTo}` : ''}
+            {entry.windowFrom && entry.windowTo
+              ? `, ${clockText(entry.windowFrom, tag)}–${clockText(entry.windowTo, tag)}`
+              : ''}
           </p>
           <p className="note" role="status">
             {

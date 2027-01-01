@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { DICTIONARIES, fill, LOCALE_TAGS, LOCALES, type Locale } from './i18n/locales';
 import type { PublicLocation, PublicReviews } from './types';
+import type { SalonAddress } from './us';
 
 /**
  * Search engines (task 130). Public pages (the salon catalogue and each salon's booking page)
@@ -93,7 +94,10 @@ export async function publicSalonSlugs(): Promise<string[]> {
 
 export function salonMetadata(salon: PublicLocation, locale: Locale): Metadata {
   const t = DICTIONARIES[locale].seo;
-  const values = { name: salon.name, city: salon.city, address: salon.addressLine };
+  const { state }: SalonAddress = salon;
+  // "Austin, TX" in the USA.
+  const city = state ? `${salon.city}, ${state}` : salon.city;
+  const values = { name: salon.name, city, address: salon.addressLine };
   const description = salon.description?.trim()
     ? salon.description.trim().replace(/\s+/g, ' ').slice(0, 300)
     : fill(t.salonDescription, values);
@@ -134,6 +138,7 @@ export function salonJsonLd(
   rating: { average: number; count: number } | null = null,
 ): Record<string, unknown> {
   const url = `${siteUrl()}/${locale}/b/${salon.slug}`;
+  const { state }: SalonAddress = salon;
   const price = (hundredths: number) => (hundredths / 100).toFixed(2);
   return {
     '@context': 'https://schema.org',
@@ -151,6 +156,7 @@ export function salonJsonLd(
       streetAddress: salon.addressLine,
       addressLocality: salon.city,
       postalCode: salon.postalCode,
+      ...(state ? { addressRegion: state, addressCountry: 'US' } : {}),
     },
     currenciesAccepted: salon.currency,
     // Task 410: the stars clients gave on the platform (1–5), as on the page.
