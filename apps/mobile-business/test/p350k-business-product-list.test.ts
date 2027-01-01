@@ -4,6 +4,7 @@ import type { BusinessApi, Product } from '../src/api';
 import { fill } from '../src/i18n';
 import { pl } from '../src/locales/pl';
 import { ProductListSection } from '../src/screens/ProductListSection';
+import { StockToolsSection } from '../src/screens/StockToolsSection';
 
 vi.mock('react', async (original) => ({ ...(await original<typeof import('react')>()) }));
 vi.mock('react-native', () => vi.importActual('react-native-web'));
@@ -64,13 +65,22 @@ function render(products: Product[], expandedId?: string) {
   return renderToStaticMarkup(React.createElement(ProductListSection, props(products, expandedId)));
 }
 
+const stockTools = (products: Product[]) => {
+  const { api, t, locale, salon, inventory, onProductsChanged } = props(products);
+  return renderToStaticMarkup(
+    React.createElement(StockToolsSection, { api, t, locale, salon, inventory, onProductsChanged }),
+  );
+};
+
 it('offers the first product but no delivery, stocktake or reorder filter for an empty list', () => {
-  const html = render([]);
-  const populated = render([wax]);
-  expect(html).toContain(`aria-label="${p.add}"`);
+  const html = stockTools([]);
+  const populated = stockTools([wax]);
+  expect(render([])).toContain(`aria-label="${p.add}"`);
   for (const label of [p.delivery, p.stocktake, p.toOrderFilter]) {
     expect(html).not.toContain(`aria-label="${label}"`);
     expect(populated).toContain(`aria-label="${label}"`);
+    // They live in the shop settings, not above the products.
+    expect(render([wax])).not.toContain(`aria-label="${label}"`);
   }
 });
 

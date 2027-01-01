@@ -121,7 +121,7 @@ it.each([
   ['uk', '+ Товар', 'Пошук або штрихкод'],
   ['ru', '+ Товар', 'Поиск или штрихкод'],
 ] satisfies [Locale, string, string][])(
-  'loads an empty shop with localized, wrapping tabs (%s)',
+  'loads an empty shop with localized tiles and separate settings (%s)',
   async (locale, add, search) => {
     const words = simpleShopWords[locale];
     expect(Object.keys(words).sort()).toEqual(Object.keys(simpleShopWords.pl).sort());
@@ -134,23 +134,23 @@ it.each([
     expect(inventory).toEqual(empty);
     expect(loadFailed).toBe(false);
     expect(header.some((c) => c.children === page.t.shop.title)).toBe(true);
-    expect(header.find((c) => c.accessibilityRole === 'tablist')?.style).toMatchObject({
-      flexWrap: 'wrap',
-    });
-    const tabs = header.filter((c) => c.accessibilityRole === 'tab');
-    expect(tabs.map((c) => [c.accessibilityLabel, c.accessibilityState?.selected])).toEqual([
-      [page.t.navigation.products, true],
-      [page.t.navigation.shopSettingsTab, false],
-    ]);
-    for (const tab of tabs) {
-      expect(tab.style).toContainEqual(
-        expect.objectContaining({ maxWidth: '100%', minHeight: 44 }),
-      );
-      const [label] = controls(tab.children);
-      expect(label?.children).toBe(tab.accessibilityLabel);
-      expect(label?.numberOfLines).toBeUndefined();
-      expect(label?.allowFontScaling).not.toBe(false);
+    expect(header.some((c) => c.accessibilityRole === 'tab')).toBe(false);
+    const named = (label: string) => header.find((c) => c.accessibilityLabel === label);
+    for (const [label, hint] of [
+      [words.sell, words.sellHint],
+      [words.hand, words.handHint],
+    ] as const) {
+      const tile = named(label);
+      expect(tile?.accessibilityRole).toBe('button');
+      const texts = controls(tile?.children);
+      for (const text of [label, hint]) {
+        const shown = texts.find((c) => c.children === text);
+        expect(shown).toBeDefined();
+        expect(shown?.numberOfLines).toBeUndefined();
+        expect(shown?.allowFontScaling).not.toBe(false);
+      }
     }
+    expect(header.some((c) => c.label === '⚙ ' + page.t.navigation.shopSettingsTab)).toBe(true);
     page.close();
   },
 );

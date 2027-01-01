@@ -191,6 +191,7 @@ export function OrderCard({
   const finished = orderText(rawFinished).trim();
   const label = orderSummary(orderText(rawLabel).split(' · '));
   const busy = useContext(OrdersBusy);
+  const { fontScale } = useWindowDimensions();
   return (
     <View style={finished ? styles.finished : styles.card}>
       <Pressable
@@ -208,7 +209,7 @@ export function OrderCard({
       >
         {finished ? (
           <>
-            <View style={styles.info}>
+            <View style={[styles.info, fontScale >= 1.5 && { flexBasis: '100%' }]}>
               <Text style={styles.name}>{client}</Text>
               <Text style={styles.note}>{orderSummary([product, detail])}</Text>
             </View>

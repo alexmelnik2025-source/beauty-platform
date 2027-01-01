@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { BusinessApi } from '../src/api';
 import { pl } from '../src/locales/pl';
 import type { SalonChoice } from '../src/screens/SalonsScreen';
+import { simpleShopWords } from '../src/screens/simpleShopWords';
 import { ShopOrdersScreen } from '../src/screens/ShopOrdersScreen';
 
 const buttons = new Set<PressableProps>();
@@ -130,7 +131,7 @@ it('announces an empty list only after retrying a malformed shipment and refresh
   expect(shopOrders).toHaveBeenCalledTimes(2);
   expect(shippingOrders).toHaveBeenCalledTimes(3);
   expect(text(o.emptyOpen)).toBeUndefined();
-  expect(text(o.fromShop)).toBeDefined();
+  expect(text(simpleShopWords.pl.courier)).toBeDefined();
 });
 
 it('keeps the full address and labels the multiline tracking field and shipment at 320px and 200%', async () => {

@@ -320,6 +320,7 @@ const mockedApps = [
   'oi-c6',
   'oj-tab-bar-capsule',
   'ok-business-shop-tab',
+  'shop-simple',
   'ol-business-more-header',
   'om-market-cart',
   'on-visit-sticky-action',

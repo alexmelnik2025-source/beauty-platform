@@ -55,6 +55,7 @@ export function ShippingSettingsCard({
   onSaved,
   onRefresh,
   validateLocation,
+  initiallyOpen = false,
   t,
 }: {
   locale: Locale;
@@ -65,6 +66,7 @@ export function ShippingSettingsCard({
   onSaved: (location: Location) => void;
   onRefresh: () => void;
   validateLocation?: (value: Location) => boolean;
+  initiallyOpen?: boolean;
   t: Dictionary;
 }) {
   const s = t.shipping;
@@ -72,7 +74,7 @@ export function ShippingSettingsCard({
   const words = simpleShopWords[locale];
   const inlineError = useInlineError(useContext(BusinessNetworkContext), t.error.network);
   const [draft, setDraft] = useState<boolean | null>(null);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(initiallyOpen);
   // Keep only local edits so a version refresh updates the other fields before retry.
   const [priceDraft, setPrice] = useState<string>();
   const [thresholdDraft, setThreshold] = useState<string>();
@@ -225,7 +227,7 @@ export function ShippingSettingsCard({
             }}
           >
             <Text style={{ fontSize: 16, color: colors.ink }}>{s.enable}</Text>
-            </View>
+          </View>
           <Switch
             trackColor={{ true: colors.accent, false: colors.line }}
             ios_backgroundColor={colors.line}

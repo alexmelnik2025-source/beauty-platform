@@ -12,6 +12,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, type BusinessApi, type Product } from '../src/api';
 import { ProductListSection } from '../src/screens/ProductListSection';
 import { shareCsv } from '../src/share';
+import { StockToolsSection } from '../src/screens/StockToolsSection';
 import { pl } from '../src/locales/pl';
 
 vi.mock('react-native', () => vi.importActual('react-native-web'));
@@ -166,11 +167,29 @@ function setup(role: 'staff' | 'owner' = 'owner') {
       ...products.map((item) => list.props.renderItem({ item })),
     ];
   });
+  const tools = mount(() =>
+    StockToolsSection({
+      api: api as unknown as BusinessApi,
+      t: pl,
+      locale: 'pl',
+      salon: {
+        orgId: 'org',
+        locationId: 'loc',
+        city: '',
+        orgName: 'Org',
+        locationName: 'Salon',
+        currency: 'PLN',
+        role,
+      },
+      inventory: { products, sold30Days: [], reserved: [] },
+      onProductsChanged,
+    }),
+  );
   const select = (id: string | null) => render().items.find((c) => c.onToggle)!.onToggle!(id);
   const press = (s: string) => render().find(s)!.onPress!();
   const has = (text: string) => render().items.some((c) => c.children === text);
   if (role === 'owner') select('a');
-  return { api, onReload, onProductsChanged, render, press, select, has, wax };
+  return { api, onReload, onProductsChanged, render, tools, press, select, has, wax };
 }
 
 it.each([
@@ -246,8 +265,9 @@ it('does not treat a 401 as a lost write or a failed reload as a failed write', 
 it.each(['location', 'stockHistoryCsv', 'stockCsv'] as const)(
   'releases %s on timeout and shares only the retry',
   async (method) => {
-    const { api, press, render, has, select } = setup();
-    select(null);
+    const { api, tools: render } = setup();
+    const press = (label: string) => render().find(label)!.onPress!();
+    const has = (text: string) => render().items.some((c) => c.children === text);
     api[method].mockImplementationOnce(hang);
     press(pl.navigation.more + ' ▸');
     const label = method === 'stockCsv' ? p.stockCsv : historyCsv;
@@ -314,7 +334,8 @@ it('retries stalled history and keeps existing movements when refresh fails', as
 });
 
 it('fails closed on a stalled staff permission check and retries without stale access', async () => {
-  const { api, press, render } = setup('staff');
+  const { api, tools: render } = setup('staff');
+  const press = (label: string) => render().find(label)!.onPress!();
   api.permissions
     .mockResolvedValueOnce({ me: { permissions: { viewReports: true } } })
     .mockImplementationOnce(hang)

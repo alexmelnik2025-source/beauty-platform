@@ -111,7 +111,6 @@ export function MyShopScreen(props: {
     setInventory((current) => current && { ...current, products });
   };
   const [error, setError] = useState<string | null>(null);
-  const orders = useOrderCount(api, salon, active && tab === 'products');
   const pendingRead = useRef<AbortController | null>(null);
   const load = useCallback(
     async function readProducts(force = true) {
@@ -180,6 +179,8 @@ export function MyShopScreen(props: {
     });
     return () => sub.remove();
   }, [active, onBack, tab, productId]);
+
+  const orders = useOrderCount(api, salon, active && tab === 'products');
 
   if (tab === 'orders') return <ShopOrdersScreen {...props} onBack={() => setTab('products')} />;
   if (tab === 'sale') return <CounterSaleScreen {...props} onBack={() => setTab('products')} />;

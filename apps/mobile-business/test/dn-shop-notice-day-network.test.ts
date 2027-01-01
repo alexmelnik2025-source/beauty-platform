@@ -13,7 +13,8 @@ import { pl } from '../src/locales/pl';
 import { BusinessNetwork } from '../src/network';
 import { MyShopScreen } from '../src/screens/MyShopScreen';
 import { StaffShopScreen } from '../src/screens/StaffShopScreen';
-import { reservations } from '../src/screens/ShippingOrderRow';
+import { invalidateSaleStock } from '../src/screens/ProductSalesSection';
+import { simpleShopWords } from '../src/screens/simpleShopWords';
 import { Button } from '../src/ui';
 import { NoticeDayScreen } from '../src/screens/NoticeDayScreen';
 import { ShopSettingsScreen } from '../src/screens/ShopSettingsScreen';
@@ -210,12 +211,10 @@ it.each(['settings', 'orders'])(
     await m.flush();
     void m.render().props.onReload();
     await m.flush();
-    if (tab === 'settings') m.press(pl.navigation.shopSettingsTab);
-    else m.items().find((item) => item.onPress && !item.accessibilityLabel)!.onPress!();
+    m.press(tab === 'settings' ? '⚙ ' + pl.navigation.shopSettingsTab : simpleShopWords.pl.hand);
     const other = m.render();
     expect(m.reads[1]!.signal.aborted).toBe(true);
-    if (tab === 'settings') m.press(pl.navigation.products);
-    else other.props.onBack();
+    other.props.onBack();
     m.render();
     await m.flush();
     const edited = [{ name: 'Edited' }];
@@ -285,21 +284,23 @@ it('keeps the staff retry locked until the catalogue arrives', async () => {
   m.checkData();
 });
 
-it('does not restore a cleared pickup count when the inventory refresh fails', async () => {
+it('keeps the orders reachable when the inventory refresh fails after a handover', async () => {
   const m = await mount('products');
   m.reads[0]!.reply(inventory);
   await m.flush();
+  // The number comes from the orders. Here they are not read, so no number is invented from
+  // the reserved piece of the inventory.
   const pickup = () =>
-    m.items().find((item) => item.onPress && !item.accessibilityLabel && !item.label);
+    m.items().find((item) => item.accessibilityLabel === simpleShopWords.pl.hand);
   pickup()!.onPress!();
   const orders = m.render();
-  reservations.open.set(m.salon, { orders: [], openCount: 0, currency: 'PLN' }, 'org/loc');
+  invalidateSaleStock(m.salon, true);
   orders.props.onBack();
   m.render();
   await m.flush();
   m.reads[1]!.reply({}, 503);
   await m.flush();
-  expect(pickup()).toBeUndefined();
+  expect(pickup()).toBeDefined();
   m.press(pl.retry);
   await m.flush();
   m.reads[2]!.reply(inventory);

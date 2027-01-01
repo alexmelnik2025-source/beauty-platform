@@ -4,6 +4,8 @@ import { ApiError, type BusinessApi, type Product, type ProductList } from '../s
 import { fill } from '../src/i18n';
 import { pl as t } from '../src/locales/pl';
 import { ProductListSection } from '../src/screens/ProductListSection';
+import { simpleShopWords } from '../src/screens/simpleShopWords';
+import { StockToolsSection } from '../src/screens/StockToolsSection';
 
 type Control = {
   label?: string;
@@ -116,6 +118,29 @@ const wax: Product = {
   inMarketplace: false,
   catalogProductId: null,
 };
+const salon = {
+  orgId: 'org',
+  locationId: 'loc',
+  orgName: 'Org',
+  locationName: 'Salon',
+  city: '',
+  currency: 'PLN',
+  role: 'owner' as const,
+};
+function mountTools(products: Partial<Product>[]) {
+  act(() =>
+    root.render(
+      createElement(StockToolsSection, {
+        api: {} as BusinessApi,
+        t,
+        locale: 'pl',
+        salon,
+        inventory: { products } as ProductList,
+        onProductsChanged: jest.fn(),
+      }),
+    ),
+  );
+}
 function mount(products: Partial<Product>[], expandedId: string | null = null) {
   const updateProduct = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
   const read = jest.fn<() => Promise<ProductList>>();
@@ -127,15 +152,7 @@ function mount(products: Partial<Product>[], expandedId: string | null = null) {
         api: { updateProduct, products: read } as unknown as BusinessApi,
         t,
         locale: 'pl',
-        salon: {
-          orgId: 'org',
-          locationId: 'loc',
-          orgName: 'Org',
-          locationName: 'Salon',
-          city: '',
-          currency: 'PLN',
-          role: 'owner',
-        },
+        salon,
         inventory: { products } as ProductList,
         loadFailed: false,
         onProductsChanged,
@@ -209,11 +226,13 @@ it('distinguishes omitted stock from zero', () => {
 
 it('does not present a partial valuation as the stock value', () => {
   const { priceGrosze: _price, ...partial } = wax;
-  mount([partial, { ...wax, id: 'other', name: 'Other' }]);
+  const products = [partial, { ...wax, id: 'other', name: 'Other' }];
+  mountTools(products);
   act(() => press(t.products.moreStockActions));
   expect(find('products-stock-value')?.children).toContain(
     fill(t.products.stockValue, { amount: '—', n: '6' }),
   );
+  mount(products);
   expect(find('Wax')?.accessibilityHint).not.toContain('NaN');
 });
 
@@ -261,4 +280,47 @@ it('does not publish a late verification after leaving an uncertain save', async
   act(() => root.render(null));
   await act(async () => resolve({ products: [wax] } as ProductList));
   expect(onProductsChanged).not.toHaveBeenCalled();
+});
+
+const words = simpleShopWords.pl;
+const stockField = () =>
+  [...controls].find((c) => c.onChangeText && c.accessibilityLabel === t.products.stockIn)!;
+
+it('changes the number of pieces with − and +, and sends it only when it was changed', async () => {
+  const { updateProduct } = mount([{ ...wax, stockQuantity: 1 }], wax.id);
+  act(() => press(t.products.change));
+  expect(stockField().value).toBe('1');
+  await act(async () => press(t.products.save));
+  expect(updateProduct).toHaveBeenLastCalledWith(
+    'org',
+    'loc',
+    'wax',
+    expect.not.objectContaining({ stockQuantity: expect.anything() }),
+  );
+  act(() => press(t.products.change));
+  act(() => press(words.fewer));
+  expect(stockField().value).toBe('0');
+  expect(find(words.fewer)?.disabled).toBe(true);
+  act(() => press(words.moreStock));
+  act(() => press(words.moreStock));
+  await act(async () => press(t.products.save));
+  expect(updateProduct).toHaveBeenLastCalledWith(
+    'org',
+    'loc',
+    'wax',
+    expect.objectContaining({ stockQuantity: 2 }),
+  );
+});
+
+it('starts counting a product that was not counted and does not go past the limit', () => {
+  mount([{ ...wax, stockQuantity: null }], wax.id);
+  act(() => press(t.products.change));
+  expect(stockField().value).toBe('');
+  expect(find(words.fewer)?.disabled).toBe(true);
+  act(() => press(words.moreStock));
+  expect(stockField().value).toBe('1');
+  act(() => stockField().onChangeText!('100000'));
+  expect(find(words.moreStock)?.disabled).toBe(true);
+  act(() => stockField().onChangeText!('12a'));
+  expect(find(t.products.save)?.disabled).toBe(true);
 });

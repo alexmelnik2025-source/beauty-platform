@@ -740,7 +740,9 @@ function Orders({
               action={handable(order) ? words.hand : undefined}
               onPress={() => open(order.id)}
             >
-              <Text style={{ color: colors.muted, fontSize: 14 }}>{notReady(order)}</Text>
+              <Text style={{ maxWidth: '100%', color: colors.muted, fontSize: 14 }}>
+                {notReady(order)}
+              </Text>
             </OrderCard>
             {message}
           </View>
