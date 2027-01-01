@@ -740,6 +740,8 @@ export const pt: Dict = {
   ],
   loyalty: {
     ...en.loyalty,
+    sameNumber: 'O número é igual em todas as moedas, sem conversão.',
+    otherBalance: 'Saldo noutra moeda: {amount}',
     stampsCount: 'carimbos: {count}',
     pointsCount: 'pontos: {count}',
     discountLabel: '{percent}% de desconto',

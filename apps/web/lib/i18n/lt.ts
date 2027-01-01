@@ -737,6 +737,8 @@ export const lt: Dict = {
   ],
   loyalty: {
     ...en.loyalty,
+    sameNumber: 'Skaičius visomis valiutomis toks pat, be konvertavimo.',
+    otherBalance: 'Likutis kita valiuta: {amount}',
     stampsCount: 'antspaudai: {count}',
     pointsCount: 'taškai: {count}',
     discountLabel: '{percent} % nuolaida',

@@ -745,6 +745,8 @@ export const fr: Dict = {
   weekdays: ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'],
   loyalty: {
     ...en.loyalty,
+    sameNumber: 'Le nombre est le même dans chaque devise, sans conversion.',
+    otherBalance: 'Solde dans une autre devise : {amount}',
     stampsCount: 'tampons : {count}',
     pointsCount: 'points : {count}',
     discountLabel: '{percent} % de remise',
