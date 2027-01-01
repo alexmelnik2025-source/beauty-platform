@@ -2058,6 +2058,8 @@ export class ReportsService {
         createdAt: { gte: rangeStart, lt: rangeEnd },
         // Task 530: an undone payment was a mistake, not a payment.
         undoneAt: null,
+        // A rest given in cash paid for nothing.
+        cashOut: false,
       },
       _count: { _all: true },
       _sum: { amountGrosze: true },

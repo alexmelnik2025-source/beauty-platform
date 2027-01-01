@@ -1633,6 +1633,25 @@ export class BusinessApi {
     );
   }
 
+  /** USA: the whole small rest in cash, out of today's till; owners and managers. */
+  cashOutGiftVoucher(
+    orgId: string,
+    locationId: string,
+    voucherId: string,
+    amountGrosze: number,
+    idempotencyKey: string,
+  ): Promise<GiftVoucherDetails> {
+    return this.withSession(() => {
+      const init = this.requestInit('POST', { amountGrosze }, true);
+      init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `${voucherPath(orgId, locationId)}/${enc(voucherId)}/cash-out`,
+        init,
+        readJson<GiftVoucherDetails>,
+      );
+    });
+  }
+
   /** Gift vouchers ordered in the client app that wait for payment, newest first. */
   voucherOrders(orgId: string, locationId: string): Promise<GiftVoucherOrderList> {
     return this.authed<GiftVoucherOrderList>('GET', voucherOrdersPath(orgId, locationId));
@@ -1679,7 +1698,8 @@ export class BusinessApi {
     locationId: string,
     voucherId: string,
     body: {
-      validUntil: string | null;
+      /** Left out in the USA, where a voucher has no end. */
+      validUntil?: string | null;
       recipient: string | null;
       note: string | null;
       /** Task 550: how the client paid for it; null — not given. */

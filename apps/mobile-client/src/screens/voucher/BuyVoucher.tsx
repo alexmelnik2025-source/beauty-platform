@@ -36,6 +36,7 @@ import { wrapText } from '../profile/text';
 import { SignInForm } from '../SignInScreen';
 import { useLargeText } from '../useLargeText';
 import { buyWords } from './buyWords';
+import { usCardWords } from './usCardWords';
 import { GiftCard } from './GiftCard';
 
 type Step = 'salon' | 'amount' | 'card' | 'pay';
@@ -364,7 +365,11 @@ export function BuyVoucher(props: {
             <Row name={words.forWhom} value={gift?.to || words.forMe} />
             <Row
               name={words.valid}
-              value={fill(words.months, { count: String(salon.offer.validMonths) })}
+              value={
+                salon.offer.validMonths === null
+                  ? usCardWords[locale].noExpiration
+                  : fill(words.months, { count: String(salon.offer.validMonths) })
+              }
             />
           </Card>
           {signedIn ? (
@@ -430,8 +435,8 @@ function usableSalon(row: SalonRow) {
     offer.minGrosze > 0 &&
     Number.isSafeInteger(offer.maxGrosze) &&
     offer.maxGrosze >= offer.minGrosze &&
-    Number.isSafeInteger(offer.validMonths) &&
-    offer.validMonths > 0
+    (offer.validMonths === null ||
+      (Number.isSafeInteger(offer.validMonths) && offer.validMonths > 0))
   );
 }
 

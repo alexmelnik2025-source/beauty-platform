@@ -42,6 +42,8 @@ import { BusinessNetworkContext, Button, colors, Disclosure, ErrorText, Pressabl
 import { TillCheckSection } from './TillCheckSection';
 import { isTillAmount, parseTerminalAmount, parseTillAmount } from '../tillCheck';
 import type { SalonChoice } from './SalonsScreen';
+import { usCardWords } from '../usGiftCards';
+import { printedCode } from '../vouchers';
 
 // Keep the timed-out signal alive for the shared retry banner until the next
 // attempt or unmount. Racing the request also covers transports that ignore abort.
@@ -452,7 +454,9 @@ function TillMovements(props: PartProps & { reload: () => void }) {
         m.tipStaffName +
         ' ' +
         money(m.amountGrosze)
-      : `${fill(m.kind === 'in' ? d.tillMoveInRow : d.tillMoveOutRow, { sum: money(m.amountGrosze) })} · ${m.note}`;
+      : m.voucherCode
+        ? `${usCardWords[props.locale][m.kind === 'out' ? 'paidOut' : 'returned']}: ${printedCode(m.voucherCode)} · ${money(m.amountGrosze)}`
+        : `${fill(m.kind === 'in' ? d.tillMoveInRow : d.tillMoveOutRow, { sum: money(m.amountGrosze) })} · ${m.note}`;
 
   return (
     <View style={styles.box}>
@@ -471,7 +475,7 @@ function TillMovements(props: PartProps & { reload: () => void }) {
                   }),
                 })}
               </Text>
-              {!m.tipAppointmentId && (
+              {!m.tipAppointmentId && !m.voucherCode && (
                 <Button
                   kind="link"
                   label={d.tillMoveRemove}

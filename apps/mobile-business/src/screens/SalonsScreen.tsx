@@ -14,6 +14,8 @@ export type SalonChoice = {
   city: string;
   /** ISO 4217: prices of this location are in hundredths of it. */
   currency: string;
+  /** ISO 3166: some rules are the country's. */
+  country?: string;
 };
 
 // A choice object survives a round trip through the salon picker.

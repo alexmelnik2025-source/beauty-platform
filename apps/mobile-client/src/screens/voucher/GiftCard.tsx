@@ -8,6 +8,7 @@ import { spacedCode, voucherDay } from '../../voucherBuy';
 import { compactVoucherCode } from '../../voucherCode';
 import { wrapText } from '../profile/text';
 import { buyWords } from './buyWords';
+import { usCardWords } from './usCardWords';
 
 export function voucherText(value: unknown) {
   return typeof value === 'string' ? value.trim() : '';
@@ -32,6 +33,7 @@ export function GiftCard(props: {
   gift?: ClientVoucher['gift'];
   code?: string;
   validUntil?: string | null;
+  neverExpires?: boolean;
 }) {
   const { locale, gift } = props;
   const code = compactVoucherCode(voucherText(props.code));
@@ -65,7 +67,9 @@ export function GiftCard(props: {
         {[
           voucherText(props.salonName),
           code
-            ? validUntil && fill(words.until, { date: voucherDay(validUntil, locale) })
+            ? validUntil
+              ? fill(words.until, { date: voucherDay(validUntil, locale) })
+              : props.neverExpires && usCardWords[locale].noExpiration
             : from && fill(words.fromName, { name: from }),
         ]
           .filter(Boolean)

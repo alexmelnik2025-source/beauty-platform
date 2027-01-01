@@ -306,23 +306,25 @@ function EditVoucher({
       onSubmit={(e) => void save(e)}
     >
       <h3>{t.vouchers.edit}</h3>
-      <p className="small muted">{t.vouchers.editHint}</p>
+      {voucher.neverExpires ? null : <p className="small muted">{t.vouchers.editHint}</p>}
       <div className="row">
-        <label className="field grow">
-          <span>{t.vouchers.validUntilField}</span>
-          <input
-            id={`voucher-edit-date-${voucher.id}`}
-            type="date"
-            autoFocus
-            value={validUntil}
-            {...invalidProps(`voucher-edit-date-error-${voucher.id}`, dateError)}
-            onChange={(e) => {
-              setValidUntil(e.target.value);
-              setDateError('');
-            }}
-          />
-          <FieldError id={`voucher-edit-date-error-${voucher.id}`} text={dateError} />
-        </label>
+        {voucher.neverExpires ? null : (
+          <label className="field grow">
+            <span>{t.vouchers.validUntilField}</span>
+            <input
+              id={`voucher-edit-date-${voucher.id}`}
+              type="date"
+              autoFocus
+              value={validUntil}
+              {...invalidProps(`voucher-edit-date-error-${voucher.id}`, dateError)}
+              onChange={(e) => {
+                setValidUntil(e.target.value);
+                setDateError('');
+              }}
+            />
+            <FieldError id={`voucher-edit-date-error-${voucher.id}`} text={dateError} />
+          </label>
+        )}
         <label className="field grow">
           <span>{t.vouchers.recipient}</span>
           <input maxLength={80} value={recipient} onChange={(e) => setRecipient(e.target.value)} />
@@ -755,22 +757,24 @@ function NewVoucher({ onSold }: { onSold: (voucher: GiftVoucher) => void }) {
             />
             <FieldError id="voucher-new-amount-error" text={amountError} />
           </label>
-          <label className="field grow">
-            <span>
-              {t.vouchers.validUntilField} ({t.common.optional})
-            </span>
-            <input
-              id="voucher-new-date"
-              type="date"
-              value={validUntil}
-              {...invalidProps('voucher-new-date-error', dateError)}
-              onChange={(e) => {
-                setValidUntil(e.target.value);
-                setDateError('');
-              }}
-            />
-            <FieldError id="voucher-new-date-error" text={dateError} />
-          </label>
+          {location.country === 'US' ? null : (
+            <label className="field grow">
+              <span>
+                {t.vouchers.validUntilField} ({t.common.optional})
+              </span>
+              <input
+                id="voucher-new-date"
+                type="date"
+                value={validUntil}
+                {...invalidProps('voucher-new-date-error', dateError)}
+                onChange={(e) => {
+                  setValidUntil(e.target.value);
+                  setDateError('');
+                }}
+              />
+              <FieldError id="voucher-new-date-error" text={dateError} />
+            </label>
+          )}
         </div>
         <div className="row">
           <label className="field grow">

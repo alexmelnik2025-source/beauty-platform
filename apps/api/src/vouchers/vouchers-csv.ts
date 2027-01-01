@@ -6,6 +6,7 @@
  */
 
 import { amount, cell, type CsvLocale } from '../reports/visits-csv';
+import { US_GIFT_CARD_WORDS } from './us-gift-card-words';
 
 export type VoucherCsvStatus = 'active' | 'used' | 'expired' | 'cancelled';
 
@@ -19,6 +20,8 @@ export interface VoucherCsvLine {
   balanceGrosze: number;
   /** The last day it may be used, or null for no end. */
   validUntil: string | null;
+  /** A salon in the USA: said in words instead of an empty cell. */
+  neverExpires?: boolean;
   status: VoucherCsvStatus;
   note: string | null;
   /** Task 549: how the client paid for it, or null when not noted. */
@@ -636,7 +639,7 @@ export function vouchersCsv(lines: VoucherCsvLine[], locale: CsvLocale): string 
         amount(l.amountGrosze, locale),
         amount(l.amountGrosze - l.balanceGrosze, locale),
         amount(l.balanceGrosze, locale),
-        cell(l.validUntil ?? ''),
+        cell(l.validUntil ?? (l.neverExpires ? US_GIFT_CARD_WORDS[locale].noExpiration : '')),
         cell(t.status[l.status]),
         cell(l.note ?? ''),
         cell(l.paymentMethod ? t.payment[l.paymentMethod] : ''),
@@ -659,6 +662,8 @@ export interface VoucherUseCsvLine {
   recipient: string | null;
   amountGrosze: number;
   note: string | null;
+  /** USA: the rest given to the client in cash. */
+  cashOut?: boolean;
   by: string;
   /** The salon's own date it was undone, or null. */
   undoneDate: string | null;
@@ -969,7 +974,7 @@ export function voucherUsesCsv(lines: VoucherUseCsvLine[], locale: CsvLocale): s
         codeCell(l.code),
         cell(l.recipient ?? ''),
         amount(l.amountGrosze, locale),
-        cell(l.note ?? ''),
+        cell(l.cashOut ? US_GIFT_CARD_WORDS[locale].cashOut : (l.note ?? '')),
         cell(l.by),
         cell(l.undoneDate ?? ''),
         cell(l.visit ?? ''),

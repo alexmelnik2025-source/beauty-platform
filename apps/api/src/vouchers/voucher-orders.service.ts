@@ -34,6 +34,7 @@ import {
   type VoucherSalonListResponse,
   type VoucherSettingsResponse,
 } from './voucher-orders.schemas';
+import { neverExpires } from './us-gift-cards';
 import { VouchersService } from './vouchers.service';
 
 type Tx = Prisma.TransactionClient;
@@ -196,7 +197,9 @@ export class VoucherOrdersService implements OnModuleInit, OnModuleDestroy {
           locationId,
           userId,
           amountGrosze: order.amountGrosze,
-          validUntil: validThrough(localToday(now.getTime(), location.timezone)),
+          validUntil: neverExpires(location)
+            ? null
+            : validThrough(localToday(now.getTime(), location.timezone)),
           recipient: order.buyerName,
           paymentMethod: input.paymentMethod,
           personId: order.personId,
@@ -222,6 +225,7 @@ export class VoucherOrdersService implements OnModuleInit, OnModuleDestroy {
             currency: location.currency,
             gift: paid.gift,
             timeZone: location.timezone,
+            neverExpires: neverExpires(location),
           }),
       });
     }
@@ -263,6 +267,7 @@ export class VoucherOrdersService implements OnModuleInit, OnModuleDestroy {
           name: true,
           city: true,
           currency: true,
+          country: true,
           giftVoucherSettings: true,
           reviewSettings: { select: { enabled: true } },
         },
@@ -281,7 +286,7 @@ export class VoucherOrdersService implements OnModuleInit, OnModuleDestroy {
     const starsOf = new Map(stars.map((row) => [row.locationId, row._avg.rating]));
     const beenTo = new Set(been.map((l) => l.id));
     return {
-      items: rows.map(({ id, slug, name, city, currency, giftVoucherSettings }) => {
+      items: rows.map(({ id, slug, name, city, currency, country, giftVoucherSettings }) => {
         const rating = starsOf.get(id);
         return {
           slug,
@@ -290,7 +295,7 @@ export class VoucherOrdersService implements OnModuleInit, OnModuleDestroy {
           currency,
           visited: beenTo.has(id),
           rating: rating == null ? null : Math.round(rating * 10) / 10,
-          offer: voucherOffer(giftVoucherSettings)!,
+          offer: voucherOffer(giftVoucherSettings, { country })!,
         };
       }),
     };
@@ -307,7 +312,7 @@ export class VoucherOrdersService implements OnModuleInit, OnModuleDestroy {
         where: { slug: input.slug.toLowerCase(), onlineBookingEnabled: true },
         include: { giftVoucherSettings: true },
       });
-      const offer = voucherOffer(location?.giftVoucherSettings);
+      const offer = location && voucherOffer(location.giftVoucherSettings, location);
       if (!location || !offer) throw notFound('Salon');
       const { amountGrosze } = input;
       if (
