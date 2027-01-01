@@ -1,11 +1,4 @@
-import {
-  applyDecorators,
-  CanActivate,
-  createParamDecorator,
-  ExecutionContext,
-  Injectable,
-  SetMetadata,
-} from '@nestjs/common';
+import { CanActivate, createParamDecorator, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { forbidden, notFound } from '../common/app-exception';
 import type { AppRequest, MembershipContext } from '../common/request-context';
@@ -13,28 +6,31 @@ import type { MembershipRole } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { accessLevel, membershipPermissions, type OwnerGrant, type Section } from './permissions';
 
-const ROLES = 'membershipRoles';
-const SECTION = 'membershipSection';
+// A method overrides the entire controller policy, including any alternative grant.
+const RequireMembership = Reflector.createDecorator<{
+  roles: MembershipRole[];
+  section?: Section | OwnerGrant | 'frontDesk';
+}>();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Restricts a route to some roles. Without it, any active member may call the route. */
 export const RequireRoles = (...roles: MembershipRole[]): MethodDecorator & ClassDecorator =>
-  SetMetadata(ROLES, roles);
+  RequireMembership({ roles });
 
 /**
  * Owners and managers, or a "Specjalista Pro" with this section switched on (owner's decision
  * 28.11.2026). Everyone else gets 403.
  */
 export const RequireSection = (section: Section): MethodDecorator & ClassDecorator =>
-  applyDecorators(SetMetadata(ROLES, ['owner', 'manager']), SetMetadata(SECTION, section));
+  RequireMembership({ roles: ['owner', 'manager'], section });
 
 /** Owners and managers, or a staff member the owner gave this right. Everyone else gets 403. */
 export const RequireGrant = (grant: OwnerGrant): MethodDecorator & ClassDecorator =>
-  applyDecorators(SetMetadata(ROLES, ['owner', 'manager']), SetMetadata(SECTION, grant));
+  RequireMembership({ roles: ['owner', 'manager'], section: grant });
 
 /** Owners, managers and reception ("frontDesk"): the client list. */
 export const RequireFrontDesk = (): MethodDecorator & ClassDecorator =>
-  applyDecorators(SetMetadata(ROLES, ['owner', 'manager']), SetMetadata(SECTION, 'frontDesk'));
+  RequireMembership({ roles: ['owner', 'manager'], section: 'frontDesk' });
 
 /** The caller's membership in the organization from the :orgId route parameter. */
 export const CurrentMembership = createParamDecorator(
@@ -74,15 +70,16 @@ export class MembershipGuard implements CanActivate {
       throw notFound('Organization');
     }
 
-    const roles = this.reflector.getAllAndOverride<MembershipRole[] | undefined>(ROLES, [
+    const policy = this.reflector.getAllAndOverride(RequireMembership, [
       context.getHandler(),
       context.getClass(),
     ]);
-    const section = this.reflector.getAllAndOverride<
-      Section | OwnerGrant | 'frontDesk' | undefined
-    >(SECTION, [context.getHandler(), context.getClass()]);
     const permissions = membershipPermissions(membership);
-    if (roles && !roles.includes(membership.role) && !(section && permissions[section])) {
+    if (
+      policy &&
+      !policy.roles.includes(membership.role) &&
+      !(policy.section && permissions[policy.section])
+    ) {
       throw forbidden();
     }
 
