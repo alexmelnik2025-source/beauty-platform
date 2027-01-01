@@ -1,3 +1,4 @@
+import { clockText } from './american';
 import {
   ApiError,
   type BusinessApi,
@@ -86,7 +87,7 @@ export async function removeWaitingEntry(
 }
 
 function waitlistTime(iso: string, timeZone: string) {
-  return Number.isFinite(Date.parse(iso)) ? timeIn(iso, timeZone) : '—';
+  return Number.isFinite(Date.parse(iso)) ? clockText(timeIn(iso, timeZone)) : '—';
 }
 
 /** "Czeka" or "Powiadomiony(-a) 14:05" (salon time) and "Zapisał(a) się 09:12". */
@@ -122,8 +123,8 @@ export function waitlistEntryStatus(
   )
     return held;
   return fill(words.offered, {
-    time: entry.offerTime,
-    until: timeIn(entry.offerExpiresAt, timeZone),
+    time: clockText(entry.offerTime),
+    until: clockText(timeIn(entry.offerExpiresAt, timeZone)),
   });
 }
 

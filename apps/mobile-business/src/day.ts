@@ -1,6 +1,9 @@
 import { serverNow } from './serverClock';
-import type { AppointmentDetail, Calendar, StaffList, TimeOff, WorkingHours } from './api';
+import type { AppointmentDetail, Calendar, Locale, StaffList, TimeOff, WorkingHours } from './api';
+import { clockText, intlLocale, weekOrder } from './american';
 import { moneyLocale } from './money';
+
+export { INTL_LOCALE } from './american';
 
 /** Dates of the day calendar: always the salon's local date, YYYY-MM-DD. */
 
@@ -64,38 +67,12 @@ export function isScheduleDate(date: string): boolean {
   );
 }
 
-export const INTL_LOCALE = {
-  pl: 'pl-PL',
-  uk: 'uk-UA',
-  ru: 'ru-RU',
-  en: 'en-GB',
-  lt: 'lt-LT',
-  de: 'de-DE',
-  fr: 'fr-FR',
-  es: 'es-ES',
-  it: 'it-IT',
-  pt: 'pt-PT',
-  lv: 'lv-LV',
-  et: 'et-EE',
-  cs: 'cs-CZ',
-  sk: 'sk-SK',
-  nl: 'nl-NL',
-  ro: 'ro-RO',
-  bg: 'bg-BG',
-  hr: 'hr-HR',
-  sl: 'sl-SI',
-  da: 'da-DK',
-  sv: 'sv-SE',
-  fi: 'fi-FI',
-  el: 'el-GR',
-  hu: 'hu-HU',
-} as const;
-export type DayLocale = keyof typeof INTL_LOCALE;
+export type DayLocale = Locale;
 
 /** "wtorek, 3 listopada" — the heading of the day. */
 export function dayTitle(date: string, locale: DayLocale): string {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+  return new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: 'UTC',
     weekday: 'long',
     day: 'numeric',
@@ -106,13 +83,13 @@ export function dayTitle(date: string, locale: DayLocale): string {
 /** "Wt., 15 grudnia" — a chosen day on one line. */
 export function dayLabel(date: string, locale: DayLocale): string {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];
-  const text = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+  const text = new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: 'UTC',
     weekday: 'short',
     day: 'numeric',
     month: 'long',
   }).format(new Date(Date.UTC(y, m - 1, d, 12)));
-  return text.charAt(0).toLocaleUpperCase(INTL_LOCALE[locale]) + text.slice(1);
+  return text.charAt(0).toLocaleUpperCase(intlLocale(locale)) + text.slice(1);
 }
 
 /** "20 декабря", with the year when it is not this one. */
@@ -132,14 +109,14 @@ export function shortDay(
       month: 'long',
       ...(year.format(at) === year.format(now) ? {} : { year: 'numeric' }),
     },
-    INTL_LOCALE[locale],
+    intlLocale(locale),
   );
   return format?.format(at) ?? '—';
 }
 
 /** A numeric date for the narrow calendar toolbar. */
 export function calendarDate(date: string, locale: DayLocale): string {
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+  return new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: 'UTC',
     day: '2-digit',
     month: '2-digit',
@@ -229,7 +206,12 @@ export function staffOfDay(
     if (staffId && s.id !== staffId) return [];
     const intervals = s.days?.find((d) => d.date === date)?.intervals ?? [];
     if (intervals.length === 0) return [];
-    return [{ name: s.displayName, hours: intervals.map((i) => `${i.start}–${i.end}`).join(', ') }];
+    return [
+      {
+        name: s.displayName,
+        hours: clockText(intervals.map((i) => `${i.start}–${i.end}`).join(', ')),
+      },
+    ];
   });
 }
 
@@ -263,7 +245,7 @@ export function visitActions(
 
 /** "45,00 zł" in every language, "€45.00" — prices come in hundredths of the salon's currency (launch task L5). */
 export function formatPrice(hundredths: number, currency: string, locale: DayLocale): string {
-  return new Intl.NumberFormat(moneyLocale(currency, INTL_LOCALE[locale]), {
+  return new Intl.NumberFormat(moneyLocale(currency, intlLocale(locale)), {
     style: 'currency',
     currency,
     // Intl rounds HUF and ALL to whole units, but salon prices are always in hundredths.
@@ -295,7 +277,7 @@ export function weekdayName(
   style: 'long' | 'short' = 'long',
 ): string {
   // 2026-11-02 is a Monday.
-  const name = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+  const name = new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: 'UTC',
     weekday: style,
   }).format(new Date(Date.UTC(2026, 10, 1 + weekday, 12)));
@@ -304,7 +286,7 @@ export function weekdayName(
 
 /** "Styczeń 2027". */
 export function monthTitle(date: string, locale: DayLocale): string {
-  const month = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+  const month = new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: 'UTC',
     month: 'long',
   }).format(new Date(date));
@@ -313,36 +295,41 @@ export function monthTitle(date: string, locale: DayLocale): string {
 
 /** "11 stycznia", "11–15 stycznia", "30 stycznia – 2 lutego" (both days included). */
 export function dateRange(from: string, to: string, locale: DayLocale): string {
-  const format = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+  const format = new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: 'UTC',
     day: 'numeric',
     month: 'long',
   });
   const last = format.format(new Date(to));
   if (from === to) return last;
+  // The month comes first in the USA: "January 11–15" (Spanish keeps its own order).
+  if (intlLocale(locale) === 'en-US' && from.slice(0, 7) === to.slice(0, 7))
+    return `${format.format(new Date(from))}–${Number(to.slice(-2))}`;
   return from.slice(0, 7) === to.slice(0, 7)
     ? `${Number(from.slice(-2))}–${last}`
     : `${format.format(new Date(from))} – ${last}`;
 }
 
-/** Monday to Sunday with their hours, e.g. "09:00–14:00, 15:00–20:00"; null = day off. */
+/** The days of the week with their hours, e.g. "09:00–14:00, 15:00–20:00"; null = day off. */
 export function weekRows(
   hours: WorkingHours,
   locale: DayLocale,
 ): { weekday: number; name: string; hours: string | null }[] {
-  return [1, 2, 3, 4, 5, 6, 7].map((weekday) => {
+  return weekOrder().map((weekday) => {
     const intervals = hours.weekly.find((d) => d.weekday === weekday)?.intervals ?? [];
     return {
       weekday,
       name: weekdayName(weekday, locale),
-      hours: intervals.length ? intervals.map((i) => `${i.start}–${i.end}`).join(', ') : null,
+      hours: intervals.length
+        ? clockText(intervals.map((i) => `${i.start}–${i.end}`).join(', '))
+        : null,
     };
   });
 }
 
 function shortDate(date: string, locale: DayLocale): string {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+  return new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: 'UTC',
     weekday: 'short',
     day: 'numeric',
@@ -363,8 +350,11 @@ export function timeOffText(off: Pick<TimeOff, 'start' | 'end'>, locale: DayLoca
       ? shortDate(startDate, locale)
       : `${shortDate(startDate, locale)} – ${shortDate(last, locale)}`;
   }
-  if (startDate === endDate) return `${shortDate(startDate, locale)} ${startTime}–${endTime}`;
-  return `${shortDate(startDate, locale)} ${startTime} – ${shortDate(endDate, locale)} ${endTime}`;
+  if (startDate === endDate)
+    return clockText(`${shortDate(startDate, locale)} ${startTime}–${endTime}`);
+  return clockText(
+    `${shortDate(startDate, locale)} ${startTime} – ${shortDate(endDate, locale)} ${endTime}`,
+  );
 }
 
 /** Whole days off from `from` to `to` (both included) as the API wants them. */

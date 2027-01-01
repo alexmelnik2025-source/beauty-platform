@@ -1,7 +1,8 @@
+import { intlLocale } from './american';
 import type { RatePlan, RateRule, TeamRatesData } from './rateStepsApi';
 import { fill, type Dictionary } from './i18n';
 import { pluralForm } from './plural';
-import type { SalonReport, StaffCommissions } from './api';
+import type { SalonReport, StaffCommissions, Locale } from './api';
 
 /**
  * Task 375: "Prowizje" in the business app — what the owner types as a specialist's
@@ -17,50 +18,17 @@ export function parsePercent(text: string): number | null | undefined {
   return percent <= 100 ? percent : undefined;
 }
 
-const INTL_LOCALE = {
-  pl: 'pl-PL',
-  uk: 'uk-UA',
-  ru: 'ru-RU',
-  en: 'en-GB',
-  lt: 'lt-LT',
-  de: 'de-DE',
-  fr: 'fr-FR',
-  es: 'es-ES',
-  it: 'it-IT',
-  pt: 'pt-PT',
-  lv: 'lv-LV',
-  et: 'et-EE',
-  cs: 'cs-CZ',
-  sk: 'sk-SK',
-  nl: 'nl-NL',
-  ro: 'ro-RO',
-  bg: 'bg-BG',
-  hr: 'hr-HR',
-  sl: 'sl-SI',
-  da: 'da-DK',
-  sv: 'sv-SE',
-  fi: 'fi-FI',
-  el: 'el-GR',
-  hu: 'hu-HU',
-} as const;
-
 /** 45.5 → "45,5" (pl, uk, ru) / "45.5" (en): as the owner would type it. */
-export function percentInput(
-  percent: number | null | undefined,
-  locale: keyof typeof INTL_LOCALE,
-): string {
+export function percentInput(percent: number | null | undefined, locale: Locale): string {
   if (percent == null) return '';
-  return new Intl.NumberFormat(INTL_LOCALE[locale], {
+  return new Intl.NumberFormat(intlLocale(locale), {
     maximumFractionDigits: 1,
     useGrouping: false,
   }).format(percent);
 }
 
 /** 45.5 → "45,5%". */
-export function percentText(
-  percent: number | null | undefined,
-  locale: keyof typeof INTL_LOCALE,
-): string {
+export function percentText(percent: number | null | undefined, locale: Locale): string {
   return percent == null ? '—' : `${percentInput(percent, locale)}%`;
 }
 
@@ -118,7 +86,7 @@ export function commissionSummary(staff: SalonReport['staff'], tips: SalonReport
   return { rows, total, payout };
 }
 
-export function rateSummary(person: Rates, t: Dictionary, locale: keyof typeof INTL_LOCALE) {
+export function rateSummary(person: Rates, t: Dictionary, locale: Locale) {
   if (person.commissionPercent === null && !person.productCommissionPercent) return t.team.unset;
   return fill(t.team.rates, {
     services: serviceRateLabel(person, locale),
@@ -167,7 +135,7 @@ export function stepExample({ steps, wholeMonth }: RatePlan) {
 
 export function serviceRateLabel(
   person: Pick<Rates, 'commissionPercent'> & Partial<Rates> & { ratePlan?: RatePlan },
-  locale: keyof typeof INTL_LOCALE,
+  locale: Locale,
 ) {
   const steps = person.ratePlan?.steps;
   if (steps?.length)
@@ -214,7 +182,7 @@ export function sameRule(a: RateRule, b: RateRule): boolean {
 export function ruleNotes(
   people: Person[],
   rule: RateRule,
-  locale: keyof typeof INTL_LOCALE,
+  locale: Locale,
   words: Record<'change' | 'unset' | 'same' | 'wholeShort' | 'excessShort' | 'from', string>,
   amount: (grosze: number) => string,
 ): string[] {
@@ -254,5 +222,5 @@ export function ruleNotes(
 }
 
 /** `words` = the form after 1, 21, 31… and the form after every other number. */
-export const forPeople = (words: string[], n: number, locale: keyof typeof INTL_LOCALE) =>
+export const forPeople = (words: string[], n: number, locale: Locale) =>
   fill(words[pluralForm(locale, n) === 'one' ? 0 : 1]!, { n: String(n) });

@@ -1,3 +1,4 @@
+import { clockText, plainLocale } from '../american';
 import { changeSaleStaff, reservationAction } from '../orderSales';
 import { ClientOrdersCard, OrderCard, OrderTab } from './OrderCard';
 import {
@@ -630,7 +631,12 @@ function Orders({
         <View
           key={row.id}
           role="group"
-          accessibilityLabel={[row.name, client, row.visitDate, row.visitTime].join(' · ')}
+          accessibilityLabel={[
+            row.name,
+            client,
+            row.visitDate,
+            row.visitTime && clockText(row.visitTime),
+          ].join(' · ')}
         >
           <OrderCard
             api={api}
@@ -718,7 +724,7 @@ function Orders({
             role="group"
             accessibilityLabel={
               order.kind === 'visit'
-                ? [order.row.name, client, order.date, order.time].join(' · ')
+                ? [order.row.name, client, order.date, clockText(order.time)].join(' · ')
                 : client + ' · ' + number(order.row)
             }
           >
@@ -802,7 +808,7 @@ function Orders({
       rows.push(entry.card);
       groups.set(date, rows);
     }
-    const format = new Intl.DateTimeFormat(locale, {
+    const format = new Intl.DateTimeFormat(plainLocale(locale), {
       day: 'numeric',
       month: 'long',
       timeZone: 'UTC',

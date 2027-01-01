@@ -1,13 +1,14 @@
+import { clockText, weekOrder } from './american';
 import { isWorkingInterval } from './hours';
 import type { Calendar } from './api';
 import { fill, type Dictionary } from './i18n';
 import { addDays, timeIn } from './day';
 
-/** Task 214: the Monday of the week that holds `date` (ISO weeks, Monday first). */
+/** Task 214: the first day of the week that holds `date`: Monday, in a salon in the USA Sunday. */
 export function weekStart(date: string): string {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];
   const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay() || 7;
-  return addDays(date, 1 - weekday);
+  return addDays(date, -weekOrder().indexOf(weekday));
 }
 
 /** Anchor month navigation on the first, so that January 31 always advances to February. */
@@ -29,7 +30,7 @@ export type WeekDay = {
   working: number;
 };
 
-/** Monday to Sunday of the week starting `from`: how full each day is. */
+/** The seven days of the week starting `from`: how full each day is. */
 export function weekSummary(calendar: Calendar, from: string): WeekDay[] {
   type Visit = Calendar['appointments'][number];
   const days = new Map<
@@ -68,7 +69,7 @@ export function weekSummary(calendar: Calendar, from: string): WeekDay[] {
     working,
     span:
       first && calendar.location?.timezone
-        ? `${first.time}–${timeIn(end, calendar.location.timezone)}`
+        ? clockText(`${first.time}–${timeIn(end, calendar.location.timezone)}`)
         : null,
   }));
 }

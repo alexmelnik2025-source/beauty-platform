@@ -1,3 +1,4 @@
+import { clockText, intlLocale } from '../american';
 import {
   FormButton,
   FormGroup,
@@ -20,7 +21,7 @@ import {
 } from '../blocks';
 import { BlockSheet, BlockTimes } from './BlockSheet';
 import { clock, minutes, updateCalendarBlock, type CalendarSelection } from '../calendarTouch';
-import { addDays, dayTitle, INTL_LOCALE, timeIn, todayIn } from '../day';
+import { addDays, dayTitle, timeIn, todayIn } from '../day';
 import { unconfirmedWrite, writeErrorText } from '../guard';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
@@ -481,8 +482,8 @@ export function BlockScreen(props: {
             clearField(field);
           }}
         />
-        <Text style={styles.time} accessibilityLabel={`${label} ${value}`}>
-          {value}
+        <Text style={styles.time} accessibilityLabel={`${label} ${clockText(value)}`}>
+          {clockText(value)}
         </Text>
         <Button
           kind="secondary"
@@ -501,7 +502,7 @@ export function BlockScreen(props: {
 
   const shortDate = useMemo(
     () =>
-      new Intl.DateTimeFormat(INTL_LOCALE[props.locale], {
+      new Intl.DateTimeFormat(intlLocale(props.locale), {
         weekday: 'short',
         day: 'numeric',
         month: 'short',

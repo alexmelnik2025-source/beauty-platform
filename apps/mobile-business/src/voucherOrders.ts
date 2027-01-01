@@ -1,3 +1,4 @@
+import { clockText, dayAndMonth, twelveHours } from './american';
 import { ApiError, type GiftVoucherOrder, type GiftVoucherSettings, type Locale } from './api';
 import { formatPrice } from './day';
 import { fill, type Dictionary } from './i18n';
@@ -933,9 +934,13 @@ export function orderLine(
       : order.date === yesterday
         ? w.yesterday
         : typeof order.date === 'string'
-          ? order.date.split('-').reverse().join('.')
+          ? twelveHours()
+            ? `${dayAndMonth(order.date)}/${order.date.slice(0, 4)}`
+            : order.date.split('-').reverse().join('.')
           : '';
-  const when = [day, typeof order.time === 'string' && order.time].filter(Boolean).join(', ');
+  const when = [day, typeof order.time === 'string' && clockText(order.time)]
+    .filter(Boolean)
+    .join(', ');
   const recipient = typeof order.gift === 'boolean' ? (order.gift ? w.gift : w.self) : '';
   return [order.number && `№ ${order.number}`, when, recipient].filter(Boolean).join(' · ');
 }

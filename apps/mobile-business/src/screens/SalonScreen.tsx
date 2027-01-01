@@ -1,3 +1,5 @@
+import { stateWords } from '../stateWords';
+import { US_STATE_OPTIONS, phoneExample, usState } from '../american';
 import { listGap } from '../listGap';
 import { OfflineError } from '../network';
 import { FormGroup, FormScrollView as ScrollView } from '../FormScrollView';
@@ -97,6 +99,7 @@ const sectionFields: Partial<Record<SettingsSection, readonly (keyof SalonEdits)
     'name',
     'addressLine',
     'city',
+    'state',
     'postalCode',
     'phone',
     'email',
@@ -136,6 +139,7 @@ const problemByField = {
   name: 'name',
   addressLine: 'address',
   city: 'city',
+  state: 'state',
   postalCode: 'postalCode',
   phone: 'phone',
   email: 'email',
@@ -571,8 +575,9 @@ export function SalonScreen(props: {
     name: s.badName,
     address: s.badAddress,
     city: s.badCity,
+    state: stateWords[locale].choose,
     postalCode: s.badPostalCode,
-    phone: legalLoss === 'contact' ? t.settings.legal.keepContact : s.badPhone,
+    phone: legalLoss === 'contact' ? t.settings.legal.keepContact : phoneExample(s.badPhone),
     email: legalLoss === 'contact' ? t.settings.legal.keepContact : t.clientCard.badEmail,
     lead: s.badLead,
     horizon: s.badHorizon,
@@ -957,12 +962,16 @@ export function SalonScreen(props: {
   const zones = useMemo(
     () =>
       section === 'country'
-        ? salonTimeZones(locale, location?.timezone).map((z) => ({
+        ? salonTimeZones(
+            locale,
+            form?.country === location?.country ? location?.timezone : undefined,
+            form?.country,
+          ).map((z) => ({
             value: z.timeZone,
             label: z.label,
           }))
         : [],
-    [section, locale, location?.timezone],
+    [section, locale, location?.timezone, location?.country, form?.country],
   );
   if (section === 'vat')
     return (
@@ -1217,6 +1226,18 @@ export function SalonScreen(props: {
                   {field('name', s.name, { maxLength: 100 })}
                   {field('addressLine', s.address, { maxLength: 200 })}
                   {field('city', s.city, { maxLength: 100 })}
+                  {form.country === 'US' && (
+                    <StateField
+                      draft={draft}
+                      t={t}
+                      locale={locale}
+                      disabled={busy}
+                      problem={fieldProblem === 'state' ? problems.state : null}
+                      onChosen={() =>
+                        setFieldProblem((current) => (current === 'state' ? null : current))
+                      }
+                    />
+                  )}
                   {field('postalCode', s.postalCode, {
                     maxLength: 12,
                   })}
@@ -1497,6 +1518,40 @@ export function ChoiceList<T extends string>(props: {
       ) : null}
       <Text style={styles.small}>{props.hint}</Text>
     </View>
+  );
+}
+
+/** The state of a salon in the USA. It also suggests the time zone, which can still be changed. */
+function StateField(props: {
+  draft: SalonDraft;
+  t: Dictionary;
+  locale: Locale;
+  disabled: boolean;
+  problem: string | null;
+  onChosen: () => void;
+}) {
+  const { draft, problem } = props;
+  const words = stateWords[props.locale];
+  const state = useSalonValue(draft, () => draft.values.state);
+  return (
+    <>
+      <ChoiceList
+        t={props.t}
+        label={words.state}
+        invalid={!!problem}
+        hint={words.hint}
+        value={state}
+        disabled={props.disabled}
+        options={US_STATE_OPTIONS}
+        onChange={(next) => {
+          draft.change('state', next);
+          const zone = usState(next)?.timeZone;
+          if (zone) draft.change('timezone', zone);
+          props.onChosen();
+        }}
+      />
+      {problem && <ErrorText>! {problem}</ErrorText>}
+    </>
   );
 }
 

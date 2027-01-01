@@ -1,4 +1,5 @@
-import { addDays, INTL_LOCALE, isScheduleDate, todayIn, type DayLocale } from './day';
+import { intlLocale } from './american';
+import { addDays, isScheduleDate, todayIn, type DayLocale } from './day';
 import { reportDays } from './reports';
 import { monthStart, weekStart } from './week';
 
@@ -37,17 +38,17 @@ export function periodDate(
   locale: DayLocale,
 ): string {
   const year = date.slice(0, 4);
-  const day = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+  const day = new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: 'UTC',
     day: 'numeric',
     month: 'long',
   }).format(new Date(date));
   return year !== today.slice(0, 4) || (other && other.slice(0, 4) !== year)
-    ? `${day} ${year}`
+    ? day + (intlLocale(locale) === 'en-US' ? ', ' : ' ') + year
     : day;
 }
 
-/** Mondays of the weeks that have days of this month. */
+/** The first days of the weeks that have days of this month. */
 export function monthWeeks(month: string): string[] {
   const next = monthStart(month, 1);
   const weeks: string[] = [];

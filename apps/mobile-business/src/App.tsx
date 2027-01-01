@@ -1,3 +1,4 @@
+import { showFor } from './american';
 import { preferenceWords } from './locales/preferenceWords';
 import { SalonCurrencyContext } from './useSalonCountries';
 import { OfflineBanner } from './OfflineBanner';
@@ -307,6 +308,9 @@ export default function App() {
       subscription.remove();
     };
   }, [api, network, salon]);
+
+  // Before the screens below draw a time or a price: a salon in the USA reads them its own way.
+  showFor(salon?.timeZone ?? null, locale);
 
   const openFreshSalonList = useCallback(() => {
     setPendingOrganization(null);

@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import { useSettleHold } from '../settleHold';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { currencySign } from '../money';
@@ -352,7 +353,7 @@ function CheckoutForm({
       <Card>
         {line(visit.service.name, short(price), true)}
         <Text style={s.muted}>
-          {visit.staff.displayName} · {visit.time}
+          {visit.staff.displayName} · {clockText(visit.time)}
         </Text>
         {discounted > 0 ? (
           <Text style={s.muted}>

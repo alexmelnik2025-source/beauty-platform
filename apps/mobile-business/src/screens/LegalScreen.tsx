@@ -1,3 +1,5 @@
+import { cityLine } from '../american';
+import { usPhone } from '../phone';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { BusinessApi, LegalTemplates, Location, Organization } from '../api';
@@ -128,8 +130,8 @@ export function LegalScreen(props: {
     company.nip,
     company.registryNumber && `KRS ${company.registryNumber}`,
     location.name,
-    `${location.addressLine}, ${location.postalCode} ${location.city}`,
-    location.phone,
+    `${location.addressLine}, ${cityLine(location)}`,
+    location.phone && usPhone(location.phone),
     location.email,
   ];
 

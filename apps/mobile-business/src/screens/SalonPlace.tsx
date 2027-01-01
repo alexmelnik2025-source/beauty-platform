@@ -254,6 +254,7 @@ export function SalonPlace({
         previous.addressLine !== next.addressLine ||
         previous.city !== next.city ||
         previous.postalCode !== next.postalCode ||
+        previous.state !== next.state ||
         previous.country !== next.country ||
         previous.coordinates !== next.coordinates
       ) {
@@ -271,7 +272,7 @@ export function SalonPlace({
 
   async function find() {
     if (pending.current) return;
-    const { addressLine, city, postalCode, country } = draft.values;
+    const { addressLine, city, postalCode, country, state } = draft.values;
     if (!addressLine.trim() || !city.trim()) return setNote('noAddress');
     const request = {};
     pending.current = request;
@@ -279,7 +280,7 @@ export function SalonPlace({
     setNote(null);
     try {
       const found = await withNetworkTimeout(
-        placeByAddress({ addressLine, city, postalCode, country }),
+        placeByAddress({ addressLine, city, postalCode, country, state }),
       );
       if (pending.current !== request) return;
       if (!found) return setNote('unknown');

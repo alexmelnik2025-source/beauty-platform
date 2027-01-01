@@ -1,5 +1,6 @@
+import { intlLocale } from './american';
 import type { Locale, MyAnalysis } from './api';
-import { amountDigits, INTL_LOCALE } from './day';
+import { amountDigits } from './day';
 import { fill, type Dictionary } from './i18n';
 import { moneyLocale } from './money';
 import { pluralForm } from './plural';
@@ -13,7 +14,7 @@ export type AnalysisVoice = 'own' | 'person';
 /** "6 480 zł", and with grosze when there are any: the parts then still add up to the sum. */
 export function analysisAmount(grosze: number, currency: string, locale: Locale): string {
   return (
-    new Intl.NumberFormat(moneyLocale(currency, INTL_LOCALE[locale]), {
+    new Intl.NumberFormat(moneyLocale(currency, intlLocale(locale)), {
       style: 'currency',
       currency,
       ...amountDigits(grosze),
@@ -88,6 +89,7 @@ const DAY_WITH_DOT: readonly Locale[] = ['de', 'cs', 'sk', 'hr', 'sl', 'da', 'fi
 
 /** "12 stycznia", "12. Januar", "sausio 12 d.": the words of the month come from the dictionary. */
 function monthDay(day: number, month: string, locale: Locale): string {
+  if (intlLocale(locale) === 'en-US') return `${month} ${day}`;
   if (locale === 'lt') return `${month} ${day} d.`;
   if (locale === 'hu') return `${month} ${day}.`;
   return `${day}${DAY_WITH_DOT.includes(locale) ? '.' : ''} ${month}`;

@@ -1,3 +1,4 @@
+import { plainLocale } from '../american';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { currencySign } from '../money';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
@@ -141,7 +142,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
   }
   const names = (ids: string[]) => namesText(ids, services, w.all, h.missingService);
   const date = (day: string) =>
-    new Intl.DateTimeFormat(locale, {
+    new Intl.DateTimeFormat(plainLocale(locale), {
       year: 'numeric',
       month: 'long',
       day: 'numeric',

@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { serverNow } from '../serverClock';
@@ -180,7 +181,7 @@ export function DayOverview(props: Props) {
           (windows?.length ? (
             windows.map((w) => (
               <Text key={w.staffId + w.start}>
-                {w.name} · {clock(w.start)}–{clock(w.end)}
+                {w.name} · {clockText(clock(w.start))}–{clockText(clock(w.end))}
               </Text>
             ))
           ) : failed && !windows ? (

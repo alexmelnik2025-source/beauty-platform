@@ -1,3 +1,5 @@
+import { stateWords } from '../stateWords';
+import { US_STATE_OPTIONS, type WithState } from '../american';
 import { FormGroup, FormScrollView as ScrollView } from '../FormScrollView';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
@@ -23,6 +25,7 @@ import {
   type OrganizationAttempt,
   emptyNewSalon,
   newSalonBodies,
+  withState,
   withTimeZone,
   withCountry,
   type NewLocationBody,
@@ -192,7 +195,7 @@ function HelpButton(props: { label: string; expanded: boolean; toggle: () => voi
   );
 }
 
-type ChoiceKey = 'timezone' | 'country' | 'company';
+type ChoiceKey = 'timezone' | 'country' | 'company' | 'state';
 
 function NewSalonFormScreen(props: NewSalonProps) {
   const { t, locale, onBack } = props;
@@ -250,11 +253,21 @@ function NewSalonFormScreen(props: NewSalonProps) {
   const [picker, setPicker] = useState<ChoiceKey | null>(null);
   const [query, setQuery] = useState('');
   const zones = useMemo(
-    () => salonTimeZones(locale).map((z) => ({ value: z.timeZone, label: z.label })),
-    [locale],
+    () =>
+      salonTimeZones(locale, undefined, market?.country).map((z) => ({
+        value: z.timeZone,
+        label: z.label,
+      })),
+    [locale, market?.country],
   );
   const pickerLabel =
-    picker === 'timezone' ? labels.zone : picker === 'company' ? labels.company : labels.location;
+    picker === 'state'
+      ? stateWords[locale].state
+      : picker === 'timezone'
+        ? labels.zone
+        : picker === 'company'
+          ? labels.company
+          : labels.location;
   const helpButton = (key: TextKey | ChoiceKey, label: string) => (
     <HelpButton
       label={key === 'orgName' || key === 'locationName' ? copy[key] : `${copy.help}: ${label}`}
@@ -271,12 +284,13 @@ function NewSalonFormScreen(props: NewSalonProps) {
     locationName: n.badLocationName,
     address: t.salon.badAddress,
     city: t.salon.badCity,
+    state: stateWords[locale].choose,
     postalCode: dashed ? n.badPostalCodePl : t.salon.badPostalCode,
   };
 
   function showProblem(next: NewSalonProblem) {
     setProblem(next);
-    inputs.current[next === 'address' ? 'addressLine' : next]?.focus();
+    if (next !== 'state') inputs.current[next === 'address' ? 'addressLine' : next]?.focus();
   }
 
   async function create() {
@@ -349,6 +363,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
             item.name === submitted.name &&
             item.addressLine === submitted.addressLine &&
             item.city === submitted.city &&
+            ((item as WithState).state ?? '') === (submitted.state ?? '') &&
             item.postalCode === submitted.postalCode &&
             item.country === submitted.country,
         )
@@ -376,11 +391,11 @@ function NewSalonFormScreen(props: NewSalonProps) {
         e.status < 500 &&
         (e.details.find((d) => d.path === 'country' || d.path === 'currency')?.path ??
           e.details.find((d) =>
-            ['name', 'addressLine', 'city', 'postalCode', 'timezone'].includes(d.path),
+            ['name', 'addressLine', 'city', 'state', 'postalCode', 'timezone'].includes(d.path),
           )?.path);
       if (path === 'name') showProblem(orgId ? 'locationName' : 'orgName');
       else if (path === 'addressLine') showProblem('address');
-      else if (path === 'city' || path === 'postalCode') showProblem(path);
+      else if (path === 'city' || path === 'state' || path === 'postalCode') showProblem(path);
       else if (path === 'timezone') setProblem(path);
       else if (path === 'currency' || path === 'country') {
         setProblem(orgId ? 'country' : 'company');
@@ -482,7 +497,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
             }}
             style={[
               styles.choice,
-              (key !== 'timezone' || fontScale >= 1.5) && styles.countryChoice,
+              ((key !== 'timezone' && key !== 'state') || fontScale >= 1.5) && styles.countryChoice,
               invalid && styles.invalid,
             ]}
           >
@@ -490,7 +505,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
             <Text accessibilityLabel={`${label}: ${value}`} style={styles.selected}>
               {key === 'timezone' ? (value.match(/\(([^()]+)\)$/)?.[1] ?? value) : value}
             </Text>
-            {key === 'timezone' && (
+            {(key === 'timezone' || key === 'state') && (
               <Text accessibilityElementsHidden aria-hidden>
                 ›
               </Text>
@@ -514,6 +529,15 @@ function NewSalonFormScreen(props: NewSalonProps) {
         {field('locationName', n.locationName, { maxLength: 100, hint: n.locationNameHint })}
         {field('addressLine', t.salon.address, { maxLength: 200 })}
         {field('city', t.salon.city, { maxLength: 100 })}
+        {form.country === 'US' &&
+          choice(
+            'state',
+            stateWords[locale].state,
+            stateWords[locale].state,
+            US_STATE_OPTIONS.find((s) => s.value === form.state)?.label ??
+              stateWords[locale].choose,
+            stateWords[locale].hint,
+          )}
         {field('postalCode', t.salon.postalCode, {
           maxLength: 12,
           numeric: dashed,
@@ -579,7 +603,10 @@ function NewSalonFormScreen(props: NewSalonProps) {
               style={styles.input}
             />
             <FlatList
-              data={matching(picker === 'timezone' ? zones : options, query)}
+              data={matching(
+                picker === 'state' ? US_STATE_OPTIONS : picker === 'timezone' ? zones : options,
+                query,
+              )}
               keyExtractor={(item) => item.value}
               accessibilityRole="radiogroup"
               accessibilityLabel={pickerLabel}
@@ -593,14 +620,16 @@ function NewSalonFormScreen(props: NewSalonProps) {
                   aria-checked={form[picker] === item.value}
                   onPress={() => {
                     setForm((current) =>
-                      picker === 'timezone'
-                        ? withTimeZone(current, item.value)
-                        : picker === 'company'
-                          ? { ...current, company: item.value }
-                          : withCountry(
-                              current,
-                              countries.find((c) => c.country === item.value)!,
-                            ),
+                      picker === 'state'
+                        ? withState(current, item.value)
+                        : picker === 'timezone'
+                          ? withTimeZone(current, item.value)
+                          : picker === 'company'
+                            ? { ...current, company: item.value }
+                            : withCountry(
+                                current,
+                                countries.find((c) => c.country === item.value)!,
+                              ),
                     );
                     setProblem((current) =>
                       current === picker || (picker === 'country' && current === 'postalCode')

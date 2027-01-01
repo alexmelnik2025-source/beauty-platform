@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import { useRef, useState, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
@@ -101,13 +102,13 @@ export function BlockTimes({
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={label + ' · ' + value}
+        accessibilityLabel={label + ' · ' + clockText(value)}
         accessibilityState={{ expanded: !disabled && open === key, disabled }}
         disabled={disabled}
         onPress={() => setOpen(open === key ? null : key)}
         style={[styles.field, open === key && styles.active]}
       >
-        <Text style={styles.time}>{value}</Text>
+        <Text style={styles.time}>{clockText(value)}</Text>
       </Pressable>
     );
   }

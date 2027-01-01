@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import { memo, useCallback, useRef, type RefObject } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Locale } from '../api';
@@ -155,7 +156,7 @@ const VisitRow = memo(function VisitRow({
     <View role="listitem" style={divided && styles.divided}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={[visit.time, client, visit.serviceName, staff]
+        accessibilityLabel={[clockText(visit.time), client, visit.serviceName, staff]
           .filter(Boolean)
           .join(', ')}
         onPress={() => onVisit(visit.appointmentId)}
@@ -165,7 +166,7 @@ const VisitRow = memo(function VisitRow({
           pressed && { opacity: 0.7 },
         ]}
       >
-        <Text style={styles.time}>{visit.time}</Text>
+        <Text style={styles.time}>{clockText(visit.time)}</Text>
         <View style={stacked ? styles.stackedWords : styles.words}>
           <Text style={styles.client}>{client}</Text>
           <Text style={styles.details}>
@@ -210,7 +211,7 @@ export function OpenVisitsStep({
         {fill(openVisitsWords[locale].step, { n: String(step), total: String(total) })}
       </Text>
       <Text style={styles.stepClient}>
-        {[visit.time, visit.customerName?.trim() || t.day.walkIn].join(' · ')}
+        {[clockText(visit.time), visit.customerName?.trim() || t.day.walkIn].join(' · ')}
       </Text>
     </View>
   );

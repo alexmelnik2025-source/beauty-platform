@@ -1,3 +1,4 @@
+import { phoneExample } from '../american';
 import { memo, useState } from 'react';
 import { chipStyles } from './chipStyles';
 import { FormField } from '../formFields';
@@ -63,7 +64,7 @@ export const ClientContactsFields = memo(function ClientContactsFields(props: {
               ? key === 'name'
                 ? k.badName
                 : key === 'phone'
-                  ? k.badPhone
+                  ? phoneExample(k.badPhone)
                   : k.badEmail
               : undefined
         }

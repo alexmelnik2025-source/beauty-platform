@@ -1,3 +1,4 @@
+import { clockField, clockText, phoneExample } from '../american';
 import { listGap } from '../listGap';
 import { useSettleHold } from '../settleHold';
 import { useReducedMotion } from '../useReducedMotion';
@@ -53,7 +54,7 @@ import {
   newAppointmentBody,
   newClientErrorField,
   newClientFrom,
-  parseTime,
+  readTime,
   priceLocale,
   shortPrice,
   slotShortage,
@@ -64,7 +65,7 @@ import {
   type MyRights,
 } from '../newVisit';
 import { outsideHours } from '../outsideHours';
-import { dialForTimeZone } from '../phone';
+import { dialForTimeZone, usPhone } from '../phone';
 import { screenRead, type BusinessNetwork } from '../network';
 import { BusinessNetworkContext, Button, colors, ErrorText, Heading, Pressable } from '../ui';
 import {
@@ -520,7 +521,7 @@ export function NewVisitScreen(props: {
     setError('');
     let when = customStart ?? start;
     if (walkIn) {
-      const time = parseTime(walkInTime);
+      const time = readTime(walkInTime);
       if (!time) return setProblem('time');
       when = new Date(localToIso(walkInDay, time, props.timeZone)).toISOString();
     } else if (!when) {
@@ -675,9 +676,9 @@ export function NewVisitScreen(props: {
   const slotError =
     problem === 'time'
       ? outside && outsideTime
-        ? parseTime(outsideTime)
+        ? readTime(outsideTime)
           ? n.chooseOutside
-          : n.badTime
+          : clockText(n.badTime)
         : n.pickTime
       : timeError;
 
@@ -710,7 +711,10 @@ export function NewVisitScreen(props: {
       {held ? (
         <View>
           <Heading>
-            {[staff.find((s) => s.id === held.staffId)?.displayName, held.time]
+            {[
+              staff.find((s) => s.id === held.staffId)?.displayName,
+              held.time && clockText(held.time),
+            ]
               .filter(Boolean)
               .join(' · ')}
           </Heading>
@@ -845,13 +849,13 @@ export function NewVisitScreen(props: {
   const chosenSlot = times?.find((s) => s.start === start);
   // A saved time is shown at once and checked when the free times arrive.
   const chosenTime = customStart
-    ? `${parseTime(outsideTime)} · ${n.outsideWork}`
+    ? `${clockText(readTime(outsideTime)!)} · ${n.outsideWork}`
     : chosenSlot
-      ? (chosenSlot.label ?? chosenSlot.time)
+      ? (chosenSlot.label ?? clockText(chosenSlot.time))
       : start && (!times || uncertain)
-        ? timeIn(start, props.timeZone)
+        ? clockText(timeIn(start, props.timeZone))
         : suggesting && !times && !outsideTime
-          ? preset.time
+          ? clockText(preset.time!)
           : null;
   const timeOpen = !chosenTime || editingTime || !!slotError || !!availabilityError;
   const otherOpen = otherTime || !!outsideTime;
@@ -864,7 +868,7 @@ export function NewVisitScreen(props: {
     if (!schedule && !scheduleError) return t.loading;
     const short =
       schedule && slotShortage(schedule, staffId, date, time, availability!.durationMinutes);
-    if (!short) return fill(n.slotBusy, { time });
+    if (!short) return fill(n.slotBusy, { time: clockText(time) });
     return fill(short.endOfShift ? n.shortShift : n.shortGap, {
       count: String(short.missing),
       name: specialist!.displayName,
@@ -892,7 +896,7 @@ export function NewVisitScreen(props: {
           style={[styles.timeCell, (wide || largeText || s.label) && styles.wideCell]}
         >
           <Pressable
-            accessibilityLabel={s.label ?? s.time}
+            accessibilityLabel={s.label ?? clockText(s.time)}
             disabled={busy}
             accessibilityRole="button"
             aria-pressed={start === s.start}
@@ -901,7 +905,7 @@ export function NewVisitScreen(props: {
             style={[styles.time, start === s.start && styles.timeChosen]}
           >
             <Text style={[styles.timeText, start === s.start && { color: colors.card }]}>
-              {s.label ?? s.time}
+              {s.label ?? clockText(s.time)}
             </Text>
           </Pressable>
         </View>
@@ -945,15 +949,14 @@ export function NewVisitScreen(props: {
           />
         ))}
       </View>
-      <Text style={styles.label}>{n.startTime}</Text>
+      <Text style={styles.label}>{clockText(n.startTime)}</Text>
       <FormField
         editable={!busy}
         submitAttempt={attempt}
-        error={problem === 'time' ? n.badTime : timeError || undefined}
-        accessibilityLabel={n.startTime}
+        error={problem === 'time' ? clockText(n.badTime) : timeError || undefined}
+        accessibilityLabel={clockText(n.startTime)}
         value={walkInTime}
-        inputMode="numeric"
-        maxLength={5}
+        {...clockField()}
         onChangeText={(value) => {
           setProblem(null);
           setTimeError('');
@@ -1000,11 +1003,11 @@ export function NewVisitScreen(props: {
                 <Button
                   key={label}
                   kind="secondary"
-                  selected={outsideTime === time}
+                  selected={outsideTime === clockText(time)}
                   disabled={busy}
                   label={label}
                   onPress={() => {
-                    chooseOutside(time);
+                    chooseOutside(clockText(time));
                     setEditingTime(false);
                     requestAnimationFrame(() => revealPanel(clientPanel));
                   }}
@@ -1013,18 +1016,17 @@ export function NewVisitScreen(props: {
             )}
           </View>
           <Text style={styles.muted}>
-            {customStart ? parseTime(outsideTime) + ' · ' : ''}
+            {customStart ? clockText(readTime(outsideTime)!) + ' · ' : ''}
             {n.outsideWork}
           </Text>
-          <Text style={styles.label}>{n.startTime}</Text>
+          <Text style={styles.label}>{clockText(n.startTime)}</Text>
           <FormField
             editable={!busy}
             submitAttempt={attempt}
             error={outsideTime ? slotError : undefined}
             accessibilityLabel={n.outsideWork}
             value={outsideTime}
-            inputMode="numeric"
-            maxLength={5}
+            {...clockField()}
             onChangeText={(value) => {
               // Stay open while the time is being typed.
               setEditingTime(true);
@@ -1163,7 +1165,7 @@ export function NewVisitScreen(props: {
           key={c.id}
           disabled={busy}
           label={c.name}
-          detail={c.phone ?? c.email ?? undefined}
+          detail={(c.phone && usPhone(c.phone)) ?? c.email ?? undefined}
           onPress={() => {
             setProblem(null);
             setChosenClient({ id: c.id, name: c.name, phone: c.phone });
@@ -1216,7 +1218,11 @@ export function NewVisitScreen(props: {
         editable={!busy}
         autoFocus={focusClient === 'phone'}
         submitAttempt={attempt}
-        error={clientIssue?.field === 'phone' ? contactError || n.badPhone : phoneFeedback?.error}
+        error={
+          clientIssue?.field === 'phone'
+            ? contactError || phoneExample(n.badPhone)
+            : phoneFeedback?.error
+        }
         accessibilityLabel={n.phone}
         placeholder={largeText ? undefined : phoneLabel}
         value={phone}
@@ -1235,7 +1241,7 @@ export function NewVisitScreen(props: {
           key={match.id}
           disabled={busy}
           label={match.name}
-          detail={match.phone ?? undefined}
+          detail={match.phone ? usPhone(match.phone) : undefined}
           onPress={() => {
             setProblem(null);
             setChosenClient(match);
@@ -1250,7 +1256,7 @@ export function NewVisitScreen(props: {
   const clientStep = client ? (
     <Chosen
       disabled={busy}
-      label={client.phone ? `${client.name} · ${client.phone}` : client.name}
+      label={client.phone ? `${client.name} · ${usPhone(client.phone)}` : client.name}
       change={n.changeClient}
       onChange={changeClient}
     />

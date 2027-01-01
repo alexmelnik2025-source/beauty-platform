@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { PendingVisitWrites } from './VisitCouponsSection';
 import { OfflineError, screenRead } from '../network';
@@ -555,7 +556,7 @@ function VoucherCard(props: {
               {fill(v.useLine, {
                 amount: money(u.amountGrosze),
                 date: dayTitle(u.date, locale),
-                time: u.time,
+                time: clockText(u.time),
               })}
               {u.byName ? ` · ${u.byName}` : ''}
               {u.note ? ` · ${u.note}` : ''}

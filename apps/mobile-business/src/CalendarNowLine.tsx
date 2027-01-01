@@ -1,3 +1,4 @@
+import { clockText, hourText } from './american';
 import { createContext, useContext, useEffect, useReducer, type ReactNode } from 'react';
 import { AppState, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { serverNow } from './serverClock';
@@ -91,13 +92,13 @@ export function HourScale({ begin, finish, scale }: Hours) {
         if (top !== null && Math.abs(top - hour) < height) return null;
         return (
           <Text key={i} style={[styles.tick, { top: hour }]}>
-            {clock(begin + i * 60)}
+            {hourText(begin / 60 + i, clock(begin + i * 60))}
           </Text>
         );
       })}
       {top !== null && (
         <Text testID="calendar-now-time" style={[styles.tick, styles.time, { top }]}>
-          {clock(minute)}
+          {clockText(clock(minute))}
         </Text>
       )}
     </>

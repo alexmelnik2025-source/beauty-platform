@@ -1,6 +1,7 @@
+import { intlLocale } from '../american';
 import { dateFormatter } from '../dateFormatter';
 import type { Locale } from '../api';
-import { INTL_LOCALE, isScheduleDate } from '../day';
+import { isScheduleDate } from '../day';
 import { pluralForm } from '../plural';
 
 export const reportLabels = {
@@ -1215,12 +1216,12 @@ export function reportDate(key: string, locale: Locale, includeYear = false) {
     : includeYear
       ? chartDates.dayYear
       : chartDates.day;
-  return format(INTL_LOCALE[locale], 'UTC').format(date).replace(/\.$/, '');
+  return format(intlLocale(locale), 'UTC').format(date).replace(/\.$/, '');
 }
 
 export function reportDates(from: string, to: string, locale: Locale) {
   if (!isScheduleDate(from) || !isScheduleDate(to) || from > to) return '—';
-  const format = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+  const format = new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: 'UTC',
     day: 'numeric',
     month: 'long',
@@ -1236,7 +1237,7 @@ export function reportPointTitle(key: string, locale: Locale) {
   const date = reportKeyDate(key);
   if (!date) return '—';
   const monthly = key.length === 7;
-  const title = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+  const title = new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: 'UTC',
     weekday: monthly ? undefined : 'long',
     day: monthly ? undefined : 'numeric',

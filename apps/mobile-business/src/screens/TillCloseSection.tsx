@@ -1,3 +1,4 @@
+import { clockOptions, plainLocale } from '../american';
 import { DayCloseButton } from './DaySummaryScreen';
 import { currencySign } from '../money';
 import { FormView, FormButton } from '../FormScrollView';
@@ -464,10 +465,9 @@ function TillMovements(props: PartProps & { reload: () => void }) {
               <Text style={styles.muted}>
                 {fill(d.tillClosedBy, {
                   name: m.createdByName,
-                  time: new Date(m.createdAt).toLocaleTimeString(props.locale, {
+                  time: new Date(m.createdAt).toLocaleTimeString(plainLocale(props.locale), {
                     timeZone: props.timeZone,
-                    hour: '2-digit',
-                    minute: '2-digit',
+                    ...clockOptions(props.locale),
                   }),
                 })}
               </Text>
@@ -581,10 +581,9 @@ function TillCount(props: PartProps & { reload: () => void }) {
     close &&
     fill(d.tillClosedBy, {
       name: close.closedByName,
-      time: new Date(close.closedAt).toLocaleTimeString(props.locale, {
+      time: new Date(close.closedAt).toLocaleTimeString(plainLocale(props.locale), {
         timeZone: props.timeZone,
-        hour: '2-digit',
-        minute: '2-digit',
+        ...clockOptions(props.locale),
       }),
     });
   // Task 554: "Sprawdzono z terminalem i kontem" only when the day brought something not in cash.

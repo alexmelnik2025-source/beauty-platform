@@ -1,3 +1,4 @@
+import { plainLocale } from '../american';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type StaffStatement } from '../api';
@@ -27,7 +28,7 @@ export function MyStatementSection({ today, ...props }: Props & { today: string 
   const [month, setMonth] = useState(() => adjacentMonth(today.slice(0, 7), -1));
   const { t, locale } = props;
   const title = statementLabels[locale].title;
-  const monthLabel = new Intl.DateTimeFormat(locale, {
+  const monthLabel = new Intl.DateTimeFormat(plainLocale(locale), {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
@@ -155,7 +156,7 @@ export function StatementResult({
     return <Text role="status">{labels.empty}</Text>;
   const money = reportMoney(row.currency, locale);
   const percentLabel = (label: string, percent: number, base: StaffStatement['commissionBase']) => {
-    if (!base) return fill(label, { percent: percent.toLocaleString(locale) });
+    if (!base) return fill(label, { percent: percent.toLocaleString(plainLocale(locale)) });
     const text = percentOf(percent, base, locale);
     return label.replace(' ({percent}%)', text ? ` (${text})` : '');
   };

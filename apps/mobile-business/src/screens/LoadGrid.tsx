@@ -1,3 +1,4 @@
+import { clockText, hourText, intlLocale, twelveHours } from '../american';
 import { serverNow } from '../serverClock';
 import { loadThemes } from '../colors';
 
@@ -6,7 +7,7 @@ import { Image, Platform, StyleSheet, Text, useWindowDimensions, View } from 're
 import type { Locale } from '../api';
 import { bestWindows, loadHours, type LoadDay } from '../calendarLoad';
 import { clock, minutes } from '../calendarTouch';
-import { dayTitle, columnWeekday, INTL_LOCALE, timeIn } from '../day';
+import { dayTitle, columnWeekday, timeIn } from '../day';
 import { fill, type Dictionary } from '../i18n';
 import { Pressable } from '../ui';
 import { weekDayDescription } from '../week';
@@ -85,7 +86,7 @@ export const LoadGrid = memo(function LoadGrid({
   const ink = { color: theme.ink };
   const muted = { color: theme.muted };
   const format = (weekday: 'short' | 'long') =>
-    new Intl.DateTimeFormat(INTL_LOCALE[locale], { weekday, timeZone: 'UTC' });
+    new Intl.DateTimeFormat(intlLocale(locale), { weekday, timeZone: 'UTC' });
   const short = format('short');
   const long = format('long');
   const names = days.slice(0, 7).map((d) => long.format(new Date(d.date)));
@@ -203,7 +204,7 @@ export const LoadGrid = memo(function LoadGrid({
                         axis < 18 && s.narrowHour,
                       ]}
                     >
-                      {h}
+                      {axis < 28 && twelveHours() ? h % 12 || 12 : hourText(h, String(h))}
                     </Text>
                     {group.map((day, index) => {
                       const { busy, working } = day.hours[h]!;
@@ -216,7 +217,11 @@ export const LoadGrid = memo(function LoadGrid({
                           testID={'load-' + day.date + '-' + h}
                           accessibilityRole="button"
                           accessibilityLabel={
-                            names[start + index] + ' ' + clock(h * 60) + ', ' + description
+                            names[start + index] +
+                            ' ' +
+                            clockText(clock(h * 60)) +
+                            ', ' +
+                            description
                           }
                           onPress={() => onOpenDay(day.date, h)}
                           style={({ pressed }) => [s.column, s.cell, pressed && s.pressed]}
@@ -268,7 +273,12 @@ export const LoadGrid = memo(function LoadGrid({
           <Text style={[s.body, ink]}>
             <Text style={s.bold}>{w.mostFree}: </Text>
             {windows
-              .map((g) => long.format(new Date(g.date)) + ' ' + clock(g.start) + '–' + clock(g.end))
+              .map(
+                (g) =>
+                  long.format(new Date(g.date)) +
+                  ' ' +
+                  clockText(clock(g.start) + '–' + clock(g.end)),
+              )
               .join(', ') || w.noSlots}
           </Text>
           <Text style={muted}>{fill(w.total, { n: String(total) })}</Text>
