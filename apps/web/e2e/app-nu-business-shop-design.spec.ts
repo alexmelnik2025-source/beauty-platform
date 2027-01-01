@@ -4,6 +4,7 @@ import type { ProductList } from '../../mobile-business/src/api';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { auditBase, installAuditSession } from './audit-business';
 import { serveApp } from './mobile-app';
+import { backInShop, openCourier, openShopSettings, openStock } from './shop-screens';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -50,8 +51,6 @@ for (const width of [320, 390]) {
       await tab(t.shop.open).click();
       await expect(tab('Magazyn')).toHaveCount(0);
       await expect(page.getByTestId('products')).toHaveCount(1);
-      await expect(button(t.products.delivery)).toBeVisible();
-      await expect(button(t.products.stocktake)).toBeVisible();
       const row = button(name);
       await row.scrollIntoViewIfNeeded();
       const bounds = await row.boundingBox();
@@ -69,15 +68,22 @@ for (const width of [320, 390]) {
       await button(t.navigation.more).click();
       await expect(button(t.shop.pick)).toBeVisible();
       await button(t.shop.back).click();
-      await tab(t.navigation.shopSettingsTab).click();
-      await expect(page.getByRole('heading', { name: t.shop.title, exact: true })).toBeVisible();
-      await expect(page.getByRole('heading', { name: t.businessMenu.shopSettings })).toHaveCount(0);
+      await openShopSettings(page);
+      await expect(
+        page.getByRole('heading', { name: t.businessMenu.shopSettings, exact: true }),
+      ).toBeVisible();
+      await openCourier(page);
       const courier = page.getByRole('switch', { name: t.shipping.enable });
       await expect(courier).toBeVisible();
       await expect(courier).not.toBeChecked();
       await expect(button(t.shipping.save)).toHaveCount(0);
       await expect(button(t.sellerProfile.title)).toBeVisible();
-      await tab(t.navigation.products).click();
+      await backInShop(page);
+      await openStock(page);
+      await expect(button(t.products.delivery)).toBeVisible();
+      await expect(button(t.products.stocktake)).toBeVisible();
+      await backInShop(page);
+      await backInShop(page);
       await expect(row).toBeVisible();
     });
   });

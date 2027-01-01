@@ -61,6 +61,8 @@ it('never joins two people with one name, one family phone or no name at all', (
 it('joins the products of one visit even without a contact', () => {
   const same = { appointmentId: 'same', clientName: null, clientPhone: null };
   expect(ids(groupOrders([visit('1', same), visit('2', same)], today).today)).toEqual([['1', '2']]);
+  const other = { ...same, clientName: 'Jan' };
+  expect(groupOrders([visit('1', same), visit('2', other)], today).today).toHaveLength(2);
 });
 
 it('does not add up different currencies', () => {

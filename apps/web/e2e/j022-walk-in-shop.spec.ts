@@ -112,7 +112,7 @@ test('J022: owner records a million PLN card sale without a visit or specialist'
   const app = await serveApp('mobile-business');
   try {
     await open(app.url);
-    await button('Sprzedaż').click();
+    await button('Sprzedaj').click();
     const add = button('Dodaj: ' + name);
     for (let i = 0; i < 10; i++) await add.click();
     await button('Dalej · 10 szt. · 1 000 000 zł').click();
@@ -143,7 +143,7 @@ test('J022: removing a product during checkout leaves the free item ready to sel
   const app = await serveApp('mobile-business');
   try {
     await open(app.url);
-    await button('Sprzedaż').click();
+    await button('Sprzedaj').click();
     await button('Dodaj: Pasta J022').click();
     await button('Dodaj: Prezent J022').click();
     await button('Dalej · 2 szt. · 25 zł').click();

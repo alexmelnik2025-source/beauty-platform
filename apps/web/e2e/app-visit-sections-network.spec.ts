@@ -14,6 +14,7 @@ import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
 import { visitCheckout } from './visit-checkout';
+import { openStock } from './shop-screens';
 
 const customer = 'Katarzyna Kowalska';
 const service = 'Strzyżenie';
@@ -268,6 +269,7 @@ test('visit actions keep drafts and send one write on a slow or broken connectio
     await test.step('delivery preserves quantity and accepts one explicit retry', async () => {
       await button(page, pl.visit.back).click();
       await page.getByRole('tab', { name: 'Sklep', exact: true }).click();
+      await openStock(page);
       await button(page, p.deliveryTitle).click();
       const delivery = page.getByTestId('delivery');
       const quantity = delivery.getByLabel(fill(p.deliveryCame, { name: product }));

@@ -15,7 +15,7 @@ async function payment(page: Page) {
   const salon = await counterSalon(page, 'owner');
   await page.goto(url());
   await page.getByRole('tab', { name: 'Sklep', exact: true }).click();
-  await button(page, w.title).click();
+  await button(page, 'Sprzedaj').click();
   const add = button(page, fill(w.more, { name: NAMES.pl.paste }));
   await add.click();
   await add.click();

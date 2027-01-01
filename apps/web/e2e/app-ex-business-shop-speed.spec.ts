@@ -44,17 +44,16 @@ test('fresh shop and orders survive a round trip, handover changes only its row'
   await page.goto(preview());
   await page.getByRole('tab', { name: pl.shop.open, exact: true }).click();
   const o = pl.businessMenu.orders;
-  const open = page.getByRole('button', { name: new RegExp('^' + o.tabOpen + ' ·') });
+  const open = page.getByRole('button', { name: 'Wydaj · 2', exact: true });
   await open.click();
   await expect(page.getByText('Maska', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: pl.shop.back, exact: true }).click();
   await open.click();
   await expect(page.getByText('Krem', { exact: true })).toBeVisible();
   expect(reads).toEqual({ products: 1, reservations: 1, shipping: 1 });
-  await page
-    .getByRole('group', { name: /Maska/ })
-    .getByRole('button', { name: o.handOver })
-    .click();
+  // Both orders are from one visit: one card, and each order opens from its own line.
+  await page.getByRole('button', { name: /^Zamówienia: 2/ }).click();
+  await page.getByRole('button', { name: /^Maska · / }).click();
   await page.getByRole('button', { name: o.confirmHand, exact: true }).click();
   await expect(page.getByText('Maska', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Krem', { exact: true })).toBeVisible();

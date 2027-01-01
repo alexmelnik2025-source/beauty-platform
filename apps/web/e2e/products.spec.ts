@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { expandBusinessRow, openBusinessMenu, serveApp } from './mobile-app';
+import { backInShop, openStock } from './shop-screens';
 
 /**
  * Task 395: "Produkty". The owner keeps the salon's list of products in "Usługi" (screenshot
@@ -796,58 +797,58 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await shot(app, '397-business-app-products');
     // Both pomades were sold in the cabinet: none left.
     await expect(appList.getByText('Brak w magazynie', { exact: true })).toBeVisible();
-    await appList.getByRole('button', { name: 'Do zamówienia', exact: true }).click();
+    await openStock(app);
+    await app.getByRole('button', { name: 'Do zamówienia', exact: true }).click();
     // Task 435: what to order — set in the cabinet (Szampon) and here (Wosk).
-    await expect(appList.getByTestId('products-to-order')).toHaveText(
+    await expect(app.getByTestId('products-to-order')).toHaveText(
       // Task 466: grouped by supplier, as in the cabinet.
       'Do zamówienia: Barber Hurt — Wosk (zostało 5 szt.); Hairgum — Pomada matowa (Brak w magazynie); bez dostawcy — Szampon (zostało 3 szt.)',
     );
-    await expect(appList.getByText('Pomada matowa', { exact: true })).toBeVisible();
-    await appList.getByTestId('products-to-order').scrollIntoViewIfNeeded();
+    await app.getByTestId('products-to-order').scrollIntoViewIfNeeded();
     await shot(app, '435-business-app-low-stock');
     await shot(app, '466-business-app-to-order-suppliers');
     // Task 437: "CSV stanu magazynowego" from the phone (saved in the web preview).
-    await appList.getByRole('button', { name: 'Więcej operacji magazynowych' }).click();
+    await app.getByRole('button', { name: 'Więcej operacji magazynowych' }).click();
     const [appStock] = await Promise.all([
       app.waitForEvent('download'),
-      appList.getByRole('button', { name: 'CSV stanu magazynowego' }).click(),
+      app.getByRole('button', { name: 'CSV stanu magazynowego' }).click(),
     ]);
     expect(appStock.suggestedFilename()).toMatch(/^stock-.+\.csv$/);
     const appStockFile = readFileSync((await appStock.path())!, 'utf8');
     expect(appStockFile).toContain('Wosk;25,00;tak;5;5;tak;10,00;Barber Hurt;0;GSTWOSK1\r\n');
-    await appList.getByRole('button', { name: 'CSV stanu magazynowego' }).scrollIntoViewIfNeeded();
+    await app.getByRole('button', { name: 'CSV stanu magazynowego' }).scrollIntoViewIfNeeded();
     await shot(app, '437-business-app-stock-csv');
     // Task 464: the file for one supplier only.
-    await appList
+    await app
       .getByRole('button', { name: 'Dostawca w pliku CSV: Barber Hurt', exact: true })
       .click();
     const [appSupplierStock] = await Promise.all([
       app.waitForEvent('download'),
-      appList.getByRole('button', { name: 'CSV stanu magazynowego' }).click(),
+      app.getByRole('button', { name: 'CSV stanu magazynowego' }).click(),
     ]);
     const appSupplierFile = readFileSync((await appSupplierStock.path())!, 'utf8');
     expect(appSupplierFile).toContain('Wosk;25,00;tak;5;5;tak;10,00;Barber Hurt;0;GSTWOSK1\r\n');
     expect(appSupplierFile).not.toContain('Pomada matowa');
-    await appList.getByTestId('stock-csv-supplier').scrollIntoViewIfNeeded();
+    await app.getByTestId('stock-csv-supplier').scrollIntoViewIfNeeded();
     await shot(app, '464-business-app-supplier');
     // Task 470: only what to order, from every supplier — not the set (enough of it).
-    await appList
+    await app
       .getByRole('button', { name: 'Dostawca w pliku CSV: Wszyscy dostawcy', exact: true })
       .click();
-    await appList.getByRole('button', { name: 'Tylko do zamówienia', exact: true }).click();
+    await app.getByRole('button', { name: 'Tylko do zamówienia', exact: true }).click();
     const [appToOrder] = await Promise.all([
       app.waitForEvent('download'),
-      appList.getByRole('button', { name: 'CSV stanu magazynowego' }).click(),
+      app.getByRole('button', { name: 'CSV stanu magazynowego' }).click(),
     ]);
     const appToOrderFile = readFileSync((await appToOrder.path())!, 'utf8');
     expect(appToOrderFile).toContain('Wosk;25,00;tak;5;5;tak;10,00;Barber Hurt;0;GSTWOSK1\r\n');
     expect(appToOrderFile).toContain('Szampon;30,50;tak;3;3;tak;;;0;\r\n');
     expect(appToOrderFile).toContain('Pomada matowa;');
     expect(appToOrderFile).not.toContain('Zestaw');
-    await appList.getByTestId('stock-csv-to-order').scrollIntoViewIfNeeded();
+    await app.getByTestId('stock-csv-to-order').scrollIntoViewIfNeeded();
     await shot(app, '470-business-app-stock-csv-to-order');
-    await appList.getByRole('button', { name: 'Więcej operacji magazynowych' }).click();
-    await appList.getByRole('button', { name: 'Do zamówienia', exact: true }).click();
+    await backInShop(app);
+    await backInShop(app);
     // Task 522: "Szukaj" — the pomade by the code written in the cabinet, the wax by its own.
     await productDetails('Wosk');
     await expect(appList.getByText('Kod kreskowy: GSTWOSK1', { exact: true })).toBeVisible();
@@ -958,12 +959,15 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await backToProducts();
     // Task 442: 6 pomades × 49 + 2 shampoos × 30,50 + 5 waxes × 25 + 2 sets × 80 (one written off,
     // one missing at the stocktake).
-    await appList.getByRole('button', { name: 'Więcej operacji magazynowych' }).click();
-    await expect(appList.getByTestId('products-stock-value')).toHaveText(
+    await openStock(app);
+    await app.getByRole('button', { name: 'Więcej operacji magazynowych' }).click();
+    await expect(app.getByTestId('products-stock-value')).toHaveText(
       /^Wartość magazynu: 640,00\s*zł \(15 szt\.\) — w cenach sprzedaży\.$/,
     );
-    await appList.getByTestId('products-stock-value').scrollIntoViewIfNeeded();
+    await app.getByTestId('products-stock-value').scrollIntoViewIfNeeded();
     await shot(app, '442-business-app-stock-value');
+    await backInShop(app);
+    await backInShop(app);
     // Task 441: "Historia" in the app — the cabinet's sale and correction, the delivery.
     await productDetails('Pomada matowa');
     await appList.getByRole('button', { name: 'Historia magazynu — Pomada matowa' }).click();
@@ -984,22 +988,25 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await shot(app, '445-business-app-write-off');
     await backToProducts();
     // Task 458: "Inwentaryzacja" from the phone — one wax more on the shelf than written.
-    await appList.getByRole('button', { name: 'Inwentaryzacja', exact: true }).click();
-    const appStocktake = appList.getByTestId('stocktake');
+    await openStock(app);
+    await app.getByRole('button', { name: 'Inwentaryzacja', exact: true }).click();
+    const appStocktake = app.getByTestId('stocktake');
     await appStocktake.getByLabel('Na półce — Wosk').fill('6');
     await expect(appStocktake.getByText('w systemie: 5 szt. · nadwyżka 1 szt.')).toBeVisible();
     await appStocktake.scrollIntoViewIfNeeded();
     await shot(app, '458-a-business-app-stocktake');
     await appStocktake.getByRole('button', { name: 'Zapisz inwentaryzację' }).click();
-    await expect(appList.getByTestId('stocktake-done')).toHaveText(
+    await expect(app.getByTestId('stocktake-done')).toHaveText(
       'Inwentaryzacja zapisana: zmienione produkty: 1, brakuje 0 szt., nadwyżka 1 szt.',
     );
+    await app.getByTestId('stocktake-done').scrollIntoViewIfNeeded();
+    await shot(app, '458-business-app-stocktake');
+    await backInShop(app);
+    await backInShop(app);
     // Six waxes are no longer few (the salon's "Kończy się przy" is five).
     await productDetails('Wosk');
     await expect(appList.getByText('zostało 6 szt.', { exact: true })).toBeVisible();
     await backToProducts();
-    await appList.getByTestId('stocktake-done').scrollIntoViewIfNeeded();
-    await shot(app, '458-business-app-stocktake');
     // Task 447: "Odpisy z magazynu" in the app's report — the set and the pomade.
     await expect(app.getByRole('button', { name: '‹ Wróć' })).toHaveCount(0);
     await openBusinessMenu(app, 'Raporty');

@@ -7,6 +7,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { ordersHeading, ordersTab } from './shop-screens';
 
 const appUrl = useAuditPreview();
 const date = '2026-12-15';
@@ -164,7 +165,7 @@ for (const locale of ['pl', 'ru'] as const) {
           await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
           const button = (name: string) => page.getByRole('button', { name, exact: true });
           await button(o.title).click();
-          const heading = page.getByRole('heading', { name: o.title, exact: true });
+          const heading = ordersHeading(page);
           await enlargeText(heading, width);
           const screen = heading.locator('..');
           const alert = screen.getByRole('alert');
@@ -191,7 +192,7 @@ for (const locale of ['pl', 'ru'] as const) {
           await button(o.confirmHand).click();
           await expect(screen.getByRole('status')).toHaveText(o.emptyOpen);
           await checkLayout(screen);
-          await button(o.tabDone).click();
+          await ordersTab(page, 'given').click();
           await expect(row.getByText(o.handed, { exact: true })).toBeVisible();
           await expect(row.getByRole('button', { name: o.handOver })).toHaveCount(0);
           await checkLayout(screen);
@@ -309,9 +310,8 @@ test.describe('V15 sale attribution', () => {
     const sheet = page.getByTestId('order-sheet');
     const card = page.getByRole('group', { name: /Ewa/ });
     const shop = page.getByRole('group', { name: /Marek/ });
-    await expect(button(o.handOver + ' · 2')).toBeVisible();
-    await expect(page.getByRole('heading', { name: o.forVisit })).toBeVisible();
-    await expect(page.getByRole('heading', { name: o.fromShop })).toBeVisible();
+    await expect(ordersHeading(page)).toHaveText('Выдать · 2');
+    await expect(page.getByRole('heading', { name: t.day.today, exact: true })).toBeVisible();
     await expect(card).toContainText('Ilya');
     await expect(shop).toContainText('14:00');
     const search = page.getByRole('textbox', { name: o.search });
@@ -341,9 +341,9 @@ test.describe('V15 sale attribution', () => {
     expect(writes).toEqual([]);
     await button(o.confirmHand).click();
     await expect(card).toHaveCount(0);
-    await expect(button(o.handOver + ' · 1')).toBeVisible();
+    await expect(ordersHeading(page)).toHaveText('Выдать · 1');
     expect(writes).toEqual([{ saleStaffId: 'nazar' }]);
-    await button(o.tabDone).click();
+    await ordersTab(page, 'given').click();
     await expect(page.getByRole('heading', { name: t.day.today })).toBeVisible();
     await expect(page.getByRole('heading', { name: '10 декабря' })).toBeVisible();
     await expect(card).toContainText(o.handed);
@@ -481,7 +481,7 @@ test.describe('V15 sale attribution', () => {
     await page.route('**' + visitPath + '/products', (r) =>
       r.fulfill({ json: { sales: [saved], totalGrosze: sold.totalGrosze } }),
     );
-    await page.getByRole('button', { name: o.tabDone, exact: true }).click();
+    await ordersTab(page, 'given').click();
     const card = page.getByRole('group', { name: /Ewa/ }).getByRole('button');
     await card.click();
     const sheet = page.getByTestId('order-sheet');
@@ -563,7 +563,7 @@ test.describe('V15 sale attribution', () => {
     await expect(page.getByRole('group', { name: /Waiting/ })).toBeVisible();
     await expect.poll(() => reads).toContain('/v1/public/photos/puder-photo');
     expect(reads.filter((path) => path.startsWith(auditBase + '/products'))).toEqual([]);
-    await page.getByRole('button', { name: o.tabDone, exact: true }).click();
+    await ordersTab(page, 'given').click();
     for (const [day, name] of [
       [t.day.today, 'Handed'],
       ['13 декабря', 'Returned'],

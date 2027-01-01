@@ -8,6 +8,7 @@ import {
   scaleAuditText,
 } from './audit-business';
 import { serveApp } from './mobile-app';
+import { openShopSettings } from './shop-screens';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -85,7 +86,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       );
       await page.goto(app.url);
       await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
-      await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
+      await openShopSettings(page);
       await openImport(page, locale);
       const title = page.getByRole('heading', { name: t.shop.base.title, exact: true });
       await scaleAuditText(page, title);
@@ -126,7 +127,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       });
       await page.goto(app.url);
       await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
-      await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
+      await openShopSettings(page);
       await openImport(page, locale);
       const card = page.getByRole('group', { name: t.shop.base.title });
       await card

@@ -9,6 +9,7 @@ import {
   useAuditPreview,
 } from './audit-business';
 import { enlargeText } from './app-audit-client-fixture';
+import { openStock } from './shop-screens';
 
 const preview = useAuditPreview();
 const base = '**' + auditBase;
@@ -171,6 +172,7 @@ for (const locale of LOCALES)
         );
         await page.goto(preview());
         await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
+        await openStock(page);
         await button(page, p.delivery).click();
         const trigger = button(page, p.supplier + ': ' + p.supplierAll);
         await enlargeText(trigger.getByText(p.supplier + ': ' + p.supplierAll), width);

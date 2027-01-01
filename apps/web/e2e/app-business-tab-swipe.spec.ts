@@ -2,6 +2,7 @@ import { expect, test, type CDPSession, type Locator, type Page } from '@playwri
 import { pl } from '../../mobile-business/src/locales/pl';
 import { addDays } from '../../mobile-business/src/day';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
+import { backInShop, openShopSettings } from './shop-screens';
 
 const url = useAuditPreview();
 const today = '2026-12-07';
@@ -146,11 +147,13 @@ for (const width of [320, 390]) {
       await back.click();
       await swipe(touch, -175);
       await selected(page, shop);
-      await tab(page, pl.navigation.shopSettingsTab).click();
+      await openShopSettings(page);
       await swipe(touch, -175);
       await selected(page, shop);
-      await selected(page, pl.navigation.shopSettingsTab);
-      await tab(page, pl.navigation.products).click();
+      await expect(
+        page.getByRole('heading', { name: pl.businessMenu.shopSettings, exact: true }),
+      ).toBeVisible();
+      await backInShop(page);
       await swipe(touch, -175);
       await selected(page, more);
     });

@@ -5,6 +5,7 @@ import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { backInShop, openShopSettings, openStock } from './shop-screens';
 
 const t = DICTIONARIES.pl;
 const product = 'Odżywka regenerująca do włosów wysokoporowatych';
@@ -176,14 +177,15 @@ test('day card summaries, setup steps, shelf counts and staff commissions at 130
 
     await page.getByTestId('day-summary-back').click();
     await tab(t.shop.open).click();
-    await tab(t.navigation.shopSettingsTab).click();
+    await openShopSettings(page);
     await openImport(page, 'pl');
     const base = group(t.shop.base.title);
     await expect(base.getByRole('heading')).toHaveAccessibleDescription(t.shop.base.off);
     await checkLayout(base);
     await backToSettings(page, 'pl');
 
-    await tab(t.navigation.products).click();
+    await backInShop(page);
+    await openStock(page);
     await button(t.products.stocktake).click();
     const stock = group(t.products.stocktakeTitle);
     const count = stock.getByRole('textbox', {
@@ -210,6 +212,8 @@ test('day card summaries, setup steps, shelf counts and staff commissions at 130
     await expect(save).toBeEnabled();
     await checkLayout(stock);
 
+    await backInShop(page);
+    await backInShop(page);
     await expect(button(t.shop.back)).toHaveCount(0);
     await openBusinessMenu(page, t.reports.open);
     await button(t.reports.custom).click();

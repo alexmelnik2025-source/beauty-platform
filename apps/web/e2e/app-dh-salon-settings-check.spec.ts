@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
 import { enlargeText } from './app-audit-client-fixture';
+import { openCourier, openShopSettings } from './shop-screens';
 const url = useAuditPreview();
 const base = '**' + auditBase;
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -197,7 +198,8 @@ for (const [locale, role, width] of [
           return r.abort();
         });
         await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
-        await page.getByRole('tab', { name: t.navigation.shopSettingsTab }).click();
+        await openShopSettings(page);
+        await openCourier(page);
         await press(page.getByRole('switch', { name: t.shipping.enable }));
         const fields = [t.shipping.price, t.shipping.threshold, t.shipping.note].map((name) =>
           page.getByRole('textbox', { name }),

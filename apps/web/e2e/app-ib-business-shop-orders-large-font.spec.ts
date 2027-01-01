@@ -8,6 +8,7 @@ import {
   openAuditSalon,
   useAuditPreview,
 } from './audit-business';
+import { ordersTab } from './shop-screens';
 
 const url = useAuditPreview();
 test.use({ viewport: { width: 320, height: 740 }, isMobile: true, locale: 'pl-PL' });
@@ -96,7 +97,7 @@ test('shop orders and shipping remain readable and actionable at 200%', async ({
       }),
     )
     .toBeLessThanOrEqual(2);
-  await expectAuditTextFits(button(o.tabDone));
+  await expectAuditTextFits(ordersTab(page, 'given'));
   await card.getByRole('button').click();
   const sheet = page.getByTestId('order-sheet');
   await expect(sheet).toContainText(amount);
@@ -115,7 +116,7 @@ test('shop orders and shipping remain readable and actionable at 200%', async ({
   await expect(sheet).toContainText(trackingNumber);
   await expectAuditTextFits(sheet);
   await button(s.back).click();
-  await button(o.tabDone).click();
+  await ordersTab(page, 'given').click();
   const done = page.getByRole('group', { name: /Anna/ });
   await expect(done).toContainText(s.delivered);
   await expect(done).toContainText(amount);

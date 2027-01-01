@@ -5,6 +5,7 @@ import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { freshAddress } from './addresses';
 import { createRoleSalon } from './app-roles-business-fixture';
 import { serveApp } from './mobile-app';
+import { backInShop, openShopSettings } from './shop-screens';
 
 let api: APIRequestContext;
 let salon: Awaited<ReturnType<typeof createRoleSalon>>;
@@ -97,11 +98,11 @@ for (const locale of ['pl', 'en'] as const) {
               await button(t.clients.back).click();
             }
             if (section === t.shop) {
-              await tab(t.navigation.shopSettingsTab).click();
-              await expect(tab(t.navigation.shopSettingsTab)).toHaveAttribute(
-                'aria-selected',
-                'true',
-              );
+              await openShopSettings(page);
+              await expect(
+                page.getByRole('heading', { name: t.businessMenu.shopSettings, exact: true }),
+              ).toBeVisible();
+              await backInShop(page);
             }
             await expect(button(section.back)).toHaveCount(0);
             await tab(t.navigation.calendar).click();

@@ -42,7 +42,7 @@ async function checkScreen(page: Page, action?: Locator) {
 async function openShop(page: Page) {
   await page.goto(url());
   await page.getByRole('tab', { name: 'Sklep', exact: true }).click();
-  await button(page, w.title).click();
+  await button(page, 'Sprzedaj').click();
   await expect(page.getByRole('heading', { name: w.title, exact: true })).toBeVisible();
 }
 
@@ -158,7 +158,7 @@ for (const width of [320, 390]) {
       await expect(page.getByRole('heading', { name: w.unconfirmedTitle })).toBeVisible();
       // Leaving does not lose it: the next sale starts with this question.
       await button(page, w.back).click();
-      await button(page, w.title).click();
+      await button(page, 'Sprzedaj').click();
       await button(page, w.repeat).click();
       await expect(page.getByText(fill(w.done, { amount: money(120) }))).toBeVisible();
       expect(salon.sales).toHaveLength(2);

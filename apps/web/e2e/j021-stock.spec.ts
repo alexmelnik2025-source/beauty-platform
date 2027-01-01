@@ -13,6 +13,7 @@ import { freshAddress } from './addresses';
 import { useAuditPreview } from './audit-business';
 import { waitForEmail } from './mailpit';
 import { openImport } from './product-import';
+import { openShopSettings, openStock } from './shop-screens';
 
 const url = useAuditPreview();
 test.use({
@@ -98,6 +99,7 @@ test('J021: receive one supplier’s goods and reconcile the shelf with the serv
   await shop.add({ name: 'Grzebień', priceGrosze: 900 });
   await openShop(page, shop.email);
   const p = pl.products;
+  await openStock(page);
   await page.getByRole('button', { name: p.delivery, exact: true }).click();
   const delivery = page.getByTestId('delivery');
   const came = (name: string) => delivery.getByLabel(fill(p.deliveryCame, { name }));
@@ -145,7 +147,7 @@ test('J021: import CSV into an empty shop including an out-of-stock item', async
   const shop = await salon(request);
   expect(await shop.products()).toEqual([]);
   await openShop(page, shop.email);
-  await page.getByRole('tab', { name: pl.navigation.shopSettingsTab, exact: true }).click();
+  await openShopSettings(page);
   await openImport(page, 'pl');
   const w = importWords.pl;
   const dialog = page.getByRole('dialog');
@@ -190,6 +192,7 @@ test('J021: search five suppliers and receive the last piece up to the stock lim
   const mask = await shop.add({ name: 'Maska', supplier, priceGrosze: 3000, stockQuantity: 99999 });
   await openShop(page, shop.email);
   const p = pl.products;
+  await openStock(page);
   await page.getByRole('button', { name: p.delivery, exact: true }).click();
   const delivery = page.getByTestId('delivery');
   await delivery.getByTestId('delivery-suppliers').getByRole('button').click();

@@ -5,6 +5,7 @@ import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { backInShop, openShopSettings, openStock } from './shop-screens';
 
 const t = DICTIONARIES.pl;
 const address = freshAddress();
@@ -116,7 +117,7 @@ test('Base retries locally and a failed stocktake keeps both counts for the next
   await page.route(`**${base}/shop/integrations/base`, (route) => route.abort(), { times: 1 });
   await page.goto(app.url);
   await tab(t.shop.open).click();
-  await tab(t.navigation.shopSettingsTab).click();
+  await openShopSettings(page);
   await openImport(page, 'pl');
   await expect(
     page.getByRole('dialog').getByTestId('offline-banner').getByRole('alert'),
@@ -131,7 +132,8 @@ test('Base retries locally and a failed stocktake keeps both counts for the next
   );
 
   await backToSettings(page, 'pl');
-  await tab(t.navigation.products).click();
+  await backInShop(page);
+  await openStock(page);
   await page.getByRole('button', { name: t.products.stocktake, exact: true }).click();
   const stock = page.getByTestId('stocktake');
   const count = (name: string) =>

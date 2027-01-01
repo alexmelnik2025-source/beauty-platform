@@ -284,7 +284,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderColor: colors.line,
   },
-  product: { fontSize: 15, color: colors.ink, flexShrink: 1 },
+  product: { fontSize: 15, color: colors.ink, flexShrink: 1, minWidth: 0 },
   note: { fontSize: 14, color: colors.muted, maxWidth: '100%' },
   action: {
     minWidth: 44,

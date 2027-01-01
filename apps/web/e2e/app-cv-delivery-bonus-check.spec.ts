@@ -7,6 +7,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { openStock } from './shop-screens';
 
 const url = useAuditPreview();
 const base = '**' + auditBase;
@@ -78,6 +79,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await page.goto(url());
         await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
         await enlargeText(button(page, product.name).getByText(product.name), width);
+        await openStock(page);
         await button(page, p.delivery).click();
         const delivery = page.getByTestId('delivery');
         await delivery.getByLabel(fill(p.deliveryCame, { name: product.name })).fill('4');

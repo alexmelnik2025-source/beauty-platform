@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
+import { openCourier, openShopSettings, openStock } from './shop-screens';
 
 const url = useAuditPreview();
 test.use({ viewport: { width: 320, height: 800 }, isMobile: true, locale: 'pl-PL' });
@@ -31,7 +32,8 @@ test('retrying a shipping edit keeps the other employee’s new rate and note', 
   });
   await page.goto(url());
   await page.getByRole('tab', { name: pl.shop.open, exact: true }).click();
-  await page.getByRole('tab', { name: pl.navigation.shopSettingsTab, exact: true }).click();
+  await openShopSettings(page);
+  await openCourier(page);
   const price = page.getByRole('textbox', { name: /Cena dostawy/ });
   const threshold = page.getByRole('textbox', { name: /Darmowa dostawa od/ });
   const save = page.getByRole('button', { name: pl.shipping.save });
@@ -87,6 +89,7 @@ test('an unconfirmed suggested delivery can be cancelled after an intervening sa
   await page.goto(url());
   await page.getByRole('tab', { name: pl.shop.open, exact: true }).click();
   await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
+  await openStock(page);
   await page.getByRole('button', { name: pl.products.delivery, exact: true }).click();
   const card = page.getByTestId('delivery');
   const receive = card.getByRole('button', { name: /Przyjmij dostawę \(/ });

@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { auditBase, expectAuditTextFits, installAuditSession } from './audit-business';
 import { serveApp } from './mobile-app';
+import { backInShop, openShopSettings, openStock } from './shop-screens';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -61,6 +62,7 @@ for (const language of ['pl', 'en'] as const) {
         await expect(row).not.toContainText(p.onSalonPage);
         await expect(row).not.toContainText(p.lowBadge);
         await expect(button(p.add)).toBeVisible();
+        await openStock(page);
         await expectAuditTextFits(button(p.delivery));
         await expectAuditTextFits(button(p.stocktake));
         await expectAuditTextFits(button(p.toOrderFilter));
@@ -78,6 +80,8 @@ for (const language of ['pl', 'en'] as const) {
         ]);
         if (language === 'pl' && width >= 390)
           await page.screenshot({ path: `e2e/screenshots/HI-stock-${width}.png` });
+        await backInShop(page);
+        await backInShop(page);
         await expect(row).toHaveCount(1);
         await row.click();
         await Promise.all([
@@ -99,8 +103,10 @@ for (const language of ['pl', 'en'] as const) {
         await expect(page.getByRole('textbox', { name: p.name, exact: true })).toHaveCount(0);
         await expect(button(p.importSettings)).toHaveCount(0);
         await button(t.shop.back).click();
-        await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
-        await expect(page.getByRole('heading', { name: t.shop.title, exact: true })).toBeVisible();
+        await openShopSettings(page);
+        await expect(
+          page.getByRole('heading', { name: t.businessMenu.shopSettings, exact: true }),
+        ).toBeVisible();
         await openImport(page, language);
         await expect(page.getByRole('heading', { name: t.shop.base.title })).toBeVisible();
       });

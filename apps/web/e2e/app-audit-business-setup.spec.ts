@@ -11,6 +11,7 @@ import {
   useAuditPreview,
 } from './audit-business';
 import { pickLastDay, saveDates } from './schedule-form';
+import { backInShop, openShopSettings, openStock } from './shop-screens';
 
 const auditUrl = useAuditPreview();
 
@@ -297,15 +298,16 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await tab(t.shop.open).click();
           await expectAuditTextFits(heading(t.shop.title));
           await expect(text(t.products.empty)).toBeVisible();
-          await tab(t.navigation.shopSettingsTab).click();
+          await openShopSettings(page);
           await openImport(page, locale);
           await expect(text(t.shop.base.off)).toBeVisible();
           await backToSettings(page, locale);
-          await tab(t.navigation.products).click();
-          await Promise.all([
-            expect(text(t.products.empty)).toBeVisible(),
-            expect(text(fill(t.shop.summary, { shown: '0', all: '0' }))).toBeVisible(),
-          ]);
+          await backInShop(page);
+          await expect(text(t.products.empty)).toBeVisible();
+          await openStock(page);
+          await expect(text(fill(t.shop.summary, { shown: '0', all: '0' }))).toBeVisible();
+          await backInShop(page);
+          await backInShop(page);
           await button(t.products.add).click();
           const w = formWords[locale];
           await input(w.name).fill('Pomade');
@@ -321,7 +323,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await button('‹ ' + w.back).click();
           await expect(input(w.name)).toHaveValue('Pomade');
           await button(t.products.cancel).click();
-          await tab(t.navigation.shopSettingsTab).click();
+          await openShopSettings(page);
           empty[auditBase + '/products'] = {
             products: [
               {
@@ -339,7 +341,8 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             ],
             sold30Days: [],
           };
-          await tab(t.navigation.products).click();
+          await backInShop(page);
+          await openStock(page);
           await button(t.products.stocktake).click();
           const count = input(fill(t.products.stocktakeCount, { name: 'Wax' }));
           await count.fill('2');
