@@ -7,7 +7,7 @@ import { openShopSettings } from './shop-screens';
 import { visitCheckout } from './visit-checkout';
 
 /**
- * The main screens of the salon app in the six languages added for the EU, on the narrowest phone.
+ * The main screens of the salon app in the languages added for the EU, on the narrowest phone.
  * LANG_SHOTS=<folder> saves the screenshots shown to the owner.
  */
 const url = useAuditPreview();
@@ -20,6 +20,20 @@ const languages = {
   es: 'es-ES',
   it: 'it-IT',
   pt: 'pt-PT',
+  lv: 'lv-LV',
+  et: 'et-EE',
+  cs: 'cs-CZ',
+  sk: 'sk-SK',
+  nl: 'nl-NL',
+  ro: 'ro-RO',
+  bg: 'bg-BG',
+  hr: 'hr-HR',
+  sl: 'sl-SI',
+  da: 'da-DK',
+  sv: 'sv-SE',
+  fi: 'fi-FI',
+  el: 'el-GR',
+  hu: 'hu-HU',
 } satisfies Partial<Record<Locale, string>>;
 const date = '2026-12-15';
 
