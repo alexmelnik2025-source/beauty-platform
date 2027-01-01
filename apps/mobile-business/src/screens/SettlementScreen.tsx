@@ -1,4 +1,5 @@
 import { memo, useMemo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useFormDraft } from '../formDrafts';
 import { moneyLocale } from '../money';
 import { BackHandler, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type {
@@ -277,7 +278,12 @@ function VisitPayment({
   money: Money;
   busy: boolean;
   /** The note is left out when it did not change. */
-  pay: (method: Method, checkout: Checkout, note?: string | null) => Promise<void>;
+  pay: (
+    method: Method,
+    checkout: Checkout,
+    clearDraft: () => void,
+    note?: string | null,
+  ) => Promise<void>;
   noShow: () => Promise<void>;
   note: string;
   saveNote: (note: string | null) => Promise<unknown>;
@@ -286,11 +292,25 @@ function VisitPayment({
 }) {
   const { currency } = salon;
   const { width, fontScale } = useWindowDimensions();
-  const [method, choose] = useState<Method>();
-  const [tip, setTip] = useState(tipInput(v.tipGrosze));
-  const [noteText, setNote] = useState(note);
+  type PaymentDraft = {
+    version: number;
+    method?: Method;
+    tip: string;
+    noteText: string;
+    payout?: boolean;
+  };
+  const [draft, setDraft, clearDraft] = useFormDraft<PaymentDraft | null>(
+    `settlement.visit.${v.id}`,
+    null,
+  );
+  const initial = { version: v.version, tip: tipInput(v.tipGrosze), noteText: note };
+  const form: PaymentDraft = draft?.version === v.version && !v.marked ? draft : initial;
+  const { method, tip, noteText, payout } = form;
+  function edit(change: Partial<PaymentDraft>) {
+    setDraft((current) => ({ ...(current?.version === v.version ? current : initial), ...change }));
+  }
+  // Voucher credentials and the verified balance stay in memory only.
   const [code, setCode] = useState('');
-  const [payout, setPayout] = useState<boolean>();
   const tipGrosze = parseTip(normalizeAmount(tip));
   const refusal = failure?.kind === 'voucher' ? failure : undefined;
   const voucher = useVoucherBalance({ api, salon, visitId: v.id, code, t, refusal });
@@ -340,8 +360,7 @@ function VisitPayment({
                   disabled={busy || !canPay}
                   onPress={() => {
                     clearFailure();
-                    choose(m);
-                    setPayout(undefined);
+                    edit({ method: m, payout: undefined });
                   }}
                   style={[
                     s.method,
@@ -428,11 +447,11 @@ function VisitPayment({
               tip={v.paid ? undefined : tip}
               setTip={(value) => {
                 if (failure?.kind === 'input') clearFailure();
-                setTip(value);
+                edit({ tip: value });
               }}
               badTip={tipGrosze === null}
               note={noteText}
-              setNote={setNote}
+              setNote={(noteText) => edit({ noteText })}
             />
             {ask && (
               <>
@@ -441,13 +460,13 @@ function VisitPayment({
                   kind="secondary"
                   label={t.checkout.now}
                   selected={payout === true}
-                  onPress={() => setPayout(true)}
+                  onPress={() => edit({ payout: true })}
                 />
                 <Button
                   kind="secondary"
                   label={t.checkout.later}
                   selected={payout === false}
-                  onPress={() => setPayout(false)}
+                  onPress={() => edit({ payout: false })}
                 />
               </>
             )}
@@ -482,6 +501,7 @@ function VisitPayment({
                         }
                       : {}),
                   },
+                  clearDraft,
                   noteText.trim() === note ? undefined : noteText.trim() || null,
                 )
               }
@@ -607,13 +627,33 @@ function SettlementDay(props: ScreenProps) {
   function clearFailure() {
     setFailure((current) => (current?.kind === 'refresh' ? current : undefined));
   }
-  const [counted, setCounted] = useState('');
-  const [total, setTotal] = useState('');
-  const [split, setSplit] = useState(false);
-  const [services, setServices] = useState('');
-  const [products, setProducts] = useState('');
+  const [base, setBase] = useState({
+    counted: '',
+    total: '',
+    split: false,
+    services: '',
+    products: '',
+    closedAt: null as string | null,
+  });
+  const [draft, setDraft, clearDraft] = useFormDraft<typeof base | null>(
+    `settlement.till.${date}`,
+    null,
+  );
+  const form = draft && draft.closedAt === base.closedAt ? draft : base;
+  const { counted, total, split, services, products } = form;
+  function edit(change: Partial<typeof base>) {
+    setDraft((current) => ({
+      ...(current?.closedAt === base.closedAt ? current : base),
+      ...change,
+    }));
+    submitted.current = null;
+    setSaved(false);
+    clearFailure();
+  }
   const [saved, setSaved] = useState(false);
-  const submitted = useRef<CloseInput | null>(null);
+  const submitted = useRef<(CloseInput & { confirm: (close: TillClose['close']) => void }) | null>(
+    null,
+  );
   const begin = useDayRead();
   const beginTill = useDayRead();
   const [revision, retry] = useState(0);
@@ -659,7 +699,9 @@ function SettlementDay(props: ScreenProps) {
       // The till is counted only with "Count the cash" on.
       const count = view?.controlled === false ? undefined : view;
       if (submitted.current && count) {
-        setSaved(matchesClose(count.close, submitted.current));
+        const matched = matchesClose(count.close, submitted.current);
+        if (matched) submitted.current.confirm(count.close);
+        setSaved(matched);
       }
       setDay(data);
       if (Array.isArray(orders?.orders))
@@ -667,15 +709,14 @@ function SettlementDay(props: ScreenProps) {
       setTill(count);
       if (initial && count?.close) {
         const f = count.close.fiscal;
-        setCounted(cashInput(count.close.countedCashGrosze));
-        if (f) {
-          setTotal(cashInput(f.totalGrosze));
-          if (f.servicesGrosze != null && f.productsGrosze != null) {
-            setSplit(true);
-            setServices(cashInput(f.servicesGrosze));
-            setProducts(cashInput(f.productsGrosze));
-          }
-        }
+        setBase({
+          closedAt: count.close.closedAt,
+          counted: cashInput(count.close.countedCashGrosze),
+          total: f ? cashInput(f.totalGrosze) : '',
+          split: f?.servicesGrosze != null && f.productsGrosze != null,
+          services: f?.servicesGrosze != null ? cashInput(f.servicesGrosze) : '',
+          products: f?.productsGrosze != null ? cashInput(f.productsGrosze) : '',
+        });
       }
       return data;
     },
@@ -773,6 +814,10 @@ function SettlementDay(props: ScreenProps) {
       async () => {
         if (!till || !fiscal || cash === null || waiting) return;
         const input = {
+          confirm: (close: TillClose['close']) => {
+            setBase({ ...form, closedAt: close?.closedAt ?? null });
+            clearDraft();
+          },
           cash,
           note: till.close?.note ?? null,
           checked: till.close?.nonCashChecked,
@@ -790,6 +835,7 @@ function SettlementDay(props: ScreenProps) {
         );
         setTill(result);
         // Editing any amount or toggling the split invalidates the submitted draft.
+        if (submitted.current === input) input.confirm(result.close);
         setSaved(submitted.current === input);
       },
       { close: true },
@@ -800,12 +846,7 @@ function SettlementDay(props: ScreenProps) {
         t={t}
         label={label}
         value={text}
-        set={(v) => {
-          submitted.current = null;
-          setSaved(false);
-          clearFailure();
-          set(v);
-        }}
+        set={set}
         invalid={!!text && parseTillAmount(text) === null}
       />
     );
@@ -914,7 +955,7 @@ function SettlementDay(props: ScreenProps) {
                 await api.setPaymentNote(orgId, locationId, v.id, note);
                 await run();
               }}
-              pay={(method, checkout, note) =>
+              pay={(method, checkout, clearDraft, note) =>
                 run(
                   async () => {
                     let { version } = v;
@@ -938,6 +979,7 @@ function SettlementDay(props: ScreenProps) {
                         note,
                       );
                     else await api.checkout(orgId, locationId, v.id, version, checkout, note);
+                    clearDraft();
                   },
                   { visitId: v.id, cover: manager ? row.id : undefined },
                 )
@@ -1001,28 +1043,34 @@ function SettlementDay(props: ScreenProps) {
             {till && (
               <>
                 <Card>
-                  {amountField(w.counted, counted, setCounted)}
+                  {amountField(w.counted, counted, (counted) => edit({ counted }))}
                   <Line label={w.expected} value={money(till.expectedCashGrosze)} />
                   {result(counted, till.expectedCashGrosze)}
                 </Card>
                 <Card>
-                  {amountField(w.fiscal, total, setTotal)}
+                  {amountField(w.fiscal, total, (total) => edit({ total }))}
                   <Line label={w.app} value={money(day.servicesGrosze + day.productsGrosze)} />
                   {result(total, day.servicesGrosze + day.productsGrosze, w.report)}
                   <Button
                     label={w.split}
                     kind="link"
                     expanded={split}
-                    onPress={() => {
-                      setSplit(!split);
-                      submitted.current = null;
-                      setSaved(false);
-                    }}
+                    onPress={() => edit({ split: !split })}
                   />
                   {split && (
                     <>
-                      {splitPart(w.services, services, setServices, day.servicesGrosze)}
-                      {splitPart(w.products, products, setProducts, day.productsGrosze)}
+                      {splitPart(
+                        w.services,
+                        services,
+                        (services) => edit({ services }),
+                        day.servicesGrosze,
+                      )}
+                      {splitPart(
+                        w.products,
+                        products,
+                        (products) => edit({ products }),
+                        day.productsGrosze,
+                      )}
                       {parseTillAmount(total) !== null &&
                         parseTillAmount(services) !== null &&
                         parseTillAmount(products) !== null &&
