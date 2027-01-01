@@ -390,7 +390,15 @@ test('the owner changes the salon from the business app (task 131)', async ({
     await expect(app.getByLabel(/^Waluta cen: CZK/)).toBeVisible();
     // The salon has prices in złoty: they never become koruna by themselves.
     await app.getByRole('button', { name: 'Zapisz' }).click();
+    // A Polish postal code is not a Czech one: the app asks for it first.
+    const postalCode = app.getByRole('textbox', { name: 'Kod pocztowy', exact: true });
+    await expect(postalCode).toHaveAccessibleDescription('! Wpisz kod pocztowy.');
+    await postalCode.fill('110 00');
+    await app.getByRole('button', { name: 'Zapisz' }).click();
     await expect(app.getByRole('alert')).toContainText('kwoty w PLN');
+    await openSettingsSection('Dane salonu');
+    await postalCode.fill('01-233');
+    await openSettingsSection('Kraj i waluta');
     await app.getByRole('button', { name: 'Zmień: Kraj salonu' }).click();
     await app.getByRole('radio', { name: 'Polska' }).click();
     await app.getByRole('button', { name: 'Zmień: Strefa czasowa' }).click();

@@ -23,7 +23,7 @@ import {
 import type { BusinessApi, Location, StaffList } from '../api';
 import { WEB_URL } from '../config';
 import { errorText } from '../errors';
-import { apiLocale, fill, LOCALES, type Dictionary } from '../i18n';
+import { fill, LOCALES, type Dictionary } from '../i18n';
 import { encodeQr, qrRuns } from '../qr';
 import {
   bookingLinks,
@@ -115,7 +115,7 @@ function salonLinks({ slug, defaultLocale }: Location) {
   const supported = [...LOCALES, 'tr', 'sq'] as const;
   return bookingLinks(WEB_URL, {
     slug,
-    defaultLocale: apiLocale(supported.find((locale) => locale === language) ?? 'pl'),
+    defaultLocale: supported.find((locale) => locale === language) ?? 'pl',
   });
 }
 

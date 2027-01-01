@@ -1,5 +1,5 @@
 import { importWords } from './screens/importWords';
-import type { CustomerDetail, Locale } from './api';
+import type { Locale } from './api';
 import { calendarLoadWords } from './locales/calendarLoadWords';
 import { en } from './locales/en';
 import { de } from './locales/de';
@@ -46,12 +46,6 @@ export const LANGUAGE_NAMES: Record<Locale, string> = {
   it: 'Italiano',
   pt: 'Português',
 };
-
-/**
- * The generated types of the API know six languages until the server accepts the newer ones.
- * After packages/api-client is regenerated, remove this and its three uses.
- */
-export const apiLocale = (locale: Locale | 'tr' | 'sq') => locale as CustomerDetail['locale'];
 
 /** Restore only a language explicitly selected in the salon app. */
 export function pickLocale(saved?: string | null): Locale {
