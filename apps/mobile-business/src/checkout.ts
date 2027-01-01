@@ -8,14 +8,24 @@ export function isGrosze(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
+/** The shares a salon in the USA offers at checkout (owner's "yes" of 01.01.2027). */
+export const US_TIPS = [15, 18, 20] as const;
+
+/** A share of the bill as a tip, to the cent. A bill below zero gives none. */
+export function tipShare(bill: number, percent: number): number {
+  return Math.round((Math.max(0, bill) * percent) / 100);
+}
+
 export function checkoutAmounts(
   service: number,
   products: number,
   discount: string,
   prepaid: number,
-  tip: 0 | 5 | 10 | string,
+  tip: number | string,
   /** Vouchers used before pay for the products of the visit too. */
   vouchers = 0,
+  /** In the USA a percentage is taken of the products too: the price after discounts, before tax. */
+  tipOnProducts = false,
 ) {
   if (![service, products, prepaid, vouchers].every(isGrosze)) {
     return { net: 0, due: 0, discount: null, tip: null, total: 0, validDiscount: false };
@@ -24,7 +34,7 @@ export function checkoutAmounts(
   const net = service - (rebate ?? 0);
   const due = net - prepaid + products - vouchers;
   const gratuity =
-    typeof tip === 'number' ? Math.round((Math.max(0, net) * tip) / 100) : parseTip(tip);
+    typeof tip === 'number' ? tipShare(net + (tipOnProducts ? products : 0), tip) : parseTip(tip);
   return {
     net,
     due,
@@ -41,7 +51,16 @@ export function visitMoney(grosze: number, currency: string, locale: Locale, sho
     ? amountDigits(grosze)
     : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
   const amount = new Intl.NumberFormat(moneyLocale(currency, locale), digits).format(grosze / 100);
-  return amount + '\u00a0' + currencySign(currency);
+  return withSign(amount, currency, locale);
+}
+
+/** "$13.32" as people in the USA write it; the sign stays behind the number everywhere else. */
+function withSign(amount: string, currency: string, locale: Locale) {
+  const sign = currencySign(currency);
+  if (sign === '$' && moneyLocale(currency, locale).endsWith('-US')) {
+    return amount.startsWith('-') ? '-$' + amount.slice(1) : '$' + amount;
+  }
+  return amount + '\u00a0' + sign;
 }
 
 /**
@@ -56,7 +75,9 @@ export function splitVoucher(balance: number, due: number, total: number) {
 /** "80 + 40 zł" */
 export function splitMoney(first: number, second: number, currency: string, locale: Locale) {
   const amount = new Intl.NumberFormat(moneyLocale(currency, locale), amountDigits(first));
-  return amount.format(first / 100) + ' + ' + visitMoney(second, currency, locale, true);
+  const rest = visitMoney(second, currency, locale, true);
+  if (rest.startsWith('$')) return '$' + amount.format(first / 100) + ' + ' + rest;
+  return amount.format(first / 100) + ' + ' + rest;
 }
 
 type Sums = Pick<

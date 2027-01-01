@@ -1,4 +1,4 @@
-import { clockText } from '../american';
+import { clockText, inUsa } from '../american';
 import { useSettleHold } from '../settleHold';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { currencySign } from '../money';
@@ -23,6 +23,8 @@ import { PaymentMethodPicker } from './PaymentMethodPicker';
 import { ProductSalesSection } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
 import { ToHandSection } from './ToHandSection';
+import { UsTips, type UsTip } from './UsTips';
+import { usTipWords } from './usTipWords';
 import { VisitActionLayout } from './VisitActionLayout';
 import { VisitVoucherSection } from './VisitVoucherSection';
 import { type RestMethod, useVoucherBalance, VoucherSplit } from './VoucherSplit';
@@ -117,6 +119,10 @@ function CheckoutForm({
   const [selected, setSelected] = useState<string[]>([]);
   const [discount, setDiscount] = useState<string>();
   const [preset, setPreset] = useState<0 | 5 | 10 | 'custom'>(visit.tipGrosze ? 'custom' : 0);
+  const american = inUsa(timeZone);
+  // Nothing is chosen for the client in advance; a tip written down earlier stays.
+  const [usTip, setUsTip] = useState<UsTip | undefined>(visit.tipGrosze ? 'custom' : undefined);
+  const typedTip = american ? usTip === 'custom' : preset === 'custom';
   const [custom, setCustom] = useState(tipInput(visit.tipGrosze));
   const [cash, setCash] = useState('');
   const [code, setCode] = useState('');
@@ -164,8 +170,9 @@ function CheckoutForm({
     products,
     discount ?? '',
     locked,
-    preset === 'custom' ? custom : preset,
+    typedTip ? custom : american ? Number(usTip ?? 0) : preset,
     voucher,
+    american,
   );
   const tip = amounts.tip ?? 0;
   const mixed = method === 'mixed';
@@ -461,29 +468,46 @@ function CheckoutForm({
           )
         : null}
       <Text style={s.title}>{fill(w.tips, { name: visit.staff.displayName })}</Text>
-      <View style={s.row}>
-        {([0, 5, 10, 'custom'] as const).map((n) => {
-          const title =
-            n === 'custom' ? '…' : short(Math.round((Math.max(0, amounts.net) * n) / 100));
-          const subtitle = n === 'custom' ? w.custom : n + '%';
-          return (
-            <Pressable
-              key={n}
-              accessibilityRole="button"
-              accessibilityLabel={subtitle}
-              accessibilityState={{ selected: n === preset }}
-              aria-pressed={n === preset}
-              disabled={busy}
-              style={[s.choice, s.pill, fontScale >= 1.5 && s.largePill, n === preset && s.active]}
-              onPress={() => setPreset(n)}
-            >
-              <Text style={s.bold}>{title}</Text>
-              <Text style={s.small}>{subtitle}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      {preset === 'custom'
+      {american ? (
+        <UsTips
+          locale={locale}
+          bill={amounts.net + products}
+          value={usTip}
+          onChange={setUsTip}
+          money={money}
+          largeText={fontScale >= 1.5}
+          disabled={busy}
+        />
+      ) : (
+        <View style={s.row}>
+          {([0, 5, 10, 'custom'] as const).map((n) => {
+            const title =
+              n === 'custom' ? '…' : short(Math.round((Math.max(0, amounts.net) * n) / 100));
+            const subtitle = n === 'custom' ? w.custom : n + '%';
+            return (
+              <Pressable
+                key={n}
+                accessibilityRole="button"
+                accessibilityLabel={subtitle}
+                accessibilityState={{ selected: n === preset }}
+                aria-pressed={n === preset}
+                disabled={busy}
+                style={[
+                  s.choice,
+                  s.pill,
+                  fontScale >= 1.5 && s.largePill,
+                  n === preset && s.active,
+                ]}
+                onPress={() => setPreset(n)}
+              >
+                <Text style={s.bold}>{title}</Text>
+                <Text style={s.small}>{subtitle}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+      {typedTip
         ? field(
             fill(t.visit.tip, { currency: currencySign(salon.currency) }),
             custom,
@@ -593,10 +617,15 @@ function CheckoutForm({
           </View>
         </View>
       ) : null}
-      <View style={{ gap: 10 }}>
+      <View style={american ? s.card : { gap: 10 }}>
         {line(t.visit.service, money(amounts.net))}
         {products > 0 ? line(t.products.title, money(products)) : null}
-        {line(w.noRevenue, money(tip))}
+        {line(
+          american
+            ? usTipWords[locale].tip + (usTip && usTip !== 'custom' ? ` ${usTip}%` : '')
+            : w.noRevenue,
+          money(tip),
+        )}
         {locked > 0 ? line(names.bonus, '−' + money(locked)) : null}
         {voucher > 0 ? line(w.voucher, '−' + money(voucher)) : null}
         {byBonus && came ? line(names.bonus, bonus > 0 ? '−' + money(bonus) : money(0)) : null}
@@ -613,6 +642,9 @@ function CheckoutForm({
           </>
         ) : null}
         {ask && payout ? line(w.out, '−' + money(tip)) : null}
+        {american ? (
+          <View style={s.total}>{line(t.accounting.total, money(toPay), true)}</View>
+        ) : null}
       </View>
       {noShow}
     </VisitActionLayout>
@@ -669,6 +701,7 @@ const s = StyleSheet.create({
   largePill: { flexBasis: '45%' },
   wide: { flexBasis: '100%' },
   active: { borderColor: colors.ink },
+  total: { borderTopWidth: 2, borderColor: colors.ink, paddingTop: 10 },
   field: {
     borderRadius: 12,
     borderWidth: 1,
