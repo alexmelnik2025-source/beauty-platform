@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { chooseReportPreset } from './report-period';
 
 /**
  * Task 229: tips. In the card of a visit that took place the owner notes "Napiwek" 15,50 zł
@@ -276,8 +277,7 @@ test('the owner notes a tip; the till and the report show it apart from the reve
     await expect(appDay).toContainText(/Napiwki 20\s*zł/);
     await app.getByTestId('day-summary-back').click();
     await openBusinessMenu(app, 'Raporty');
-    await app.getByRole('button', { name: 'Własny', exact: true }).click();
-    await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+    await chooseReportPreset(app, 'last30');
     await app.getByTestId('report-open-team').click();
     const appTips = app.getByTestId('report-tips');
     await appTips.scrollIntoViewIfNeeded();

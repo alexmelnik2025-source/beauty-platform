@@ -6,6 +6,7 @@ import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { chooseReportPreset } from './report-period';
 
 const product = 'Professional conditioner — IntensywnaRegeneracjaWłosówWysokoporowatych';
 const specialist = 'Олександра Константинопольська-Войцеховська';
@@ -310,8 +311,7 @@ for (const [locale, tag] of [
         await expect(button(t.shop.back)).toHaveCount(0);
         await tab(t.navigation.more).click();
         await button(t.reports.open).click();
-        await button(t.reports.custom).click();
-        await button(t.reports.last30).click();
+        await chooseReportPreset(page, 'last30');
         await page.getByTestId('report-open-team').click();
         const section = page.getByTestId('report-commissions');
         const money = (amount: number) =>

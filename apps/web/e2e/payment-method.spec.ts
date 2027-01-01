@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { chooseReportPreset } from './report-period';
 
 /**
  * Task 227: how the client paid. In the visit card the owner picks "Karta" and marks
@@ -213,8 +214,7 @@ test('the owner marks how the client paid; the report shows the payment methods'
     await shot(app, '228-a-business-app-till');
     await app.getByTestId('day-summary-back').click();
     await openBusinessMenu(app, 'Raporty');
-    await app.getByRole('button', { name: 'Własny', exact: true }).click();
-    await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+    await chooseReportPreset(app, 'last30');
     await app.getByTestId('report-open-payments').click();
     const appPayments = app.getByTestId('report-payments');
     await appPayments.scrollIntoViewIfNeeded();

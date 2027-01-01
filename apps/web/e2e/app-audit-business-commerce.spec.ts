@@ -9,6 +9,7 @@ import {
   scaleAuditText,
   useAuditPreview,
 } from './audit-business';
+import { openReportCalendar } from './report-period';
 
 const auditUrl = useAuditPreview();
 
@@ -193,7 +194,7 @@ for (const locale of LOCALES) {
           await expect(button(t.reports.commissionsHide)).toBeVisible();
         }
         await button('‹ ' + t.reports.title).click();
-        await button(t.reports.custom).click();
+        await openReportCalendar(page);
         let periodReads = 0;
         await page.route(atSalon + '/reports?*', (route) => {
           periodReads++;
