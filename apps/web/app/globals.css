@@ -2590,6 +2590,17 @@ fieldset.field > legend {
   color: var(--paper);
 }
 
+.lang-picker-more {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.lang-picker-more .chips {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
 .lang-badges {
   display: inline-flex;
   flex-wrap: wrap;

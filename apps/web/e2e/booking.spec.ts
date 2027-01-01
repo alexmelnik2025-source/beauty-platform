@@ -280,34 +280,38 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   await expect(visitor.getByRole('button', { name: 'angielski' })).toBeHidden();
   await expect(card.getByRole('note')).toHaveAttribute(
     'aria-label',
-    'Mówimy po: polski, ukraiński, rosyjski, angielski',
+    'Mówimy po: polski, ukraiński, angielski',
   );
   await card.getByRole('button', { name: 'Pokaż na mapie' }).click();
   await shot(visitor, '00a-catalogue');
-  // Task 192: several languages at once - Belarusian or English finds the salon (Alex speaks English).
+  // Task 192: several languages at once - Ukrainian or English finds the salon (Alex speaks English).
   await languageMenu.click();
-  await visitor.getByRole('button', { name: 'białoruski' }).click();
-  await expect(visitor.getByRole('button', { name: /^białoruski \(\d+\)$/ })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await expect(visitor.getByRole('button', { name: /^angielski \(\d+\)$/ })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  // Owner 01.01.2027: no specialist speaks these, so they are not offered (Russian is only in the
+  // salon's own old list).
+  for (const nobody of ['rosyjski', 'białoruski', 'wietnamski'])
+    await expect(visitor.getByRole('button', { name: nobody })).toHaveCount(0);
+  await visitor.getByRole('button', { name: 'ukraiński' }).click();
+  for (const name of [/^ukraiński \(\d+\)$/, /^angielski \(\d+\)$/])
+    await expect(visitor.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
   await expect(card).toBeVisible();
   await shot(visitor, '192-catalogue-languages-or');
   // The choice stays on this device.
   await visitor.reload();
   await expect(languageMenu).toHaveText('Język obsługi · 2 ▾');
   await languageMenu.click();
-  await expect(visitor.getByRole('button', { name: /^białoruski/ })).toHaveAttribute(
+  await expect(visitor.getByRole('button', { name: /^ukraiński/ })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
   await expect(card).toBeVisible();
-  // Nobody speaks Belarusian there (yet).
-  await visitor.getByRole('button', { name: /^angielski/ }).click();
+  // A remembered language nobody speaks any more stays, so it can be taken off.
+  await visitor.evaluate(() => localStorage.setItem('beauty.catalogue.languages', '["be"]'));
+  await visitor.reload();
+  await languageMenu.click();
+  await expect(visitor.getByRole('button', { name: /^białoruski/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(visitor.getByText('Nie ma jeszcze salonów z tym językiem.')).toBeVisible();
   await visitor.getByRole('button', { name: 'Wyczyść' }).click();
   await expect(visitor.getByRole('button', { name: 'Wszystkie języki' })).toHaveAttribute(
@@ -328,7 +332,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   await expect(client.getByRole('heading', { name: 'Gestalt Barbershop' })).toBeVisible();
   // Languages of the salon under the address.
   await expect(
-    client.getByRole('note', { name: 'Mówimy po: polski, ukraiński, rosyjski' }),
+    client.getByRole('note', { name: 'Mówimy po: polski, ukraiński, angielski' }),
   ).toBeVisible();
   // Task Q5 (N36): the salon's details are folded into "O salonie ▸" — on a 390 px phone the
   // first service is seen without scrolling.
@@ -1341,17 +1345,13 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   await expect(ownerPage.getByLabel('Link dla klientów')).toHaveValue(
     new RegExp(`/pl/b/${location.slug}$`),
   );
-  // Languages of the salon: PL, UA, RU chosen; add BY and save.
+  // Owner 01.01.2027: the salon's languages are those of its specialists, with who speaks them.
   await openSettingsCard(ownerPage, 'Salon');
-  await expect(ownerPage.getByRole('button', { name: 'PL polski' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await ownerPage.getByRole('button', { name: 'BY białoruski' }).click();
-  await expect(ownerPage.getByRole('button', { name: 'BY białoruski' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(ownerPage.getByTestId('salon-languages').getByRole('listitem')).toHaveText([
+    'polski Kasia, Ola, Alex',
+    'ukraiński Kasia',
+    'angielski Alex',
+  ]);
   // About the salon: shown on the booking page.
   await expect(ownerPage.getByLabel('O salonie')).toHaveValue(
     'Barbershop na Woli.\nKawa i parking dla klientów.',
@@ -1460,41 +1460,53 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   await ownerPage.emulateMedia({ media: 'screen' });
   await expect(ownerPage.locator('html')).not.toHaveClass(/print-qr/);
   await expect(ownerPage.getByLabel('Krótki link')).toBeVisible();
-  // Launch task L1: the salon's booking terms and privacy policy, with a template to start from.
-  await openSettingsCard(ownerPage, 'Regulamin i prywatność');
-  const terms = ownerPage.getByLabel('Regulamin rezerwacji', { exact: true });
-  await expect(terms).toHaveValue(/^# Regulamin rezerwacji/);
-  const privacy = ownerPage.getByLabel('Polityka prywatności', { exact: true });
-  // Task 749 (owner's rule: errors where the action is): a template that could not be fetched is
-  // said under its own "Wstaw szablon".
+  // Launch task L1: the salon wrote both texts itself. Owner 01.01.2027: it can go back to the
+  // base text, made from its details and rules, and write its own again.
+  // Task 749 (owner's rule: errors where the action is): a base text that could not be fetched is
+  // said in this card, with "Spróbuj ponownie".
   await ownerPage.route('**/legal-templates', (route) =>
     route.fulfill({ status: 429, json: { error: { code: 'RATE_LIMITED', message: 'slow down' } } }),
   );
-  const privacyTemplate = ownerPage
-    .getByRole('region', { name: 'Regulamin i prywatność' })
-    .getByRole('button', { name: 'Wstaw szablon' })
-    .nth(1);
-  if (await privacy.inputValue()) ownerPage.once('dialog', (dialog) => void dialog.accept());
-  await privacyTemplate.click();
-  await expect(ownerPage.locator('#legal-template-error-privacyPolicy')).toHaveText(
-    'Zbyt wiele prób. Odczekaj chwilę.',
-  );
-  await expect(privacyTemplate).toHaveAccessibleDescription(/Zbyt wiele prób\. Odczekaj chwilę\.$/);
-  await expect(ownerPage.locator('#legal-template-error-bookingTerms')).toHaveCount(0);
-  await expect(ownerPage.locator('.settings-card .alert')).toHaveCount(0);
+  await openSettingsCard(ownerPage, 'Regulamin i prywatność');
+  const legalCard = ownerPage.getByRole('region', { name: 'Regulamin i prywatność' });
+  const terms = legalCard.getByRole('textbox', { name: 'Regulamin rezerwacji', exact: true });
+  await expect(terms).toHaveValue(/^# Regulamin rezerwacji/);
+  await expect(legalCard.getByRole('alert')).toHaveText('Zbyt wiele prób. Odczekaj chwilę.');
   await shot(ownerPage, '749-legal-template-error');
   await ownerPage.unrouteAll({ behavior: 'wait' });
+  await legalCard.getByRole('button', { name: 'Spróbuj ponownie' }).click();
+  await expect(legalCard.getByRole('alert')).toHaveCount(0);
+  const privacyCard = legalCard.getByRole('group', { name: 'Polityka prywatności', exact: true });
   ownerPage.once('dialog', (dialog) => void dialog.accept());
-  await ownerPage
-    .getByRole('region', { name: 'Regulamin i prywatność' })
-    .getByRole('button', { name: 'Wstaw szablon' })
-    .nth(1)
-    .click();
-  await expect(privacy).toHaveValue(/Polityka prywatności rezerwacji online — Gestalt Barbershop/);
-  await expect(privacy).toHaveValue(/Administratorem danych jest GESTALT,/);
-  await expect(ownerPage.getByText(/Do uzupełnienia: .*\{KRS\}/)).toBeVisible();
-  await privacy.scrollIntoViewIfNeeded();
+  await privacyCard.getByRole('button', { name: 'Przywróć tekst podstawowy' }).click();
+  await expect(privacyCard.getByRole('textbox')).toHaveCount(0);
+  await expect(
+    legalCard.getByText('Do uzupełnienia: adres firmy, NIP, telefon salonu'),
+  ).toBeVisible();
+  await legalCard.getByLabel('Adres firmy').fill('ul. Józefa Bema 91, 01-233 Warszawa');
+  await legalCard.getByLabel('NIP', { exact: true }).fill('123');
+  await ownerPage.locator('form.page').getByRole('button', { name: 'Zapisz' }).click();
+  await expect(legalCard.getByText('Wpisz 10 cyfr.')).toBeVisible();
+  await expect(legalCard.getByLabel(/^NIP/)).toBeFocused();
+  await legalCard.getByLabel(/^NIP/).fill('522-328-50-19');
+  await openSettingsCard(ownerPage, 'Salon');
+  await ownerPage.getByLabel('Telefon salonu', { exact: true }).fill('+48 600 100 100');
+  await ownerPage.locator('form.page').getByRole('button', { name: 'Zapisz' }).click();
+  await expect(ownerPage.getByText('Zapisano')).toBeVisible();
+  await openSettingsCard(ownerPage, 'Regulamin i prywatność');
+  await expect(privacyCard.getByText('✓ Tekst podstawowy')).toBeVisible();
+  await privacyCard.getByText('Przeczytaj').click();
+  await expect(
+    privacyCard.getByText(/Administratorem danych jest GESTALT, ul\. Józefa Bema 91/),
+  ).toBeVisible();
+  await privacyCard.scrollIntoViewIfNeeded();
   await shot(ownerPage, '65-owner-legal-texts');
+  await privacyCard.getByRole('button', { name: 'Zmień tekst' }).click();
+  const privacy = privacyCard.getByRole('textbox');
+  await expect(privacy).toHaveValue(
+    /^# Polityka prywatności rezerwacji online — Gestalt Barbershop/,
+  );
+  await privacy.fill((await privacy.inputValue()) + '\nDodatek salonu.');
   // The place on the catalogue map, pasted as Google Maps copies it.
   await openSettingsCard(ownerPage, 'Rezerwacje online');
   const place = ownerPage.getByLabel('Miejsce na mapie katalogu');
@@ -1549,7 +1561,8 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   expect(savedLocation.reminderHoursBefore).toBe(6);
   expect(savedLocation.reminderDaysBefore).toBe(4);
   expect([savedLocation.askDrink, savedLocation.drinks]).toEqual([true, ['coffee', 'tea']]);
-  expect(savedLocation.languages).toEqual(['pl', 'uk', 'ru', 'be']);
+  // The salon's own old list is kept as it was.
+  expect(savedLocation.languages).toEqual(['pl', 'uk', 'ru']);
   expect(savedLocation.description).toBe('Barbershop na Woli. Zapraszamy!');
   expect(savedLocation.privacyPolicy).toMatch(/^# Polityka prywatności rezerwacji online/);
   // Salon photos: two big pictures, shrunk before upload and saved at once; one removed.
@@ -2460,10 +2473,10 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await expect(english).toHaveAttribute('aria-pressed', 'true');
     await phone.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     await expect(salonCard).toBeVisible();
-    // The owner added Belarusian above; the catalogue lists the specialists' languages too.
+    // The specialists' languages.
     await expect(salonCard.getByRole('note')).toHaveAttribute(
       'aria-label',
-      'Mówimy po: polski, ukraiński, rosyjski, białoruski, angielski',
+      'Mówimy po: polski, ukraiński, angielski',
     );
     await shot(phone, '60-client-app-catalogue');
     await phone.getByRole('button', { name: 'angielski ×', exact: true }).click();
