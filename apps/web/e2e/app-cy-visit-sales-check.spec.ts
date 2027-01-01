@@ -222,9 +222,10 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
               button(fill(usedProductsWords[locale].done, { n: String(n) }));
             await tap(submit(3));
             await expect(page.getByText(t.error.network, { exact: true })).toBeVisible();
-            await expect(check('Krem')).toBeDisabled();
+            // Saved before the connection was lost; it can still be taken off the list.
+            await expect(check('Krem')).toBeChecked();
             await expect(check('Olej')).toBeChecked();
-            await tap(submit(2));
+            await tap(submit(3));
             await expect(
               usedRow(page, locale).row.and(page.getByRole('button', { name: /Olej/ })),
             ).toBeVisible();

@@ -101,8 +101,31 @@ export function invalidateSaleStock(salon: SalonChoice, salesChanged: boolean) {
   if (salesChanged) salesCache.clear(salon);
 }
 
+/** A read joined from the screen just left is given up with that screen: then read it here. */
+async function readAfterJoined<T>(
+  cache: SalonReadCache<T>,
+  salon: SalonChoice,
+  fetchValue: () => Promise<T>,
+  key?: string,
+) {
+  let own = false;
+  const read = () =>
+    cache.read(
+      salon,
+      () => {
+        own = true;
+        return fetchValue();
+      },
+      key,
+    );
+  return read().catch((cause: unknown) => {
+    if (own) throw cause;
+    return read();
+  });
+}
+
 function readCatalogue(api: BusinessApi, salon: SalonChoice) {
-  return catalogueCache.read(salon, async () => {
+  return readAfterJoined(catalogueCache, salon, async () => {
     const list = await withNetworkTimeout(api.products(salon.orgId, salon.locationId));
     return visitSaleProducts(list);
   });
@@ -219,7 +242,8 @@ function VisitSales(props: ProductSalesProps) {
     async function load() {
       await salesWrites.waitFor(salon, appointmentId);
       if (!active) return;
-      const sold = await salesCache.read(
+      const sold = await readAfterJoined(
+        salesCache,
         salon,
         () =>
           withNetworkTimeout(api.productSales(salon.orgId, salon.locationId, appointmentId)).then(
