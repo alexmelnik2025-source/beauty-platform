@@ -341,7 +341,7 @@ export const simpleShopWords = {
   },
   lv: {
     add: '+ Prece',
-    search: 'Meklējiet vai ievadiet svītrkodu',
+    search: 'Nosaukums vai kods',
     receive: 'Pieņemt',
     history: 'Noliktavas vēsture',
     writeOff: 'Norakstīt',
@@ -511,7 +511,7 @@ export const simpleShopWords = {
   },
   ro: {
     add: '+ Produs',
-    search: 'Caută sau introdu codul de bare',
+    search: 'Caută: nume sau cod',
     receive: 'Recepție',
     history: 'Istoricul stocului',
     writeOff: 'Scoate din stoc',

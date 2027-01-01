@@ -1101,7 +1101,7 @@ export const nl: Dictionary = {
       hairdresser: 'Kapper',
       barber: 'Barbier',
       nails: 'Manicure en pedicure',
-      cosmetologist: 'Beautyspecialist',
+      cosmetologist: 'Beauty-specialist',
       brows_lashes: 'Wenkbrauwen en wimpers',
       makeup: 'Make-up',
       massage: 'Massage',

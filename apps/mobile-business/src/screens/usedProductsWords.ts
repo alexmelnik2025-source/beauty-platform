@@ -104,7 +104,7 @@ export const usedProductsWords = {
   lv: {
     title: 'Izmantotās preces',
     hint: 'Pēc vizītes klients uzzinās, kas tika izmantots, un lietotne piedāvās to iegādāties pie Jums.',
-    search: 'Meklējiet vai ievadiet svītrkodu',
+    search: 'Nosaukums vai kods',
     done: 'Gatavs · {n}',
     info: 'Informācija',
     aside: 'Klients atlika preci',
@@ -154,7 +154,7 @@ export const usedProductsWords = {
   ro: {
     title: 'Produse folosite',
     hint: 'După programare, clientul vede ce produse au fost folosite, iar aplicația îi propune să le cumpere de la dvs.',
-    search: 'Caută sau introdu codul de bare',
+    search: 'Caută: nume sau cod',
     done: 'Gata · {n}',
     info: 'Informații',
     aside: 'Clientul a pus deoparte un produs',

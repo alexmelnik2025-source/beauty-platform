@@ -702,7 +702,7 @@ export const nl: Dict = {
       hairdresser: 'Kapper',
       barber: 'Barbier',
       nails: 'Manicure en pedicure',
-      cosmetologist: 'Beautyspecialist',
+      cosmetologist: 'Beauty-specialist',
       brows_lashes: 'Wenkbrauwen en wimpers',
       makeup: 'Make-up',
       massage: 'Massage',
