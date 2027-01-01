@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, expectAuditTextFits, installAuditSession } from './audit-business';
 import { serveApp } from './mobile-app';
+import { openCourier, openShopSettings, ordersHeading } from './shop-screens';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -34,7 +35,7 @@ for (const width of [320, 390]) {
         }),
       );
       await page.route('**/shop/reservations?status=open', (route) =>
-        route.fulfill({ json: { currency: 'PLN', orders: [], openCount: 0 } }),
+        route.fulfill({ json: { currency: 'PLN', orders: [], openCount: 2 } }),
       );
       await page.route('**/shop/orders', (route) => route.fulfill({ json: { orders: [] } }));
       await page.goto(app.url);
@@ -42,29 +43,28 @@ for (const width of [320, 390]) {
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       await tab('Sklep').click();
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
-      const pickup = button('Do wydania · 2 szt.');
+      const pickup = button('Wydaj · 2');
       await expectAuditTextFits(pickup);
       expect(
         (await pickup.boundingBox())!.y + (await pickup.boundingBox())!.height,
-      ).toBeLessThanOrEqual((await tab('Produkty').boundingBox())!.y);
+      ).toBeLessThanOrEqual((await button('Wosk').boundingBox())!.y);
       await expect(button(pl.shop.back)).toHaveCount(0);
       await expect(button('Wszystkie')).toHaveCount(0);
       const active = page.getByRole('switch', { name: 'Aktywne' });
       await expect(active).toHaveCount(0);
       await pickup.click();
-      await expect(page.getByRole('heading', { name: pl.businessMenu.orders.title })).toBeVisible();
+      await expect(ordersHeading(page)).toBeVisible();
       mixed = true;
       await button(pl.shop.back).click();
       await expect(active).toBeVisible();
-      await expect(pickup).toHaveCount(0);
       await expect(button('Żel')).toBeVisible();
       await active.click();
       await expect(button('Żel')).toHaveCount(0);
       await expect(button('Wosk')).toBeVisible();
       await active.click();
       await expect(button('Żel')).toBeVisible();
-      await tab('Ustawienia').click();
-      await expect(tab('Ustawienia')).toHaveAttribute('aria-selected', 'true');
+      await openShopSettings(page);
+      await openCourier(page);
       await expect(
         page.getByRole('switch', { name: pl.shipping.enable, exact: true }),
       ).toBeVisible();

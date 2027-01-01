@@ -5,6 +5,7 @@ import { pl } from '../../mobile-business/src/locales/pl';
 import { serveApp } from './mobile-app';
 import { personOf, salonDay, visitRow } from './day-report-fixture';
 import { visitCheckout } from './visit-checkout';
+import { openStock } from './shop-screens';
 
 const date = '2026-11-24';
 const location = { id: 'salon', name: 'Salon CR', timezone: 'Europe/Warsaw', currency: 'PLN' };
@@ -325,6 +326,7 @@ test('delivery quantity editing updates the total for the selected products', as
     await mockSalon(page, 'completed');
     await page.goto(app.url);
     await page.getByRole('tab', { name: 'Sklep', exact: true }).click();
+    await openStock(page);
     await page.getByRole('button', { name: 'Przyjmij dostawę', exact: true }).click();
     const box = page.getByTestId('delivery');
     const quantity = box.getByLabel('Przyszło — Krem');

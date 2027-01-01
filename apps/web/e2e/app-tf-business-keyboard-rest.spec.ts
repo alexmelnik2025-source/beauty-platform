@@ -4,6 +4,7 @@ import { fill } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
 import { openBusinessMenu } from './mobile-app';
+import { openStock } from './shop-screens';
 
 const url = useAuditPreview();
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -177,6 +178,7 @@ for (const width of [320, 390]) {
       );
       await page.goto(url());
       await page.getByRole('tab', { name: 'Sklep', exact: true }).click();
+      await openStock(page);
       await button(page, p.stocktake).click();
       const field = await keyboard(
         page,
@@ -223,6 +225,7 @@ test.describe('delivery with a wrapping error', () => {
     await page.goto(url());
     await page.getByRole('tab', { name: ru.shop.open, exact: true }).click();
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
+    await openStock(page);
     await button(page, p.delivery).click();
     const delivery = page.getByTestId('delivery');
     await delivery.getByRole('button', { name: supplier }).click();

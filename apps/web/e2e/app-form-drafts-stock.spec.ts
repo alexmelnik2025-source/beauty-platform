@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { openStock } from './shop-screens';
 
 const account = { email: `drafts-${randomUUID()}@example.com`, password: randomUUID() };
 const address = freshAddress();
@@ -75,6 +76,7 @@ test.afterAll(() => app?.server.close());
 
 async function openWarehouse(page: Page) {
   await page.getByRole('tab', { name: 'Sklep', exact: true }).click();
+  await openStock(page);
   await page.getByRole('button', { name: 'Inwentaryzacja', exact: true }).click();
   await page.getByRole('button', { name: 'Przyjmij dostawę', exact: true }).click();
 }

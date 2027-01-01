@@ -8,6 +8,7 @@ import { createRoleSalon } from './app-roles-business-fixture';
 import { expectAuditTextFits, useAuditPreview } from './audit-business';
 import { seedBusinessLocale } from './business-locale';
 import { waitForEmail } from './mailpit';
+import { ordersTab } from './shop-screens';
 
 test.use({
   baseURL: process.env.API_URL ?? 'http://localhost:4000',
@@ -111,7 +112,7 @@ test('J023: owner hands over a guest pickup and ships a courier order at 200%', 
   const freeCard = pickupById(free.id);
   const courierCard = page.getByRole('group', { name: /Anna J023/ });
   const sheet = page.getByTestId('order-sheet');
-  const amount = formatPrice(100_000_000, 'PLN', 'pl');
+  const amount = /1\s000\s000\szł/;
   const total = formatPrice(4499, 'PLN', 'pl');
   await expect(pickupCard).toContainText(amount);
   await expect(courierCard).toContainText(total);
@@ -122,7 +123,7 @@ test('J023: owner hands over a guest pickup and ships a courier order at 200%', 
   expect(await size()).toBeCloseTo(normal * 2, 1);
   await expectAuditTextFits(pickupCard);
   await expectAuditTextFits(courierCard);
-  await expect(freeCard).toContainText(formatPrice(0, 'PLN', 'pl'));
+  await expect(freeCard.getByText(/^0\szł$/)).toBeVisible();
   await freeCard.getByRole('button').click();
   await expect(sheet).toContainText('Próbka J023');
   await button(o.cancel).click();
@@ -158,7 +159,7 @@ test('J023: owner hands over a guest pickup and ships a courier order at 200%', 
   await button(s.deliver).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByText(o.emptyOpen, { exact: true })).toBeVisible();
-  await button(o.tabDone).click();
+  await ordersTab(page, 'given').click();
   await expect(freeCard).toContainText(o.cancelled);
   await expect(pickupCard).toContainText(o.handed);
   await expect(courierCard).toContainText(s.delivered);

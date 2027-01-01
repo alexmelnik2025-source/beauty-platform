@@ -5,6 +5,7 @@ import type { Product } from '../../mobile-business/src/api';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { auditBase, installAuditSession } from './audit-business';
 import { serveApp } from './mobile-app';
+import { backInShop, openStock } from './shop-screens';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -115,6 +116,7 @@ for (const width of [320, 1280]) {
       await expect(button(name)).toBeVisible();
       expect(writes[1]).toMatchObject({ priceGrosze: 1239, stockQuantity: 0 });
       await button(t.shop.back).click();
+      await openStock(page);
       await button(p.delivery).click();
       await field(fill(p.deliveryCame, { name })).fill('4');
       await button(fill(p.deliverySave, { n: '4' })).click();
@@ -124,7 +126,7 @@ for (const width of [320, 1280]) {
       await expect(count).toHaveValue('4');
       await count.fill('3');
       const save = button(p.stocktakeSave);
-      for (const control of [search, count, save]) {
+      for (const control of [count, save]) {
         const bounds = await control.boundingBox();
         expect(bounds?.width).toBeGreaterThanOrEqual(44);
         expect(bounds?.height).toBeGreaterThanOrEqual(44);
@@ -140,6 +142,9 @@ for (const width of [320, 1280]) {
       });
       await expect(page.getByTestId('stocktake-done')).toBeVisible();
       expect(attempts).toBe(2);
+      await backInShop(page);
+      await backInShop(page);
+      await search.fill('ŻYW');
       await button(name).click();
       const toggle = page.getByRole('switch', { name: simpleShopWords.pl.salon });
       await expect(toggle).not.toBeChecked();

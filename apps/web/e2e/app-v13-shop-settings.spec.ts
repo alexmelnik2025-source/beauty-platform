@@ -7,6 +7,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { openShopSettings } from './shop-screens';
 
 const url = useAuditPreview();
 for (const [locale, width] of [
@@ -39,7 +40,7 @@ for (const [locale, width] of [
       });
       await page.goto(url());
       await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
-      await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
+      await openShopSettings(page);
       if (width === 320)
         await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
       const button = (name: string) => page.getByRole('button', { name });

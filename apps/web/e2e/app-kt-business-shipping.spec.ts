@@ -11,6 +11,8 @@ import { waitForEmail } from './mailpit';
 import { randomUUID } from 'node:crypto';
 import { openBusinessMenu, serveApp } from './mobile-app';
 import { pl } from '../../mobile-business/src/locales/pl';
+import { simpleShopWords } from '../../mobile-business/src/screens/simpleShopWords';
+import { openCourier, openShopSettings, ordersTab } from './shop-screens';
 
 const PASSWORD = randomUUID();
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -102,13 +104,16 @@ for (const width of [320, 1280]) {
     }, salon.refreshToken);
     await page.goto(app.url);
     await page.getByRole('tab', { name: pl.shop.open, exact: true }).click();
-    await page.getByRole('tab', { name: pl.navigation.shopSettingsTab, exact: true }).click();
-    const heading = page.getByRole('heading', { name: pl.shipping.title, exact: true });
+    await openShopSettings(page);
+    const heading = page
+      .getByRole('button', { name: pl.shipping.title, exact: true })
+      .getByText(simpleShopWords.pl.courier);
     await expect(heading).toBeVisible();
     const fontSize = () => heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     const original = await fontSize();
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
     expect(await fontSize()).toBeCloseTo(original * 1.3, 1);
+    await openCourier(page);
     await page.getByRole('switch', { name: pl.shipping.enable }).check();
     const price = page.getByLabel(/Cena dostawy/);
     const threshold = page.getByLabel(/Darmowa dostawa od/);
@@ -190,6 +195,8 @@ for (const width of [320, 1280]) {
     await page.route('**' + salon.base + '/shop/orders', (route) => route.abort('failed'), {
       times: 1,
     });
+    // The shop has read the orders for its tile a moment ago; a fresh start reads them again.
+    await page.goto(app.url);
     await openBusinessMenu(page, pl.businessMenu.orders.title);
     await expect(page.getByRole('alert').filter({ hasText: pl.offline.title })).toBeVisible();
     await expect(page.getByText(pl.businessMenu.orders.emptyOpen)).toHaveCount(0);
@@ -279,7 +286,7 @@ for (const width of [320, 1280]) {
     await expect(page.getByText(pl.businessMenu.orders.emptyOpen)).toBeVisible();
     await page.getByRole('button', { name: pl.shop.back, exact: true }).click();
     await openBusinessMenu(page, pl.businessMenu.orders.title);
-    await page.getByRole('button', { name: pl.businessMenu.orders.tabDone, exact: true }).click();
+    await ordersTab(page, 'given').click();
     await row('Anna').getByRole('button').click();
     await expect(anna).toContainText('Dostarczone');
     await sheet.getByRole('button', { name: pl.shipping.back }).click();

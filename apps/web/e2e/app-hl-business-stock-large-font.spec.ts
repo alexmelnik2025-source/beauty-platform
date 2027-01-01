@@ -7,6 +7,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { backInShop, openStock } from './shop-screens';
 
 const url = useAuditPreview();
 test.use({ viewport: { width: 320, height: 740 }, isMobile: true, locale: 'pl-PL' });
@@ -66,6 +67,7 @@ test('stock quantities and suppliers at 200% with a reduced keyboard viewport', 
     await page.setViewportSize({ width: 320, height: 740 });
   }
   const p = pl.products;
+  await openStock(page);
   await button(p.stocktake).click();
   const count = page.getByTestId('stocktake');
   await enter(count.getByLabel('Na półce — Maska regenerująca'), '100000');
@@ -83,6 +85,8 @@ test('stock quantities and suppliers at 200% with a reduced keyboard viewport', 
   await expectAuditTextFits(delivery);
   await delivery.getByRole('button', { name: /^Przyjmij dostawę/ }).click({ trial: true });
   await button(p.delivery).click();
+  await backInShop(page);
+  await backInShop(page);
   await button('Maska regenerująca').click();
   await button(pl.navigation.more).click();
   const w = stockWords.pl;

@@ -13,6 +13,7 @@ import {
 } from './audit-business';
 import { serveApp } from './mobile-app';
 import { visitCheckout } from './visit-checkout';
+import { openStock } from './shop-screens';
 
 const p = pl.products;
 const productsPath = '**' + auditBase + '/products';
@@ -74,6 +75,7 @@ test('a filtered delivery preserves other suppliers’ quantities through a fail
     return route.fulfill({ json: { list: products, pieces: 3, products: 1 } });
   });
   await openShop(page, products);
+  await openStock(page);
   await button(page, p.delivery).click();
   const card = page.getByTestId('delivery');
   const field = card.getByRole('textbox', { name: named(p.deliveryCame) });
@@ -118,6 +120,7 @@ test('a zero shelf count survives a failed save and has feedback at its field', 
     });
   });
   await openShop(page, [product]);
+  await openStock(page);
   await button(page, p.stocktake).click();
   const card = page.getByRole('group', { name: p.stocktakeTitle });
   const field = card.getByRole('textbox', { name: named(p.stocktakeCount) });

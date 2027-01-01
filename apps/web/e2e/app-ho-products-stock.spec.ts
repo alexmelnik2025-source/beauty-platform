@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { auditBase, installAuditSession } from './audit-business';
 import { serveApp } from './mobile-app';
+import { backInShop, openStock } from './shop-screens';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -92,16 +93,22 @@ for (const language of ['pl', 'en'] as const) {
         await page.goto(app.url);
         await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
         await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
+        await openStock(page);
         await button(p.toOrderFilter).click();
-        await expect(button(other.name)).toHaveCount(0);
         await expect(page.getByTestId('products-to-order')).toContainText('Studio');
+        await expect(page.getByTestId('products-to-order')).not.toContainText(other.name);
+        await backInShop(page);
+        await backInShop(page);
         await button(wax.name).click();
         await button(atWax(p.restockFor)).click();
         await page.getByRole('textbox', { name: atWax(p.restockFor) }).fill('3');
         await button(p.restockAdd).click();
         await button(t.shop.back).click();
-        await expect(page.getByTestId('products-search-none')).toHaveText(p.nothingToOrder);
+        await openStock(page);
         await button(p.toOrderFilter).click();
+        await expect(page.getByText(p.nothingToOrder, { exact: true })).toBeVisible();
+        await backInShop(page);
+        await backInShop(page);
         await expect(button(other.name)).toBeVisible();
         await button(wax.name).click();
         await button(atWax(p.writeOffFor)).click();
@@ -112,13 +119,17 @@ for (const language of ['pl', 'en'] as const) {
         await expect(page.getByTestId('stock-history')).toContainText(
           fill(p.historyRow, { change: '-1', after: '4' }) + ' · Anna · Tester',
         );
-        await button(atWax(p.changeFor)).click();
-        await page.getByLabel(p.name, { exact: true }).fill('Wax XL');
         await button(t.shop.back).click();
+        await openStock(page);
         await button(p.stocktake).click();
         await page.getByLabel(atWax(p.stocktakeCount)).fill('8');
         await button(p.stocktakeSave).click();
         await expect(page.getByTestId('stocktake-done')).toBeVisible();
+        await backInShop(page);
+        await backInShop(page);
+        await button(wax.name).click();
+        await button(atWax(p.changeFor)).click();
+        await page.getByLabel(p.name, { exact: true }).fill('Wax XL');
         await expect(page.getByLabel(p.stockIn)).toHaveValue('8');
         await button(p.save).click();
         await expect(button('Wax XL')).toContainText(fill(t.shop.pieces, { n: '8' }));
@@ -140,6 +151,7 @@ test('More exports the filtered stock and the last 30 salon days of history', as
   );
   await page.goto(app.url);
   await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
+  await openStock(page);
   await button(p.moreStockActions).click();
   await button(p.supplierCsv + ': Studio').click();
   await button(p.csvToOrder).click();
@@ -181,6 +193,7 @@ test('a specialist granted manageShop can use product operations with their exis
   await expect(button(t.navigation.inventory)).toHaveCount(0);
   await expect(button(t.navigation.products)).toHaveCount(0);
   await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
+  await openStock(page);
   await button(p.delivery).click();
   await expect(
     page.getByTestId('delivery').getByLabel(fill(p.deliveryCame, { name: product.name })),

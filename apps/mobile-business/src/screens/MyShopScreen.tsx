@@ -1,14 +1,16 @@
 import { screenRead } from '../network';
 import { useTabPage } from '../tabPage';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import type { BusinessApi, Locale, Product, ProductList } from '../api';
 import { errorText } from '../errors';
+import { FormScrollView as ScrollView } from '../FormScrollView';
 import type { Dictionary } from '../i18n';
 import { CounterSaleScreen } from './CounterSaleScreen';
 import { ShopOrdersScreen } from './ShopOrdersScreen';
 import { useOrderCount } from './orderReads';
 import { simpleShopWords } from './simpleShopWords';
+import { reservations } from './ShippingOrderRow';
 import { StockToolsSection } from './StockToolsSection';
 import { Button, colors, ErrorText, Heading, Pressable } from '../ui';
 import { inventoryCache, invalidateSaleStock } from './ProductSalesSection';
@@ -158,7 +160,13 @@ export function MyShopScreen(props: {
         inventoryCache.clear(salon);
       return;
     }
-    if (tab === 'orders') return;
+    if (tab === 'orders') {
+      return () => {
+        // Without a list of waiting orders the stock may have changed on another phone.
+        const open = reservations.open.peek(salon, salon.orgId + '/' + salon.locationId);
+        if (!open?.orders.length) inventoryCache.clear(salon);
+      };
+    }
     void load(false);
     return () => {
       inventoryRevision.current++;
@@ -206,7 +214,6 @@ export function MyShopScreen(props: {
     return (
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
         style={{ backgroundColor: colors.background }}
         contentContainerStyle={{ padding: 16, gap: 12 }}
       >

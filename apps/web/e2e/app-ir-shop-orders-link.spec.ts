@@ -7,6 +7,7 @@ import {
   scaleAuditText,
 } from './audit-business';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { openCourier, openShopSettings, ordersHeading, ordersTab } from './shop-screens';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -27,6 +28,12 @@ async function openSection(page: Page, title: string) {
   await page.goto(app.url);
   await openBusinessMenu(page, title);
   await scaleAuditText(page, page.getByRole('heading', { name: title, exact: true }));
+}
+
+async function openOrders(page: Page) {
+  await page.goto(app.url);
+  await openBusinessMenu(page, o.title);
+  await scaleAuditText(page, ordersHeading(page));
 }
 
 async function expectTarget(control: Locator) {
@@ -80,7 +87,7 @@ for (const action of ['hand-over', 'cancel'] as const) {
         verification = route;
       });
 
-      await openSection(page, o.title);
+      await openOrders(page);
       const card = page
         .getByRole('group', { name: /Ewa/ })
         .getByRole('button', { name: o.handOver });
@@ -105,8 +112,8 @@ for (const action of ['hand-over', 'cancel'] as const) {
       await verification!.fulfill({ json: { reservations: [finished], toHandGrosze: 0 } });
       await expect(page.getByRole('status')).toHaveText(o.emptyOpen);
       await expect(page.getByRole('alert')).toHaveCount(0);
-      await button(page, o.tabDone).click();
-      await expect(button(page, o.tabDone)).toHaveAttribute('aria-pressed', 'true');
+      await ordersTab(page, 'given').click();
+      await expect(ordersTab(page, 'given')).toHaveAttribute('aria-pressed', 'true');
       await expect(page.getByText(o[finalStatus], { exact: true })).toBeVisible();
       await expect(handOver).toHaveCount(0);
       await expect(cancel).toHaveCount(0);
@@ -138,7 +145,7 @@ test('keeps an unconfirmed order actionable after a network error', async ({ pag
       ? route.abort('connectionreset')
       : route.fulfill({ json: { reservations: [{ ...order, status: 'cancelled' }] } }),
   );
-  await openSection(page, o.title);
+  await openOrders(page);
   await page.getByRole('group', { name: /Ewa/ }).getByRole('button').click();
   await button(page, o.cancel).click();
   await button(page, o.cancel).click();
@@ -160,7 +167,7 @@ test('reports a stock refusal on the selected customer’s order', async ({ page
   await page.route('**/appointments/visit/reservations/item/hand-over', (route) =>
     route.fulfill({ status: 409, json: { error: { code: 'OUT_OF_STOCK' } } }),
   );
-  await openSection(page, o.title);
+  await openOrders(page);
   const selected = page.getByRole('group', { name: /Ewa/ });
   await selected.getByRole('button', { name: o.handOver }).click();
   await button(page, o.confirmHand).click();
@@ -189,8 +196,12 @@ test('keeps the delivery price through validation and a failed save, then saves 
   });
   await page.goto(app.url);
   await page.getByRole('tab', { name: pl.shop.open, exact: true }).click();
-  await page.getByRole('tab', { name: pl.navigation.shopSettingsTab, exact: true }).click();
-  await scaleAuditText(page, page.getByRole('heading', { name: pl.shop.title, exact: true }));
+  await openShopSettings(page);
+  await openCourier(page);
+  await scaleAuditText(
+    page,
+    page.getByRole('heading', { name: pl.businessMenu.shopSettings, exact: true }),
+  );
   await expect(button(page, pl.shipping.title)).toHaveAttribute('aria-expanded', 'true');
   const field = page.getByRole('textbox', { name: pl.shipping.price });
   const save = button(page, pl.shipping.save);

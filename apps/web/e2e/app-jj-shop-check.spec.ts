@@ -10,6 +10,7 @@ import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
 import { visitCheckout } from './visit-checkout';
+import { backInShop, openStock, ordersTab } from './shop-screens';
 
 async function json<T>(response: APIResponse): Promise<T> {
   await expect(response).toBeOK();
@@ -192,12 +193,15 @@ for (const locale of locales) {
         await checkpoint(4, 0, 0);
         const productId = (await stock()).products[0]!.id;
 
+        await openStock(page);
         await button(p.delivery).click();
         await page.getByLabel(named(p.deliveryCame)).fill('5');
         await submit(fill(p.deliverySave, { n: '5' }), salon.base + '/products/delivery');
         await expect(page.getByTestId('delivery-done')).toHaveText(
           fill(p.deliveryDone, { pieces: '5', products: '1' }),
         );
+        await backInShop(page);
+        await backInShop(page);
         await catalogue(9);
         await checkpoint(9, 0, 0);
 
@@ -292,19 +296,22 @@ for (const locale of locales) {
           totalGrosze: 2 * price,
           reservations: [{ status: 'handed', quantity: 2, totalGrosze: 2 * price }],
         });
-        await button(o.tabDone).click();
+        await ordersTab(page, 'given').click();
         await expect(order.filter({ hasText: o.cancelled })).toContainText(money(3 * price));
         await expect(order.filter({ hasText: o.handed })).toContainText(money(2 * price));
         await checkpoint(6, 0, 3 * price);
 
         await tab(t.shop.open).click();
         await catalogue(6);
+        await openStock(page);
         await button(p.stocktake).click();
         await page.getByLabel(named(p.stocktakeCount)).fill('5');
         await submit(p.stocktakeSave, salon.base + '/products/stocktake');
         await expect(page.getByTestId('stocktake-done')).toHaveText(
           fill(p.stocktakeDone, { changed: '1', missing: '1', extra: '0' }),
         );
+        await backInShop(page);
+        await backInShop(page);
         await catalogue(5);
         await checkpoint(5, 0, 3 * price);
       });

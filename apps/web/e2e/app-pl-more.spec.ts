@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { expectAuditTextFits, installAuditSession } from './audit-business';
 import { serveApp } from './mobile-app';
+import { openCourier, openShopSettings } from './shop-screens';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -37,8 +38,9 @@ for (const width of [320, 390]) {
       await expect(heading(pl.team.title)).toBeVisible();
       await button(pl.team.back).click();
       await tab('Sklep').click();
-      await tab('Ustawienia').click();
-      await expect(heading(pl.shop.title)).toBeVisible();
+      await openShopSettings(page);
+      await expect(heading(pl.businessMenu.shopSettings)).toBeVisible();
+      await openCourier(page);
       await expect(
         page.getByRole('switch', { name: pl.shipping.enable, exact: true }),
       ).toBeVisible();

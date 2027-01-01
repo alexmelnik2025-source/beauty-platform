@@ -8,6 +8,7 @@ import { openClientTab } from './client-tabs';
 import { waitForEmail } from './mailpit';
 import { catalogCard, recentMarketSalons } from './market-fixture';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { ordersTab } from './shop-screens';
 
 test.use({
   baseURL: process.env.API_URL ?? 'http://localhost:4000',
@@ -142,7 +143,7 @@ test('F018: client cancels a salon pickup and releases the last piece', async ({
     await expect(page.getByRole('img', { name: /Pokaż kod w salonie/ })).toHaveCount(0);
     expect(await orders()).toMatchObject([{ id: active[0].id, status: 'cancelled' }]);
     expect(await stock()).toMatchObject([{ id: product.id, available: true }]);
-    await desk.getByRole('button', { name: 'Gotowe', exact: true }).click();
+    await ordersTab(desk, 'given').click();
     const cancelled = desk.getByRole('button', { name: new RegExp('Anulowano.*' + wax) });
     const refresh = desk.getByRole('button', { name: 'Odśwież', exact: true });
     await expect(cancelled.or(refresh)).toBeVisible();

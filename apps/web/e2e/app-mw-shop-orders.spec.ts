@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, installAuditSession, scaleAuditText } from './audit-business';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { ordersHeading } from './shop-screens';
 
 test.use({ viewport: { width: 320, height: 840 }, isMobile: true });
 test('retrying pickup orders preserves the open shipping form', async ({ page }) => {
@@ -35,7 +36,7 @@ test('retrying pickup orders preserves the open shipping form', async ({ page })
     await page.goto(app.url);
     await openBusinessMenu(page, pl.businessMenu.orders.title);
     const button = (name: string) => page.getByRole('button', { name, exact: true });
-    await scaleAuditText(page, page.getByRole('heading', { name: pl.businessMenu.orders.title }));
+    await scaleAuditText(page, ordersHeading(page));
     await page.getByRole('group', { name: /Anna/ }).getByRole('button').click();
     await button(pl.shipping.ship).click();
     const tracking = page.getByLabel(pl.shipping.tracking);

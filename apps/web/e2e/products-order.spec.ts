@@ -9,6 +9,7 @@ import {
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { openStock } from './shop-screens';
 
 /**
  * Task 473: "Tekst zamówienia" in «Mój sklep» → «Produkty» of the cabinet — the products to order as
@@ -226,21 +227,21 @@ test('the owner sends the order for the products to order to each supplier', asy
     await app.getByRole('button', { name: 'Zaloguj się' }).click();
     await expect(app.getByRole('button', { name: 'Dziś' })).toBeVisible();
     await app.getByRole('tab', { name: 'Sklep', exact: true }).click();
+    await openStock(app);
     await app.getByRole('button', { name: 'Do zamówienia', exact: true }).click();
-    const appList = app.getByTestId('products');
-    await appList.getByRole('button', { name: 'Tekst zamówienia' }).click();
+    await app.getByRole('button', { name: 'Tekst zamówienia' }).click();
     await expect(
-      appList.getByText('Zamówienie skopiowane — wklej je w wiadomości do dostawcy.'),
+      app.getByText('Zamówienie skopiowane — wklej je w wiadomości do dostawcy.'),
     ).toBeVisible();
     // The pomades came in the cabinet (task 476): only the rest is left to order.
     expect(await app.evaluate(() => navigator.clipboard.readText())).toBe(
       'Zamówienie — Barber Hurt:\n- Wosk — 4 szt.\n\nZamówienie — bez dostawcy:\n- Szampon — 1 szt.',
     );
-    await appList.getByTestId('products-order').scrollIntoViewIfNeeded();
+    await app.getByTestId('products-order').scrollIntoViewIfNeeded();
     await shot(app, '474-business-app-order');
 
     // Task 477: Barber Hurt's wax came — received from the phone.
-    await appList.getByRole('button', { name: 'Przyjmij dostawę', exact: true }).click();
+    await app.getByRole('button', { name: 'Przyjmij dostawę', exact: true }).click();
     const appDelivery = app.getByTestId('delivery');
     await expect(appDelivery.getByLabel('Przyszło — Wosk')).toHaveValue('4');
     await appDelivery.getByRole('button', { name: 'Barber Hurt' }).click();
@@ -249,7 +250,7 @@ test('the owner sends the order for the products to order to each supplier', asy
     await expect(app.getByTestId('delivery-done')).toHaveText(
       'Dostawa przyjęta: 4 szt., produktów: 1.',
     );
-    await expect(appList.getByTestId('products-to-order')).toHaveText(
+    await expect(app.getByTestId('products-to-order')).toHaveText(
       'Do zamówienia: Szampon (zostało 3 szt.)',
     );
     await app.getByTestId('delivery-done').scrollIntoViewIfNeeded();

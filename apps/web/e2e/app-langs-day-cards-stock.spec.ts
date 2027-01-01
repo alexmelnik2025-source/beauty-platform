@@ -7,6 +7,7 @@ import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
 import { chooseReportPreset } from './report-period';
+import { backInShop, openShopSettings, openStock } from './shop-screens';
 
 const product = 'Professional conditioner — IntensywnaRegeneracjaWłosówWysokoporowatych';
 const specialist = 'Олександра Константинопольська-Войцеховська';
@@ -279,7 +280,7 @@ for (const [locale, tag] of [
 
         await page.getByTestId('day-summary-back').click();
         await tab(t.shop.open).click();
-        await tab(t.navigation.shopSettingsTab).click();
+        await openShopSettings(page);
         await openImport(page, locale);
         await checkDisclosure(
           page,
@@ -290,7 +291,8 @@ for (const [locale, tag] of [
           importWords[locale].connected,
         );
         await backToSettings(page, locale);
-        await tab(t.navigation.products).click();
+        await backInShop(page);
+        await openStock(page);
         await button(t.products.stocktake).click();
         const stock = page.getByTestId('stocktake');
         const count = stock.getByRole('textbox', {
@@ -308,6 +310,8 @@ for (const [locale, tag] of [
         await expect(stock.getByRole('button', { name: t.products.stocktakeSave })).toBeEnabled();
         await expectLayout(stock);
 
+        await backInShop(page);
+        await backInShop(page);
         await expect(button(t.shop.back)).toHaveCount(0);
         await tab(t.navigation.more).click();
         await button(t.reports.open).click();

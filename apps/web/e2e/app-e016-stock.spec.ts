@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
+import { openStock } from './shop-screens';
 
 const url = useAuditPreview();
 const path = '**' + auditBase + '/products';
@@ -10,6 +11,7 @@ test.use({ viewport: { width: 320, height: 740 }, isMobile: true, locale: 'pl-PL
 async function open(page: Page, action: string) {
   await page.goto(url());
   await page.getByRole('tab', { name: pl.shop.open, exact: true }).click();
+  await openStock(page);
   await page.getByRole('button', { name: action, exact: true }).click();
 }
 
@@ -157,13 +159,16 @@ test('interrupted receipt keeps its suggested quantity after a repeated barcode 
     wax.stockQuantity = 2;
     return r.fulfill({ json: { list: [wax], pieces: 2, products: 1 } });
   });
-  await open(page, p.delivery);
+  await page.goto(url());
+  await page.getByRole('tab', { name: pl.shop.open, exact: true }).click();
   const search = page.getByTestId('products-search');
   for (let i = 0; i < 2; i++) {
     await search.clear();
     await search.fill(barcode);
     await expect(page.getByRole('button', { name: 'Wosk', exact: true })).toHaveCount(1);
   }
+  await openStock(page);
+  await page.getByRole('button', { name: p.delivery, exact: true }).click();
   const card = page.getByTestId('delivery');
   const field = card.getByLabel('Przyszło — Wosk');
   const save = card.getByRole('button', { name: /Przyjmij dostawę \(/ });

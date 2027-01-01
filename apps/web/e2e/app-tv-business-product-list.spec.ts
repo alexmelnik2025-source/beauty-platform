@@ -8,6 +8,7 @@ import {
   useAuditPreview,
 } from './audit-business';
 import { usedRow } from './sale-sheet';
+import { backInShop, openStock } from './shop-screens';
 
 const preview = useAuditPreview();
 const t = DICTIONARIES.pl;
@@ -175,7 +176,10 @@ for (const [locale, summary, pace] of [
     );
     await page.goto(preview());
     await page.getByRole('tab', { name: DICTIONARIES[locale].shop.open, exact: true }).click();
+    await openStock(page);
     await expect(page.getByText(summary, { exact: true })).toBeVisible();
+    await backInShop(page);
+    await backInShop(page);
     await page.getByRole('button', { name: first.name, exact: true }).click();
     await page
       .getByRole('button', { name: DICTIONARIES[locale].navigation.more, exact: true })

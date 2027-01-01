@@ -9,6 +9,8 @@ import {
   useAuditPreview,
 } from './audit-business';
 import { visitCheckout } from './visit-checkout';
+import { simpleShopWords } from '../../mobile-business/src/screens/simpleShopWords';
+import { backInShop, openCourier, openShopSettings } from './shop-screens';
 
 const url = useAuditPreview();
 const base = '**' + auditBase;
@@ -220,7 +222,7 @@ for (const locale of LOCALES)
             await expect(page.getByRole('alert')).toHaveText(t.offline.title);
             await doublePress(button(t.offline.retry));
             const pickup = page.getByRole('button', {
-              name: t.businessMenu.orders.tabOpen + ' · ',
+              name: simpleShopWords[locale].hand,
             });
             await expectAuditTextFits(pickup);
             expect(products).toBe(2);
@@ -239,7 +241,6 @@ for (const locale of LOCALES)
             await order.getByRole('button', { name: t.shipping.back }).first().click();
             await button(t.shop.back).click();
             await button(name).click();
-            await expect(pickup).toHaveCount(0);
             await button(t.navigation.more).click();
             await button(t.shop.pick).click();
             await expect(page.getByText(t.shop.nothingFound)).toBeVisible();
@@ -252,9 +253,10 @@ for (const locale of LOCALES)
           }
           await layout(page);
           await page.route(base, (route) => route.fulfill({ status: 503, json: {} }), { times: 1 });
-          await tab(t.navigation.shopSettingsTab).click();
+          await openShopSettings(page);
           await expect(page.getByRole('alert')).toHaveText(t.error.generic);
           await doublePress(button(t.retry));
+          await openCourier(page);
           const toggle = page.getByRole('switch', { name: t.shipping.enable });
           await expect(toggle).toBeChecked({ checked: role === 'manager' });
           await expect(page.getByText(t.businessMenu.reservationDays)).toHaveCount(0);
@@ -291,8 +293,9 @@ for (const locale of LOCALES)
           expect(writes[0]).not.toHaveProperty('shopReservationDays');
           if (role === 'owner') expect(writes[0]).toHaveProperty('shippingPriceGrosze', 1250);
           expect(location.shopFulfillment.includes('shipping')).toBe(role === 'owner');
-          await tab(t.navigation.products).click();
-          await tab(t.navigation.shopSettingsTab).click();
+          await backInShop(page);
+          await openShopSettings(page);
+          await openCourier(page);
           await expect(toggle).toBeChecked({ checked: role === 'owner' });
         });
     });

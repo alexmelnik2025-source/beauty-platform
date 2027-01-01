@@ -8,6 +8,8 @@ import {
   openAuditSalon,
   useAuditPreview,
 } from './audit-business';
+import { simpleShopWords } from '../../mobile-business/src/screens/simpleShopWords';
+import { openCourier } from './shop-screens';
 
 const url = useAuditPreview();
 test.use({ viewport: { width: 320, height: 740 }, isMobile: true, locale: 'pl-PL' });
@@ -34,21 +36,24 @@ test('Mój sklep: tabs, delivery, reservation and seller consent at 200% on 320p
   await openAuditSalon(page, url());
   const tab = (name: string) => page.getByRole('tab', { name, exact: true });
   await tab(t.shop.open).click();
-  const settings = tab(t.navigation.shopSettingsTab);
+  const words = simpleShopWords.pl;
+  const settings = page.getByRole('button', { name: words.settings, exact: true });
   const label = settings.getByText(t.navigation.shopSettingsTab);
   const size = () => label.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   const normal = await size();
-  const products = tab(t.navigation.products);
-  const tabOffset = async () =>
-    (await settings.boundingBox())!.y - (await products.boundingBox())!.y;
-  expect(await tabOffset()).toBe(0);
+  const sell = page.getByRole('button', { name: words.sell, exact: true });
+  const hand = page.getByRole('button', { name: words.hand, exact: true });
+  const offset = async () => (await hand.boundingBox())!.y - (await sell.boundingBox())!.y;
+  expect(await offset()).toBe(0);
   await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
   expect(await size()).toBeCloseTo(normal * 2, 1);
   expect(await page.evaluate(() => innerWidth)).toBe(320);
-  await expectAuditTextFits(products);
+  await expectAuditTextFits(sell);
+  await expectAuditTextFits(hand);
   await expectAuditTextFits(settings);
-  await expect.poll(tabOffset).toBeGreaterThan(0);
+  await expect.poll(offset).toBeGreaterThan(0);
   await settings.click();
+  await openCourier(page);
   await page.getByLabel(t.shipping.enable, { exact: true }).click();
   for (const text of [t.shipping.price, t.shipping.threshold, t.shipping.note])
     await expectAuditTextFits(page.getByText(text, { exact: false }));

@@ -3,6 +3,7 @@ import { stepCalendarDay } from './calendar-day-navigation';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { serveApp } from './mobile-app';
+import { backInShop, openShopSettings, openStock } from './shop-screens';
 
 const t = DICTIONARIES.pl;
 const date = '2026-11-24';
@@ -230,27 +231,24 @@ test('returning to Base reuses its status and typing a count renders one stockta
   await tab(t.shop.open).click();
   const offOnce = '**' + base + '/shop/integrations/base';
   await page.route(offOnce, (route) => route.fulfill({ json: { connected: false } }), { times: 1 });
-  await tab(t.navigation.shopSettingsTab).click();
+  await openShopSettings(page);
   await openImport(page, 'pl');
   const heading = page.getByRole('heading', { name: t.shop.base.title });
   await expect(heading).toHaveAccessibleDescription(t.shop.base.off);
   await backToSettings(page, 'pl');
-  await tab(t.navigation.products).click();
+  await backInShop(page);
   // Connecting Base in the cabinet must be visible on the next visit to Integrations.
   for (let i = 0; i < 2; i++) {
-    await tab(t.navigation.shopSettingsTab).click();
+    await openShopSettings(page);
     await openImport(page, 'pl');
     await expect(heading).toHaveAccessibleDescription(
       fill(t.shop.base.connected, { hint: '1234', n: '1' }),
     );
     await backToSettings(page, 'pl');
-    await tab(t.navigation.products).click();
+    await backInShop(page);
   }
   expect(reads(base + '/shop/integrations/base')).toBe(1);
-  // Keep the action in the header while the virtualized list fills in below it.
-  const inventory = page.getByRole('button', { name: t.navigation.inventory, exact: true });
-  await inventory.click();
-  await expect(inventory).toHaveAttribute('aria-expanded', 'true');
+  await openStock(page);
   const count = page.getByRole('button', { name: t.products.stocktake, exact: true });
   await count.click();
   await expect(count).toHaveAttribute('aria-expanded', 'true');
@@ -269,37 +267,37 @@ test('returning to Base reuses its status and typing a count renders one stockta
   expect(reads(base + '/products')).toBe(initialReads);
 });
 
-test('stock tools below the list stay in place from their first appearance', async ({ page }) => {
+test('stock tools stay in place from their first appearance', async ({ page }) => {
   await prepare(page);
-  // Record where the button is after every change of the page. While the list adds rows in
-  // batches, a button that moves between press and release loses the tap.
+  // Record where the button is after every change of the page: one that moves between press and
+  // release loses the tap.
   await page.addInitScript((label) => {
     const places: number[] = [];
     Object.assign(window, { stocktakePlaces: places });
     new MutationObserver(() => {
-      const list = document.querySelector('[data-testid="products"]');
-      const button = [...(list?.querySelectorAll('[role="button"]') ?? [])].find(
+      const button = [...document.querySelectorAll('[role="button"]')].find(
         (item) => item.textContent === label,
       );
-      if (!list || !button) return;
-      const place = Math.round(button.getBoundingClientRect().y + list.scrollTop);
+      if (!button) return;
+      const place = Math.round(button.getBoundingClientRect().y);
       if (places.at(-1) !== place) places.push(place);
     }).observe(document, { subtree: true, childList: true, attributes: true });
   }, t.products.stocktake);
   await page.goto(app.url);
   const tab = (name: string) => page.getByRole('tab', { name, exact: true });
   await tab(t.shop.open).click();
+  await openStock(page);
   await page.getByRole('button', { name: t.products.stocktake, exact: true }).click();
   const rows = page.getByTestId('stocktake').getByTestId('stocktake-row');
   await expect(rows).toHaveCount(products.length);
-  const list = page.getByTestId('products');
-  await expect(list.getByText(products.at(-1)!.name, { exact: true })).toHaveCount(2);
   expect(
     await page.evaluate(() => (window as unknown as { stocktakePlaces: number[] }).stocktakePlaces),
   ).toHaveLength(1);
 });
 
-test('stock tools of a long list appear only below its last product', async ({ page }) => {
+test('a stocktake of a long list has every product, the catalogue has no stock tools', async ({
+  page,
+}) => {
   await prepare(page);
   // Scrolling adds rows only while the clock runs.
   await page.clock.setSystemTime(new Date(date + 'T10:00:00Z'));
@@ -322,10 +320,11 @@ test('stock tools of a long list appear only below its last product', async ({ p
   await expect
     .poll(async () => {
       await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
-      return button.count();
+      return last.count();
     })
     .toBe(1);
-  await expect(last).toHaveCount(1);
-  await button.click();
+  await expect(button).toHaveCount(0);
+  await openStock(page);
+  await page.getByRole('button', { name: t.products.stocktake, exact: true }).click();
   await expect(page.getByTestId('stocktake').getByTestId('stocktake-row')).toHaveCount(long.length);
 });

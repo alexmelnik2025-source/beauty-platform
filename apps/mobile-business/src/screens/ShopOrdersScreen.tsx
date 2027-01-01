@@ -595,7 +595,8 @@ function Orders({
     order.kind === 'visit' ? visitAmount(order.row) : shopAmount(order.row);
   const clientName = (order: WaitingOrder) =>
     order.kind === 'visit' ? (order.row.clientName ?? t.day.walkIn) : order.row.name;
-  const specialist = (name: string) => {
+  const specialist = (name: string | null | undefined) => {
+    if (!name) return '';
     const text = fill(o.specialist, { name });
     return text.charAt(0).toLocaleLowerCase(locale) + text.slice(1);
   };
@@ -607,9 +608,8 @@ function Orders({
         : calendarDate(order.date, locale),
       order.kind === 'pickup'
         ? number(order.row)
-        : order.row.staffName
-          ? specialist(order.row.staffName)
-          : '',
+        : // Whoever gets the sale: it can be another specialist than the one of the visit.
+          specialist(order.row.saleStaffName ?? order.row.staffName),
     ]
       .filter(Boolean)
       .join(' · ');
