@@ -1938,7 +1938,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   );
   const anyone = await request.get(`/s/${location.slug}`, {
     maxRedirects: 0,
-    headers: { 'accept-language': 'nl-NL,nl;q=0.9' },
+    headers: { 'accept-language': 'ja-JP,ja;q=0.9' },
   });
   expect(anyone.headers()['location']).toMatch(new RegExp(`/pl/b/${location.slug}$`));
   // Only the booking page may be shown in another site's frame.
