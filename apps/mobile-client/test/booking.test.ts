@@ -68,7 +68,8 @@ describe('booking form', () => {
     expect(dialForTimeZone('Europe/Istanbul')).toBe('90');
     expect(dialForTimeZone('Europe/Tirane')).toBe('355');
     expect(dialForTimeZone('Europe/Kyiv')).toBe('380');
-    expect(dialForTimeZone('America/New_York')).toBe('48');
+    expect(dialForTimeZone('America/Toronto')).toBe('48');
+    expect(dialForTimeZone('America/New_York')).toBe('1');
     expect(normalizePhone('0532 100 20 00', '90')).toBe('+905321002000');
     expect(normalizePhone('06 1234 5678', '39')).toBe('+390612345678');
     expect(checkContact({ ...form, phone: '050 123 45 67' }, '380')).toMatchObject({

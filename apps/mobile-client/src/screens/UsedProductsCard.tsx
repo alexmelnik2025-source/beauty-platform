@@ -14,6 +14,7 @@ import {
   useVisitProductList,
 } from './VisitProductsCard';
 import { Button, colors } from '../ui';
+import { clockText } from '../us';
 
 /** Products marked by the specialist. Pickup orders use the completed visit;
  * only products selected for a future visit accompany a new booking. */
@@ -22,6 +23,8 @@ type Props = {
   t: Dictionary;
   locale: Locale;
   visitId: string;
+  /** The salon's: the next visit reads "3:30 PM" in the USA. */
+  timeZone?: string;
   onBookNext: (preset: BookingPreset) => void;
 };
 export function UsedProductsCard(props: Props) {
@@ -162,7 +165,7 @@ function UsedProductsContent(props: Props) {
   const next = data.nextVisit;
   const when =
     next && hasText(next.time) && hasText(next.date)
-      ? `${next.time} · ${formatDay(next.date, locale)}`
+      ? `${clockText(next.time, locale, props.timeZone)} · ${formatDay(next.date, locale, props.timeZone)}`
       : '';
   const hasChosenProducts = data.products.some((product) => product.reservedForNext);
 

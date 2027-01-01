@@ -23,7 +23,7 @@ import type {
 import { ApiError } from '../api';
 import { API_URL } from '../config';
 import { errorText } from '../errors';
-import { formatMoment } from '../format';
+import { formatMoment, salonAddress } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { ClientMarketContext } from '../clientMarket';
 import { MarketCard } from './market/MarketCard';
@@ -653,8 +653,7 @@ const OfferRow = memo(function OfferRow({
     const controller = new AbortController();
     api.salon(o.salon.slug, { locale, signal: controller.signal }).then(
       (salon) => {
-        if (!controller.signal.aborted && salon)
-          setAddress([salon.addressLine, salon.city].filter(Boolean).join(', '));
+        if (!controller.signal.aborted && salon) setAddress(salonAddress(salon));
       },
       () => {},
     );
@@ -673,9 +672,7 @@ const OfferRow = memo(function OfferRow({
           <Text style={styles.price}>{marketPrice(o.priceGrosze, o.currency, locale)}</Text>
         </View>
       </View>
-      <Text style={styles.small}>
-        {[o.salon.addressLine, o.salon.city].filter(Boolean).join(', ') || address}
-      </Text>
+      <Text style={styles.small}>{salonAddress(o.salon) || address}</Text>
       {!o.available && !reservedFor && (
         <Text role="status" style={styles.small}>
           {t.shop.soldOut}

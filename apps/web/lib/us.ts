@@ -40,7 +40,7 @@ const US_ALIASES: Record<string, UsTimeZone> = {
 
 /** "America/New_York" for America/Detroit; null outside the USA. */
 export function usTimeZone(timeZone: string | null | undefined): UsTimeZone | null {
-  if (!timeZone) return null;
+  if (typeof timeZone !== 'string') return null;
   const own = US_TIME_ZONES.find((zone) => zone === timeZone);
   if (own) return own;
   if (Object.hasOwn(US_ALIASES, timeZone)) return US_ALIASES[timeZone]!;

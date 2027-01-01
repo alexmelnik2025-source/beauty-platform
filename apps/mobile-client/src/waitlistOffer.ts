@@ -3,23 +3,25 @@ import { isNetworkError } from './errors';
 import { formatDay, formatInstant, parseInstant } from './format';
 import { fill } from './i18n';
 import { dialForTimeZone, normalizePhone } from './phone';
+import { clockText } from './us';
 import { waitlistOfferWords } from './screens/waitlistOfferWords';
 
 import { withNetworkTimeout } from './withNetworkTimeout';
 
 type Offer = NonNullable<ClientWaitlistEntry['offer']>;
 export function windowLabel(
-  entry: Pick<ClientWaitlistEntry, 'windowFrom' | 'windowTo'>,
+  entry: Pick<ClientWaitlistEntry, 'windowFrom' | 'windowTo'> & { salon?: { timezone: string } },
   locale: Locale,
 ) {
+  const clock = (time: string) => clockText(time, locale, entry.salon?.timezone);
   return entry.windowFrom && entry.windowTo
-    ? `${entry.windowFrom}–${entry.windowTo}`
+    ? `${clock(entry.windowFrom)}–${clock(entry.windowTo)}`
     : waitlistOfferWords[locale].wholeDay;
 }
 export function offerTitle(offer: Offer, zone: string, locale: Locale) {
   return fill(waitlistOfferWords[locale].offerCard, {
-    day: formatDay(offer.date, locale),
-    time: offer.time,
+    day: formatDay(offer.date, locale, zone),
+    time: clockText(offer.time, locale, zone),
     until: formatInstant(offer.expiresAt, locale, {
       timeZone: zone,
       hour: '2-digit',

@@ -65,6 +65,7 @@ import { VisitScreen, visitLabels } from './VisitScreen';
 import { WaitlistOfferCard, type OfferResult } from './WaitlistOfferCard';
 import { waitlistOfferWords } from './waitlistOfferWords';
 import { windowLabel } from '../waitlistOffer';
+import { clockText } from '../us';
 
 type Tab = Scope | 'orders' | 'bonuses' | 'vouchers' | 'favorites';
 
@@ -824,7 +825,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
             {t.waitlist.title}
           </Text>
           {panel.waitlist.map((entry) => {
-            const day = formatDay(entry.date, locale);
+            const day = formatDay(entry.date, locale, entry.salon.timezone);
             const previous = outcomes[entry.id];
             const outcome =
               !entry.offer || previous?.expiresAt === entry.offer.expiresAt
@@ -1229,13 +1230,14 @@ export const VisitCard = memo(function VisitCard({
       : t.visits.status[visit.status];
   const again = past && visit.bookAgain;
   const staffName = visitStaffName(visit.staff.displayName, locale);
-  const title = `${visit.time} ${visit.service.name}, ${visit.salon.name}`;
+  const time = clockText(visit.time, locale, visit.timezone);
+  const title = `${time} ${visit.service.name}, ${visit.salon.name}`;
   // Native screen readers can skip hints. Keep the date and staff in both button names.
-  const day = formatDay(visit.date, locale);
+  const day = formatDay(visit.date, locale, visit.timezone);
   const description = [day, staffName, status].filter(Boolean).join('. ');
   const nativeLabel = `${title}. ${description}`;
   const date = new Date(visit.date);
-  const month = Number.isFinite(date.getTime()) ? shortMonth(date, locale) : '';
+  const month = Number.isFinite(date.getTime()) ? shortMonth(date, locale, visit.timezone) : '';
   return (
     <View style={[styles.visit, large && { flexDirection: 'column', alignItems: 'stretch' }]}>
       <Pressable
@@ -1255,7 +1257,7 @@ export const VisitCard = memo(function VisitCard({
         </View>
         <View style={[{ gap: 3, alignItems: 'flex-start' }, !large && { flex: 1 }]}>
           <Text style={[styles.lineTitle, large && wrapText]}>
-            {!past && visit.time + ' · '}
+            {!past && time + ' · '}
             {visit.service.name}
           </Text>
           <Text style={[styles.lineDetail, large && wrapText]}>

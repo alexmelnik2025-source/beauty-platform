@@ -1,5 +1,5 @@
 import type { ClientLoyaltyCard, Locale } from './api';
-import { formatPercent, formatPrice, LOCALE_TAGS } from './format';
+import { formatPercent, formatPrice, salonTag } from './format';
 import { DICTIONARIES, fill } from './i18n';
 import { referralWords } from './referralWords';
 import { shareMessage, type ShareMessage } from './share';
@@ -71,7 +71,7 @@ export function referralDay(date: string, locale: Locale): string {
 function formatReferralDay(date: string, locale: Locale): string | null {
   const day = new Date(date + 'T00:00:00Z');
   if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== date) return null;
-  return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+  return new Intl.DateTimeFormat(salonTag(locale), {
     day: 'numeric',
     month: 'long',
     timeZone: 'UTC',

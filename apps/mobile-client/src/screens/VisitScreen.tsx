@@ -47,6 +47,8 @@ import {
   type VisitWishes,
 } from '../wishes';
 import { visitDue } from '../visitDue';
+import { formatPhone } from '../phone';
+import { clockText } from '../us';
 
 export { visitChangeRetry } from './visitChanges';
 
@@ -302,6 +304,8 @@ function VisitDetails(props: VisitScreenProps) {
   const [shareInfo, setShareInfo] = useState('');
   const sharing = useRef(false);
   const [shareBusy, setShareBusy] = useState(false);
+  const day = formatDay(visit.date, locale, visit.timezone);
+  const time = clockText(visit.time, locale, visit.timezone);
   async function shareVisit() {
     if (sharing.current) return;
     sharing.current = true;
@@ -313,8 +317,8 @@ function VisitDetails(props: VisitScreenProps) {
         {
           service: visit.service.name,
           staff: visit.staff.displayName,
-          day: formatDay(visit.date, locale),
-          time: visit.time,
+          day,
+          time,
           salon: visit.salon.name,
           address: salonAddress(visit.salon),
         },
@@ -454,7 +458,6 @@ function VisitDetails(props: VisitScreenProps) {
   }
 
   const v = t.visit;
-  const day = formatDay(visit.date, locale);
   const confirmed = visit.status === 'confirmed';
   const finished = parseInstant(visit.end) <= Date.now();
   const again = visit.bookAgain;
@@ -475,6 +478,7 @@ function VisitDetails(props: VisitScreenProps) {
       locale={locale}
       visitId={visit.id}
       staffName={visit.staff.displayName}
+      timeZone={visit.timezone}
     />
   ) : null;
   const drink = visitDrink(visit, t);
@@ -514,7 +518,7 @@ function VisitDetails(props: VisitScreenProps) {
   if (wishSource) {
     const readOnly = !canAnswer;
     const updates = [
-      wishSource.start !== visit.start && [day, visit.time].join(' · '),
+      wishSource.start !== visit.start && [day, time].join(' · '),
       wishSource.staff.id !== visit.staff.id && visit.staff.displayName,
       wishSource.service.id !== visit.service.id && visit.service.name,
       visit.wishes && wishesChanged(visit.wishes, wishSource.wishes) && (wishes || '—'),
@@ -650,7 +654,7 @@ function VisitDetails(props: VisitScreenProps) {
             style={[styles.when, large && { flexDirection: 'column', alignItems: 'flex-start' }]}
           >
             <Text style={[styles.day, faded && styles.faded]}>
-              {day}, {fill(v.at, { time: visit.time })}
+              {day}, {fill(v.at, { time })}
             </Text>
             <Text
               style={[
@@ -677,6 +681,7 @@ function VisitDetails(props: VisitScreenProps) {
           locale={locale}
           visitId={visit.id}
           salon={visit.salon}
+          timeZone={visit.timezone}
           onDelivery={(offer, productName) => setDelivery({ offer, productName })}
           onBookNext={(preset) => props.onBook(visit.salon.slug, visit.salon.name, preset)}
         />
@@ -807,7 +812,7 @@ function VisitDetails(props: VisitScreenProps) {
       {!confirmed && visit.salon.phone ? (
         <Button
           kind="secondary"
-          label={`${v.callSalon} ${visit.salon.phone}`}
+          label={`${v.callSalon} ${formatPhone(visit.salon.phone)}`}
           onPress={() => void Linking.openURL(`tel:${visit.salon.phone}`)}
         />
       ) : null}

@@ -1,5 +1,5 @@
 import type { ClientVoucher, Locale, PublicLocation } from './api';
-import { formatPrice, LOCALE_TAGS } from './format';
+import { formatPrice, salonTag } from './format';
 import { fill } from './i18n';
 import { buyWords } from './screens/voucher/buyWords';
 import type { ShareMessage } from './share';
@@ -14,7 +14,7 @@ export type VoucherSalon = { slug: string; name: string; currency: string; offer
 export function voucherDay(date: string, locale: Locale): string {
   const day = new Date(`${date}T00:00:00Z`);
   if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== date) return '—';
-  return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+  return new Intl.DateTimeFormat(salonTag(locale), {
     timeZone: 'UTC',
     day: '2-digit',
     month: '2-digit',

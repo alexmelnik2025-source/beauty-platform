@@ -42,7 +42,15 @@ describe('website: American salons', () => {
       'America/Adak': 'Pacific/Honolulu',
     };
     for (const [zone, expected] of Object.entries(nearest)) expect(usTimeZone(zone)).toBe(expected);
-    for (const zone of [WARSAW, 'America/Toronto', 'America/Mexico_City', 'UTC', '', null])
+    for (const zone of [
+      WARSAW,
+      'America/Toronto',
+      'America/Mexico_City',
+      'UTC',
+      '',
+      null,
+      1 as never,
+    ])
       expect(isUsTimeZone(zone)).toBe(false);
   });
 
