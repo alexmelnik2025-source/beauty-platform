@@ -402,11 +402,10 @@ test('the owner changes the salon from the business app (task 131)', async ({
     await postalCode.fill('110 00');
     await app.getByRole('button', { name: 'Zapisz' }).click();
     await expect(app.getByRole('alert')).toContainText('kwoty w PLN');
-    await openSettingsSection('Dane salonu');
-    await postalCode.fill('01-233');
+    await backToSettings.click();
+    await app.getByRole('button', { name: 'Nie zapisuj', exact: true }).click();
     await openSettingsSection('Kraj i waluta');
-    await app.getByRole('button', { name: 'Zmień: Kraj salonu' }).click();
-    await app.getByRole('radio', { name: 'Polska' }).click();
+    await expect(app.getByLabel('Kraj salonu: Polska')).toBeVisible();
     await app.getByRole('button', { name: 'Zmień: Strefa czasowa' }).click();
     await app.getByRole('radio', { name: 'CZ (Prague)' }).click();
     await app.getByRole('button', { name: 'Zapisz' }).click();
