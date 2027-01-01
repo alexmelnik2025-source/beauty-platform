@@ -78,7 +78,10 @@ it.each(LOCALES)('labels the columns Monday through Sunday in %s', (locale) => {
     weekday: 'short',
   });
   expect(weekdays.map((cell) => cell.children)).toEqual(
-    Array.from({ length: 7 }, (_, i) => format.format(Date.UTC(2026, 10, 2 + i))),
+    // Portuguese "short" names are whole words, so the columns show their first three letters.
+    Array.from({ length: 7 }, (_, i) => format.format(Date.UTC(2026, 10, 2 + i))).map((name) =>
+      locale === 'pt' ? name.slice(0, 3) : name,
+    ),
   );
 });
 

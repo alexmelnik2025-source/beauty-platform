@@ -6,7 +6,7 @@ import { Image, Platform, StyleSheet, Text, useWindowDimensions, View } from 're
 import type { Locale } from '../api';
 import { bestWindows, loadHours, type LoadDay } from '../calendarLoad';
 import { clock, minutes } from '../calendarTouch';
-import { dayTitle, INTL_LOCALE, timeIn } from '../day';
+import { dayTitle, columnWeekday, INTL_LOCALE, timeIn } from '../day';
 import { fill, type Dictionary } from '../i18n';
 import { Pressable } from '../ui';
 import { weekDayDescription } from '../week';
@@ -89,7 +89,9 @@ export const LoadGrid = memo(function LoadGrid({
   const short = format('short');
   const long = format('long');
   const names = days.slice(0, 7).map((d) => long.format(new Date(d.date)));
-  const weekdays = days.slice(0, 7).map((d) => short.format(new Date(d.date)).replace('.', ''));
+  const weekdays = days
+    .slice(0, 7)
+    .map((d) => columnWeekday(short.format(new Date(d.date)).replace('.', ''), locale));
   const showCounts = !month && firstDay.date < today;
   const windows = month
     ? []

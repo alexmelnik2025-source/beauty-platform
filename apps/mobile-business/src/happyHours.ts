@@ -1,3 +1,4 @@
+import { columnWeekday } from './day';
 import type { HappyHourRule, HappyHours, Locale } from './api';
 
 /**
@@ -29,8 +30,11 @@ const INTL_LOCALE = {
 /** Short weekday names, Monday (1) to Sunday (7): "pon.", "wt."… */
 export function shortWeekday(weekday: number, locale: Locale): string {
   // 2026-11-02 is a Monday.
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: 'UTC', weekday: 'short' }).format(
-    new Date(Date.UTC(2026, 10, 1 + weekday, 12)),
+  return columnWeekday(
+    new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: 'UTC', weekday: 'short' }).format(
+      new Date(Date.UTC(2026, 10, 1 + weekday, 12)),
+    ),
+    locale,
   );
 }
 

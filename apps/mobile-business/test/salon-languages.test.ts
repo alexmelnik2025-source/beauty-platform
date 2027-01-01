@@ -4,7 +4,7 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import type { Locale } from '../src/api';
 import { countText } from '../src/bookingRules';
-import { dayTitle, formatPrice, INTL_LOCALE } from '../src/day';
+import { dayTitle, formatPrice, INTL_LOCALE, weekdayName } from '../src/day';
 import { DICTIONARIES, firstLocale, LANGUAGE_NAMES, LOCALES } from '../src/i18n';
 import { priceLocale, shortPrice } from '../src/newVisit';
 import { pluralForm } from '../src/plural';
@@ -209,6 +209,12 @@ describe('numbers, money and dates of the new languages', () => {
 });
 
 describe('the language of the app', () => {
+  it('keeps Portuguese weekdays short enough for the week', () => {
+    const week = [1, 2, 3, 4, 5, 6, 7].map((day) => weekdayName(day, 'pt', 'short'));
+    expect(week).toEqual(['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom']);
+    expect(weekdayName(1, 'pt')).toBe('segunda-feira');
+  });
+
   it('opens in the new language of the phone before anyone chose one', () => {
     expect(['lt-LT', 'de-AT', 'fr', 'es-419', 'it_IT', 'pt-BR'].map(firstLocale)).toEqual(NEW);
   });

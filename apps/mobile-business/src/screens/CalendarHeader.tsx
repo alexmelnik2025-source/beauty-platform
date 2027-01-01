@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import type { Locale } from '../api';
-import { addDays, dayTitle, INTL_LOCALE } from '../day';
+import { addDays, dayTitle, columnWeekday, INTL_LOCALE } from '../day';
 import type { Dictionary } from '../i18n';
 import { Button, colors, Pressable } from '../ui';
 import { ClientFiltersSheet } from './ClientFiltersSheet';
@@ -238,7 +238,7 @@ export function CalendarHeader(props: {
                     numberOfLines={Platform.OS === 'web' ? undefined : 1}
                     style={[s.subtitle, { flex: 1, minWidth: 0, textAlign: 'center' }]}
                   >
-                    {format(addDays(monday, i), { weekday: 'short' })}
+                    {columnWeekday(format(addDays(monday, i), { weekday: 'short' }), locale)}
                   </Text>
                 ))}
             </View>
@@ -293,7 +293,7 @@ export function CalendarHeader(props: {
         date={date}
         today={today}
         locale={locale}
-        weekday={(day) => format(day, { weekday: 'short' })}
+        weekday={(day) => columnWeekday(format(day, { weekday: 'short' }), locale)}
         onDate={select}
         onOpen={openDate}
       />

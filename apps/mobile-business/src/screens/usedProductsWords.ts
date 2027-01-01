@@ -44,7 +44,7 @@ export const usedProductsWords = {
   lt: {
     title: 'Naudotos prekės',
     hint: 'Po vizito klientas sužinos, kas naudota atliekant paslaugą, o programėlė pasiūlys įsigyti tai pas Jus.',
-    search: 'Ieškokite arba įveskite brūkšninį kodą',
+    search: 'Paieška arba brūkšninis kodas',
     done: 'Atlikta · {n}',
     info: 'Informacija',
     aside: 'Klientas atidėjo prekę',
@@ -54,7 +54,7 @@ export const usedProductsWords = {
   de: {
     title: 'Verwendete Produkte',
     hint: 'Nach dem Termin erfährt der Kunde, was verwendet wurde, und die App schlägt ihm den Kauf bei Ihnen vor.',
-    search: 'Suchen oder Barcode eingeben',
+    search: 'Suche oder Barcode',
     done: 'Fertig · {n}',
     info: 'Information',
     aside: 'Der Kunde hat ein Produkt zurückgelegt',
@@ -64,7 +64,7 @@ export const usedProductsWords = {
   fr: {
     title: 'Produits utilisés',
     hint: 'Après le rendez-vous, le client voit les produits utilisés et l’application lui propose de les acheter chez vous.',
-    search: 'Rechercher ou saisir un code-barres',
+    search: 'Rechercher ou code-barres',
     done: 'Terminé · {n}',
     info: 'Information',
     aside: 'Le client a mis un produit de côté',
@@ -74,7 +74,7 @@ export const usedProductsWords = {
   es: {
     title: 'Productos usados',
     hint: 'Tras la cita, el cliente verá qué se usó en el servicio y la aplicación le propondrá comprarlo en su salón.',
-    search: 'Busque o introduzca el código de barras',
+    search: 'Buscar o código de barras',
     done: 'Listo · {n}',
     info: 'Información',
     aside: 'El cliente apartó un producto',
@@ -84,7 +84,7 @@ export const usedProductsWords = {
   it: {
     title: 'Prodotti usati',
     hint: 'Dopo l’appuntamento il cliente vedrà cosa è stato usato e l’app gli proporrà di acquistarlo da Lei.',
-    search: 'Cerchi o inserisca il codice a barre',
+    search: 'Cerca o codice a barre',
     done: 'Fatto · {n}',
     info: 'Informazione',
     aside: 'Il cliente ha messo da parte un prodotto',
@@ -94,7 +94,7 @@ export const usedProductsWords = {
   pt: {
     title: 'Produtos usados',
     hint: 'Depois da marcação, o cliente vê o que foi usado no serviço e a aplicação sugere que o compre no seu salão.',
-    search: 'Pesquise ou introduza o código de barras',
+    search: 'Nome ou código de barras',
     done: 'Concluído · {n}',
     info: 'Informação',
     aside: 'O cliente reservou um produto',

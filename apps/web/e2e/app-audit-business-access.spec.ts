@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DICTIONARIES, LANGUAGE_NAMES, LOCALES } from '../../mobile-business/src/i18n';
+import { DICTIONARIES, firstLocale, LANGUAGE_NAMES, LOCALES } from '../../mobile-business/src/i18n';
 import {
   auditBase,
   expectAuditTextFits,
@@ -50,8 +50,10 @@ for (const locale of LOCALES) {
       });
       await page.route('**/v1/me', (route) => route.fulfill({ json: { organizations: [] } }));
       await page.goto(auditUrl());
-      await scaleAuditText(page, title(page, DICTIONARIES.pl.signIn.title));
-      await button(page, DICTIONARIES.pl.language + ': ' + LANGUAGE_NAMES.pl).click();
+      // The app opens in the language of a German or Lithuanian phone, in Polish on the older ones.
+      const first = firstLocale(locale);
+      await scaleAuditText(page, title(page, DICTIONARIES[first].signIn.title));
+      await button(page, DICTIONARIES[first].language + ': ' + LANGUAGE_NAMES[first]).click();
       const ukrainian = button(page, 'UA · ' + LANGUAGE_NAMES.uk);
       await expectAuditTextFits(ukrainian);
       await button(

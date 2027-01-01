@@ -270,6 +270,10 @@ export function amountDigits(hundredths: number) {
   return { minimumFractionDigits: hundredths % 100 ? 2 : 0, maximumFractionDigits: 2 };
 }
 
+/** A weekday alone in a narrow column: Portuguese "short" names are whole words ("segunda"). */
+export const columnWeekday = (name: string, locale: DayLocale) =>
+  locale === 'pt' ? name.slice(0, 3) : name;
+
 /** "poniedziałek" … "niedziela" for ISO weekdays 1–7. */
 export function weekdayName(
   weekday: number,
@@ -277,9 +281,11 @@ export function weekdayName(
   style: 'long' | 'short' = 'long',
 ): string {
   // 2026-11-02 is a Monday.
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: 'UTC', weekday: style }).format(
-    new Date(Date.UTC(2026, 10, 1 + weekday, 12)),
-  );
+  const name = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+    timeZone: 'UTC',
+    weekday: style,
+  }).format(new Date(Date.UTC(2026, 10, 1 + weekday, 12)));
+  return style === 'short' ? columnWeekday(name, locale) : name;
 }
 
 /** "Styczeń 2027". */

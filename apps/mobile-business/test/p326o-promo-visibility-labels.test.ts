@@ -48,7 +48,7 @@ const expected = {
   },
   fr: {
     everyone: 'Spécialistes : tous',
-    selected: (n: number) => `Spécialistes : ${n} sélectionnés`,
+    selected: (n: number) => `Spécialistes\u00a0: ${n} sélectionnés`,
     hidden: 'Masqué',
     page: 'Sur la page du salon',
     shop: 'Dans la boutique',

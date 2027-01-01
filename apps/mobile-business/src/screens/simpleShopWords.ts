@@ -137,7 +137,7 @@ export const simpleShopWords = {
   },
   lt: {
     add: '+ Prekė',
-    search: 'Ieškokite arba įveskite brūkšninį kodą',
+    search: 'Paieška arba brūkšninis kodas',
     receive: 'Priimti',
     history: 'Sandėlio istorija',
     writeOff: 'Nurašyti',
@@ -171,7 +171,7 @@ export const simpleShopWords = {
   },
   de: {
     add: '+ Produkt',
-    search: 'Suchen oder Barcode eingeben',
+    search: 'Suche oder Barcode',
     receive: 'Einbuchen',
     history: 'Bestandsverlauf',
     writeOff: 'Abschreiben',
@@ -205,7 +205,7 @@ export const simpleShopWords = {
   },
   fr: {
     add: '+ Produit',
-    search: 'Rechercher ou saisir un code-barres',
+    search: 'Rechercher ou code-barres',
     receive: 'Réceptionner',
     history: 'Historique du stock',
     writeOff: 'Sortir du stock',
@@ -239,7 +239,7 @@ export const simpleShopWords = {
   },
   es: {
     add: '+ Producto',
-    search: 'Busque o introduzca el código de barras',
+    search: 'Buscar o código de barras',
     receive: 'Recibir',
     history: 'Historial de existencias',
     writeOff: 'Dar de baja',
@@ -273,7 +273,7 @@ export const simpleShopWords = {
   },
   it: {
     add: '+ Prodotto',
-    search: 'Cerchi o inserisca il codice a barre',
+    search: 'Cerca o codice a barre',
     receive: 'Ricevi',
     history: 'Movimenti di magazzino',
     writeOff: 'Scarica',
@@ -307,7 +307,7 @@ export const simpleShopWords = {
   },
   pt: {
     add: '+ Produto',
-    search: 'Pesquise ou introduza o código de barras',
+    search: 'Nome ou código de barras',
     receive: 'Receber',
     history: 'Histórico de stock',
     writeOff: 'Abater',

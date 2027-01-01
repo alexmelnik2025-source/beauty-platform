@@ -14,6 +14,12 @@ const spokenLabels = {
   uk: 'Розмовляє: польською, українською, російською, білоруською, англійською',
   ru: 'Говорит: по-польски, по-украински, по-русски, по-белорусски, по-английски',
   en: 'Speaks: Polish, Ukrainian, Russian, Belarusian, English',
+  lt: 'Kalba: lenkų, ukrainiečių, rusų, baltarusių, anglų',
+  de: 'Spricht: Polnisch, Ukrainisch, Russisch, Belarussisch, Englisch',
+  fr: 'Parle: polonais, ukrainien, russe, biélorusse, anglais',
+  es: 'Habla: polaco, ucraniano, ruso, bielorruso, inglés',
+  it: 'Parla: polacco, ucraino, russo, bielorusso, inglese',
+  pt: 'Fala: polaco, ucraniano, russo, bielorrusso, inglês',
 };
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 

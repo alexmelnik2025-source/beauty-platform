@@ -119,7 +119,7 @@ export const alertSettingsWords = {
   de: {
     conflict:
       'Jemand hat die Einstellungen geändert. Prüfen Sie die aktuellen Werte, bevor Sie speichern.',
-    title: 'Benachrichtigungen einstellen',
+    title: 'Mitteilungen einstellen',
     morningSummary:
       'Tagesplan um 8:30 Uhr – Termine, neue Kunden, Getränke, vorzubereitende Produkte (jede Fachkraft erhält ihren Tag)',
     unclosedVisits: 'Um 22:00 Uhr – heutige Termine, die nicht abgeschlossen sind',

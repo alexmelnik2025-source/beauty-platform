@@ -8,12 +8,12 @@ it.each([
   ['en', 'Product import', 'Search or enter a barcode', 'Missing name'],
   ['uk', 'Завантаження товарів', 'Пошук або штрихкод', 'Немає назви'],
   ['ru', 'Загрузка товаров', 'Поиск или штрихкод', 'Нет названия'],
-  ['lt', 'Prekių importas', 'Ieškokite arba įveskite brūkšninį kodą', 'Nėra pavadinimo'],
-  ['de', 'Produktimport', 'Suchen oder Barcode eingeben', 'Name fehlt'],
-  ['fr', 'Import de produits', 'Rechercher ou saisir un code-barres', 'Nom manquant'],
-  ['es', 'Importación de productos', 'Busque o introduzca el código de barras', 'Falta el nombre'],
-  ['it', 'Importazione prodotti', 'Cerchi o inserisca il codice a barre', 'Manca il nome'],
-  ['pt', 'Importação de produtos', 'Pesquise ou introduza o código de barras', 'Falta o nome'],
+  ['lt', 'Prekių importas', 'Paieška arba brūkšninis kodas', 'Nėra pavadinimo'],
+  ['de', 'Produktimport', 'Suche oder Barcode', 'Name fehlt'],
+  ['fr', 'Import de produits', 'Rechercher ou code-barres', 'Nom manquant'],
+  ['es', 'Importación de productos', 'Buscar o código de barras', 'Falta el nombre'],
+  ['it', 'Importazione prodotti', 'Cerca o codice a barre', 'Manca il nome'],
+  ['pt', 'Importação de produtos', 'Nome ou código de barras', 'Falta o nome'],
 ] as const)('checks import and shop labels in %s', (locale, entry, search, noName) => {
   const words = importWords[locale];
   const shop = simpleShopWords[locale];
