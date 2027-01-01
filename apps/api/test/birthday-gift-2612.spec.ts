@@ -416,7 +416,12 @@ describe('push next to the email', () => {
     expect(pushes()).toMatchObject([
       { body: 'Wszystkiego najlepszego! Dajemy 10% zniżki na wizytę do 16 stycznia.' },
     ]);
-    const gift = { salonName: 'Barber', percent: 20, validThrough: '2027-03-05' };
+    const gift = {
+      timeZone: 'Europe/Warsaw',
+      salonName: 'Barber',
+      percent: 20,
+      validThrough: '2027-03-05',
+    };
     const texts = (
       [
         'pl',

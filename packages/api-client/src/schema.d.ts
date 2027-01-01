@@ -6520,6 +6520,8 @@ export interface components {
                     addressLine: string;
                     city: string;
                     postalCode: string;
+                    /** @description "TX" in the USA, null elsewhere */
+                    state: string | null;
                     phone: string | null;
                 };
                 /** @description Until when the client can still move or cancel online */
@@ -6893,6 +6895,8 @@ export interface components {
                 addressLine: string;
                 city: string;
                 postalCode: string;
+                /** @description "TX" in the USA, null elsewhere */
+                state: string | null;
                 phone: string | null;
             };
             /** @description Until when the client can still move or cancel online */
@@ -7006,6 +7010,8 @@ export interface components {
                     addressLine: string;
                     city: string;
                     postalCode: string;
+                    /** @description "TX" in the USA, null elsewhere */
+                    state: string | null;
                     phone: string | null;
                 };
                 /** @description Until when the client can still move or cancel online */
@@ -7340,6 +7346,8 @@ export interface components {
                 addressLine: string;
                 city: string;
                 postalCode: string;
+                /** @description "TX" in the USA, null elsewhere */
+                state: string | null;
                 bookable: boolean;
                 /** Format: date-time */
                 addedAt: string;
@@ -9237,6 +9245,8 @@ export interface components {
             addressLine: string;
             city: string;
             postalCode: string;
+            /** @description "TX" in the USA, null elsewhere */
+            state: string | null;
             latitude: number | null;
             longitude: number | null;
             phone: string | null;
@@ -9342,6 +9352,8 @@ export interface components {
             addressLine: string;
             city: string;
             postalCode: string;
+            /** @description "TX" in the USA, null elsewhere */
+            state: string | null;
             latitude: number | null;
             longitude: number | null;
             phone: string | null;
@@ -11015,6 +11027,8 @@ export interface components {
                 addressLine: string;
                 city: string;
                 postalCode: string;
+                /** @description "TX" in the USA, null elsewhere */
+                state: string | null;
                 phone: string | null;
             };
             /** @description Until when the client can still move or cancel online */
@@ -11093,6 +11107,8 @@ export interface components {
             addressLine: string;
             city: string;
             postalCode: string;
+            /** @description "TX" in the USA, null elsewhere */
+            state: string | null;
             phone: string | null;
             timezone: string;
             /** @description ISO 4217; prices are in hundredths of it */
@@ -11247,6 +11263,8 @@ export interface components {
                 addressLine: string;
                 city: string;
                 postalCode: string;
+                /** @description "TX" in the USA, null elsewhere */
+                state: string | null;
                 languages: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
                 latitude: number | null;
                 longitude: number | null;
@@ -13982,6 +14000,7 @@ export interface operations {
                     addressLine: string;
                     city: string;
                     postalCode: string;
+                    state?: ("AL" | "AK" | "AZ" | "AR" | "CA" | "CO" | "CT" | "DE" | "DC" | "FL" | "GA" | "HI" | "ID" | "IL" | "IN" | "IA" | "KS" | "KY" | "LA" | "ME" | "MD" | "MA" | "MI" | "MN" | "MS" | "MO" | "MT" | "NE" | "NV" | "NH" | "NJ" | "NM" | "NY" | "NC" | "ND" | "OH" | "OK" | "OR" | "PA" | "RI" | "SC" | "SD" | "TN" | "TX" | "UT" | "VT" | "VA" | "WA" | "WV" | "WI" | "WY") | null;
                     latitude?: number | null;
                     longitude?: number | null;
                     phone?: string | null;
@@ -14090,6 +14109,7 @@ export interface operations {
                     addressLine?: string;
                     city?: string;
                     postalCode?: string;
+                    state?: ("AL" | "AK" | "AZ" | "AR" | "CA" | "CO" | "CT" | "DE" | "DC" | "FL" | "GA" | "HI" | "ID" | "IL" | "IN" | "IA" | "KS" | "KY" | "LA" | "ME" | "MD" | "MA" | "MI" | "MN" | "MS" | "MO" | "MT" | "NE" | "NV" | "NH" | "NJ" | "NM" | "NY" | "NC" | "ND" | "OH" | "OK" | "OR" | "PA" | "RI" | "SC" | "SD" | "TN" | "TX" | "UT" | "VT" | "VA" | "WA" | "WV" | "WI" | "WY") | null;
                     latitude?: number | null;
                     longitude?: number | null;
                     phone?: string | null;

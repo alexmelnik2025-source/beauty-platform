@@ -1317,6 +1317,7 @@ export class PublicBookingService {
         addressLine: a.location.addressLine,
         city: a.location.city,
         postalCode: a.location.postalCode,
+        state: a.location.state,
         phone: a.location.phone,
       },
       changeableUntil: new Date(until).toISOString(),

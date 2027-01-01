@@ -111,7 +111,7 @@ const HEADERS: Record<CsvLocale, { header: Header; total: string }> = {
     total: 'Total',
   },
   lt: {
-    header: ['Data', 'Laikas', 'Specialistas', 'Produktas', 'Kiekis', 'Kaina', 'Suma'],
+    header: ['Data', 'Laikas', 'Specialistas', 'Prekė', 'Kiekis', 'Kaina', 'Suma'],
     total: 'Iš viso',
   },
   de: {

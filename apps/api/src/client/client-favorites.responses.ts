@@ -12,6 +12,7 @@ export const clientFavoritesSchema = responseSchema(
         addressLine: z.string(),
         city: z.string(),
         postalCode: z.string(),
+        state: z.string().nullable().describe('"TX" in the USA, null elsewhere'),
         /** false while the salon has online booking switched off: the app shows it greyed out. */
         bookable: z.boolean(),
         addedAt: z.string().datetime(),

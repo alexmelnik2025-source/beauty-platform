@@ -269,8 +269,8 @@ const TEXTS: Record<CsvLocale, CsvTexts> = {
       'Kuponai',
       'Lygio nuolaida',
       'Happy hours',
-      'Komisinis atlygis',
-      'Produktai',
+      'Komisiniai',
+      'Prekės',
       'Apmokėta dovanų kortele',
     ],
     method: {
@@ -814,7 +814,7 @@ const TEXTS: Record<CsvLocale, CsvTexts> = {
       'Rezervacija',
       'Cijena',
       'Popust',
-      'Za platiti',
+      'Za plaćanje',
       'Plaćeno',
       'Način plaćanja',
       'Napojnica',
@@ -1093,7 +1093,7 @@ const TEXTS: Record<CsvLocale, CsvTexts> = {
       other: 'egyéb',
     },
     status: {
-      confirmed: 'Visszaigazolva',
+      confirmed: 'Közelgő',
       completed: 'Befejezve',
       no_show: 'Nem jött el',
       cancelled: 'A szalon lemondta',

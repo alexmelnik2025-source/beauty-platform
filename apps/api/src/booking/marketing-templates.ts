@@ -1,3 +1,4 @@
+import { salonTag } from '../common/usa';
 import type { Locale } from '../generated/prisma/client';
 import { LOCALE_TAGS } from './booking-templates';
 import { marketingText } from './rebook-reminder';
@@ -244,8 +245,8 @@ export function birthdayCouponName(locale: Locale) {
 }
 
 // The inclusive date is already in the salon's calendar. Keep it independent of the server zone.
-function couponDate(locale: Locale, validThrough: string) {
-  return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+function couponDate(locale: Locale, validThrough: string, timeZone: string) {
+  return new Intl.DateTimeFormat(salonTag(LOCALE_TAGS[locale], timeZone), {
     timeZone: 'UTC',
     dateStyle: 'long',
   })
@@ -259,14 +260,17 @@ export function marketingEmail(
   book: string,
   unsubscribe: string,
   /** `early`: the birthday gift goes before the birthday, so it does not say "Happy birthday". */
-  offer: { percent: number; code: string; validThrough: string; early?: boolean } | string | null,
+  offer:
+    | { percent: number; code: string; validThrough: string; timeZone: string; early?: boolean }
+    | string
+    | null,
 ) {
   const { soon, gift, show, until, missed, invite } = words[locale];
   const birthday = typeof offer === 'object' && offer !== null;
   const greeting = birthday && offer.early ? soon : words[locale].greeting;
   const title = birthday ? greeting : missed;
   const body = birthday
-    ? `${greeting}\n${gift}: ${offer.percent}%. ${show}: ${offer.code}. ${until}: ${couponDate(locale, offer.validThrough)}.`
+    ? `${greeting}\n${gift}: ${offer.percent}%. ${show}: ${offer.code}. ${until}: ${couponDate(locale, offer.validThrough, offer.timeZone)}.`
     : offer || invite;
   return { subject: `${salon}: ${title}`, text: marketingText(locale, body, book, unsubscribe) };
 }

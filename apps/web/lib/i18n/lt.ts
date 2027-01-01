@@ -93,7 +93,7 @@ export const lt: Dict = {
     INVALID_CODE: 'Neteisingas kodas.',
     BOOKING_PHONE_ONLY: 'Šis salonas prašo užsirašyti telefonu. Paskambinkite į saloną.',
     BOOKING_PAY_FIRST:
-      'Prieš kitą rezervaciją internetu salonas prašo sumokėti už ankstesnius neįvykusius vizitus. Sumokėkite salone arba susisiekite su salonu.',
+      'Prieš kitą rezervaciją internetu salonas prašo sumokėti už anksčiau praleistus vizitus. Sumokėkite salone arba susisiekite su salonu.',
     TOO_MANY_ATTEMPTS: 'Per daug bandymų. Pasirinkite laiką iš naujo.',
     TOO_MANY_CODES: 'Jau išsiųsti 3 kodai. Pasirinkite laiką iš naujo.',
     TOO_LATE_TO_CHANGE: 'Keisti internetu jau per vėlu. Paskambinkite į saloną.',
@@ -360,9 +360,9 @@ export const lt: Dict = {
     confirm: 'Patvirtinti vizitą',
     payNoticeTitle: 'Salone sumokėsite už ankstesnį ir šį vizitą',
     payNotice:
-      'Salonas prašo už ankstesnius neįvykusius vizitus sumokėti kartu su šiuo vizitu — vietoje. Internetu nieko nemokate.',
+      'Salonas prašo už anksčiau praleistus vizitus sumokėti kartu su šiuo vizitu — vietoje. Internetu nieko nemokate.',
     payNoticeSum:
-      'Neįvykę vizitai: {sum}. Už juos sumokėsite kartu su šiuo vizitu — vietoje. Internetu nieko nemokate.',
+      'Praleisti vizitai: {sum}. Už juos sumokėsite kartu su šiuo vizitu — vietoje. Internetu nieko nemokate.',
     payNoticeConfirm: 'Supratau — patvirtinti vizitą',
     resend: 'Siųsti kodą dar kartą',
     fixContact: 'Pataisyti el. paštą arba telefoną',

@@ -108,7 +108,7 @@ const TEXTS: Record<CsvLocale, { header: Header; yes: string; no: string }> = {
   },
   lt: {
     header: [
-      'Produktas',
+      'Prekė',
       'Kaina',
       'Parduodame',
       'Sandėlyje',
@@ -321,7 +321,7 @@ const TEXTS: Record<CsvLocale, { header: Header; yes: string; no: string }> = {
       'U prodaji',
       'Na zalihi',
       'Pri kraju kod',
-      'Za naručiti',
+      'Za narudžbu',
       'Nabavna cijena',
       'Dobavljač',
       'Prodano u 30 dana',

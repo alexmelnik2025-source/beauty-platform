@@ -75,6 +75,7 @@ export const publicDirectorySchema = responseSchema(
         addressLine: z.string(),
         city: z.string(),
         postalCode: z.string(),
+        state: z.string().nullable().describe('"TX" in the USA, null elsewhere'),
         languages: z.array(languageSchema),
         latitude: z.number().nullable(),
         longitude: z.number().nullable(),

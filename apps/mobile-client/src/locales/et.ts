@@ -66,7 +66,7 @@ export const et: Dictionary = {
       held: 'Broneerimine pooleli',
       confirmed: 'Kinnitatud',
       completed: 'Toimunud',
-      no_show: 'Jäi ära',
+      no_show: 'Ei tulnud',
       cancelled: 'Tühistatud',
       expired: 'Lõpetamata',
     },

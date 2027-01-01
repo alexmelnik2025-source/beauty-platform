@@ -80,8 +80,8 @@ export const hr: Dictionary = {
     couponRemove: 'Nemoj koristiti',
     couponUsed: 'Kupon',
     discount: 'Popust',
-    toPay: 'Za platiti',
-    couponNotAllowed: 'Ovaj kupon ne može se iskoristiti za ovaj termin.',
+    toPay: 'Za plaćanje',
+    couponNotAllowed: 'Ovaj se kupon ne može iskoristiti za ovaj termin.',
     couponProblem: {
       EXPIRED: 'istekao',
       NOT_FOR_SERVICE: 'ne vrijedi za ovu uslugu',
