@@ -269,7 +269,7 @@ const styles = StyleSheet.create({
     padding: 10,
     borderWidth: 1,
     borderRadius: 10,
-    borderColor: colors.line,
+    borderColor: colors.field,
     color: colors.ink,
     backgroundColor: colors.card,
     fontSize: 16,

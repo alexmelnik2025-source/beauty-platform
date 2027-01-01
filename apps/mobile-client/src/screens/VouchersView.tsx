@@ -440,7 +440,7 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 48,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.field,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,

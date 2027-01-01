@@ -8,6 +8,8 @@
   --ink: #111111;
   --paper: #ffffff;
   --steel: #d0d0d0;
+  /* The frame of an input: at least 3:1 on white (owner 02.01.2027). */
+  --field: #8a8a8a;
   --fog: #f4f4f4;
   --line: #e2e2e2;
   --graphite: #5b5b5b;
@@ -286,7 +288,7 @@ fieldset.field > legend {
   width: 100%;
   min-height: 44px;
   padding: 10px 12px;
-  border: 1px solid var(--steel);
+  border: 1px solid var(--field);
   border-radius: var(--radius-s);
   background: var(--paper);
 }
@@ -2149,7 +2151,7 @@ html:has(.hold-extend) {
   width: auto;
   min-height: 38px;
   padding: 6px 8px;
-  border: 1px solid var(--steel);
+  border: 1px solid var(--field);
   border-radius: var(--radius-s);
 }
 
@@ -3842,7 +3844,7 @@ ul.wish-photos {
   /* Task 649: the same field as the rest of the site (it looked like a bare browser box). */
   min-height: 44px;
   padding: 10px 12px;
-  border: 1px solid var(--steel);
+  border: 1px solid var(--field);
   border-radius: var(--radius-s);
   background: var(--paper);
   font-size: 1rem;
@@ -4014,7 +4016,7 @@ ul.wish-photos {
   width: 6rem;
   min-height: 40px;
   padding: 8px 10px;
-  border: 1px solid var(--steel);
+  border: 1px solid var(--field);
   border-radius: var(--radius-s);
   background: var(--paper);
   font: inherit;

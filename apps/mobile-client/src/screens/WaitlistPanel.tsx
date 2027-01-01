@@ -523,7 +523,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.field,
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 12,

@@ -324,7 +324,7 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web' && { scrollMarginBlock: 8 }),
     backgroundColor: colors.background,
     borderWidth: 1,
-    borderColor: colors.background,
+    borderColor: colors.field,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,

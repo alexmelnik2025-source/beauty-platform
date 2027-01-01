@@ -38,6 +38,8 @@ export const colors = {
   ink: '#111111',
   muted: '#666666',
   line: '#e2e2e2',
+  /** The frame of an input: at least 3:1 on white and on the page (owner 02.01.2027). */
+  field: '#8a8a8a',
   accent: '#111111',
   placeholder: '#9a9a9a',
   soft: '#ececec',

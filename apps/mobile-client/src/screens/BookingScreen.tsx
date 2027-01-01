@@ -2083,7 +2083,7 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web' && { scrollMarginBlock: 8 }),
     backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.field,
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 14,
