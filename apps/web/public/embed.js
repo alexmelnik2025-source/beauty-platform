@@ -71,7 +71,7 @@
     ro: { book: 'Programează-te', close: 'Închide' },
     bg: { book: 'Запазете час', close: 'Затвори' },
     hr: { book: 'Rezerviraj termin', close: 'Zatvori' },
-    sl: { book: 'Rezervirajte termin', close: 'Zapri' },
+    sl: { book: 'Rezerviraj termin', close: 'Zapri' },
     da: { book: 'Bestil tid', close: 'Luk' },
     sv: { book: 'Boka tid', close: 'Stäng' },
     fi: { book: 'Varaa aika', close: 'Sulje' },
