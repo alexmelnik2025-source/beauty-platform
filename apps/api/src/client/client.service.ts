@@ -104,13 +104,15 @@ export class ClientService {
     const expiresAt = new Date(Date.now() + CODE_MINUTES * MINUTE_MS);
     const codeHash = this.codeHash(input.email, code);
     // A new code replaces the previous one.
-    await this.prisma.clientLoginCode.upsert({
-      where: { email: input.email },
-      create: { email: input.email, codeHash, expiresAt },
-      update: { codeHash, expiresAt, attempts: 0, createdAt: new Date() },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.clientLoginCode.upsert({
+        where: { email: input.email },
+        create: { email: input.email, codeHash, expiresAt },
+        update: { codeHash, expiresAt, attempts: 0, createdAt: new Date() },
+      });
+      const { subject, text } = renderClientCodeEmail(input.locale, code);
+      await this.mail.sendCode({ to: input.email, subject, text, lang: input.locale });
     });
-    const { subject, text } = renderClientCodeEmail(input.locale, code);
-    await this.mail.send({ to: input.email, subject, text, lang: input.locale });
     return { codeExpiresAt: expiresAt.toISOString() };
   }
 

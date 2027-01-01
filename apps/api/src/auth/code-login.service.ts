@@ -162,28 +162,32 @@ export class CodeLoginService {
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const codeHash = this.codeHash(email, code);
     const locale = user?.locale ?? input.locale;
-    await this.prisma.$transaction(async (tx) => {
-      // A number points at one pending code; a new code replaces the previous one.
-      if (phone) await tx.staffLoginCode.deleteMany({ where: { phone, email: { not: email } } });
-      await tx.staffLoginCode.upsert({
-        where: { email },
-        create: { email, phone, bySms, codeHash, expiresAt },
-        update: { phone, bySms, codeHash, expiresAt, attempts: 0, createdAt: new Date() },
+    await this.prisma
+      .$transaction(async (tx) => {
+        // A number points at one pending code; a new code replaces the previous one.
+        if (phone) await tx.staffLoginCode.deleteMany({ where: { phone, email: { not: email } } });
+        await tx.staffLoginCode.upsert({
+          where: { email },
+          create: { email, phone, bySms, codeHash, expiresAt },
+          update: { phone, bySms, codeHash, expiresAt, attempts: 0, createdAt: new Date() },
+        });
+        // A rejected or timed-out send must not replace a usable code or reset its attempts.
+        if (bySms && phone) {
+          await this.sms.sendLoginCode(phone, SMS_TEXT[locale](code));
+        } else {
+          const words = WORDS[locale];
+          await this.mail.sendCode({
+            to: email,
+            subject: words.subject,
+            text: words.text(code),
+            lang: locale,
+          });
+        }
+      })
+      .catch((error: unknown) => {
+        // Preserve the same response for known and unknown email addresses after rollback.
+        if (!(error instanceof AppException && error.code === 'EMAIL_UNAVAILABLE')) throw error;
       });
-      // A rejected or timed-out SMS must not replace a usable code or reset its attempts.
-      if (bySms && phone) {
-        await this.sms.sendLoginCode(phone, SMS_TEXT[locale](code));
-      }
-    });
-    if (!bySms) {
-      const words = WORDS[locale];
-      await this.mail.send({
-        to: email,
-        subject: words.subject,
-        text: words.text(code),
-        lang: locale,
-      });
-    }
     return answer;
   }
 

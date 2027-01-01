@@ -183,14 +183,32 @@ export class ShippingMail implements OnModuleInit, OnModuleDestroy {
           RETURNING id`;
         if (!claim) break;
         const row = await this.db.shopOrderMail.findUniqueOrThrow({ where: { id: claim.id } });
-        await this.mail.send(
-          { to: row.recipient, subject: row.subject, text: row.text, lang: row.locale },
-          { idempotencyKey: row.id },
-        );
+        try {
+          await this.mail.sendWithDeadline(
+            { to: row.recipient, subject: row.subject, text: row.text, lang: row.locale },
+            { idempotencyKey: row.id },
+          );
+        } catch {
+          // ShopOrderMail has no attempt counter. UUIDv7 stores the enqueue time in
+          // its first 48 bits, so the retry window survives restarts and worker changes.
+          const queuedAt = Number.parseInt(row.id.slice(0, 13).replace('-', ''), 16);
+          if (Date.now() - queuedAt >= 60 * 60_000) {
+            // Keep the failed letter for inspection, outside the automatic queue.
+            await this.db.shopOrderMail.updateMany({
+              where: { id: row.id, nextAttemptAt: row.nextAttemptAt },
+              data: { nextAttemptAt: new Date('9999-12-31T00:00:00Z') },
+            });
+            this.logger.error('Shipping email retry window exhausted');
+          } else {
+            // The claim already schedules the next attempt in five minutes.
+            this.logger.warn('Shipping email delivery will retry');
+          }
+          continue;
+        }
         await this.db.shopOrderMail.delete({ where: { id: row.id } });
       }
     } catch {
-      this.logger.warn('Shipping email delivery will retry');
+      this.logger.warn('Could not process shipping email queue');
     } finally {
       this.running = false;
     }

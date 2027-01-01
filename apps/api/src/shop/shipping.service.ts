@@ -182,17 +182,19 @@ export class ShippingService {
     const expiresAt = new Date(Date.now() + 600000);
     const digest = this.digest(JSON.stringify([location.id, input.email, code]));
     await this.db.shopOrderCode.deleteMany({ where: { expiresAt: { lte: new Date() } } });
-    await this.db.shopOrderCode.upsert({
-      where: { locationId_email: key },
-      create: { ...key, digest, expiresAt },
-      update: { digest, expiresAt },
-    });
-    const subject = codeSubject(input.locale);
-    await this.mail.send({
-      to: input.email,
-      subject,
-      text: subject + ': ' + code,
-      lang: input.locale,
+    await this.db.$transaction(async (tx) => {
+      await tx.shopOrderCode.upsert({
+        where: { locationId_email: key },
+        create: { ...key, digest, expiresAt },
+        update: { digest, expiresAt },
+      });
+      const subject = codeSubject(input.locale);
+      await this.mail.sendCode({
+        to: input.email,
+        subject,
+        text: subject + ': ' + code,
+        lang: input.locale,
+      });
     });
     return { expiresAt: expiresAt.toISOString() };
   }

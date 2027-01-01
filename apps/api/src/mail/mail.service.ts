@@ -1,6 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { parseConnectionUrl } from 'nodemailer/lib/shared';
+import { AppException } from '../common/app-exception';
 import { senderMailbox, textToHtml, type MailItem } from './compose';
 
 export interface MailMessage {
@@ -50,6 +51,37 @@ export interface SendOptions {
 /** Sends transactional email. Implementations: SMTP (Mailpit locally), Resend API, in-memory (tests). */
 export abstract class MailService {
   abstract send(message: MailMessage, options?: SendOptions): Promise<void>;
+
+  // SMTP socket timeouts measure inactivity, not total time spent sending.
+  async sendWithDeadline(
+    message: MailMessage,
+    options?: SendOptions,
+    timeoutMs = SEND_TIMEOUT_MS,
+  ): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Email send timed out')), timeoutMs);
+      timer.unref();
+    });
+    try {
+      await Promise.race([this.send(message, options), deadline]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async sendCode(message: MailMessage): Promise<void> {
+    try {
+      // Allow rollback within Prisma's five-second transaction timeout.
+      await this.sendWithDeadline(message, undefined, 3000);
+    } catch {
+      throw new AppException(
+        HttpStatus.SERVICE_UNAVAILABLE,
+        'EMAIL_UNAVAILABLE',
+        'Could not send the email. Try again',
+      );
+    }
+  }
 }
 
 /** No send may hang longer than this; the email queue locks a row for 5 minutes. */

@@ -318,7 +318,7 @@ export class AuthService {
     const template = (type === 'verify_email' ? templates.verifyEmail : templates.resetPassword)[
       locale
     ];
-    await this.mail.send({
+    await this.mail.sendWithDeadline({
       to: user.email,
       subject: template.subject,
       text: template.text(user.name, link, token),

@@ -4,7 +4,7 @@ import { hashToken } from '../common/crypto';
 import { SmtpMailService } from '../mail/mail.service';
 
 // Leave time to roll back within Prisma's five-second transaction timeout.
-const LOGIN_SMS_TIMEOUT_MS = 3000;
+const SMS_TIMEOUT_MS = 3000;
 
 export interface SmsMessage {
   /** E.164, e.g. +48600100200. */
@@ -27,16 +27,24 @@ export abstract class SmsService {
   }
 
   async sendLoginCode(to: string, text: string): Promise<void> {
+    return this.sendCode(to, text, this.loginAvailable);
+  }
+
+  async sendBookingCode(to: string, text: string): Promise<void> {
+    return this.sendCode(to, text, this.available);
+  }
+
+  private async sendCode(to: string, text: string, available: boolean): Promise<void> {
     const unavailable = new AppException(
       HttpStatus.SERVICE_UNAVAILABLE,
       'SMS_UNAVAILABLE',
       'Could not send the SMS. Try again or choose email',
     );
-    if (!this.loginAvailable) throw unavailable;
+    if (!available) throw unavailable;
 
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(reject, LOGIN_SMS_TIMEOUT_MS);
+      timer = setTimeout(reject, SMS_TIMEOUT_MS);
     });
     try {
       await Promise.race([this.send({ to, text }), timeout]);
