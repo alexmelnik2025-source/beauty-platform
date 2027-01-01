@@ -1,4 +1,5 @@
 import type { Dictionary } from './pl';
+import { settingsWords } from './settingsWords';
 
 export const pt: Dictionary = {
   sellerProfile: {
@@ -943,7 +944,7 @@ export const pt: Dictionary = {
     },
     openVisits: {
       title: 'Fechar visitas',
-      hint: 'Toque numa visita e indique se o cliente compareceu e como pagou.',
+      hint: 'Escolha um dia.',
       empty: 'Todas as visitas estão fechadas.',
       loadError: 'Não foi possível carregar as visitas em aberto.',
       count: {
@@ -1060,7 +1061,7 @@ export const pt: Dictionary = {
     no: 'Não',
     badRange: '«Até» não pode ser anterior a «De».',
     added: 'Ausência guardada. Os clientes não verão vagas nesses dias.',
-    saveWeek: 'Guardar horário',
+    saveWeek: 'Guardar',
     weekSaved: 'Horário guardado. Os clientes veem as novas vagas.',
     teamOpen: 'Horário da equipa',
     teamTitle: 'Horário da equipa',
@@ -1775,7 +1776,6 @@ export const pt: Dictionary = {
     addDrink: 'Adicionar bebida',
     drinkName: 'Nome',
     drinkNameError: 'Introduza um nome (1–30 caracteres).',
-    removeDrinkAsk: 'Remover bebida?',
     drinkPhotoFormat: 'Escolha uma foto JPEG ou WebP até 2 MB.',
     changeDrinkPhoto: 'Alterar foto',
     open: 'Salão',
@@ -1802,20 +1802,11 @@ export const pt: Dictionary = {
     badPhone: 'Introduza um número de telefone, por exemplo, 600 100 200.',
     rules: 'Regras de marcação',
     lead: 'Antecedência mínima em minutos',
-    leadHint:
-      'Por exemplo, 60 impede marcações a menos de uma hora da visita. Com 0, é possível marcar até ao último momento.',
-    horizon: 'Antecedência máxima em dias',
-    deadline: 'Limite para o cliente alterar a visita (minutos antes)',
-    deadlineHint:
-      'Depois desse prazo, o cliente só pode telefonar ao salão. Com 0, pode alterar até ao início da visita.',
     step: 'Horários a cada',
-    stepMinutes: '{n} min',
-    stepHint: 'Intervalo em minutos entre os horários disponíveis na página de marcações.',
     badLead: 'Introduza entre 0 e 10 080 minutos (uma semana).',
     badHorizon: 'Introduza entre 1 e 365 dias.',
     badDeadline: 'Introduza entre 0 e 10 080 minutos (uma semana).',
     languages: 'Idiomas do salão',
-    languagesHint: 'Idiomas em que atende os clientes. São apresentados na página de marcações.',
     map: 'Localização no mapa do catálogo',
     mapHint:
       'Opcional. No Google Maps, toque sem soltar no salão. As coordenadas aparecem na caixa de pesquisa (por exemplo, 52.23251, 20.95634). Copie-as para aqui.',
@@ -1824,12 +1815,6 @@ export const pt: Dictionary = {
     badCoordinates:
       'Introduza dois números separados por vírgula, por exemplo, 52.23251, 20.95634.',
     questions: 'Perguntas ao marcar',
-    questionsHint:
-      'Último passo opcional da marcação. O cliente responde com um toque ou passa à frente. O profissional vê as respostas na visita.',
-    askMood: 'Como o cliente prefere passar a visita (conversar, silêncio, relaxar)',
-    askDrink: 'Algo para beber',
-    drinksOffered: 'O que tem no salão?',
-    askNote: 'Nota para o profissional (até 200 caracteres)',
     country: 'País e moeda',
     timeZone: 'País e fuso horário',
     timeZoneHint: 'Os horários, as visitas e os emails seguem este fuso horário.',
@@ -1841,21 +1826,9 @@ export const pt: Dictionary = {
     choiceSearch: 'Pesquisar: {what}',
     choiceSearchPlaceholder: 'Escreva algumas letras',
     choiceNone: 'Sem resultados.',
-    legal: 'Condições e privacidade',
-    legalHint:
-      'Os clientes aceitam estes textos ao marcar. São necessários para ativar as marcações online.',
-    terms: 'Condições de marcação',
-    privacy: 'Política de privacidade',
-    markdownHint:
-      'Títulos: # Título, ## Secção. Listas: 1. ou -. Uma linha em branco inicia um novo parágrafo.',
     useTemplate: 'Inserir modelo',
-    replaceAsk: 'Substituir o texto atual pelo modelo?',
-    replaceYes: 'Substituir',
     replaceNo: 'Cancelar',
-    templateNote:
-      'Modelo inserido em polaco com os dados do salão. Preencha os campos entre { } e reveja o texto com um advogado. Este modelo não constitui aconselhamento jurídico. Toque em «Guardar» para guardar o texto.',
     missing: 'Por preencher: {list}',
-    legalRequired: 'Adicione este texto para permitir marcações online.',
     legalTooLong: 'Texto demasiado longo. Máximo de 50 000 caracteres.',
     photos: 'Fotos do salão',
     photosHint: 'Até 10 fotos do salão e dos seus trabalhos na página de marcações.',
@@ -1865,8 +1838,6 @@ export const pt: Dictionary = {
     photoRemoveAsk: 'Remover esta foto da página de marcações?',
     photoRemoveYes: 'Sim, remover',
     photoRemoved: 'Foto removida.',
-    legalTexts:
-      'Para ativar as marcações online, adicione as condições de marcação e a política de privacidade abaixo em «Condições e privacidade».',
     changedMeanwhile:
       'Outra pessoa acabou de alterar os dados do salão. Veja os dados atuais e volte a fazer as alterações.',
     photoAdd: '+ Adicionar foto',
@@ -2262,6 +2233,7 @@ export const pt: Dictionary = {
   },
   changeSalon: 'Mudar de salão',
   signOut: 'Terminar sessão',
+  settings: settingsWords.en,
   navigation: {
     calendar: 'Calendário',
     more: 'Mais',
@@ -2278,8 +2250,6 @@ export const pt: Dictionary = {
     all: 'Todos',
     active: 'Ativos',
     salonDetails: 'Dados do salão',
-    unsaved: 'Alterações por guardar',
-    discard: 'Descartar',
     searchServices: 'Pesquisar serviços',
     noServices: 'Nenhum serviço encontrado.',
     serviceCategories: 'Categorias',

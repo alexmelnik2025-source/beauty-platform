@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { act, createElement as h, type ReactNode, type ComponentProps } from 'react';
+import { act, createElement as h, type ReactNode } from 'react';
 import { BusinessNetwork } from '../src/network';
 import { BusinessApi } from '../src/api';
 import { DICTIONARIES } from '../src/i18n';
-import type { FormField } from '../src/formFields';
-import { ReportPeriodForm } from '../src/screens/ReportPeriodForm';
+import { isReportRange, pickReportDay } from '../src/reportCalendar';
 import { ReportList, ShowAllLabel } from '../src/screens/ReportList';
 import { reportLabels } from '../src/screens/reportLabels';
 import { MenuDetail } from '../src/screens/MenuDetail';
@@ -15,7 +14,6 @@ type Control = {
   onPress: () => Promise<void>;
   children: ReactNode;
 };
-const fields = new Map<string, ComponentProps<typeof FormField>>();
 let button: Control;
 let list: { data: readonly { id: string }[]; ListEmptyComponent: unknown };
 const pass = ({ children }: { children: ReactNode }) => children;
@@ -34,12 +32,6 @@ jest.mock('react-native', () => ({
   },
   BackHandler: { addEventListener: () => ({ remove: jest.fn() }) },
 }));
-jest.mock('../src/formFields', () => ({
-  FormField: (props: ComponentProps<typeof FormField>) => {
-    fields.set(props.accessibilityLabel!, props);
-    return null;
-  },
-}));
 jest.mock('../src/screens/SalonsScreen', () => ({ salonSelectionKey: () => '' }));
 jest.mock('../src/screens/ShopOrdersScreen', () => ({ ShopOrdersScreen: () => null }));
 jest.mock('../src/screens/StaffShopScreen', () => ({ StaffShopScreen: () => null }));
@@ -52,7 +44,6 @@ function render(node: ReactNode) {
   act(() => root.render(node));
 }
 beforeEach(() => {
-  fields.clear();
   Object.assign(globalThis, {
     window: { HTMLIFrameElement: class {} },
     IS_REACT_ACT_ENVIRONMENT: true,
@@ -77,36 +68,19 @@ afterEach(() => {
 const date = '2026-12-25';
 describe.each(['pl', 'en', 'uk', 'ru'] as const)('%s', (locale) => {
   const t = DICTIONARIES[locale];
-  it('rejects empty and reversed dates, then applies the correction once per double tap', async () => {
-    const apply = jest.fn<() => void>();
-    render(h(ReportPeriodForm, { t, initial: { from: '', to: '' }, apply }));
-    const from = () => fields.get(t.schedule.from)!;
-    const to = () => fields.get(t.schedule.to)!;
-    for (const label of [
-      t.schedule.from,
-      t.schedule.to,
-      t.reports.showReport,
-      t.reports.badDate,
-      t.reports.badRange,
-    ])
+  it('never offers a report for empty or reversed dates', () => {
+    for (const label of [t.schedule.from, t.schedule.to, t.reports.showReport, t.reports.badRange])
       expect(label).toMatch(/\S/);
-    expect(button).toMatchObject({
-      accessibilityRole: 'button',
-      accessibilityLabel: t.reports.showReport,
-    });
-    await act(() => button.onPress());
-    expect([from().error, to().error]).toEqual([t.reports.badDate, t.reports.badDate]);
-    act(() => from().onChangeText!(date));
-    expect([from().error, to().error]).toEqual([undefined, t.reports.badDate]);
-    act(() => to().onChangeText!('2026-12-24'));
-    await act(() => button.onPress());
-    expect([from().error, to().error]).toEqual([undefined, t.reports.badRange]);
-    expect(apply).not.toHaveBeenCalled();
-    act(() => to().onChangeText!(date));
-    await act(async () => {
-      await Promise.all([button.onPress(), button.onPress()]);
-    });
-    expect(apply.mock.calls).toEqual([[{ from: date, to: date }]]);
+    expect(isReportRange({ from: null, to: null })).toBe(false);
+    const first = pickReportDay({ from: null, to: null }, 'from', date);
+    expect(first).toEqual({ draft: { from: date, to: null }, active: 'to' });
+    expect(isReportRange(first.draft)).toBe(false);
+    // An earlier second day starts the period again instead of reversing it.
+    const earlier = pickReportDay(first.draft, first.active, '2026-12-24');
+    expect(earlier).toEqual({ draft: { from: '2026-12-24', to: null }, active: 'to' });
+    const done = pickReportDay(first.draft, first.active, date);
+    expect(done).toEqual({ draft: { from: date, to: date }, active: null });
+    expect(isReportRange(done.draft)).toBe(true);
   });
   it('keeps the empty state and exposes the full expansion label after retry', async () => {
     const empty = () => null;

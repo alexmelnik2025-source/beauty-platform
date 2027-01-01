@@ -1,4 +1,9 @@
-import { openSalonProductFromMarket, mockMarketSalon, salonStock } from './market-fixture';
+import {
+  openSalonProductFromMarket,
+  mockMarketSalon,
+  salonStock,
+  publishSalonStock,
+} from './market-fixture';
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { enlargeText, expectFits } from './app-audit-client-fixture';
@@ -46,6 +51,7 @@ test('a sellout during pickup updates the offer and the catalog on return', asyn
   await page.route('**/v1/public/locations/' + salon.slug + '/products', (r) =>
     r.fulfill({ json: salonStock([{ id: 'mask-gd', name, available: true, priceGrosze: price }]) }),
   );
+  await publishSalonStock(page, salon);
   let posts = 0;
   await page.route('**/v1/client/appointments/visit/products', (r) => {
     if (r.request().method() === 'GET')
@@ -66,7 +72,7 @@ test('a sellout during pickup updates the offer and the catalog on return', asyn
   await expectFits(row.getByText(/999/));
   await row.click();
   await mockMarketSalon(page, salon);
-  await openSalonProductFromMarket(page, salon.name, 'Sklep', new RegExp('^' + name));
+  await openSalonProductFromMarket(page, salon.name, new RegExp('^' + name));
   const reserve = page.getByRole('button', { name: /^Odbiorę przy wizycie/ });
   await expectFits(reserve);
   await reserve.evaluate((el: HTMLElement) => {

@@ -6,14 +6,14 @@ import { openBusinessMenu, serveApp } from './mobile-app';
 /**
  * Task 131: "Salon" in the business app (web preview of apps/mobile-business). The owner changes
  * the salon's phone and description from the phone; online booking cannot be switched on
- * without booking terms; when someone else saved the salon meanwhile, the app shows the current
+ * while the company details the ready legal texts need are missing; when someone else saved the salon meanwhile, the app shows the current
  * data and the second try goes through. Screenshots 131, 131a. Task 319: "Zasady rezerwacji" —
  * the lead time, how far ahead, the change deadline and the step of the times (screenshot 319).
  * Task 320: "Pytania przy rezerwacji" — mood off, a drink with what the salon has (screenshot 320).
  * Task 321: "Miejsce na mapie katalogu" — coordinates pasted from Google Maps (screenshot 321).
- * Task 322: "Języki w salonie" — Polish and Ukrainian at the salon (screenshot 322).
+ * Task 322: "Języki w salonie" — a specialist speaks Ukrainian (screenshot 322).
  * Task 323: "Strefa czasowa" and "Waluta cen" — Czechia and koruna (screenshot 323).
- * Task 324: "Regulamin i prywatność" — the template over the written terms, own privacy words
+ * Task 324: "Regulamin i dane klientów" — own terms and own privacy words
  * (screenshot 324). Task 325: "Zdjęcia salonu" — two photos, one removed (screenshot 325).
  * Task 337: a new photo from the phone's gallery (the browser's file chooser here; screenshot
  * 337).
@@ -99,6 +99,9 @@ test('the owner changes the salon from the business app (task 131)', async ({
     }),
   );
   const path = `/v1/organizations/${org.id}/locations/${location.id}`;
+  await json(
+    await request.post(`${path}/staff`, { headers: owner, data: { displayName: 'Anna' } }),
+  );
 
   const businessApp = await serveApp('mobile-business');
   try {
@@ -141,15 +144,16 @@ test('the owner changes the salon from the business app (task 131)', async ({
     const salonName = app.getByLabel('Nazwa salonu');
     await expect(salonName).toHaveValue('Gestalt Barbershop');
     await salonName.fill('Zmiana do odrzucenia');
-    await expect(app.getByText('Niezapisane zmiany')).toBeVisible();
-    await app.getByRole('button', { name: 'Odrzuć', exact: true }).click();
+    await backToSettings.click();
+    await expect(app.getByText('Zapisać zmiany?')).toBeVisible();
+    await expect(app.getByText('Zmieniono dane salonu.')).toBeVisible();
+    await app.getByRole('button', { name: 'Nie zapisuj', exact: true }).click();
+    await openSettingsSection('Dane salonu');
     await expect(salonName).toHaveValue('Gestalt Barbershop');
     const phone = app.getByRole('textbox', { name: 'Telefon salonu' });
     const email = app.getByRole('textbox', { name: 'E-mail (opcjonalnie)' });
     const about = app.getByRole('textbox', { name: 'O salonie' });
     const save = app.getByRole('button', { name: 'Zapisz', exact: true });
-    const discard = app.getByRole('button', { name: 'Odrzuć', exact: true });
-    const unsaved = app.getByText('Niezapisane zmiany', { exact: true });
 
     for (const [label, bad, good, message] of [
       ['Nazwa salonu', '', 'Gestalt Barbershop', 'Wpisz nazwę salonu.'],
@@ -177,27 +181,19 @@ test('the owner changes the salon from the business app (task 131)', async ({
     const description = 'Strzyżemy od 2015 roku. Kawa gratis.';
     await about.fill(description);
 
-    // At the default font size the status and both actions share a line.
-    const statusBox = (await unsaved.boundingBox())!;
-    const saveBox = (await save.boundingBox())!;
-    expect(statusBox.y).toBeGreaterThanOrEqual(saveBox.y);
-    expect(statusBox.y + statusBox.height).toBeLessThanOrEqual(saveBox.y + saveBox.height);
+    // One wide button, nothing else in the bar.
+    expect((await save.boundingBox())!.width).toBeGreaterThan(PHONE.width - 60);
     await shot(app, '131-business-app-salon');
 
-    // Enlarge the actual text in the Expo web preview, including both action labels.
+    // Enlarge the actual text in the Expo web preview, including the button's label.
     const largeType = await app.addStyleTag({
       content: '[dir="auto"], input, textarea { font-size: 28px !important; }',
     });
     await expect(phone).toHaveCSS('font-size', '28px');
-    for (const control of [
-      ...(await app.getByRole('textbox').all()),
-      backToSettings,
-      discard,
-      save,
-    ]) {
+    for (const control of [...(await app.getByRole('textbox').all()), backToSettings, save]) {
       await touchTarget(control);
     }
-    for (const label of [unsaved, discard.getByText('Odrzuć'), save.getByText('Zapisz')]) {
+    for (const label of [save.getByText('Zapisz')]) {
       await expect(label).toHaveCSS('font-size', '28px');
       const lines = await label.evaluate((element) => {
         const range = document.createRange();
@@ -217,7 +213,6 @@ test('the owner changes the salon from the business app (task 131)', async ({
     await expect(phone).toHaveValue('22 123 45 67');
     await expect(email).toHaveValue('SALON@example.com');
     await expect(about).toHaveValue(description);
-    await expect(unsaved).toBeVisible();
     await save.click();
     await expect(app.getByText('Zapisano.')).toBeVisible();
     const saved = await json<{
@@ -230,14 +225,16 @@ test('the owner changes the salon from the business app (task 131)', async ({
     expect(saved.email).toBe('salon@example.com');
     expect(saved.description).toBe(description);
 
-    // ── Online booking needs the terms first ────────────────────────────────
+    // ── Online booking needs the company details for the ready legal texts ───
     await openSettingsSection('Rezerwacja online');
     await app.getByLabel('Rezerwacja online').click();
-    await app.getByRole('button', { name: 'Zapisz' }).click();
-    await expect(app.getByText(/potrzebuje regulaminu i polityki prywatności/)).toBeVisible();
+    await save.click();
+    await expect(
+      app.getByText('Aby włączyć rezerwacje online, uzupełnij dane firmy.'),
+    ).toBeVisible();
     await shot(app, '131a-business-app-salon-terms-needed');
 
-    // Meanwhile the terms are written in the salon dashboard (a newer version of the salon).
+    // Meanwhile the salon's own texts are written in the dashboard (a newer version of the salon).
     await json(
       await request.patch(path, {
         headers: owner,
@@ -248,12 +245,19 @@ test('the owner changes the salon from the business app (task 131)', async ({
         },
       }),
     );
-    await app.getByRole('button', { name: 'Zapisz' }).click();
+    await app.getByRole('button', { name: /^Dane firmy/ }).click();
+    await app.getByRole('textbox', { name: 'NIP', exact: true }).fill('526-000-12-46');
+    await app
+      .getByRole('textbox', { name: 'Adres firmy', exact: true })
+      .fill('ul. Józefa Bema 91, 01-233 Warszawa');
+    await save.click();
+    await expect(app.getByRole('button', { name: 'Dane firmy: ✓ Uzupełnione' })).toBeVisible();
+    await save.click();
     await expect(app.getByText(/Ktoś inny właśnie zmienił dane salonu/)).toBeVisible();
     await openSettingsSection('Rezerwacja online');
     await expect(app.getByText('Wyłączona — strona rezerwacji jest niedostępna.')).toBeVisible();
     await app.getByLabel('Rezerwacja online').click();
-    await app.getByRole('button', { name: 'Zapisz' }).click();
+    await save.click();
     await expect(app.getByText('Zapisano.')).toBeVisible();
     await expect(app.getByText('Włączona — klienci umawiają się przez link salonu.')).toBeVisible();
     const online = await json<{ onlineBookingEnabled: boolean; phone: string }>(
@@ -263,17 +267,30 @@ test('the owner changes the salon from the business app (task 131)', async ({
 
     // ── Task 319: booking rules ─────────────────────────────────────────────
     await openSettingsSection('Zasady rezerwacji');
-    await app.getByLabel('Najdalej: dni naprzód').fill('400');
-    await app.getByRole('button', { name: 'Zapisz' }).click();
-    await expect(app.getByRole('alert')).toContainText('Wpisz liczbę dni od 1 do 365.');
-    await app.getByLabel('Najwcześniej: minut przed wizytą').fill('30');
-    await app.getByLabel('Najdalej: dni naprzód').fill('90');
-    await app.getByLabel('Klient może zmienić wizytę do: minut przed').fill('240');
-    await app.getByRole('button', { name: '30 min', exact: true }).click();
-    await expect(app.getByRole('button', { name: '30 min', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    const rule = (name: string) => app.getByRole('button', { name: new RegExp('^' + name) });
+    const other = app.getByRole('button', { name: 'Inne…', exact: true });
+    const amount = app.getByRole('textbox', { name: 'Ile', exact: true });
+    const done = app.getByRole('button', { name: 'Gotowe', exact: true });
+    await rule('Kalendarz otwarty').click();
+    await other.click();
+    await amount.fill('400');
+    await done.click();
+    await expect(app.getByText('! Wpisz liczbę od 1 do 365.')).toBeVisible();
+    await amount.fill('90');
+    await done.click();
+    await rule('Koniec zapisów').click();
+    await other.click();
+    await app.getByRole('radio', { name: 'minuty', exact: true }).click();
+    await amount.fill('30');
+    await done.click();
+    await rule('Zmiana i odwołanie').click();
+    await other.click();
+    await app.getByRole('radio', { name: 'godziny', exact: true }).click();
+    await amount.fill('4');
+    await done.click();
+    await rule('Godziny do wyboru').click();
+    await app.getByRole('radio', { name: 'Co 30 minut', exact: true }).click();
+    await expect(app.getByText('Wizyta o 15:00 — zapisy do 14:30')).toBeVisible();
     await app
       .getByRole('heading', { name: 'Zasady rezerwacji', exact: true })
       .scrollIntoViewIfNeeded();
@@ -295,13 +312,13 @@ test('the owner changes the salon from the business app (task 131)', async ({
 
     // ── Task 320: questions on the last booking step ────────────────────────
     await openSettingsSection('Pytania przy rezerwacji');
-    await app.getByLabel('Jak klient chce spędzić wizytę (rozmowa, cisza, odpoczynek)').click();
-    await app.getByLabel('Coś do picia').click();
-    for (const [index, name] of ['Kawa', 'Herbata'].entries()) {
+    await app.getByRole('switch', { name: 'Nastrój wizyty', exact: true }).click();
+    await app.getByRole('switch', { name: 'Napoje', exact: true }).click();
+    for (const name of ['Kawa', 'Herbata']) {
       await app.getByRole('button', { name: 'Dodaj napój' }).click();
-      const field = app.getByRole('textbox', { name: 'Nazwa ' + (index + 1) });
-      await field.fill(name);
-      await expect(field).toHaveValue(name);
+      await app.getByRole('textbox').fill(name);
+      await done.click();
+      await expect(app.getByRole('button', { name: `Napój: ${name}`, exact: true })).toBeVisible();
     }
     await app
       .getByRole('heading', { name: 'Pytania przy rezerwacji', exact: true })
@@ -345,19 +362,17 @@ test('the owner changes the salon from the business app (task 131)', async ({
 
     // ── Task 322: languages at the salon ────────────────────────────────────
     await openSettingsSection('Języki w salonie');
-    await app.getByRole('checkbox', { name: 'Українська' }).click();
-    await expect(app.getByRole('checkbox', { name: 'Українська' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
-    await app
-      .getByRole('heading', { name: 'Języki w salonie', exact: true })
-      .scrollIntoViewIfNeeded();
+    await app.getByRole('button', { name: 'Dodaj język' }).click();
+    await app.getByRole('textbox', { name: 'Szukaj języka' }).fill('ukra');
+    await app.getByRole('button', { name: /^Українська/ }).click();
+    await app.getByRole('checkbox', { name: 'Anna', exact: true }).click();
     await shot(app, '322-business-app-salon-languages');
-    await app.getByRole('button', { name: 'Zapisz' }).click();
-    await expect(app.getByText('Zapisano.')).toBeVisible();
-    const spoken = await json<{ languages: string[] }>(await request.get(path, { headers: owner }));
-    expect(spoken.languages).toContain('uk');
+    await save.click();
+    await expect(app.getByRole('button', { name: 'Українська: Anna', exact: true })).toBeVisible();
+    const spoken = await json<{ displayName: string; languages: string[] }[]>(
+      await request.get(`${path}/staff`, { headers: owner }),
+    );
+    expect(spoken.find((person) => person.displayName === 'Anna')!.languages).toContain('uk');
 
     // ── Task 323: country (time zone) and currency ──────────────────────────
     enableTestMarket('CZ');
@@ -387,27 +402,19 @@ test('the owner changes the salon from the business app (task 131)', async ({
     clearTestMarkets();
 
     // ── Task 324: terms and privacy ─────────────────────────────────────────
-    await openSettingsSection('Regulamin i prywatność');
-    await expect(app.getByLabel('Regulamin rezerwacji', { exact: true })).toHaveValue(
-      /Wizyta jest bezpłatna/,
-    );
-    await app.getByRole('button', { name: 'Wstaw szablon: Regulamin rezerwacji' }).click();
-    await expect(app.getByText('Zastąpić obecny tekst szablonem?')).toBeVisible();
-    await app.getByRole('button', { name: 'Zastąp', exact: true }).click();
-    await expect(app.getByLabel('Regulamin rezerwacji', { exact: true })).toHaveValue(
-      /^# Regulamin rezerwacji online — Gestalt Barbershop/,
-    );
-    await expect(app.getByText(/^Wstawiono szablon z danymi salonu/)).toBeVisible();
-    await expect(app.getByText(/^Do uzupełnienia: \{[A-Z_]+\}/)).toBeVisible();
-    await app
-      .getByLabel('Polityka prywatności', { exact: true })
-      .fill('# Prywatność\n\nAdministratorem danych jest GESTALT sp. z o.o.');
-    await app
-      .getByRole('heading', { name: 'Regulamin i prywatność', exact: true })
-      .scrollIntoViewIfNeeded();
+    await openSettingsSection('Regulamin i dane klientów');
+    for (const [title, text] of [
+      ['Regulamin rezerwacji', '# Regulamin\n\nProsimy o punktualność.'],
+      ['Polityka prywatności', '# Prywatność\n\nAdministratorem danych jest GESTALT sp. z o.o.'],
+    ] as const) {
+      await app.getByRole('button', { name: `${title}: ✓ Własny tekst`, exact: true }).click();
+      await app.getByRole('button', { name: 'Zmień tekst', exact: true }).click();
+      await app.getByRole('textbox', { name: title, exact: true }).fill(text);
+      await save.click();
+      await expect(save).toHaveCount(0);
+      await app.getByRole('button', { name: '‹ Wstecz', exact: true }).click();
+    }
     await shot(app, '324-business-app-salon-legal');
-    await app.getByRole('button', { name: 'Zapisz' }).click();
-    await expect(app.getByText(/^Wstawiono szablon z danymi salonu/)).toBeHidden();
     await expect
       .poll(async () => {
         const legal = await json<{ bookingTerms: string; privacyPolicy: string }>(
@@ -415,10 +422,7 @@ test('the owner changes the salon from the business app (task 131)', async ({
         );
         return [legal.bookingTerms.split('\n')[0], legal.privacyPolicy];
       })
-      .toEqual([
-        '# Regulamin rezerwacji online — Gestalt Barbershop',
-        '# Prywatność\n\nAdministratorem danych jest GESTALT sp. z o.o.',
-      ]);
+      .toEqual(['# Regulamin', '# Prywatność\n\nAdministratorem danych jest GESTALT sp. z o.o.']);
 
     // ── Task 325: the salon's photos — one removed at once ──────────────────
     await openSettingsSection('Zdjęcia salonu');
@@ -466,7 +470,7 @@ test('the owner changes the salon from the business app (task 131)', async ({
     await expect(email).toHaveValue('salon@example.com');
     await email.fill('');
     await save.click();
-    await expect(unsaved).toBeHidden();
+    await expect(save).toHaveCount(0);
     expect(
       (await json<{ email: string | null }>(await request.get(path, { headers: owner }))).email,
     ).toBeNull();

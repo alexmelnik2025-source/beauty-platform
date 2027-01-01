@@ -7,6 +7,8 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { usedRow } from './sale-sheet';
+import { backInShop, openStock } from './shop-screens';
 
 const preview = useAuditPreview();
 const t = DICTIONARIES.pl;
@@ -136,7 +138,7 @@ for (const width of [320, 390]) {
       await reply(path + '/products', { sales: [], totalGrosze: 0, usedProductIds: [] });
       await page.goto(preview());
       await page.getByRole('button', { name: /Ewa · Cut/ }).click();
-      await page.getByRole('button', { name: usedProductsWords.pl.mark }).click();
+      await usedRow(page).open();
       await enlarge(page, page.getByRole('heading', { name: usedProductsWords.pl.title }).last());
       const search = page.getByRole('textbox', { name: usedProductsWords.pl.search });
       const row = page.getByRole('checkbox', { name: last.name, exact: true });
@@ -174,7 +176,10 @@ for (const [locale, summary, pace] of [
     );
     await page.goto(preview());
     await page.getByRole('tab', { name: DICTIONARIES[locale].shop.open, exact: true }).click();
+    await openStock(page);
     await expect(page.getByText(summary, { exact: true })).toBeVisible();
+    await backInShop(page);
+    await backInShop(page);
     await page.getByRole('button', { name: first.name, exact: true }).click();
     await page
       .getByRole('button', { name: DICTIONARIES[locale].navigation.more, exact: true })

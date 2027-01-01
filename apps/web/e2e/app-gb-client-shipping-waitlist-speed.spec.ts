@@ -88,7 +88,6 @@ test('retrying contact reuses the successful delivery address read', async ({ pa
   await page.goto(app.url + '/pl/b/gb');
   const button = (name: string | RegExp) =>
     page.getByRole('button', { name, exact: typeof name === 'string' });
-  await button(t.shop.title).click();
   await button(/^Serum GB/).click();
   const history = page.waitForResponse('**/v1/client/shop/orders');
   await button(/Dostawa kurierem/).click();

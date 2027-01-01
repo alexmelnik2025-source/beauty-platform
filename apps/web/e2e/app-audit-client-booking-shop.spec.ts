@@ -57,7 +57,6 @@ test('iPhone Intl: Market, product, basket and salon products open with prices',
   ).toBeVisible();
   await button(cart.close).click();
   await page.getByRole('link', { name: salon.name, exact: true }).click();
-  await button(t.shop.title).click();
   await expect(row).toContainText('42 zł');
   await row.click();
   await expect(title).toBeVisible();
@@ -152,7 +151,6 @@ for (const locale of auditLocales) {
       await expect(
         page.getByRole('region', { name: t.salonReviews.title }).getByRole('status'),
       ).toHaveText(t.salonReviews.empty);
-      await page.getByRole('button', { name: t.shop.title, exact: true }).click();
       await page.getByRole('button', { name: /^Serum,/ }).click();
     }
 
@@ -162,12 +160,13 @@ for (const locale of auditLocales) {
       const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
       await signedIn(page, locale);
       await recentMarketSalons(page, salon);
-      let reads = 0;
-      await page.route(shopUrl, (route) => {
-        reads++;
-        if (reads === 2) return route.abort('internetdisconnected');
-        return route.fulfill({ json: salonStock(reads === 1 ? [] : [product]) });
-      });
+      let empty = true;
+      let offline = false;
+      await page.route(shopUrl, (route) =>
+        offline
+          ? route.abort('internetdisconnected')
+          : route.fulfill({ json: salonStock(empty ? [] : [product]) }),
+      );
       await page.route(locationUrl, (r) =>
         r.fulfill({
           json: {
@@ -219,6 +218,8 @@ for (const locale of auditLocales) {
       await enlargeText(heading('Market'));
       await expect(page.getByRole('status')).toHaveText(t.shop.empty);
       await expectFits(page.getByRole('status'));
+      offline = true;
+      empty = false;
       await openClientTab(page, 'home');
       await page.getByRole('tab', { name: t.navigation.market, exact: true }).click();
       const search = page.getByLabel(t.shop.search, { exact: true });
@@ -226,6 +227,7 @@ for (const locale of auditLocales) {
       await expect(page.getByRole('alert')).toHaveText(t.error.network);
       await expect(search).toHaveValue(product.name);
 
+      offline = false;
       await button(t.retry).click();
       await button(/^Serum,/).click();
       await expectFits(heading(product.name));

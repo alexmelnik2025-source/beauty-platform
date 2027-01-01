@@ -89,7 +89,8 @@ for (const width of [320, 390]) {
       await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
     }
     await tabs.last().click();
-    await expect(page.getByText('Sklep salonu')).toBeInViewport();
+    // The shop has its own tab, and a salon without products has none.
+    await expect(page.getByText('Sklep salonu')).toHaveCount(0);
     await expect(page.getByText('Poleć salon znajomym')).toBeInViewport();
     await expect(page.getByText('Sprawdź, ile na niej zostało')).toBeInViewport();
     await page.getByRole('button', { name: 'Mam kartę podarunkową' }).click();

@@ -7,6 +7,7 @@ import { pl } from '../src/locales/pl';
 import { VisitsScreen } from '../src/screens/VisitsScreen';
 import { Pressable } from '../src/ui';
 
+jest.mock('../src/storage', () => ({ tokenStore: { get: jest.fn() } }));
 jest.mock('../src/screens/VisitScreen', () => ({}));
 jest.mock('../src/screens/profile/ProfileIcon', () => ({}));
 jest.mock('react-native', () => ({

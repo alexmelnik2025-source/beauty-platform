@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { auditBase, expectAuditTextFits, installAuditSession } from './audit-business';
 import { serveApp } from './mobile-app';
+import { openCourier, openShopSettings } from './shop-screens';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -34,7 +35,8 @@ for (const language of ['pl', 'en', 'uk', 'ru'] as const) {
           }),
         );
         await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
-        await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
+        await openShopSettings(page);
+        await openCourier(page);
         await expect(
           page.getByRole('switch', { name: t.shipping.enable, exact: true }),
         ).toBeVisible();
@@ -125,7 +127,8 @@ test('owner can correct a field and retry saving the draft after network and ver
   await page.goto(app.url);
   await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
   await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
-  await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
+  await openShopSettings(page);
+  await openCourier(page);
   await expect(page.getByRole('button', { name: m.title, exact: true })).toHaveAttribute(
     'aria-expanded',
     'true',

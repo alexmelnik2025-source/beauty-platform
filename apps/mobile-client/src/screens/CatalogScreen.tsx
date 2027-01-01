@@ -13,6 +13,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { languageChip, SPOKEN_ORDER } from '../staffLanguageCodes';
 import type {
   ClientApi,
   DirectorySalon,
@@ -37,7 +38,7 @@ import { Button, Card, Chip, colors, ErrorText, Heading, Pressable } from '../ui
 
 const EMPTY_LANGUAGES: SpokenLanguage[] = [];
 const salonKey = (s: DirectorySalon) => s.slug;
-const SPOKEN: SpokenLanguage[] = ['pl', 'uk', 'ru', 'be', 'en'];
+const SPOKEN: readonly SpokenLanguage[] = SPOKEN_ORDER;
 const KINDS: Specialty[] = [
   'barber',
   'hairdresser',
@@ -569,10 +570,10 @@ export function CatalogScreen(props: {
                     pressed={!chosen.length}
                     onPress={() => choose([])}
                   />
-                  {availableOptions(SPOKEN, languageCounts).map((l) => (
+                  {availableOptions([...SPOKEN], languageCounts).map((l) => (
                     <Chip
                       key={l}
-                      label={`${l === 'uk' ? 'UA' : l === 'be' ? 'BY' : l.toUpperCase()} (${languageCounts[l]})`}
+                      label={`${languageChip(l, t)} (${languageCounts[l]})`}
                       a11yLabel={`${t.spoken[l]} (${languageCounts[l]})`}
                       pressed={chosen.includes(l)}
                       onPress={() => toggle(l)}

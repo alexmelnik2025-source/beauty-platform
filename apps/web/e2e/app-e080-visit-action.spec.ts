@@ -3,6 +3,7 @@ import { auditBase, installAuditSession, useAuditPreview } from './audit-busines
 import { pl } from '../../mobile-business/src/locales/pl';
 import { checkedJson } from './mock-response';
 import { salonVisit, visitCalendar } from './visit-fixture';
+import { settleName } from './visit-checkout';
 
 const url = useAuditPreview();
 
@@ -37,5 +38,5 @@ test('a visit reassigned since the calendar loaded does not offer checkout to th
     .press('Enter');
   await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
   await expect(page.getByText(pl.visit.status.completed, { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole('button', { name: pl.checkout.settle, exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: settleName() })).toHaveCount(0);
 });

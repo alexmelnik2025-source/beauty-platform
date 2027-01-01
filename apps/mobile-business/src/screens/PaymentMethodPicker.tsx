@@ -71,12 +71,7 @@ export const PaymentMethodPicker = memo(function PaymentMethodPicker({
         ))}
       </View>
       {draft && draft.method !== value && !disabled ? (
-        <View style={styles.box}>
-          <Text role="status" accessibilityLiveRegion="polite" style={styles.label}>
-            {t.navigation.unsaved}
-          </Text>
-          <Button kind="secondary" label={t.day.tillSave} onPress={() => tap('retry')} />
-        </View>
+        <Button label={t.day.tillSave} onPress={() => tap('retry')} />
       ) : null}
     </View>
   );

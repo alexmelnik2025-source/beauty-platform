@@ -1,7 +1,7 @@
 import { mockSalonCountries } from './location-countries';
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
-import { openBusinessMenu, serveApp } from './mobile-app';
+import { openBusinessMenu, serveApp, stayWithEdits } from './mobile-app';
 
 const locationsPath = '**/v1/organizations/org/locations';
 const salon = {
@@ -69,24 +69,28 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-const returnToCalendar = (page: Page) =>
-  page.getByRole('tab', { name: pl.navigation.calendar, exact: true }).click();
 const openDetails = async (page: Page) => {
   await openBusinessMenu(page, pl.navigation.settings);
   await button(page, pl.navigation.salonDetails).click();
+};
+/** Leave changed details by «Nie zapisuj». */
+const dropSettings = async (page: Page) => {
+  await button(page, '‹ ' + pl.navigation.settings).click();
+  await button(page, pl.settings.dontSave).click();
+  await button(page, pl.salon.back).click();
 };
 const leaveSettings = async (page: Page) => {
   await button(page, '‹ ' + pl.navigation.settings).click();
   await button(page, pl.salon.back).click();
 };
 
-test('salon details restore only the edited fields after a failed save and a trip to the calendar', async ({
+test('salon details keep only the edited fields after a failed save, and leaving asks about them', async ({
   page,
 }) => {
   const other = { ...salon, id: 'other', name: 'Studio Rynek', city: 'Kielce' };
-  await reply(page, locationsPath, [salon, other]);
   await reply(page, locationsPath + '/other', other);
   let current = salon;
+  await page.route(locationsPath, (route) => route.fulfill({ json: [current, other] }));
   const writes: unknown[] = [];
   await page.route(salonPath, (route) => {
     if (route.request().method() === 'GET') return route.fulfill({ json: current });
@@ -103,19 +107,23 @@ test('salon details restore only the edited fields after a failed save and a tri
   await button(page, salon.name).click();
   await openDetails(page);
   const city = field(page, pl.salon.city);
-  const unsaved = page.getByText(pl.navigation.unsaved, { exact: true });
+  const save = button(page, pl.salon.save);
   await city.fill('Łódź');
   await button(page, pl.salon.save).click();
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
-  await leaveSettings(page);
-  await returnToCalendar(page);
-  await openDetails(page);
+  // The question closes without losing anything.
+  await button(page, '‹ ' + pl.navigation.settings).click();
+  await stayWithEdits(page, pl.settings.changed.details);
+  await expect(city).toHaveValue('Łódź');
+  // The save then meets a newer version: its address appears, the edited city stays.
+  await save.click();
+  await expect(page.getByText(pl.salon.changedMeanwhile)).toBeVisible();
   await expect(city).toHaveValue('Łódź');
   await expect(field(page, pl.salon.address)).toHaveValue('Bema 92');
-  await expect(unsaved).toBeVisible();
-  await expect(page.getByRole('alert')).toHaveCount(0);
-  await button(page, pl.salon.save).click();
+  await save.click();
   await expect(page.getByText(pl.salon.saved, { exact: true })).toBeVisible();
+  await expect(city).toHaveValue('Łódź');
+  await expect(field(page, pl.salon.address)).toHaveValue('Bema 92');
   expect(writes).toEqual([
     { city: 'Łódź', version: 1 },
     { city: 'Łódź', version: 2 },
@@ -123,27 +131,24 @@ test('salon details restore only the edited fields after a failed save and a tri
   await leaveSettings(page);
   await openDetails(page);
   await expect(city).toHaveValue('Łódź');
-  await expect(unsaved).toHaveCount(0);
+  await expect(save).toHaveCount(0);
 
   await city.fill('Kraków');
-  await button(page, pl.navigation.discard).click();
-  await leaveSettings(page);
+  await dropSettings(page);
   await openDetails(page);
   await expect(city).toHaveValue('Łódź');
-  await expect(unsaved).toHaveCount(0);
+  await expect(save).toHaveCount(0);
 
   await city.fill('Poznań');
-  await leaveSettings(page);
+  await dropSettings(page);
   await openBusinessMenu(page, pl.changeSalon);
   await button(page, other.name).click();
   await openDetails(page);
   await expect(city).toHaveValue('Kielce');
-  await expect(unsaved).toHaveCount(0);
+  await expect(save).toHaveCount(0);
 });
 
-test('guard rules keep edits on return and both save and cancel end the draft', async ({
-  page,
-}) => {
+test('guard rules ask about edits, and both answers end the draft', async ({ page }) => {
   let current = rules;
   await reply(page, guardPath + '/clients', { currency: 'PLN', items: [] });
   const writes: unknown[] = [];
@@ -168,10 +173,8 @@ test('guard rules keep edits on return and both save and cancel end the draft', 
   await save.click();
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await button(page, pl.guard.back).click();
-  await returnToCalendar(page);
-  await openBusinessMenu(page, pl.guard.open);
+  await stayWithEdits(page, pl.settings.changed.guard);
   await expect(count).toHaveValue('7');
-  await expect(page.getByRole('alert')).toHaveCount(0);
   await save.click();
   await expect(page.getByRole('alert')).toHaveText(pl.guard.conflict);
   await expect(count).toHaveValue('7');
@@ -185,12 +188,13 @@ test('guard rules keep edits on return and both save and cancel end the draft', 
   await edit.click();
   await expect(count).toHaveValue('7');
   await count.fill('9');
-  await button(page, pl.guard.cancel).click();
   await button(page, pl.guard.back).click();
+  await expect(page.getByText(pl.settings.changed.guard, { exact: true })).toBeVisible();
+  await button(page, pl.settings.dontSave).click();
   await openBusinessMenu(page, pl.guard.open);
   await edit.click();
   await expect(count).toHaveValue('7');
-  await expect(page.getByText(pl.navigation.unsaved)).toHaveCount(0);
+  await expect(save).toHaveCount(0);
 });
 
 test('release notes belong to the marked client and disappear after cancellation or release', async ({
@@ -278,7 +282,7 @@ test('new salon protects entered details and retries only the unfinished locatio
   await create.click();
   await company.fill('Do odrzucenia');
   await back.click();
-  await button(page, pl.navigation.discard).click();
+  await button(page, pl.settings.dontSave).click();
   await create.click();
   await expect(company).toHaveValue('');
   await company.fill('Studio');
@@ -289,8 +293,7 @@ test('new salon protects entered details and retries only the unfinished locatio
   await create.click();
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await back.click();
-  await expect(page.getByText(pl.navigation.unsaved, { exact: true })).toBeVisible();
-  await back.click();
+  await stayWithEdits(page, pl.settings.changed.newSalon);
   await expect(company).toHaveValue('Studio');
   await expect(company).not.toBeEditable();
   await expect(field(page, pl.salon.address)).toHaveValue(salon.addressLine);

@@ -116,7 +116,15 @@ for (const width of [320, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.getByRole('button', { name: '‹ Wróć' }).click();
     await page.getByText('Zamówienia', { exact: true }).click();
+    // The card names its products to a screen reader; on screen they are inside the order.
+    const order = page.getByRole('button', { name: /Szampon × 1, / });
+    await expect(order).toBeVisible();
+    await expect(page.getByText('Szampon × 1')).toHaveCount(0);
+    await order.click();
     await expect(page.getByText('Szampon × 1')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await page.getByRole('button', { name: 'Zamówienia', exact: true }).click();
+    await expect(order).toBeVisible();
     await expect(page.getByText('Espresso')).toHaveCount(0);
     await page.getByText('Minione', { exact: true }).click();
     await expect(page.getByRole('button', { name: 'Powtórz', exact: true })).toBeEnabled();

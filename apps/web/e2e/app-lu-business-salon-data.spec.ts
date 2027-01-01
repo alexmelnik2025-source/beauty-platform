@@ -114,23 +114,23 @@ for (const width of [320, 1280]) {
       });
       await openSettings(page);
       await button(page, s.questions).click();
-      await button(page, s.photoRemove + ' · Kawa').click();
-      await button(page, s.photoRemoveYes).click();
+      const q = pl.settings.questions;
+      await button(page, q.drink + ': Kawa').click();
+      await button(page, q.remove).click();
       await button(page, s.addDrink).click();
-      const field = page.getByRole('textbox', { name: s.drinkName + ' 1' });
-      await button(page, s.save).click();
-      await expect(field).toHaveAttribute('aria-invalid', 'true');
+      const field = page.getByRole('textbox', { name: s.drinkName, exact: true });
       await field.fill('Matcha');
       const jpeg = await page.evaluate(
         () => document.createElement('canvas').toDataURL('image/jpeg').split(',')[1]!,
       );
-      await selectPhoto(page, s.photoAdd + ' · Matcha', 'image/jpeg', Buffer.from(jpeg, 'base64'));
-      await expect(button(page, s.changeDrinkPhoto + ' · Matcha')).toBeVisible();
+      await selectPhoto(page, q.addPhoto, 'image/jpeg', Buffer.from(jpeg, 'base64'));
+      await expect(button(page, s.changeDrinkPhoto)).toBeVisible();
+      await button(page, pl.settings.done).click();
       await button(page, s.save).click();
       await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
         pl.offline.title,
       );
-      await expect(field).toHaveValue('Matcha');
+      await expect(button(page, q.drink + ': Matcha')).toBeVisible();
       await button(page, s.save).click();
       await expect(page.getByText(s.saved, { exact: true })).toBeVisible();
       expect(patches).toBe(1);
@@ -207,7 +207,9 @@ for (const [locale, t] of [
       const back = button(page, '‹ ' + t.navigation.settings);
       await back.click();
       await button(page, t.salon.questions).click();
-      await expect(page.getByLabel(t.salon.askDrink, { exact: true })).toBeVisible();
+      await expect(
+        page.getByRole('switch', { name: t.settings.questions.drinks, exact: true }),
+      ).toBeVisible();
       await back.click();
       await button(page, t.salonProfile.addPhotos).click();
       await expect(page.getByText(t.salon.photosNone, { exact: true })).toBeVisible();

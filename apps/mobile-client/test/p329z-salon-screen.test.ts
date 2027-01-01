@@ -42,7 +42,11 @@ function open(
   onViewed: (salon: { slug: string; name: string }) => void,
 ) {
   const salon = vi.fn<ClientApi['salon']>(() => response);
-  const api = { salon, freeToday: async () => ({ staffIds: [] }) } as unknown as ClientApi;
+  const api = {
+    salon,
+    freeToday: async () => ({ staffIds: [] }),
+    salonProducts: async () => ({ products: [] }),
+  } as unknown as ClientApi;
   renderToStaticMarkup(
     createElement(SalonScreen, {
       api,

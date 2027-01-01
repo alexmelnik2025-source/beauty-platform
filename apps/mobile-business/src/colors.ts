@@ -32,6 +32,8 @@ export const colors = {
   cancelledBorder: '#ac6e69',
   success: '#2e7d32',
   successSoft: '#edf7ee',
+  /** The salon's own details inside a ready text. */
+  marked: '#e6ecfb',
   loyaltyPanel: '#f6f5f3',
   loyaltyBorder: '#bfbcb7',
   tierBronze: '#eeeae6',

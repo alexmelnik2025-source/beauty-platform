@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fill } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { counterSaleWords } from '../../mobile-business/src/screens/counterSaleWords';
+import { saleProductsWords } from '../../mobile-business/src/screens/saleProductsWords';
 import { expectAuditTextFits, useAuditPreview } from './audit-business';
 import { counterSalon, NAMES } from './counter-sale-fixture';
 
@@ -42,7 +43,7 @@ async function checkScreen(page: Page, action?: Locator) {
 async function openShop(page: Page) {
   await page.goto(url());
   await page.getByRole('tab', { name: 'Sklep', exact: true }).click();
-  await button(page, w.title).click();
+  await button(page, 'Sprzedaj').click();
   await expect(page.getByRole('heading', { name: w.title, exact: true })).toBeVisible();
 }
 
@@ -158,7 +159,7 @@ for (const width of [320, 390]) {
       await expect(page.getByRole('heading', { name: w.unconfirmedTitle })).toBeVisible();
       // Leaving does not lose it: the next sale starts with this question.
       await button(page, w.back).click();
-      await button(page, w.title).click();
+      await button(page, 'Sprzedaj').click();
       await button(page, w.repeat).click();
       await expect(page.getByText(fill(w.done, { amount: money(120) }))).toBeVisible();
       expect(salon.sales).toHaveLength(2);
@@ -215,9 +216,30 @@ for (const width of [320, 390]) {
     test('products of an unpaid visit go on its bill', async ({ page }) => {
       const salon = await counterSalon(page, 'staff');
       await openVisit(page);
-      await button(page, w.sellProduct).click();
+      // The separate sale with its own payment is only for a visit that is already paid.
+      await expect(button(page, w.sellProduct)).toHaveCount(0);
+      await button(page, saleProductsWords.pl.sale).click();
+      await add(page, names.paste).click();
+      await button(page, fill(saleProductsWords.pl.addSum, { amount: money(120) })).click();
+      await expect(page.getByTestId('bill-sale')).toContainText(names.paste);
+      await expect(page.getByTestId('bill-sale')).toContainText('Anna');
+      await expect(button(page, `${pl.checkout.settle} · ${money(200)}`)).toBeEnabled();
+      expect(salon.atVisit).toEqual([{ productId: 'paste', quantity: 1 }]);
+      expect(salon.sales).toEqual([]);
+      await page.getByTestId('bill-sale').getByRole('button').first().click();
+      await button(page, fill(pl.products.removeSaleFor, { name: names.paste })).click();
+      await expect(page.getByTestId('bill-sale')).toHaveCount(0);
+      await expect(button(page, `${pl.checkout.settle} · ${money(80)}`)).toBeEnabled();
+      expect(salon.undone).toEqual(['visit-0']);
+    });
+
+    test('the shop adds products to the bill of a client of today', async ({ page }) => {
+      const salon = await counterSalon(page, 'staff');
+      await openStaffShop(page);
+      await button(page, w.title).click();
       await add(page, names.paste).click();
       await next(page, 1, 120).click();
+      await button(page, 'Adam · 14:00 · Strzyżenie').click();
       await expect(button(page, w.onBill)).toHaveAttribute('aria-pressed', 'true');
       const save = button(page, fill(w.addToBill, { amount: money(120) }));
       await checkScreen(page, save);

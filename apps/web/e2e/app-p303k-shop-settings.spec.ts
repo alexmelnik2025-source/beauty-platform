@@ -7,6 +7,7 @@ import {
   useAuditPreview,
   expectAuditTextFits,
 } from './audit-business';
+import { openShopSettings } from './shop-screens';
 
 const url = useAuditPreview();
 test.use({ locale: 'ru', isMobile: true, viewport: { width: 320, height: 680 } });
@@ -21,7 +22,7 @@ test('keeps the maximum stock threshold readable at double text size', async ({ 
   );
   await page.goto(url());
   await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
-  await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
+  await openShopSettings(page);
   const row = page.getByRole('button', { name: w.warn });
   await expect(row).toBeVisible();
   await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });

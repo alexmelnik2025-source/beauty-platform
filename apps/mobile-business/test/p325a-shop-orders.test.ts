@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { pl } from '../src/locales/pl';
+import { simpleShopWords } from '../src/screens/simpleShopWords';
 import { ShopOrdersScreen } from '../src/screens/ShopOrdersScreen';
 import type { BusinessApi } from '../src/api';
 import { en } from '../src/locales/en';
@@ -172,7 +173,7 @@ it('announces empty results only after both reads and refreshes both lists', asy
   const list = await load();
   expect(list.items.some((c) => c.children === o.emptyOpen)).toBe(true);
   list.items.find((c) => c.a11yLabel === pl.day.refresh)!.onPress!();
-  (await load()).find(o.tabDone)!.onPress!();
+  (await load()).find(simpleShopWords.pl.given)!.onPress!();
   expect((await load()).items.some((c) => c.children === o.emptyDone)).toBe(true);
   expect(api.shippingOrders).toHaveBeenCalledTimes(2);
   expect(api.shopOrders).toHaveBeenCalledTimes(3);
@@ -265,7 +266,7 @@ it('allows the visit hint to wrap at 320 px with a doubled back label', async ()
 });
 
 it.each(['pl', 'en', 'uk', 'ru'] as const)(
-  'includes quantity and customer in %s accessible labels',
+  'includes quantity and customer in %s accessible labels of deliveries',
   async (locale) => {
     const { api, load } = setup(locale);
     const words = { pl, en, uk, ru }[locale].businessMenu.orders;
@@ -273,6 +274,7 @@ it.each(['pl', 'en', 'uk', 'ru'] as const)(
     api.shippingOrders.mockResolvedValue({
       orders: counts.map((n) => ({
         ...pickup,
+        pickupAt: undefined,
         id: 'order' + n,
         items:
           n === 0
@@ -301,4 +303,14 @@ it('rejects invalid visit currency before rendering prices', async () => {
   const { api, load } = setup();
   api.shopOrders.mockResolvedValueOnce({ ...empty, currency: '?', orders: [visit] });
   expect((await load()).find(pl.day.refresh)).toBeDefined();
+});
+
+it('names every product of a pickup, with the quantity', async () => {
+  const { api, load } = setup();
+  api.shippingOrders.mockResolvedValue({
+    orders: [{ ...pickup, items: [...pickup.items, { name: 'Olejek', quantity: 2 }] }],
+  });
+  const card = (await load()).items.find((c) => c.action === o.handOver)!;
+  expect(card.product).toBe('Maska, Olejek × 2');
+  expect(card.label).toContain('Ewa · Maska, Olejek × 2');
 });

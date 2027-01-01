@@ -1,10 +1,11 @@
 import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
+import { seedVerifiedSeller } from './verified-seller';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { randomUUID } from 'node:crypto';
 import { serveApp } from './mobile-app';
 import { openClientTab } from './client-tabs';
-import { recentMarketSalons, cartTime } from './market-fixture';
+import { catalogCard, cartTime, recentMarketSalons } from './market-fixture';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { basketParts } from '../../mobile-client/src/locales/basketParts';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
@@ -53,6 +54,7 @@ async function ownerOf(api: APIRequestContext, email: string, salonName: string)
       },
     }),
   );
+  seedVerifiedSeller(location.id);
   return {
     auth,
     base: `/v1/organizations/${org.id}/locations/${location.id}`,
@@ -106,12 +108,20 @@ for (const { scenario, courier, priceGrosze, quantity, subtotal, due } of [
           },
         }),
       );
-    const product = courier ? 'Serum' : 'Balsam ' + 'a'.repeat(73);
+    const product =
+      (courier ? 'Serum ' : 'Balsam ') + run.slice(0, 8) + (courier ? '' : 'a'.repeat(65));
 
     const sku = await json<{ id: string }>(
       await request.post(salon.base + '/products', {
         headers,
-        data: { name: product, priceGrosze, inSalonShop: true, stockQuantity: quantity },
+        data: {
+          name: product,
+          catalogProductId: await catalogCard(request, salon.base, headers, product),
+          priceGrosze,
+          inSalonShop: true,
+          inMarketplace: true,
+          stockQuantity: quantity,
+        },
       }),
     );
     if (!courier) {
@@ -167,14 +177,23 @@ for (const { scenario, courier, priceGrosze, quantity, subtotal, due } of [
         page.getByRole('button', { name, exact: typeof name === 'string' });
       await expect(button('Koszyk')).toBeVisible();
       await button(pl.shop.all).click();
-      await button('Dodaj do koszyka: ' + product + ', ' + name).click();
-      await button('Koszyk, 1').click();
+      // The shop is shared: other salons of this database may fill the first page.
+      await page.getByLabel(pl.shop.search, { exact: true }).fill(run.slice(0, 8));
+      if (courier) {
+        // The basket of the shared shop is for collecting; a courier is chosen on the product.
+        await button(new RegExp('^' + product + ',')).click();
+        await button(/^Kurier/).click();
+      } else {
+        await button('Dodaj do koszyka: ' + product + ', ' + name).click();
+        await button('Koszyk, 1').click();
+      }
       const sheet = page.getByRole('dialog');
       for (let i = 1; i < quantity; i++) await button(/^Zwiększ ilość:/).click();
       const total = sheet.getByText(/^Do zapłaty (w salonie|przy odbiorze)$/).locator('..');
-      await expect(total).toContainText(subtotal);
+      // With a courier already chosen the sum includes the delivery from the start.
+      await expect(total).toContainText(courier ? due : subtotal);
       if (courier) {
-        await button('Kurier').click();
+        await expect(button('Kurier')).toHaveAttribute('aria-pressed', 'true');
         const field = (name: string) => sheet.getByRole('textbox', { name, exact: true });
         await field(pl.book.name).fill('Jan Nowak');
         await field(pl.book.phone).fill('600100200');
@@ -193,22 +212,27 @@ for (const { scenario, courier, priceGrosze, quantity, subtotal, due } of [
       const response = page.waitForResponse(
         (r) =>
           r.request().method() === 'POST' &&
-          r.url().endsWith('/shop/' + (courier ? 'orders' : 'pickups')),
+          r.url().endsWith(courier ? '/shop/orders' : '/v1/client/market/orders'),
       );
       await button(basketParts.pl.order).click();
       const order = await response;
       expect(order.status()).toBe(201);
-      expect(await order.json()).toMatchObject({
+      const placed = await order.json();
+      expect(courier ? placed : placed.order.parts[0]).toMatchObject({
         totalGrosze: priceGrosze * quantity + (courier ? 1250 : 0),
         shippingGrosze: courier ? 1250 : 0,
         paymentMethod: courier ? 'cod' : 'at_salon',
         items: [{ productId: sku.id, name: product, quantity, unitPriceGrosze: priceGrosze }],
       });
-      await expect(sheet.getByRole('status')).toContainText(
-        courier ? pl.shipping.done : '10:15 (±15 min)',
-      );
+      if (courier) await expect(sheet.getByRole('status')).toContainText(pl.shipping.done);
+      else {
+        await expect(
+          sheet.getByRole('heading', { name: basketParts.pl.accepted, exact: true }),
+        ).toBeVisible();
+        await expect(sheet.getByText(/10:15/)).toBeVisible();
+      }
       await button('Zamknij koszyk').click();
-      await expect(button('Koszyk')).toBeVisible();
+      await expect(sheet).toHaveCount(0);
       await page.reload();
       await page.addStyleTag(largeText);
       await openClientTab(page, 'market');

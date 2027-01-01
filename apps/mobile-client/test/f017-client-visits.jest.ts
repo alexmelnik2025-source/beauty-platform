@@ -7,6 +7,7 @@ import { VisitsScreen } from '../src/screens/VisitsScreen';
 import { WaitlistOfferCard } from '../src/screens/WaitlistOfferCard';
 import { Button, ErrorText } from '../src/ui';
 
+jest.mock('../src/storage', () => ({ tokenStore: { get: jest.fn() } }));
 jest.mock('../src/screens/profile/ProfileIcon', () => ({}));
 jest.mock('react-native', () => ({
   Platform: { OS: 'web' },

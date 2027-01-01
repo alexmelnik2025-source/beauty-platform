@@ -207,6 +207,7 @@ test('guard, reviews and salon controls stay accessible at 320 px and 130% text'
     await expect(button(g.rulesSave)).toBeEnabled();
     await expectLayout(page);
     await button(g.back).click();
+    await button(pl.settings.dontSave).click();
 
     await button(r.open).click();
     await button(r.options).click();
@@ -237,12 +238,13 @@ test('guard, reviews and salon controls stay accessible at 320 px and 130% text'
     await expect(online).toBeChecked({ checked: !wasOnline });
     await expect(button(s.save)).toBeEnabled();
     await expectLayout(page);
-    await button(pl.navigation.discard).click();
+    await button(`‹ ${pl.navigation.settings}`).click();
+    await button(pl.settings.dontSave).click();
+    await button(s.online).click();
     await expect(online).toBeChecked({ checked: wasOnline });
     await button(`‹ ${pl.navigation.settings}`).click();
     await button(s.questions).click();
-    await expect(page.getByLabel(s.askMood, { exact: true })).toHaveCount(1);
-    await expect(page.getByRole('switch', { name: s.askMood })).toBeEnabled();
+    await expect(page.getByRole('switch', { name: pl.settings.questions.mood })).toBeEnabled();
     await expectLayout(page);
     await button(`‹ ${pl.navigation.settings}`).click();
     await button(s.country).click();

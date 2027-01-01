@@ -2,6 +2,7 @@ import { expect, test, type APIResponse, type Locator } from '@playwright/test';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { chooseReportPreset } from './report-period';
 
 const longName = 'Aleksandra Konstantynopolitańczykowianeczka-Wojciechowska';
 const secondName = 'Marek Nowak';
@@ -137,8 +138,7 @@ test('report commissions: empty state, staff shares and payout at 130% text size
     );
     await page.goto(app.url);
     await openBusinessMenu(page, 'Raporty');
-    await page.getByRole('button', { name: 'Własny', exact: true }).click();
-    await page.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+    await chooseReportPreset(page, 'last30');
     await page.getByTestId('report-open-team').click();
     const section = page.getByTestId('report-commissions');
     const open = section.getByRole('button', { name: 'Ustaw prowizje', expanded: false });

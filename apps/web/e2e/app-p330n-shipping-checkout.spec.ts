@@ -57,7 +57,6 @@ test('address errors stay next to the correct fields at 320px and 200% text', as
     await page.goto(app.url + '/pl/b/ec');
     const button = (name: string | RegExp) =>
       page.getByRole('button', { name, exact: typeof name === 'string' });
-    await button(t.shop.title).click();
     await button(/^Serum EC/).click();
     await button(/Dostawa kurierem/).click();
     const field = (name: string) => page.getByRole('textbox', { name, exact: true });

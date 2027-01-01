@@ -4,13 +4,21 @@ import { currencySign } from '../money';
 import { CANCEL_WINDOW_MS, cancelRequiresOwner } from '../visitCancelRule';
 import { visitPrimaryAction, visitBadge } from './visitPrimaryAction';
 import { VisitActionLayout } from './VisitActionLayout';
-import { type ReactNode, memo, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { RebookOfferSection } from './RebookOfferSection';
 import { invalidateSaleStock, ProductSalesSection } from './ProductSalesSection';
 import { ToHandSection } from './ToHandSection';
 import { invalidateVisitVoucherPayments, VisitVoucherSection } from './VisitVoucherSection';
 import { CardLine, VisitClientCard, VisitCorrectionDialog } from './VisitCards';
-import { settleVisit, VisitAmountChanged, visitMoney } from '../checkout';
+import { readVisitDue, settleVisit, VisitAmountChanged, visitMoney } from '../checkout';
 import {
   AppState,
   BackHandler,
@@ -79,6 +87,8 @@ type VisitProps = {
   onChanged: () => void;
   /** Task 223: "Umów ponownie" — absent when this person may not add visits. */
   onBookAgain?: (preset: NewVisitPreset) => void;
+  /** Visits settled one after another: opens at the checkout; called once the visit is closed. */
+  onSettled?: () => void;
 };
 
 export function VisitScreen(props: VisitProps) {
@@ -147,8 +157,19 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   const savingDraft = isDraftSave(pendingAction);
   // Task Q3 (screen D): a product handed over is a new sale — "Produkty" reloads.
   const [usedProductsCard, setUsedProductsCard] = useState<ReactNode>(null);
+  const [billSales, setBillSales] = useState<ReactNode>(null);
+  const [salesBusy, setSalesBusy] = useState(false);
   const [salesKey, setSalesKey] = useState(0);
   const [soldTotal, setSoldTotal] = useState<number>();
+  /** The reading of the sales that `soldTotal` comes from; an older one is not the bill any more. */
+  const [totalKey, setTotalKey] = useState<number>();
+  const changeTotal = useCallback(
+    (total: number) => {
+      setSoldTotal(total);
+      setTotalKey(salesKey);
+    },
+    [salesKey],
+  );
   const [voucherTotal, setVoucherTotal] = useState<number>();
   /** The sums on the screen are old: read the products and vouchers again. */
   const refreshSums = useCallback(() => {
@@ -159,7 +180,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     setSalesKey((key) => key + 1);
   }, [salon]);
   const productsGrosze = soldTotal ?? visit?.productsGrosze;
-  const [checkout, setCheckout] = useState(false);
+  const [checkout, setCheckout] = useState(!!props.onSettled);
   const [clientOpen, setClientOpen] = useState(false);
   const [selling, setSelling] = useState(false);
   const [bought, setBought] = useState<ReturnType<typeof boughtBefore>>([]);
@@ -245,42 +266,44 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     return () => controller.abort();
   }, [loadDetail]);
 
+  /** Only the bonuses the client may use; the rest of the open card stays as it is. */
+  const refreshQuote = useCallback(async () => {
+    try {
+      const detail = await api.appointment(orgId, locationId, id);
+      if (usableVisit(detail, id, locationId))
+        setVisit((current) =>
+          current?.version === detail.version &&
+          current.id === detail.id &&
+          current.availableBonusGrosze !== detail.availableBonusGrosze
+            ? { ...current, availableBonusGrosze: detail.availableBonusGrosze }
+            : current,
+        );
+    } catch {
+      // The server checks availability again before taking payment.
+    }
+  }, [api, orgId, locationId, id]);
+
   // The account balance and eligible products may change while this visit is open.
   const quoteOpen =
     props.canChange && visit?.status === 'completed' && !visit.paidAt && !!visit.customer;
   useEffect(() => {
     if (!quoteOpen) return;
-    let active = true;
     let reading = false;
     async function refresh() {
       if (reading || locked.current || AppState.currentState === 'background') return;
       reading = true;
-      try {
-        const detail = await api.appointment(orgId, locationId, id);
-        if (active && usableVisit(detail, id, locationId))
-          setVisit((current) =>
-            current?.version === detail.version &&
-            current.id === detail.id &&
-            current.availableBonusGrosze !== detail.availableBonusGrosze
-              ? { ...current, availableBonusGrosze: detail.availableBonusGrosze }
-              : current,
-          );
-      } catch {
-        // The server checks availability again before taking payment.
-      } finally {
-        reading = false;
-      }
+      await refreshQuote();
+      reading = false;
     }
     const timer = setInterval(refresh, 15000);
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') void refresh();
     });
     return () => {
-      active = false;
       clearInterval(timer);
       subscription.remove();
     };
-  }, [quoteOpen, api, orgId, locationId, id]);
+  }, [quoteOpen, refreshQuote]);
 
   useEffect(() => {
     if (lookOnly) return;
@@ -327,14 +350,26 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   }, [api, orgId, customerId, id, lookOnly, props.timeZone, props.locale]);
 
   // Android "back" closes the card instead of the app (the client card handles it itself).
+  const checkingOut =
+    checkout && !!visit && visitPrimaryAction(visit, props.canChange, now) === 'payment';
   useEffect(() => {
-    if (clientOpen || checkout || selling) return;
+    if (clientOpen || checkingOut || selling) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!isDraftSave(locked.current)) onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack, clientOpen, checkout, selling]);
+  }, [onBack, clientOpen, checkingOut, selling]);
+
+  const { onSettled } = props;
+  const settled =
+    !!visit &&
+    (!!visit.paidAt || visit.status === 'no_show' || visit.status === 'cancelled') &&
+    !busy &&
+    !actionError;
+  useEffect(() => {
+    if (settled) onSettled?.();
+  }, [settled, onSettled]);
 
   async function run(
     name: VisitAction,
@@ -408,6 +443,16 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       if (!signal.aborted) setPendingAction(null);
     }
   }
+
+  // The sales section is memoized and waits for this answer, so the function must stay the same.
+  const arrive = useRef<() => Promise<boolean>>(async () => false);
+  useLayoutEffect(() => {
+    arrive.current = () =>
+      run('arrival', (a) =>
+        api.setStatus(salon.orgId, salon.locationId, a.id, a.version, 'completed'),
+      );
+  });
+  const markCame = useCallback(() => arrive.current(), []);
 
   // Free times of the same specialist and service on the chosen day.
   const serviceId = visit?.service.id;
@@ -514,10 +559,22 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     );
 
   const primary = visitPrimaryAction(visit, props.canChange, now);
+  // Whoever may change the visit puts products on its bill, a specialist only on their own.
+  const sellsHere =
+    salon.role !== 'staff' || (!!props.ownStaffId && visit.staff?.id === props.ownStaffId);
   const wishes = wishLines(visit.wishes, v);
   const auto = !!visit.autoCompletedAt;
   const mayCorrect = !auto || salon.role !== 'staff';
   const settles = primary === 'payment';
+  // A sum is promised only while the products on the bill are known for sure.
+  const dueGrosze =
+    visit.priceGrosze !== null && totalKey === salesKey && !salesBusy
+      ? readVisitDue({
+          ...visit,
+          productsGrosze,
+          voucherGrosze: voucherTotal ?? visit.voucherGrosze,
+        })
+      : null;
   const setStatus = (status: 'completed' | 'no_show') =>
     run(status === 'completed' ? 'arrival' : 'status', (a) =>
       api.setStatus(salon.orgId, salon.locationId, a.id, a.version, status),
@@ -540,12 +597,33 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         }}
         mayTip={mayCorrect}
         sumsKey={salesKey}
-        onProducts={setSoldTotal}
+        onProducts={changeTotal}
         onVouchers={setVoucherTotal}
-        onCame={() => void setStatus('completed')}
+        onCame={markCame}
+        timeZone={props.timeZone}
+        maySell={sellsHere}
+        onHanded={() => {
+          setSalesKey((key) => key + 1);
+          void refreshQuote();
+        }}
         busy={busy}
         error={actionError?.voucher ? undefined : checkoutError}
         refusedVoucher={actionError?.voucher ? checkoutError : undefined}
+        noShow={
+          !onSettled ? null : visit.status === 'confirmed' || (auto && mayCorrect) ? (
+            <>
+              {inlineError('status')}
+              <Button
+                kind="link"
+                label={t.accounting.cameNot}
+                disabled={busy}
+                onPress={() => askCorrection('no_show')}
+              />
+            </>
+          ) : auto ? (
+            <Text style={styles.muted}>{t.accounting.noShowHint}</Text>
+          ) : null
+        }
         onClose={() => {
           setCheckout(false);
           setActionError(null);
@@ -717,8 +795,8 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     arrivalButton('primary')
   ) : settles ? (
     <Button
-      label={t.checkout.settle}
-      disabled={busy}
+      label={dueGrosze === null ? t.checkout.settle : `${t.checkout.settle} · ${short(dueGrosze)}`}
+      disabled={busy || salesBusy}
       onPress={() => {
         setActionError(null);
         setCheckout(true);
@@ -873,7 +951,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         onOpen={lookOnly ? undefined : () => setClientOpen(true)}
       />
 
-      {maySell && !mode && !editing ? (
+      {maySell && !settles && !mode && !editing ? (
         <Button
           label={counterSaleWords[props.locale].sellProduct}
           disabled={busy}
@@ -1007,7 +1085,8 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           </>
         ) : null}
 
-        {completed && (productsGrosze ?? 0) > 0 ? (
+        {settles ? billSales : null}
+        {!(settles && billSales) && completed && (productsGrosze ?? 0) > 0 ? (
           <CardLine>
             <View style={styles.service}>
               <Text style={[styles.value, styles.serviceName]}>{t.products.title}</Text>
@@ -1031,9 +1110,8 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
             ) : null}
           </CardLine>
         ) : null}
+        {usedProductsCard && (!paid || editing) ? <CardLine>{usedProductsCard}</CardLine> : null}
       </Card>
-
-      {!paid || editing ? usedProductsCard : null}
 
       {props.canChange && visit.awaitingApproval ? (
         <>
@@ -1085,7 +1163,11 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           locale={props.locale}
           salon={salon}
           appointmentId={visit.id}
-          onTotal={setSoldTotal}
+          onTotal={changeTotal}
+          placeSales={setBillSales}
+          maySell={settles && sellsHere}
+          prepare={markCame}
+          onBusy={setSalesBusy}
           hideEmptyUsed={!started}
           totalOnly={props.canChange && completed && (!paid || (mayEdit && !editing))}
           placeUsedProducts={setUsedProductsCard}

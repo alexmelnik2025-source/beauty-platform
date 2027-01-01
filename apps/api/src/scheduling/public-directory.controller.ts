@@ -12,6 +12,7 @@ import { likeText } from '../common/same-text';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PrismaService } from '../prisma/prisma.service';
 import { PUBLIC_REVIEW_WHERE } from '../reviews/took-place';
+import { salonLanguages } from './salon-languages';
 import { anySalon, MARKED, PLAIN, searchWords, stemPattern } from './search-words';
 import {
   publicDirectoryQuerySchema,
@@ -30,7 +31,7 @@ type Kind = (typeof KINDS)[number];
 
 /**
  * Only salons a client can actually book: online booking on, with a service and a staff member.
- * A language matches when the salon or one of its active staff members speaks it; a kind of
+ * A language matches when one of its bookable staff members speaks it (salonLanguages); a kind of
  * place when one of its active staff members does it.
  */
 /**
@@ -59,7 +60,11 @@ function catalogueWhere(
   if (languages.length > 0) {
     and.push({
       OR: [
-        { languages: { hasSome: languages } },
+        // The salon's own old list, only while none of its specialists chose a language.
+        {
+          languages: { hasSome: languages },
+          staffMembers: { none: { ...BOOKABLE_STAFF, languages: { isEmpty: false } } },
+        },
         { staffMembers: { some: { ...BOOKABLE_STAFF, languages: { hasSome: languages } } } },
       ],
     });
@@ -198,7 +203,7 @@ export class PublicDirectoryController {
         : near
           ? await this.nearestPage(where, near, query.page, query.pageSize)
           : null;
-    const [total, locations, ...rest] = await this.prisma.$transaction([
+    const [total, locations, speaking, ...rest] = await this.prisma.$transaction([
       this.prisma.location.count({ where }),
       this.prisma.location.findMany({
         where: pageIds ? { id: { in: pageIds } } : where,
@@ -238,16 +243,29 @@ export class PublicDirectoryController {
         orderBy: [{ city: 'asc' }, { name: 'asc' }, { id: 'asc' }],
         ...(pageIds ? {} : { skip: (query.page - 1) * query.pageSize, take: query.pageSize }),
       }),
-      // Task 160: the numbers on the language and kind-of-place chips.
-      ...SPOKEN.map((code) =>
-        this.prisma.location.count({ where: catalogueWhere([code], query.specialty, ids, notId) }),
-      ),
+      // Task 160: the numbers on the language and kind-of-place chips. One query for all
+      // languages: a count per language would be 45 of them.
+      this.prisma.location.findMany({
+        where: catalogueWhere([], query.specialty, ids, notId),
+        select: {
+          languages: true,
+          staffMembers: { where: BOOKABLE_STAFF, select: { languages: true } },
+        },
+      }),
       ...KINDS.map((kind) =>
         this.prisma.location.count({ where: catalogueWhere(chosen, kind, ids, notId) }),
       ),
       this.prisma.location.count({ where: catalogueWhere(chosen, query.specialty, open, notId) }),
     ]);
     const counts = rest as number[];
+    const languageCounts = Object.fromEntries(SPOKEN.map((code) => [code, 0])) as Record<
+      Language,
+      number
+    >;
+    for (const salon of speaking) {
+      const staff = salon.staffMembers.map((s) => s.languages);
+      for (const code of salonLanguages(salon.languages, staff)) languageCounts[code]++;
+    }
     if (pageIds) {
       const order = new Map(pageIds.map((id, index) => [id, index]));
       locations.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
@@ -267,14 +285,16 @@ export class PublicDirectoryController {
     return {
       items: locations.map(
         ({ id, staffMembers, languages, photos, reviewSettings: _r, ...salon }) => {
-          const spoken = new Set([...languages, ...staffMembers.flatMap((s) => s.languages)]);
           // Task 91: what a client pays at least - a specialist's own price, else the service's.
           const prices = staffMembers
             .flatMap((s) => s.services.map((x) => x.priceGrosze ?? x.service.priceGrosze))
             .filter((price) => price > 0);
           return {
             ...salon,
-            languages: SPOKEN.filter((code) => spoken.has(code)),
+            languages: salonLanguages(
+              languages,
+              staffMembers.map((s) => s.languages),
+            ),
             priceFromGrosze: prices.length > 0 ? Math.min(...prices) : null,
             staffSpeaking:
               chosen.length > 0
@@ -295,14 +315,12 @@ export class PublicDirectoryController {
           };
         },
       ),
-      languageCounts: Object.fromEntries(SPOKEN.map((code, i) => [code, counts[i] ?? 0])) as Record<
-        Language,
+      languageCounts,
+      specialtyCounts: Object.fromEntries(KINDS.map((kind, i) => [kind, counts[i] ?? 0])) as Record<
+        Kind,
         number
       >,
-      specialtyCounts: Object.fromEntries(
-        KINDS.map((kind, i) => [kind, counts[SPOKEN.length + i] ?? 0]),
-      ) as Record<Kind, number>,
-      openNowCount: counts[SPOKEN.length + KINDS.length] ?? 0,
+      openNowCount: counts[KINDS.length] ?? 0,
       page: query.page,
       pageSize: query.pageSize,
       total,

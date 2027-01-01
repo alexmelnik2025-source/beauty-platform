@@ -3,6 +3,7 @@ import { act, createElement, type ReactNode } from 'react';
 import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { BusinessApi, type OpenVisits } from '../src/api';
 import { DICTIONARIES } from '../src/i18n';
+import { OpenVisitsDay } from '../src/screens/OpenVisitsDay';
 import { OpenVisitsScreen } from '../src/screens/OpenVisitsScreen';
 import type { SalonChoice } from '../src/screens/SalonsScreen';
 import { useOpenVisits, type OpenVisitsState } from '../src/screens/useOpenVisits';
@@ -72,7 +73,7 @@ const page: OpenVisits = {
     },
   ],
 };
-function setup() {
+function setup(opened = false) {
   const api = new BusinessApi('', { get: async () => null, set: async () => {} });
   const read = jest.spyOn(api, 'openVisits');
   const salon: SalonChoice = {
@@ -89,15 +90,17 @@ function setup() {
   function Probe() {
     state = useOpenVisits(api, salon);
     controls.length = 0;
-    return createElement(OpenVisitsScreen, {
+    const common = {
       state,
       t,
       locale: 'ru',
       showStaff: true,
       offset: { current: 0 },
-      onVisit,
       onBack: jest.fn(),
-    });
+    } as const;
+    return opened
+      ? createElement(OpenVisitsDay, { ...common, date, staff: null, onStaff: jest.fn(), onVisit })
+      : createElement(OpenVisitsScreen, { ...common, onDay: jest.fn() });
   }
   return { onVisit, read, state: () => state, mount: () => root.render(createElement(Probe)) };
 }
@@ -130,7 +133,7 @@ it('keeps the previous page when no row is usable and retries once to a confirme
 });
 
 it('keeps valid rows and offers retry for a missing time without reading invalid counts', async () => {
-  const { read, mount } = setup();
+  const { read, mount } = setup(true);
   read.mockResolvedValueOnce({
     total: 2,
     days: [{ date, count: -1 }],
@@ -139,9 +142,7 @@ it('keeps valid rows and offers retry for a missing time without reading invalid
   await act(mount);
   expect(controls.filter((c) => c.role === 'listitem')).toHaveLength(1);
   expect(
-    controls.find(
-      (c) => c.role === 'heading' && typeof c.children === 'string' && c.children.includes('-1'),
-    ),
+    controls.find((c) => typeof c.children === 'string' && c.children.includes('-1')),
   ).toBeUndefined();
   expect(retry()).toBeDefined();
 });
@@ -165,7 +166,7 @@ it('ignores a retry that finishes after leaving the screen', async () => {
 });
 
 it('stacks time and details at 320 px with 200% text and keeps one labelled action', async () => {
-  const { read, mount, onVisit } = setup();
+  const { read, mount, onVisit } = setup(true);
   const customerName = 'Aleksandra Kowalska-Nowak';
   read.mockResolvedValueOnce({ ...page, visits: [{ ...visit, customerName }] });
   await act(mount);

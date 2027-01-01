@@ -30,7 +30,9 @@ import { shareCsv } from '../share';
 import { signed } from '../tillClose';
 import { Button, Card, colors, ErrorText, Heading, LoadingCards, Pressable } from '../ui';
 import { MyStatementSection } from './MyStatementSection';
+import type { RangeSide } from '../reportCalendar';
 import { ReportPeriodForm } from './ReportPeriodForm';
+import { ReportPeriodSheet } from './ReportPeriodSheet';
 import { ReportOverview, ReportLink, reportTitles, type ReportPage } from './ReportOverview';
 import { ClientScreen } from './ClientScreen';
 import { CommissionsSection } from './CommissionsSection';
@@ -185,16 +187,18 @@ export function ReportsScreen(props: {
   const [csvBusy, setCsvBusy] = useState(false);
   const [csvInfo, setCsvInfo] = useState<{ kind: CsvKind; message: string } | null>(null);
   const [customRange, setCustomRange] = useState(() => reportRange('thisMonth', today));
-  const [editingRange, setEditingRange] = useState(false);
+  /** The calendar or the years, opened from one of the two dates or from «Год». */
+  const [periodSheet, setPeriodSheet] = useState<RangeSide | 'year' | null>(null);
   const [page, setPage] = useState<ReportPage | null>(null);
   const labels = reportLabels[locale];
   const titles = reportTitles(r, locale);
   const openReportDay = useCallback((day: string) => {
     setCustomRange({ from: day, to: day });
     setPeriod('custom');
-    setEditingRange(false);
   }, []);
   const range = period === 'custom' ? customRange : reportRange(period, today);
+  // Every choice of the sheet, a year too, is shown as «Период» with its two dates.
+  const anyPeriod = period !== 'today' && period !== 'thisMonth';
   const granularity = reportGranularity(period, range.from, range.to);
 
   const { orgId, locationId, role } = salon;
@@ -1513,13 +1517,13 @@ export function ReportsScreen(props: {
         <>
           <View style={styles.row}>
             {REPORT_PERIODS.map((p) => {
-              const selected =
-                p === period || (p === 'custom' && (period === 'lastMonth' || period === 'last30'));
-              const expanded = p === 'custom' ? editingRange : undefined;
+              const selected = p === 'custom' ? anyPeriod : p === period && !anyPeriod;
+              const expanded = p === 'year' ? periodSheet === 'year' : undefined;
               const label = p === 'thisMonth' ? r.month : r[p];
               return (
                 <Pressable
                   key={p}
+                  testID={'report-tab-' + p}
                   accessibilityRole="button"
                   accessibilityLabel={label}
                   accessibilityState={{ selected, expanded }}
@@ -1527,10 +1531,12 @@ export function ReportsScreen(props: {
                   aria-expanded={expanded}
                   style={[styles.period, selected && styles.selected]}
                   onPress={() => {
-                    if (p === 'custom') setEditingRange(!editingRange);
-                    else {
-                      setEditingRange(false);
-                      setPeriod(p);
+                    if (p === 'year') setPeriodSheet('year');
+                    else if (p !== 'custom') setPeriod(p);
+                    else if (!anyPeriod) {
+                      // The same days as before, now with both dates to change.
+                      setCustomRange(range);
+                      setPeriod('custom');
                     }
                   }}
                 >
@@ -1541,37 +1547,42 @@ export function ReportsScreen(props: {
               );
             })}
           </View>
-          {editingRange && (
-            <>
-              <View style={styles.row}>
-                {(['lastMonth', 'last30'] as const).map((p) => (
-                  <Button
-                    key={p}
-                    compact
-                    kind="link"
-                    selected={period === p}
-                    label={r[p]}
-                    onPress={() => {
-                      setPeriod(p);
-                      setEditingRange(false);
-                    }}
-                  />
-                ))}
-              </View>
-              <ReportPeriodForm
-                initial={period === 'custom' ? customRange : range}
-                t={t}
-                apply={(value) => {
-                  setCustomRange(value);
-                  setPeriod('custom');
-                  setEditingRange(false);
-                }}
-              />
-            </>
+          {anyPeriod && (
+            <ReportPeriodForm
+              range={range}
+              today={today}
+              locale={locale}
+              t={t}
+              onPress={setPeriodSheet}
+            />
+          )}
+          {periodSheet && (
+            <ReportPeriodSheet
+              api={api}
+              salon={salon}
+              timeZone={props.timeZone}
+              today={today}
+              locale={locale}
+              t={t}
+              open={periodSheet}
+              range={range}
+              period={period}
+              onRange={(value) => {
+                setCustomRange(value);
+                setPeriod('custom');
+                setPeriodSheet(null);
+              }}
+              onPreset={(value) => {
+                // «year»: this year, always up to today.
+                setPeriod(value);
+                setPeriodSheet(null);
+              }}
+              onClose={() => setPeriodSheet(null)}
+            />
           )}
           {shown && (
             <ReportOverview
-              key={period + range.from + range.to}
+              key={range.from + range.to}
               openDay={openReportDay}
               report={shown}
               r={r}

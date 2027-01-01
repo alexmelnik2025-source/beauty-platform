@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
+import { simpleShopWords } from '../../mobile-business/src/screens/simpleShopWords';
 import { counterSaleWords } from '../../mobile-business/src/screens/counterSaleWords';
 import { auditBase, expectAuditTextFits, useAuditPreview } from './audit-business';
 import { counterSalon } from './counter-sale-fixture';
@@ -29,11 +30,11 @@ for (const role of ['owner', 'staff'] as const) {
     await tab(staff ? pl.navigation.more : pl.shop.open).click();
     if (staff) await button(pl.shop.open).click();
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
-    await checkTarget(button(counterSaleWords.pl.title));
+    await checkTarget(button(staff ? counterSaleWords.pl.title : simpleShopWords.pl.sell));
     if (staff) await checkTarget(button(pl.shop.back));
     else {
-      await checkTarget(tab(pl.navigation.products));
-      await checkTarget(tab(pl.navigation.shopSettingsTab));
+      await checkTarget(button(simpleShopWords.pl.hand));
+      await checkTarget(button(simpleShopWords.pl.settings));
     }
     await expectAuditTextFits(
       page.getByText(staff ? counterSaleWords.pl.noProducts : pl.products.empty, { exact: true }),

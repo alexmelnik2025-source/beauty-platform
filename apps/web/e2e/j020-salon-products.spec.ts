@@ -104,8 +104,8 @@ test('salon owner creates a product with a photo and changes its visibility at 2
     // The app caches the empty inventory across tab changes. Read the API fixtures on a fresh launch.
     await page.reload();
     await openShop();
-    await expect(button(free)).toContainText(/0,00\s*zł/);
-    await expect(button(expensive)).toContainText(/100\s*000,00\s*zł/);
+    await expect(button(free)).toContainText(/Ukryty0\szł/);
+    await expect(button(expensive)).toContainText(/100\s000\szł/);
     await expect(button('Wycofany')).toHaveCount(0);
     await button(pl.products.add).click();
     const name = 'Pomada ' + randomUUID();

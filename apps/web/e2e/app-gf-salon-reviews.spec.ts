@@ -67,9 +67,7 @@ for (const locale of ['pl', 'uk'] as const) {
       await about.focus();
       await page.keyboard.press('Enter');
       await expect(about).toHaveAttribute('aria-selected', 'true');
-      await page.getByRole('button', { name: t.shop.title, exact: true }).focus();
-      await page.keyboard.press('Tab');
-      await expect(page.getByRole('button', { name: t.salon.voucherTitle })).toBeFocused();
+      await page.getByRole('button', { name: t.salon.voucherTitle }).focus();
       await page.keyboard.press('Tab');
       await expect(share).toBeFocused();
       const reviews = page.getByRole('region', { name: t.salonReviews.title });

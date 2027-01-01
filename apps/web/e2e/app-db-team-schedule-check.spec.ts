@@ -234,7 +234,6 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           return route.abort('connectionreset');
         });
         await button(page, 'Anna').click();
-        await target(button(page, s.saveWeek), s.saveWeek);
         await target(button(page, p.edit), p.edit);
         await expect(button(page, s.absence)).toHaveCount(0);
         await button(page, t.offline.retry).click();
@@ -302,7 +301,7 @@ test('a summary without profile lists leaves the schedule visible until profile 
   await button(page, 'Anna').click();
   const retry = button(page, t.retry + ': ' + t.staffProfile.title);
   await expect(retry).toBeVisible();
-  await expect(button(page, t.schedule.saveWeek)).toBeVisible();
+  await expect(button(page, t.schedule.saveWeek)).toHaveCount(0);
   await expect(button(page, t.staffProfile.edit)).toHaveCount(0);
   await retry.click();
   await expect(button(page, t.staffProfile.edit)).toBeVisible();

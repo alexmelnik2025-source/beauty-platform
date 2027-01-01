@@ -32,7 +32,7 @@ function substitutions(messages: Messages, path: string): Substitutions {
     );
     const rendered = fill(value, values);
     expect(rendered.trim(), next).not.toBe('');
-    // Compare literal braces too (e.g. the { } example in salon.templateNote).
+    // Compare literal braces too.
     names.push(...(rendered.match(/\{[^{}]*\}|[{}]/g) ?? []));
     result[key] = names.sort();
   }

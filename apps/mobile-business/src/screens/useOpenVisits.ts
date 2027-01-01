@@ -75,10 +75,11 @@ export function useOpenVisits(api: BusinessApi, salon: SalonChoice) {
     return () => request.current?.abort();
   }, [load]);
 
+  /** Everything the server gives: who works on a day is known only from its visits. */
   const more =
-    list && list.visits.length < Math.min(list.total, MOST)
+    list && limit.current < MOST && list.visits.length < Math.min(list.total, MOST)
       ? () => {
-          limit.current = Math.min(list.visits.length + PAGE, MOST);
+          limit.current = MOST;
           return load();
         }
       : undefined;

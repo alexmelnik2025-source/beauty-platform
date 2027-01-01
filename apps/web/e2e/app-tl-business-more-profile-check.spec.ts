@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DICTIONARIES, LANGUAGE_NAMES, LOCALES, fill } from '../../mobile-business/src/i18n';
-import { SPOKEN } from '../../mobile-business/src/profile';
 import { bookingLinkLabels } from '../../mobile-business/src/screens/bookingLinkLabels';
 import {
   auditBase,
@@ -107,7 +106,7 @@ for (const locale of LOCALES) {
                   userId: role === 'staff' ? 'user' : null,
                   displayName: name,
                   active: true,
-                  languages: SPOKEN.map((l) => l.code),
+                  languages: ['pl', 'uk', 'ru', 'be', 'en'],
                 },
               ],
             }),

@@ -69,11 +69,16 @@ test('H060: a new owner registers and sees the first online visit in the client 
     await expect(page.getByText('Zapisano', { exact: true })).toBeVisible();
   };
   await calendar.click();
-  await nextStep(2, /Dodaj regulamin/);
-  await page.getByLabel('Regulamin rezerwacji', { exact: true }).fill('Rezerwacja jest bezpłatna.');
-  await page
-    .getByLabel('Polityka prywatności', { exact: true })
-    .fill(`Administratorem danych jest ${salon}.`);
+  await nextStep(2, /Uzupełnij dane firmy do regulaminu/);
+  // The salon writes its own texts instead of completing the base ones.
+  for (const [name, text] of [
+    ['Regulamin rezerwacji', 'Rezerwacja jest bezpłatna.'],
+    ['Polityka prywatności', `Administratorem danych jest ${salon}.`],
+  ] as const) {
+    const legal = page.getByRole('group', { name, exact: true });
+    await legal.getByRole('button', { name: 'Zmień tekst' }).click();
+    await legal.getByRole('textbox', { name, exact: true }).fill(text);
+  }
   await saveSettings();
   await calendar.click();
   await nextStep(1, /Włącz rezerwację/);

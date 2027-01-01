@@ -12,6 +12,7 @@ import {
 import { BusinessApi, type ShopOrders, type ProductList } from '../src/api';
 import { pl } from '../src/locales/pl';
 import { MyShopScreen } from '../src/screens/MyShopScreen';
+import { simpleShopWords } from '../src/screens/simpleShopWords';
 import { ShopOrdersScreen } from '../src/screens/ShopOrdersScreen';
 
 jest.mock('react-native', () => ({
@@ -161,15 +162,15 @@ it('ignores a late open response and never reuses it on return', async () => {
     controls(list.render()).find((c) => c.label === label)!.onPress!();
     list.render();
   };
-  select(o.tabDone);
+  select(simpleShopWords.pl.given);
   await flush();
   finish({ ...empty, orders: [{ id: 'old', canHandOver: true } as ShopOrders['orders'][number]] });
   await flush();
   expect(controls(list.render()).some((c) => c.children === o.emptyDone)).toBe(true);
-  select(o.handOver);
+  select(simpleShopWords.pl.waiting);
   await flush();
   expect(controls(list.render()).some((c) => c.children === o.emptyOpen)).toBe(true);
-  select(o.tabDone);
+  select(simpleShopWords.pl.given);
   await flush();
   expect(reads.mock.calls.map((call) => call[2])).toEqual(['open', 'done', 'open']);
   list.close();
@@ -181,7 +182,8 @@ it('keeps the other reservation and its controls intact on handover', async () =
     (id) =>
       ({
         id,
-        appointmentId: 'visit',
+        // Different clients: the orders of one client share a card.
+        appointmentId: 'visit-' + id,
         canHandOver: true,
         totalGrosze: 1000,
       }) as ShopOrders['orders'][number],
@@ -216,13 +218,10 @@ it('checks an empty catalogue after visiting Base settings', async () => {
   const screen = shop();
   screen.render();
   await flush();
-  const tab = (label: string) => {
-    const { header } = (screen.render() as ReactElement<{ header: ReactNode }>).props;
-    controls(header).find((c) => c.accessibilityLabel === label)!.onPress!();
-    screen.render();
-  };
-  tab(pl.navigation.shopSettingsTab);
-  tab(pl.navigation.products);
+  const { header } = (screen.render() as ReactElement<{ header: ReactNode }>).props;
+  controls(header).find((c) => c.label === '⚙ ' + pl.navigation.shopSettingsTab)!.onPress!();
+  (screen.render() as ReactElement<{ onBack: () => void }>).props.onBack();
+  screen.render();
   await flush();
   expect(products).toHaveBeenCalledTimes(2);
   screen.close();

@@ -32,6 +32,7 @@ function style(node: Props): Record<string, unknown> {
   return Object.assign({}, ...[node.style].flat(Infinity).filter(Boolean));
 }
 
+jest.mock('../src/storage', () => ({ tokenStore: { get: jest.fn() } }));
 jest.mock('../src/screens/useLargeText', () =>
   jest.requireActual('../src/screens/useLargeText.native'),
 );
@@ -186,7 +187,6 @@ it('renders two Market results as full-width single-column cards with expanded n
     h(MarketCatalog, {
       t,
       locale: 'ru',
-      channel: 'market',
       items,
       state: { ...initialCatalog, all: true },
       saved: [],

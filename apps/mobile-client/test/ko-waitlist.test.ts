@@ -19,6 +19,7 @@ it.each(['', '   ', '600x111222', '+0 600 111 222'])(
   },
 );
 
+vi.mock('../src/storage', () => ({ tokenStore: { get: vi.fn() } }));
 vi.mock('react-native', () => vi.importActual('react-native-web'));
 vi.mock('../src/screens/VisitScreen', () => ({ VisitScreen: () => null }));
 vi.mock('../src/ui', async (importOriginal) => {

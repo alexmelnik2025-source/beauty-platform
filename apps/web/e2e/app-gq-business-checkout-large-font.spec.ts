@@ -162,7 +162,7 @@ test('checkout keeps tips, payment and payout controls inside the screen at 200%
   page,
 }) => {
   await openVisit(page, appointment);
-  await button(page, 'Rozlicz').click();
+  await visitCheckout(page).open.click();
   await fits(button(page, pl.visit.close));
   await fits(page.getByText('Combo', { exact: true }));
   await fits(button(page, pl.checkout.custom));

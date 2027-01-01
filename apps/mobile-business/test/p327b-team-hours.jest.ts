@@ -54,6 +54,8 @@ type Control = {
   onToggle?: (on: boolean) => void;
   value?: unknown;
   onPress?: () => void;
+  /** The save bar at the bottom. */
+  onSave?: () => unknown;
   error?: string;
   busy?: boolean;
   disabled?: boolean;
@@ -87,7 +89,8 @@ async function mount(screen: () => ReactNode) {
     render,
     get,
     press: async (name: string) => {
-      get(name).onPress!();
+      const item = get(name);
+      (item.onPress ?? item.onSave)!();
       await settle();
     },
   };
@@ -149,7 +152,7 @@ it('opens the selected specialist, flags only the reversed day and saves once wi
   get(monday).onToggle!(false);
   expect(get(monday).value).toBeNull();
   expect(get(monday).error).toBeUndefined();
-  const save = get(s.saveWeek).onPress!;
+  const save = get(s.saveWeek).onSave!;
   save();
   save();
   await settle();
@@ -157,7 +160,8 @@ it('opens the selected specialist, flags only the reversed day and saves once wi
   expect(setWorkingHours).toHaveBeenCalledWith('o', 'l', anna.id, [
     { weekday: 2, intervals: [shift] },
   ]);
-  expect(get(s.saveWeek).busy).toBe(false);
+  // Saved: nothing is left to save, so the button is gone.
+  expect(get(s.saveWeek)).toBeUndefined();
 });
 
 const monday = { weekday: 1, name: 'poniedziałek' };

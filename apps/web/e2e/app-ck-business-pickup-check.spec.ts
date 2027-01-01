@@ -9,6 +9,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { ordersHeading } from './shop-screens';
 
 const url = useAuditPreview();
 const endpoint = '**' + auditBase + '/shop/orders';
@@ -74,7 +75,7 @@ for (const locale of auditLocales) {
         await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
         const button = (name: string) => page.getByRole('button', { name, exact: true });
         await button(o.title).click();
-        const heading = page.getByRole('heading', { name: o.title, exact: true });
+        const heading = ordersHeading(page);
         await enlargeText(heading, width);
         const screen = heading.locator('..');
         const field = screen.getByRole('textbox', { name: o.search, exact: true });

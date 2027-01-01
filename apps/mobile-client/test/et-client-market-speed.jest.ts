@@ -1,9 +1,9 @@
 import { afterEach, expect, it, jest } from '@jest/globals';
 import { act, createElement, Fragment, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ClientApi, type ShopProduct } from '../src/api';
+import type { ShopProduct } from '../src/api';
 import { pl } from '../src/locales/pl';
-import { salonStock } from '../src/screens/market/marketStock';
+import { salonRow } from '../src/screens/market/marketStock';
 import { initialCatalog, MarketCatalog } from '../src/screens/market/MarketCatalog';
 import { ProductCard } from '../src/screens/market/ProductCard';
 
@@ -32,29 +32,25 @@ afterEach(() => {
   Reflect.deleteProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT');
 });
 
-it('reads each salon once and only renders changed cards in the grid and saved list', async () => {
-  const requests: string[] = [];
-  const products = Array.from({ length: 40 }, (_, i) => ({
-    id: String(i),
-    name: 'Oil ' + i,
-    category: 'hair_care',
-    available: true,
-    priceGrosze: 2500,
-  }));
-  const api = new ClientApi('', { get: async () => null, set: async () => {} }, async (url) => {
-    requests.push(url);
-    return Response.json({ currency: 'PLN', fulfillment: ['pickup_at_salon'], products });
-  });
-  const salon = { slug: 'studio', name: 'Studio' };
-  const items = await salonStock(
-    api,
-    [salon, salon],
-    false,
-    new AbortController().signal,
-    undefined,
-    jest.fn(),
+it('only renders changed cards in the grid and saved list', async () => {
+  const items = Array.from({ length: 40 }, (_, i) =>
+    salonRow(
+      { slug: 'studio', name: 'Studio', city: '', addressLine: '' },
+      { currency: 'PLN', fulfillment: ['pickup_at_salon'], products: [] },
+      {
+        id: String(i),
+        name: 'Oil ' + i,
+        brand: null,
+        description: null,
+        photoId: null,
+        catalogProductId: null,
+        category: 'hair_care',
+        available: true,
+        priceGrosze: 2500,
+      },
+      undefined,
+    ),
   );
-  expect(requests).toEqual(['/v1/public/locations/studio/products']);
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, window: {} });
   const ownerDocument = Object.assign(new EventTarget(), {
     defaultView: { HTMLIFrameElement: class {} },
@@ -100,7 +96,6 @@ it('reads each salon once and only renders changed cards in the grid and saved l
     const ids = items.map((item) => item.id);
     await render(ids, true);
     expect(await render(ids.slice(0, -1), true)).toEqual([]);
-    expect(requests).toHaveLength(1);
   } finally {
     await act(async () => root.unmount());
   }

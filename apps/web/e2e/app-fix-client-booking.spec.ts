@@ -111,7 +111,7 @@ async function bookFromSearch(page: Page, locale: keyof typeof DICTIONARIES) {
   ).toBeVisible();
   await expect(page.getByRole('button', { name: t.shop.bookAndPickUp })).toHaveCount(0);
   await page.getByRole('button', { name: cartText[locale].close }).click();
-  await openSalonProductFromMarket(page, salon.name, t.shop.title, /^Botanical serum,/);
+  await openSalonProductFromMarket(page, salon.name, /^Botanical serum,/);
   await page
     .getByRole('button', { name: t.shop.bookAndPickUp + ': ' + salon.name, exact: true })
     .click();

@@ -5,6 +5,7 @@ import {
   BOOKING_TERMS_TEMPLATE_PL,
   PRIVACY_POLICY_TEMPLATE_PL,
 } from '../src/organizations/legal-templates';
+import { changeDeadlinePl } from '../src/organizations/legal-texts';
 import {
   createOrgWithLocation,
   createTestApp,
@@ -195,16 +196,12 @@ describe('legal texts of a salon', () => {
     expect(bookingTerms).toContain('NIP 5250000000');
     expect(bookingTerms).toContain('telefon +48123456789, e-mail salon@example.com');
     // Default change deadline: 120 minutes = 2 hours.
-    expect(bookingTerms).toContain('2 godzin przed wizytą');
+    expect(bookingTerms).toContain('najpóźniej 2 godziny przed wizytą');
     expect(bookingTerms).toContain(`/pl/b/${slug}/privacy`);
     expect(privacyPolicy).toContain('Administratorem danych jest GESTALT,');
-    // What only the salon knows stays to be filled in.
-    expect(missing).toEqual(expect.arrayContaining(['{KRS}', '{ADRES_FIRMY}', '{DATA}']));
-    expect(missing).not.toContain('{NAZWA_SALONU}');
-    expect(missing).not.toContain('{NIP}');
-    for (const placeholder of missing) {
-      expect(`${bookingTerms}${privacyPolicy}`).toContain(placeholder);
-    }
+    // Only the company's address is still unknown; a sole trader has no KRS.
+    expect(missing).toEqual(['{ADRES_FIRMY}']);
+    expect(`${bookingTerms}${privacyPolicy}`).not.toContain('KRS');
     // Nothing was saved.
     expect(
       await ctx.prisma.location.findUniqueOrThrow({ where: { id: locationId } }),
@@ -246,5 +243,141 @@ describe('legal texts of a salon', () => {
       ...LEGAL_TEXTS,
       updatedAt: expect.any(String),
     });
+  });
+
+  async function completeCompany(orgId: string, auth: Record<string, string>) {
+    return ctx
+      .http()
+      .patch(`/v1/organizations/${orgId}`)
+      .set(auth)
+      .send({ nip: '525-000-00-00', address: 'ul. Firmowa 5, 00-001 Warszawa' })
+      .expect(200);
+  }
+
+  it('complete company details are enough: clients read the base texts, which follow the rules', async () => {
+    const { owner, orgId, slug, base } = await salon();
+    const get = async () => (await ctx.http().get(base).set(owner.auth).expect(200)).body;
+    const patch = async (body: object) => {
+      const { version } = await get();
+      return ctx
+        .http()
+        .patch(base)
+        .set(owner.auth)
+        .send({ version, ...body });
+    };
+    const texts = async () =>
+      (await ctx.http().get(`/v1/public/locations/${slug}/legal`).expect(200)).body;
+    await patch({ phone: '+48123456789' });
+    expect((await get()).legalReady).toBe(false);
+    expect((await patch({ onlineBookingEnabled: true })).status).toBe(422);
+
+    const company = await completeCompany(orgId, owner.auth);
+    expect(company.body).toMatchObject({
+      address: 'ul. Firmowa 5, 00-001 Warszawa',
+      registryNumber: null,
+    });
+    const on = await patch({ onlineBookingEnabled: true });
+    expect(on.status).toBe(200);
+    // The saved texts stay empty: the salon has not written its own.
+    expect(on.body).toMatchObject({ legalReady: true, bookingTerms: null, privacyPolicy: null });
+
+    let read = await texts();
+    expect(read.bookingTerms).toContain('najpóźniej 2 godziny przed wizytą');
+    expect(`${read.bookingTerms}${read.privacyPolicy}`).not.toMatch(/\{[A-Z_]+\}|Szablon/);
+    expect((await patch({ clientCancelDeadlineMinutes: 1440 })).status).toBe(200);
+    read = await texts();
+    expect(read.bookingTerms).toContain('najpóźniej 1 dzień przed wizytą');
+
+    // Its own text wins and is never changed; emptying it brings the base text back.
+    expect((await patch({ bookingTerms: '# Nasze zasady' })).status).toBe(200);
+    await ctx
+      .http()
+      .patch(`/v1/organizations/${orgId}`)
+      .set(owner.auth)
+      .send({ registryNumber: '0000000001' })
+      .expect(200);
+    read = await texts();
+    expect(read.bookingTerms).toBe('# Nasze zasady');
+    expect(read.privacyPolicy).toContain('KRS 0000000001');
+    expect((await patch({ bookingTerms: '' })).status).toBe(200);
+    expect((await texts()).bookingTerms).toContain('# Regulamin rezerwacji online');
+
+    // While clients read a base text, the only contact in it cannot be taken away.
+    const refused = await patch({ phone: null });
+    expect(refused.status).toBe(422);
+    expectError(refused.body, 'LEGAL_TEXTS_REQUIRED');
+    expect((await patch({ phone: null, email: 'salon@example.com' })).status).toBe(200);
+    expect((await texts()).bookingTerms).toContain('Kontakt: e-mail salon@example.com.');
+    // With booking off nobody reads them, so it can.
+    expect((await patch({ onlineBookingEnabled: false, email: null })).status).toBe(200);
+    expect((await get()).legalReady).toBe(false);
+  });
+
+  it('a new location with complete company details can start with online booking on', async () => {
+    const owner = await signUp(ctx, 'owner@example.com');
+    const org = await ctx
+      .http()
+      .post('/v1/organizations')
+      .set(owner.auth)
+      .send({ name: 'GESTALT', nip: '5250000000', address: 'ul. Firmowa 5, 00-001 Warszawa' })
+      .expect(201);
+    const created = await ctx
+      .http()
+      .post(`/v1/organizations/${org.body.id}/locations`)
+      .set(owner.auth)
+      .send({ ...LOCATION, phone: '+48123456789', onlineBookingEnabled: true })
+      .expect(201);
+    expect(created.body).toMatchObject({ legalReady: true, bookingTerms: null });
+  });
+
+  it('a salon outside Poland still writes its own texts', async () => {
+    const { owner, orgId, locationId, base } = await salon();
+    await completeCompany(orgId, owner.auth);
+    await ctx.prisma.location.update({
+      where: { id: locationId },
+      data: { country: 'DE', phone: '+4912345678' },
+    });
+    const res = await ctx
+      .http()
+      .patch(base)
+      .set(owner.auth)
+      .send({ version: 1, onlineBookingEnabled: true })
+      .expect(422);
+    expectError(res.body, 'LEGAL_TEXTS_REQUIRED');
+  });
+
+  it('company details are hidden from people without access to settings', async () => {
+    const { owner, orgId, locationId } = await salon();
+    await completeCompany(orgId, owner.auth);
+    const staff = await signUp(ctx, 'staff@example.com');
+    await ctx.prisma.membership.create({
+      data: {
+        userId: staff.userId,
+        organizationId: orgId,
+        role: 'staff',
+        locations: { create: [{ locationId }] },
+      },
+    });
+    const res = await ctx.http().get(`/v1/organizations/${orgId}`).set(staff.auth).expect(200);
+    expect(res.body).toMatchObject({ nip: null, address: null, registryNumber: null });
+    await ctx
+      .http()
+      .patch(`/v1/organizations/${orgId}`)
+      .set(staff.auth)
+      .send({ address: 'X' })
+      .expect(403);
+  });
+
+  it('writes the change deadline in correct Polish', () => {
+    expect([0, 1, 60, 90, 120, 300, 1440, 2880].map(changeDeadlinePl)).toEqual([
+      'do rozpoczęcia wizyty',
+      'najpóźniej 1 minutę przed wizytą',
+      'najpóźniej 1 godzinę przed wizytą',
+      'najpóźniej 90 minut przed wizytą',
+      'najpóźniej 2 godziny przed wizytą',
+      'najpóźniej 5 godzin przed wizytą',
+      'najpóźniej 1 dzień przed wizytą',
+      'najpóźniej 2 dni przed wizytą',
+    ]);
   });
 });

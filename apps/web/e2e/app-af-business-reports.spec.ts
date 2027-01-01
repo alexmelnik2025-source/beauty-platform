@@ -7,6 +7,8 @@ import {
   useAuditPreview,
   expectAuditTextFits,
 } from './audit-business';
+import { openReportCalendar, pickReportDays } from './report-period';
+import { reportPeriodWords } from '../../mobile-business/src/screens/reportPeriodWords';
 
 const preview = useAuditPreview();
 function emptyReport(url: URL) {
@@ -172,27 +174,21 @@ for (const [locale, language] of [
           await expect(csv).toBeEnabled();
           await button('‹ ' + r.title).click();
           const beforeEdit = requests.slice();
-          await button(r.custom).click();
-          await expect(button(r.custom)).toHaveAttribute('aria-expanded', 'true');
-          const from = page.getByLabel(t.schedule.from, { exact: true });
-          const to = page.getByLabel(t.schedule.to, { exact: true });
-          await from.fill('');
-          await to.fill('');
-          await button(r.showReport).click();
-          await expect(from).toBeFocused();
-          for (const field of [from, to]) {
-            await expect(field).toHaveAttribute('aria-invalid', 'true');
-            await expect(field).toHaveAccessibleDescription('! ' + r.badDate);
-          }
-          await from.fill('2026-10-12');
-          await to.fill('2026-10-11');
-          await button(r.showReport).click();
-          await expect(to).toBeFocused();
-          await expect(to).toHaveAccessibleDescription('! ' + r.badRange);
-          await expect(page.getByRole('alert')).toHaveCount(1);
-          await expectAuditTextFits(page.locator('body'));
+          const sheet = await openReportCalendar(page);
+          await expect(button(r.custom)).toHaveAttribute('aria-pressed', 'true');
+          await expectAuditTextFits(sheet);
+          await pickReportDays(page, '2026-10-12', '2026-10-11');
+          await expect(sheet.getByTestId('report-to')).toContainText(
+            reportPeriodWords[locale].choose,
+          );
+          await expect(button(r.showReport)).toHaveCount(0);
+          // 367 days are one too many for a report.
+          await pickReportDays(page, '2025-10-12', '2026-10-13');
+          await expect(page.getByRole('alert')).toHaveText(r.badRange);
+          await expect(button(r.showReport)).toHaveCount(0);
+          await expectAuditTextFits(sheet);
           expect(requests).toEqual(beforeEdit);
-          await to.fill('2026-10-12');
+          await pickReportDays(page, '2026-10-12', '2026-10-12');
           await button(r.showReport).click();
           await expect(page.getByText(r.empty, { exact: true })).toBeVisible();
           await expect(summary).not.toContainText(amount);

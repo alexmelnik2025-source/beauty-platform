@@ -1,9 +1,11 @@
 import { reservationAction } from '../orderSales';
 import { currencySign } from '../money';
-import { HandoverSheet, orderTime } from './OrderSheet';
+import { HandoverSheet, OrderPhoto, orderTime } from './OrderSheet';
+import { splitVolume } from '../productVolume';
+import { usedProductsWords } from './usedProductsWords';
 import { visitProductsWords } from '../visitProductsWords';
 import { screenRead } from '../network';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import {
   ApiError,
@@ -84,8 +86,19 @@ type Props = {
   canChange: boolean;
   completed: boolean;
   onHanded: () => void;
-  /** Runs before a product is handed over: the day's settlement marks the visit as "came". */
+  /**
+   * Runs before a product is handed over: marks the visit as "came". False: that did not work and
+   * the reason is already on the screen.
+   */
   prepare?: () => Promise<unknown>;
+  /** At checkout one tap hands the product over; whose sale it is follows the usual rule. */
+  checkout?: {
+    disabled: boolean;
+    /** The sales on the bill; absent while they are read again. */
+    saleIds?: string[];
+    /** True while a product is being handed over, so nobody pays the old sum. */
+    onBusy: (busy: boolean) => void;
+  };
 };
 
 export function ToHandSection(props: Props) {
@@ -170,6 +183,13 @@ function VisitProducts(props: Props) {
     }
   }
 
+  const report = props.checkout?.onBusy;
+  useLayoutEffect(() => {
+    if (!busy || !report) return;
+    report(true);
+    return () => report(false);
+  }, [busy, report]);
+
   const run = async (reservationId: string, action: Action, saleStaffId?: string | null) => {
     const signal = lifetime.current?.signal;
     if (
@@ -186,7 +206,7 @@ function VisitProducts(props: Props) {
     setBusy(true);
     setError(null);
     try {
-      if (action === 'hand-over') await props.prepare?.();
+      if (action === 'hand-over' && (await props.prepare?.()) === false) return;
       if (signal.aborted) return;
       const updated = checkedReservations(
         await reservationAction(api, salon, appointmentId, reservationId, action, saleStaffId),
@@ -223,11 +243,13 @@ function VisitProducts(props: Props) {
     }
   };
 
+  const words = usedProductsWords[props.locale];
+  const title = props.checkout ? words.aside : p.toHandTitle;
   if (readError !== null) {
     return (
       <View style={styles.card} testID="visit-to-hand">
         <Text style={styles.title} accessibilityRole="header">
-          {p.toHandTitle}
+          {title}
         </Text>
         {readError ? (
           <>
@@ -237,7 +259,7 @@ function VisitProducts(props: Props) {
             <Button
               kind="secondary"
               label={t.day.refresh}
-              a11yLabel={`${t.day.refresh}: ${p.toHandTitle}`}
+              a11yLabel={`${t.day.refresh}: ${title}`}
               onPress={() => setAttempt((n) => n + 1)}
             />
           </>
@@ -270,8 +292,13 @@ function VisitProducts(props: Props) {
             kind={give ? 'primary' : 'link'}
             label={give ? p.toHandGive : p.toHandCancel}
             a11yLabel={label}
-            disabled={busy || unverified || (give && !validAmount(r.totalGrosze))}
-            onPress={() => open(r.id)}
+            disabled={
+              busy ||
+              props.checkout?.disabled ||
+              unverified ||
+              (give && !validAmount(r.totalGrosze))
+            }
+            onPress={() => (props.checkout ? void run(r.id, action) : open(r.id))}
           />
         </View>
         {failed && <InlineError label={label} message={error.message} />}
@@ -290,6 +317,56 @@ function VisitProducts(props: Props) {
             }}
           />
         )}
+      </View>
+    );
+  }
+
+  if (props.checkout) {
+    const { saleIds } = props.checkout;
+    // A sale taken off the bill later leaves its reservation as "handed".
+    const given = handed.filter(
+      (r) => r.saleId !== null && (!saleIds || !r.saleId || saleIds.includes(r.saleId)),
+    );
+    const rows = data.reservations.filter((r) => waiting.includes(r) || given.includes(r));
+    if (!rows.length) return null;
+    return (
+      <View style={styles.aside} testID="checkout-to-hand">
+        <Text style={styles.title} accessibilityRole="header">
+          {rows.length > 1 ? words.asideMany : words.aside}
+        </Text>
+        {rows.map((r) => {
+          const done = r.status === 'handed';
+          const { name, volume } = splitVolume(r.name.trim());
+          const price = validAmount(r.totalGrosze) ? money(r.totalGrosze) : null;
+          return (
+            <View
+              key={r.id}
+              style={[styles.asideCard, done && styles.given]}
+              testID="to-hand-product"
+            >
+              <OrderPhoto api={api} id={r.photoId} />
+              <View style={styles.asideText}>
+                <Text style={styles.asideName}>
+                  {r.quantity > 1 ? `${name} × ${r.quantity}` : name}
+                </Text>
+                {volume || price ? (
+                  <Text style={styles.muted}>{[volume, price].filter(Boolean).join(' · ')}</Text>
+                ) : null}
+                {price ? null : <InlineError label={r.name} message={t.error.generic} />}
+                {done || canHand(r) ? null : (
+                  <Text style={styles.muted}>{t.businessMenu.orders.reserved}</Text>
+                )}
+              </View>
+              {done ? (
+                <Text accessibilityLiveRegion="polite" style={styles.done}>
+                  ✓ {words.handed}
+                </Text>
+              ) : canChange && canHand(r) ? (
+                actionButton(r, 'hand-over')
+              ) : null}
+            </View>
+          );
+        })}
       </View>
     );
   }
@@ -393,6 +470,22 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.card,
   },
+  aside: { gap: 8 },
+  asideCard: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.card,
+  },
+  given: { borderWidth: 1, borderColor: '#bcdcc7', padding: 13 },
+  asideText: { flexGrow: 1, flexShrink: 1, flexBasis: 110, minWidth: 0, gap: 2 },
+  asideName: { fontSize: 16, fontWeight: '600', color: colors.ink },
+  done: { marginLeft: 'auto', fontSize: 16, fontWeight: '700', color: colors.success },
   title: { fontSize: 16, fontWeight: '700', color: colors.ink },
   item: { gap: 4 },
   error: { color: colors.danger, fontSize: 15 },

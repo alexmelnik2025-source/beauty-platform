@@ -2,11 +2,12 @@ import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import React, { Children, isValidElement, type ReactNode } from 'react';
 import { BusinessApi } from '../src/api';
 import { businessMenuAccess } from '../src/businessMenu';
-import { FormField } from '../src/formFields';
+import { periodDate } from '../src/reportCalendar';
 import { DICTIONARIES } from '../src/i18n';
 import { MenuBookingLink } from '../src/screens/BookingLinkScreen';
 import { BusinessMenu, type MenuDestination } from '../src/screens/BusinessMenu';
 import { ReportPeriodForm } from '../src/screens/ReportPeriodForm';
+import { reportPeriodWords } from '../src/screens/reportPeriodWords';
 import { Button, Pressable } from '../src/ui';
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
@@ -158,43 +159,26 @@ describe.each(['pl', 'en', 'uk', 'ru'] as const)('business screens (%s)', (local
     },
   );
 
-  it('flags a reversed period on the end field and accepts a corrected single day', () => {
-    const initial = { from: '2028-02-01', to: '2028-02-28' };
-    const apply = jest.fn();
-    const state: unknown[] = [];
-    let cursor = 0;
-    jest.spyOn(React, 'useState').mockImplementation(<S>(value?: S | (() => S)) => {
-      const index = cursor++;
-      if (index === state.length) state.push(value);
-      return [
-        state[index] as S,
-        (next: unknown) => {
-          state[index] = typeof next === 'function' ? next(state[index]) : next;
-        },
-      ];
-    });
-    function render() {
-      cursor = 0;
-      const form = ReportPeriodForm({ initial, t, apply });
-      const fields = controls(form, FormField);
-      expect(fields.map((f) => f.accessibilityLabel)).toEqual([t.schedule.from, t.schedule.to]);
-      const [submit] = controls(form, Button);
-      expect(submit!.label).toBe(t.reports.showReport);
-      return { from: fields[0]!, to: fields[1]!, submit: submit!.onPress };
-    }
-    render().from.onChangeText!('2028-02-29');
-    const reversed = render();
-    expect(reversed.to.error).toBeUndefined();
-    reversed.submit();
-    expect(apply).not.toHaveBeenCalled();
-    const invalid = render();
-    expect(invalid.from.error).toBeUndefined();
-    expect(invalid.to.error).toBe(t.reports.badRange);
-    expect(invalid.to.submitAttempt).toBe(1);
-    invalid.to.onChangeText!(' 2028-02-29 ');
-    const corrected = render();
-    expect(corrected.to.error).toBeUndefined();
-    corrected.submit();
-    expect(apply.mock.calls).toEqual([[{ from: '2028-02-29', to: '2028-02-29' }]]);
+  it('shows both days of the period as ordinary dates, each opening the calendar', () => {
+    const onPress = jest.fn();
+    const labels = (from: string, to: string | null, today = '2027-01-01') => {
+      const form = ReportPeriodForm({ range: { from, to }, today, locale, t, onPress });
+      return controls(form, Pressable);
+    };
+    const day = (date: string) => periodDate(date, null, date, locale);
+    const boxes = labels('2026-12-07', '2026-12-20', '2026-12-31');
+    expect(boxes.map((b) => b.accessibilityLabel)).toEqual([
+      `${t.schedule.from}: ${day('2026-12-07')}`,
+      `${t.schedule.to}: ${day('2026-12-20')}`,
+    ]);
+    expect(boxes[0]!.accessibilityLabel).not.toMatch(/2026|-/);
+    for (const box of boxes) box.onPress!({} as Parameters<NonNullable<typeof box.onPress>>[0]);
+    expect(onPress.mock.calls).toEqual([['from'], ['to']]);
+    // Another year is written out; so are both when the period crosses New Year.
+    expect(labels('2026-12-07', '2026-12-20')[0]!.accessibilityLabel).toMatch(/ 2026$/);
+    expect(labels('2026-12-07', '2027-01-01')[1]!.accessibilityLabel).toMatch(/ 2027$/);
+    expect(labels('2026-12-07', null)[1]!.accessibilityLabel).toBe(
+      `${t.schedule.to}: ${reportPeriodWords[locale].choose}`,
+    );
   });
 });

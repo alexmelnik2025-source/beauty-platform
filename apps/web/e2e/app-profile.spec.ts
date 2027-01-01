@@ -117,7 +117,7 @@ test('business app: a specialist chooses the languages she speaks with clients',
     await change.click();
     await expect(polish).toBeChecked();
     const save = phone.getByRole('button', { name: 'Zapisz języki' });
-    await expect(save).toBeDisabled();
+    await expect(save).toHaveCount(0);
     await phone.getByRole('checkbox', { name: 'English' }).click();
     await phone.getByRole('checkbox', { name: 'Українська' }).click();
     await shot(phone, '91-business-app-profile-languages');

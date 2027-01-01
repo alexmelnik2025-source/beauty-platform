@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
-import { openBusinessMenu, openDay, serveApp } from './mobile-app';
+import { openBusinessMenu, openDay, serveApp, stayWithEdits } from './mobile-app';
 
 const path = '**/v1/organizations/org/locations/salon';
 const salon = {
@@ -106,7 +106,7 @@ test('reopening settings reuses salon data and photos; saving writes the edited 
   await city.pressSequentially(' Centrum');
   await expect(city).toHaveValue('Warszawa Centrum');
   await sections(page);
-  await openDetails();
+  await stayWithEdits(page, pl.settings.changed.details);
   await expect(city).toHaveValue('Warszawa Centrum');
   await button(page, pl.salon.save).click();
   await expect(page.getByText(pl.salon.saved, { exact: true })).toBeVisible();
@@ -205,7 +205,7 @@ test('leaving before salon data arrives starts a fresh read on return', async ({
   }
 });
 
-test('edits made during a save survive the response and discard restores the saved form', async ({
+test('edits made during a save survive the response and leaving without saving restores the saved form', async ({
   page,
 }) => {
   const writes: unknown[] = [];
@@ -233,7 +233,9 @@ test('edits made during a save survive the response and discard restores the sav
     await expect(page.getByText(pl.salon.saved, { exact: true })).toBeVisible();
     await expect(city).toHaveValue('Łódź');
     await expect(description).toHaveValue('Studio');
-    await button(page, pl.navigation.discard).click();
+    await button(page, '‹ ' + pl.navigation.settings).click();
+    await button(page, pl.settings.dontSave).click();
+    await button(page, pl.navigation.salonDetails).click();
     await expect(description).toHaveValue('');
     await expect(city).toHaveValue('Łódź');
     await expect(button(page, pl.salon.save)).toHaveCount(0);

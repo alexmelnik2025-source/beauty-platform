@@ -59,9 +59,6 @@ vi.mock('../src/clientMarket', async () => ({
   ClientMarketContext: (await import('react')).createContext(null),
   useMarketPrice: () => () => '10 zł',
 }));
-vi.mock('../src/storage', () => ({
-  recentSalonsStore: { get: async () => [{ slug: 'studio', name: 'Studio' }] },
-}));
 vi.mock('../src/screens/MarketAddress', () => ({ MarketAddress: () => null }));
 vi.mock('../src/screens/MarketFilters', () => ({
   MarketFilters: ({ children }: Props) => children,
@@ -106,12 +103,28 @@ afterEach(async () => {
 
 const name = 'Odżywka do włosów suchych i zniszczonych';
 const stock = (...names: string[]) => ({
-  currency: 'PLN',
-  fulfillment: ['pickup'],
-  products: names.map((name, i) => ({ id: String(i), name, available: true, priceGrosze: 1000 })),
+  page: 1,
+  pageSize: 24,
+  total: names.length,
+  products: names.map((name, i) => ({
+    id: 'card-' + i,
+    name,
+    category: 'other',
+    offers: [
+      {
+        productId: String(i),
+        marketOfferId: 'offer-' + i,
+        salon: { slug: 'studio', name: 'Studio', city: '', addressLine: '' },
+        currency: 'PLN',
+        fulfillment: ['pickup_at_salon'],
+        available: true,
+        priceGrosze: 1000,
+      },
+    ],
+  })),
 });
-const salonProducts = vi.fn();
-const api = { salonProducts } as unknown as ClientApi;
+const readShop = vi.fn();
+const api = { shop: readShop } as unknown as ClientApi;
 async function show(routeKey = 1) {
   await act(async () =>
     root.render(
@@ -146,9 +159,9 @@ async function press(label: string) {
   await act(async () => button!.onPress!());
 }
 
-it('announces an empty shop only once the salon responds', async () => {
+it('announces an empty shop only once the server responds', async () => {
   let finish!: (value: ReturnType<typeof stock>) => void;
-  salonProducts.mockReturnValueOnce(
+  readShop.mockReturnValueOnce(
     new Promise((resolve) => {
       finish = resolve;
     }),
@@ -162,21 +175,24 @@ it('announces an empty shop only once the salon responds', async () => {
   expect(control(pl.retry)).toBeUndefined();
 });
 
-it('retries the failed salon read and replaces the retry control with products', async () => {
-  salonProducts.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(stock(name));
+it('retries the failed read and replaces the retry control with products', async () => {
+  readShop.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(stock(name));
   await show();
   expect(findText(pl.shop.empty)).toBeUndefined();
   await press(pl.retry);
   await flushRead();
-  expect(salonProducts).toHaveBeenCalledTimes(2);
-  expect(salonProducts).toHaveBeenLastCalledWith('studio', expect.any(AbortSignal), undefined);
+  expect(readShop).toHaveBeenCalledTimes(2);
+  expect(readShop).toHaveBeenLastCalledWith(
+    expect.objectContaining({ page: 1 }),
+    expect.objectContaining({ signal: expect.any(AbortSignal) }),
+  );
   expect(control(pl.retry)).toBeUndefined();
   expect(findText(name)).toBeDefined();
 });
 
 it('aborts the old route and ignores its late stock after reopening the shop', async () => {
   let finish!: (value: ReturnType<typeof stock>) => void;
-  salonProducts
+  readShop
     .mockReturnValueOnce(
       new Promise((resolve) => {
         finish = resolve;
@@ -184,7 +200,7 @@ it('aborts the old route and ignores its late stock after reopening the shop', a
     )
     .mockResolvedValueOnce(stock(name));
   await show();
-  const signal = salonProducts.mock.calls[0]![1];
+  const signal = readShop.mock.calls[0]![1].signal;
   expect(signal.aborted).toBe(false);
   await show(2);
   expect(signal.aborted).toBe(true);
@@ -195,7 +211,7 @@ it('aborts the old route and ignores its late stock after reopening the shop', a
 });
 
 it('removes only the sold-out item from the cart and announces it on its card', async () => {
-  salonProducts.mockResolvedValueOnce(stock(name, 'Serum'));
+  readShop.mockResolvedValueOnce(stock(name, 'Serum'));
   await show();
   const labels = marketText.pl;
   const add = labels.add + ': ' + name + ', Studio';
@@ -215,7 +231,7 @@ it('removes only the sold-out item from the cart and announces it on its card', 
 });
 
 it('uses one column and keeps long product names readable at 320px and 200% text', async () => {
-  salonProducts.mockResolvedValueOnce(stock(name, 'Serum'));
+  readShop.mockResolvedValueOnce(stock(name, 'Serum'));
   await show();
   expect(list.mock.lastCall![0].numColumns).toBe(1);
   expect([...mounted].filter((p) => p.style?.width === 288)).toHaveLength(2);

@@ -1,6 +1,6 @@
 import { basketParts } from '../../mobile-client/src/locales/basketParts';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { DICTIONARIES } from '../../mobile-client/src/i18n';
+import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import {
   marketSummary,
   marketWords,
@@ -112,7 +112,6 @@ for (const locale of ['ru', 'pl', 'uk', 'en'] as const) {
           choose,
         ])
           await checkTarget(control);
-        await press(t.shop.categories.beard).click();
         await press(words.filters).click();
         const low = page.getByRole('slider', { name: words.price + ' ' + words.min });
         const high = page.getByRole('slider', { name: words.price + ' ' + words.max });
@@ -130,8 +129,10 @@ for (const locale of ['ru', 'pl', 'uk', 'en'] as const) {
         await expect(low).toHaveValue('2500');
         await expect(high).toHaveValue('4000');
         await low.press('End');
-        await expect(press(words.apply)).toBeVisible();
-        await press(words.apply).click();
+        await press(fill(words.show, { count: productCount(locale, 1) })).click();
+        await expect(press(words.save + ': Oil')).toHaveCount(0);
+        // The chosen price stays when the server answers with another category.
+        await press(t.shop.categories.beard).click();
         await expect(page.getByRole('status')).toHaveText(t.shop.noMatch);
         await expect(page.getByText(productCount(locale, 0), { exact: true })).toHaveCount(0);
         await press(t.catalog.clearLanguages).click();

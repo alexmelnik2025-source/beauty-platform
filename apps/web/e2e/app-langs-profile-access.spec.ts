@@ -223,8 +223,9 @@ for (const [locale, t] of Object.entries({ en, uk, ru })) {
         await button(page, t.navigation.more).click();
         await button(page, t.rights.open).click();
         await button(page, t.rights.addCategory).click();
-        await button(page, t.rights.save).click();
         const name = page.getByLabel(t.rights.categoryName, { exact: true });
+        await name.fill(' ');
+        await button(page, t.rights.save).click();
         await expectFieldError(name, t.rights.noName);
         await expectLayout(page);
         await name.fill('Senior');

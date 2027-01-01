@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse } from '@playwright/test';
+import { seedVerifiedSeller } from './verified-seller';
 import { freshAddress } from './addresses';
 import { createRoleSalon } from './app-roles-business-fixture';
 import { seedBusinessLocale } from './business-locale';
 import { openClientTab } from './client-tabs';
 import { waitForEmail } from './mailpit';
-import { recentMarketSalons } from './market-fixture';
+import { catalogCard, recentMarketSalons } from './market-fixture';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { ordersTab } from './shop-screens';
 
 test.use({
   baseURL: process.env.API_URL ?? 'http://localhost:4000',
@@ -41,10 +43,19 @@ test('F018: client cancels a salon pickup and releases the last piece', async ({
       },
     }),
   ).toBeOK();
+  seedVerifiedSeller(location.id);
+  const wax = 'Wosk F018 ' + randomUUID().slice(0, 8);
   const product = await read(
     await request.post(base + '/products', {
       headers,
-      data: { name: 'Wosk F018', priceGrosze: 3500, stockQuantity: 1, inSalonShop: true },
+      data: {
+        name: wax,
+        catalogProductId: await catalogCard(request, base, headers, wax),
+        priceGrosze: 3500,
+        stockQuantity: 1,
+        inSalonShop: true,
+        inMarketplace: true,
+      },
     }),
   );
   const shop = '/v1/public/locations/' + location.slug;
@@ -84,7 +95,8 @@ test('F018: client cancels a salon pickup and releases the last piece', async ({
     await expect(title).toHaveCSS('font-size', '26px');
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
     await expect(title).toHaveCSS('font-size', '52px');
-    await button(/Dodaj do koszyka: Wosk F018/).click();
+    await page.getByLabel('Szukaj produktu lub marki', { exact: true }).fill(wax);
+    await button(new RegExp('Dodaj do koszyka: ' + wax)).click();
     await button('Koszyk, 1').click();
     await button(/^Kiedy odbierzesz/).click();
     const schedule = await read(await request.get(shop + '/shop/pickups'));
@@ -99,6 +111,9 @@ test('F018: client cancels a salon pickup and releases the last piece', async ({
     const slot = day.slots[0];
     await button(slot.time).click();
     await button('Zamów').click();
+    await expect(page.getByRole('heading', { name: 'Zamówienie przyjęte' })).toBeVisible();
+    await button('Moje zamówienia').click();
+    await button(new RegExp('^' + location.name + ',')).click();
     await expect(page.getByRole('img', { name: /Pokaż kod w salonie/ })).toBeVisible();
     const active = await orders();
     expect(active).toMatchObject([
@@ -119,7 +134,7 @@ test('F018: client cancels a salon pickup and releases the last piece', async ({
     );
     await desk.goto(business.url);
     await openBusinessMenu(desk, 'Zamówienia');
-    await expect(desk.getByText('Wosk F018', { exact: true })).toBeVisible();
+    await expect(desk.getByText(wax, { exact: true })).toBeVisible();
     await button('Anuluj').click();
     expect(await orders()).toEqual(active);
     await button('Tak, anuluj').click();
@@ -128,17 +143,18 @@ test('F018: client cancels a salon pickup and releases the last piece', async ({
     await expect(page.getByRole('img', { name: /Pokaż kod w salonie/ })).toHaveCount(0);
     expect(await orders()).toMatchObject([{ id: active[0].id, status: 'cancelled' }]);
     expect(await stock()).toMatchObject([{ id: product.id, available: true }]);
-    await desk.getByRole('button', { name: 'Gotowe', exact: true }).click();
-    const cancelled = desk.getByRole('button', { name: /Anulowano.*Wosk F018/ });
+    await ordersTab(desk, 'given').click();
+    const cancelled = desk.getByRole('button', { name: new RegExp('Anulowano.*' + wax) });
     const refresh = desk.getByRole('button', { name: 'Odśwież', exact: true });
     await expect(cancelled.or(refresh)).toBeVisible();
     if (await refresh.isVisible()) await refresh.click();
     await expect(cancelled).toBeVisible();
-    await button('Zamknij koszyk').click();
     await openClientTab(page, 'visits');
     await page.getByRole('tab', { name: /^Zamówienia/ }).click();
-    await expect(page.getByText('Wosk F018 × 1', { exact: true })).toBeVisible();
-    await expect(page.getByText(/Anulowane · 35/)).toBeVisible();
+    await button(new RegExp('Anulowane, ' + wax + ' × 1, 35')).click();
+    await expect(
+      page.getByText(wax + ' × 1', { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
   } finally {
     await desk.close();
     client.server.close();

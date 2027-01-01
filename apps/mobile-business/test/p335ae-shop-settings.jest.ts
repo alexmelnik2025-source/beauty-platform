@@ -5,6 +5,7 @@ import { stockWords } from '../../shared/shopStockWords';
 import { ApiError, BusinessApi, type Location } from '../src/api';
 import { pl as t } from '../src/locales/pl';
 import { MyShopScreen } from '../src/screens/MyShopScreen';
+import { simpleShopWords } from '../src/screens/simpleShopWords';
 import { ShopStockPanel } from '../src/screens/ShopStockPanel';
 
 // Keep React state and effects real. Capture only mounted native controls and messages.
@@ -152,7 +153,11 @@ async function shop() {
   );
   return { read, save };
 }
-const settings = t.navigation.shopSettingsTab;
+const settings = '⚙ ' + t.navigation.shopSettingsTab;
+async function openCourier() {
+  await press(settings);
+  await press(shipping.title);
+}
 function field(prefix: string) {
   const input = [...mounted].find(
     (c) => c.onChangeText && c.accessibilityLabel?.startsWith(prefix),
@@ -173,9 +178,11 @@ const twice = (label: string) =>
 it('labels settings at 320px and 200%, validates blank price and clears optional fields once', async () => {
   const { save } = await shop();
   await twice(settings);
-  expect(control(settings).accessibilityState?.selected).toBe(true);
+  expect(messages()).toContain(t.businessMenu.shopSettings);
+  expect(find(shipping.enable)).toBeUndefined();
+  await press(shipping.title);
   expect(control(shipping.enable).value).toBe(true);
-  expect(control(shipping.title).style?.flexBasis).toBe('100%');
+  expect(messages()).toContain(shipping.enable);
   await change(shipping.price, '  ');
   await change(shipping.threshold, ' ');
   await change(shipping.note, ' ');
@@ -202,7 +209,7 @@ it('shows a server error only at the rejected field and retries with the correct
       { path: 'freeShippingFromGrosze', message: 'invalid' },
     ]),
   );
-  await press(settings);
+  await openCourier();
   await press(shipping.save);
   expect(field(shipping.threshold).error).toBe(shipping.invalidAmount);
   expect(field(shipping.price).error).toBeUndefined();
@@ -221,15 +228,16 @@ it.each([{}, { version: 3 }])('offers retry instead of editable defaults for %j'
   const { read } = await shop();
   read.mockResolvedValueOnce(body as Location);
   await press(settings);
-  expect(find(shipping.enable)).toBeUndefined();
+  expect(find(shipping.title)).toBeUndefined();
   await press(t.retry);
+  await press(shipping.title);
   expect(control(shipping.enable).value).toBe(true);
 });
 
 it('keeps edits on a malformed save and checks the write before retrying', async () => {
   const { read, save } = await shop();
   save.mockResolvedValueOnce({ ...location, version: 4, shippingPriceGrosze: -1 });
-  await press(settings);
+  await openCourier();
   await change(shipping.price, '13,20');
   await press(shipping.save);
   expect(messages()).not.toContain(t.salon.saved);
@@ -249,13 +257,13 @@ it('ignores a late save after returning to products', async () => {
       finish = resolve;
     }),
   );
-  await press(settings);
+  await openCourier();
   await act(async () => {
     control(shipping.save).onPress!();
   });
-  await press(t.navigation.products);
+  await press(t.shop.back);
   await act(async () => finish({ ...location, version: 4 }));
-  expect(control(t.navigation.products).accessibilityState?.selected).toBe(true);
+  expect(control(simpleShopWords.pl.sell)).toBeDefined();
   expect(find(shipping.enable)).toBeUndefined();
   expect(messages()).not.toContain(t.salon.saved);
 });

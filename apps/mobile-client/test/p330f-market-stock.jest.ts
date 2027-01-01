@@ -1,16 +1,12 @@
 import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { ClientApi } from '../src/api';
+import type { ClientApi, ShopProduct } from '../src/api';
 import { isSoldOut, updateBasketRows, type FreshStock } from '../src/screens/market/basketStock';
 import type { StockItem } from '../src/screens/market/catalog';
 import { salonRow } from '../src/screens/market/marketStock';
 import { useBasketStock } from '../src/screens/market/useBasketStock';
 import { useMarketStock } from '../src/screens/market/useMarketStock';
-
-jest.mock('../src/storage', () => ({
-  recentSalonsStore: { get: async () => [{ slug: 'studio', name: 'Studio' }] },
-}));
 
 let root: Root;
 beforeEach(() => {
@@ -55,7 +51,16 @@ const shop: Shop = {
 const depleted: Shop = { ...shop, products: [{ ...shop.products[0]!, available: false }] };
 
 async function mount(salonProducts: ClientApi['salonProducts']) {
-  const api = { salonProducts } as unknown as ClientApi;
+  // The Market lists the same stock as cards of the shared shop.
+  const readShop = async (_: unknown, options?: { signal?: AbortSignal }) => {
+    const list = await salonProducts('studio', options?.signal);
+    const products = list.products.map((item) => ({
+      ...salonRow(salon, list, item, undefined),
+      id: 'card-' + item.id,
+    })) as ShopProduct[];
+    return { products, page: 1, pageSize: 24, total: products.length };
+  };
+  const api = { salonProducts, shop: readShop } as unknown as ClientApi;
   const items = shop.products.map((item) => salonRow(salon, shop, item, undefined));
   const basket = new Map(items.map((row) => [row.id, 1]));
   const onFresh = jest.fn<(fresh: FreshStock) => void>();
@@ -63,7 +68,7 @@ async function mount(salonProducts: ClientApi['salonProducts']) {
   let market: ReturnType<typeof useMarketStock>;
   let cart: ReturnType<typeof useBasketStock>;
   function Probe() {
-    market = useMarketStock(api, false, 'salon', undefined, true, '', null, undefined, onRead);
+    market = useMarketStock(api, undefined, true, '', null, undefined, onRead);
     cart = useBasketStock(api, items, basket, onFresh);
     return null;
   }

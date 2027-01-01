@@ -102,7 +102,7 @@ for (const locale of Object.keys(dictionaries) as (keyof typeof dictionaries)[])
     });
     if (locale !== 'pl') {
       it('does not copy Polish text or leave Polish words inside translations', () => {
-        const allowed = new Set(['BLIK', 'SMS', 'Base', ...shared[locale]]);
+        const allowed = new Set(['BLIK', 'NIP', 'SMS', 'Base', ...shared[locale]]);
         const untranslated = [...strings].filter(([key, text]) => {
           const words = text.replace(/\{\w+\}|zł/g, '');
           return (

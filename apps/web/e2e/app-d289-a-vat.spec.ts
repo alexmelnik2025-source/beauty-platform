@@ -1,10 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
+import { ru } from '../../mobile-business/src/locales/ru';
 import {
   auditBase,
   expectAuditTextFits,
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { stayWithEdits } from './mobile-app';
 
 const preview = useAuditPreview();
 test.use({ viewport: { width: 320, height: 844 }, isMobile: true });
@@ -57,7 +59,9 @@ test('a confirmed rate stops overriding later changes after a lost save reply', 
   await expect(rate).toHaveValue('7,5');
   const back = screen.getByRole('button', { name: 'Настройки' });
   await back.click();
+  await page.getByRole('button', { name: ru.settings.dontSave, exact: true }).click();
   await open.click();
+  // The lost reply was a success: the server already has this rate.
   await expect(rate).toHaveValue('7,5');
   await expect(save).toHaveCount(0);
   await back.click();
@@ -68,28 +72,32 @@ test('a confirmed rate stops overriding later changes after a lost save reply', 
   expect(writes).toEqual([{ vatPayer: true, serviceVatPercent: 7.5, productVatPercent: 23 }]);
 });
 
-test('only keep unconfirmed fields when reopening a partial VAT draft', async ({ page }) => {
+test('an invalid rate stays on the screen, and not saving returns to the newest rates', async ({
+  page,
+}) => {
   const { rate, screen, open, save, settings, writes, network } = await openSettings(page);
   const products = screen.getByLabel('VAT на косметику %');
   const back = screen.getByRole('button', { name: 'Настройки' });
   await rate.fill('7.5');
   await products.fill('101');
   await back.click();
-  settings.serviceVatPercent = 7.5;
+  await stayWithEdits(page, ru.settings.changed.vat);
+  await expect(products).toHaveValue('101');
+  await save.click();
+  await expect(products).toHaveAttribute('aria-invalid', 'true');
+  await expect(products).toBeFocused();
+  await back.click();
+  await page.getByRole('button', { name: ru.settings.dontSave, exact: true }).click();
+  settings.serviceVatPercent = 6;
   network.offline = true;
   await open.click();
   const retry = page.getByRole('button', { name: 'Попробовать снова' });
   await expect(retry).toBeVisible();
   network.offline = false;
   await retry.click();
-  await expect(products).toHaveValue('101');
-  await back.click();
-  settings.serviceVatPercent = 6;
-  await open.click();
-  await expect(products).toHaveValue('101');
-  await save.click();
-  await expect(products).toHaveAttribute('aria-invalid', 'true');
-  await expect(products).toBeFocused();
+  await expect(rate).toHaveValue('6');
+  await expect(products).toHaveValue('23');
+  await expect(save).toHaveCount(0);
   expect(writes).toEqual([]);
   await products.fill('0');
   await save.click();

@@ -142,11 +142,11 @@ test('business app: the owner changes a specialist’s hours and adds time off',
       .getByRole('button', { name: 'Usuń przerwę: niedziela 14:00–15:00', exact: true })
       .click();
     await setHours(phone, 'niedziela', '10:00', '14:00');
-    await phone.getByRole('button', { name: 'Zapisz godziny' }).click();
+    await phone.getByRole('button', { name: 'Zapisz', exact: true }).click();
     await expect(phone.getByText('Sprawdź godziny: wtorek.', { exact: false })).toBeVisible();
     await shot(phone, '90a-business-app-team-hours-edit');
     await setHours(phone, 'wtorek', '12:00', '20:00');
-    await phone.getByRole('button', { name: 'Zapisz godziny' }).click();
+    await phone.getByRole('button', { name: 'Zapisz', exact: true }).click();
     await expect(phone.getByText('Godziny pracy zapisane.', { exact: false })).toBeVisible();
     await expectHours(phone, 'poniedziałek', '09:00', '20:00');
     await expect(phone.getByText('Przerwa 14:00–15:00', { exact: true })).toBeVisible();

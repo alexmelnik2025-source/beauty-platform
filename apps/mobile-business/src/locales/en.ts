@@ -1,4 +1,5 @@
 import type { Dictionary } from './pl';
+import { settingsWords } from './settingsWords';
 
 export const en: Dictionary = {
   sellerProfile: {
@@ -918,7 +919,7 @@ export const en: Dictionary = {
     },
     openVisits: {
       title: 'Close visits',
-      hint: 'Tap a visit and mark whether the client came and how they paid.',
+      hint: 'Choose a day.',
       empty: 'All visits are closed.',
       loadError: 'Could not load the visits that are not closed.',
       count: {
@@ -1032,7 +1033,7 @@ export const en: Dictionary = {
     no: 'No',
     badRange: '"To" cannot be before "From".',
     added: 'Time off saved. Clients will not see free times on those days.',
-    saveWeek: 'Save hours',
+    saveWeek: 'Save',
     weekSaved: 'Working hours saved. Clients see the new free times.',
     teamOpen: 'Team schedule',
     teamTitle: 'Team schedule',
@@ -1326,7 +1327,7 @@ export const en: Dictionary = {
     stockCsvHint:
       'All products: price, in stock, runs low at, what to order, the purchase price and how many were sold in 30 days — for ordering from the supplier.',
     stockCsvFailed: 'Could not save the file.',
-    outOfStock: 'Not enough units in stock — update the stock level in “Services”.',
+    outOfStock: 'Not enough units in stock — update the stock level in “Shop”.',
     reserved: 'Clients have pieces of this product reserved. Cancel its reservations first.',
     removeSaleFor: 'Remove product — {name}',
     toHandTitle: 'To hand to the client',
@@ -1731,7 +1732,6 @@ export const en: Dictionary = {
     addDrink: 'Add drink',
     drinkName: 'Name',
     drinkNameError: 'Enter a name (1–30 characters).',
-    removeDrinkAsk: 'Remove drink?',
     drinkPhotoFormat: 'Choose a JPEG or WebP photo up to 2 MB.',
     changeDrinkPhoto: 'Change photo',
     open: 'Salon',
@@ -1758,19 +1758,11 @@ export const en: Dictionary = {
     badPhone: 'Enter a phone number, e.g. 600 100 200.',
     rules: 'Booking rules',
     lead: 'At the earliest: minutes before the visit',
-    leadHint:
-      'E.g. 60 — nobody books less than an hour before the visit. 0 — until the last moment.',
-    horizon: 'At the latest: days ahead',
-    deadline: 'The client may change a visit until: minutes before',
-    deadlineHint: 'After that the client can only call the salon. 0 — until the visit starts.',
     step: 'Times every',
-    stepMinutes: '{n} min',
-    stepHint: 'How many minutes apart the booking page shows free times.',
     badLead: 'Enter a number of minutes from 0 to 10080 (a week).',
     badHorizon: 'Enter a number of days from 1 to 365.',
     badDeadline: 'Enter a number of minutes from 0 to 10080 (a week).',
     languages: 'Languages at the salon',
-    languagesHint: 'Which languages you speak with clients. We show them on the booking page.',
     map: 'Place on the catalogue map',
     mapHint:
       'Optional. In Google Maps, press and hold on the salon — the coordinates appear in the search box (e.g. 52.23251, 20.95634). Copy them here.',
@@ -1778,12 +1770,6 @@ export const en: Dictionary = {
       'The salon is not on the catalogue map yet — without coordinates clients see it only in the list.',
     badCoordinates: 'Enter two numbers separated by a comma, e.g. 52.23251, 20.95634.',
     questions: 'Questions when booking',
-    questionsHint:
-      'The last, optional booking step — the client answers with one tap or skips it. The specialist sees the answers on the visit.',
-    askMood: 'How the client wants to spend the visit (chat, quiet, rest)',
-    askDrink: 'Something to drink',
-    drinksOffered: 'What do you have in the salon?',
-    askNote: 'A note for the specialist (up to 200 characters)',
     country: 'Country and currency',
     timeZone: 'Country and time zone',
     timeZoneHint: 'Working hours, visits and emails use the time of this zone.',
@@ -1795,21 +1781,9 @@ export const en: Dictionary = {
     choiceSearch: 'Search: {what}',
     choiceSearchPlaceholder: 'Type a few letters',
     choiceNone: 'Nothing found.',
-    legal: 'Terms and privacy',
-    legalHint:
-      'Clients accept these texts when booking. Online booking cannot be switched on without them.',
-    terms: 'Booking terms',
-    privacy: 'Privacy policy',
-    markdownHint:
-      'Headings: # Title, ## Section. Lists: 1. or -. An empty line starts a new paragraph.',
     useTemplate: 'Insert template',
-    replaceAsk: 'Replace the current text with the template?',
-    replaceYes: 'Replace',
     replaceNo: 'Cancel',
-    templateNote:
-      'A template with the salon details was inserted (in Polish). Fill in the fields in { } brackets and check the text with a lawyer — this is not legal advice. The text is saved when you tap “Save”.',
     missing: 'Still to fill in: {list}',
-    legalRequired: 'Add this text to allow online booking.',
     legalTooLong: 'The text is too long — 50,000 characters at most.',
     photos: 'Salon photos',
     photosHint: 'Up to 10 photos of the salon and your work on the booking page.',
@@ -1819,8 +1793,6 @@ export const en: Dictionary = {
     photoRemoveAsk: 'Remove this photo from the booking page?',
     photoRemoveYes: 'Yes, remove',
     photoRemoved: 'Photo removed.',
-    legalTexts:
-      'To switch online booking on, the salon needs booking terms and a privacy policy — add them below in “Terms and privacy”.',
     changedMeanwhile:
       'Someone else has just changed the salon details. Here are the current ones — make your changes again.',
     photoAdd: '+ Add a photo',
@@ -2191,6 +2163,7 @@ export const en: Dictionary = {
   },
   changeSalon: 'Change salon',
   signOut: 'Sign out',
+  settings: settingsWords.en,
   navigation: {
     calendar: 'Calendar',
     more: 'More',
@@ -2207,8 +2180,6 @@ export const en: Dictionary = {
     all: 'All',
     active: 'Active',
     salonDetails: 'Salon details',
-    unsaved: 'Unsaved changes',
-    discard: 'Discard',
     searchServices: 'Search services',
     noServices: 'No matching services.',
     serviceCategories: 'Categories',
@@ -2501,7 +2472,7 @@ export const en: Dictionary = {
     open: 'Shop',
     back: '‹ Back',
     title: 'Shop',
-    hint: 'Products clients see on the salon page and pick up at a visit. Prices and stock are changed in “Services” → “Products”. Pictures of the cards are added in the web dashboard.',
+    hint: 'Products clients see on the salon page and pick up at a visit. Prices and stock are changed in “Shop”. Pictures of the cards are added in the web dashboard.',
     pickupOnly:
       'At the start the client picks up and pays at the salon — no online payments, no shipping.',
     summary: 'Shown to clients: {shown} of {all} products.',

@@ -115,7 +115,7 @@ async function mount(api: ClientApi) {
   const onRead = jest.fn();
   let stock: ReturnType<typeof useMarketStock>;
   function Probe() {
-    stock = useMarketStock(api, false, 'market', 'PL', true, '', null, saved, onRead);
+    stock = useMarketStock(api, 'PL', true, '', null, saved, onRead);
     return null;
   }
   await act(async () => root.render(createElement(Probe)));

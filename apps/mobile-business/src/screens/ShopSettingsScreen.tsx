@@ -4,13 +4,14 @@ import { simpleShopWords } from './simpleShopWords';
 import { withNetworkTimeout } from './HistoryScreen';
 import { screenRead } from '../network';
 import { FormScrollView as ScrollView } from '../FormScrollView';
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import type { BusinessApi, Location, Locale } from '../api';
 import { canSeeBase } from '../baseStatus';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { ShopBack } from './ShopBack';
 import { SellerProfileCard } from './SellerProfileCard';
 import { ShippingSettingsCard } from './ShippingSettingsCard';
 import { importWords } from './importWords';
@@ -60,6 +61,38 @@ function validShopLocation(location: Location, salon: SalonChoice) {
   );
 }
 
+function Divider() {
+  return <View style={{ height: 1, backgroundColor: colors.line }} />;
+}
+
+function SettingsRow({
+  title,
+  hint,
+  onPress,
+}: {
+  title: string;
+  hint: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityHint={hint}
+      onPress={onPress}
+      style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+    >
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontWeight: '600', fontSize: 16, color: colors.ink }}>{title}</Text>
+        <Text style={{ fontSize: 14, color: colors.muted }}>{hint}</Text>
+      </View>
+      <Text aria-hidden style={{ fontSize: 20, color: colors.muted }}>
+        ›
+      </Text>
+    </Pressable>
+  );
+}
+
 export function ShopSettingsScreen({
   locale,
   api,
@@ -67,7 +100,7 @@ export function ShopSettingsScreen({
   t,
   canEdit,
   onBack,
-  header,
+  onStock,
   onSynced,
   openImport = false,
 }: {
@@ -77,12 +110,14 @@ export function ShopSettingsScreen({
   t: Dictionary;
   canEdit: boolean;
   onBack: () => void;
-  header?: ReactNode;
+  /** Only the shop itself has the products that the stock tools work with. */
+  onStock?: () => void;
   openImport?: boolean;
   onSynced?: () => void;
 }) {
   const [importing, setImporting] = useState(openImport);
   const w = importWords[locale];
+  const words = simpleShopWords[locale];
   const m = t.businessMenu;
   const key = JSON.stringify([salon.orgId, salon.locationId]);
   const [loaded, setLoaded] = useState<{ key: string; location: Location } | null>(null);
@@ -144,25 +179,19 @@ export function ShopSettingsScreen({
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={{ padding: 16, gap: 12 }}
     >
-      {header ?? <Button kind="link" label={t.shop.back} onPress={onBack} />}
-      {!header && <Heading>{m.shopSettings}</Heading>}
-      {canSeeBase(salon.role) && (
+      <ShopBack
+        label={onStock ? '‹ ' + t.shop.title : t.shop.back}
+        a11yLabel={t.shop.back}
+        onPress={onBack}
+      />
+      <Heading>{m.shopSettings}</Heading>
+      {(canSeeBase(salon.role) || onStock) && (
         <Card>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={w.entry}
-            accessibilityHint={w.hint}
-            onPress={() => setImporting(true)}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontWeight: '600', fontSize: 16, color: colors.ink }}>{w.entry}</Text>
-              <Text style={{ fontSize: 14, color: colors.muted }}>{w.hint}</Text>
-            </View>
-            <Text aria-hidden style={{ fontSize: 22, color: colors.muted }}>
-              ›
-            </Text>
-          </Pressable>
+          {canSeeBase(salon.role) && (
+            <SettingsRow title={w.entry} hint={w.hint} onPress={() => setImporting(true)} />
+          )}
+          {canSeeBase(salon.role) && onStock && <Divider />}
+          {onStock && <SettingsRow title={words.stock} hint={words.stockHint} onPress={onStock} />}
         </Card>
       )}
       {!location && loading && (
@@ -199,13 +228,7 @@ export function ShopSettingsScreen({
       )}
       {salon.role === 'owner' && (
         <Card>
-          <SellerProfileCard
-            subtitle={simpleShopWords[locale].company}
-            key={key}
-            api={api}
-            salon={salon}
-            t={t}
-          />
+          <SellerProfileCard subtitle={words.company} key={key} api={api} salon={salon} t={t} />
         </Card>
       )}
     </ScrollView>

@@ -430,7 +430,7 @@ describe('VisitCheckout', () => {
     discountGrosze: null,
   } as AppointmentDetail;
   const onPay = jest.fn<(settlement: Settlement) => void>();
-  const onCame = jest.fn();
+  const onCame = jest.fn(async () => true);
   const mixedLabel = `${w.mixed} (${w.mixedHint})`;
   beforeEach(() => {
     onPay.mockClear();

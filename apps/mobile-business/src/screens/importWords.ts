@@ -4,7 +4,7 @@ import { pluralForm } from '../plural';
 export const importWords = {
   ru: {
     entry: 'Загрузка товаров',
-    hint: 'Base или файл с сайта',
+    hint: 'Сразу много товаров из Base или файла',
     title: 'Загрузить товары',
     from: 'Откуда',
     off: 'не подключён',
@@ -37,7 +37,7 @@ export const importWords = {
   },
   uk: {
     entry: 'Завантаження товарів',
-    hint: 'Base або файл із сайту',
+    hint: 'Одразу багато товарів із Base або файлу',
     title: 'Завантажити товари',
     from: 'Звідки',
     off: 'не підключено',
@@ -70,7 +70,7 @@ export const importWords = {
   },
   pl: {
     entry: 'Import produktów',
-    hint: 'Base lub plik ze strony',
+    hint: 'Wiele produktów naraz z Base lub pliku',
     title: 'Importuj produkty',
     from: 'Skąd',
     off: 'brak połączenia',
@@ -103,7 +103,7 @@ export const importWords = {
   },
   en: {
     entry: 'Product import',
-    hint: 'Base or a file from a website',
+    hint: 'Many products at once from Base or a file',
     title: 'Import products',
     from: 'Source',
     off: 'not connected',

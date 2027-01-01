@@ -114,7 +114,6 @@ test('retry after an offline inventory read distinguishes the empty catalogue fr
   );
   await openShop(page);
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(t.offline.title);
-  await page.getByRole('tab', { name: t.navigation.products, exact: true }).click();
   await page
     .getByTestId('offline-banner')
     .getByRole('button', { name: t.offline.retry })

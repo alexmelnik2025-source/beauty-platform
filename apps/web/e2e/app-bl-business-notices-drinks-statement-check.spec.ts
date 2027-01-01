@@ -9,6 +9,7 @@ import {
   useAuditPreview,
 } from './audit-business';
 import { enlargeText } from './app-audit-client-fixture';
+import { openStock } from './shop-screens';
 
 const preview = useAuditPreview();
 const base = '**' + auditBase;
@@ -75,29 +76,29 @@ for (const locale of LOCALES)
         await check(button(page, t.notifications.back));
       });
 
-      test('owner corrects a blank drink and removes the last long name', async ({ page }) => {
+      test('owner adds and removes a drink with a long name', async ({ page }) => {
         await installAuditSession(page, 'owner');
         await more(page);
         const s = t.salon;
         await button(page, t.navigation.settings).click();
         await button(page, s.questions).click();
-        await page.getByLabel(s.askDrink, { exact: true }).click();
-        const input = page.getByRole('textbox', { name: s.drinkName + ' 1', exact: true });
+        const q = t.settings.questions;
+        await page.getByRole('switch', { name: q.drinks, exact: true }).click();
+        const input = page.getByRole('textbox', { name: s.drinkName, exact: true });
         await expect(input).toHaveCount(0);
         await button(page, s.addDrink).click();
-        await input.fill('   ');
-        await button(page, s.save).click();
-        await expect(input).toHaveAccessibleDescription('! ' + s.drinkNameError);
-        await expect(input).toHaveAttribute('aria-invalid', 'true');
         const name = 'Matcha'.repeat(5);
         await input.fill(name);
-        await expect(input).toHaveAttribute('aria-invalid', 'false');
-        const remove = button(page, s.photoRemove + ' · ' + name);
+        await button(page, t.settings.done).click();
+        await expect(input).toHaveCount(0);
+        const tile = button(page, q.drink + ': ' + name);
+        await check(tile);
+        await tile.click();
+        await expect(input).toHaveValue(name);
+        const remove = button(page, q.remove);
         await check(remove);
         await remove.click();
-        await expectAuditTextFits(page.getByText(s.removeDrinkAsk + ' ' + name, { exact: true }));
-        await button(page, s.photoRemoveYes).click();
-        await expect(input).toHaveCount(0);
+        await expect(tile).toHaveCount(0);
         await expect(button(page, s.addDrink)).toBeEnabled();
       });
 
@@ -171,6 +172,7 @@ for (const locale of LOCALES)
         );
         await page.goto(preview());
         await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
+        await openStock(page);
         await button(page, p.delivery).click();
         const trigger = button(page, p.supplier + ': ' + p.supplierAll);
         await enlargeText(trigger.getByText(p.supplier + ': ' + p.supplierAll), width);

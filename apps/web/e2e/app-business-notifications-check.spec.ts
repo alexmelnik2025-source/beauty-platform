@@ -160,6 +160,8 @@ for (const locale of ['pl', 'ru'] as const) {
           await card.getByRole('button', { name: n.openVisits.title }).click();
           await enlargeText(page.getByRole('heading', { name: n.openVisits.title }), width);
           const row = page.getByRole('listitem').getByRole('button');
+          await expectAuditTextFits(row);
+          await row.click();
           await expect(row).toHaveAccessibleName(
             ['09:00', t.day.walkIn, service, ...(role === 'staff' ? [] : ['Anna'])].join(', '),
           );

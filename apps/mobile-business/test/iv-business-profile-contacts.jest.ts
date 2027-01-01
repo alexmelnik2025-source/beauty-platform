@@ -267,16 +267,19 @@ async function profile() {
   await press(t.newVisit.change);
   return { staff, setStaffLanguages };
 }
+const saveShown = () =>
+  [...controls].some((p) => p.label === t.profile.save || p.accessibilityLabel === t.profile.save);
 function status() {
   return [...controls].find((p) => p.role === 'status')?.children;
 }
 
 it('sends an empty selection once for the signed-in specialist and locks edits until saved', async () => {
   const { setStaffLanguages } = await profile();
-  expect(control(t.profile.save)).toMatchObject({ disabled: true });
+  expect(saveShown()).toBe(false);
   expect(control('Polski')).toMatchObject({ 'aria-checked': true });
   await press('Polski');
-  expect(status()).toBe(t.navigation.unsaved);
+  expect(saveShown()).toBe(true);
+  expect(status()).toBeUndefined();
   let finish!: () => void;
   setStaffLanguages.mockImplementationOnce(
     () =>
@@ -295,7 +298,7 @@ it('sends an empty selection once for the signed-in specialist and locks edits u
   await act(async () => finish());
   expect(status()).toBe(t.profile.saved);
   expect(control('Polski')).toMatchObject({ 'aria-checked': false, disabled: false });
-  expect(control(t.profile.save)).toMatchObject({ busy: false, disabled: true });
+  expect(saveShown()).toBe(false);
 });
 
 it('keeps unsaved languages after a failed write and read, then retries the same selection', async () => {
@@ -308,9 +311,8 @@ it('keeps unsaved languages after a failed write and read, then retries the same
   await press(t.profile.save);
   expect(staff).toHaveBeenCalledTimes(2);
   expect([...controls]).toContainEqual(expect.objectContaining({ children: t.error.network }));
-  expect(status()).toBe(t.navigation.unsaved);
   expect(control('English')).toMatchObject({ 'aria-checked': true, disabled: false });
-  expect(control(t.profile.save)).toMatchObject({ busy: false, disabled: false });
+  expect(control(t.profile.save)).toMatchObject({ busy: false });
   await press(t.profile.save);
   const request = ['org', 'loc', 'mine', ['pl', 'en']];
   expect(setStaffLanguages.mock.calls).toEqual([request, request]);
@@ -327,5 +329,5 @@ it('accepts a lost save reply when the refreshed profile confirms the selection'
   expect(staff).toHaveBeenCalledTimes(2);
   expect(setStaffLanguages).toHaveBeenCalledTimes(1);
   expect(status()).toBe(t.profile.saved);
-  expect(control(t.profile.save)).toMatchObject({ disabled: true });
+  expect(saveShown()).toBe(false);
 });

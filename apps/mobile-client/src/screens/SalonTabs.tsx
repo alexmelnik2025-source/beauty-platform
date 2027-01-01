@@ -11,7 +11,8 @@ export function SalonTabs({
   onLayout,
 }: {
   active: Tab;
-  labels: Record<Tab, string>;
+  /** A section without a label has nothing to show and gets no tab. */
+  labels: Partial<Record<Tab, string>>;
   onSelect: (tab: Tab) => void;
   onLayout: (event: LayoutChangeEvent) => void;
 }) {
@@ -19,16 +20,19 @@ export function SalonTabs({
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [width, setWidth] = useState(0);
   const [widths, setWidths] = useState<Partial<Record<Tab, number>>>({});
-  const longest = Math.max(0, ...Object.values(widths));
-  const size = large && width ? width / 2 : Math.max(width / tabs.length, longest + 10);
+  const shown = tabs.filter((tab) => labels[tab]);
+  const names = shown.map((tab) => labels[tab]).join('\n');
+  const index = shown.indexOf(active);
+  const count = shown.length;
+  const longest = Math.max(0, ...shown.map((tab) => widths[tab] ?? 0));
+  // Four short names fit one row; with the shop the bar is roomier and scrolls sideways.
+  const room = count > 4 ? 28 : 10;
+  const size = large && width ? width / 2 : Math.max(width / count, longest + room);
   useEffect(() => {
     if (!width) return;
-    const x =
-      active === 'about'
-        ? tabs.length * size - width
-        : (tabs.indexOf(active) + 0.5) * size - width / 2;
+    const x = index === count - 1 ? count * size - width : (index + 0.5) * size - width / 2;
     scroll.current?.scrollTo({ x: Math.max(0, x), animated: false });
-  }, [active, width, size, large, labels.services, labels.team, labels.reviews, labels.about]);
+  }, [index, count, width, size, large, names]);
 
   return (
     <View style={styles.header} onLayout={onLayout}>
@@ -41,7 +45,7 @@ export function SalonTabs({
           keyboardShouldPersistTaps="handled"
           onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
         >
-          {tabs.map((tab) => (
+          {shown.map((tab) => (
             <Pressable
               key={tab}
               role="tab"
@@ -103,6 +107,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     boxShadow: '0px 1px 3px rgba(0,0,0,0.14)',
   },
-  label: { lineHeight: 19, fontSize: 13, fontWeight: '500', color: colors.muted, flexShrink: 0 },
+  label: { lineHeight: 21, fontSize: 15, fontWeight: '500', color: colors.muted, flexShrink: 0 },
   active: { fontWeight: '700', color: colors.ink },
 });

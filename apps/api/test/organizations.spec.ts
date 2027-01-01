@@ -348,7 +348,10 @@ it.each(['organization', 'location'])(
         expect(result.body).toEqual(saved.body);
       }
     }
-    expect((await ctx.http().get(path).set(owner.auth).expect(200)).body).toEqual([saved.body]);
+    // «legalReady» is answered for one location only, not in the list.
+    const { legalReady, ...listed } = saved.body as Record<string, unknown>;
+    expect(legalReady).toBe(kind === 'location' ? false : undefined);
+    expect((await ctx.http().get(path).set(owner.auth).expect(200)).body).toEqual([listed]);
     expect(await ctx.prisma.auditLog.count({ where: { action: kind + '.created' } })).toBe(1);
     await send('Different').expect(422);
   },

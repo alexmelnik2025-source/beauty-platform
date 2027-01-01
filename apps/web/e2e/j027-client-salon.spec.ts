@@ -76,9 +76,9 @@ test('J027: empty salon, then services, team, a past review and shop at 200%', a
     await expect(page.getByText('Salon nie ma jeszcze usług do rezerwacji online.')).toBeVisible();
     await tab('Opinie').click();
     await expect(page.getByText('Brak opinii')).toBeVisible();
+    // A salon without products has no shop tab.
     await tab('O salonie').click();
-    await button('Sklep').click();
-    await expect(page.getByText('Salony nie dodały jeszcze produktów.')).toBeVisible();
+    await expect(tab('Sklep')).toHaveCount(0);
 
     const cut = await create('services', {
       name: 'Strzyżenie',
@@ -176,8 +176,7 @@ test('J027: empty salon, then services, team, a past review and shop at 200%', a
     await expect(button('Dawny zabieg')).toHaveCount(0);
     await tab('Opinie').click();
     await expect(page.getByText(review)).toBeInViewport();
-    await tab('O salonie').click();
-    await button('Sklep').click();
+    await tab('Sklep').click();
     await expect(page.getByRole('button', { name: /^Zestaw,.*Chwilowo brak/ })).toContainText(
       /100\s*000/,
     );

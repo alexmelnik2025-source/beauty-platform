@@ -3,6 +3,7 @@ import { DICTIONARIES, LANGUAGE_NAMES } from '../../mobile-business/src/i18n';
 import { freshAddress } from './addresses';
 import { createRoleSalon } from './app-roles-business-fixture';
 import { serveApp } from './mobile-app';
+import { openShopSettings, ordersHeading } from './shop-screens';
 
 const levels = ['owner', 'manager', 'reception', 'specialist_pro', 'specialist'] as const;
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -283,7 +284,9 @@ for (const level of levels) {
             async function visit(name: string, destination: string, fromTab = false) {
               await test.step(name, async () => {
                 await (fromTab ? tab(name) : button(name)).click();
-                if (destination) await expect(heading(destination).first()).toBeVisible();
+                if (destination === t.businessMenu.orders.title)
+                  await expect(ordersHeading(page)).toBeVisible();
+                else if (destination) await expect(heading(destination).first()).toBeVisible();
                 else await expect(page.getByTestId('calendar-date')).toBeVisible();
                 if (name === t.businessMenu.teamAndHours && pro) {
                   await expect(page.getByText('EJ Colleague', { exact: true })).toBeVisible();
@@ -296,8 +299,8 @@ for (const level of levels) {
                   await button(t.schedule.back).click();
                 }
                 if (fromTab && name === t.shop.open) {
-                  await tab(t.navigation.shopSettingsTab).click();
-                  await expect(heading(t.shop.title)).toBeVisible();
+                  await openShopSettings(page);
+                  await expect(heading(t.businessMenu.shopSettings)).toBeVisible();
                   await inspect(t.businessMenu.shopSettings);
                 }
                 if (name === t.changeSalon) await salonChoice.click();

@@ -29,7 +29,7 @@ const PAGES: Record<Step, string> = {
 export function SetupSteps({ base }: { base: string }) {
   const { t, locale } = useI18n();
   const s = t.firstSteps;
-  const [steps, setSteps] = useState<{ step: Step; done: boolean }[] | null>(null);
+  const [steps, setSteps] = useState<{ step: Step; label: string; done: boolean }[] | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -53,17 +53,20 @@ export function SetupSteps({ base }: { base: string }) {
         services: active.size > 0,
         team: bookable.length > 0,
         hours,
-        legal: !!location.bookingTerms?.trim() && !!location.privacyPolicy?.trim(),
+        legal: !!location.legalReady,
         online: location.onlineBookingEnabled,
       };
-      if (alive) setSteps(STEPS.map((step) => ({ step, done: done[step] })));
+      // A Polish salon has the base texts; they only need the company details.
+      const label = (step: Step) =>
+        step === 'legal' && location.country === 'PL' ? s.steps.company : s.steps[step];
+      if (alive) setSteps(STEPS.map((step) => ({ step, label: label(step), done: done[step] })));
     })().catch(() => {
       if (alive) setSteps(null);
     });
     return () => {
       alive = false;
     };
-  }, [base]);
+  }, [base, s]);
 
   if (!steps || steps.every((x) => x.done)) return null;
   const left = steps.filter((x) => !x.done).length;
@@ -72,18 +75,18 @@ export function SetupSteps({ base }: { base: string }) {
       <h2 id="setup-steps-title">{s.title}</h2>
       <p className="muted">{fill(s.lead, { n: String(left) })}</p>
       <ol>
-        {steps.map(({ step, done }) => (
+        {steps.map(({ step, label, done }) => (
           <li key={step} className={done ? 'is-done' : undefined}>
             <span>
               {done ? '✓ ' : ''}
-              {s.steps[step]}
+              {label}
               <span className="visually-hidden"> — {done ? s.doneLabel : s.todoLabel}</span>
             </span>
             {!done ? (
               <Link
                 href={`/${locale}/app/${PAGES[step]}`}
                 className="btn btn--quiet btn--small"
-                aria-label={`${s.go}: ${s.steps[step]}`}
+                aria-label={`${s.go}: ${label}`}
               >
                 {s.go}
               </Link>

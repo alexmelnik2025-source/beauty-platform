@@ -133,6 +133,7 @@ for (const outcome of ['success', 'failure']) {
         signedIn: true,
         salon: read,
         freeToday: async () => ({ staffIds: [] }),
+        salonProducts: async () => ({ products: [] }),
         shopProduct: read,
         loyalty: read,
         appointments: (scope: string) =>

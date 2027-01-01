@@ -115,6 +115,8 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           if (role === 'manager') await expect(button(r.addCategory)).toHaveCount(0);
           else {
             await button(r.addCategory).click();
+            // «Zapisz» comes with the first change.
+            await page.getByRole('textbox', { name: r.categoryName, exact: true }).fill(' ');
             await button(r.save).click();
             await expect(page.getByLabel(r.categoryName, { exact: true })).toBeFocused();
             await expect(page.getByRole('alert')).toContainText(r.noName);

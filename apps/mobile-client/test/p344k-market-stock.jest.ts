@@ -93,7 +93,7 @@ it('drops a late saved batch and skips withdrawn cards without hiding zero stock
   const onRead = jest.fn<(rows: StockItem[]) => void>();
   let market!: ReturnType<typeof useMarketStock>;
   function Probe({ saved }: { saved: string[] }) {
-    market = useMarketStock(api, false, 'market', 'PL', true, '', null, saved, onRead);
+    market = useMarketStock(api, 'PL', true, '', null, saved, onRead);
     return null;
   }
   async function render(saved: string[]) {

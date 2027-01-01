@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { installAuditSession } from './audit-business';
 import { serveApp } from './mobile-app';
+import { ordersTab } from './shop-screens';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -69,7 +70,7 @@ for (const language of ['pl', 'en'] as const) {
             await expect(page.getByText(m.orders.emptyOpen)).toBeVisible();
             await Promise.all([
               page.waitForResponse('**/shop/reservations?status=*'),
-              button(m.orders.tabDone).click(),
+              ordersTab(page, 'given').click(),
             ]);
             await expect(page.getByText(m.orders.emptyDone)).toBeVisible();
             await button(t.shop.back).click();
@@ -80,7 +81,7 @@ for (const language of ['pl', 'en'] as const) {
             );
             await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
             await Promise.all([
-              expect(tab(t.navigation.products)).toHaveAttribute('aria-selected', 'true'),
+              expect(heading(t.products.title)).toBeVisible(),
               expect(page.getByText(t.products.empty, { exact: true })).toBeVisible(),
             ]);
             await tab(t.navigation.more).click();
@@ -140,7 +141,9 @@ test('reception can hand over or cancel only rows the server allows', async ({ p
   const cancel = page.getByRole('button', { name: o.cancel, exact: true });
   const more = (product: string) =>
     page.getByRole('group', { name: new RegExp(product) }).getByRole('button');
-  await more('Szampon').click();
+  // Both are from one visit, so they share a card; each opens from its own line.
+  await page.getByRole('button', { name: / · Anna$/, expanded: false }).click();
+  await page.getByRole('button', { name: /^Szampon · / }).click();
   await expect(cancel).toHaveCount(0);
   await expect(handOver).toHaveCount(1);
   expect(actions).toEqual([]);

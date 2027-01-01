@@ -1,4 +1,4 @@
-import { saleSheet } from './sale-sheet';
+import { saleSheet, usedRow } from './sale-sheet';
 import { usedProductsWords } from '../../mobile-business/src/screens/usedProductsWords';
 import { expect, test, type Locator } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
@@ -213,7 +213,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             await tap(checkout.close);
             // The sale sheet has read the card for its picture. Marking reads it for the brand.
             failCard = true;
-            await tap(button(usedProductsWords[locale].mark));
+            await usedRow(page, locale).open();
             await tap(button(t.day.refresh));
             await expect(page.getByText(/CY ·/)).toBeVisible();
             const check = (name: string) => page.getByRole('checkbox', { name, exact: true });
@@ -222,11 +222,12 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
               button(fill(usedProductsWords[locale].done, { n: String(n) }));
             await tap(submit(3));
             await expect(page.getByText(t.error.network, { exact: true })).toBeVisible();
-            await expect(check('Krem')).toBeDisabled();
+            // Saved before the connection was lost; it can still be taken off the list.
+            await expect(check('Krem')).toBeChecked();
             await expect(check('Olej')).toBeChecked();
-            await tap(submit(2));
+            await tap(submit(3));
             await expect(
-              page.getByTestId('visit-used-products').getByText('Olej', { exact: true }),
+              usedRow(page, locale).row.and(page.getByRole('button', { name: /Olej/ })),
             ).toBeVisible();
             expect(puts).toEqual(['0', '1', '2']);
             await expect(button(t.retry + ': ' + usedProductsWords[locale].title)).toBeVisible();

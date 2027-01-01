@@ -78,7 +78,7 @@ test('H037: the owner sees card and cash sales and the manager cancels cash befo
     await page.goto(app.url);
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
     await page.getByRole('tab', { name: 'Sklep', exact: true }).click();
-    await button('Sprzedaż').click();
+    await button('Sprzedaj').click();
     await sell(1, 'Karta');
     await checkOwner(0, 1);
     await button('Sprzedaj jeszcze').click();

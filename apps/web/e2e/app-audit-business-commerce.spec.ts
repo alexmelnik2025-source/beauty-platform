@@ -9,6 +9,7 @@ import {
   scaleAuditText,
   useAuditPreview,
 } from './audit-business';
+import { openReportCalendar } from './report-period';
 
 const auditUrl = useAuditPreview();
 
@@ -193,7 +194,7 @@ for (const locale of LOCALES) {
           await expect(button(t.reports.commissionsHide)).toBeVisible();
         }
         await button('‹ ' + t.reports.title).click();
-        await button(t.reports.custom).click();
+        await openReportCalendar(page);
         let periodReads = 0;
         await page.route(atSalon + '/reports?*', (route) => {
           periodReads++;
@@ -216,12 +217,15 @@ for (const locale of LOCALES) {
         await expectAuditTextFits(heading(t.guard.title));
         await expectAuditTextFits(text(t.guard.none));
         await button(t.guard.rulesChange).click();
+        const changes = page.getByLabel(t.guard.changes, { exact: true });
+        await changes.fill('4');
         await doubleTapOffline(page, button(t.guard.rulesSave), atSalon + '/cancellation-guard');
         await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
           t.offline.title,
         );
-        await expect(page.getByLabel(t.guard.changes, { exact: true })).toHaveValue('3');
+        await expect(changes).toHaveValue('4');
         await button(t.guard.back).click();
+        await button(t.settings.dontSave).click();
 
         await button(t.loyalty.open).click();
         await expectAuditTextFits(heading(t.loyalty.title));

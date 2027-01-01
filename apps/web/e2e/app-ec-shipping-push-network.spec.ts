@@ -66,7 +66,6 @@ for (const width of [320, 390]) {
       await page.goto(app.url + '/pl/b/ec');
       const button = (name: string | RegExp) =>
         page.getByRole('button', { name, exact: typeof name === 'string' });
-      await button(t.shop.title).click();
       await button(/^Serum EC/).click();
       const courier = button(/Dostawa kurierem/);
       await enlargeText(courier.getByText(/Dostawa kurierem/), width);

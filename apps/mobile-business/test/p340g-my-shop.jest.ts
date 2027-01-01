@@ -3,6 +3,7 @@ import { act, createElement, useLayoutEffect, type ReactNode } from 'react';
 import { BusinessApi, type ProductList } from '../src/api';
 import { pl as t } from '../src/locales/pl';
 import { MyShopScreen } from '../src/screens/MyShopScreen';
+import { simpleShopWords } from '../src/screens/simpleShopWords';
 import { ShopStockPanel } from '../src/screens/ShopStockPanel';
 import { stockWords } from '../../shared/shopStockWords';
 import type { ShopStock } from '../../shared/shopStock';
@@ -127,18 +128,20 @@ it.each([
   await act(press(t.retry));
   expect(list().inventory).toEqual({ products: [product], sold30Days: [] });
 });
-it('keeps an empty shop usable with wrapping, labelled tabs at large font sizes', async () => {
+it('keeps an empty shop usable with two labelled tiles at large font sizes', async () => {
   const { api, shop } = setup();
   jest.spyOn(api, 'products').mockResolvedValue({ products: [], reserved: [], sold30Days: [] });
   await shop();
   expect(list().inventory?.products).toEqual([]);
-  for (const label of [t.navigation.products, t.navigation.shopSettingsTab]) {
-    const tab = [...mounted].find((c) => c.accessibilityLabel === label);
-    expect(tab?.style).toContainEqual(expect.objectContaining({ maxWidth: '100%' }));
+  const words = simpleShopWords.pl;
+  for (const label of [words.sell, words.hand]) {
+    const tile = [...mounted].find((c) => c.accessibilityLabel === label);
+    expect(tile?.onPress).toBeDefined();
     const text = [...mounted].find((c) => c.children === label)!;
     expect(text.numberOfLines).toBeUndefined();
     expect(text.allowFontScaling).not.toBe(false);
   }
+  expect([...mounted].some((c) => c.accessibilityLabel === t.navigation.products)).toBe(false);
 });
 const w = stockWords.pl;
 const zero: ShopStock = {

@@ -8,6 +8,7 @@ import {
   useAuditPreview,
 } from './audit-business';
 import { chosenTime, openOtherTime } from './new-visit';
+import { openCourier, openShopSettings } from './shop-screens';
 
 const url = useAuditPreview();
 const date = '2026-12-16';
@@ -113,11 +114,12 @@ for (const locale of ['pl', 'ru'] as const)
         await expect(tab(t.clients.open)).toHaveAttribute('aria-selected', 'true');
         await expect(page.getByRole('tabpanel')).toHaveAccessibleName(t.clients.open);
         await tab(t.shop.open).click();
-        await tab(t.navigation.shopSettingsTab).click();
-        await expectAuditTextFits(page.getByRole('heading', { name: t.shop.title, exact: true }));
+        await openShopSettings(page);
         await expectAuditTextFits(
-          page.getByRole('heading', { name: t.shipping.title, exact: true }),
+          page.getByRole('heading', { name: t.businessMenu.shopSettings, exact: true }),
         );
+        await expectAuditTextFits(button(t.shipping.title));
+        await openCourier(page);
         await page.getByRole('switch', { name: t.shipping.enable }).click();
         await expectAuditTextFits(button(t.shipping.title));
         await expect(

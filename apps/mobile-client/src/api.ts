@@ -971,7 +971,8 @@ export class ClientApi {
       'GET',
       '/v1/client/shop/orders',
       undefined,
-      {},
+      // The full ticket: the salon of a delivery and what "change the pickup" needs.
+      { accept: 'application/vnd.beauty.ticket+json' },
       signal,
     );
   }

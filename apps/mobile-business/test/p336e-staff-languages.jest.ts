@@ -31,6 +31,7 @@ jest.mock('react-native', () => ({
   ...jest.requireActual<object>('react-native-web'),
   View: ({ children }: { children: ReactNode }) => children,
   Text: mockControl,
+  TextInput: mockControl,
   useWindowDimensions: () => ({ width: 320, fontScale: 2 }),
 }));
 jest.mock('../src/ui', () => ({ colors: {}, Button: mockControl, Pressable: mockControl }));

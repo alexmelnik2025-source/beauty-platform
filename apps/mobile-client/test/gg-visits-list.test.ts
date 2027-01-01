@@ -5,6 +5,7 @@ import { VisitScreen } from '../src/screens/VisitScreen';
 import { ClientApi, type ClientAppointment } from '../src/api';
 import { VisitCard, updateListedVisit } from '../src/screens/VisitsScreen';
 
+vi.mock('../src/storage', () => ({ tokenStore: { get: vi.fn() } }));
 vi.mock('react-native', () => vi.importActual('react-native-web'));
 vi.mock('../src/WishPhotosPicker', () => ({ VisitPhotos: () => null }));
 

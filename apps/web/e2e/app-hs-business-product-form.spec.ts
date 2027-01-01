@@ -8,6 +8,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { usedRow } from './sale-sheet';
 const preview = useAuditPreview();
 test.use({ viewport: { width: 320, height: 740 }, isMobile: true, locale: 'pl-PL' });
 async function enlarge(page: Page) {
@@ -132,7 +133,7 @@ test('visit product picker keeps search and selection readable at 200%', async (
   await page.goto(preview());
   await enlarge(page);
   await page.getByRole('button', { name: /Ewa · Strzyżenie/ }).click();
-  await page.getByRole('button', { name: '+ Zaznacz produkty' }).click();
+  await usedRow(page).open();
   const search = 'Szukaj lub wpisz kod kreskowy';
   await expectAuditTextFits(page.getByText(search, { exact: true }));
   await page.getByRole('textbox', { name: search }).fill('krem');

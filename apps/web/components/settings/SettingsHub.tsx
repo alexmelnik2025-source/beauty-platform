@@ -5,7 +5,7 @@ import { DrinkMenuEditor, type DraftDrink } from '../wishes/DrinkMenuEditor';
 import { DRINK_ICON, MOOD_ICON } from '@/components/wishes/wishes';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useSession } from '@/components/Session';
-import { LanguagePicker } from '@/components/Languages';
+import { SalonLanguages } from '@/components/Languages';
 import { SalonPhotos } from '@/components/SalonPhotos';
 import { CopyField, ShareBooking } from '@/components/ShareBooking';
 import { ErrorBox, FieldError, Sheet, Spinner } from '@/components/ui';
@@ -15,11 +15,19 @@ import { dialForTimeZone, normalizePhone } from '@/lib/phone';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { CountryField, useSalonCountries } from '@/components/SalonCountry';
 import { salonTimeZones } from '@/lib/country';
-import type { LegalTemplates, Location } from '@/lib/types';
+import type { LegalTemplates, Location, Organization } from '@/lib/types';
+import {
+  companyChanges,
+  companyOf,
+  companyProblem,
+  LEGAL_KEYS,
+  LegalSettings,
+  type Company,
+  type CompanyField,
+  type LegalKey,
+} from './LegalSettings';
 
 type LocationSettings = Location & { reminderDaysBefore: number };
-type LegalKey = 'bookingTerms' | 'privacyPolicy';
-const LEGAL_KEYS: LegalKey[] = ['bookingTerms', 'privacyPolicy'];
 
 /** Task Q6: the sections of "Ustawienia", as a list; each opens its own card. */
 const SECTIONS = ['booking', 'salon', 'wishes', 'rebook', 'share', 'legal'] as const;
@@ -131,6 +139,13 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   const [templateError, setTemplateError] = useState<{ key: LegalKey; text: string } | null>(null);
   const [coordinatesError, setCoordinatesError] = useState('');
   const [problem, setProblem] = useState<{ field: SettingsField; text: string } | null>(null);
+  // Owner 01.01.2027: the base texts of a Polish salon and the company details they are made from.
+  const [base, setBase] = useState<LegalTemplates | null>(null);
+  const [baseError, setBaseError] = useState('');
+  const [savedCompany, setSavedCompany] = useState<Company | null>(null);
+  const [company, setCompany] = useState<Company | null>(null);
+  const [companyError, setCompanyError] = useState<CompanyField | null>(null);
+  const [legalLoads, setLegalLoads] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
   // null: the list of sections (on a computer the first card stays open next to it).
   const [section, setSection] = useState<SectionKey | null>(null);
@@ -159,9 +174,9 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
 
   // The field with the error gets the cursor once its card is shown.
   useEffect(() => {
-    if (!problem && !coordinatesError) return;
+    if (!problem && !coordinatesError && !companyError) return;
     formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-  }, [problem, coordinatesError, section]);
+  }, [problem, coordinatesError, companyError, section]);
 
   useEffect(() => {
     api<Location>(url)
@@ -180,6 +195,32 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
       })
       .catch((err) => setError(errorText(t, err)));
   }, [url, t]);
+
+  const baseTexts = loc?.country === 'PL';
+  const legalShown = baseTexts && (section ?? first) === 'legal';
+  const version = loc?.version;
+  // Read again after every save: the base text follows the salon's rules and contacts.
+  useEffect(() => {
+    if (!legalShown) return;
+    let alive = true;
+    setBaseError('');
+    Promise.all([
+      api<LegalTemplates>(`${url}/legal-templates`),
+      api<Organization>(`/v1/organizations/${session.orgId}`),
+    ]).then(
+      ([texts, org]) => {
+        if (!alive) return;
+        setBase(texts);
+        setSavedCompany(companyOf(org));
+        // Details being typed stay.
+        setCompany((current) => current ?? companyOf(org));
+      },
+      (err) => alive && setBaseError(errorText(t, err)),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [legalShown, url, version, legalLoads, session.orgId, t]);
 
   if (!form || !loc) return error ? <ErrorBox>{error}</ErrorBox> : <Spinner />;
   // Task 191: a salon without a place is only in the catalogue's list, not on its map.
@@ -271,6 +312,12 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
     JSON.stringify(drinkMenuInput) !==
     JSON.stringify((loc?.drinkMenu ?? []).map(({ id, name }) => ({ id, name })));
 
+  /** The base text saved unchanged stays the base text, so it keeps following the rules. */
+  const legalText = (key: LegalKey) => {
+    const value = form?.[key] ?? '';
+    return baseTexts && value === base?.[key] ? '' : value;
+  };
+
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!form || !loc || busy) return;
@@ -294,11 +341,27 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
       setSection('wishes');
       return;
     }
+    const details = company && savedCompany ? companyChanges(company, savedCompany) : null;
+    const wrongDetail = details && companyProblem(company!, savedCompany!);
+    if (wrongDetail) {
+      setCompanyError(wrongDetail);
+      if ((section ?? first) !== 'legal') openSection('legal');
+      return;
+    }
     setProblem(null);
     setBusy(true);
     setError('');
     setMessage('');
     try {
+      // First: online booking can be switched on once the base texts are complete.
+      if (details) {
+        const org = await api<Organization>(`/v1/organizations/${session.orgId}`, {
+          method: 'PATCH',
+          body: details,
+        });
+        setSavedCompany(companyOf(org));
+        setCompany((current) => (current === company ? companyOf(org) : current));
+      }
       const saved = await api<LocationSettings>(url, {
         method: 'PATCH',
         body: {
@@ -343,15 +406,13 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
             winbackText: form.winbackText ?? '',
           }),
           slotStepMinutes: form.slotStepMinutes,
-          languages: form.languages,
           description: form.description ?? '',
           // Only when changed: a salon that took bookings before the texts existed can still
           // save its other settings.
           ...Object.fromEntries(
-            LEGAL_KEYS.filter((key) => (form[key] ?? '') !== (loc[key] ?? '')).map((key) => [
-              key,
-              form[key] ?? '',
-            ]),
+            LEGAL_KEYS.map((key) => [key, legalText(key)] as const).filter(
+              ([key, value]) => value !== (loc[key] ?? ''),
+            ),
           ),
         },
       });
@@ -433,6 +494,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
     menuChanged ||
     menu.some((row) => row.file !== undefined) ||
     JSON.stringify(form) !== JSON.stringify(loc) ||
+    (!!company && !!savedCompany && !!companyChanges(company, savedCompany)) ||
     coordinates !== formatCoordinates(loc.latitude, loc.longitude);
   const shown: SectionKey = section ?? first;
   const title: Record<SectionKey, string> = {
@@ -508,6 +570,8 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
     setCoordinatesError('');
     setProblem(null);
     setTemplateNote(false);
+    setCompany(savedCompany);
+    setCompanyError(null);
     setError('');
   }
 
@@ -776,12 +840,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                   <span className="small muted">{t.profile.descriptionHint}</span>
                 </label>
                 <p className="small muted">{t.profile.hoursHint}</p>
-                <LanguagePicker
-                  title={t.languages.salonTitle}
-                  hint={t.languages.salonHint}
-                  value={form.languages ?? []}
-                  onChange={(languages) => setForm({ ...form, languages })}
-                />
+                <SalonLanguages base={url} own={loc.languages ?? []} />
               </section>
               <SalonPhotos base={url} />
             </>
@@ -1007,7 +1066,31 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
             </section>
           ) : null}
           {shown === 'share' ? <ShareBooking slug={loc.slug} name={loc.name} /> : null}
-          {shown === 'legal' ? (
+          {shown === 'legal' && baseTexts ? (
+            <LegalSettings
+              base={base}
+              baseError={baseError}
+              onRetry={() => setLegalLoads((n) => n + 1)}
+              own={{
+                bookingTerms: form.bookingTerms ?? '',
+                privacyPolicy: form.privacyPolicy ?? '',
+              }}
+              onText={(key, value) => setForm({ ...form, [key]: value || null })}
+              company={company}
+              onCompany={(key, value) => {
+                setCompany((current) => current && { ...current, [key]: value });
+                if (companyError === key) setCompanyError(null);
+              }}
+              companyError={companyError}
+              owner={session.role === 'owner'}
+              link={(key) =>
+                loc.onlineBookingEnabled && (loc[key] || loc.legalReady)
+                  ? `/${locale}/b/${loc.slug}/${key === 'bookingTerms' ? 'regulamin' : 'privacy'}`
+                  : null
+              }
+            />
+          ) : null}
+          {shown === 'legal' && !baseTexts ? (
             <section className="section" aria-labelledby="legal-title">
               <h2 id="legal-title">{t.legal.title}</h2>
               <p className="small muted">{t.legal.hint}</p>
@@ -1051,7 +1134,6 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                   />
                 </div>
               ))}
-              <span className="small muted">{t.legal.markdownHint}</span>
               {templateNote ? <p className="note">{t.legal.templateNote}</p> : null}
               {missing.length > 0 ? (
                 <p className="note" role="status">

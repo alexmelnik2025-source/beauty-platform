@@ -4,6 +4,7 @@ import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, expectAuditTextFits, installAuditSession } from './audit-business';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { openShopSettings } from './shop-screens';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -25,7 +26,7 @@ for (const width of [320, 1280]) {
       );
       await page.goto(app.url);
       await page.getByRole('tab', { name: pl.shop.open, exact: true }).click();
-      await page.getByRole('tab', { name: pl.navigation.shopSettingsTab, exact: true }).click();
+      await openShopSettings(page);
       await openImport(page, 'pl');
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       const retry = page.getByRole('button', { name: `${pl.day.refresh}: ${pl.shop.base.title}` });

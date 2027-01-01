@@ -51,10 +51,10 @@ it('keeps double taps local to each profile action even within the same clock ti
 });
 
 it('tracks instant jumps without intermediate scroll events after text reflows', () => {
-  const positions = { services: 100, team: 340, reviews: 590, about: 880 };
+  const positions = { services: 100, shop: 220, team: 340, reviews: 590, about: 880 };
   const offset = (tab: Tab) => positions[tab];
   expect(visibleTab(590, false, offset)).toBe('reviews');
-  Object.assign(positions, { team: 560, reviews: 1130, about: 1600 });
+  Object.assign(positions, { shop: 330, team: 560, reviews: 1130, about: 1600 });
   expect(visibleTab(590, false, offset)).toBe('team');
   expect(visibleTab(1480, true, offset)).toBe('about');
   expect(visibleTab(1128, false, offset)).toBe('reviews');

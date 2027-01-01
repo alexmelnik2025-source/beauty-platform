@@ -1,3 +1,5 @@
+import { settingsWords } from './settingsWords';
+
 /** Polish — the base dictionary; the other languages must have exactly the same keys. */
 export const pl = {
   sellerProfile: {
@@ -913,7 +915,7 @@ export const pl = {
     },
     openVisits: {
       title: 'Zamknij wizyty',
-      hint: 'Kliknij wizytę i zaznacz, czy klient przyszedł i jak zapłacił.',
+      hint: 'Wybierz dzień.',
       empty: 'Wszystkie wizyty są zamknięte.',
       loadError: 'Nie udało się wczytać niezamkniętych wizyt.',
       count: {
@@ -1027,7 +1029,7 @@ export const pl = {
     no: 'Nie',
     badRange: 'Dzień „Do” nie może być wcześniej niż „Od”.',
     added: 'Wolne zapisane. Klienci nie zobaczą wolnych terminów w tych dniach.',
-    saveWeek: 'Zapisz godziny',
+    saveWeek: 'Zapisz',
     weekSaved: 'Godziny pracy zapisane. Klienci widzą nowe wolne terminy.',
     teamOpen: 'Grafik zespołu',
     teamTitle: 'Grafik zespołu',
@@ -1321,7 +1323,7 @@ export const pl = {
     stockCsvHint:
       'Wszystkie produkty: cena, w magazynie, kończy się przy, co zamówić, cena zakupu i ile sprzedano w 30 dni — do zamówienia u dostawcy.',
     stockCsvFailed: 'Nie udało się zapisać pliku.',
-    outOfStock: 'Za mało sztuk w magazynie — popraw stan produktu w „Usługi”.',
+    outOfStock: 'Za mało sztuk w magazynie — popraw stan produktu w „Sklep”.',
     reserved: 'Klienci mają zarezerwowane sztuki. Najpierw anuluj rezerwacje tego produktu.',
     removeSaleFor: 'Usuń produkt — {name}',
     toHandTitle: 'Do wydania klientowi',
@@ -1729,7 +1731,6 @@ export const pl = {
     addDrink: 'Dodaj napój',
     drinkName: 'Nazwa',
     drinkNameError: 'Wpisz nazwę (1–30 znaków).',
-    removeDrinkAsk: 'Usunąć napój?',
     drinkPhotoFormat: 'Wybierz zdjęcie JPEG lub WebP do 2 MB.',
     changeDrinkPhoto: 'Zmień zdjęcie',
     open: 'Salon',
@@ -1756,20 +1757,11 @@ export const pl = {
     badPhone: 'Wpisz numer telefonu, np. 600 100 200.',
     rules: 'Zasady rezerwacji',
     lead: 'Najwcześniej: minut przed wizytą',
-    leadHint:
-      'Np. 60 — nikt nie umówi się na mniej niż godzinę przed wizytą. 0 — do ostatniej chwili.',
-    horizon: 'Najdalej: dni naprzód',
-    deadline: 'Klient może zmienić wizytę do: minut przed',
-    deadlineHint:
-      'Później klient może już tylko zadzwonić do salonu. 0 — do samego początku wizyty.',
     step: 'Godziny co',
-    stepMinutes: '{n} min',
-    stepHint: 'Co ile minut strona rezerwacji pokazuje wolne godziny.',
     badLead: 'Wpisz liczbę minut od 0 do 10080 (tydzień).',
     badHorizon: 'Wpisz liczbę dni od 1 do 365.',
     badDeadline: 'Wpisz liczbę minut od 0 do 10080 (tydzień).',
     languages: 'Języki w salonie',
-    languagesHint: 'W jakich językach rozmawiacie z klientami. Pokażemy je na stronie rezerwacji.',
     map: 'Miejsce na mapie katalogu',
     mapHint:
       'Nieobowiązkowe. W Mapach Google przytrzymaj palec na salonie — współrzędne pojawią się w polu wyszukiwania (np. 52.23251, 20.95634). Skopiuj je tutaj.',
@@ -1777,12 +1769,6 @@ export const pl = {
       'Salonu nie ma jeszcze na mapie katalogu — bez współrzędnych klienci widzą go tylko na liście.',
     badCoordinates: 'Wpisz dwie liczby oddzielone przecinkiem, np. 52.23251, 20.95634.',
     questions: 'Pytania przy rezerwacji',
-    questionsHint:
-      'Ostatni, nieobowiązkowy krok rezerwacji — klient odpowiada jednym dotknięciem albo pomija. Odpowiedzi widzi specjalista w wizycie.',
-    askMood: 'Jak klient chce spędzić wizytę (rozmowa, cisza, odpoczynek)',
-    askDrink: 'Coś do picia',
-    drinksOffered: 'Co macie w salonie?',
-    askNote: 'Informacja dla specjalisty (do 200 znaków)',
     country: 'Kraj i waluta',
     timeZone: 'Kraj i strefa czasowa',
     timeZoneHint: 'Godziny pracy, wizyty i e-maile są w czasie tej strefy.',
@@ -1794,20 +1780,9 @@ export const pl = {
     choiceSearch: 'Szukaj: {what}',
     choiceSearchPlaceholder: 'Wpisz kilka liter',
     choiceNone: 'Nic nie znaleziono.',
-    legal: 'Regulamin i prywatność',
-    legalHint:
-      'Klienci akceptują te teksty przy rezerwacji. Bez nich nie można włączyć rezerwacji online.',
-    terms: 'Regulamin rezerwacji',
-    privacy: 'Polityka prywatności',
-    markdownHint: 'Nagłówki: # Tytuł, ## Rozdział. Listy: 1. lub -. Pusta linia — nowy akapit.',
     useTemplate: 'Wstaw szablon',
-    replaceAsk: 'Zastąpić obecny tekst szablonem?',
-    replaceYes: 'Zastąp',
     replaceNo: 'Anuluj',
-    templateNote:
-      'Wstawiono szablon z danymi salonu. Uzupełnij pola w nawiasach { } i sprawdź treść z prawnikiem — to nie jest porada prawna. Tekst zapisze się po „Zapisz”.',
     missing: 'Do uzupełnienia: {list}',
-    legalRequired: 'Uzupełnij ten tekst, aby klienci mogli rezerwować online.',
     legalTooLong: 'Tekst jest za długi — najwyżej 50 000 znaków.',
     photos: 'Zdjęcia salonu',
     photosHint: 'Do 10 zdjęć wnętrza i pracy na stronie rezerwacji.',
@@ -1817,8 +1792,6 @@ export const pl = {
     photoRemoveAsk: 'Usunąć to zdjęcie ze strony rezerwacji?',
     photoRemoveYes: 'Tak, usuń',
     photoRemoved: 'Zdjęcie usunięte.',
-    legalTexts:
-      'Aby włączyć rezerwację online, salon potrzebuje regulaminu i polityki prywatności — dodaj je niżej w „Regulamin i prywatność”.',
     changedMeanwhile:
       'Ktoś inny właśnie zmienił dane salonu. Pokazujemy aktualne — wprowadź zmiany jeszcze raz.',
     photoAdd: '+ Dodaj zdjęcie',
@@ -2190,6 +2163,7 @@ export const pl = {
   },
   changeSalon: 'Zmień salon',
   signOut: 'Wyloguj się',
+  settings: settingsWords.pl,
   navigation: {
     calendar: 'Kalendarz',
     more: 'Więcej',
@@ -2206,8 +2180,6 @@ export const pl = {
     all: 'Wszystkie',
     active: 'Aktywne',
     salonDetails: 'Dane salonu',
-    unsaved: 'Niezapisane zmiany',
-    discard: 'Odrzuć',
     searchServices: 'Szukaj usług',
     noServices: 'Brak pasujących usług.',
     serviceCategories: 'Kategorie',
@@ -2500,7 +2472,7 @@ export const pl = {
     open: 'Sklep',
     back: '‹ Wróć',
     title: 'Sklep',
-    hint: 'Produkty, które klienci widzą na stronie salonu i mogą odebrać przy wizycie. Ceny i stan magazynu zmieniasz w „Usługi” → „Produkty”. Zdjęcia kart dodasz w panelu na komputerze.',
+    hint: 'Produkty, które klienci widzą na stronie salonu i mogą odebrać przy wizycie. Ceny i stan magazynu zmieniasz w „Sklep”. Zdjęcia kart dodasz w panelu na komputerze.',
     pickupOnly: 'Na start klient odbiera i płaci w salonie — bez płatności online i bez wysyłki.',
     summary: 'Pokazane klientom: {shown} z {all} produktów.',
     summaryOne: 'Pokazane klientom: {shown} z {all} produktu.',

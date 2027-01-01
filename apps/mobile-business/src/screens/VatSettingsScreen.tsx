@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type ComponentRef } from 'react';
-import { BackHandler, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type VatSettings } from '../api';
 import { parsePercent } from '../commissions';
 import {
@@ -20,6 +20,7 @@ import { Button, colors, ErrorText, Pressable } from '../ui';
 import { Rows } from './DayNetSummary';
 import { dayMoneyWords } from './dayMoneyWords';
 import { dayNetWords } from './dayNetWords';
+import { SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
 import { withNetworkTimeout } from './HistoryScreen';
 import { inventoryCache } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
@@ -142,14 +143,6 @@ export function VatSettingsScreen(props: {
     };
   }, [api, salon, t, attempt]);
 
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!busy) onBack();
-      return true;
-    });
-    return () => sub.remove();
-  }, [busy, onBack]);
-
   const change = saved && vatChange(saved, edits);
   const payer = edits.vatPayer ?? saved?.vatPayer ?? null;
 
@@ -170,13 +163,13 @@ export function VatSettingsScreen(props: {
     setError('');
   }
 
-  async function save() {
-    if (!change || busy) return;
+  async function save(): Promise<boolean> {
+    if (!change || busy) return false;
     setError('');
     if (change.invalid.length) {
       setChecked(true);
       inputs.current[change.invalid[0]!]?.focus();
-      return;
+      return false;
     }
     setRejected([]);
     setBusy(true);
@@ -193,7 +186,7 @@ export function VatSettingsScreen(props: {
         )
       ) {
         setError(t.error.generic);
-        return;
+        return false;
       }
       setSaved(settings);
       // The product list carries the rate for the margin.
@@ -201,6 +194,7 @@ export function VatSettingsScreen(props: {
       resetEdits();
       setChecked(false);
       setInfo(t.salon.saved);
+      return true;
     } catch (e) {
       const fields =
         change.body.vatPayer && e instanceof ApiError && e.code === 'VALIDATION_ERROR'
@@ -208,10 +202,22 @@ export function VatSettingsScreen(props: {
           : [];
       if (fields.length) setRejected(fields);
       else setError(errorText(e, t) || t.error.network);
+      return false;
     } finally {
       setBusy(false);
     }
   }
+
+  const check = useLeaveCheck({
+    t,
+    dirty: !!change,
+    what: t.settings.changed.vat,
+    busy,
+    save,
+    discard,
+  });
+  const back = () => check.leave(onBack);
+  useBackButton(back);
 
   const rate = (key: VatRate, label: string) => {
     const invalid = rejected.includes(key) || (checked && !!change?.invalid.includes(key));
@@ -265,7 +271,7 @@ export function VatSettingsScreen(props: {
         accessibilityRole="button"
         accessibilityLabel={props.backLabel}
         disabled={busy}
-        onPress={onBack}
+        onPress={back}
         style={s.back}
       >
         <Text style={s.bold}>‹ {props.backLabel}</Text>
@@ -344,7 +350,7 @@ export function VatSettingsScreen(props: {
               <Pressable
                 accessibilityRole="button"
                 disabled={busy || !onTeam}
-                onPress={onTeam}
+                onPress={() => onTeam && check.leave(onTeam)}
                 style={[s.row, payer && s.line]}
               >
                 <View style={{ flex: 1 }}>
@@ -364,26 +370,8 @@ export function VatSettingsScreen(props: {
           </>
         )}
       </FormScrollView>
-      {change && (
-        <View style={s.saveBar}>
-          {error ? <ErrorText>{error}</ErrorText> : null}
-          <View style={s.saveActions}>
-            <Text accessibilityLiveRegion="polite" style={s.bold}>
-              {t.navigation.unsaved}
-            </Text>
-            <View style={s.buttons}>
-              <Button
-                compact
-                kind="secondary"
-                label={t.navigation.discard}
-                disabled={busy}
-                onPress={discard}
-              />
-              <Button compact label={t.salon.save} busy={busy} onPress={save} />
-            </View>
-          </View>
-        </View>
-      )}
+      {change ? <SaveBar label={t.salon.save} busy={busy} error={error} onSave={save} /> : null}
+      {check.sheet}
     </View>
   );
 }
@@ -441,19 +429,4 @@ const s = StyleSheet.create({
     textAlign: 'right',
     ...Platform.select({ web: { fieldSizing: 'content' } }),
   },
-  saveBar: {
-    backgroundColor: colors.card,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-    padding: 8,
-    gap: 6,
-  },
-  saveActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, maxWidth: '100%' },
 });

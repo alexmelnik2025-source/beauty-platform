@@ -1,4 +1,5 @@
 import type { Dictionary } from './pl';
+import { settingsWords } from './settingsWords';
 
 export const it: Dictionary = {
   sellerProfile: {
@@ -918,7 +919,7 @@ export const it: Dictionary = {
     groups: { today: 'Oggi', yesterday: 'Ieri', earlier: 'In precedenza' },
     openVisits: {
       title: 'Chiudi appuntamenti',
-      hint: 'Tocchi un appuntamento e indichi se il cliente si è presentato e come ha pagato.',
+      hint: 'Scelga un giorno.',
       empty: 'Tutti gli appuntamenti sono chiusi.',
       loadError: 'Impossibile caricare gli appuntamenti ancora aperti.',
       count: {
@@ -1032,7 +1033,7 @@ export const it: Dictionary = {
     no: 'No',
     badRange: '«A» non può precedere «Da».',
     added: 'Assenza salvata. I clienti non vedranno orari liberi in quei giorni.',
-    saveWeek: 'Salva orari',
+    saveWeek: 'Salva',
     weekSaved: 'Orari salvati. I clienti vedono le nuove disponibilità.',
     teamOpen: 'Turni del team',
     teamTitle: 'Turni del team',
@@ -1743,7 +1744,6 @@ export const it: Dictionary = {
     addDrink: 'Aggiungi bevanda',
     drinkName: 'Nome',
     drinkNameError: 'Inserisca un nome (1–30 caratteri).',
-    removeDrinkAsk: 'Rimuovere la bevanda?',
     drinkPhotoFormat: 'Scelga una foto JPEG o WebP fino a 2 MB.',
     changeDrinkPhoto: 'Cambia foto',
     open: 'Salone',
@@ -1770,19 +1770,11 @@ export const it: Dictionary = {
     badPhone: 'Inserisca un telefono, ad es. 600 100 200.',
     rules: 'Regole di prenotazione',
     lead: 'Anticipo minimo in minuti',
-    leadHint: 'Ad es. 60 per prenotare almeno un’ora prima, 0 per prenotare fino all’ultimo.',
-    horizon: 'Anticipo massimo in giorni',
-    deadline: 'Modifiche del cliente fino a quanti minuti prima',
-    deadlineHint:
-      'Dopo il limite il cliente può solo chiamare il salone. Con 0 può modificare fino all’inizio.',
     step: 'Orari ogni',
-    stepMinutes: '{n} min',
-    stepHint: 'Intervallo in minuti tra gli orari liberi mostrati nella pagina di prenotazione.',
     badLead: 'Inserisca da 0 a 10080 minuti (una settimana).',
     badHorizon: 'Inserisca da 1 a 365 giorni.',
     badDeadline: 'Inserisca da 0 a 10080 minuti (una settimana).',
     languages: 'Lingue del salone',
-    languagesHint: 'Lingue parlate con i clienti, visibili sulla pagina di prenotazione.',
     map: 'Posizione sulla mappa del catalogo',
     mapHint:
       'Facoltativa. In Google Maps tenga premuto sul salone. Copi qui le coordinate dalla casella di ricerca (ad es. 52.23251, 20.95634).',
@@ -1790,12 +1782,6 @@ export const it: Dictionary = {
       'Il salone non è ancora sulla mappa del catalogo. Senza coordinate i clienti lo vedono solo in elenco.',
     badCoordinates: 'Inserisca due numeri separati da una virgola, ad es. 52.23251, 20.95634.',
     questions: 'Domande alla prenotazione',
-    questionsHint:
-      'Ultimo passaggio facoltativo. Il cliente risponde con un tocco o salta le domande. Il professionista vede le risposte nell’appuntamento.',
-    askMood: 'Come il cliente vuole trascorrere il tempo (conversazione, silenzio, relax)',
-    askDrink: 'Qualcosa da bere',
-    drinksOffered: 'Cosa offre il salone?',
-    askNote: 'Nota per il professionista (fino a 200 caratteri)',
     country: 'Paese e valuta',
     timeZone: 'Paese e fuso orario',
     timeZoneHint: 'Orari di lavoro, appuntamenti ed email seguono questo fuso orario.',
@@ -1807,21 +1793,9 @@ export const it: Dictionary = {
     choiceSearch: 'Cerca: {what}',
     choiceSearchPlaceholder: 'Digiti qualche lettera',
     choiceNone: 'Nessun risultato.',
-    legal: 'Condizioni e privacy',
-    legalHint:
-      'I clienti accettano questi testi alla prenotazione. Sono necessari per attivare le prenotazioni online.',
-    terms: 'Condizioni di prenotazione',
-    privacy: 'Informativa sulla privacy',
-    markdownHint:
-      'Titoli: # Titolo, ## Sezione. Elenchi: 1. o -. Una riga vuota inizia un nuovo paragrafo.',
     useTemplate: 'Inserisci modello',
-    replaceAsk: 'Sostituire il testo attuale con il modello?',
-    replaceYes: 'Sostituisci',
     replaceNo: 'Annulla',
-    templateNote:
-      'Modello in polacco inserito con i dati del salone. Compili i campi tra parentesi { } e verifichi il testo con un legale. Il modello non costituisce consulenza legale. Tocchi «Salva» per salvare il testo.',
     missing: 'Da compilare: {list}',
-    legalRequired: 'Aggiunga questo testo per consentire le prenotazioni online.',
     legalTooLong: 'Testo troppo lungo. Massimo 50.000 caratteri.',
     photos: 'Foto del salone',
     photosHint: 'Fino a 10 foto del salone e dei lavori sulla pagina di prenotazione.',
@@ -1831,8 +1805,6 @@ export const it: Dictionary = {
     photoRemoveAsk: 'Rimuovere questa foto dalla pagina di prenotazione?',
     photoRemoveYes: 'Sì, rimuovi',
     photoRemoved: 'Foto rimossa.',
-    legalTexts:
-      'Per attivare le prenotazioni online aggiunga sotto le condizioni di prenotazione e l’informativa sulla privacy in «Condizioni e privacy».',
     changedMeanwhile:
       'Qualcuno ha appena modificato i dati del salone. Ripeta le modifiche sui dati aggiornati qui mostrati.',
     photoAdd: '+ Aggiungi foto',
@@ -2204,6 +2176,7 @@ export const it: Dictionary = {
   },
   changeSalon: 'Cambia salone',
   signOut: 'Esci',
+  settings: settingsWords.en,
   navigation: {
     calendar: 'Calendario',
     more: 'Altro',
@@ -2220,8 +2193,6 @@ export const it: Dictionary = {
     all: 'Tutti',
     active: 'Attiva',
     salonDetails: 'Dati del salone',
-    unsaved: 'Modifiche non salvate',
-    discard: 'Scarta',
     searchServices: 'Cerca servizi',
     noServices: 'Nessun servizio corrispondente.',
     serviceCategories: 'Categorie',

@@ -10,6 +10,7 @@ import { VisitScreen } from '../src/screens/VisitScreen';
 import { Pressable } from '../src/ui';
 import { visitRows } from '../src/screens/visitRows';
 
+jest.mock('../src/storage', () => ({ tokenStore: { get: jest.fn() } }));
 jest.mock('../src/screens/profile/ProfileIcon', () => ({}));
 jest.mock('react-native', () => ({
   Platform: { OS: 'web' },

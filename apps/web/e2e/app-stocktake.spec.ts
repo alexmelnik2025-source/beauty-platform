@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type APIResponse } from '@playwri
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { openStock } from './shop-screens';
 
 const PASSWORD = 'e2e-password-123';
 const ADDRESS = freshAddress();
@@ -85,6 +86,7 @@ test('business app saves counted stock and shows the differences', async ({ brow
 
     await phone.getByRole('tab', { name: 'Sklep', exact: true }).click();
     const openStocktake = phone.getByRole('button', { name: 'Inwentaryzacja', exact: true });
+    await openStock(phone);
     await openStocktake.click();
     const stocktake = phone.getByTestId('stocktake');
     const pomade = stocktake.getByLabel('Na półce — Pomada');

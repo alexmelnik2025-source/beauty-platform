@@ -6,6 +6,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { chooseReportRange } from './report-period';
 
 const preview = useAuditPreview();
 const t = DICTIONARIES.ru;
@@ -52,10 +53,7 @@ test('distinguishes two Januaries with equal revenue in a custom report', async 
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await page.getByRole('tab', { name: t.navigation.more, exact: true }).click();
   await button(t.reports.open).click();
-  await button(t.reports.custom).tap();
-  await page.getByLabel(t.schedule.from, { exact: true }).fill('2025-01-16');
-  await page.getByLabel(t.schedule.to, { exact: true }).fill('2026-01-15');
-  await button(t.reports.showReport).tap();
+  await chooseReportRange(page, '2025-01-16', '2026-01-15', t.reports.showReport);
   const summary = page.getByTestId('report-summary');
   const bars = summary.getByRole('group', { name: t.reports.chartMonths }).getByRole('button');
   await expect(bars).toHaveCount(13);

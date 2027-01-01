@@ -4,6 +4,7 @@ import {
   openSalonProductFromMarket,
   mockMarketSalon,
   salonStock,
+  publishSalonStock,
 } from './market-fixture';
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
@@ -102,6 +103,7 @@ test('reserving the last piece updates the catalog until cancellation on the vis
 }) => {
   await page.route('**/v1/client/favorites', (r) => r.fulfill({ json: { items: [] } }));
   await signedIn(page, 'confirmed');
+  await publishSalonStock(page, salon);
   let reserved = false;
   const writes: string[] = [];
   const visitProducts = () => ({
@@ -149,7 +151,7 @@ test('reserving the last piece updates the catalog until cancellation on the vis
   await expectFits(row.getByText(/^12,99\s*zł$/));
   await row.click();
   await mockMarketSalon(page, salon);
-  await openSalonProductFromMarket(page, salon.name, 'Sklep', /^Serum regenerujące,/);
+  await openSalonProductFromMarket(page, salon.name, /^Serum regenerujące,/);
   const reserve = page.getByRole('button', {
     name: /^Odbiorę przy wizycie · .*Serum regenerujące: Salon IB$/,
   });
@@ -176,7 +178,7 @@ test('reserving the last piece updates the catalog until cancellation on the vis
   await entry.click();
   await expect(row).not.toContainText(pl.shop.soldOut);
   await row.click();
-  await openSalonProductFromMarket(page, salon.name, 'Sklep', /^Serum regenerujące,/);
+  await openSalonProductFromMarket(page, salon.name, /^Serum regenerujące,/);
   await expect(reserve).toBeEnabled();
   expect(writes).toEqual(['reserve', 'cancel']);
 });

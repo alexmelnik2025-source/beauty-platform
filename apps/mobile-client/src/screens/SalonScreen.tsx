@@ -1,7 +1,7 @@
 import { useLargeText } from './useLargeText';
 import { ServiceCard } from './ServiceCard';
 import { changeFavorite, favoriteFailure } from './FavoritesView';
-import { OldPrice } from './market/OldPrice';
+import { SalonShop } from './SalonShop';
 import { staffLanguageCodes } from '../staffLanguageCodes';
 import { SalonAction } from './SalonAction';
 import { SalonTabs } from './SalonTabs';
@@ -40,11 +40,10 @@ import {
   type PublicLocation,
 } from '../api';
 import { catalogLanguagesStore } from '../storage';
-import { ProductName, ProductPhoto } from './market/ProductCard';
 import { useSalonMarket } from '../clientMarket';
 import { MarketAddress } from './MarketAddress';
 import { ProductView } from './ShopScreen';
-import { baseName, salonCards, marketPrice, recentReads, salonShopProduct } from '../shop';
+import { baseName, recentReads, salonShopProduct } from '../shop';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import type { ClientAppointmentList } from '../api';
 import { API_URL, WEB_URL } from '../config';
@@ -75,7 +74,7 @@ import { buyWords } from './voucher/buyWords';
 import type { VoucherSalon } from '../voucherBuy';
 import { SalonMap } from '../SalonMap';
 import { hasCoordinates } from '../location';
-import { Button, Card, colors, ErrorText, Heading, Pressable, useProductSurface } from '../ui';
+import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 
 function hasText(value: unknown): boolean {
   return typeof value === 'string' && value.trim().length > 0;
@@ -121,13 +120,10 @@ export function SalonScreen(props: {
   const freeToday = availability?.date === today ? availability.ids : null;
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const surface = useProductSurface();
-  const [shopOpen, setShopOpen] = useState(false);
   const [products, setProducts] = useState<Awaited<ReturnType<ClientApi['salonProducts']>> | null>(
     null,
   );
   const [productId, setProductId] = useState<string | null>(null);
-  const [shopError, setShopError] = useState('');
   const [shopAttempt, setShopAttempt] = useState(0);
   const visitReads = useMemo(() => recentReads<ClientAppointmentList>(), [api, signedIn]);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -135,6 +131,7 @@ export function SalonScreen(props: {
   const positions = useRef<Partial<Record<Tab, number>>>({});
   const sections = useRef<Partial<Record<Tab, ComponentRef<typeof View> | null>>>({});
   const offset = (tab: Tab) => {
+    if (tab === 'shop' && !hasShop) return undefined;
     // Web layout callbacks report size changes, but a preceding section may move this one.
     if (Platform.OS === 'web') return (sections.current[tab] as HTMLElement | null)?.offsetTop;
     return positions.current[tab];
@@ -222,21 +219,23 @@ export function SalonScreen(props: {
     return () => controller.abort();
   }, [api, props.slug, locale, attempt]);
 
-  const { country, choose, ready } = useSalonMarket(shopOpen);
+  const { country, choose, ready } = useSalonMarket(true);
   useEffect(() => {
-    if (!shopOpen || !ready) return;
+    if (!ready) return;
     const controller = new AbortController();
-    setShopError('');
     setProducts(null);
     void withNetworkTimeout(api.salonProducts(props.slug, controller.signal, country))
       .then((list) => {
-        if (!controller.signal.aborted) setProducts(list);
+        if (controller.signal.aborted) return;
+        if (!Array.isArray(list?.products)) throw new TypeError('Incomplete salon products');
+        setProducts(list);
       })
-      .catch((e) => {
-        if (!controller.signal.aborted) setShopError(errorText(e, tRef.current));
-      });
+      // The shop is an extra on this page: without an answer it is simply not shown.
+      .catch(() => {});
     return () => controller.abort();
-  }, [api, props.slug, shopOpen, shopAttempt, ready, country]);
+  }, [api, props.slug, shopAttempt, ready, country]);
+
+  const hasShop = choose || !!products?.products.length;
 
   const [favoriteAttempt, setFavoriteAttempt] = useState(0);
   useEffect(() => {
@@ -314,8 +313,9 @@ export function SalonScreen(props: {
     );
   }
 
-  const product = products?.products.find((item) => item.id === productId);
-  if (products && product) {
+  const openProduct = () => {
+    const product = products?.products.find((item) => item.id === productId);
+    if (!products || !product) return null;
     const detail = salonShopProduct(salon, products, product);
     if (product.variantLabel && product.catalogProductId) {
       detail.name = baseName(product.name, product.variantLabel);
@@ -351,12 +351,14 @@ export function SalonScreen(props: {
         }
       />
     );
-  }
+  };
+  const productPage = openProduct();
 
   const groups = serviceGroups(salon);
   const address = addressText(salon);
   const labels = {
     services: t.salon.servicesTab,
+    ...(hasShop ? { shop: t.shop.title } : {}),
     team: t.salon.teamTab,
     reviews: t.salonReviews.title,
     about: t.salon.about,
@@ -397,8 +399,9 @@ export function SalonScreen(props: {
       <Text style={styles.icon}>{symbol}</Text>
     </Pressable>
   );
-  return (
-    <View style={{ flex: 1 }}>
+  const page = (
+    // Under an open product the page keeps its place.
+    <View style={{ flex: 1, display: productPage ? 'none' : 'flex' }}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
@@ -596,6 +599,23 @@ export function SalonScreen(props: {
             ) : null}
           </Section>
         </View>
+        {hasShop ? (
+          <View
+            style={styles.block}
+            ref={(node) => {
+              sections.current.shop = node;
+            }}
+            onLayout={sectionLayout('shop')}
+          >
+            <Section title={t.salon.shopTitle}>
+              {choose ? (
+                <MarketAddress t={t} locale={locale} />
+              ) : products ? (
+                <SalonShop shop={products} t={t} locale={locale} onOpen={setProductId} />
+              ) : null}
+            </Section>
+          </View>
+        ) : null}
         <View
           style={styles.block}
           ref={(node) => {
@@ -706,63 +726,6 @@ export function SalonScreen(props: {
             </View>
           ) : null}
           <View style={styles.actionList}>
-            <SalonAction
-              icon="bag"
-              title={t.salon.shopTitle}
-              label={t.shop.title}
-              hint={t.salon.shopHint}
-              expanded={shopOpen}
-              onPress={() => setShopOpen(!shopOpen)}
-            />
-            {shopOpen &&
-              (choose ? (
-                <MarketAddress t={t} locale={locale} />
-              ) : shopError ? (
-                <View>
-                  <ErrorText>{shopError}</ErrorText>
-                  <Button label={t.retry} onPress={() => setShopAttempt((n) => n + 1)} />
-                </View>
-              ) : !products ? (
-                <ActivityIndicator accessibilityLabel={t.shop.title} />
-              ) : products.products.length === 0 ? (
-                <Text role="status">{t.shop.empty}</Text>
-              ) : (
-                salonCards(products.products).map((item) => {
-                  const price = marketPrice(item.priceGrosze, products.currency, locale);
-                  const label = [item.name, item.brand, price, !item.available && t.shop.soldOut]
-                    .filter(Boolean)
-                    .join(', ');
-                  return (
-                    <Pressable
-                      key={item.id}
-                      accessibilityRole="button"
-                      accessibilityLabel={label}
-                      style={({ pressed }) => [
-                        styles.productRow,
-                        large && styles.stack,
-                        pressed && { opacity: 0.6 },
-                      ]}
-                      onPress={() => setProductId(item.id)}
-                    >
-                      <View style={[styles.productPhoto, surface]}>
-                        <ProductPhoto id={item.photoId} />
-                      </View>
-                      <View style={{ flex: large ? undefined : 1, gap: 3 }}>
-                        <ProductName expanded={large} name={item.name} />
-                        <OldPrice
-                          offer={{ ...item, currency: products.currency }}
-                          locale={locale}
-                        />
-                        <Text style={styles.productLabel}>{price}</Text>
-                        {!item.available && (
-                          <Text style={styles.productLabel}>{t.shop.soldOut}</Text>
-                        )}
-                      </View>
-                    </Pressable>
-                  );
-                })
-              ))}
-
             <VoucherCheck api={api} t={t} locale={locale} slug={salon.slug} />
             <SalonAction
               icon="share"
@@ -837,6 +800,12 @@ export function SalonScreen(props: {
           onPress={() => props.onBook(salon)}
         />
       </View>
+    </View>
+  );
+  return (
+    <View style={{ flex: 1 }}>
+      {page}
+      {productPage ? <View style={{ flex: 1 }}>{productPage}</View> : null}
     </View>
   );
 }
@@ -970,18 +939,6 @@ const styles = StyleSheet.create({
   },
   voucherText: { flexShrink: 1, color: colors.card, fontSize: 16, fontWeight: '700' },
   stack: { flexDirection: 'column', alignItems: 'stretch' },
-  productRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 10,
-    backgroundColor: colors.card,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  productPhoto: { width: 60, height: 60, borderRadius: 10, overflow: 'hidden' },
-  productLabel: { color: colors.ink, fontSize: 15 },
   actions: {
     position: 'absolute',
     top: 10,

@@ -6,6 +6,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { openCourier, openShopSettings } from './shop-screens';
 
 const appUrl = useAuditPreview();
 test.use({ isMobile: true, locale: 'pl-PL' });
@@ -35,8 +36,12 @@ for (const width of [320, 390]) {
     const open = async () => {
       await page.goto(appUrl());
       await page.getByRole('tab', { name: pl.shop.open, exact: true }).click();
-      await page.getByRole('tab', { name: pl.navigation.shopSettingsTab, exact: true }).click();
-      const heading = page.getByRole('heading', { name: pl.shop.title, exact: true });
+      await openShopSettings(page);
+      await openCourier(page);
+      const heading = page.getByRole('heading', {
+        name: pl.businessMenu.shopSettings,
+        exact: true,
+      });
       await expect(heading).toBeVisible();
       const fontSize = () => heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
       const original = await fontSize();
@@ -49,7 +54,6 @@ for (const width of [320, 390]) {
     const price = page.getByRole('textbox', { name: /Cena dostawy/ });
     const threshold = page.getByRole('textbox', { name: /Darmowa dostawa od/ });
     const save = page.getByRole('button', { name: pl.shipping.save });
-    await expect(page.getByRole('heading', { name: pl.businessMenu.shopSettings })).toHaveCount(0);
     await expect(shipping).toHaveAttribute('aria-expanded', 'true');
     await shipping.click();
     await expect(shipping).toHaveAttribute('aria-expanded', 'false');

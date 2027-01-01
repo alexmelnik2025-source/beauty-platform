@@ -9,6 +9,7 @@ import {
   scaleAuditText,
 } from './audit-business';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { openShopSettings } from './shop-screens';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.use({ viewport: { width: 320, height: 740 }, isMobile: true, locale: 'pl-PL' });
@@ -152,7 +153,7 @@ test('Base reports an unavailable service and an overdue update, then recovers a
   });
   await page.goto(app.url);
   await page.getByRole('tab', { name: pl.shop.open, exact: true }).click();
-  await page.getByRole('tab', { name: pl.navigation.shopSettingsTab, exact: true }).click();
+  await openShopSettings(page);
   await openImport(page, 'pl');
   const title = page.getByRole('heading', { name: s.title, exact: true });
   await scaleAuditText(page, title);

@@ -16,7 +16,7 @@ import type {
   UpdateLocationInput,
   UpdateOrganizationInput,
 } from './organizations.schemas';
-import { BOOKING_TERMS_TEMPLATE_PL, PRIVACY_POLICY_TEMPLATE_PL } from './legal-templates';
+import { baseLegalTexts, effectiveLegalTexts } from './legal-texts';
 import { LocationAccessService } from './location-access.service';
 import { membershipPermissions } from './permissions';
 import { slugify } from './slug';
@@ -64,32 +64,27 @@ const legalTextsRequired = (): AppException =>
   new AppException(
     HttpStatus.UNPROCESSABLE_ENTITY,
     'LEGAL_TEXTS_REQUIRED',
-    'Write the booking terms and the privacy policy before switching online booking on',
+    'Write the booking terms and the privacy policy, or complete the company details',
   );
 
 /**
  * Online booking needs the salon's booking terms and privacy policy: they cannot be missing when
- * booking is being switched on, nor be removed while it is on. Salons that were already taking
- * bookings before the texts existed keep working until they change either of these.
+ * booking is being switched on, nor be removed while it is on. An empty text counts as written when
+ * the base text is complete (owner 01.01.2027), so a detail the base text needs (the last contact,
+ * the country) cannot be taken away either. Salons that were already taking bookings before the
+ * texts existed keep working until they change either of these. Both rows come with the texts
+ * clients read (withLegalTexts).
  */
 function assertLegalTexts(
-  before: Pick<Location, 'onlineBookingEnabled'> | null,
+  before: Pick<Location, 'onlineBookingEnabled' | 'bookingTerms' | 'privacyPolicy'> | null,
   after: Pick<Location, 'onlineBookingEnabled' | 'bookingTerms' | 'privacyPolicy'>,
   fields: { bookingTerms?: string | null; privacyPolicy?: string | null },
 ): void {
   if (!after.onlineBookingEnabled || (after.bookingTerms && after.privacyPolicy)) return;
   const switchingOn = !before?.onlineBookingEnabled;
   const removingText = fields.bookingTerms === null || fields.privacyPolicy === null;
-  if (switchingOn || removingText) throw legalTextsRequired();
-}
-
-/** Placeholders like {KRS} that are still in a text, each once, in order. */
-export function placeholdersIn(text: string): string[] {
-  return [...new Set([...text.matchAll(/\{([A-Z_]+)\}/g)].map((m) => `{${m[1]}}`))];
-}
-
-function fillPlaceholders(text: string, values: Record<string, string | null>): string {
-  return text.replace(/\{([A-Z_]+)\}/g, (match, key: string) => values[key] ?? match);
+  const losingText = !!before?.bookingTerms && !!before.privacyPolicy;
+  if (switchingOn || removingText || losingText) throw legalTextsRequired();
 }
 
 function toOrganization(
@@ -101,6 +96,8 @@ function toOrganization(
     id: org.id,
     name: org.name,
     nip: canManageSettings ? org.nip : null,
+    address: canManageSettings ? org.address : null,
+    registryNumber: canManageSettings ? org.registryNumber : null,
     country: org.country,
     role,
     createdAt: org.createdAt.toISOString(),
@@ -110,9 +107,11 @@ function toOrganization(
 function toLocation(
   location: Location & { drinkMenu?: MenuRow[] },
   membership: MembershipContext,
+  legalReady?: boolean,
 ): LocationResponse {
   return {
     ...location,
+    legalReady,
     controlledAccounting: staffSettles(location),
     // Legal drafts can contain company details and are not yet on the booking page.
     ...(!membership.permissions.manageSettings && !location.onlineBookingEnabled
@@ -245,7 +244,7 @@ export class OrganizationsService {
           // can we see its history entry and roll back a claim on the old link.
           if (await tx.locationSlugHistory.findUnique({ where: { slug } })) throw slugTaken();
           await saveDrinkMenu(tx, created.id, undefined, fields.drinks);
-          assertLegalTexts(null, created, fields);
+          assertLegalTexts(null, await this.withLegalTexts(tx, created), fields);
           await this.audit.record(
             {
               organizationId: membership.organizationId,
@@ -258,7 +257,7 @@ export class OrganizationsService {
           );
           return created;
         });
-        return toLocation(location, membership);
+        return toLocation(location, membership, await this.legalReady(location));
       } catch (error) {
         const taken =
           isUniqueViolation(error) ||
@@ -297,7 +296,7 @@ export class OrganizationsService {
       where: { locationId },
       ...menuQuery,
     });
-    return toLocation({ ...location, drinkMenu }, membership);
+    return toLocation({ ...location, drinkMenu }, membership, await this.legalReady(location));
   }
 
   /** Owners, and managers of this location. Rejects stale versions instead of overwriting. */
@@ -322,19 +321,8 @@ export class OrganizationsService {
     assertCoordinatePair(fields);
     try {
       const location = await this.prisma.$transaction(async (tx) => {
-        const before = await tx.location.findUnique({
-          where: { id: locationId },
-          select: {
-            country: true,
-            currency: true,
-            onlineBookingEnabled: true,
-            slug: true,
-            reminderDaysBefore: true,
-            reminderHoursBefore: true,
-            settlementMode: true,
-            countCash: true,
-          },
-        });
+        const before = await tx.location.findUnique({ where: { id: locationId } });
+        const readBefore = before && (await this.withLegalTexts(tx, before));
         // Never rewrite a legacy currency when saving unrelated settings. Moving to a
         // different currency requires an explicit matching pair from the owner.
         if (before && (fields.country !== undefined || fields.currency !== undefined)) {
@@ -387,7 +375,7 @@ export class OrganizationsService {
           where: { id: locationId },
           include: { drinkMenu: menuQuery },
         });
-        assertLegalTexts(before, after, fields);
+        assertLegalTexts(readBefore, await this.withLegalTexts(tx, after), fields);
         for (const [field, stage] of [
           ['reminderDaysBefore', 'client_reminder_days'],
           ['reminderHoursBefore', 'client_reminder'],
@@ -402,7 +390,7 @@ export class OrganizationsService {
         }
         return after;
       });
-      return toLocation(location, membership);
+      return toLocation(location, membership, await this.legalReady(location));
     } catch (error) {
       if (isUniqueViolation(error)) throw slugTaken();
       throw error;
@@ -410,7 +398,8 @@ export class OrganizationsService {
   }
   /**
    * The Polish templates of docs/legal with what the platform already knows about the salon
-   * filled in. Nothing is saved: the salon reads, completes and saves the texts itself.
+   * filled in. Nothing is saved: these are the texts clients read while the salon has not written
+   * its own; `missing` names the company details still to be given.
    */
   async legalTemplates(
     membership: MembershipContext,
@@ -420,23 +409,20 @@ export class OrganizationsService {
     const org = await this.prisma.organization.findUniqueOrThrow({
       where: { id: membership.organizationId },
     });
-    const deadline = location.clientCancelDeadlineMinutes;
-    const values: Record<string, string | null> = {
-      NAZWA_SALONU: location.name,
-      ADRES_SALONU: `${location.addressLine}, ${location.postalCode} ${location.city}`,
-      NAZWA_FIRMY: org.name,
-      NIP: org.nip,
-      TELEFON: location.phone,
-      EMAIL: location.email,
-      GODZINY_PRZED: deadline > 0 && deadline % 60 === 0 ? String(deadline / 60) : null,
-      LINK_POLITYKA: `${this.config.APP_WEB_URL}/pl/b/${location.slug}/privacy`,
-    };
-    const bookingTerms = fillPlaceholders(BOOKING_TERMS_TEMPLATE_PL, values);
-    const privacyPolicy = fillPlaceholders(PRIVACY_POLICY_TEMPLATE_PL, values);
-    return {
-      bookingTerms,
-      privacyPolicy,
-      missing: placeholdersIn(`${bookingTerms}\n${privacyPolicy}`),
-    };
+    return baseLegalTexts(org, location, this.config.APP_WEB_URL);
+  }
+
+  private async withLegalTexts(db: Pick<PrismaService, 'organization'>, location: Location) {
+    if (location.bookingTerms && location.privacyPolicy) return location;
+    const org = await db.organization.findUniqueOrThrow({
+      where: { id: location.organizationId },
+    });
+    return { ...location, ...effectiveLegalTexts(org, location, this.config.APP_WEB_URL) };
+  }
+
+  /** Are both texts there for clients — the salon's own or the complete base ones? */
+  private async legalReady(location: Location): Promise<boolean> {
+    const texts = await this.withLegalTexts(this.prisma, location);
+    return !!texts.bookingTerms && !!texts.privacyPolicy;
   }
 }

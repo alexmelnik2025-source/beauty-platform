@@ -80,7 +80,6 @@ for (const { title, orders, form } of [
         products: [{ id: 'sku', name: 'Serum', priceGrosze: 4500, available: true }],
       });
       await page.goto(app.url + '/pl/b/studio');
-      await page.getByRole('button', { name: t.shop.title, exact: true }).click();
       await page.getByRole('button', { name: /^Serum/ }).click();
       await page.getByRole('button', { name: /Dostawa kurierem/ }).click();
       const labels = [

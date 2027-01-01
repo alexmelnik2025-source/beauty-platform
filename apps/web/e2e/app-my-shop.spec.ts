@@ -10,6 +10,7 @@ import {
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { backInShop, openShopSettings, openStock } from './shop-screens';
 
 /**
  * Task Q3 (part 2c): "Sklep" in the business app (web preview of apps/mobile-business). The
@@ -127,14 +128,21 @@ test('"Sklep" in the business app: shown to clients, a catalogue card, the Shop 
     await signInToApp(app, businessApp.url, OWNER);
     await app.getByRole('tab', { name: 'Sklep', exact: true }).click();
     await expect(app.getByRole('heading', { name: 'Sklep', exact: true })).toBeVisible();
-    await expect(app.getByRole('tab', { name: 'Produkty', selected: true })).toBeVisible();
+    await expect(app.getByRole('heading', { name: 'Produkty', exact: true })).toBeVisible();
+    // The count is among the stock tools: "⚙ Ustawienia" → "Magazyn".
+    const shown = async (text: string) => {
+      await openStock(app);
+      await expect(app.getByText(text)).toBeVisible();
+      await backInShop(app);
+      await backInShop(app);
+    };
     const productName = app.getByText('Pomada Reuzel różowa');
     await expect(productName).toBeVisible();
     expect(await productName.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(
       1,
     );
     await expect(app.getByText(/4 szt\./)).toBeVisible();
-    await expect(app.getByText('Pokazane klientom: 0 z 1 produktu.')).toBeVisible();
+    await shown('Pokazane klientom: 0 z 1 produktu.');
     const row = app.getByRole('button', { name: 'Pomada Reuzel różowa', exact: true });
     await row.click();
 
@@ -142,8 +150,8 @@ test('"Sklep" in the business app: shown to clients, a catalogue card, the Shop 
     await expect(salonSwitch).not.toBeChecked();
     await salonSwitch.click();
     await expect(salonSwitch).toBeChecked();
-    await row.click();
-    await expect(app.getByText('Pokazane klientom: 1 z 1 produktu.')).toBeVisible();
+    await backInShop(app);
+    await shown('Pokazane klientom: 1 z 1 produktu.');
     await row.click();
     await expect(salonSwitch).toBeChecked();
     await expect(app.getByText(/wybierz kartę produktu z katalogu/)).toBeVisible();
@@ -166,7 +174,7 @@ test('"Sklep" in the business app: shown to clients, a catalogue card, the Shop 
     await expect(market).toBeChecked();
 
     // A wax, shown to clients at once.
-    await app.getByRole('button', { name: 'Pomada Reuzel różowa', exact: true }).click();
+    await backInShop(app);
     await app.getByRole('button', { name: '+ Dodaj produkt', exact: true }).click();
     await app.getByLabel('Nazwa', { exact: true }).fill('Wosk matowy');
     await app.getByRole('button', { name: 'Dalej', exact: true }).click();
@@ -182,7 +190,7 @@ test('"Sklep" in the business app: shown to clients, a catalogue card, the Shop 
     await expect(app.getByRole('button', { name: 'Wosk matowy' })).not.toContainText(
       'Na stronie salonu',
     );
-    await expect(app.getByText('Pokazane klientom: 2 z 2 produktów.')).toBeVisible();
+    await shown('Pokazane klientom: 2 z 2 produktów.');
 
     // What the "Sklep" tab answers.
     const shop = await json<{ products: { id: string; offers: { priceGrosze: number }[] }[] }>(
@@ -213,7 +221,7 @@ test('A06 · the owner creates a seller and reopens the submitted profile at 320
     const page = await context.newPage();
     await signInToApp(page, business.url, email);
     await page.getByRole('tab', { name: 'Sklep', exact: true }).click();
-    await page.getByRole('tab', { name: 'Ustawienia', exact: true }).click();
+    await openShopSettings(page);
     const button = (name: string | RegExp) =>
       page.getByRole('button', { name, exact: typeof name === 'string' });
     const profile = button('Profil sprzedawcy');

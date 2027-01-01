@@ -65,7 +65,7 @@ function setup() {
   let market: ReturnType<typeof useMarketStock>;
   let cart: ReturnType<typeof useBasketStock>;
   function Probe() {
-    market = useMarketStock(api, false, 'market', undefined, true, '', null, undefined, onRead);
+    market = useMarketStock(api, undefined, true, '', null, undefined, onRead);
     cart = useBasketStock(api, items, basket, onFresh);
     return null;
   }

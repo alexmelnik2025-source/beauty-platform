@@ -44,7 +44,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const)
         const button = (name: string | RegExp) => page.getByRole('button', { name });
         await page.getByRole('tab', { name: t.navigation.market, exact: true }).click();
         await button(/^Serum MZ,/).click();
-        await openSalonProductFromMarket(page, salon.name, t.shop.title, /^Serum MZ,/);
+        await openSalonProductFromMarket(page, salon.name, /^Serum MZ,/);
         await button(fill(t.shipping.courier, { price: '0 zł' })).click();
         await button(shippingSummary[locale].details).click();
         await expect(page.getByText(fill(t.shipping.free, { price: product }))).toBeVisible();

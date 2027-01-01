@@ -13,13 +13,17 @@ import { formatPrice } from '../day';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { visitSaleProducts, type VisitSaleProduct } from '../stock';
-import { Button, Card, colors, ErrorText } from '../ui';
+import type { Cart, CartLine } from '../counterSale';
+import { Button, colors, ErrorText } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import { reservations } from './ShippingOrderRow';
 import { saleProductsWords } from './saleProductsWords';
 import { usedProductsWords } from './usedProductsWords';
+import { BillSales } from './BillSales';
+import { SaleSheet } from './SaleSheet';
 import { ProductPickerSheet } from './ProductPickerSheet';
+import { UsedProductsRow } from './UsedProductsRow';
 import { PendingVisitWrites, VisitReadError } from './VisitCouponsSection';
 
 // Validate before caching or publishing a total. A malformed write response
@@ -83,7 +87,9 @@ function sellerMatches(sales: VisitProductSales, change: SellerChange) {
 }
 
 type PendingSale =
-  SellerChange | { removedId: string } | { id: string; before: number; confirmed?: () => void };
+  | SellerChange
+  | { removedId: string }
+  | { id: string; before: number; count?: number; confirmed?: () => void };
 const pendingSales = new WeakMap<SalonChoice, Map<string, PendingSale>>();
 const salesWrites = new PendingVisitWrites();
 
@@ -95,8 +101,31 @@ export function invalidateSaleStock(salon: SalonChoice, salesChanged: boolean) {
   if (salesChanged) salesCache.clear(salon);
 }
 
+/** A read joined from the screen just left is given up with that screen: then read it here. */
+async function readAfterJoined<T>(
+  cache: SalonReadCache<T>,
+  salon: SalonChoice,
+  fetchValue: () => Promise<T>,
+  key?: string,
+) {
+  let own = false;
+  const read = () =>
+    cache.read(
+      salon,
+      () => {
+        own = true;
+        return fetchValue();
+      },
+      key,
+    );
+  return read().catch((cause: unknown) => {
+    if (own) throw cause;
+    return read();
+  });
+}
+
 function readCatalogue(api: BusinessApi, salon: SalonChoice) {
-  return catalogueCache.read(salon, async () => {
+  return readAfterJoined(catalogueCache, salon, async () => {
     const list = await withNetworkTimeout(api.products(salon.orgId, salon.locationId));
     return visitSaleProducts(list);
   });
@@ -117,6 +146,14 @@ type ProductSalesProps = {
   /** The visit shows only the total; the list with its buttons is elsewhere. */
   totalOnly?: boolean;
   onTotal?: (value: number) => void;
+  /** The bill of an open visit: its products and, for whoever may sell, "Sale +". */
+  placeSales?: (bill: ReactNode) => void;
+  maySell?: boolean;
+  /** Before the first sale of a confirmed visit: marks it as "came". False: that did not work. */
+  prepare?: () => Promise<unknown>;
+  /** True while the sum of the bill is not known for sure, so nobody pays the old one. */
+  onBusy?: (busy: boolean) => void;
+  onSales?: (sales: VisitProductSales) => void;
 };
 
 /**
@@ -138,10 +175,13 @@ function VisitSales(props: ProductSalesProps) {
   const words = usedProductsWords[props.locale];
   const [products, setProducts] = useState<VisitSaleProduct[]>([]);
   const [sales, setSales] = useState<VisitProductSales | null>(null);
-  const { onTotal } = props;
-  useEffect(() => {
-    if (sales) onTotal?.(sales.totalGrosze);
-  }, [sales, onTotal]);
+  const { onTotal, onSales } = props;
+  // In the same commit as the end of the sale: the old sum is never offered for payment.
+  useLayoutEffect(() => {
+    if (!sales) return;
+    onTotal?.(sales.totalGrosze);
+    onSales?.(sales);
+  }, [sales, onTotal, onSales]);
   const [readAttempt, setReadAttempt] = useState(0);
   const [readFailure, setReadFailure] = useState<{ cause: unknown; attempt: number } | null>(null);
   const [catalogueAttempt, setCatalogueAttempt] = useState(0);
@@ -153,7 +193,18 @@ function VisitSales(props: ProductSalesProps) {
   const submitting = useRef(false);
   const [writing, setWriting] = useState(false);
   const [refreshingCatalogue, setRefreshingCatalogue] = useState(false);
-  const busy = writing || checking || refreshingCatalogue;
+  const [cart, setCart] = useState<Cart>({});
+  const [cartOpen, setCartOpen] = useState(false);
+  const addingCart = useRef(false);
+  const [cartBusy, setCartBusy] = useState(false);
+  const busy = writing || checking || refreshingCatalogue || cartBusy;
+  const unsure = writing || checking || cartBusy;
+  const { onBusy } = props;
+  useLayoutEffect(() => {
+    if (!unsure || !onBusy) return;
+    onBusy(true);
+    return () => onBusy(false);
+  }, [unsure, onBusy]);
   const [error, setError] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   /** The sales when the sale sheet was opened (null: closed), to say what was added since. */
@@ -191,7 +242,8 @@ function VisitSales(props: ProductSalesProps) {
     async function load() {
       await salesWrites.waitFor(salon, appointmentId);
       if (!active) return;
-      const sold = await salesCache.read(
+      const sold = await readAfterJoined(
+        salesCache,
         salon,
         () =>
           withNetworkTimeout(api.productSales(salon.orgId, salon.locationId, appointmentId)).then(
@@ -217,6 +269,7 @@ function VisitSales(props: ProductSalesProps) {
     void load().catch((cause: unknown) => {
       if (!active) return;
       setSaleStart(null);
+      setCartOpen(false);
       setReadFailure({ cause, attempt: readAttempt });
     });
     return () => {
@@ -299,23 +352,94 @@ function VisitSales(props: ProductSalesProps) {
         if (change === 'used') setRefreshingCatalogue(true);
         else {
           setRefreshingCatalogue(false);
-          // Keep the list while it reloads, without the piece just sold. The server has the last
+          // Keep the list while it reloads, without the pieces just sold. The server has the last
           // word: it refuses a piece that is gone or put aside for a client.
           if ('id' in change)
             setProducts((list) =>
               list.map((x) =>
                 x.id === change.id && x.stockQuantity !== null
-                  ? { ...x, stockQuantity: x.stockQuantity - 1 }
+                  ? { ...x, stockQuantity: x.stockQuantity - (change.count ?? 1) }
                   : x,
               ),
             );
         }
         setCatalogueAttempt((n) => n + 1);
       }
+      return sold;
     } finally {
       submitting.current = false;
       if (!signal.aborted) setWriting(false);
     }
+  };
+
+  /** Each product is one request; what is not confirmed yet stays chosen. */
+  async function addCart(lines: CartLine[]) {
+    if (addingCart.current || !sales) return;
+    addingCart.current = true;
+    setCartBusy(true);
+    setError('');
+    try {
+      if (!props.completed && (await props.prepare?.()) === false) {
+        // The reason is written on the screen under the sheet.
+        setCartOpen(false);
+        return;
+      }
+      let latest = sales;
+      for (const [index, { product, quantity: count }] of lines.entries()) {
+        const onSold = () => {
+          setCart(({ [product.id]: _, ...rest }) => rest);
+          if (index === lines.length - 1) setCartOpen(false);
+        };
+        const next = await run(
+          () => api.addProductSale(salon.orgId, salon.locationId, appointmentId, product.id, count),
+          onSold,
+          { id: product.id, before: quantity(latest, product.id), count, confirmed: onSold },
+        );
+        if (!next) return;
+        latest = next;
+      }
+    } finally {
+      addingCart.current = false;
+      setCartBusy(false);
+    }
+  }
+
+  const removeSale = (s: VisitProductSales['sales'][number]) => (
+    <Button
+      kind="link"
+      label={p.removeSale}
+      a11yLabel={fill(p.removeSaleFor, { name: s.name })}
+      disabled={busy && !refreshingCatalogue}
+      onPress={() =>
+        void run(
+          () => api.removeProductSale(salon.orgId, salon.locationId, appointmentId, s.id),
+          undefined,
+          { removedId: s.id },
+        )
+      }
+    />
+  );
+  const saleCredit = (s: VisitProductSales['sales'][number]) => (
+    <SaleCredit
+      api={api}
+      t={t}
+      salon={salon}
+      busy={writing || checking}
+      credit={s}
+      visitStaffId={props.visitStaffId}
+      onSelect={(id) =>
+        void run(() => changeSaleStaff(api, salon, appointmentId, s.id, id), undefined, {
+          saleId: s.id,
+          saleStaffId: id,
+        })
+      }
+    />
+  );
+  const listShown = props.completed && !props.totalOnly;
+
+  const openPicker = () => {
+    setUsedError('');
+    setPickerOpen(true);
   };
 
   if (readFailure) {
@@ -354,46 +478,14 @@ function VisitSales(props: ProductSalesProps) {
         </View>
       )}
       {canChange && products.length > 0 && (usedProducts.length > 0 || !props.hideEmptyUsed) && (
-        <UsedProductsCard place={props.placeUsedProducts}>
-          <Text role="heading" style={styles.usedTitle}>
-            {words.title}
-          </Text>
-          <Text style={styles.muted}>{words.hint}</Text>
-          {usedProducts.map((product) => (
-            <View key={product.id} style={styles.row}>
-              <Text style={styles.name}>{product.name}</Text>
-              <Text style={styles.muted}>{fill(t.shop.pieces, { n: '1' })}</Text>
-              <Button
-                kind="link"
-                label="×"
-                a11yLabel={fill(p.removeFor, { name: product.name })}
-                disabled={busy}
-                onPress={() => {
-                  setUsedError('');
-                  void run(
-                    () =>
-                      api.setUsedProduct(
-                        salon.orgId,
-                        salon.locationId,
-                        appointmentId,
-                        product.id,
-                        false,
-                      ),
-                    undefined,
-                    'used',
-                  );
-                }}
-              />
-            </View>
-          ))}
-          <Button
-            kind="secondary"
-            label={usedProducts.length ? words.more : words.mark}
+        <Placed testID="visit-used-products" place={props.placeUsedProducts}>
+          <UsedProductsRow
+            api={api}
+            salon={salon}
+            words={words}
+            products={usedProducts}
             disabled={busy}
-            onPress={() => {
-              setUsedError('');
-              setPickerOpen(true);
-            }}
+            onOpen={openPicker}
           />
           {pickerOpen && (
             <ProductPickerSheet
@@ -403,6 +495,7 @@ function VisitSales(props: ProductSalesProps) {
               t={t}
               products={products}
               usedIds={sales.usedProductIds ?? []}
+              editable
               busy={busy}
               error={usedError}
               money={money}
@@ -410,7 +503,7 @@ function VisitSales(props: ProductSalesProps) {
                 setPickerOpen(false);
                 setUsedError('');
               }}
-              onAdd={(ids) => {
+              onAdd={(ids, removed = []) => {
                 const signal = lifetime.current?.signal;
                 setUsedError('');
                 void run(
@@ -425,12 +518,13 @@ function VisitSales(props: ProductSalesProps) {
                       setSales(latest);
                       checkUsed.current = false;
                     }
-                    for (const id of ids) {
+                    for (const id of [...ids, ...removed]) {
                       if (signal?.aborted) break;
-                      if (latest.usedProductIds?.includes(id)) continue;
+                      const used = ids.includes(id);
+                      if (!!latest.usedProductIds?.includes(id) === used) continue;
                       checkUsed.current = true;
                       latest = await api
-                        .setUsedProduct(salon.orgId, salon.locationId, appointmentId, id, true)
+                        .setUsedProduct(salon.orgId, salon.locationId, appointmentId, id, used)
                         .then(checkedSales);
                       checkUsed.current = false;
                       if (!signal?.aborted) setSales(latest);
@@ -458,9 +552,60 @@ function VisitSales(props: ProductSalesProps) {
             </>
           )}
           {!pickerOpen && usedError ? <ErrorText>{usedError}</ErrorText> : null}
-        </UsedProductsCard>
+        </Placed>
       )}
-      {props.completed && !props.totalOnly && (
+      {props.placeSales && (sales.sales.length > 0 || (canChange && props.maySell)) && (
+        <Placed place={props.placeSales}>
+          <BillSales
+            api={api}
+            t={t}
+            locale={props.locale}
+            salon={salon}
+            sales={sales.sales}
+            cardId={(id) => products.find((x) => x.id === id)?.catalogProductId ?? null}
+            error={listShown || cartOpen ? undefined : error}
+            disabled={busy}
+            correct={
+              canChange && props.maySell
+                ? (sale) => (
+                    <>
+                      {saleCredit(sale)}
+                      <View style={{ alignItems: 'flex-start' }}>{removeSale(sale)}</View>
+                    </>
+                  )
+                : undefined
+            }
+            onSell={
+              canChange && props.maySell && products.length > 0
+                ? () => {
+                    setError('');
+                    setCartOpen(true);
+                  }
+                : undefined
+            }
+          />
+        </Placed>
+      )}
+      {cartOpen ? (
+        <SaleSheet
+          api={api}
+          t={t}
+          locale={props.locale}
+          salon={salon}
+          products={products}
+          cart={cart}
+          onCart={setCart}
+          busy={busy}
+          error={error}
+          onClose={() => {
+            setCartOpen(false);
+            setCart({});
+            setError('');
+          }}
+          onAdd={(lines) => void addCart(lines)}
+        />
+      ) : null}
+      {listShown && (
         <View style={{ gap: 6 }} testID="visit-products">
           <ProductSalesHeading sales={sales} money={money} labels={p} />
           {sales.sales.map((s) => (
@@ -470,40 +615,12 @@ function VisitSales(props: ProductSalesProps) {
                   {s.quantity > 1 ? `${s.name} × ${s.quantity}` : s.name}
                 </Text>
                 <Text style={styles.muted}>{money(s.totalGrosze)}</Text>
-                {canChange ? (
-                  <Button
-                    kind="link"
-                    label={p.removeSale}
-                    a11yLabel={fill(p.removeSaleFor, { name: s.name })}
-                    disabled={writing || checking}
-                    onPress={() =>
-                      void run(
-                        () =>
-                          api.removeProductSale(salon.orgId, salon.locationId, appointmentId, s.id),
-                        undefined,
-                        { removedId: s.id },
-                      )
-                    }
-                  />
-                ) : null}
+                {canChange ? removeSale(s) : null}
               </View>
-              <SaleCredit
-                api={api}
-                t={t}
-                salon={salon}
-                busy={writing || checking}
-                credit={s}
-                visitStaffId={props.visitStaffId}
-                onSelect={(id) =>
-                  void run(() => changeSaleStaff(api, salon, appointmentId, s.id, id), undefined, {
-                    saleId: s.id,
-                    saleStaffId: id,
-                  })
-                }
-              />
+              {saleCredit(s)}
             </View>
           ))}
-          {error && !saleStart ? <ErrorText>{error}</ErrorText> : null}
+          {error && !saleStart && !cartOpen ? <ErrorText>{error}</ErrorText> : null}
           {canChange && products.length > 0 ? (
             <Button
               kind="secondary"
@@ -543,22 +660,24 @@ function VisitSales(props: ProductSalesProps) {
   );
 }
 
-// The visit has a slot below the service. Checkout keeps the picker inline.
-function UsedProductsCard({
+// The screen has slots for these rows next to the service. Without a slot they stay here.
+function Placed({
   place,
+  testID,
   children,
 }: {
-  place?: (card: ReactNode) => void;
+  place?: (content: ReactNode) => void;
+  testID?: string;
   children: ReactNode;
 }) {
   const content = (
-    <View style={{ gap: 8 }} testID="visit-used-products">
+    <View style={{ gap: 8 }} testID={testID}>
       {children}
     </View>
   );
   useLayoutEffect(() => {
     if (!place) return;
-    place(<Card>{content}</Card>);
+    place(content);
     return () => place(null);
   }, [place, content]);
   return place ? null : content;
@@ -583,7 +702,6 @@ export function ProductSalesHeading({
 }
 
 const styles = StyleSheet.create({
-  usedTitle: { fontSize: 17, fontWeight: '700', color: colors.ink },
   label: { marginTop: 8, fontSize: 12, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
   row: {
     flexDirection: 'row',

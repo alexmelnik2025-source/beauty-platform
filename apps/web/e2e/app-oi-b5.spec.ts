@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, installAuditSession, expectAuditTextFits } from './audit-business';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { ordersHeading, ordersTab } from './shop-screens';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -52,7 +53,7 @@ for (const width of [320, 390]) {
     });
     await page.goto(app.url);
     await openBusinessMenu(page, o.title);
-    const heading = page.getByRole('heading', { name: o.title, exact: true });
+    const heading = ordersHeading(page);
     const size = () => heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     const normal = await size();
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
@@ -88,7 +89,7 @@ for (const width of [320, 390]) {
     await cancel.click();
     const status = page.getByRole('status');
     await expect(status).toHaveText(o.emptyOpen);
-    await page.getByRole('button', { name: o.tabDone }).click();
+    await ordersTab(page, 'given').click();
     await expect(status).toHaveText(o.emptyDone);
     await expectAuditTextFits(status);
     expect(writes).toEqual(['POST ewa/hand-over', 'POST jan/cancel']);

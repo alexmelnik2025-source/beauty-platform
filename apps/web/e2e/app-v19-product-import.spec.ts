@@ -10,6 +10,7 @@ import {
   useAuditPreview,
 } from './audit-business';
 import { openImport } from './product-import';
+import { openShopSettings } from './shop-screens';
 
 const url = useAuditPreview();
 const root = '**' + auditBase + '/shop/integrations/';
@@ -68,7 +69,7 @@ for (const [locale, width] of [
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
       await expect(button(w.entry)).toHaveCount(0);
-      await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
+      await openShopSettings(page);
       await expect(page.getByRole('heading', { name: 'Base', exact: true })).toHaveCount(0);
       if (width === 320)
         await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 160% !important }' });
@@ -98,7 +99,7 @@ for (const [locale, width] of [
       await expect(all).toHaveAttribute('aria-checked', 'mixed');
       await expect(dialog.getByText(fill(w.count, { n: '2', total: '3' }))).toBeVisible();
       await expectAuditTextFits(dialog);
-      await button(t.shop.back).click();
+      await dialog.getByRole('button', { name: t.shop.back, exact: true }).click();
       await button(w.next).click();
       await expect(small).not.toBeChecked();
       await button(fill(w.submit, { n: '2' })).evaluate((el: HTMLElement) => {
@@ -140,7 +141,7 @@ test('imports a file without Base and reports unreadable rows', async ({ page })
   });
   await page.goto(url());
   await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
-  await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
+  await openShopSettings(page);
   await openImport(page, 'pl');
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('radio', { name: 'Base' })).toBeDisabled();
@@ -200,7 +201,7 @@ for (const locale of ['ru', 'pl', 'en', 'uk'] as const) {
       });
       await page.goto(url());
       await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
-      await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
+      await openShopSettings(page);
       await openImport(page, locale);
       const dialog = page.getByRole('dialog');
       const picker = page.waitForEvent('filechooser');
@@ -269,7 +270,7 @@ test.describe('B19', () => {
     });
     await page.goto(url());
     await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
-    await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
+    await openShopSettings(page);
     await openImport(page, 'ru');
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
     const dialog = page.getByRole('dialog');

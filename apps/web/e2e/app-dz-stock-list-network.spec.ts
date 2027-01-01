@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { fill, DICTIONARIES } from '../../mobile-business/src/i18n';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
+import { openStock } from './shop-screens';
 
 const preview = useAuditPreview();
 test.use({ viewport: { width: 320, height: 740 }, isMobile: true, locale: 'pl-PL' });
@@ -57,6 +58,7 @@ test('verify a lost write-off without repeating it and retry a stalled stock CSV
   await expect(button(p.writeOffAdd)).toHaveCount(0);
   expect(writes).toBe(1);
   await button(t.shop.back).click();
+  await openStock(page);
   await button(p.moreStockActions).click();
   await button(p.stockCsv).click();
   await expect.poll(() => exports).toBe(1);

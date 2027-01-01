@@ -73,7 +73,6 @@ for (const locale of LOCALES) {
         g.noShows,
         g.changes,
         g.windowDays,
-        g.rulesSave,
         g.cancel,
         ...Object.values(g.actions),
       ])
@@ -99,6 +98,7 @@ for (const locale of LOCALES) {
         expect(writes).toBe(0);
       }
       await cutoff.fill('4320');
+      await expectAuditTextFits(button(g.rulesSave));
       await button(g.rulesSave).click();
       await expect(button(t.day.refresh)).toBeEnabled();
       await expect.soft(client).toHaveCount(0);

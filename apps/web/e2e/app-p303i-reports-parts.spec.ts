@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
+import { reportPeriodWords } from '../../mobile-business/src/screens/reportPeriodWords';
 import { reportLabels } from '../../mobile-business/src/screens/reportLabels';
 import {
   auditBase,
@@ -7,6 +8,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { openReportCalendar, pickReportDays } from './report-period';
 
 const preview = useAuditPreview();
 const t = DICTIONARIES.pl;
@@ -59,21 +61,17 @@ test('keeps the custom period on retry and identifies both years and the empty t
   await button(t.reports.open).click();
   await expect(page.getByText(t.reports.empty, { exact: true })).toBeVisible();
   await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
-  await button(t.reports.custom).tap();
-  const from = page.getByLabel(t.schedule.from, { exact: true });
-  const to = page.getByLabel(t.schedule.to, { exact: true });
+  const sheet = await openReportCalendar(page);
   const show = button(t.reports.showReport);
-  await from.fill('2025-02-29');
-  await show.tap();
-  await expect(from).toHaveAccessibleDescription('! ' + t.reports.badDate);
-  await expect(from).toBeFocused();
-  await from.fill('2025-12-31');
-  await to.fill('2025-12-30');
-  await show.tap();
-  await expect(to).toBeFocused();
-  await expect(to).toHaveAttribute('aria-invalid', 'true');
-  await to.fill('2026-01-01');
-  for (const control of [from, to, show]) {
+  const day = (date: string) => page.getByTestId('pick-' + date);
+  await pickReportDays(page, '2025-12-31', '2025-12-30');
+  // An earlier second day starts the period again: there is no report to show yet.
+  await expect(show).toHaveCount(0);
+  await expect(sheet.getByTestId('report-to')).toContainText(reportPeriodWords.pl.choose);
+  await day('2025-12-30').tap();
+  await expect(show).toBeVisible();
+  await pickReportDays(page, '2025-12-31', '2026-01-01');
+  for (const control of [sheet.getByTestId('report-from'), sheet.getByTestId('report-to'), show]) {
     const box = await control.boundingBox();
     expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44);
   }

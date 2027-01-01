@@ -235,12 +235,7 @@ test('"Dodać coś do wizyty?" on the booked screen (task Q3, screen A)', async 
     await app.getByLabel('Szukaj produktu lub marki').fill(balm);
     await app.getByRole('button', { name: new RegExp('^' + balm) }).click();
     await expect(app.getByRole('heading', { name: balm })).toBeVisible();
-    await openSalonProductFromMarket(
-      app,
-      `Dodaj Do Wizyty ${run}`,
-      'Sklep',
-      new RegExp('^' + balm),
-    );
+    await openSalonProductFromMarket(app, `Dodaj Do Wizyty ${run}`, new RegExp('^' + balm));
     const reserve = app.getByRole('button', {
       name: new RegExp(`^Odbiorę przy wizycie · .+, ${balm}: Dodaj Do Wizyty ${run}$`),
     });

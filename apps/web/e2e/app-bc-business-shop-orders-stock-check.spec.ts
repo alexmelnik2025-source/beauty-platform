@@ -8,6 +8,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { backInShop, openStock, ordersHeading, ordersTab } from './shop-screens';
 
 const url = useAuditPreview();
 const base = '**' + auditBase;
@@ -85,7 +86,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await button(page, o.title).click();
         const card = page.getByRole('group', { name: 'Anna · ' + t.shipping.title });
         const row = page.getByTestId('order-sheet');
-        await enlargeText(page.getByRole('heading', { name: o.title, exact: true }), width);
+        await enlargeText(ordersHeading(page), width);
         await card.getByRole('button', { name: t.shipping.ship }).click();
         await button(row, t.shipping.ship).click();
         const field = row.getByLabel(t.shipping.tracking, { exact: true });
@@ -97,14 +98,14 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         try {
           await twice(button(row, t.shipping.ship));
           await expect.poll(() => writes).toBe(1);
-          await expect(button(page, o.tabDone)).toBeDisabled();
+          await expect(ordersTab(page, 'given')).toBeDisabled();
         } finally {
           release();
         }
         await expect(row).toContainText('ABC123');
         expect(writes).toBe(1);
         await button(row, t.shipping.back).click();
-        await button(page, o.tabDone).click();
+        await ordersTab(page, 'given').click();
         await expect(page.getByText(o.emptyDone, { exact: true })).toBeVisible();
       });
       test('a visit reconciles one handover after a lost response', async ({ page }) => {
@@ -201,6 +202,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await page.goto(url());
         await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
         await enlargeText(button(page, product.name).getByText(product.name), width);
+        await openStock(page);
         await button(page, t.products.stocktake).click();
         const card = page.getByTestId('stocktake');
         const count = (name: string) =>
@@ -220,7 +222,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await expect(count('Serum')).toHaveAttribute('aria-invalid', 'true');
         await layout(card);
         await button(card, t.products.cancel).click();
-        await page.getByRole('tab', { name: t.navigation.shopSettingsTab, exact: true }).click();
+        await backInShop(page);
         await openImport(page, locale);
         await button(page, t.day.refresh + ': ' + t.shop.base.title).click();
         const status = page.getByRole('group', { name: t.shop.base.title });
@@ -252,6 +254,6 @@ test('revoked shop access blocks reads from a stale menu', async ({ page }) => {
   });
   await open.click();
   await expect(page.getByRole('alert')).toHaveText(t.error.generic);
-  await expect(button(page, t.businessMenu.orders.tabOpen)).toHaveCount(0);
+  await expect(ordersTab(page, 'waiting')).toHaveCount(0);
   expect(reads).toEqual([]);
 });

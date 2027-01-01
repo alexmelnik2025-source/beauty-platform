@@ -1,67 +1,69 @@
-import { useState } from 'react';
-import { Text, View } from 'react-native';
-import { isScheduleDate } from '../day';
-import { FormField } from '../formFields';
+import { StyleSheet, Text, View } from 'react-native';
+import type { Locale } from '../api';
 import type { Dictionary } from '../i18n';
-import { reportDays } from '../reports';
-import { Button, colors } from '../ui';
+import { periodDate, type DraftRange, type RangeSide } from '../reportCalendar';
+import { colors, Pressable } from '../ui';
+import { reportPeriodWords } from './reportPeriodWords';
 
-type Range = { from: string; to: string };
-
+/** «С» and «По» side by side as ordinary dates; a tap opens the calendar. */
 export function ReportPeriodForm({
-  initial,
+  range,
+  active,
+  today,
+  locale,
   t,
-  apply,
+  onPress,
 }: {
-  initial: Range;
+  range: DraftRange;
+  /** The day being picked now, with a black border. */
+  active?: RangeSide | null;
+  today: string;
+  locale: Locale;
   t: Dictionary;
-  apply: (range: Range) => void;
+  onPress: (side: RangeSide) => void;
 }) {
-  const [draft, setDraft] = useState(initial);
-  const [attempt, setAttempt] = useState(0);
-  const length = reportDays(draft.from, draft.to);
-  const validRange = length >= 1 && length <= 366;
-  const error = (key: keyof Range) =>
-    !isScheduleDate(draft[key])
-      ? t.reports.badDate
-      : key === 'to' && isScheduleDate(draft.from) && !validRange
-        ? t.reports.badRange
-        : undefined;
   return (
-    <View style={{ gap: 8 }}>
-      {(['from', 'to'] as const).map((key) => (
-        <View key={key}>
-          <Text>{t.schedule[key]}</Text>
-          <FormField
-            accessibilityLabel={t.schedule[key]}
-            value={draft[key]}
-            placeholder="YYYY-MM-DD"
-            autoCapitalize="none"
-            autoCorrect={false}
-            onChangeText={(value) => setDraft((previous) => ({ ...previous, [key]: value.trim() }))}
-            submitAttempt={attempt}
-            error={attempt ? error(key) : undefined}
-            style={{
-              fontSize: 16,
-              paddingHorizontal: 12,
-              borderRadius: 12,
-              borderColor: colors.line,
-              borderWidth: 1,
-              backgroundColor: colors.card,
-              color: colors.ink,
-            }}
-          />
-        </View>
-      ))}
-      <Button
-        label={t.reports.showReport}
-        // Keep the Button guard through the current event even for a synchronous apply.
-        busy={false}
-        onPress={() => {
-          setAttempt((n) => n + 1);
-          if (validRange) apply(draft);
-        }}
-      />
+    <View style={styles.row}>
+      {(['from', 'to'] as const).map((side) => {
+        const date = range[side];
+        const text = date
+          ? periodDate(date, range[side === 'from' ? 'to' : 'from'], today, locale)
+          : reportPeriodWords[locale].choose;
+        return (
+          <Pressable
+            key={side}
+            testID={'report-' + side}
+            accessibilityRole="button"
+            accessibilityLabel={`${t.schedule[side]}: ${text}`}
+            accessibilityState={active === undefined ? undefined : { selected: active === side }}
+            onPress={() => onPress(side)}
+            style={[styles.box, active === side && styles.active]}
+          >
+            <Text style={styles.label}>{t.schedule[side]}</Text>
+            <Text style={styles.date}>{text}</Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  box: {
+    flexGrow: 1,
+    flexBasis: '45%',
+    minWidth: 'auto',
+    maxWidth: '100%',
+    // One size with the thin and the thick border: the sheet must not jump.
+    borderWidth: 2,
+    borderColor: colors.line,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  active: { borderColor: colors.ink },
+  label: { color: colors.muted, fontSize: 14 },
+  date: { color: colors.ink, fontSize: 16, fontWeight: '700' },
+});

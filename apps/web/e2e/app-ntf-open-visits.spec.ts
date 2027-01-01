@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { OpenVisits } from '../../mobile-business/src/api';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import type { Notice } from '../../mobile-business/src/notifications';
+import { openVisitsWords } from '../../mobile-business/src/screens/openVisitsWords';
 import {
   auditBase,
   expectAuditTextFits,
@@ -183,25 +184,30 @@ test('the card opens the list, a visit closed there leaves both, the last one ta
   await close.click();
   await expect(page.getByRole('heading', { name: n.openVisits.title, level: 1 })).toBeVisible();
   await expect(page.getByText(n.openVisits.hint, { exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText([
-    'Понедельник, 14 декабря · 6',
-    'Воскресенье, 13 декабря · 4',
-    'Вторник, 8 декабря · 5',
-    'Понедельник, 7 декабря · 1',
-  ]);
   const rows = page.getByRole('listitem').getByRole('button');
-  await expect(rows).toHaveCount(16);
+  // First only the days; whose visits they are goes without saying for a specialist.
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0)).toHaveAccessibleName('14 декабря, Понедельник, Не закрыто 6 визитов');
+  await expect(rows.nth(3)).toHaveAccessibleName('7 декабря, Понедельник, Не закрыт 1 визит');
+  if (shots) await page.screenshot({ path: `${shots}/ntf-2.png` });
+  await rows.nth(0).click();
+  await expect(page.getByRole('heading', { name: '14 декабря', level: 1 })).toBeVisible();
+  await expect(page.getByText('Осталось рассчитать 6 визитов.')).toBeVisible();
+  await expect(page.getByRole('radio')).toHaveCount(0);
+  await expect(rows).toHaveCount(6);
   // Their own visits: no own name; a client without a name as elsewhere in the app.
   await expect(rows.nth(0)).toHaveAccessibleName('10:00, Ola Demo, Strzyżenie krótkie');
   await expect(rows.nth(2)).toHaveAccessibleName(`11:50, ${t.day.walkIn}, Włosy i broda`);
-  if (shots) await page.screenshot({ path: `${shots}/ntf-2.png` });
+  if (shots) await page.screenshot({ path: `${shots}/ntf-3.png` });
 
+  // Six rows are less than a tall phone: leave room to scroll.
+  await page.setViewportSize({ width: 390, height: 500 });
   const list = page.getByTestId('open-visits-list');
   await list.evaluate((el) => {
-    el.scrollTop = 700;
+    el.scrollTop = 100;
   });
   const kept = await list.evaluate((el) => el.scrollTop);
-  expect(kept).toBeGreaterThan(300);
+  expect(kept).toBeGreaterThan(50);
   const closeVisit = async (name: RegExp) => {
     await page.getByRole('button', { name }).click();
     await page.getByRole('button', { name: t.visit.markNoShow, exact: true }).click();
@@ -210,13 +216,16 @@ test('the card opens the list, a visit closed there leaves both, the last one ta
       .toBe(false);
     await page.getByRole('button', { name: t.visit.back, exact: true }).click();
   };
-  await closeVisit(/12:00, Kasia Demo/);
-  await expect(rows).toHaveCount(15);
-  await expect(page.getByRole('heading', { name: 'Вторник, 8 декабря · 4' })).toBeVisible();
+  await closeVisit(/14:30, Jan Demo/);
+  await expect(rows).toHaveCount(5);
+  await expect(page.getByText('Осталось рассчитать 5 визитов.')).toBeVisible();
   await expect
     .poll(async () => Math.abs((await list.evaluate((el) => el.scrollTop)) - kept))
     .toBeLessThan(80);
 
+  const toDays = page.getByRole('button', { name: `‹ ${n.openVisits.title}`, exact: true });
+  await toDays.click();
+  await expect(rows.nth(0)).toHaveAccessibleName('14 декабря, Понедельник, Не закрыто 5 визитов');
   await page.getByRole('button', { name: `‹ ${n.title}`, exact: true }).click();
   await expect(card).toContainText(count('many', 15));
 
@@ -226,6 +235,8 @@ test('the card opens the list, a visit closed there leaves both, the last one ta
   await expect(card).toContainText('Не закрыт 1 визит');
   await close.click();
   await expect(rows).toHaveCount(1);
+  await rows.click();
+  // The last visit of the day takes the day away too.
   await closeVisit(/10:00, Ola Demo/);
   await expect(page.getByRole('status')).toHaveText(n.openVisits.empty);
   await expect(page.getByText(n.openVisits.hint, { exact: true })).toHaveCount(0);
@@ -315,27 +326,53 @@ test('unread news on a page not loaded yet can still be read', async ({ page }) 
   expect(writes).toEqual([{ ids: ['old'] }]);
 });
 
-test('an owner sees who the visits belong to; a long list grows by pages', async ({ page }) => {
-  const visits = Array.from({ length: 130 }, (_, i) =>
-    visit(`v${i}`, i < 120 ? '2026-12-14' : '2026-12-13', '10:00', `Klient ${i}`),
-  );
+test('an owner sees who the visits belong to; a long list is read whole at once', async ({
+  page,
+}) => {
+  const visits = Array.from({ length: 130 }, (_, i) => ({
+    ...visit(`v${i}`, i < 120 ? '2026-12-14' : '2026-12-13', '10:00', `Klient ${i}`),
+    staffName: i % 3 ? 'Ilian' : 'Kasia',
+  }));
   const queries = await openInbox(page, 'owner', visits);
   const list = page.getByRole('list', { name: n.title });
   await expect(list.getByRole('button', { name: /Kamil D\. · .* · Kasia/ })).toBeVisible();
   await expect(page.getByTestId('open-visits')).toContainText('Не закрыто 130 визитов');
   await page.getByRole('button', { name: n.openVisits.title, exact: true }).click();
   const rows = page.getByRole('listitem').getByRole('button');
-  await expect(rows).toHaveCount(100);
-  await expect(rows.first()).toHaveAccessibleName('10:00, Klient 0, Strzyżenie krótkie, Ilian');
-  // The number of the day is whole although its last visits are on the next page.
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText([
-    'Понедельник, 14 декабря · 120',
-  ]);
-  const more = page.getByRole('button', { name: t.history.more, exact: true });
-  await more.click();
-  await expect(rows).toHaveCount(130);
-  await expect(more).toHaveCount(0);
-  expect(queries.at(-1)!.get('limit')).toBe('200');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toHaveAccessibleName(
+    '14 декабря, Понедельник · 2 мастера, Не закрыто 120 визитов',
+  );
+  expect(queries.map((q) => q.get('limit'))).toEqual(['100', '1000']);
+  await rows.nth(0).click();
+  await expect(rows).toHaveCount(120);
+  await expect(rows.first()).toHaveAccessibleName('10:00, Klient 0, Strzyżenie krótkie, Kasia');
+  await expect(page.getByRole('radio')).toHaveText(['Все 120', 'Kasia 40', 'Ilian 80']);
+  await page.getByRole('radio', { name: 'Kasia 40' }).click();
+  await expect(rows).toHaveCount(40);
+  await expect(page.getByText('Осталось рассчитать 40 визитов.')).toBeVisible();
+  // The choice survives a visit opened from the list.
+  await rows.first().click();
+  await page.getByRole('button', { name: t.visit.back, exact: true }).click();
+  await expect(rows).toHaveCount(40);
+  await page.getByRole('radio', { name: 'Все 120' }).click();
+  await expect(rows).toHaveCount(120);
+});
+
+test('more than the server gives at once is said on the day', async ({ page }) => {
+  const visits = Array.from({ length: 1005 }, (_, i) =>
+    visit(`v${i}`, i < 990 ? '2026-12-14' : '2026-12-13', '10:00', `Klient ${i}`),
+  );
+  const queries = await openInbox(page, 'owner', visits);
+  await page.getByRole('button', { name: n.openVisits.title, exact: true }).click();
+  const older = page.getByRole('button', { name: /^13 декабря/ });
+  // Five visits are missing: whose they are is not known.
+  await expect(older).toHaveAccessibleName('13 декабря, Воскресенье, Не закрыто 15 визитов');
+  await expect(page.getByRole('button', { name: /^14 декабря/ })).toHaveAccessibleName(/Ilian/);
+  await older.click();
+  await expect(page.getByRole('listitem')).toHaveCount(10);
+  await expect(page.getByText(/^Загружено 10 из 15\./)).toBeVisible();
+  expect(queries).toHaveLength(2);
 });
 
 test('a failed count offers a retry and leaves the news alone; a failed refresh keeps the list', async ({
@@ -358,6 +395,7 @@ test('a failed count offers a retry and leaves the news alone; a failed refresh 
   await expect(page.getByTestId('open-visits')).toContainText('Не закрыто 3 визита');
 
   await page.getByRole('button', { name: n.openVisits.title, exact: true }).click();
+  await page.getByRole('button', { name: /^14 декабря/ }).click();
   await page.getByRole('button', { name: /Ola Demo/ }).click();
   await expect(page.getByRole('button', { name: t.visit.markNoShow, exact: true })).toBeVisible();
   failing = true;
@@ -401,6 +439,12 @@ for (const [locale, text] of [
         .getByRole('button', { name: words.notifications.openVisits.title, exact: true })
         .click();
       await expectAuditTextFits(page.getByTestId('open-visits-list'));
+      await page.getByRole('listitem').first().getByRole('button').click();
+      await expect(page.getByRole('listitem')).toHaveCount(6);
+      await expectAuditTextFits(page.getByTestId('open-visits-list'));
+      await expectAuditTextFits(
+        page.getByRole('button', { name: openVisitsWords[locale].queue, exact: true }),
+      );
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     });
   });

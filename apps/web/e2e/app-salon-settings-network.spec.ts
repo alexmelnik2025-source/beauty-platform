@@ -98,13 +98,11 @@ async function interruptSave(page: Page, path: string, save: Locator) {
     await save.dblclick();
     await expect(save).toBeDisabled();
     await expect.poll(() => writes).toBe(1);
-    await expect(page.getByText(pl.navigation.unsaved, { exact: true })).toBeVisible();
   } finally {
     release();
   }
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await expect(save).toBeEnabled();
-  await expect(page.getByText(pl.navigation.unsaved, { exact: true })).toBeVisible();
   expect(writes).toBe(1);
   await page.unroute(path, handler);
 }
@@ -134,7 +132,7 @@ test('salon keeps the draft and attaches the server error to the field', async (
   });
   await save.click();
   await expect(page.getByText(pl.salon.saved)).toBeVisible();
-  await expect(page.getByText(pl.navigation.unsaved)).toHaveCount(0);
+  await expect(save).toHaveCount(0);
 });
 
 test('guard rules can be retried with the same values', async ({ page }) => {
@@ -172,7 +170,7 @@ test('guard rules can be retried with the same values', async ({ page }) => {
   });
   await save.click();
   await expect(page.getByText(pl.guard.rulesSaved)).toBeVisible();
-  await expect(page.getByText(pl.navigation.unsaved)).toHaveCount(0);
+  await expect(save).toHaveCount(0);
 });
 
 test('member permissions keep the selected exception after a failed save', async ({ page }) => {

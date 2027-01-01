@@ -3,7 +3,7 @@ import { ClientApi, type ShopProduct } from '../src/api';
 import { marketCardLink } from '../src/deepLink';
 import { sellerOrder } from '../src/shop';
 import { groupProducts, offerRows } from '../src/screens/market/catalog';
-import { marketCard, salonStock, savedStock } from '../src/screens/market/marketStock';
+import { marketCard, savedStock } from '../src/screens/market/marketStock';
 
 vi.mock('../src/config', () => ({ WEB_URL: 'https://app.example.com' }));
 
@@ -40,7 +40,7 @@ it('keeps one catalog id for two sellers and sends the selected Market reference
   ]);
 });
 
-it('uses the buyer session and country for both channels, search, saved cards and direct links', async () => {
+it('uses the buyer session and country for search, saved cards and direct links', async () => {
   const calls: string[] = [];
   const api = new ClientApi('', store, async (url, init) => {
     if (url.endsWith('/verify'))
@@ -49,35 +49,10 @@ it('uses the buyer session and country for both channels, search, saved cards an
     expect(new Headers(init?.headers).get('authorization')).toBe('Bearer session');
     calls.push(url);
     if (url.includes(foreign)) return Response.json({}, { status: 404 });
-    if (url.includes('/locations/'))
-      return Response.json({
-        currency: 'PLN',
-        fulfillment: ['pickup_at_salon'],
-        products: [
-          {
-            id: 'private',
-            name: 'Salon',
-            available: true,
-            priceGrosze: 1900,
-            inMarketplace: false,
-          },
-          {
-            id: 'local-1',
-            name: 'Mask',
-            available: true,
-            priceGrosze: 2600,
-            marketOfferId: 'offer-1',
-          },
-        ],
-      });
     if (url.includes('page=')) return Response.json({ products: [card] });
     return Response.json(card);
   });
   await api.verifyCode('test@example.com', '123456', 'pl');
-  const salon = { slug: 'two', name: 'Two' };
-  const rows = await salonStock(api, [salon, salon], false, signal, 'PL', vi.fn());
-  expect(rows.map((row) => row.id)).toEqual(['private', 'local-1']);
-  expect(rows[1]!.offers[0]!.marketOfferId).toBeUndefined();
   await api.shop({ q: ' 1234 5678 ', page: 2, category: 'hair_care' }, { signal, country: 'PL' });
   const saved = await savedStock(
     api,
@@ -90,7 +65,6 @@ it('uses the buyer session and country for both channels, search, saved cards an
   expect(id).toBe(foreign);
   await expect(marketCard(api, id!, signal, 'PL')).rejects.toMatchObject({ status: 404 });
   expect(calls).toEqual([
-    '/v1/public/locations/two/products?country=PL',
     '/v1/public/shop/products?page=2&pageSize=24&q=1234+5678&category=hair_care&country=PL',
     '/v1/public/shop/products/' + foreign + '?country=PL',
     '/v1/public/shop/products/' + cardId + '?country=PL',

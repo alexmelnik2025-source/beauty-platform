@@ -12,6 +12,7 @@ import { DeliveryCard } from '../src/screens/DeliveryCard';
 import { ApiError, BusinessApi, type Product } from '../src/api';
 import { BusinessNetwork } from '../src/network';
 import { pl } from '../src/locales/pl';
+import { simpleShopWords } from '../src/screens/simpleShopWords';
 import { ShopOrdersScreen } from '../src/screens/ShopOrdersScreen';
 import { ShippingOrderRow } from '../src/screens/ShippingOrderRow';
 import { ProductForm } from '../src/screens/ProductForm';
@@ -194,7 +195,7 @@ it('retries only reservations and ignores an old tab even if its fetch resolves 
   await retry();
   orders();
   expect(requests[2]!.url).toContain('status=open');
-  orders().find(o.tabDone)!.onPress!();
+  orders().find(simpleShopWords.pl.given)!.onPress!();
   orders();
   expect(requests[2]!.signal!.aborted).toBe(true);
   requests[3]!.reply(empty);

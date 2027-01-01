@@ -7,6 +7,7 @@ import { createRoleSalon } from './app-roles-business-fixture';
 import { expectAuditTextFits } from './audit-business';
 import { seedBusinessLocale } from './business-locale';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { chooseReportRange, chooseReportYear } from './report-period';
 
 test.use({
   baseURL: process.env.API_URL ?? 'http://localhost:4000',
@@ -124,14 +125,12 @@ test('J011: owner checks service and product revenue by period and VAT on both',
     await checkPeriod(
       today.slice(0, 4) + '-01-01',
       Number(today.slice(5, 7)),
-      () => button('Rok').tap(),
+      () => chooseReportYear(page, Number(today.slice(0, 4))),
       true,
     );
     await checkPeriod(today, 1, () => button('Dziś').tap());
-    await button('Własny').tap();
     const week = addDays(today, -6);
-    await page.getByLabel('Od', { exact: true }).fill(week);
-    await checkPeriod(week, 7, () => button('Pokaż raport').tap());
+    await checkPeriod(week, 7, () => chooseReportRange(page, week, today, 'Pokaż raport'));
     await products.tap();
     await expect(page.getByTestId('report-products')).toContainText(name);
     await expect(page.getByTestId('report-products')).toContainText(million);

@@ -119,6 +119,7 @@ function checkout(overrides: Partial<AppointmentDetail> = {}) {
           visit: appointment,
           t,
           locale: 'ru',
+          timeZone: 'Europe/Warsaw',
           busy,
           error,
           onPay,

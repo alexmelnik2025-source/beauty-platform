@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
+import { openStock } from './shop-screens';
 
 const url = useAuditPreview();
 const path = '**' + auditBase + '/products';
@@ -57,6 +58,7 @@ for (const width of [320, 390]) {
     );
     await page.goto(url());
     await page.getByRole('tab', { name: pl.shop.open, exact: true }).click();
+    await openStock(page);
     const toggle = page.getByRole('button', { name: pl.products.stocktake, exact: true });
     await toggle.click();
     const card = page.getByTestId('stocktake');

@@ -1,7 +1,7 @@
 import { formatKm } from '../../mobile-client/src/format';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
-import { marketWords, productCount } from '../../mobile-client/src/screens/marketWords';
+import { marketWords } from '../../mobile-client/src/screens/marketWords';
 import { marketText } from '../../mobile-client/src/shop';
 import { enlargeText } from './app-audit-client-fixture';
 import { recentMarketSalons, salonStock } from './market-fixture';
@@ -154,7 +154,6 @@ test('Retry keeps the open product and basket across failure and missing stock',
   page,
 }) => {
   const t = DICTIONARIES.pl,
-    w = marketWords.pl,
     labels = marketText.pl;
   await recentMarketSalons(page, ...salons);
   await page.route('**/v1/**', (r) => r.fulfill({ status: 404, json: {} }));
@@ -163,50 +162,47 @@ test('Retry keeps the open product and basket across failure and missing stock',
   const wait = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route(stock('park'), (r) => {
+  const offer = (salon: (typeof salons)[number], productId: string, priceGrosze: number) => ({
+    salon: { city: '', addressLine: '', ...salon },
+    productId,
+    priceGrosze,
+    available: true,
+    currency: 'PLN',
+    fulfillment: ['pickup_at_salon'],
+  });
+  const card = (id: string, name: string, at: (typeof salons)[number], price: number) => ({
+    ...oil,
+    id,
+    name,
+    fromPriceGrosze: price,
+    ean: null,
+    offers: [offer(at, id, price)],
+  });
+  const oilCard = card('oil', 'Oil', salons[0]!, oil.priceGrosze);
+  // Listed, then a lost answer, then the oil is gone from the shop.
+  await page.route('**/v1/public/shop/products?*', async (r) => {
     attempt++;
-    return attempt === 1
-      ? r.fulfill({ json: salonStock([oil]) })
-      : r.fulfill({ status: 404, json: {} });
+    if (attempt === 2) {
+      await wait;
+      return r.fulfill({ status: 500, json: {} });
+    }
+    const products = [card('gel', 'Gel', salons[1]!, 2000)];
+    if (attempt === 1) products.push(oilCard);
+    return r.fulfill({ json: { products, page: 1, pageSize: 24, total: products.length } });
   });
-  await page.route(stock('luna'), (r) =>
-    r.fulfill({
-      json: {
-        ...salonStock([{ ...oil, name: 'Gel', id: 'gel', priceGrosze: 2000 }]),
-        currency: attempt === 3 ? 'EUR' : 'PLN',
-      },
-    }),
-  );
-  await page.route(stock('nova'), async (r) => {
-    if (attempt === 2) await wait;
-    await r.fulfill({ status: attempt === 3 ? 404 : 500, json: {} });
-  });
+  await page.route('**/v1/public/shop/products/oil', (r) => r.fulfill({ json: oilCard }));
   await open(page, 320, t.navigation.market);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
-  await expect(button(t.retry)).toBeVisible();
   await button(labels.add + ': Oil, Park').click();
-  await button(t.retry).click();
-  await page.getByRole('button', { name: /^Oil,/ }).click();
-  const heading = page.getByRole('heading', { name: 'Oil', exact: true });
-  await expect(heading).toBeVisible();
-  const done = page.waitForResponse(
-    (r) => r.url().endsWith('/nova/products') && r.status() === 500,
-  );
+  await page.getByRole('searchbox', { name: t.shop.search }).fill('o');
+  await expect.poll(() => attempt).toBe(2);
   release();
-  await done;
-  await expect(heading).toBeVisible();
-  await button(t.shop.backToShop).click();
   await expect(button(t.retry)).toBeVisible();
-  await button(t.shop.all).click();
-  await button(w.filters).click();
-  await page.getByRole('slider', { name: w.price + ' ' + w.max }).press('Home');
-  await button(fill(w.show, { count: productCount('pl', 1) })).click();
-  await expect(page.getByRole('button', { name: /^Gel,/ })).toHaveCount(0);
+  await expect(button(labels.cart + ', 1')).toBeVisible();
   await button(t.retry).click();
   await expect(page.getByRole('button', { name: /^Gel,/ })).toBeVisible();
-  await button(w.filters).click();
-  await expect(page.getByRole('slider')).toHaveCount(0);
-  await button(t.salon.back).click();
+  await expect(page.getByRole('button', { name: /^Oil,/ })).toHaveCount(0);
+  await expect(button(t.retry)).toHaveCount(0);
   await button(labels.cart + ', 1').click();
   await expect(button(labels.remove + ': Oil, Park')).toBeVisible();
 });

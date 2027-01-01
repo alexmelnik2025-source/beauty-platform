@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { ClientApi } from '../src/api';
 import { readTab } from '../src/screens/VisitsScreen';
 
+vi.mock('../src/storage', () => ({ tokenStore: { get: vi.fn() } }));
 vi.mock('react-native', () => vi.importActual('react-native-web'));
 vi.mock('../src/screens/VisitScreen', () => ({ VisitScreen: () => null }));
 

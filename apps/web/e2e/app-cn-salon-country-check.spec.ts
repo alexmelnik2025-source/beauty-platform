@@ -188,16 +188,17 @@ test('a late response cannot restore a disabled country from a saved draft', asy
   await button(t.retry).click();
   await expect.poll(() => reads).toBe(2);
   await button('‹ ' + t.navigation.settings).click();
+  await button(t.settings.dontSave).click();
   await button(t.salon.country).click();
-  await expect(page.getByRole('alert')).toContainText(t.salonCountry.invalid);
+  await expect.poll(() => reads).toBe(3);
   const late = page.waitForEvent('requestfinished', (req) =>
     req.url().endsWith(salonCountriesPath),
   );
   release();
   await late;
-  await button(t.salon.save).click();
   await button(t.salon.choiceChange + ': ' + t.salonCountry.location).click();
   await expect(page.getByRole('radio')).toHaveCount(1);
   await page.getByRole('radio', { name: 'Polska' }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(button(t.salon.save)).toHaveCount(0);
 });

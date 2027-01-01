@@ -1,8 +1,8 @@
 import { useSettleHold } from '../settleHold';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { currencySign } from '../money';
 import { BackHandler, useWindowDimensions, StyleSheet, Text, TextInput, View } from 'react-native';
-import type { AppointmentDetail, BusinessApi, Checkout, Locale } from '../api';
+import type { AppointmentDetail, BusinessApi, Checkout, Locale, VisitProductSales } from '../api';
 import {
   checkoutAmounts,
   isGrosze,
@@ -21,6 +21,7 @@ import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
 import { ProductSalesSection } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
+import { ToHandSection } from './ToHandSection';
 import { VisitActionLayout } from './VisitActionLayout';
 import { VisitVoucherSection } from './VisitVoucherSection';
 import { type RestMethod, useVoucherBalance, VoucherSplit } from './VoucherSplit';
@@ -47,7 +48,14 @@ type Props = {
   onProducts?: (grosze: number) => void;
   onVouchers?: (grosze: number) => void;
   /** Marks a visit that is still "confirmed" as "came". */
-  onCame?: () => void;
+  onCame?: () => Promise<boolean>;
+  timeZone: string;
+  /** Who sells: the owner, an administrator and the specialist of this visit. */
+  maySell?: boolean;
+  /** A product put aside was handed over and is on the bill now. */
+  onHanded?: () => void;
+  /** Under the payment: the client did not come. */
+  noShow?: ReactNode;
   onClose: () => void;
   onPay: (settlement: Settlement) => void;
 };
@@ -93,6 +101,10 @@ function CheckoutForm({
   onProducts,
   onVouchers,
   onCame,
+  timeZone,
+  maySell = true,
+  onHanded,
+  noShow,
   onClose,
   onPay,
 }: Props & { dueGrosze: number }) {
@@ -109,6 +121,24 @@ function CheckoutForm({
   const [code, setCode] = useState('');
   const [partOpen, setPartOpen] = useState(false);
   const [payout, setPayout] = useState<boolean>();
+  const [usedProducts, setUsedProducts] = useState<ReactNode>(null);
+  const [bill, setBill] = useState<ReactNode>(null);
+  const [sales, setSales] = useState<VisitProductSales>();
+  // Kept while the sales are read again after a handover, so the screen does not jump.
+  const placeUsedProducts = useCallback((card: ReactNode) => {
+    if (card) setUsedProducts(card);
+  }, []);
+  const placeSales = useCallback((next: ReactNode) => {
+    if (next) setBill(next);
+  }, []);
+  // The sum on the screen is not the bill until the handed product is on it.
+  const [handing, setHanding] = useState(false);
+  const [selling, setSelling] = useState(false);
+  const [stale, setStale] = useState(false);
+  const readSales = useCallback((next: VisitProductSales) => {
+    setSales(next);
+    setStale(false);
+  }, []);
   const money = (n: number) => visitMoney(n, salon.currency, locale);
   const short = (n: number) => visitMoney(n, salon.currency, locale, true);
   const names: Record<Method, string> = {
@@ -167,6 +197,9 @@ function CheckoutForm({
     !amounts.validDiscount ||
     amounts.tip === null ||
     !method ||
+    handing ||
+    selling ||
+    stale ||
     blocked ||
     invalidPart ||
     (ask && payout === undefined) ||
@@ -274,7 +307,12 @@ function CheckoutForm({
   const needCame = (
     <View style={{ gap: 8 }}>
       <Text style={s.text}>{w.needCame}</Text>
-      <Button kind="secondary" label={t.visit.markCame} busy={busy} onPress={() => onCame?.()} />
+      <Button
+        kind="secondary"
+        label={t.visit.markCame}
+        busy={busy}
+        onPress={() => void onCame?.()}
+      />
     </View>
   );
 
@@ -329,29 +367,53 @@ function CheckoutForm({
         {extras.map((item) => (
           <View key={item.id}>{line(item.name, short(item.priceGrosze))}</View>
         ))}
+        {bill}
       </Card>
-      <View style={s.row}>
-        <Button
-          kind="link"
-          compact
-          label={w.add}
-          expanded={adding}
-          onPress={() => setAdding(!adding)}
-        />
-        {!visit.promoCode && (
+      {usedProducts ? <Card>{usedProducts}</Card> : null}
+      <ToHandSection
+        api={api}
+        t={t}
+        locale={locale}
+        salon={salon}
+        visit={visit}
+        timeZone={timeZone}
+        appointmentId={visit.id}
+        canChange
+        completed
+        prepare={came ? undefined : onCame}
+        checkout={{
+          disabled: busy || stale || selling,
+          saleIds: stale ? undefined : sales?.sales.map((item) => item.id),
+          onBusy: setHanding,
+        }}
+        onHanded={() => {
+          setStale(true);
+          onHanded?.();
+        }}
+      />
+      <View style={adding && { gap: 12 }}>
+        <View style={s.row}>
           <Button
             kind="link"
             compact
-            label={w.discount}
-            onPress={() => setDiscount(discount === undefined ? '' : undefined)}
+            label={w.add}
+            expanded={adding}
+            onPress={() => setAdding(!adding)}
           />
-        )}
-      </View>
-      {adding ? (
-        <Card>
-          {came ? (
-            <>
-              {visit.serviceOptions?.map((item) => (
+          {!visit.promoCode && (
+            <Button
+              kind="link"
+              compact
+              label={w.discount}
+              onPress={() => setDiscount(discount === undefined ? '' : undefined)}
+            />
+          )}
+        </View>
+        {/* Always read, for the lines of the bill and the row of used products. */}
+        <View style={adding && s.card}>
+          {adding && !came ? needCame : null}
+          {adding && came
+            ? visit.serviceOptions?.map((item) => (
                 <Button
                   key={item.id}
                   kind="secondary"
@@ -366,25 +428,29 @@ function CheckoutForm({
                     )
                   }
                 />
-              ))}
-              <ProductSalesSection
-                key={sumsKey}
-                api={api}
-                t={t}
-                locale={locale}
-                salon={salon}
-                appointmentId={visit.id}
-                visitStaffId={visit.staff.id}
-                completed
-                canChange
-                onTotal={onProducts}
-              />
-            </>
-          ) : (
-            needCame
-          )}
-        </Card>
-      ) : null}
+              ))
+            : null}
+          <ProductSalesSection
+            key={sumsKey}
+            api={api}
+            t={t}
+            locale={locale}
+            salon={salon}
+            appointmentId={visit.id}
+            visitStaffId={visit.staff.id}
+            completed={came}
+            canChange
+            onTotal={onProducts}
+            onSales={readSales}
+            placeSales={placeSales}
+            maySell={maySell}
+            prepare={onCame}
+            onBusy={setSelling}
+            placeUsedProducts={placeUsedProducts}
+            totalOnly={!adding}
+          />
+        </View>
+      </View>
       {discount !== undefined
         ? field(
             w.discount + ' (' + currencySign(salon.currency) + ')',
@@ -547,6 +613,7 @@ function CheckoutForm({
         ) : null}
         {ask && payout ? line(w.out, '−' + money(tip)) : null}
       </View>
+      {noShow}
     </VisitActionLayout>
   );
 }
@@ -560,6 +627,14 @@ const s = StyleSheet.create({
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  card: {
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    padding: 16,
+    gap: 8,
   },
   title: { fontSize: 16, fontWeight: '700', color: colors.ink },
   text: { maxWidth: '100%', fontSize: 16, color: colors.ink },

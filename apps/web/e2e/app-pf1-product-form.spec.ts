@@ -212,14 +212,15 @@ for (const width of [320, 390]) {
             .getByText('90 zł', { exact: true }),
         ).toBeVisible();
         await page.goto(app.url + '/pl/b/' + salon.slug);
-        await page.getByRole('button', { name: 'Sklep', exact: true }).click();
+        await page.getByRole('tab', { name: 'Sklep', exact: true }).click();
         const card = page.getByRole('button', { name: /^Clay PF1/ });
         await expect(card).toHaveCount(1);
         await card.click();
         await enlarge(page.getByText('Clay PF1', { exact: true }), width);
         await page.getByRole('button', { name: '100 ml', exact: true }).click();
         await expect(page.getByText(/^120 /)).toBeVisible();
-        await expect(page.getByText(/^90 /)).toHaveCount(0);
+        // The salon page with its list waits hidden under the product.
+        await expect(page.getByText(/^90 /).filter({ visible: true })).toHaveCount(0);
       } finally {
         app.server.close();
       }

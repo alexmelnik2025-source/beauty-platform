@@ -16,6 +16,7 @@ import { seedBusinessLocale } from './business-locale';
 import { openClientTab, openVisitsSignIn } from './client-tabs';
 import { waitForEmail } from './mailpit';
 import { serveApp, openBusinessMenu } from './mobile-app';
+import { chooseReportPreset, chooseReportRange } from './report-period';
 
 test.use({
   extraHTTPHeaders: freshAddress(),
@@ -291,13 +292,8 @@ test('I033: two specialists, a full week and a calendar month of paid visits', a
         await openBusinessMenu(phone, 'Raporty');
         const button = (name: string) => phone.getByRole('button', { name, exact: true });
         for (const report of periods) {
-          await button('Własny').click();
-          if (report.from === first) await button('Poprzedni miesiąc').click();
-          else {
-            await phone.getByLabel('Od', { exact: true }).fill(report.from);
-            await phone.getByLabel('Do', { exact: true }).fill(report.to);
-            await button('Pokaż raport').click();
-          }
+          if (report.from === first) await chooseReportPreset(phone, 'lastMonth');
+          else await chooseReportRange(phone, report.from, report.to, 'Pokaż raport');
           await phone.getByTestId('report-open-team').click();
           for (const payout of report.payouts) {
             const row = phone.getByTestId('report-payout-' + payout.staffId);

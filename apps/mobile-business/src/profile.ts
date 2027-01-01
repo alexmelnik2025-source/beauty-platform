@@ -1,4 +1,5 @@
-import { ApiError, type BusinessApi, type StaffList } from './api';
+import { ApiError, type BusinessApi, type Locale, type StaffList } from './api';
+import { languageNames } from './languageNames';
 
 /**
  * Task 96: "Mój profil" in the business app — the specialist chooses the languages they speak
@@ -21,7 +22,62 @@ export const SPOKEN: { code: SpokenLanguage; flag: string; name: string }[] = [
   { code: 'ru', flag: '🇷🇺', name: 'Русский' },
   { code: 'be', flag: '🇧🇾', name: 'Беларуская' },
   { code: 'en', flag: '🇬🇧', name: 'English' },
+  { code: 'sq', flag: '🇦🇱', name: 'Shqip' },
+  { code: 'ar', flag: '🇸🇦', name: 'العربية' },
+  { code: 'hy', flag: '🇦🇲', name: 'Հայերեն' },
+  { code: 'az', flag: '🇦🇿', name: 'Azərbaycanca' },
+  { code: 'bn', flag: '🇧🇩', name: 'বাংলা' },
+  { code: 'bg', flag: '🇧🇬', name: 'Български' },
+  { code: 'zh', flag: '🇨🇳', name: '中文' },
+  { code: 'hr', flag: '🇭🇷', name: 'Hrvatski' },
+  { code: 'cs', flag: '🇨🇿', name: 'Čeština' },
+  { code: 'da', flag: '🇩🇰', name: 'Dansk' },
+  { code: 'nl', flag: '🇳🇱', name: 'Nederlands' },
+  { code: 'et', flag: '🇪🇪', name: 'Eesti' },
+  { code: 'fi', flag: '🇫🇮', name: 'Suomi' },
+  { code: 'fr', flag: '🇫🇷', name: 'Français' },
+  { code: 'ka', flag: '🇬🇪', name: 'ქართული' },
+  { code: 'de', flag: '🇩🇪', name: 'Deutsch' },
+  { code: 'el', flag: '🇬🇷', name: 'Ελληνικά' },
+  { code: 'he', flag: '🇮🇱', name: 'עברית' },
+  { code: 'hi', flag: '🇮🇳', name: 'हिन्दी' },
+  { code: 'hu', flag: '🇭🇺', name: 'Magyar' },
+  { code: 'it', flag: '🇮🇹', name: 'Italiano' },
+  { code: 'ja', flag: '🇯🇵', name: '日本語' },
+  { code: 'kk', flag: '🇰🇿', name: 'Қазақша' },
+  { code: 'ko', flag: '🇰🇷', name: '한국어' },
+  { code: 'lv', flag: '🇱🇻', name: 'Latviešu' },
+  { code: 'lt', flag: '🇱🇹', name: 'Lietuvių' },
+  { code: 'mk', flag: '🇲🇰', name: 'Македонски' },
+  { code: 'no', flag: '🇳🇴', name: 'Norsk' },
+  { code: 'fa', flag: '🇮🇷', name: 'فارسی' },
+  { code: 'pt', flag: '🇵🇹', name: 'Português' },
+  { code: 'ro', flag: '🇷🇴', name: 'Română' },
+  { code: 'sr', flag: '🇷🇸', name: 'Српски' },
+  { code: 'sk', flag: '🇸🇰', name: 'Slovenčina' },
+  { code: 'sl', flag: '🇸🇮', name: 'Slovenščina' },
+  { code: 'es', flag: '🇪🇸', name: 'Español' },
+  { code: 'sv', flag: '🇸🇪', name: 'Svenska' },
+  { code: 'th', flag: '🇹🇭', name: 'ไทย' },
+  { code: 'tr', flag: '🇹🇷', name: 'Türkçe' },
+  { code: 'uz', flag: '🇺🇿', name: 'Oʻzbekcha' },
+  { code: 'vi', flag: '🇻🇳', name: 'Tiếng Việt' },
 ];
+
+/** The language's own name next to its flag, without the country code. */
+export function nativeName(name: string): string {
+  return name.replace(/^UA · /, '');
+}
+
+/** By the language's own name or its name in the app's language: "deu", "нем" → Deutsch. */
+export function findLanguages(typed: string, locale: Locale) {
+  const text = typed.trim().toLocaleLowerCase();
+  return SPOKEN.filter(
+    ({ code, name }) =>
+      name.toLocaleLowerCase().includes(text) ||
+      languageNames[locale][code].toLocaleLowerCase().includes(text),
+  );
+}
 
 /** Tap a language: on if it was off, off if it was on; always in the clients' order. */
 export function toggleLanguage(list: SavedLanguages, code: SpokenLanguage): SpokenLanguage[] {

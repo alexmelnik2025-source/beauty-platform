@@ -79,7 +79,7 @@ async function leavePartialSalon(page: Page) {
   await button(page, pl.newSalon.create).click();
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await button(page, pl.salon.back).click();
-  await button(page, pl.navigation.discard).click();
+  await button(page, pl.settings.dontSave).click();
   await expect(page.getByText(pl.salons.ownTitle, { exact: true })).toBeVisible();
   return { organizationPosts, locationPosts };
 }

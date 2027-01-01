@@ -143,8 +143,6 @@ test('salon sections and booking at 320px with double text', async ({ page }) =>
   await tap(tab('Opinie'));
   await fits(page.getByText('Bardzo dziękujemy za opinię'));
   await tap(tab('O salonie'));
-  await tap(button(page, t.shop.title));
-  await expect(button(page, t.shop.title)).toHaveAttribute('aria-expanded', 'true');
   await tap(tab('Usługi'));
   await tap(button(page, service));
   await expect(page.getByRole('textbox', { name: t.signIn.email })).toBeVisible();

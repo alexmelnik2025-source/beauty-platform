@@ -83,6 +83,7 @@ function page(salon: ClientApi['salon'], addFavorite?: ClientApi['addFavorite'])
   const api = {
     salon,
     directory: async () => ({ items: [] }),
+    salonProducts: async () => ({ products: [] }),
     freeToday: async () => ({ staffIds: [] }),
     favorites: async () => ({ items: [] }),
     addFavorite,

@@ -55,6 +55,8 @@ type Control = {
   onPick?: (date: string) => void;
   value?: unknown;
   onPress?: () => void;
+  /** The save bar at the bottom. */
+  onSave?: () => unknown;
   onChangeText?: (text: string) => void;
   onAccessibilityAction?: (event: { nativeEvent: { actionName: string } }) => void;
   error?: string;
@@ -87,7 +89,8 @@ async function mount(screen: () => ReactNode) {
     render,
     get,
     press: async (name: string) => {
-      get(name).onPress!();
+      const item = get(name);
+      (item.onPress ?? item.onSave)!();
       await settle();
     },
   };
@@ -220,8 +223,7 @@ it('maps the submitted day after a day off and verifies a lost weekly save', asy
     { weekday: 2, intervals: [{ start: '09:00', end: '18:00' }] },
   ]);
   // Nothing left to save: no request that could overwrite someone else's change.
-  await press(s.saveWeek);
-  expect(setWorkingHours).toHaveBeenCalledTimes(2);
+  expect(get(s.saveWeek)).toBeUndefined();
 });
 
 it.each(['start', 'end', 'note'])(

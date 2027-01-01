@@ -20,7 +20,7 @@ import {
   type Ticket,
 } from './pickupOrder';
 import { pickupMessage, pickupWords } from './pickupWords';
-import { isActive, orderCode, orderWords, statusText } from './orderWords';
+import { isActive, orderCode, orderStages, orderWords, statusText } from './orderWords';
 import { marketWords, productCount } from './marketWords';
 import { ProductPhoto } from './market/ProductCard';
 import { carrierName, TrackingAction, orderFreshMs, reuseOrders } from './ShippingOrders';
@@ -358,7 +358,7 @@ function TicketForm({
   useEffect(() => () => active.current?.abort(), []);
   const items = Array.isArray(o.items) ? o.items.filter(Boolean) : [];
   const code = orderCode(o.id);
-  const step = o.status === 'accepted' ? 1 : o.status === 'delivered' ? 2 : 0;
+  const { labels, step } = orderStages(o, locale, t);
   const price = (n: number) => formatPrice(n, o.currency, locale);
   const tracking = trackingLink(o.carrier, o.trackingNumber);
   const address = o.pickupAt
@@ -496,7 +496,7 @@ function TicketForm({
                 accessibilityLabel={statusText(o, locale, t)}
                 style={{ flexDirection: 'row', gap: 5 }}
               >
-                {[w.placed, w.ready, w.collected].map((label, i) => (
+                {labels.map((label, i) => (
                   <View key={label} style={{ flex: i === 1 ? 1.5 : 1, gap: 5 }}>
                     <View
                       style={{

@@ -1,6 +1,6 @@
 import { FormView, FormCard, FormButton, FormGroup, renderFormScroll } from '../FormScrollView';
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { BackHandler, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -29,6 +29,7 @@ import {
 } from '../guard';
 import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { useBackButton, useLeaveCheck } from './SaveBar';
 import type { SalonChoice } from './SalonsScreen';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 type ReleaseError = { message: string; note: boolean };
@@ -191,24 +192,33 @@ function SalonGuard(props: GuardProps) {
     void load();
   }, [load, salon]);
 
-  const back = useCallback(() => {
-    if (pending.current !== 'saving') onBack();
-  }, [onBack]);
-
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      back();
-      return true;
-    });
-    return () => sub.remove();
-  }, [back]);
+  const check = useLeaveCheck({
+    t,
+    dirty: !!dirty,
+    what: t.settings.changed.guard,
+    busy,
+    save: saveRules,
+    discard: closeRules,
+  });
+  function closeRules() {
+    setEdits(null);
+    setAttemptedSave(false);
+    setServerProblems([]);
+    setRulesError('');
+  }
+  function back() {
+    if (pending.current === 'saving') return;
+    if (phase) onBack();
+    else check.leave(onBack);
+  }
+  useBackButton(back);
 
   async function run(
     action: (signal: AbortSignal) => Promise<void>,
     done: string,
     source: 'rules' | 'release' | 'switch' = 'switch',
-  ) {
-    if (pending.current) return;
+  ): Promise<boolean> {
+    if (pending.current) return false;
     const setPending = (next: typeof phase) => {
       pending.current = next;
       setPhase(next);
@@ -227,12 +237,13 @@ function SalonGuard(props: GuardProps) {
     try {
       await action(signal);
       clientsCache.clear(salon);
-      if (signal.aborted) return;
+      if (signal.aborted) return false;
       setError('');
       setInfo(done);
       await refresh();
+      return true;
     } catch (e) {
-      if (signal.aborted) return;
+      if (signal.aborted) return false;
       setInfo('');
       if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
         latestRead.current++;
@@ -263,6 +274,7 @@ function SalonGuard(props: GuardProps) {
         } else if (source === 'rules') setRulesError(writeErrorText(e, t));
         else setError(writeErrorText(e, t));
       }
+      return false;
     } finally {
       if (!signal.aborted) setPending(null);
     }
@@ -313,11 +325,11 @@ function SalonGuard(props: GuardProps) {
     });
   }
 
-  function saveRules() {
-    if (!checked) return;
+  async function saveRules(): Promise<boolean> {
+    if (!checked) return false;
     setAttemptedSave(true);
-    if (!checked.ok) return;
-    void run(
+    if (!checked.ok) return false;
+    return run(
       async (signal) => {
         await saveSettings(checked.save, signal);
         setEdits(null);
@@ -598,19 +610,22 @@ function SalonGuard(props: GuardProps) {
                     </Text>
                   ) : null}
                   {dirty ? (
-                    <Text role="status" style={styles.label}>
-                      {t.navigation.unsaved}
-                    </Text>
-                  ) : null}
-                  <View style={styles.row}>
-                    <FormButton label={g.rulesSave} busy={busy} onPress={saveRules} />
+                    <FormButton
+                      label={g.rulesSave}
+                      busy={busy}
+                      onPress={async () => {
+                        await saveRules();
+                      }}
+                    />
+                  ) : (
                     <Button
                       kind="secondary"
                       disabled={busy}
                       label={g.cancel}
-                      onPress={() => setEdits(null)}
+                      onPress={closeRules}
                     />
-                  </View>
+                  )}
+                  {check.sheet}
                 </FormCard>
               ) : null}
             </>

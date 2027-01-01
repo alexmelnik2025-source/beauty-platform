@@ -149,6 +149,7 @@ test('salon fields, permission and language checkboxes, and sharing at 320 px wi
     await button(page, t.rights.addCategory).click();
     const category = field(t.rights.categoryName);
     await checkLabel(category, t.rights.categoryName);
+    await category.fill(' ');
     await button(page, t.rights.save).click();
     await checkError(category, t.rights.noName);
     await category.fill('Senior');
@@ -162,6 +163,8 @@ test('salon fields, permission and language checkboxes, and sharing at 320 px wi
     await expect(contacts).toBeChecked();
     await checkLayout(page);
     await button(page, t.rights.back).click();
+    // The category was only tried out: it is not kept.
+    await button(page, t.settings.dontSave).click();
     await button(page, t.team.back).click();
     await openBusinessMenu(page, t.bookingLink.open);
     await page.getByRole('button', { name: t.navigation.more, exact: true }).click();

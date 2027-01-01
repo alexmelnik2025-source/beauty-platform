@@ -11,6 +11,12 @@ export const missingOrderEmail = {
 
 export const orderWords = {
   pl: {
+    now: 'Teraz',
+    history: 'Historia',
+    collect: 'Można odbierać',
+    code: 'Kod zamówienia',
+    today: 'Dziś',
+    at: '{day} o {time}',
     active: 'Aktywne',
     done: 'Zakończone',
     empty: 'Nie masz jeszcze zamówień.',
@@ -29,6 +35,12 @@ export const orderWords = {
     payment: 'płatność w salonie',
   },
   en: {
+    now: 'Now',
+    history: 'History',
+    collect: 'Ready to collect',
+    code: 'Order code',
+    today: 'Today',
+    at: '{day} at {time}',
     active: 'Active',
     done: 'Completed',
     empty: 'No orders yet.',
@@ -47,6 +59,12 @@ export const orderWords = {
     payment: 'pay at the salon',
   },
   uk: {
+    now: 'Зараз',
+    history: 'Історія',
+    collect: 'Можна забирати',
+    code: 'Код замовлення',
+    today: 'Сьогодні',
+    at: '{day} о {time}',
     active: 'Активні',
     done: 'Завершені',
     empty: 'У вас ще немає замовлень.',
@@ -65,6 +83,12 @@ export const orderWords = {
     payment: 'оплата в салоні',
   },
   ru: {
+    now: 'Сейчас',
+    history: 'История',
+    collect: 'Можно забирать',
+    code: 'Код заказа',
+    today: 'Сегодня',
+    at: '{day} в {time}',
     active: 'Активные',
     done: 'Завершённые',
     empty: 'У вас пока нет заказов.',
@@ -83,6 +107,12 @@ export const orderWords = {
     payment: 'оплата в салоне',
   },
   tr: {
+    now: 'Şimdi',
+    history: 'Geçmiş',
+    collect: 'Teslim alabilirsiniz',
+    code: 'Sipariş kodu',
+    today: 'Bugün',
+    at: '{day}, {time}',
     active: 'Aktif',
     done: 'Tamamlanan',
     empty: 'Henüz siparişiniz yok.',
@@ -101,6 +131,12 @@ export const orderWords = {
     payment: 'salonda ödeme',
   },
   sq: {
+    now: 'Tani',
+    history: 'Historiku',
+    collect: 'Mund ta tërheqësh',
+    code: 'Kodi i porosisë',
+    today: 'Sot',
+    at: '{day} në {time}',
     active: 'Aktive',
     done: 'Të përfunduara',
     empty: 'Nuk ke ende porosi.',
@@ -134,4 +170,23 @@ export function statusText(
     if (order.status === 'new') return w.preparing;
   }
   return t.shipping[order.status];
+}
+
+/** The three steps of an order and the one it has reached. */
+export function orderStages(
+  order: Pick<ShippingOrder, 'pickupAt' | 'status'>,
+  locale: Locale,
+  t: Dictionary,
+) {
+  const w = orderWords[locale];
+  if (order.pickupAt) {
+    return {
+      labels: [w.placed, w.ready, w.collected],
+      step: order.status === 'accepted' ? 1 : order.status === 'delivered' ? 2 : 0,
+    };
+  }
+  return {
+    labels: [w.placed, t.shipping.shipped, t.shipping.delivered],
+    step: order.status === 'shipped' ? 1 : order.status === 'delivered' ? 2 : 0,
+  };
 }
