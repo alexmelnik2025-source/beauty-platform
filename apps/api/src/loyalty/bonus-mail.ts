@@ -19,7 +19,7 @@ export function bonusReceipt(
     lt: `Salone ${salon} gavote ${amount} bonusų. Iš viso turite ${total}.`,
     de: `Sie haben bei ${salon} ${amount} Bonusguthaben erhalten. Ihr Guthaben: ${total}.`,
     fr: `Vous avez reçu ${amount} de bonus chez ${salon}. Votre solde est de ${total}.`,
-    es: `Ha recibido ${amount} en bonificaciones en ${salon}. Su saldo es de ${total}.`,
+    es: `Ha recibido ${amount} de bonus en ${salon}. Su saldo es de ${total}.`,
     it: `Ha ricevuto ${amount} di bonus presso ${salon}. Il Suo saldo è di ${total}.`,
     pt: `Recebeu ${amount} de bónus em ${salon}. O seu saldo é de ${total}.`,
   }[locale];

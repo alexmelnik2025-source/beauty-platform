@@ -430,7 +430,7 @@ const REFERRAL_REWARD_WORDS: Record<Locale, (amount: string) => string> = {
   lt: (amount) => `Apsilankė Jūsų draugas: +${amount} bonusų.`,
   de: (amount) => `Ihre Empfehlung war da: +${amount} Bonusguthaben.`,
   fr: (amount) => `Votre ami est venu\u00a0: +${amount} de bonus.`,
-  es: (amount) => `Su amigo ha venido: +${amount} en bonificaciones.`,
+  es: (amount) => `Su amigo ha venido: +${amount} de bonus.`,
   it: (amount) => `Il Suo amico è venuto: +${amount} di bonus.`,
   pt: (amount) => `O seu amigo veio: +${amount} de bónus.`,
 };

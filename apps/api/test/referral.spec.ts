@@ -1246,7 +1246,7 @@ describe('The push about the reward', () => {
       'Apsilankė Jūsų draugas: +20,00 zł bonusų.',
       'Ihre Empfehlung war da: +20,00 zł Bonusguthaben.',
       'Votre ami est venu : +20,00 zł de bonus.',
-      'Su amigo ha venido: +20,00 zł en bonificaciones.',
+      'Su amigo ha venido: +20,00 zł de bonus.',
       'Il Suo amico è venuto: +20,00 zł di bonus.',
       'O seu amigo veio: +20,00 zł de bónus.',
     ]);
