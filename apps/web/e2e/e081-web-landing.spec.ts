@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-for (const locale of ['uk', 'tr']) {
+for (const locale of ['uk', 'tr', 'lt', 'de', 'fr', 'es', 'it', 'pt']) {
   test(`home fits a narrow screen with double text in ${locale}`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 720 });
     await page.route('**/v1/**', (route) => route.fulfill({ status: 401, json: {} }));
@@ -24,7 +24,7 @@ for (const locale of ['uk', 'tr']) {
 
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
-  for (const locale of ['pl', 'uk', 'ru', 'en', 'tr', 'sq']) {
+  for (const locale of ['pl', 'uk', 'ru', 'en', 'tr', 'sq', 'lt', 'de', 'fr', 'es', 'it', 'pt']) {
     test(`home and its links keep the language in ${locale}`, async ({ page }) => {
       await page.goto('/' + locale);
       await expect(page.locator('html')).toHaveAttribute('lang', locale);

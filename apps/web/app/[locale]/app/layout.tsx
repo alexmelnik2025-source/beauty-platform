@@ -10,7 +10,7 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  // tr and sq have no dashboard of their own yet: the app installs in English.
+  // Client-only languages have no dashboard of their own yet: the app installs in English.
   const lang = isLocale(locale) ? (DASHBOARD_LOCALES.includes(locale) ? locale : 'en') : 'pl';
   return {
     manifest: `/manifests/salon-${lang}.webmanifest`,

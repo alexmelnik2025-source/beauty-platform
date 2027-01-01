@@ -5,7 +5,7 @@
  * from the network. Only a small offline page is stored, shown when there is no connection.
  * Push messages (new and cancelled appointments) are shown as system notifications.
  */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = `gestalt-shell-${VERSION}`;
 const OFFLINE_URL = '/offline.html';
 

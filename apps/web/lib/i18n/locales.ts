@@ -1,12 +1,36 @@
+import { de } from './de';
 import { en } from './en';
+import { es } from './es';
+import { fr } from './fr';
+import { it } from './it';
+import { lt } from './lt';
 import { pl, type Dict } from './pl';
+import { pt } from './pt';
 import { ru } from './ru';
 import { sq } from './sq';
 import { tr } from './tr';
 import { uk } from './uk';
 
-/** tr (Turkish) and sq (Albanian) cover what clients see; the salon dashboard falls back to English. */
-export const LOCALES = ['pl', 'uk', 'ru', 'en', 'tr', 'sq'] as const;
+/**
+ * The first four have everything; the rest (tr Turkish, sq Albanian, lt Lithuanian, de German,
+ * fr French, es Spanish, it Italian, pt European Portuguese) cover what clients see, and the salon
+ * dashboard falls back to English. A new language also goes to next.config.ts, public/embed.js,
+ * public/offline.html and public/manifests (checked by e2e/eu-languages.spec.ts).
+ */
+export const LOCALES = [
+  'pl',
+  'uk',
+  'ru',
+  'en',
+  'tr',
+  'sq',
+  'lt',
+  'de',
+  'fr',
+  'es',
+  'it',
+  'pt',
+] as const;
 export type Locale = (typeof LOCALES)[number];
 
 /** Languages with the whole salon dashboard translated (its language switch offers these). */
@@ -17,7 +41,20 @@ export function localeCode(locale: string): string {
   return locale === 'uk' ? 'UA' : locale.toUpperCase();
 }
 
-export const DICTIONARIES: Record<Locale, Dict> = { pl, uk, ru, en, tr, sq };
+export const DICTIONARIES: Record<Locale, Dict> = {
+  pl,
+  uk,
+  ru,
+  en,
+  tr,
+  sq,
+  lt,
+  de,
+  fr,
+  es,
+  it,
+  pt,
+};
 
 /** BCP 47 tags for dates, numbers and money. */
 export const LOCALE_TAGS: Record<Locale, string> = {
@@ -27,6 +64,12 @@ export const LOCALE_TAGS: Record<Locale, string> = {
   en: 'en-GB',
   tr: 'tr-TR',
   sq: 'sq-AL',
+  lt: 'lt-LT',
+  de: 'de-DE',
+  fr: 'fr-FR',
+  es: 'es-ES',
+  it: 'it-IT',
+  pt: 'pt-PT',
 };
 
 export function isLocale(value: string): value is Locale {

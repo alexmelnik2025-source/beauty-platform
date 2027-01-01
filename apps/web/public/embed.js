@@ -17,7 +17,7 @@
 
   var slug = (script.getAttribute('data-salon') || '').trim().toLowerCase();
   if (!/^[a-z0-9-]{1,80}$/.test(slug)) return;
-  var LANGS = ['pl', 'uk', 'ru', 'en'];
+  var LANGS = ['pl', 'uk', 'ru', 'en', 'tr', 'sq', 'lt', 'de', 'fr', 'es', 'it', 'pt'];
   var lang = (script.getAttribute('data-lang') || '').toLowerCase();
   if (LANGS.indexOf(lang) < 0) {
     var page = (document.documentElement.lang || navigator.language || 'pl').slice(0, 2);
@@ -28,6 +28,14 @@
     uk: { book: 'Записатися', close: 'Закрити' },
     ru: { book: 'Записаться', close: 'Закрыть' },
     en: { book: 'Book a visit', close: 'Close' },
+    tr: { book: 'Randevu al', close: 'Kapat' },
+    sq: { book: 'Rezervo një takim', close: 'Mbyll' },
+    lt: { book: 'Rezervuoti vizitą', close: 'Uždaryti' },
+    de: { book: 'Termin buchen', close: 'Schließen' },
+    fr: { book: 'Prendre rendez-vous', close: 'Fermer' },
+    es: { book: 'Reservar cita', close: 'Cerrar' },
+    it: { book: 'Prenota un appuntamento', close: 'Chiudi' },
+    pt: { book: 'Fazer marcação', close: 'Fechar' },
   }[lang];
   var origin = new URL(script.src, window.location.href).origin;
   var url = origin + '/' + lang + '/b/' + slug + '?embed=1';

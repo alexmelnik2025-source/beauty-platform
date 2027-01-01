@@ -418,6 +418,18 @@ fieldset.field > legend {
   font-weight: 600;
 }
 
+/* The public pages offer every language: three across, so that the list fits a small phone. */
+.lang-menu__list--all {
+  grid-template-columns: repeat(3, 48px);
+}
+
+.lang-menu__list--all a {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0;
+}
+
 /* ── App shell ────────────────────────────────────────── */
 
 .shell {

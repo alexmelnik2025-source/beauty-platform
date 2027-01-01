@@ -4,6 +4,9 @@ import { join } from 'node:path';
 /** Where the API runs. The browser only talks to this web server; /v1/* is passed on. */
 const apiUrl = process.env.API_URL ?? 'http://127.0.0.1:4000';
 
+/** Every language of the site (LOCALES in lib/i18n/locales.ts), as a route pattern. */
+const languages = 'pl|uk|ru|en|tr|sq|lt|de|fr|es|it|pt';
+
 const config: NextConfig = {
   output: 'standalone',
   // Include the workspace packages used by @beauty/api-client in the runtime trace.
@@ -41,12 +44,12 @@ const config: NextConfig = {
       },
       {
         // Nothing may be shown inside another site's frame…
-        source: '/:path((?!(?:pl|uk|ru|en)/b/).*)',
+        source: `/:path((?!(?:${languages})/b/).*)`,
         headers: [{ key: 'X-Frame-Options', value: 'DENY' }],
       },
       {
         // …except the booking page: the salon's own site shows it in a window (public/embed.js).
-        source: '/:locale(pl|uk|ru|en)/b/:slug',
+        source: `/:locale(${languages})/b/:slug`,
         headers: [{ key: 'Content-Security-Policy', value: 'frame-ancestors *' }],
       },
     ];
