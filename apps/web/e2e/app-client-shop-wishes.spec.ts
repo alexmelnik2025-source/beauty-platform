@@ -83,6 +83,10 @@ async function expectNameFits(label: Locator) {
 }
 
 test('an empty shop shows its Polish empty state before searching', async ({ page }) => {
+  // The shop is shared: products of other tests must not decide whether it is empty.
+  await page.route('**/v1/public/shop/products?*', (r) =>
+    r.fulfill({ json: { products: [], page: 1, pageSize: 24, total: 0 } }),
+  );
   await page.goto(app.url);
   await page.getByRole('tab', { name: 'Market', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Market' })).toBeVisible();

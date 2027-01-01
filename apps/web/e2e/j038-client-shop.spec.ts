@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import { catalogCard } from './market-fixture';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { basketParts } from '../../mobile-client/src/locales/basketParts';
+import { seedVerifiedSeller } from './verified-seller';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
@@ -57,6 +59,7 @@ async function createSalon(api: APIRequestContext, name: string, email: string) 
   });
   await expect(created).toBeOK();
   const location = await created.json();
+  seedVerifiedSeller(location.id);
   return {
     base: `${locations}/${location.id}`,
     slug: location.slug,
@@ -107,16 +110,24 @@ test('favorite salon, mixed-price basket, courier checkout and order history at 
     salon,
     'owner-' + suffix + '@example.com',
   );
-  const sample = 'Próbka ' + 'a'.repeat(73);
+  const sample = 'Próbka ' + suffix + 'a'.repeat(65);
   async function product(name: string, priceGrosze: number) {
     const res = await request.post(base + '/products', {
       headers,
-      data: { name, priceGrosze, stockQuantity: 3, inSalonShop: true, inMarketplace: true },
+      data: {
+        catalogProductId: await catalogCard(request, base, headers, name),
+        name,
+        priceGrosze,
+        stockQuantity: 3,
+        inSalonShop: true,
+        inMarketplace: true,
+      },
     });
     await expect(res).toBeOK();
     return (await res.json()).id as string;
   }
-  await product('Serum', 4500);
+  const serum = 'Serum ' + suffix;
+  await product(serum, 4500);
   const sampleId = await product(sample, 0);
   const client = await signIn(page, request, email);
   await page.setExtraHTTPHeaders(freshAddress());
@@ -132,16 +143,23 @@ test('favorite salon, mixed-price basket, courier checkout and order history at 
   await button(pl.salon.back).click();
   await openClientTab(page, 'market');
   await button(pl.shop.all).click();
-  for (const product of ['Serum', sample])
-    await button('Dodaj do koszyka: ' + product + ', ' + salon).click();
-  await button('Koszyk, 2').click();
+  // The shop is shared: other salons of this database may fill the first page.
+  await page.getByLabel(pl.shop.search, { exact: true }).fill(suffix);
   const sheet = page.getByRole('dialog');
-  await button('Kurier').click();
+  // The basket of the shared shop is for collecting; a courier is chosen on each product.
+  for (const product of [serum, sample]) {
+    await page.getByRole('button', { name: new RegExp('^' + product + ',') }).click();
+    await page.getByRole('button', { name: /^Kurier/ }).click();
+    if (product === sample) break;
+    await button('Zamknij koszyk').click();
+    await page.getByRole('button', { name: /^‹/ }).filter({ visible: true }).first().click();
+  }
+  await expect(button('Kurier')).toHaveAttribute('aria-pressed', 'true');
   const total = sheet.getByText('Do zapłaty przy odbiorze', { exact: true }).locator('..');
   await expect(total).toContainText('60 zł');
-  await button('Zwiększ ilość: Serum, ' + salon).click();
+  await button('Zwiększ ilość: ' + serum + ', ' + salon).click();
   await expect(total).toContainText('90 zł');
-  await button('Zmniejsz ilość: Serum, ' + salon).click();
+  await button('Zmniejsz ilość: ' + serum + ', ' + salon).click();
   await expect(total).toContainText('60 zł');
   await sheet.getByLabel(pl.book.name, { exact: true }).fill('Anna Nowak');
   await sheet.getByLabel(pl.book.phone, { exact: true }).fill('600100200');
@@ -172,7 +190,8 @@ test('favorite salon, mixed-price basket, courier checkout and order history at 
   await expect(order(pl.shipping.shipped)).toBeVisible();
   await expect(page.getByText('DPD J038123')).toBeVisible();
   await order(pl.shipping.shipped).click();
-  await expect(page.getByText(sample + ' × 1')).toContainText('Serum × 1');
+  for (const name of [serum, sample])
+    await expect(page.getByText(name + ' × 1').filter({ visible: true })).toBeVisible();
 
   await expect(await request.post(statusPath, { headers, data: { status: 'delivered' } })).toBeOK();
   await expect(await request.delete(base + '/products/' + sampleId, { headers })).toBeOK();
@@ -189,5 +208,6 @@ test('favorite salon, mixed-price basket, courier checkout and order history at 
   await openClientTab(page, 'visits');
   await page.getByRole('tab', { name: 'Zamówienia' }).click();
   await order(pl.shipping.delivered).click();
-  await expect(page.getByText(sample + ' × 1')).toContainText('Serum × 1');
+  for (const name of [serum, sample])
+    await expect(page.getByText(name + ' × 1').filter({ visible: true })).toBeVisible();
 });

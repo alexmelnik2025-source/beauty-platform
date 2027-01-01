@@ -1,6 +1,6 @@
 import type { Locale } from '../../mobile-client/src/api';
 import { basketParts } from '../../mobile-client/src/locales/basketParts';
-import { expect, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import type { MarketBasket, MarketProfile } from '../../mobile-client/src/api';
 
 const poland: MarketProfile['countries'][number] = {
@@ -152,6 +152,21 @@ export const salonStock = (products: object[]) => ({
   fulfillment: ['pickup_at_salon'],
   products,
 });
+
+/** A card of the platform's catalogue: without one a product cannot be in the shop of all salons. */
+export async function catalogCard(
+  request: APIRequestContext,
+  base: string,
+  headers: Record<string, string>,
+  name: string,
+) {
+  const res = await request.post(base + '/shop/catalog', {
+    headers,
+    data: { name, category: 'hair_care' },
+  });
+  await expect(res).toBeOK();
+  return (await res.json()).id as string;
+}
 
 export async function openSalonProductFromMarket(page: Page, salon: string, product: RegExp) {
   await page.getByRole('link', { name: salon, exact: true }).click();
