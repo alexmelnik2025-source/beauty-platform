@@ -388,7 +388,13 @@ test('the owner changes the salon from the business app (task 131)', async ({
     await shot(app, '323-business-app-salon-country');
     await app.getByRole('radio', { name: 'Czechy' }).click();
     await expect(app.getByLabel(/^Waluta cen: CZK/)).toBeVisible();
-    // The salon has prices in złoty: they never become koruna by themselves.
+    // A salon with a price in złoty: it never becomes koruna by itself.
+    await json(
+      await request.post(`${path}/services`, {
+        headers: owner,
+        data: { name: 'Strzyżenie', durationMinutes: 45, priceGrosze: 9000 },
+      }),
+    );
     await app.getByRole('button', { name: 'Zapisz' }).click();
     // A Polish postal code is not a Czech one: the app asks for it first.
     const postalCode = app.getByRole('textbox', { name: 'Kod pocztowy', exact: true });
