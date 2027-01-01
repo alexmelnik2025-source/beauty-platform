@@ -28,6 +28,7 @@ export type Availability = Schemas['Availability'];
 export type Slot = Schemas['Slot'];
 /** A slot kept for 10 minutes while the client confirms. */
 export type Hold = Schemas['Hold'];
+export type HoldExtended = Schemas['HoldExtended'];
 export type CodeSent = Schemas['CodeSent'];
 export type BookingConfirmed = Schemas['BookingConfirmed'];
 /** An appointment as the client sees it (manage link). */

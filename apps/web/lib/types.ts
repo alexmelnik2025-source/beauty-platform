@@ -126,6 +126,7 @@ export type {
   GiftVoucherOrderList,
   HappyHours,
   Hold,
+  HoldExtended,
   Invitation,
   LegalTemplates,
   InvitationAccepted,

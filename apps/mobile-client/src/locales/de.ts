@@ -302,6 +302,11 @@ export const de: Dictionary = {
     afternoon: 'Nachmittags',
     evening: 'Abends',
     heldFor: 'Der Termin ist noch {time} Min. für Sie reserviert',
+    extendAsk: 'Noch 2 Minuten. Verlängern?',
+    extendAskLess: 'Weniger als eine Minute. Verlängern?',
+    extendHold: 'Verlängern',
+    extendRefused:
+      'Eine weitere Verlängerung ist nicht möglich. Bitte schließen Sie die Buchung jetzt ab.',
     yourDetails: 'Ihre Angaben',
     name: 'Vor- und Nachname',
     phone: 'Telefon',

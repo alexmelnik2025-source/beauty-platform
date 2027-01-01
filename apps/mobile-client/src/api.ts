@@ -3,6 +3,7 @@ import type {
   BookingConfirmed,
   CodeSent,
   Hold,
+  HoldExtended,
   ClientAppointment,
   ClientAppointmentList,
   ClientCodeSent,
@@ -868,6 +869,15 @@ export class ClientApi {
       undefined,
       undefined,
       { 'x-hold-token': hold.holdToken },
+    );
+  }
+
+  /** "2 minutes left. Extend?": 10 more minutes from now; a second tap changes nothing. */
+  extendHold(hold: Hold): Promise<HoldExtended> {
+    return this.call<HoldExtended>(
+      'POST',
+      `/v1/public/holds/${encodeURIComponent(hold.holdId)}/extend`,
+      { holdToken: hold.holdToken },
     );
   }
 

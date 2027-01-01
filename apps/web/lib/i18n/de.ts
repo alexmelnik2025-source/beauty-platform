@@ -363,6 +363,11 @@ export const de: Dict = {
     afternoon: 'Nachmittag',
     evening: 'Abend',
     heldFor: 'Der Termin ist noch {time} für Sie reserviert',
+    extendAsk: 'Noch 2 Minuten. Verlängern?',
+    extendAskLess: 'Weniger als eine Minute. Verlängern?',
+    extendHold: 'Verlängern',
+    extendRefused:
+      'Eine weitere Verlängerung ist nicht möglich. Bitte schließen Sie die Buchung jetzt ab.',
     yourDetails: 'Ihre Daten',
     name: 'Vor- und Nachname',
     phone: 'Telefon',

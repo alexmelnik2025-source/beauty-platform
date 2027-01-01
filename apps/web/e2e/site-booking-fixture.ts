@@ -8,7 +8,12 @@ const DAY = '2027-01-12';
 /** The clock of the page: the same day, at 7:00 UTC. */
 export const SITE_NOW = `${DAY}T07:00:00Z`;
 
-export async function mockSiteBooking(page: Page, hold: { seconds?: number } = {}) {
+/** `extend`: how the salon answers "Extend"; `extended` counts the requests. */
+export async function mockSiteBooking(
+  page: Page,
+  hold: { seconds?: number; extend?: 'ok' | 'refused' | 'last' } = {},
+) {
+  const state = { extended: 0 };
   const serviceId = 'aaaaaaaa-aaaa-4444-8888-aaaaaaaaaaaa';
   const staff = ['Ola', 'Jan'].map((displayName) => ({
     id: displayName,
@@ -114,6 +119,15 @@ export async function mockSiteBooking(page: Page, hold: { seconds?: number } = {
         },
         201,
       );
+    if (path.endsWith('/holds/hold/extend')) {
+      state.extended += 1;
+      if (hold.extend === 'refused')
+        return json({ error: { code: 'HOLD_NOT_EXTENDABLE', message: 'no longer' } }, 409);
+      return json({
+        expiresAt: new Date(now + 600_000).toISOString(),
+        extensionsLeft: hold.extend === 'last' ? 0 : 9,
+      });
+    }
     if (path.endsWith('/holds/hold/code'))
       return json({ channel: 'email', codeExpiresAt: new Date(now + 600_000).toISOString() }, 202);
     if (path.endsWith('/holds/hold/confirm'))
@@ -142,4 +156,5 @@ export async function mockSiteBooking(page: Page, hold: { seconds?: number } = {
       total: 0,
     });
   });
+  return state;
 }

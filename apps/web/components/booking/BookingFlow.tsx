@@ -36,6 +36,7 @@ import { ErrorBox, FieldError, initials, LanguageSwitch, RetryBox, Spinner } fro
 import { ClientNav } from '../client/ClientNav';
 import { downloadIcs } from './ics';
 import { ShareVisit } from './ShareVisit';
+import { HoldExtend } from './HoldExtend';
 import { SalonGallery } from './SalonGallery';
 import { directionsLink, SalonOpenStatus, SalonProfile } from './SalonProfile';
 import { SalonReviews } from '../reviews/SalonReviews';
@@ -1232,7 +1233,10 @@ export function BookingFlow({
         {(step === 'details' || step === 'code') && hold ? (
           <HoldSummary
             hold={hold}
-            onExpired={() => backToTime(new ApiError(410, 'HOLD_EXPIRED', ''))}
+            onExtended={(expiresAt) =>
+              setHold((now) => (now?.holdId === hold.holdId ? { ...now, expiresAt } : now))
+            }
+            onExpired={(error = new ApiError(410, 'HOLD_EXPIRED', '')) => backToTime(error)}
           >
             <button
               type="button"
@@ -1801,11 +1805,13 @@ function ServiceList({
 /** The held time with a countdown; when it runs out the client picks a time again. */
 function HoldSummary({
   hold,
+  onExtended,
   onExpired,
   children,
 }: {
   hold: Hold;
-  onExpired: () => void;
+  onExtended: (expiresAt: string) => void;
+  onExpired: (error?: ApiError) => void;
   children?: ReactNode;
 }) {
   const { t, locale } = useI18n();
@@ -1813,11 +1819,13 @@ function HoldSummary({
   const [left, setLeft] = useState(() => Date.parse(hold.expiresAt) - Date.now());
   const expired = useRef(onExpired);
   expired.current = onExpired;
+  /** The answer to "Extend" decides: the hold is not given up while it is on its way. */
+  const extending = useRef(false);
   useEffect(() => {
     const timer = window.setInterval(() => {
       const ms = Date.parse(hold.expiresAt) - Date.now();
       setLeft(ms);
-      if (ms <= 0) {
+      if (ms <= 0 && !extending.current) {
         window.clearInterval(timer);
         expired.current();
       }
@@ -1825,39 +1833,37 @@ function HoldSummary({
     return () => window.clearInterval(timer);
   }, [hold.expiresAt]);
   const seconds = Math.max(0, Math.floor(left / 1000));
-  // A screen reader hears the time left twice, not every second; the end is said by the error box.
-  const mark =
-    left > 120_000 ? null : left > 30_000 ? ([2, 'minute'] as const) : ([30, 'second'] as const);
-  const spoken =
-    mark &&
-    new Intl.NumberFormat(tag, { style: 'unit', unit: mark[1], unitDisplay: 'long' }).format(
-      mark[0],
-    );
   const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   return (
-    <div className="summary">
-      <span className="big">
-        {hold.time} · {formatDay(hold.date, tag, { short: true })}
-      </span>
-      <span>
-        {hold.serviceName} · {hold.staffName} ·{' '}
-        {hold.listPriceGrosze !== null ? (
-          <>
-            <s className="muted">
-              {formatServicePrice(hold.listPriceGrosze, hold.currency, tag)}
-            </s>{' '}
-          </>
-        ) : null}
-        {formatServicePrice(hold.priceGrosze, hold.currency, tag)}
-        {hold.happyHourPercent ? (
-          <span className="time-deal">−{hold.happyHourPercent}%</span>
-        ) : null}
-      </span>
-      <span className="small muted timer">{fill(t.booking.heldFor, { time: clock })}</span>
-      <span className="visually-hidden" role="status">
-        {spoken ? fill(t.booking.heldFor, { time: spoken }) : ''}
-      </span>
-      {children}
-    </div>
+    <>
+      <div className="summary">
+        <span className="big">
+          {hold.time} · {formatDay(hold.date, tag, { short: true })}
+        </span>
+        <span>
+          {hold.serviceName} · {hold.staffName} ·{' '}
+          {hold.listPriceGrosze !== null ? (
+            <>
+              <s className="muted">
+                {formatServicePrice(hold.listPriceGrosze, hold.currency, tag)}
+              </s>{' '}
+            </>
+          ) : null}
+          {formatServicePrice(hold.priceGrosze, hold.currency, tag)}
+          {hold.happyHourPercent ? (
+            <span className="time-deal">−{hold.happyHourPercent}%</span>
+          ) : null}
+        </span>
+        <span className="small muted timer">{fill(t.booking.heldFor, { time: clock })}</span>
+        {children}
+      </div>
+      <HoldExtend
+        hold={hold}
+        left={left}
+        onExtending={(running) => (extending.current = running)}
+        onExtended={onExtended}
+        onLost={onExpired}
+      />
+    </>
   );
 }

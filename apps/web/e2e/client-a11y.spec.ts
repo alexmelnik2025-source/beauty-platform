@@ -365,6 +365,77 @@ test('the held time is not said every second: 2 minutes, 30 seconds and the end'
   await expect.poll(said).toContain(pl.errors.HOLD_EXPIRED);
 });
 
+test('"2 minutes left. Extend?": one button, the focus and the typed name stay', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const salon = await mockSiteBooking(page);
+  await openDetails(page);
+  const name = page.getByLabel(pl.booking.name);
+  await name.fill('Anna');
+  const said = await listen(page);
+  const extend = page.getByRole('button', { name: pl.booking.extendHold, exact: true });
+  await page.clock.runFor(7 * 60_000);
+  await expect(extend).toHaveCount(0);
+  await page.clock.runFor(65_000);
+  await expect(extend).toBeInViewport({ ratio: 1 });
+  await expect(extend).toHaveAccessibleDescription(pl.booking.extendAsk);
+  // The client is not taken away from the field, and is told once.
+  await expect(name).toBeFocused();
+  await page.clock.runFor(70_000);
+  await expect(page.locator('.hold-extend')).toContainText(pl.booking.extendAskLess);
+  expect(await said()).toEqual([pl.booking.extendAsk]);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
+  await extend.focus();
+  await page.keyboard.press('Enter');
+  await expect(extend).toHaveCount(0);
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue('Anna');
+  await expect(page.locator('.timer')).toContainText(/(9:5\d|10:00)/);
+  await expect.poll(async () => (await said()).at(-1)).toContain('10 minut');
+  expect(salon.extended).toBe(1);
+  // The old end passes, and the question comes back before the new one. A mouse click works too.
+  await page.clock.runFor(8 * 60_000 + 5_000);
+  await extend.click();
+  await expect(extend).toHaveCount(0);
+  await expect(name).toBeFocused();
+  expect(salon.extended).toBe(2);
+});
+
+test('a time that cannot be held longer says so and ends as before', async ({ page }) => {
+  await mockSiteBooking(page, { extend: 'refused' });
+  await openDetails(page);
+  const name = page.getByLabel(pl.booking.name);
+  await name.fill('Anna');
+  const said = await listen(page);
+  await page.clock.runFor(8 * 60_000 + 5_000);
+  const extend = page.getByRole('button', { name: pl.booking.extendHold, exact: true });
+  await extend.press('Enter');
+  await expect(page.locator('.hold-extend')).toContainText(pl.booking.extendRefused);
+  await expect(extend).toHaveCount(0);
+  await expect(name).toBeFocused();
+  await expect.poll(said).toContain(pl.booking.extendRefused);
+  await page.clock.runFor(2 * 60_000);
+  await expect.poll(said).toContain(pl.errors.HOLD_EXPIRED);
+  await expect(name).toHaveCount(0);
+});
+
+test('after the last extension the time is not offered again', async ({ page }) => {
+  await mockSiteBooking(page, { extend: 'last' });
+  await openDetails(page);
+  await page.clock.runFor(8 * 60_000 + 5_000);
+  const extend = page.getByRole('button', { name: pl.booking.extendHold, exact: true });
+  await extend.click();
+  await expect(extend).toHaveCount(0);
+  const said = await listen(page);
+  await page.clock.runFor(8 * 60_000 + 5_000);
+  await expect.poll(async () => (await said()).at(-1)).toContain('2 minuty');
+  expect(await said()).not.toContain(pl.booking.extendAsk);
+  await expect(extend).toHaveCount(0);
+});
+
 test('Tab stays inside an opened photo of the salon', async ({ page }) => {
   await mockSiteBooking(page);
   await page.goto(`/pl/b/${SITE_SALON}`);

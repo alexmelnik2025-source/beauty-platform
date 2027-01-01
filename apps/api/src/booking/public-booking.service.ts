@@ -36,13 +36,18 @@ import type {
   SignedInConfirmInput,
 } from './booking.schemas';
 import { OutboxService } from './outbox.service';
-import type { HoldResponse, PublicAppointmentResponse } from './public-booking.responses';
+import type {
+  HoldExtendedResponse,
+  HoldResponse,
+  PublicAppointmentResponse,
+} from './public-booking.responses';
 import { acceptedWishes, toWishes, wishQuestions, type VisitWishesInput } from './visit-wishes';
 import { offerFor } from '../scheduling/staff-prices';
 import { moveChosenToVisit, putAsideChosen, type ChosenProductResult } from '../shop/put-aside';
 
 export const HOLD_MINUTES = 10;
-const CODE_MINUTES = 10;
+/** More time for a client who needs it (WCAG 2.2.1): each time HOLD_MINUTES from now. */
+export const MAX_HOLD_EXTENSIONS = 10;
 const MAX_CODE_SENDS = 3;
 const MAX_CODE_ATTEMPTS = 5;
 const MINUTE_MS = 60_000;
@@ -304,6 +309,56 @@ export class PublicBookingService {
     return { appointment: this.toPublic(appointment), manageToken };
   }
 
+  /**
+   * "2 minutes left. Extend?": the slot stays held for HOLD_MINUTES from now. The row lock keeps
+   * it in turn with the confirmation and with the job that marks holds expired: whichever is
+   * first wins, and an ended hold never comes back. A code already sent lasts as long as the hold.
+   */
+  async extendHold(holdId: string, holdToken: string): Promise<HoldExtendedResponse> {
+    const { location } = await this.activeHold(holdId, holdToken);
+    return this.prisma.$transaction(async (tx) => {
+      const endsAt = await this.lockHold(tx, holdId);
+      const hold = await tx.appointment.findUniqueOrThrow({
+        where: { id: holdId },
+        select: { startAt: true, holdExtensions: true },
+      });
+      const now = Date.now();
+      // The second tap of a double tap: the time was given a moment ago, so it is not counted.
+      if (endsAt.getTime() > now + (HOLD_MINUTES - 1) * MINUTE_MS) {
+        return {
+          expiresAt: endsAt.toISOString(),
+          extensionsLeft: MAX_HOLD_EXTENSIONS - hold.holdExtensions,
+        };
+      }
+      const { earliestStart } = this.availability.publicWindow(location, now);
+      if (
+        hold.holdExtensions >= MAX_HOLD_EXTENSIONS ||
+        !location.onlineBookingEnabled ||
+        hold.startAt.getTime() < earliestStart
+      ) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'HOLD_NOT_EXTENDABLE',
+          'This time cannot be held any longer',
+        );
+      }
+      const expiresAt = new Date(now + HOLD_MINUTES * MINUTE_MS);
+      const { holdExtensions } = await tx.appointment.update({
+        where: { id: holdId },
+        data: { holdExpiresAt: expiresAt, holdExtensions: { increment: 1 } },
+        select: { holdExtensions: true },
+      });
+      await tx.verificationCode.updateMany({
+        where: { appointmentId: holdId },
+        data: { expiresAt },
+      });
+      return {
+        expiresAt: expiresAt.toISOString(),
+        extensionsLeft: MAX_HOLD_EXTENSIONS - holdExtensions,
+      };
+    });
+  }
+
   /** Releases a hold the client no longer wants (e.g. closed the form). */
   async releaseHold(holdId: string, holdToken: string): Promise<void> {
     await this.prisma.appointment.updateMany({
@@ -355,10 +410,6 @@ export class PublicBookingService {
     // Every SMS costs money: at most 5 per phone number an hour.
     if (channel === 'sms') this.limiter.hit(`code:phone:${input.phone}`, 5, 60 * MINUTE_MS);
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    // A code never outlives its hold.
-    const expiresAt = new Date(
-      Math.min(Date.now() + CODE_MINUTES * MINUTE_MS, hold.holdExpiresAt!.getTime()),
-    );
     const contact: HoldContact = {
       name: input.name,
       phone: input.phone,
@@ -370,9 +421,10 @@ export class PublicBookingService {
     };
 
     const codeHash = this.codeHash(hold.id, code);
-    const before = await this.prisma.$transaction(async (tx) => {
+    const { expiresAt, ...before } = await this.prisma.$transaction(async (tx) => {
       // Serialize resends on the hold, including the first send (no code row yet).
-      await this.lockHold(tx, hold.id);
+      // A code lasts exactly as long as its hold: at most HOLD_MINUTES, never longer.
+      const expiresAt = await this.lockHold(tx, hold.id);
       // A wrong guess counted right now must not be lost if this code is taken back.
       await tx.$queryRaw`
         SELECT id FROM verification_code WHERE appointment_id = ${hold.id}::uuid FOR UPDATE`;
@@ -415,7 +467,7 @@ export class PublicBookingService {
           sendCount: { increment: 1 },
         },
       });
-      return { holdContact, locale, code: existing };
+      return { holdContact, locale, code: existing, expiresAt };
     });
 
     // Sent after the commit: a slow provider must not hold the row and a connection.
@@ -453,7 +505,8 @@ export class PublicBookingService {
   ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       // The same order of locks as in `sendCode`; an expired or booked hold is left alone.
-      await this.lockHold(tx, holdId);
+      // The hold may have been extended meanwhile, and the previous code lasts as long as it.
+      const expiresAt = await this.lockHold(tx, holdId);
       const where = { appointmentId: holdId, codeHash };
       const { code } = before;
       const { count } = code
@@ -462,7 +515,7 @@ export class PublicBookingService {
             data: {
               email: code.email,
               codeHash: code.codeHash,
-              expiresAt: code.expiresAt,
+              expiresAt,
               attempts: code.attempts,
               sendCount: code.sendCount,
             },
@@ -1194,10 +1247,12 @@ export class PublicBookingService {
     };
   }
 
-  private async lockHold(tx: Prisma.TransactionClient, id: string) {
+  /** Locks a live hold and returns when it ends. */
+  private async lockHold(tx: Prisma.TransactionClient, id: string): Promise<Date> {
     const [hold] = await tx.$queryRaw<{ hold_expires_at: Date | null }[]>`
       SELECT hold_expires_at FROM appointment WHERE id = ${id}::uuid AND status = 'held' FOR UPDATE`;
     if (!hold?.hold_expires_at || hold.hold_expires_at.getTime() <= Date.now()) throw holdExpired();
+    return hold.hold_expires_at;
   }
 
   private async activeHold(

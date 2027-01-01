@@ -1839,6 +1839,26 @@ fieldset.field > legend {
   letter-spacing: 0.02em;
 }
 
+.hold-extend {
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 10px 10px 16px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-m);
+  background: var(--paper);
+}
+
+/* A field that takes the focus does not hide under the strip. */
+html:has(.hold-extend) {
+  scroll-padding-top: 96px;
+}
+
 .timer {
   font-variant-numeric: tabular-nums;
 }

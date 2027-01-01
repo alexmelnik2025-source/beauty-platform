@@ -1341,6 +1341,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/holds/{holdId}/extend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep the held slot for 10 more minutes from now (at most 10 times)
+         * @description Offered 2 minutes before the hold ends. A code already sent stays valid until the new end; its attempts and sends are not given back. A second tap right after the first changes nothing. 410 HOLD_EXPIRED when the hold is over, 409 HOLD_NOT_EXTENDABLE after 10 times or when the salon no longer takes online bookings for this start; the hold then keeps its end.
+         */
+        post: operations["PublicBookingController_extend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/holds/{holdId}/release": {
         parameters: {
             query?: never;
@@ -9162,6 +9182,12 @@ export interface components {
             /** @description ISO 4217; prices are in hundredths of it */
             currency: string;
         };
+        HoldExtended: {
+            /** @description The new end of the hold; a code already sent works until then */
+            expiresAt: string;
+            /** @description How many more times this hold can be extended */
+            extensionsLeft: number;
+        };
         Invitation: {
             id: string;
             email: string;
@@ -16213,6 +16239,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BookingConfirmed"];
+                };
+            };
+        };
+    };
+    PublicBookingController_extend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                holdId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    holdToken: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldExtended"];
                 };
             };
         };

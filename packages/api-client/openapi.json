@@ -7027,6 +7027,58 @@
         ]
       }
     },
+    "/v1/public/holds/{holdId}/extend": {
+      "post": {
+        "description": "Offered 2 minutes before the hold ends. A code already sent stays valid until the new end; its attempts and sends are not given back. A second tap right after the first changes nothing. 410 HOLD_EXPIRED when the hold is over, 409 HOLD_NOT_EXTENDABLE after 10 times or when the salon no longer takes online bookings for this start; the hold then keeps its end.",
+        "operationId": "PublicBookingController_extend",
+        "parameters": [
+          {
+            "name": "holdId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "holdToken": {
+                    "type": "string",
+                    "minLength": 20,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "holdToken"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldExtended"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Keep the held slot for 10 more minutes from now (at most 10 times)",
+        "tags": [
+          "public booking"
+        ]
+      }
+    },
     "/v1/public/holds/{holdId}/release": {
       "post": {
         "operationId": "PublicBookingController_release",
@@ -38204,6 +38256,26 @@
         ],
         "additionalProperties": false,
         "description": "A slot kept for the client for 10 minutes"
+      },
+      "HoldExtended": {
+        "type": "object",
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "description": "The new end of the hold; a code already sent works until then"
+          },
+          "extensionsLeft": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How many more times this hold can be extended"
+          }
+        },
+        "required": [
+          "expiresAt",
+          "extensionsLeft"
+        ],
+        "additionalProperties": false
       },
       "Invitation": {
         "type": "object",

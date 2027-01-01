@@ -1252,6 +1252,8 @@ model Appointment {
   blockedUntil        DateTime          @map("blocked_until") @db.Timestamptz(3)
   holdExpiresAt       DateTime?         @map("hold_expires_at") @db.Timestamptz(3)
   holdTokenHash       String?           @unique @map("hold_token_hash")
+  /// How many times the client asked for more time to finish booking (at most MAX_HOLD_EXTENSIONS).
+  holdExtensions      Int               @default(0) @map("hold_extensions")
   /// Contact details entered during a hold, before the email is confirmed.
   holdContact         Json?             @map("hold_contact")
   /// Language of the client's emails.
