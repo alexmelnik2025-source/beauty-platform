@@ -33,6 +33,11 @@ test.beforeAll(async ({ request }) => {
       paymentMethod,
       customerId: data.regular.id,
     });
+  // Before the visits: a later change counts from this month on, and yesterday may be last month.
+  await salon.patch(`${salon.base}/reports/commissions`, {
+    rule: { commissionPercent: 33.3 },
+    staff: [{ staffId: data.long.id, before: { commissionPercent: null } }],
+  });
   await came(10, data.dear.id, 'cash');
   await came(12, data.dear.id, 'card');
   await came(14, data.free.id, 'blik');
@@ -42,10 +47,6 @@ test.beforeAll(async ({ request }) => {
     priceGrosze: TOP_PRICE,
     stockQuantity: 5,
     purchasePriceGrosze: 1,
-  });
-  await salon.patch(`${salon.base}/reports/commissions`, {
-    rule: { commissionPercent: 33.3 },
-    staff: [{ staffId: data.long.id, before: { commissionPercent: null } }],
   });
   await salon.post(`${salon.base}/reports/till-movements`, {
     date: YESTERDAY,

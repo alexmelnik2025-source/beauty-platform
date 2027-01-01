@@ -102,6 +102,20 @@ async function signIn(page: Page, email: string) {
   await page.waitForURL(/\/pl\/app\/calendar/);
 }
 
+/**
+ * A commission counts from the month it is set in. Yesterday's visits are last month's on the 1st,
+ * so the rate just saved is dated back to their month; on any other day this changes nothing.
+ */
+function rateSinceTheVisits(staffId: string) {
+  execFileSync('psql', [
+    (process.env.DATABASE_URL ?? '').replace(/\?.*$/, ''),
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-c',
+    `UPDATE payroll.staff_rate_step SET from_month = to_char((now() AT TIME ZONE 'Europe/Warsaw') - interval '1 day', 'YYYY-MM') WHERE staff_id = '${staffId}' AND from_month = to_char(now() AT TIME ZONE 'Europe/Warsaw', 'YYYY-MM')`,
+  ]);
+}
+
 test('the owner opens "Raporty": revenue, visits, clients, specialists, services, days', async ({
   browser,
   request,
@@ -461,6 +475,10 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
   await expect(ilian.getByRole('status')).toHaveText('Zapisano.');
   await expect(ilian.locator('.field-error')).toHaveCount(0);
   await expect(commissions.getByRole('table')).toHaveCount(0);
+  rateSinceTheVisits(staff[0]!);
+  await page.getByRole('button', { name: 'Ten miesiąc' }).click();
+  await page.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+  await expect(totals.getByText('opłacone wizyty: 3')).toBeVisible();
   const payouts = page.getByTestId('report-payouts');
   const ilianPayout = payouts.getByRole('listitem').filter({ hasText: 'Ilian' });
   await expect(ilianPayout).toContainText(/prowizja 40% = 60,00\s*zł/);
@@ -653,6 +671,12 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     await app.getByLabel('Usługi % — Marek').fill('25');
     await app.getByRole('button', { name: 'Zapisz prowizję — Marek' }).click();
     await expect(commissions.getByText('Zapisano.')).toBeVisible();
+    rateSinceTheVisits(staff[1]!);
+    await app.getByRole('button', { name: '‹ Raporty', exact: true }).click();
+    await app.getByRole('button', { name: 'Miesiąc', exact: true }).click();
+    await app.getByRole('button', { name: 'Własny', exact: true }).click();
+    await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+    await app.getByTestId('report-open-team').click();
     await marek.getByRole('button').click();
     await expect(marek.getByText('odwołane: 1 (klient: 1 · salon: 0)')).toBeVisible();
     await expect(marek).toContainText(/25% = 22,50\s*zł/);

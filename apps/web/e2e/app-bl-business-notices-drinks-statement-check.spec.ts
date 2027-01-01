@@ -14,6 +14,12 @@ const preview = useAuditPreview();
 const base = '**' + auditBase;
 // The plan of a day is news on that day only.
 const date = todayIn();
+/** "YYYY-MM" this many months before today's. */
+const monthsAgo = (months: number) => {
+  const day = new Date(date.slice(0, 7) + '-01T12:00:00Z');
+  day.setUTCMonth(day.getUTCMonth() - months);
+  return day.toISOString().slice(0, 7);
+};
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 async function check(control: Locator) {
   await expectAuditTextFits(control);
@@ -104,7 +110,7 @@ for (const locale of LOCALES)
           const url = new URL(r.request().url());
           requests.push(url.search);
           const month = url.searchParams.get('month');
-          if (month !== '2026-11') return r.fallback();
+          if (month !== monthsAgo(1)) return r.fallback();
           return r.fulfill({
             json: {
               month,
@@ -141,7 +147,7 @@ for (const locale of LOCALES)
         await prev.click();
         await expect(card.getByRole('status')).toHaveText(labels.empty);
         await expect(card).not.toContainText(money);
-        expect(requests).toEqual(['?month=2026-11', '?month=2026-10']);
+        expect(requests).toEqual([1, 2].map((n) => '?month=' + monthsAgo(n)));
       });
 
       test('manager searches and selects a long supplier', async ({ page }) => {
