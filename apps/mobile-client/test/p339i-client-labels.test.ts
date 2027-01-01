@@ -27,9 +27,11 @@ it.each(LOCALES)('handles signs, hundreds and teen boundaries in %s', (locale) =
     expect(pluralForm(locale, n)).toBe(
       ['lt', 'cs', 'sk'].includes(locale)
         ? 'many'
-        : locale === 'fr' && Math.abs(n) < 2
-          ? 'one'
-          : 'other',
+        : ['ro', 'sl'].includes(locale)
+          ? 'few'
+          : ['fr', 'da'].includes(locale) && Math.abs(n) < 2
+            ? 'one'
+            : 'other',
     );
 });
 
