@@ -70,6 +70,7 @@ import {
   canBookEntry,
   displayedEntry,
   waitlistChanged,
+  waitlistOfDay,
   rememberWaitlistBooking,
   presetChoice,
   type NewVisitPreset,
@@ -609,8 +610,8 @@ export function NewVisitScreen(props: {
           signal,
         );
         if (signal.aborted) return;
-        const entry = list.items.find(
-          (item) => item.id === preset.waitlistId && item.date === preset.date,
+        const entry = waitlistOfDay(list, preset.date).find(
+          (item) => item.id === preset.waitlistId,
         );
         if (!entry || !canBookEntry(displayedEntry(api, entry))) {
           setError(waitlistChanged[props.locale]);
