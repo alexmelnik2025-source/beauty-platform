@@ -8,9 +8,9 @@ import { renderVisitChange } from '../src/mail/visit-change';
 import { pushMessage } from '../src/push/push-texts';
 import { renderWaitlistJoinedEmail } from '../src/waitlist/waitlist-templates';
 import { en } from '../../web/lib/i18n/en';
-import { americanEn, EN_US } from '../../web/lib/i18n/enUS';
+import { americanEn, EN_US } from '../../web/lib/i18n/publicEnUS';
 import { es } from '../../web/lib/i18n/es';
-import { americanEs, ES_US } from '../../web/lib/i18n/esUS';
+import { americanEs, ES_US } from '../../web/lib/i18n/publicEsUS';
 
 /** American English and Spanish are variants of `en` and `es` for a salon in the USA. */
 

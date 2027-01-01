@@ -1,4 +1,4 @@
-import { american, type WordChanges } from './american';
+import { american, type WordChanges } from './publicUS';
 import { es } from './es';
 import type { Dict } from './pl';
 

@@ -19,7 +19,7 @@ export * from './languages';
 interface I18n {
   locale: Locale;
   t: Dict;
-  /** The language's own words and, for `en` and `es`, its American variant (./enUS, ./esUS). */
+  /** The language's own words and, for `en` and `es`, its American variant (./publicEnUS, ./publicEsUS). */
   words: { base: Dict; american?: Dict };
   setSalonZone: (timeZone: string | undefined) => void;
 }

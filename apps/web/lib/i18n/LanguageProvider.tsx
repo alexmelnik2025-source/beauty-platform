@@ -6,12 +6,13 @@ import type { ComponentType, ReactNode } from 'react';
 import { DASHBOARD_LOCALES, I18nProvider, type Locale } from './index';
 import type { Dict } from './pl';
 
-type Props = { children: ReactNode };
+/** `dashboard`: the salon's cabinet, which chooses its American words by its own salon. */
+type Props = { children: ReactNode; dashboard: boolean };
 
 function words(locale: Locale, t: Dict, american?: Dict): ComponentType<Props> {
-  return function Words({ children }) {
+  return function Words({ children, dashboard }) {
     return (
-      <I18nProvider locale={locale} t={t} american={american}>
+      <I18nProvider locale={locale} t={t} american={dashboard ? undefined : american}>
         {children}
       </I18nProvider>
     );
@@ -27,13 +28,13 @@ const LANGUAGES: Record<Locale, ComponentType<Props>> = {
   pl: dynamic<Props>(() => import('./pl').then((m) => words('pl', m.pl))),
   uk: dynamic<Props>(() => import('./uk').then((m) => words('uk', m.uk))),
   ru: dynamic<Props>(() => import('./ru').then((m) => words('ru', m.ru))),
-  en: dynamic<Props>(() => import('./enUS').then((m) => words('en', m.en, m.americanEn))),
+  en: dynamic<Props>(() => import('./publicEnUS').then((m) => words('en', m.en, m.americanEn))),
   tr: dynamic<Props>(() => import('./tr').then((m) => words('tr', m.tr))),
   sq: dynamic<Props>(() => import('./sq').then((m) => words('sq', m.sq))),
   lt: dynamic<Props>(() => import('./lt').then((m) => words('lt', m.lt))),
   de: dynamic<Props>(() => import('./de').then((m) => words('de', m.de))),
   fr: dynamic<Props>(() => import('./fr').then((m) => words('fr', m.fr))),
-  es: dynamic<Props>(() => import('./esUS').then((m) => words('es', m.es, m.americanEs))),
+  es: dynamic<Props>(() => import('./publicEsUS').then((m) => words('es', m.es, m.americanEs))),
   it: dynamic<Props>(() => import('./it').then((m) => words('it', m.it))),
   pt: dynamic<Props>(() => import('./pt').then((m) => words('pt', m.pt))),
   lv: dynamic<Props>(() => import('./lv').then((m) => words('lv', m.lv))),
@@ -55,5 +56,5 @@ const LANGUAGES: Record<Locale, ComponentType<Props>> = {
 export function LanguageProvider({ locale, children }: { locale: Locale; children: ReactNode }) {
   const dashboard = useSelectedLayoutSegment() === 'app';
   const Words = LANGUAGES[dashboard && !DASHBOARD_LOCALES.includes(locale) ? 'en' : locale];
-  return <Words>{children}</Words>;
+  return <Words dashboard={dashboard}>{children}</Words>;
 }
