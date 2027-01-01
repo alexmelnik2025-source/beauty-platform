@@ -58,19 +58,17 @@ export function formatDay(date: string, locale: Locale): string {
   }).format(day);
 }
 
-/** Intl has no short Lithuanian months: it answers "12" for December. */
-const LT_MONTHS = 'saus. vas. kov. bal. geg. birž. liep. rugpj. rugs. spal. lapkr. gruod.'.split(
-  ' ',
-);
+/** Intl has no short Lithuanian or Bulgarian months: it answers "12" for December. */
+const SHORT_MONTHS: Partial<Record<Locale, string[]>> = {
+  lt: 'saus. vas. kov. bal. geg. birž. liep. rugpj. rugs. spal. lapkr. gruod.'.split(' '),
+  bg: 'яну фев март апр май юни юли авг септ окт ноем дек'.split(' '),
+};
 
 /** The month under the day on a visit's card: "gru", "Dez", "gruod". */
 export function shortMonth(date: Date, locale: Locale): string {
   const month =
-    locale === 'lt'
-      ? LT_MONTHS[date.getUTCMonth()]!
-      : new Intl.DateTimeFormat(LOCALE_TAGS[locale], { month: 'short', timeZone: 'UTC' }).format(
-          date,
-        );
+    SHORT_MONTHS[locale]?.[date.getUTCMonth()] ??
+    new Intl.DateTimeFormat(LOCALE_TAGS[locale], { month: 'short', timeZone: 'UTC' }).format(date);
   return month.replace(/\.$/, '');
 }
 

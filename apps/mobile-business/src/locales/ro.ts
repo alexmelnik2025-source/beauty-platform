@@ -300,7 +300,7 @@ export const ro: Dictionary = {
       many: 'de produse',
     },
   },
-  fieldHints: { contact: 'E-mail / telefon', search: 'Caută', email: 'E-mail' },
+  fieldHints: { contact: 'E-mail / tel.', search: 'Caută', email: 'E-mail' },
   signIn: {
     title: 'Conectare',
     subtitle:

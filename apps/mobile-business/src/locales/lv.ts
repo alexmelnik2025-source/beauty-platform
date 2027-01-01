@@ -301,7 +301,7 @@ export const lv: Dictionary = {
       many: 'preces',
     },
   },
-  fieldHints: { contact: 'E-pasts / tālr.', search: 'Meklēt', email: 'E-pasts' },
+  fieldHints: { contact: 'E-pasts/tālr.', search: 'Meklēt', email: 'E-pasts' },
   signIn: {
     title: 'Pieslēgties',
     subtitle:

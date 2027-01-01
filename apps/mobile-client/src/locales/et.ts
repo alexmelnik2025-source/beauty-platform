@@ -331,7 +331,7 @@ export const et: Dictionary = {
   },
   shipping: {
     method: 'Tarneviis',
-    pickup: 'Kättesaamine väljastuspunktis',
+    pickup: 'Kättesaamine kohapeal',
     courier: 'Tarne kulleriga – {price}, tasumine kättesaamisel',
     free: 'Tasuta tarne alates {price}',
     street: 'Tänav, maja ja korteri number',

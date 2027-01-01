@@ -328,7 +328,7 @@ export const hu: Dictionary = {
   },
   shipping: {
     method: 'Átvétel módja',
-    pickup: 'Személyes átvétel átvételi ponton',
+    pickup: 'Átvétel átvételi ponton',
     courier: 'Futárszolgálat – {price}, utánvét',
     free: 'Ingyenes szállítás ettől: {price}',
     street: 'Utca, házszám, ajtó',

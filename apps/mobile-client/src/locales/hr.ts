@@ -331,7 +331,7 @@ export const hr: Dictionary = {
   },
   shipping: {
     method: 'Način dostave',
-    pickup: 'Preuzimanje na prodajnom mjestu',
+    pickup: 'Osobno preuzimanje',
     courier: 'Dostava na adresu — {price}, plaćanje pouzećem',
     free: 'Besplatna dostava od {price}',
     street: 'Ulica i kućni broj ili broj stana',

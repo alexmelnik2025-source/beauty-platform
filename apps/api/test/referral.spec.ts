@@ -1246,7 +1246,34 @@ describe('The push about the reward', () => {
   it('has its words in every client language, with the amount in złoty', () => {
     const reward = { salonName: 'Barber Centrum', rewardGrosze: 2000, currency: 'PLN' };
     const bodies = (
-      ['pl', 'uk', 'ru', 'en', 'tr', 'sq', 'lt', 'de', 'fr', 'es', 'it', 'pt'] as const
+      [
+        'pl',
+        'uk',
+        'ru',
+        'en',
+        'tr',
+        'sq',
+        'lt',
+        'de',
+        'fr',
+        'es',
+        'it',
+        'pt',
+        'lv',
+        'et',
+        'cs',
+        'sk',
+        'nl',
+        'ro',
+        'bg',
+        'hr',
+        'sl',
+        'da',
+        'sv',
+        'fi',
+        'el',
+        'hu',
+      ] as const
     ).map((locale) => {
       const text = referralRewardPushText(locale, reward);
       expect(text.title).toBe('Barber Centrum');
@@ -1265,6 +1292,20 @@ describe('The push about the reward', () => {
       'Su amigo ha venido: +20,00 zł de bonus.',
       'Il Suo amico è venuto: +20,00 zł di bonus.',
       'O seu amigo veio: +20,00 zł de bónus.',
+      'Jūsu draugs atnāca: +20,00 zł bonusos.',
+      'Teie sõber käis salongis: +20,00 zł boonustena.',
+      'Váš známý přišel: +20,00 zł v bonusech.',
+      'Prišiel k nám človek, ktorého ste pozvali: +20,00 zł v bonusoch.',
+      'Je vriend(in) is geweest: +20,00 zł bonus.',
+      'Prietenul dvs. a venit: +20,00 zł în bonusuri.',
+      'Ваш познат дойде: +20,00 zł в бонуси.',
+      'Vaš je prijatelj došao: +20,00 zł u bonusima.',
+      'Prišel je nekdo po vašem priporočilu: +20,00 zł bonusov.',
+      'Din ven har været på besøg: +20,00 zł i bonus.',
+      'Din vän har varit här: +20,00 zł i bonus.',
+      'Ystäväsi kävi: +20,00 zł bonusta.',
+      'Ο φίλος σας μας επισκέφθηκε: +20,00 zł σε μπόνους.',
+      'Az ismerőse eljött hozzánk: +20,00 zł bónusz.',
     ]);
     expect(amount(referralRewardPushText('pl', { ...reward, rewardGrosze: 12550 }).body)).toBe(
       'Twój znajomy przyszedł: +125,50 zł w bonusach.',

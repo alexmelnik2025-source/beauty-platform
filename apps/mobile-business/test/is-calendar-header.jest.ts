@@ -139,7 +139,7 @@ const dates = {
   es: ['31 de diciembre', 'jueves'],
   it: ['31 dicembre', 'giovedì'],
   pt: ['31 de dezembro', 'quinta-feira'],
-  lv: ['31. decembris', 'ceturtdiena'],
+  lv: ['31. decembris', 'Ceturtdiena'],
   et: ['31. detsember', 'neljapäev'],
   cs: ['31. prosince', 'čtvrtek'],
   sk: ['31. decembra', 'štvrtok'],

@@ -15,7 +15,34 @@ import { pushMessage } from '../src/push/push-texts';
 import { firstName, fitList, PUSH_BODY_MAX, PUSH_TITLE_MAX, shorten } from '../src/push/push-fit';
 import { NOTIFICATION_TYPES } from '../src/common/system.responses';
 
-const locales = ['pl', 'uk', 'ru', 'en', 'tr', 'sq', 'lt', 'de', 'fr', 'es', 'it', 'pt'] as const;
+const locales = [
+  'pl',
+  'uk',
+  'ru',
+  'en',
+  'tr',
+  'sq',
+  'lt',
+  'de',
+  'fr',
+  'es',
+  'it',
+  'pt',
+  'lv',
+  'et',
+  'cs',
+  'sk',
+  'nl',
+  'ro',
+  'bg',
+  'hr',
+  'sl',
+  'da',
+  'sv',
+  'fi',
+  'el',
+  'hu',
+] as const;
 const visit = {
   startAt: new Date('2026-07-01T22:30:00Z'),
   timeZone: 'Europe/Warsaw',
@@ -91,7 +118,7 @@ it.each(locales)('client notifications in %s use salon time and fit the lock scr
     check(message);
     // The summary of a past visit, the birthday gift, the referral reward and a paid voucher have no visit.
     if (!['visit_summary', 'birthday_gift', 'referral_reward', 'voucher_paid'].includes(type))
-      expect.soft(message.body).toMatch(/00:30|12:30 (AM|p\.d\.)/i);
+      expect.soft(message.body).toMatch(/00[:.]30|12:30 (AM|p\.d\.|π\.μ\.)/i);
   }
 });
 const long = 'Superlongproduct'.repeat(8);

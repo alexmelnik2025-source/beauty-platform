@@ -7,11 +7,32 @@ import { mockBookingSteps } from './booking-steps-fixture';
 import { layoutProblems } from './web-salon';
 
 /**
- * Owner 01.01.2027: what clients see is also in Lithuanian, German, French, Spanish, Italian and
- * European Portuguese, as it was done for Turkish and Albanian. The first part reads the
+ * Owner 01.01.2027: what clients see is also in the languages of the European Union (all but Irish
+ * and Maltese), as it was done for Turkish and Albanian. The first part reads the
  * dictionaries and needs no server.
  */
-const NEW = ['lt', 'de', 'fr', 'es', 'it', 'pt'] as const;
+const NEW = [
+  'lt',
+  'de',
+  'fr',
+  'es',
+  'it',
+  'pt',
+  'lv',
+  'et',
+  'cs',
+  'sk',
+  'nl',
+  'ro',
+  'bg',
+  'hr',
+  'sl',
+  'da',
+  'sv',
+  'fi',
+  'el',
+  'hu',
+] as const;
 
 function flat(value: unknown, path = '', out: Record<string, string> = {}) {
   for (const [key, inner] of Object.entries(value as object)) {
@@ -64,7 +85,13 @@ test('a client text has no letters of another language', () => {
     const texts = Object.entries(flat(DICTIONARIES[locale])).filter(([key, v]) => v !== en[key]);
     expect(texts.length).toBeGreaterThan(550);
     for (const [key, text] of texts)
-      expect(text, `${locale} ${key}`).not.toMatch(/[\u0400-\u04ff]|[łŁńćśźż]/);
+      expect(text, `${locale} ${key}`).not.toMatch(
+        locale === 'bg'
+          ? /[łŁńćśźżіїєґыэё]/
+          : locale === 'hr'
+            ? /[\u0400-\u04ff]|[łŁńśźż]/
+            : /[\u0400-\u04ff]|[łŁńćśźż]/,
+      );
   }
 });
 
@@ -114,7 +141,7 @@ test.describe('in the browser', () => {
       }),
     );
 
-  test('the list of twelve languages fits 320 px and is easy to tap', async ({ page }) => {
+  test('the list of languages fits 320 px and is easy to tap', async ({ page }) => {
     await signedOut(page);
     await emptyCatalogue(page);
     for (const path of ['', '/c', '/salons']) {

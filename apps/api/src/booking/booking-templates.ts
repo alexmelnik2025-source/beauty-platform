@@ -647,7 +647,7 @@ const WORDS: Record<Locale, Words> = {
     codeSubject: 'Rezervācijas apstiprinājuma kods',
     codeText: (code, salon) =>
       `Jūsu rezervācijas apstiprinājuma kods salonam ${salon}: ${code}\n\nKods ir derīgs 10 minūtes. Ja Jūs neko nerezervējāt, neņemiet vērā šo ziņu.`,
-    codeSms: (code, salon) => `${code} – rezervācijas kods, ${salon}. Derīgs 10 min.`,
+    codeSms: (code, salon) => `${code} - vizītes kods, ${salon}. Derīgs 10 min.`,
   },
   et: {
     confirmVisit: 'Kinnitan visiidi',
@@ -692,7 +692,7 @@ const WORDS: Record<Locale, Words> = {
     codeSubject: 'Broneeringu kinnituskood',
     codeText: (code, salon) =>
       `Teie broneeringu kinnituskood (${salon}): ${code}\n\nKood kehtib 10 minutit. Kui teie ei broneerinud, jätke see kiri tähelepanuta.`,
-    codeSms: (code, salon) => `${code} - teie broneerimiskood, ${salon}. Kehtib 10 min.`,
+    codeSms: (code, salon) => `${code} - teie kood, ${salon}. Kehtib 10 min.`,
   },
   cs: {
     confirmVisit: 'Potvrzuji návštěvu',
@@ -737,7 +737,7 @@ const WORDS: Record<Locale, Words> = {
     codeSubject: 'Potvrzovací kód rezervace',
     codeText: (code, salon) =>
       `Váš potvrzovací kód rezervace (${salon}): ${code}\n\nKód platí 10 minut. Pokud jste nic nerezervovali, zprávu ignorujte.`,
-    codeSms: (code, salon) => `${code} — kód rezervace (${salon}). Platí 10 min.`,
+    codeSms: (code, salon) => `${code} - kód rezervace, ${salon}. Platí 10 min.`,
   },
   sk: {
     confirmVisit: 'Potvrdiť návštevu',
@@ -782,7 +782,7 @@ const WORDS: Record<Locale, Words> = {
     codeSubject: 'Kód na potvrdenie rezervácie',
     codeText: (code, salon) =>
       `Váš kód na potvrdenie rezervácie v salóne ${salon}: ${code}\n\nKód platí 10 minút. Ak ste si nič nerezervovali, túto správu ignorujte.`,
-    codeSms: (code, salon) => `${code} – kód rezervácie, ${salon}. Platí 10 min.`,
+    codeSms: (code, salon) => `${code} - kód rezervácie, ${salon}. Platí 10 min.`,
   },
   nl: {
     confirmVisit: 'Afspraak bevestigen',
@@ -827,7 +827,7 @@ const WORDS: Record<Locale, Words> = {
     codeSubject: 'Bevestigingscode voor je boeking',
     codeText: (code, salon) =>
       `Je bevestigingscode voor de boeking bij ${salon}: ${code}\n\nDe code is 10 minuten geldig. Heb je niets geboekt? Dan kun je deze e-mail negeren.`,
-    codeSms: (code, salon) => `${code} is je boekingscode voor ${salon}. 10 min. geldig.`,
+    codeSms: (code, salon) => `${code} - je code voor ${salon}. 10 min. geldig.`,
   },
   ro: {
     confirmVisit: 'Confirm programarea',
@@ -872,7 +872,7 @@ const WORDS: Record<Locale, Words> = {
     codeSubject: 'Codul de confirmare a programării',
     codeText: (code, salon) =>
       `Codul dvs. de confirmare pentru programarea la ${salon}: ${code}\n\nCodul este valabil 10 minute. Dacă nu ați făcut o programare, ignorați acest mesaj.`,
-    codeSms: (code, salon) => `${code} — codul programării la ${salon}. Valabil 10 min.`,
+    codeSms: (code, salon) => `${code} - codul dvs. la ${salon}. Valabil 10 min.`,
   },
   bg: {
     confirmVisit: 'Потвърждавам посещението',
@@ -917,7 +917,7 @@ const WORDS: Record<Locale, Words> = {
     codeSubject: 'Код за потвърждение на резервацията',
     codeText: (code, salon) =>
       `Вашият код за потвърждение на резервацията в ${salon}: ${code}\n\nКодът е валиден 10 минути. Ако не сте запазвали час, не обръщайте внимание на това съобщение.`,
-    codeSms: (code, salon) => `${code} — код за резервация в ${salon}. Валиден 10 мин.`,
+    codeSms: (code, salon) => `${code} - код за час в ${salon}. Валиден 10 мин.`,
   },
   hr: {
     confirmVisit: 'Potvrđujem termin',
@@ -962,7 +962,7 @@ const WORDS: Record<Locale, Words> = {
     codeSubject: 'Kod za potvrdu rezervacije',
     codeText: (code, salon) =>
       `Vaš kod za potvrdu rezervacije (${salon}): ${code}\n\nKod vrijedi 10 minuta. Ako niste vi rezervirali, zanemarite ovu poruku.`,
-    codeSms: (code, salon) => `${code} — kod rezervacije, ${salon}. Vrijedi 10 min.`,
+    codeSms: (code, salon) => `${code} - kod termina, ${salon}. Vrijedi 10 min.`,
   },
   sl: {
     confirmVisit: 'Potrjujem termin',
@@ -1007,7 +1007,7 @@ const WORDS: Record<Locale, Words> = {
     codeSubject: 'Koda za potrditev rezervacije',
     codeText: (code, salon) =>
       `Koda za potrditev rezervacije: ${code}\nSalon: ${salon}\n\nKoda velja 10 minut. Če niste rezervirali vi, prezrite to sporočilo.`,
-    codeSms: (code, salon) => `${code} - koda za rezervacijo, ${salon}. Velja 10 min.`,
+    codeSms: (code, salon) => `${code} - koda termina, ${salon}. Velja 10 min.`,
   },
   da: {
     confirmVisit: 'Bekræft min tid',
@@ -1052,7 +1052,7 @@ const WORDS: Record<Locale, Words> = {
     codeSubject: 'Din bekræftelseskode til bookingen',
     codeText: (code, salon) =>
       `Din bekræftelseskode til ${salon}: ${code}\n\nKoden gælder i 10 minutter. Hvis du ikke har booket en tid, kan du se bort fra denne mail.`,
-    codeSms: (code, salon) => `${code} er din bookingkode til ${salon}. Gælder i 10 min.`,
+    codeSms: (code, salon) => `${code} - din kode til ${salon}. Gælder i 10 min.`,
   },
   sv: {
     confirmVisit: 'Bekräfta bokningen',
@@ -1097,7 +1097,7 @@ const WORDS: Record<Locale, Words> = {
     codeSubject: 'Bekräftelsekod för din bokning',
     codeText: (code, salon) =>
       `Din bekräftelsekod för bokningen hos ${salon}: ${code}\n\nKoden gäller i 10 minuter. Om det inte var du som bokade kan du bortse från det här mejlet.`,
-    codeSms: (code, salon) => `${code} är din bokningskod hos ${salon}. Gäller i 10 min.`,
+    codeSms: (code, salon) => `${code} - din kod hos ${salon}. Gäller i 10 min.`,
   },
   fi: {
     confirmVisit: 'Vahvistan varauksen',
@@ -1142,7 +1142,7 @@ const WORDS: Record<Locale, Words> = {
     codeSubject: 'Varauksen vahvistuskoodi',
     codeText: (code, salon) =>
       `Varauksesi vahvistuskoodi, salonki ${salon}: ${code}\n\nKoodi on voimassa 10 minuuttia. Jos et tehnyt varausta, jätä viesti huomiotta.`,
-    codeSms: (code, salon) => `${code} – varauskoodisi, salonki ${salon}. Voimassa 10 min.`,
+    codeSms: (code, salon) => `${code} - varauskoodi, ${salon}. Voimassa 10 min.`,
   },
   el: {
     confirmVisit: 'Επιβεβαίωση ραντεβού',
@@ -1187,7 +1187,7 @@ const WORDS: Record<Locale, Words> = {
     codeSubject: 'Κωδικός επιβεβαίωσης κράτησης',
     codeText: (code, salon) =>
       `Ο κωδικός επιβεβαίωσης της κράτησής σας (${salon}): ${code}\n\nΟ κωδικός ισχύει για 10 λεπτά. Αν δεν κάνατε εσείς την κράτηση, αγνοήστε αυτό το μήνυμα.`,
-    codeSms: (code, salon) => `${code} — κωδικός κράτησης, ${salon}. Ισχύει για 10 λεπ.`,
+    codeSms: (code, salon) => `${code} - κωδικός για ${salon}. Ισχύει 10 λεπτά.`,
   },
   hu: {
     confirmVisit: 'Időpont megerősítése',
@@ -1232,7 +1232,7 @@ const WORDS: Record<Locale, Words> = {
     codeSubject: 'A foglalás megerősítő kódja',
     codeText: (code, salon) =>
       `Foglalásának megerősítő kódja (${salon}): ${code}\n\nA kód 10 percig érvényes. Ha nem Ön foglalt, hagyja figyelmen kívül ezt az üzenetet.`,
-    codeSms: (code, salon) => `${code} – foglalási kód: ${salon}. 10 percig érvényes.`,
+    codeSms: (code, salon) => `${code} - kódja, ${salon}. 10 percig érvényes.`,
   },
 };
 

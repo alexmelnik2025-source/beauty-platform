@@ -53,15 +53,41 @@ it('renders review counts and the market summary without Intl.PluralRules', () =
   expect(() => marketSummary('pl', 4)).not.toThrow();
 });
 
-it.each(['pl', 'uk', 'ru', 'en', 'tr', 'sq', 'lt', 'de', 'fr', 'es', 'it', 'pt'] as const)(
-  'matches cardinal forms on the phone for %s',
-  (locale) => {
-    const rules = new BrowserPluralRules(locale === 'pt' ? 'pt-PT' : locale);
-    for (const count of [0, 1, 2, 4, 5, 11, 12, 14, 21, 22, 25, 100, 101, 111, 112, -1, 1.5]) {
-      expect({ count, form: pluralForm(locale, count) }).toEqual({
-        count,
-        form: rules.select(count),
-      });
-    }
-  },
-);
+it.each([
+  'pl',
+  'uk',
+  'ru',
+  'en',
+  'tr',
+  'sq',
+  'lt',
+  'de',
+  'fr',
+  'es',
+  'it',
+  'pt',
+  'lv',
+  'et',
+  'cs',
+  'sk',
+  'nl',
+  'ro',
+  'bg',
+  'hr',
+  'sl',
+  'da',
+  'sv',
+  'fi',
+  'el',
+  'hu',
+] as const)('matches cardinal forms on the phone for %s', (locale) => {
+  const rules = new BrowserPluralRules(locale === 'pt' ? 'pt-PT' : locale);
+  // The dictionaries have no separate form for 0 (Latvian) and for 2 (Slovenian).
+  const kept: Record<string, string> = { zero: 'other', two: 'few' };
+  for (const count of [0, 1, 2, 4, 5, 11, 12, 14, 21, 22, 25, 100, 101, 111, 112, -1, 1.5]) {
+    expect({ count, form: pluralForm(locale, count) }).toEqual({
+      count,
+      form: kept[rules.select(count)] ?? rules.select(count),
+    });
+  }
+});

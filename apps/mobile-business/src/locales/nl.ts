@@ -304,7 +304,7 @@ export const nl: Dictionary = {
       many: 'producten',
     },
   },
-  fieldHints: { contact: 'E-mail / telefoon', search: 'Zoeken', email: 'E-mail' },
+  fieldHints: { contact: 'E-mail / tel.', search: 'Zoeken', email: 'E-mail' },
   signIn: {
     title: 'Inloggen',
     subtitle:

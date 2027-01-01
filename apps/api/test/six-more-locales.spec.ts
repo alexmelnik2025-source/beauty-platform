@@ -57,8 +57,32 @@ import {
 } from '../src/waitlist/waitlist-templates';
 import { createTestApp, LOCATION, resetState, signUp, type TestContext } from './helpers';
 
-/** Owner 01.01.2027: Lithuanian, German, French, Spanish, Italian and European Portuguese. */
-const NEW = ['lt', 'de', 'fr', 'es', 'it', 'pt'] as const;
+/** Owner 01.01.2027: every official language of the EU except Irish and Maltese. */
+const NEW = [
+  'lt',
+  'de',
+  'fr',
+  'es',
+  'it',
+  'pt',
+  'lv',
+  'et',
+  'cs',
+  'sk',
+  'nl',
+  'ro',
+  'bg',
+  'hr',
+  'sl',
+  'da',
+  'sv',
+  'fi',
+  'el',
+  'hu',
+] as const;
+
+/** Words that Czech and Slovak share with Polish. */
+const SAME_AS_POLISH = new Set(['cs products', 'sk products']);
 
 const AT = new Date('2027-07-23T08:30:00Z');
 const TZ = 'Europe/Warsaw';
@@ -229,9 +253,11 @@ function leaves(value: unknown): string[] {
   return [String(value)];
 }
 
-const marks = (text: string) => [...new Set(text.match(MARKS) ?? [])].sort();
+// Danish and Finnish write the time with a dot: 10.30.
+const marks = (text: string) =>
+  [...new Set(text.replaceAll(/\b(\d\d)\.(\d\d)\b/g, '$1:$2').match(MARKS) ?? [])].sort();
 
-describe('the six languages of 01.01.2027', () => {
+describe('the twenty languages of 01.01.2027', () => {
   it.each(LOCALES)('%s: every message is complete and says the same as in Polish', async (l) => {
     const [theirs, polish] = [await messages(l), await messages('pl')];
     for (const [name, text] of Object.entries(theirs)) {
@@ -269,7 +295,7 @@ describe('the six languages of 01.01.2027', () => {
       for (const [key, text] of Object.entries(polish!)) {
         const mine = theirs![key];
         expect(mine, `${l} ${key}`).toMatch(/\S/);
-        expect(mine, `${l} ${key}`).not.toBe(text);
+        if (!SAME_AS_POLISH.has(`${l} ${key}`)) expect(mine, `${l} ${key}`).not.toBe(text);
         expect(new Set(keys(String(mine))), `${l} ${key}`).toEqual(
           new Set([...keys(String(text)), ...(key === 'syncMailText' ? own : [])]),
         );
@@ -293,15 +319,20 @@ describe('the six languages of 01.01.2027', () => {
   });
 
   it('writes dates and money the way each country does', () => {
+    const JULY =
+      'liepos Juli juillet julio luglio julho jūlij juuli července júla juli iulie юли srpnja julij juli juli heinäkuuta Ιουλίου július'.split(
+        ' ',
+      );
     const times = NEW.map((l) => formatWhen(AT, TZ, l));
-    for (const [i, word] of ['liepos', 'Juli', 'juillet', 'julio', 'luglio', 'julho'].entries()) {
+    expect(JULY).toHaveLength(NEW.length);
+    for (const [i, word] of JULY.entries()) {
       expect(times[i]).toContain(word);
-      expect(times[i]).toContain('10:30');
+      expect(times[i]).toMatch(/10[:.]30/);
     }
     // A bare "pt" is Brazilian ("€ 1.234,50").
     expect(formatMoney(4500, 'EUR', 'pt')).toMatch(/^45,00\s€$/);
     for (const l of NEW) {
-      expect(formatMoney(4500, 'EUR', l)).toMatch(/^45,00\s€$/);
+      expect(formatMoney(4500, 'EUR', l)).toMatch(l === 'nl' ? /^€\s45,00$/ : /^45,00\s(€|EUR)$/);
       expect(formatMoney(4500, 'PLN', l)).toMatch(/^45,00\szł$/);
     }
   });
@@ -361,10 +392,11 @@ describe('on the server', () => {
   });
 
   it('the migration adds the languages to a table with data and keeps the old rows', async () => {
-    const sql = readFileSync(
-      resolve(__dirname, '../prisma/migrations/20270101160000_six_more_locales/migration.sql'),
-      'utf8',
-    )
+    const sql = ['20270101160000_six_more_locales', '20270101180000_more_eu_locales']
+      .map((name) =>
+        readFileSync(resolve(__dirname, `../prisma/migrations/${name}/migration.sql`), 'utf8'),
+      )
+      .join('\n')
       .replaceAll(/^--.*$/gm, '')
       .replaceAll('"locale"', 'old_locale."locale"');
     const db = ctx.prisma;
@@ -386,7 +418,7 @@ describe('on the server', () => {
         await db.$transaction(statements.map((s) => db.$executeRawUnsafe(s)));
       }
       await db.$executeRawUnsafe(
-        `INSERT INTO old_locale.person SELECT unnest(ARRAY['lt','de','fr','es','it','pt']::old_locale."locale"[])`,
+        `INSERT INTO old_locale.person SELECT unnest(ARRAY['${NEW.join("','")}']::old_locale."locale"[])`,
       );
       const rows = await db.$queryRawUnsafe<{ locale: string }[]>(
         'SELECT locale::text AS locale FROM old_locale.person ORDER BY person.locale',

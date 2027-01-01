@@ -156,7 +156,7 @@ for (const locale of LOCALES) {
             await expect(codes).toHaveAttribute(
               'aria-label',
               spokenLabels[locale as keyof typeof spokenLabels] ??
-                staffLanguageCodes(['pl', 'uk', 'ru', 'be', 'en'], locale).label,
+                staffLanguageCodes(['pl', 'uk', 'ru', 'be', 'en'], locale)!.label,
             );
             await button(page, t.newVisit.change).click();
             await button(page, t.salonProfile.portfolio).click();

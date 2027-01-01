@@ -43,18 +43,40 @@ it.each([
   await expect(readLocale()).resolves.toBe(locale);
 });
 
-it.each(['pl', 'en', 'uk', 'ru', 'lt', 'de', 'fr', 'es', 'it', 'pt'] as const)(
-  'restores a saved %s selection on a new launch',
-  async (locale) => {
-    const device = new Map<string, string>();
-    const secure = await import('expo-secure-store');
-    jest.mocked(secure.setItemAsync).mockImplementation(async (key, value) => {
-      device.set(key, value);
-    });
-    await (await import('../src/storage')).saveLocale(locale);
-    jest.resetModules();
-    const restored = await import('expo-secure-store');
-    jest.mocked(restored.getItemAsync).mockImplementation(async (key) => device.get(key) ?? null);
-    await expect((await import('../src/storage')).readLocale()).resolves.toBe(locale);
-  },
-);
+it.each([
+  'pl',
+  'en',
+  'uk',
+  'ru',
+  'lt',
+  'de',
+  'fr',
+  'es',
+  'it',
+  'pt',
+  'lv',
+  'et',
+  'cs',
+  'sk',
+  'nl',
+  'ro',
+  'bg',
+  'hr',
+  'sl',
+  'da',
+  'sv',
+  'fi',
+  'el',
+  'hu',
+] as const)('restores a saved %s selection on a new launch', async (locale) => {
+  const device = new Map<string, string>();
+  const secure = await import('expo-secure-store');
+  jest.mocked(secure.setItemAsync).mockImplementation(async (key, value) => {
+    device.set(key, value);
+  });
+  await (await import('../src/storage')).saveLocale(locale);
+  jest.resetModules();
+  const restored = await import('expo-secure-store');
+  jest.mocked(restored.getItemAsync).mockImplementation(async (key) => device.get(key) ?? null);
+  await expect((await import('../src/storage')).readLocale()).resolves.toBe(locale);
+});

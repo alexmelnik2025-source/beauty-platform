@@ -303,7 +303,7 @@ export const hu: Dictionary = {
       many: 'termék',
     },
   },
-  fieldHints: { contact: 'E-mail / telefon', search: 'Keresés', email: 'E-mail' },
+  fieldHints: { contact: 'E-mail / tel.', search: 'Keresés', email: 'E-mail' },
   signIn: {
     title: 'Bejelentkezés',
     subtitle:

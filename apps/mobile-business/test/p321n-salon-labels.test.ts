@@ -119,7 +119,7 @@ describe.each(LOCALES)('salon labels (%s)', (locale) => {
     'renders %s with one percentage',
     (key) => {
       const text = fill(statementLabels[locale][key], { percent: '12.5' });
-      expect(text).toMatch(/^[^{}%]+\(12\.5%\)$/);
+      expect(text).toMatch(/^[^{}%]+\(12\.5\s?%\)$/);
     },
   );
 

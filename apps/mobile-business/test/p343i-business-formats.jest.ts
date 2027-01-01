@@ -98,10 +98,17 @@ it.each(LOCALES)(
       window: { HTMLIFrameElement: class {} },
       IS_REACT_ACT_ENVIRONMENT: true,
     });
+    const clocks: Partial<Record<typeof locale, readonly [string, string]>> = {
+      en: ['12:05 AM', '01:05 PM'],
+      el: ['12:05 π.μ.', '01:05 μ.μ.'],
+      da: ['00.05', '13.05'],
+      fi: ['00.05', '13.05'],
+    };
+    const clock = clocks[locale] ?? ['00:05', '13:05'];
     try {
       for (const [reloads, closedAt, time] of [
-        [0, '2026-12-30T23:05:00Z', locale === 'en' ? '12:05 AM' : '00:05'],
-        [1, '2026-12-31T12:05:00Z', locale === 'en' ? '01:05 PM' : '13:05'],
+        [0, '2026-12-30T23:05:00Z', clock[0]],
+        [1, '2026-12-31T12:05:00Z', clock[1]],
       ] as const) {
         read.mockResolvedValueOnce({
           date,

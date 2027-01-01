@@ -634,7 +634,9 @@ const BIRTHDAY_GIFT_WORDS: Record<
   hu: {
     soon: 'Közeleg a születésnapja!',
     today: 'Boldog születésnapot!',
-    gift: (percent, day) => `${percent}% kedvezményt adunk a látogatására. Érvényes eddig: ${day}.`,
+    // The date ends with a full stop ("július 23."), which the ending "-ig" replaces.
+    gift: (percent, day) =>
+      `${percent}% kedvezményt adunk a látogatására, ${day.replace(/\.$/, '')}-ig érvényes.`,
   },
 };
 

@@ -450,7 +450,7 @@ export const alertSettingsWords = {
       'Povzetek meseca 1. v mesecu ob 9:00 — prihodek, izplačila, neprihodi (lastnik, tudi po e-pošti)',
     masterStatement:
       'Obračun za vsakega izvajalca 1. v mesecu ob 9:00 — samo njegovi termini in izplačilo (tudi po e-pošti)',
-    noShowRebookOffer: 'Gumb »Pošlji predlog za nov termin« pri terminu »Neprihod«',
+    noShowRebookOffer: 'Gumb »Pošlji predlog novega termina« pri terminu »Neprihod«',
     noShowRebookOfferHint: 'Stranka prejme samo eno e-pošto s povezavo za rezervacijo na termin.',
     tillDifference: '»Zaključi blagajno«: opozori, če razlika pri gotovini ali kartici presega',
     tillDifferenceValue: '{amount} {currency}',
@@ -473,7 +473,7 @@ export const alertSettingsWords = {
       'Månedens overblik den 1. kl. 9.00 – omsætning, udbetalinger, udeblivelser (ejeren, også på mail)',
     masterStatement:
       'Opgørelse til hver behandler den 1. kl. 9.00 – kun egne tider og udbetaling (også på mail)',
-    noShowRebookOffer: 'Knappen »Foreslå en ny tid« ved en tid med status »Udeblevet«',
+    noShowRebookOffer: 'Knappen »Send forslag om ny tid« ved en tid med status »Udeblevet«',
     noShowRebookOfferHint: 'Kunden får kun én mail med et bookinglink pr. tid.',
     tillDifference: '»Luk kassen«: advar, når differencen på kontanter eller kort er over',
     tillDifferenceValue: '{amount} {currency}',

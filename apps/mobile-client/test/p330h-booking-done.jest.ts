@@ -132,22 +132,46 @@ describe('BookingDone', () => {
     expect(button(t.visit.share)).toBeUndefined();
     expect(button(t.visit.move)).toBeUndefined();
   });
-  it.each(['pl', 'en', 'uk', 'ru', 'tr', 'sq', 'lt', 'de', 'fr', 'es', 'it', 'pt'] as const)(
-    'allows enlarged text and labels actions in %s',
-    async (locale) => {
-      await open(response, locale);
-      const words = DICTIONARIES[locale];
-      expect(labels()).toContain(words.book.doneTitle);
-      expect(button(words.visit.share)).toBeDefined();
-      expect(labels()).toContain(bookingDoneWords[locale].share);
-      expect(button(words.visit.cancel)).toBeDefined();
-      const details = [...controls].find(
-        (p) => Array.isArray(p.children) && p.children.join('').includes('Cut'),
-      );
-      expect(details).toBeDefined();
-      expect(StyleSheet.flatten(details!.style as object)).not.toHaveProperty('lineHeight', 21);
-    },
-  );
+  it.each([
+    'pl',
+    'en',
+    'uk',
+    'ru',
+    'tr',
+    'sq',
+    'lt',
+    'de',
+    'fr',
+    'es',
+    'it',
+    'pt',
+    'lv',
+    'et',
+    'cs',
+    'sk',
+    'nl',
+    'ro',
+    'bg',
+    'hr',
+    'sl',
+    'da',
+    'sv',
+    'fi',
+    'el',
+    'hu',
+  ] as const)('allows enlarged text and labels actions in %s', async (locale) => {
+    await open(response, locale);
+    const words = DICTIONARIES[locale];
+    expect(labels()).toContain(words.book.doneTitle);
+    expect(button(words.visit.share)).toBeDefined();
+    expect(labels()).toContain(bookingDoneWords[locale].share);
+    expect(button(words.visit.cancel)).toBeDefined();
+    const details = [...controls].find(
+      (p) => Array.isArray(p.children) && p.children.join('').includes('Cut'),
+    );
+    expect(details).toBeDefined();
+    expect(StyleSheet.flatten(details!.style as object)).not.toHaveProperty('lineHeight', 21);
+  });
   it('does not replace the visit with an incomplete cancellation response', async () => {
     jest.spyOn(ClientApi.prototype, 'signedIn', 'get').mockReturnValue(true);
     const cancel = jest

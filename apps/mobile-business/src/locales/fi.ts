@@ -301,7 +301,7 @@ export const fi: Dictionary = {
       many: 'tuotetta',
     },
   },
-  fieldHints: { contact: 'Sähköposti / puh.', search: 'Haku', email: 'Sähköposti' },
+  fieldHints: { contact: 'S-posti / puh.', search: 'Haku', email: 'Sähköposti' },
   signIn: {
     title: 'Kirjaudu sisään',
     subtitle:
@@ -690,7 +690,7 @@ export const fi: Dictionary = {
     addShort: '+ Lisää',
     newShort: 'Uudet',
     inactiveAll: 'Kaikki',
-    inactiveDays: '{days} pv',
+    inactiveDays: '{days} päivää',
     inactiveHint:
       'He ovat käyneet aiemmin, mutta eivät tänä aikana, eikä heillä ole varausta. Lähetä tarjouksia vain niille, jotka ovat antaneet markkinointiluvan.',
     emptyHint: 'Lisää ensimmäinen asiakas.',

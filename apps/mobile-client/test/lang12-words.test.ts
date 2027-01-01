@@ -16,6 +16,31 @@ import { marketPrice } from '../src/shop';
  */
 const SRC = join(__dirname, '../src/');
 const NEW = ['lt', 'de', 'fr', 'es', 'it', 'pt'] as const;
+const ADDED = [
+  ...NEW,
+  'lv',
+  'et',
+  'cs',
+  'sk',
+  'nl',
+  'ro',
+  'bg',
+  'hr',
+  'sl',
+  'da',
+  'sv',
+  'fi',
+  'el',
+  'hu',
+] as const;
+
+/** Letters that give away a text left in another language. */
+function foreignLetters(locale: (typeof ADDED)[number]) {
+  if (locale === 'bg') return /[ąćęłńśźżіїєґыэё]/iu;
+  if (locale === 'lt') return /[ćłńśźż\p{Script=Cyrillic}]/iu;
+  if (locale === 'hr') return /[ąęłńśźż\p{Script=Cyrillic}]/iu;
+  return /[ąćęłńśźż\p{Script=Cyrillic}]/iu;
+}
 
 type Table = { name: string; words: Map<string, Map<string, string>> };
 
@@ -79,12 +104,9 @@ describe('words of the client app', () => {
   });
 
   it.each(tables)('$name has no Polish or Cyrillic left in the new languages', ({ words }) => {
-    for (const locale of NEW)
-      for (const [key, text] of words.get(locale)!) {
-        const foreign =
-          locale === 'lt' ? /[ćłńśźż\p{Script=Cyrillic}]/iu : /[ąćęłńśźż\p{Script=Cyrillic}]/iu;
-        expect.soft(text, `${locale}${key}`).not.toMatch(foreign);
-      }
+    for (const locale of ADDED)
+      for (const [key, text] of words.get(locale)!)
+        expect.soft(text, `${locale}${key}`).not.toMatch(foreignLetters(locale));
   });
 });
 

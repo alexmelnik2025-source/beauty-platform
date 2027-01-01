@@ -129,7 +129,7 @@ it.each(LOCALES)('shows zero totals and an empty team at 320px and 200%% in %s',
   read.mockResolvedValue(empty);
   await render({ locale, t: DICTIONARIES[locale] });
   expect(mockLabels.get('day-top')).toContain(
-    '0\u00a0' + dayReportWords[locale].serviceForms[locale === 'fr' ? 0 : 2],
+    '0\u00a0' + dayReportWords[locale].serviceForms[locale === 'fr' ? 0 : locale === 'ro' ? 1 : 2],
   );
   await press('day-top');
   expect(visible()).toContain(DICTIONARIES[locale].accounting.empty);
