@@ -280,8 +280,15 @@ export function BookingFlow({
     forgotten.current = true;
     // The session lookup may still be in flight when saved details are cleared.
     if (signedInAs || remembered) {
+      const email = signedInAs;
       void api('/v1/client/auth/logout', { method: 'POST', auth: false })
-        .catch(() => undefined)
+        .catch((err: unknown) => {
+          // 401: nobody was signed in, only the saved details had to go.
+          if (!email || (err instanceof ApiError && err.status === 401)) return;
+          // Still signed in: say so and leave "Not me" on the page to try again.
+          setSignedInAs(email);
+          setActionError({ on: 'details', text: errorText(t, err) });
+        })
         .finally(announceClientSession);
       setSignedInAs(null);
     }
