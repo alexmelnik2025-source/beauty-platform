@@ -1527,7 +1527,8 @@ export function BookingScreen(props: {
           </Card>
         ) : null}
 
-        {(step === 'details' || step === 'summary') && !ready ? (
+        {(step === 'details' || step === 'summary' || (step === 'wishes' && profileError)) &&
+        !ready ? (
           profileError ? (
             <View>
               <ErrorText>{errorText(profileError, t)}</ErrorText>
