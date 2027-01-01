@@ -336,7 +336,7 @@ export const lt: Dictionary = {
     currencyHint:
       'Šia valiuta bus paslaugų kainos. Šalis pasiūlo valiutą, bet galite pasirinkti kitą.',
     after:
-      'Rezervacija internetu bus išjungta, kol nepridėsite taisyklių ir privatumo politikos (Salonas → Taisyklės ir privatumas).',
+      'Rezervacija internetu bus išjungta, kol nepridėsite taisyklių ir privatumo politikos (Salonas → Taisyklės ir klientų duomenys).',
     create: 'Sukurti saloną',
     badOrgName: 'Įveskite įmonės pavadinimą.',
     badLocationName: 'Salono pavadinimas gali būti ne ilgesnis kaip 100 ženklų.',

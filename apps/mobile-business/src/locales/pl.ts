@@ -336,7 +336,7 @@ export const pl = {
     locationNameHint: 'Nieobowiązkowe — pusta to nazwa firmy.',
     currencyHint: 'W tej walucie będą ceny usług. Kraj podpowiada walutę, możesz wybrać inną.',
     after:
-      'Rezerwacja online będzie wyłączona, dopóki nie dodasz regulaminu i polityki prywatności (Salon → Regulamin i prywatność).',
+      'Rezerwacja online będzie wyłączona, dopóki nie dodasz regulaminu i polityki prywatności (Salon → Regulamin i dane klientów).',
     create: 'Załóż salon',
     badOrgName: 'Wpisz nazwę firmy.',
     badLocationName: 'Nazwa salonu może mieć najwyżej 100 znaków.',

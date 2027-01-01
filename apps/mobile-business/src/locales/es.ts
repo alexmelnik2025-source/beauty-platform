@@ -340,7 +340,7 @@ export const es: Dictionary = {
     currencyHint:
       'Los precios de los servicios se indicarán en esta moneda. Puede cambiar la sugerida según el país.',
     after:
-      'Las reservas en línea seguirán desactivadas hasta que añada las condiciones de reserva y la política de privacidad (Salón → Condiciones y privacidad).',
+      'Las reservas en línea seguirán desactivadas hasta que añada las condiciones de reserva y la política de privacidad (Salón → Condiciones y datos de clientes).',
     create: 'Configurar salón',
     badOrgName: 'Introduzca el nombre de la empresa.',
     badLocationName: 'El nombre del salón admite hasta 100 caracteres.',

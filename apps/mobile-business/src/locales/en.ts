@@ -336,7 +336,7 @@ export const en: Dictionary = {
     currencyHint:
       'Service prices will be in this currency. The country suggests it; you can pick another.',
     after:
-      'Online booking stays off until you add the booking terms and privacy policy (Salon → Terms and privacy).',
+      'Online booking stays off until you add the booking terms and privacy policy (Salon → Terms and client data).',
     create: 'Set up the salon',
     badOrgName: 'Enter the company name.',
     badLocationName: 'The salon name can have at most 100 characters.',

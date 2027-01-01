@@ -341,7 +341,7 @@ export const fr: Dictionary = {
     currencyHint:
       'Les prix seront affichés dans cette devise. Vous pouvez modifier celle proposée selon le pays.',
     after:
-      'La réservation en ligne reste désactivée jusqu’à l’ajout des conditions de réservation et de la politique de confidentialité (Salon → Conditions et confidentialité).',
+      'La réservation en ligne reste désactivée jusqu’à l’ajout des conditions de réservation et de la politique de confidentialité (Salon → Conditions et données clients).',
     create: 'Créer le salon',
     badOrgName: 'Saisissez le nom de l’entreprise.',
     badLocationName: 'Le nom du salon est limité à 100 caractères.',

@@ -341,7 +341,7 @@ export const it: Dictionary = {
     currencyHint:
       'I prezzi dei servizi saranno in questa valuta. Può cambiare quella suggerita in base al Paese.',
     after:
-      'Le prenotazioni online resteranno disattivate finché non aggiungerà le condizioni di prenotazione e l’informativa sulla privacy (Salone → Condizioni e privacy).',
+      'Le prenotazioni online resteranno disattivate finché non aggiungerà le condizioni di prenotazione e l’informativa sulla privacy (Salone → Condizioni e dati dei clienti).',
     create: 'Configura salone',
     badOrgName: 'Inserisca il nome dell’impresa.',
     badLocationName: 'Il nome del salone può avere al massimo 100 caratteri.',

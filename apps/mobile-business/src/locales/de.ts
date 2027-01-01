@@ -358,7 +358,7 @@ export const de: Dictionary = {
     currencyHint:
       'Die Preise Ihrer Leistungen gelten in dieser Währung. Der Vorschlag richtet sich nach dem Land. Sie können eine andere Währung wählen.',
     after:
-      'Die Onlinebuchung bleibt deaktiviert, bis Sie Buchungsbedingungen und Datenschutzerklärung hinterlegen (Salon → Bedingungen und Datenschutz).',
+      'Die Onlinebuchung bleibt deaktiviert, bis Sie Buchungsbedingungen und Datenschutzerklärung hinterlegen (Salon → Bedingungen und Kundendaten).',
     create: 'Salon anlegen',
     badOrgName: 'Geben Sie den Firmennamen ein.',
     badLocationName: 'Der Salonname darf höchstens 100 Zeichen enthalten.',

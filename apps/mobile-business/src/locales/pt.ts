@@ -350,7 +350,7 @@ export const pt: Dictionary = {
     currencyHint:
       'Os preços dos serviços serão nesta moeda. Pode escolher outra além da sugerida para o país.',
     after:
-      'As marcações online ficam desativadas até adicionar as condições de marcação e a política de privacidade (Salão → Condições e privacidade).',
+      'As marcações online ficam desativadas até adicionar as condições de marcação e a política de privacidade (Salão → Condições e dados dos clientes).',
     create: 'Configurar salão',
     badOrgName: 'Introduza o nome da empresa.',
     badLocationName: 'O nome do salão pode ter até 100 caracteres.',
