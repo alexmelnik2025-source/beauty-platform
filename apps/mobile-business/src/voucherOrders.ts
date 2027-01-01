@@ -283,7 +283,7 @@ export const orderWords = {
     saleNotConfirmed:
       'Sin confirmación. Pulse otra vez: la tarjeta regalo no se venderá dos veces.',
     alreadyPaid: 'Esta tarjeta regalo ya está pagada.',
-    wasCancelled: 'El cliente anuló este pedido. No cobre.',
+    wasCancelled: 'El cliente canceló este pedido. No cobre.',
     wasExpired: 'Este pedido ha caducado. El cliente puede pedir la tarjeta regalo de nuevo.',
     sellInApp: 'Vender tarjetas regalo en la aplicación',
     sellInAppHint:

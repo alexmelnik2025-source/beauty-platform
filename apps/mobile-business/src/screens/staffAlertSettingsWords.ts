@@ -178,7 +178,7 @@ export const alertSettingsWords = {
     after: 'Recordar tras',
     hours: '{n} h',
     lowStock: 'Se acaba un producto (el límite se ajusta en el producto)',
-    shopOrders: 'Nuevo pedido en la tienda y pedido anulado por el cliente',
+    shopOrders: 'Nuevo pedido en la tienda y pedido cancelado por el cliente',
     syncFailure:
       'La sincronización con Base falla 2 veces seguidas (propietario, también por correo)',
     monthlySummary:
@@ -230,7 +230,7 @@ export const alertSettingsWords = {
     lowStock: 'Um produto está a acabar (o limite define-se no produto)',
     shopOrders: 'Nova encomenda na loja e encomenda cancelada pelo cliente',
     syncFailure:
-      'A sincronização com o Base falha 2 vezes seguidas (proprietário, também por email)',
+      'A sincronização com a Base falha 2 vezes seguidas (proprietário, também por email)',
     monthlySummary:
       'Resumo do mês no dia 1 às 9:00: receita, pagamentos, faltas (proprietário, também por email)',
     masterStatement:
@@ -343,7 +343,7 @@ export const alertSettingsWords = {
     morningSummary:
       'Dagplanning om 8:30: afspraken, nieuwe klanten, drankjes en producten om klaar te leggen (elke specialist krijgt de eigen dag)',
     unclosedVisits: 'Om 22:00: afspraken van vandaag die niet zijn afgesloten',
-    awaitingApproval: 'Een online boeking wacht op bevestiging',
+    awaitingApproval: 'Een onlineboeking wacht op bevestiging',
     after: 'Herinneren na',
     hours: '{n} uur',
     lowStock: 'Een product is bijna op (de grens stel je in bij het product)',

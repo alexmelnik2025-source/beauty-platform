@@ -177,7 +177,12 @@ const TEXTS: Record<CsvLocale, VoucherCsvTexts> = {
       'Notiz',
       'Zahlungsart',
     ],
-    status: { active: 'Gültig', used: 'Eingelöst', expired: 'Abgelaufen', cancelled: 'Storniert' },
+    status: {
+      active: 'Gültig',
+      used: 'Aufgebraucht',
+      expired: 'Abgelaufen',
+      cancelled: 'Storniert',
+    },
     payment: { cash: 'Bar', card: 'Karte', blik: 'BLIK', transfer: 'Überweisung', other: 'Andere' },
   },
   fr: {
@@ -257,7 +262,7 @@ const TEXTS: Record<CsvLocale, VoucherCsvTexts> = {
       'Nota',
       'Forma de pagamento',
     ],
-    status: { active: 'Ativo', used: 'Usado', expired: 'Expirado', cancelled: 'Anulado' },
+    status: { active: 'Ativo', used: 'Usado', expired: 'Expirado', cancelled: 'Cancelado' },
     payment: {
       cash: 'Dinheiro',
       card: 'Cartão',
@@ -518,8 +523,8 @@ const TEXTS: Record<CsvLocale, VoucherCsvTexts> = {
       'Betalsätt',
     ],
     status: {
-      active: 'Aktivt',
-      used: 'Använt',
+      active: 'Giltigt',
+      used: 'Förbrukat',
       expired: 'Utgånget',
       cancelled: 'Makulerat',
     },
@@ -727,7 +732,7 @@ const USE_HEADERS: Record<CsvLocale, string[]> = {
   de: [
     'Datum',
     'Uhrzeit',
-    'Gutscheincode',
+    'Code der Geschenkkarte',
     'Für',
     'Betrag',
     'Wofür',
@@ -758,7 +763,7 @@ const USE_HEADERS: Record<CsvLocale, string[]> = {
     'Cobrado por',
     'Deshecho el',
     'Cita',
-    'Profesional de la cita',
+    'Especialista de la cita',
   ],
   it: [
     'Data',
@@ -782,7 +787,7 @@ const USE_HEADERS: Record<CsvLocale, string[]> = {
     'Recebido por',
     'Anulado em',
     'Marcação',
-    'Profissional da marcação',
+    'Especialista da marcação',
   ],
   lv: [
     'Datums',

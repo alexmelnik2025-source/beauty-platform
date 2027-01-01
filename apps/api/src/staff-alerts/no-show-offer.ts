@@ -60,8 +60,8 @@ export const NO_SHOW_WORDS: Record<Locale, Words> = {
     button: 'Pasirinkti naują laiką',
   },
   de: {
-    subject: 'Neuen Termin buchen — {salon}',
-    text: 'Guten Tag {name},\n\nwir hatten am {date} um {time} Uhr einen Termin ({service}), haben uns aber leider nicht gesehen. Das verstehen wir — manchmal kommt etwas dazwischen.\n\nWenn Sie möchten, wählen Sie einen neuen passenden Termin:\n{link}\n\nBis bald!\n{salon}',
+    subject: 'Neuen Termin buchen – {salon}',
+    text: 'Guten Tag {name},\n\nwir hatten am {date} um {time} Uhr einen Termin ({service}), haben uns aber leider nicht gesehen. Das verstehen wir – manchmal kommt etwas dazwischen.\n\nWenn Sie möchten, wählen Sie einen neuen passenden Termin:\n{link}\n\nBis bald!\n{salon}',
     button: 'Neuen Termin buchen',
   },
   fr: {

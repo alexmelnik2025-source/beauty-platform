@@ -1478,15 +1478,15 @@ export const da: Dictionary = {
     overdueClients: 'Tid til et nyt besøg: {n}',
     overdueClientsList: 'Vis, hvem det er tid for',
     overdueClientsHint:
-      'Salonens faste kunder (mindst 3 besøg), hvor den sædvanlige pause er gået, og som ikke har en ny tid – pr. i dag, uanset perioden.',
+      'Salonens faste kunder (mindst 3 besøg), hvor den sædvanlige pause er gået, og som ikke har en ny tid – pr. dags dato, uanset perioden.',
     noShowClients: 'Udeblevet: {n}',
     noShowClientsList: 'Vis, hvem der udeblev',
     noShowClientsHint:
-      'Salonens kunder, der er udeblevet fra en booket tid mindst én gang de seneste 12 måneder – pr. i dag, uanset perioden.',
+      'Salonens kunder, der er udeblevet fra en booket tid mindst én gang de seneste 12 måneder – pr. dags dato, uanset perioden.',
     onceClients: 'Kun været her én gang: {n}',
     onceClientsList: 'Vis, hvem der kun kom én gang',
     onceClientsHint:
-      'Salonens kunder, der kun har været her én gang (for mellem en måned og et år siden) og ikke har en ny tid – pr. i dag, uanset perioden.',
+      'Salonens kunder, der kun har været her én gang (for mellem en måned og et år siden) og ikke har en ny tid – pr. dags dato, uanset perioden.',
     returnIntervalCount: 'Typisk (dage): {median} · gennemsnit: {average} · gensyn: {n}',
     returnIntervalHint: 'Dage mellem den samme kundes besøg i træk. »Typisk« er medianen.',
     marketing: 'Samtykke til beskeder: {n} %',
@@ -1763,7 +1763,7 @@ export const da: Dictionary = {
     badPostalCode: 'Indtast postnummer.',
     badPhone: 'Indtast et telefonnummer, f.eks. 600 100 200.',
     rules: 'Bookingregler',
-    lead: 'Tidligst: minutter før tiden',
+    lead: 'Book senest: minutter før tiden',
     step: 'Tider hver',
     badLead: 'Indtast et antal minutter fra 0 til 10.080 (en uge).',
     badHorizon: 'Indtast et antal dage fra 1 til 365.',
