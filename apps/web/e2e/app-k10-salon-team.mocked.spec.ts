@@ -154,7 +154,7 @@ test('reopening restores the till and payment without submitting, then a double 
   expect(shifts).toMatchObject([{ staffId: 'anna', snapshot: 'paid' }]);
 });
 
-test('a newer close and visit version take precedence over the old local form', async ({
+test('a newer close wins over the old local form; a changed visit asks for the method again', async ({
   page,
 }) => {
   const { field, button, cover, open, writes, change } = await restartSettlement(page);
@@ -165,9 +165,13 @@ test('a newer close and visit version take precedence over the old local form', 
   await expect(field(w.fiscal)).toHaveValue('100');
   await expect(field(w.services)).toHaveCount(0);
   await cover.click();
+  // The chosen method belongs to the old version of the visit. The typed words are not lost.
+  const settle = page.getByRole('button', { name: new RegExp('^' + pl.checkout.settle + ' · ') });
+  await expect(button(pl.visit.paymentMethods.cash)).toBeVisible();
+  await expect(settle).toHaveCount(0);
   await button(pl.visit.paymentMethods.cash).click();
-  await expect(field(pl.checkout.note)).toHaveValue('');
-  await expect(field(pl.checkout.tip)).toHaveValue('');
+  await expect(field(pl.checkout.note)).toHaveValue('Do rozliczenia');
+  await expect(field(pl.checkout.tip)).toHaveValue('2,50');
   expect(writes).toEqual([]);
 });
 
