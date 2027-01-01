@@ -253,14 +253,12 @@ export const US_STATE_OPTIONS = US_STATES.map(({ code, name }) => ({
   label: `${name} (${code})`,
 }));
 
-/**
- * The state of a salon as the API has it beside `city`. Written before the generated type knew it:
- * once packages/api-client has `state`, this type can go.
- */
-export type WithState = { state?: string | null };
-
 /** "00-001 Warszawa", but "Austin, TX 78701" in the USA. */
-export function cityLine(address: { city: string; postalCode: string } & WithState): string {
+export function cityLine(address: {
+  city: string;
+  postalCode: string;
+  state?: string | null;
+}): string {
   const { city, postalCode, state } = address;
   return usState(state) ? `${city}, ${state} ${postalCode}` : `${postalCode} ${city}`;
 }

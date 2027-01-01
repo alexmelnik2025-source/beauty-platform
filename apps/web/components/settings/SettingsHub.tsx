@@ -13,13 +13,7 @@ import { api, ApiError } from '@/lib/api';
 import { formatCoordinates, parseCoordinates } from '@/lib/coordinates';
 import { dialForTimeZone, normalizePhone } from '@/lib/phone';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
-import {
-  CountryField,
-  StateField,
-  useSalonCountries,
-  zonesOf,
-  type WithState,
-} from '@/components/SalonCountry';
+import { CountryField, StateField, useSalonCountries, zonesOf } from '@/components/SalonCountry';
 import { stateWords } from '@/components/stateWords';
 
 import type { LegalTemplates, Location, Organization } from '@/lib/types';
@@ -61,7 +55,7 @@ const SECTION_ICON: Record<SectionKey, string> = {
 };
 
 /** The state to save: two letters in the USA, none anywhere else. */
-const stateOf = (l: { country: string } & WithState) =>
+const stateOf = (l: Pick<LocationSettings, 'country' | 'state'>) =>
   l.country === 'US' ? l.state || null : null;
 
 /** The section in the address ("?s=legal"), so a reload or a link from "Pierwsze kroki" opens it. */
@@ -133,8 +127,8 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   const [countryError, setCountryError] = useState<'invalid' | 'locked' | null>(null);
   const url = `/v1/organizations/${session.orgId}/locations/${session.location.id}`;
   const [menu, setMenu] = useState<DraftDrink[]>([]);
-  const [loc, setLoc] = useState<(LocationSettings & WithState) | null>(null);
-  const [form, setForm] = useState<(LocationSettings & WithState) | null>(null);
+  const [loc, setLoc] = useState<LocationSettings | null>(null);
+  const [form, setForm] = useState<LocationSettings | null>(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -282,7 +276,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
     return t.onboarding.fieldRequired;
   }
   /** The first field the server would refuse, checked here so the error is at the field at once. */
-  function firstProblem(f: LocationSettings & WithState): SettingsField | null {
+  function firstProblem(f: LocationSettings): SettingsField | null {
     for (const field of FIELDS) {
       if (
         ['reminderDaysBefore', 'reminderHoursBefore', 'rebookReminderDays'].includes(field) &&

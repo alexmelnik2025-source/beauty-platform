@@ -1,10 +1,11 @@
-import { cityLine, type WithState } from './american';
+import { cityLine } from './american';
 export type SalonAddress = {
   addressLine: string;
   city: string;
   postalCode: string;
   country?: string | null;
-} & WithState;
+  state?: string | null;
+};
 export type FoundPlace = { latitude: number; longitude: number } | null;
 
 function addressPart(value: unknown): string {

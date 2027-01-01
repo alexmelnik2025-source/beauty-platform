@@ -96,7 +96,7 @@ export const CURRENCIES = [
   'BYN',
   'RUB',
   // The generated type gets USD together with the server's part.
-  'USD' as string as Currency,
+  'USD',
 ] as const satisfies readonly Currency[];
 
 /** "Litwa" for LT; `fallback` for a country outside the EU when the phone cannot name it. */
@@ -226,7 +226,7 @@ const CURRENCY_BY_REGION: Record<string, Currency> = {
   TM: 'TMT',
   BY: 'BYN',
   RU: 'RUB',
-  US: 'USD' as string as Currency,
+  US: 'USD',
 };
 
 /**

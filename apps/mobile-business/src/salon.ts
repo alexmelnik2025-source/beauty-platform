@@ -1,4 +1,4 @@
-import { usState, type WithState } from './american';
+import { usState } from './american';
 import { countsCash, settlementMode, type SettlementMode } from './settleWindow';
 import { ApiError, type Location } from './api';
 import { normalizePostalCode } from './newSalon';
@@ -104,7 +104,7 @@ function menuDraft(rows: Location['drinkMenu']): DrinkDraft[] {
 }
 
 /** What the form starts with: the salon as the server has it. */
-export function salonForm(location: Location & WithState): SalonForm {
+export function salonForm(location: Location): SalonForm {
   return {
     name: textValue(location.name),
     addressLine: textValue(location.addressLine),

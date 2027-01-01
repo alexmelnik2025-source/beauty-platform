@@ -1,5 +1,5 @@
 import { stateWords } from '../stateWords';
-import { US_STATE_OPTIONS, type WithState } from '../american';
+import { US_STATE_OPTIONS } from '../american';
 import { FormGroup, FormScrollView as ScrollView } from '../FormScrollView';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
@@ -363,7 +363,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
             item.name === submitted.name &&
             item.addressLine === submitted.addressLine &&
             item.city === submitted.city &&
-            ((item as WithState).state ?? '') === (submitted.state ?? '') &&
+            (item.state ?? '') === (submitted.state ?? '') &&
             item.postalCode === submitted.postalCode &&
             item.country === submitted.country,
         )

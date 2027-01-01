@@ -100,9 +100,6 @@ export function CountryField({
   );
 }
 
-/** The state of a salon in the USA; the generated `Location` type replaces it once it has `state`. */
-export type WithState = { state?: string | null };
-
 /** Time zones for a salon of this country: the American ones only in the USA, and only there. */
 export function zonesOf(country: string, localeTag: string): { timeZone: string; label: string }[] {
   const all = salonTimeZones(localeTag);
