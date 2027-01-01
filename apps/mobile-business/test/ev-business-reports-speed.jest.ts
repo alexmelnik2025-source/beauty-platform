@@ -36,7 +36,24 @@ jest.mock('../src/ui', () => ({
 jest.mock('../src/screens/ClientScreen', () => ({}));
 jest.mock('../src/screens/ClientsScreen', () => ({}));
 jest.mock('../src/screens/CommissionsSection', () => ({ CommissionsSection: () => null }));
-jest.mock('../src/screens/ReportPeriodForm', () => ({ ReportPeriodForm: () => null }));
+jest.mock('../src/screens/ReportPeriodForm', () => ({
+  ReportPeriodForm: ({
+    range,
+    onPress,
+  }: {
+    range: { from: string; to: string };
+    onPress: (side: string) => void;
+  }) => {
+    mockButtons.set(`${range.from}/${range.to}`, () => onPress('from'));
+    return null;
+  },
+}));
+jest.mock('../src/screens/ReportPeriodSheet', () => ({
+  ReportPeriodSheet: ({ open }: { open: string }) => {
+    mockButtons.set('sheet ' + open, () => {});
+    return null;
+  },
+}));
 
 it('reads each period once, ignores late data and reuses the summary while editing dates', async () => {
   // Only component effects and button handlers are needed. No host nodes are rendered.
@@ -119,8 +136,10 @@ it('reads each period once, ignores late data and reuses the summary while editi
     const edit = mockButtons.get(t.reports.custom)!;
     mockButtons.clear();
     await act(async () => edit());
-    expect(mockButtons.has(t.reports.lastMonth)).toBe(true);
-    expect(mockButtons.has(t.reports.last30)).toBe(true);
+    // «Okres» keeps the same day and shows its two dates; the calendar over them reads nothing.
+    const dates = mockButtons.get(`${today}/${today}`)!;
+    await act(async () => dates());
+    expect(mockButtons.has('sheet from')).toBe(true);
     expect(counts).toHaveBeenCalledTimes(2);
     expect(read).toHaveBeenCalledTimes(2);
   } finally {

@@ -35,6 +35,7 @@ export const FilterChip = memo(function FilterChip({
 
 export function ClientFiltersSheet({
   title,
+  hideTitle = false,
   testID,
   reducedMotion = false,
   onShow,
@@ -43,6 +44,8 @@ export function ClientFiltersSheet({
   children,
 }: {
   title: ReactNode;
+  /** Only spoken: the sheet starts with its own controls and closes by a swipe or outside it. */
+  hideTitle?: boolean;
   testID?: string;
   reducedMotion?: boolean;
   onShow?: () => void;
@@ -100,18 +103,24 @@ export function ClientFiltersSheet({
             }}
           >
             <View style={styles.handle} />
-            <View style={styles.title}>
-              {typeof title === 'string' ? (
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Heading>{title}</Heading>
-                </View>
-              ) : (
-                title
-              )}
-              <Button kind="link" label="×" a11yLabel={closeLabel} onPress={onClose} />
-            </View>
+            {!hideTitle && (
+              <View style={styles.title}>
+                {typeof title === 'string' ? (
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Heading>{title}</Heading>
+                  </View>
+                ) : (
+                  title
+                )}
+                <Button kind="link" label="×" a11yLabel={closeLabel} onPress={onClose} />
+              </View>
+            )}
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            style={hideTitle && styles.wide}
+            contentContainerStyle={[styles.content, hideTitle && styles.wideContent]}
+          >
             {children}
           </ScrollView>
         </View>
@@ -144,6 +153,9 @@ const styles = StyleSheet.create({
   },
   title: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   content: { gap: 10, paddingBottom: 16 },
+  // To the edges of the sheet: a calendar needs the whole width of a small phone.
+  wide: { marginHorizontal: -16 },
+  wideContent: { paddingHorizontal: 16 },
   chip: {
     ...chipStyles.button,
     borderRadius: 22,

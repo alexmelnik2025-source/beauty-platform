@@ -1,8 +1,15 @@
 import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
-import { act, createElement as h, useImperativeHandle, type ReactNode, type Ref } from 'react';
+import {
+  act,
+  createElement as h,
+  useImperativeHandle,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { FormScrollView } from '../src/FormScrollView';
 import { DICTIONARIES } from '../src/i18n';
-import { ReportPeriodForm } from '../src/screens/ReportPeriodForm';
+import { FormField } from '../src/formFields';
 
 const t = DICTIONARIES.ru;
 const { from, to } = t.schedule;
@@ -57,13 +64,30 @@ jest.mock('react-native', () => ({
   }),
   Text: () => null,
 }));
-jest.mock('../src/ui', () => ({
-  colors: {},
-  Button: ({ onPress }: { onPress: () => void }) => {
-    submit = onPress;
-    return null;
-  },
-}));
+jest.mock('../src/ui', () => ({ colors: {} }));
+
+/** Two dates as text, the way the other forms of the app check their fields on "save". */
+function PeriodForm() {
+  const [draft, setDraft] = useState({ [from]: '2026-12-01', [to]: '2026-12-10' });
+  const [attempt, setAttempt] = useState(0);
+  submit = () => setAttempt((n) => n + 1);
+  const date = /^\d{4}-\d{2}-\d{2}$/;
+  return [from, to].map((name) => {
+    const bad = !date.test(draft[name]!)
+      ? t.reports.badDate
+      : name === to && date.test(draft[from]!) && draft[from]! > draft[to]!
+        ? t.reports.badRange
+        : undefined;
+    return h(FormField, {
+      key: name,
+      accessibilityLabel: name,
+      value: draft[name],
+      onChangeText: (value: string) => setDraft((old) => ({ ...old, [name]: value })),
+      submitAttempt: attempt,
+      error: attempt ? bad : undefined,
+    });
+  });
+}
 
 const { createRoot } = jest.requireActual<{
   createRoot(container: object): { render(node: ReactNode): void; unmount(): void };
@@ -81,17 +105,7 @@ beforeEach(async () => {
     ownerDocument: { addEventListener: () => {} },
   });
   await act(async () => {
-    root.render(
-      h(
-        FormScrollView,
-        {},
-        h(ReportPeriodForm, {
-          initial: { from: '2026-12-01', to: '2026-12-10' },
-          t,
-          apply: jest.fn(),
-        }),
-      ),
-    );
+    root.render(h(FormScrollView, {}, h(PeriodForm)));
   });
   act(() => inputs.get(from)!.onChangeText('2026-12-'));
   await act(async () => submit());

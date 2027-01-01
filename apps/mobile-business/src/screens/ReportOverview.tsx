@@ -2,7 +2,9 @@ import { memo, useMemo, useRef, useState } from 'react';
 import { Platform, type GestureResponderEvent, Text, View, StyleSheet } from 'react-native';
 import type { Locale, SalonReport } from '../api';
 import { fill, type Dictionary } from '../i18n';
+import { wholeYear } from '../reportCalendar';
 import { Card, colors, Pressable } from '../ui';
+import { reportPeriodWords } from './reportPeriodWords';
 import {
   reportCount,
   reportDate,
@@ -110,10 +112,16 @@ export const ReportOverview = memo(function ReportOverview({
   const [selected, setSelected] = useState<string | null>(null);
   const point = series.find((item) => item.key === selected);
   const amount = point ? money(point.revenueGrosze) : revenue;
+  const year = report.from && report.to ? wholeYear(report.from, report.to) : null;
   const title = point
     ? reportPointTitle(point.key, locale)
     : labels.revenue +
-      (report.from && report.to ? ' · ' + reportDates(report.from, report.to, locale) : '');
+      (report.from && report.to
+        ? ' · ' +
+          (year
+            ? fill(reportPeriodWords[locale].yearOf, { year })
+            : reportDates(report.from, report.to, locale))
+        : '');
   const spokenTitle =
     point && spansYears && report.granularity !== 'month'
       ? title + ' ' + point.key.slice(0, 4)
