@@ -1276,7 +1276,7 @@ export interface paths {
         put?: never;
         /**
          * 1. Hold a slot for 10 minutes
-         * @description start = a slot "start" from the availability list. Omit staffId for "any staff member". Send releaseHoldToken to free a previous hold.
+         * @description start = a slot "start" from the availability list. Omit staffId for "any staff member". Send releaseHoldToken to free a previous hold. The same specialist and time again counts as an extension (see …/extend): after 10 of them 409 SLOT_TAKEN with details releaseHoldToken: HOLD_NOT_EXTENDABLE, and the previous hold stays.
          */
         post: operations["PublicBookingController_createHold"];
         delete?: never;

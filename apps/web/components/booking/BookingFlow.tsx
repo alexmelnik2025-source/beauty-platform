@@ -37,7 +37,7 @@ import { ErrorBox, FieldError, initials, LanguageSwitch, RetryBox, Spinner } fro
 import { ClientNav } from '../client/ClientNav';
 import { downloadIcs } from './ics';
 import { ShareVisit } from './ShareVisit';
-import { HoldExtend } from './HoldExtend';
+import { heldTooLong, HoldExtend } from './HoldExtend';
 import { SalonGallery } from './SalonGallery';
 import { directionsLink, SalonOpenStatus, SalonProfile } from './SalonProfile';
 import { SalonReviews } from '../reviews/SalonReviews';
@@ -505,6 +505,13 @@ export function BookingFlow({
       setHold(created);
       setStep('details');
     } catch (err) {
+      if (hold && hold.serviceName === service?.name && heldTooLong(err)) {
+        // This time cannot be held anew, but the client still has it: back to finishing it.
+        pendingHold.current = null;
+        setError(t.booking.extendRefused);
+        setStep('details');
+        return;
+      }
       setError(errorText(t, err));
       if (err instanceof ApiError && err.status >= 400 && err.status < 500)
         pendingHold.current = null;

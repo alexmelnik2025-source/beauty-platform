@@ -436,6 +436,18 @@ test('after the last extension the time is not offered again', async ({ page }) 
   await expect(extend).toHaveCount(0);
 });
 
+test('the same time that cannot be held anew stays held, and the client is told', async ({
+  page,
+}) => {
+  await mockSiteBooking(page, { again: 'refused' });
+  await openDetails(page);
+  await page.getByRole('button', { name: pl.booking.changeTime, exact: true }).click();
+  await page.getByRole('button', { name: /^11:00/ }).click();
+  await expect(page.getByRole('alert').filter({ hasText: pl.booking.extendRefused })).toBeVisible();
+  await expect(page.getByLabel(pl.booking.name)).toBeVisible();
+  await expect(page.locator('.timer')).toBeVisible();
+});
+
 test('Tab stays inside an opened photo of the salon', async ({ page }) => {
   await mockSiteBooking(page);
   await page.goto(`/pl/b/${SITE_SALON}`);

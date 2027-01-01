@@ -603,9 +603,64 @@ describe('"2 minutes left. Extend?"', () => {
     }
   });
 
+  const again = (start: string, releaseHoldToken: string, staffId?: string) =>
+    ctx
+      .http()
+      .post(`/v1/public/locations/${slug}/holds`)
+      .send({ serviceId, start, releaseHoldToken, ...(staffId ? { staffId } : {}) });
+
+  it('the same time held anew counts as an extension and ends after 10', async () => {
+    let held = (await hold(at(day, 10), staffIds[0]).expect(201)).body;
+    // Overlapping starts of the same specialist are the same time.
+    for (let count = 1; count <= 10; count += 1) {
+      const start = at(day, 10, count % 2 ? 15 : 0);
+      held = (await again(start, held.holdToken, staffIds[0]).expect(201)).body;
+      expect((await visitRow(held.holdId)).holdExtensions).toBe(count);
+    }
+    const before = await visitRow(held.holdId);
+    const refused = await again(at(day, 10), held.holdToken, staffIds[0]).expect(409);
+    // The code is one that every version of the apps knows.
+    expectError(refused.body, 'SLOT_TAKEN');
+    expect(refused.body.error.details).toEqual([
+      { path: 'releaseHoldToken', message: 'HOLD_NOT_EXTENDABLE' },
+    ]);
+    expect(await visitRow(held.holdId)).toEqual(before);
+    await endsIn(held.holdId, 100);
+    expectError(
+      (await extend(held.holdId, held.holdToken).expect(409)).body,
+      'HOLD_NOT_EXTENDABLE',
+    );
+    // The client still has the time and can book it.
+    await sendCode(held.holdId, held.holdToken).expect(202);
+    await confirm(held.holdId, held.holdToken, lastCode()).expect(200);
+  });
+
+  it('another time or another specialist starts from 0', async () => {
+    const first = (await hold(at(day, 10), staffIds[0]).expect(201)).body;
+    await ctx.prisma.appointment.update({
+      where: { id: first.holdId },
+      data: { holdExtensions: 10 },
+    });
+    const later = (await again(at(day, 14), first.holdToken, staffIds[0]).expect(201)).body;
+    expect((await visitRow(later.holdId)).holdExtensions).toBe(0);
+    await ctx.prisma.appointment.update({
+      where: { id: later.holdId },
+      data: { holdExtensions: 10 },
+    });
+    const other = (await again(at(day, 14), later.holdToken, staffIds[1]).expect(201)).body;
+    expect((await visitRow(other.holdId)).holdExtensions).toBe(0);
+    await ctx.prisma.appointment.update({
+      where: { id: other.holdId },
+      data: { holdExtensions: 10 },
+    });
+    // "Any specialist" at the same time: somebody else is free, so the client gets them.
+    const any = (await again(at(day, 14), other.holdToken).expect(201)).body;
+    expect(any.staffId).not.toBe(staffIds[1]);
+  });
+
   it('has a request limit per address', async () => {
     const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
-    for (let i = 0; i < 30; i += 1) await extend(holdId, holdToken).expect(200);
+    for (let i = 0; i < 15; i += 1) await extend(holdId, holdToken).expect(200);
     await extend(holdId, holdToken).expect(429);
   });
 });
