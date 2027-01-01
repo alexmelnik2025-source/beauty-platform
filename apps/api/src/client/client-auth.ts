@@ -1,14 +1,7 @@
-import {
-  CanActivate,
-  createParamDecorator,
-  ExecutionContext,
-  HttpStatus,
-  Injectable,
-} from '@nestjs/common';
+import { CanActivate, createParamDecorator, ExecutionContext, Injectable } from '@nestjs/common';
 import type { Request } from 'express';
-import { AppException } from '../common/app-exception';
 import type { AppRequest } from '../common/request-context';
-import { CLIENT_COOKIE } from './client-session';
+import { CLIENT_COOKIE, notSignedIn } from './client-session';
 import { ClientService, type ClientAuth } from './client.service';
 
 export { clearClientCookie, CLIENT_COOKIE, setClientCookie } from './client-session';
@@ -45,7 +38,7 @@ export class ClientGuard implements CanActivate {
     const token = readClientToken(request);
     const auth = token ? await this.clients.authenticate(token) : null;
     if (!auth) {
-      throw new AppException(HttpStatus.UNAUTHORIZED, 'UNAUTHORIZED', 'Sign in with an email code');
+      throw notSignedIn();
     }
     request.client = auth;
     return true;

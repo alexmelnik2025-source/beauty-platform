@@ -37,6 +37,7 @@ import { ClientTabPager } from './ClientTabPager';
 import { TabBar, type ClientTab } from './TabBar';
 import { BookingScreen } from './screens/BookingScreen';
 import { CatalogScreen } from './screens/CatalogScreen';
+import { DeleteAccountScreen } from './screens/DeleteAccountScreen';
 import { OpenBooking } from './screens/OpenBooking';
 import { SalonScreen } from './screens/SalonScreen';
 import { ClientMarketContext, useClientMarket } from './clientMarket';
@@ -71,6 +72,7 @@ type Finder =
       bestRated?: boolean;
     }
   | { kind: 'pushVisit'; id: string }
+  | { kind: 'deleteAccount' }
   | { kind: 'buyVoucher'; salon?: VoucherSalon }
   | { kind: 'voucherOrder'; order: ClientVoucherOrder }
   | { kind: 'shop'; cardId?: string }
@@ -410,26 +412,33 @@ export default function App() {
     };
   }, [stage, start]);
 
+  const signedOut = useCallback(() => {
+    resumeVisit.current = null;
+    lastPersonId.current = undefined;
+    void recentOwner.release();
+    forgetRecent();
+    setVisitsPage({ key: 0 });
+    setFinderPath((path) => path.filter((screen) => !isPrivate(screen)));
+    setStage({ kind: 'signIn' });
+  }, [forgetRecent]);
+  const accountDeleted = useCallback(() => {
+    sessionVersion.current++;
+    signedOut();
+  }, [signedOut]);
+  const openDeleteAccount = useCallback(() => setFinderPath([{ kind: 'deleteAccount' }]), []);
+
   const signingOut = useRef<Promise<void> | null>(null);
   const signOut = useCallback(() => {
     if (signingOut.current) return signingOut.current;
     sessionVersion.current++;
     signingOut.current = api
       .signOut()
-      .then(() => {
-        resumeVisit.current = null;
-        lastPersonId.current = undefined;
-        void recentOwner.release();
-        forgetRecent();
-        setVisitsPage({ key: 0 });
-        setFinderPath((path) => path.filter((screen) => !isPrivate(screen)));
-        setStage({ kind: 'signIn' });
-      })
+      .then(signedOut)
       .finally(() => {
         signingOut.current = null;
       });
     return signingOut.current;
-  }, [api, forgetRecent]);
+  }, [api, signedOut]);
 
   const personId = stage.kind === 'visits' ? stage.person.id : undefined;
   const pushId = finder?.kind === 'pushVisit' ? finder.id : undefined;
@@ -491,6 +500,7 @@ export default function App() {
         person={stage.person}
         onLocale={changeLocale}
         onSignOut={signOut}
+        onDeleteAccount={openDeleteAccount}
         onSessionEnded={sessionEnded}
         onBook={openBooking}
         onOpenSalon={openSalonFromHome}
@@ -664,6 +674,17 @@ export default function App() {
               onChanged={reloadVisits}
             />
           )}
+          {/* Stays after the account is gone: it says what was cancelled. */}
+          {finder?.kind === 'deleteAccount' ? (
+            <DeleteAccountScreen
+              api={api}
+              t={t}
+              locale={locale}
+              onBack={back}
+              onDeleted={accountDeleted}
+              onSessionEnded={sessionEnded}
+            />
+          ) : null}
           {finder?.kind === 'buyVoucher' ? (
             <BuyVoucher
               api={api}

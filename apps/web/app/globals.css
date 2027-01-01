@@ -192,6 +192,67 @@ h3 {
   cursor: pointer;
 }
 
+.danger-link {
+  justify-self: center;
+  color: var(--signal);
+  font-weight: 700;
+}
+
+/* "Delete account" (owner 01.01.2027): what is lost, cancelled and kept. */
+.deletion-card {
+  padding: 2px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+}
+
+.deletion-card > div {
+  display: grid;
+  gap: 3px;
+  padding: 13px 0;
+}
+
+.deletion-card > div + div {
+  border-top: 1px solid var(--line);
+}
+
+.deletion-card p {
+  margin: 0;
+  color: var(--graphite);
+}
+
+.deletion-card--money {
+  border-color: #f0cf86;
+  background: #fff7e5;
+}
+
+.deletion-card--money p {
+  color: #7a3e0a;
+}
+
+.deletion-card--blocked {
+  border-color: var(--signal);
+}
+
+.deletion-card--blocked strong {
+  color: var(--signal);
+}
+
+.deletion-done {
+  display: grid;
+  gap: 8px;
+  padding: 20vh 0;
+  text-align: center;
+}
+
+.deletion-done :is(h1, p) {
+  margin: 0;
+}
+
+.deletion-done p {
+  color: var(--graphite);
+}
+
 .field {
   display: grid;
   gap: 6px;

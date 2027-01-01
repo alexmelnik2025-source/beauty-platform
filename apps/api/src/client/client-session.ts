@@ -1,4 +1,6 @@
+import { HttpStatus } from '@nestjs/common';
 import type { Response } from 'express';
+import { AppException } from '../common/app-exception';
 import { generateToken, hashToken } from '../common/crypto';
 import type { ClientType, Locale, Person, Prisma } from '../generated/prisma/client';
 
@@ -49,6 +51,20 @@ export async function createClientSession(
     },
   });
   return { person, token, expiresAt, created: known === null };
+}
+
+export const notSignedIn = () =>
+  new AppException(HttpStatus.UNAUTHORIZED, 'UNAUTHORIZED', 'Sign in with an email code');
+
+/**
+ * A signed-in client is about to write something that is found by e-mail only. The account may be
+ * being deleted right now: that waits for this transaction, or this one is refused after it.
+ * Otherwise a visit or a place on a waiting list would outlive the account.
+ */
+export async function keepAccount(tx: Prisma.TransactionClient, email: string): Promise<void> {
+  const rows = await tx.$queryRaw<unknown[]>`
+    SELECT id FROM person WHERE email = ${email} FOR KEY SHARE`;
+  if (!rows.length) throw notSignedIn();
 }
 
 export function setClientCookie(res: Response, token: string, expiresAt: Date, secure: boolean) {

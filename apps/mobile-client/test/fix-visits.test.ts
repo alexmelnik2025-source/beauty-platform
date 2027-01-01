@@ -34,6 +34,7 @@ it('starts only one sign-out even when two presses reach the button before a re-
         receiveVisitSummary: true,
       },
       onSignOut,
+      onDeleteAccount: () => {},
       onSessionEnded: vi.fn(),
       onLocale: vi.fn(),
       onBook: vi.fn(),

@@ -2839,6 +2839,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/client/account/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What deleting the account loses, cancels and keeps */
+        get: operations["AccountDeletionController_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/account/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete the account of the signed-in client, in every salon
+         * @description All or nothing. 403 CONFIRMATION_REQUIRED: the sign-in is not recent, send `code`. 409 ACCOUNT_DELETION_BLOCKED: something must be finished first (see the preview). 409 ACCOUNT_CHANGED: show the preview again. Repeating it after success returns the same answer for a day.
+         */
+        post: operations["AccountDeletionController_remove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/client/market/basket": {
         parameters: {
             query?: never;
@@ -6853,6 +6890,86 @@ export interface components {
                 editable: boolean;
                 /** @description The id of this salon’s product that already points to the card; null = none */
                 offeredHere: string | null;
+            }[];
+        };
+        ClientAccountDeleted: {
+            /** @description The cancelled visits; the salons were told */
+            visits: {
+                id: string;
+                salonName: string;
+                serviceName: string;
+                start: string;
+                timezone: string;
+            }[];
+        };
+        ClientAccountDeletion: {
+            email: string;
+            /** @description The sign-in is not recent: ask for a code from POST /client/auth/code */
+            codeRequired: boolean;
+            /** @description Send it back, so that nothing is deleted that was not shown */
+            revision: string;
+            /** @description Must be finished first; the account cannot be deleted until this is empty */
+            blockers: {
+                /** @enum {string} */
+                kind: "order_shipped" | "visit_in_progress";
+                salonName: string;
+                /** @description The number of the order or the name of the service */
+                name: string;
+            }[];
+            /** @description Lost */
+            bonuses: {
+                salonName: string;
+                amountGrosze: number;
+                /** @description ISO 4217 */
+                currency: string;
+            }[];
+            /** @description Lost */
+            coupons: {
+                salonName: string;
+                name: string;
+            }[];
+            /** @description Stay valid by their code */
+            vouchers: {
+                id: string;
+                salonName: string;
+                code: string;
+                balanceGrosze: number;
+                /** @description ISO 4217 */
+                currency: string;
+                validUntil: string | null;
+            }[];
+            /** @description Cancelled, soonest first */
+            visits: {
+                id: string;
+                salonName: string;
+                serviceName: string;
+                start: string;
+                timezone: string;
+            }[];
+            /** @description Not paid and not handed over yet: cancelled */
+            orders: {
+                id: string;
+                salonName: string;
+                number: string;
+            }[];
+            /** @description Put aside after a visit: released */
+            products: {
+                salonName: string;
+                name: string;
+                quantity: number;
+            }[];
+            /** @description Not paid: cancelled */
+            voucherOrders: {
+                salonName: string;
+                amountGrosze: number;
+                /** @description ISO 4217 */
+                currency: string;
+            }[];
+            /** @description Places on waiting lists: closed */
+            waitlist: {
+                salonName: string;
+                serviceName: string;
+                date: string;
             }[];
         };
         ClientAppointment: {
@@ -18900,6 +19017,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GuardedClient"];
+                };
+            };
+        };
+    };
+    AccountDeletionController_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAccountDeletion"];
+                };
+            };
+        };
+    };
+    AccountDeletionController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    revision: string;
+                    code?: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAccountDeleted"];
                 };
             };
         };

@@ -101,6 +101,7 @@ function account(section: 'profile' | 'visits', initialWallet?: 'bonuses' | 'vou
       onBook: jest.fn(),
       onOpenSalon: jest.fn(),
       onLocale: jest.fn(),
+      onDeleteAccount: () => {},
       onSessionEnded: jest.fn(),
       onSignOut: async () => {},
       onVoucherOrder: jest.fn(),

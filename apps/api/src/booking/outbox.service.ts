@@ -795,7 +795,10 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         customer: true,
       },
     });
-    if (!appointment || appointment.customer?.anonymizedAt) return null;
+    if (!appointment) return null;
+    // The salon still learns which time became free, without a name, when the client cancelled by
+    // deleting their account.
+    if (appointment.customer?.anonymizedAt && kind !== 'salon_client_cancelled') return null;
 
     if (
       (kind === 'client_awaiting_approval' || kind === 'salon_approval_needed') &&

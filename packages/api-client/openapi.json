@@ -13548,6 +13548,86 @@
         ]
       }
     },
+    "/v1/client/account/deletion": {
+      "get": {
+        "operationId": "AccountDeletionController_preview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientAccountDeletion"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What deleting the account loses, cancels and keeps",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/account/delete": {
+      "post": {
+        "description": "All or nothing. 403 CONFIRMATION_REQUIRED: the sign-in is not recent, send `code`. 409 ACCOUNT_DELETION_BLOCKED: something must be finished first (see the preview). 409 ACCOUNT_CHANGED: show the preview again. Repeating it after success returns the same answer for a day.",
+        "operationId": "AccountDeletionController_remove",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
+                  }
+                },
+                "required": [
+                  "revision"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientAccountDeleted"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete the account of the signed-in client, in every salon",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
     "/v1/client/market/basket": {
       "get": {
         "description": "Nothing is reserved. `calculation` gets a new version when a price, stock, permission, address or pickup time changes, or after 15 minutes; the client then has to confirm again.",
@@ -28981,6 +29061,327 @@
         },
         "required": [
           "products"
+        ],
+        "additionalProperties": false
+      },
+      "ClientAccountDeleted": {
+        "type": "object",
+        "properties": {
+          "visits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "salonName": {
+                  "type": "string"
+                },
+                "serviceName": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                },
+                "timezone": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "salonName",
+                "serviceName",
+                "start",
+                "timezone"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The cancelled visits; the salons were told"
+          }
+        },
+        "required": [
+          "visits"
+        ],
+        "additionalProperties": false
+      },
+      "ClientAccountDeletion": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "codeRequired": {
+            "type": "boolean",
+            "description": "The sign-in is not recent: ask for a code from POST /client/auth/code"
+          },
+          "revision": {
+            "type": "string",
+            "description": "Send it back, so that nothing is deleted that was not shown"
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "order_shipped",
+                    "visit_in_progress"
+                  ]
+                },
+                "salonName": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The number of the order or the name of the service"
+                }
+              },
+              "required": [
+                "kind",
+                "salonName",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Must be finished first; the account cannot be deleted until this is empty"
+          },
+          "bonuses": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "salonName": {
+                  "type": "string"
+                },
+                "amountGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "currency": {
+                  "type": "string",
+                  "description": "ISO 4217"
+                }
+              },
+              "required": [
+                "salonName",
+                "amountGrosze",
+                "currency"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Lost"
+          },
+          "coupons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "salonName": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "salonName",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Lost"
+          },
+          "vouchers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "salonName": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "balanceGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "currency": {
+                  "type": "string",
+                  "description": "ISO 4217"
+                },
+                "validUntil": {
+                  "nullable": true,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "salonName",
+                "code",
+                "balanceGrosze",
+                "currency",
+                "validUntil"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Stay valid by their code"
+          },
+          "visits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "salonName": {
+                  "type": "string"
+                },
+                "serviceName": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                },
+                "timezone": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "salonName",
+                "serviceName",
+                "start",
+                "timezone"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Cancelled, soonest first"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "salonName": {
+                  "type": "string"
+                },
+                "number": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "salonName",
+                "number"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Not paid and not handed over yet: cancelled"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "salonName": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "salonName",
+                "name",
+                "quantity"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Put aside after a visit: released"
+          },
+          "voucherOrders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "salonName": {
+                  "type": "string"
+                },
+                "amountGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "currency": {
+                  "type": "string",
+                  "description": "ISO 4217"
+                }
+              },
+              "required": [
+                "salonName",
+                "amountGrosze",
+                "currency"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Not paid: cancelled"
+          },
+          "waitlist": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "salonName": {
+                  "type": "string"
+                },
+                "serviceName": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "salonName",
+                "serviceName",
+                "date"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Places on waiting lists: closed"
+          }
+        },
+        "required": [
+          "email",
+          "codeRequired",
+          "revision",
+          "blockers",
+          "bonuses",
+          "coupons",
+          "vouchers",
+          "visits",
+          "orders",
+          "products",
+          "voucherOrders",
+          "waitlist"
         ],
         "additionalProperties": false
       },

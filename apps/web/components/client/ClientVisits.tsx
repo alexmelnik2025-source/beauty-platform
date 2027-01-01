@@ -54,7 +54,7 @@ export function ClientHeader({ children }: { children?: ReactNode }) {
 }
 
 /** "My visits": sign in with an email code, then all visits in every salon. */
-export function ClientVisits() {
+export function ClientVisits({ deleteLabel }: { deleteLabel: string }) {
   const { t } = useI18n();
   const [person, setPerson] = useState<ClientPerson | null | undefined>(undefined);
   const [scope, setScope] = useState<Scope>('upcoming');
@@ -103,7 +103,13 @@ export function ClientVisits() {
             }}
           />
         ) : (
-          <VisitList scope={scope} setScope={setScope} person={person} onSignedOut={signedOut} />
+          <VisitList
+            scope={scope}
+            setScope={setScope}
+            person={person}
+            onSignedOut={signedOut}
+            deleteLabel={deleteLabel}
+          />
         )}
       </main>
     </div>
@@ -293,7 +299,9 @@ function VisitList({
   scope,
   setScope,
   onSignedOut,
+  deleteLabel,
 }: {
+  deleteLabel: string;
   scope: Scope;
   setScope: (scope: Scope) => void;
   person: ClientPerson;
@@ -548,6 +556,9 @@ function VisitList({
         {t.common.signOut}
       </button>
       <FieldError id="visits-sign-out-error" text={signOutError || undefined} />
+      <Link className="link-btn small danger-link" href={`/${locale}/c/delete-account`}>
+        {deleteLabel}
+      </Link>
     </>
   );
 }

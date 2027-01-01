@@ -61,6 +61,7 @@ function mount(waitlist: ClientApi['waitlist']) {
     person: { id: 'f017', email: 'f017@example.test', locale: 'pl', receiveVisitSummary: true },
     favoritesVersion: 0,
     onLocale: jest.fn(),
+    onDeleteAccount: () => {},
     onBook: jest.fn(),
     onOpenSalon: jest.fn(),
     onSessionEnded: jest.fn(),

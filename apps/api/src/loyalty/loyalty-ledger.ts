@@ -843,6 +843,38 @@ export class LoyaltyLedger {
     return due;
   }
 
+  /**
+   * The client deleted their account: everything not held for a visit that took place and is not
+   * closed yet goes, as one entry, so that the salon's sums stay right. Coupons cannot be used any
+   * more; what they cost was spent when they were taken.
+   */
+  async forfeit(tx: Prisma.TransactionClient, customerId: string): Promise<void> {
+    const accounts = await tx.$queryRaw<{ id: string; points: number }[]>`
+      SELECT id::text AS id, balance - reserved_grosze AS points FROM loyalty_account
+      WHERE customer_id = ${customerId}::uuid ORDER BY id FOR UPDATE`;
+    for (const { id, points } of accounts) {
+      await tx.loyaltyCoupon.updateMany({
+        where: { accountId: id, status: 'active' },
+        data: { status: 'cancelled', cancelledAt: new Date(), version: { increment: 1 } },
+      });
+      if (points <= 0) continue;
+      const updated = await tx.loyaltyAccount.update({
+        where: { id },
+        data: { balance: { decrement: points } },
+      });
+      await tx.loyaltyTransaction.create({
+        data: {
+          accountId: id,
+          type: 'expire',
+          points: -points,
+          balanceAfter: updated.balance,
+          dedupeKey: `forfeit:${id}:${uuidV7()}`,
+          note: 'Account deleted by the client',
+        },
+      });
+    }
+  }
+
   /** See `creditDueBy`. */
   dueBy(
     db: Prisma.TransactionClient,
