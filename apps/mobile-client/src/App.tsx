@@ -51,6 +51,7 @@ import type { WalletTab } from './screens/WalletTabs';
 import type { VoucherSalon } from './voucherBuy';
 import { ProfileCatalogContext } from './screens/ProfileEmpty';
 import { rememberViewed, type RecentSalon } from './recent';
+import { recentOwner } from './recentOwner';
 import { recentSalonsStore, tokenStore } from './storage';
 import { Button, colors, ErrorText, LoadingCards, MarketRootContext } from './ui';
 
@@ -329,6 +330,10 @@ export default function App() {
       // The previous session ended on its own, and somebody else signed in.
       if (lastPersonId.current && lastPersonId.current !== person.id) forgetRecent();
       lastPersonId.current = person.id;
+      // Or that happened while the app was closed.
+      void recentOwner.claim(person.id).then((foreign) => {
+        if (foreign) forgetRecent();
+      });
       // The language the client chose last time (it is also the language of the salons' emails).
       setLocale(appLocale(person.locale));
       setWallet({ request: 0 });
@@ -414,6 +419,7 @@ export default function App() {
       .then(() => {
         resumeVisit.current = null;
         lastPersonId.current = undefined;
+        void recentOwner.release();
         forgetRecent();
         setVisitsPage({ key: 0 });
         setFinderPath((path) => path.filter((screen) => !isPrivate(screen)));
