@@ -74,6 +74,8 @@ export async function bonusAllocation(
       eligibleProducts += price;
   }
   const cap = Math.min(
+    // A voucher applied under the visit lock can also cover part or all of the products.
+    Math.max(0, servicePrice + products - voucherPaid),
     balance,
     Math.floor(((servicePrice + products) * program.spendPercent) / 100),
   );
