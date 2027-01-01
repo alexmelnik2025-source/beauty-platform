@@ -9175,13 +9175,13 @@ export interface components {
             status: "pending" | "accepted" | "revoked" | "expired";
             expiresAt: string;
         };
-        /** @description Polish templates with the salon’s own details already filled in. A starting point: the salon checks and completes them before saving */
+        /** @description Base Polish texts with the salon’s own details filled in; clients read them while the salon has no text of its own */
         LegalTemplates: {
             /** @description Booking terms (regulamin), Markdown */
             bookingTerms: string;
             /** @description Privacy policy, Markdown */
             privacyPolicy: string;
-            /** @description Placeholders like {KRS} still to be filled in by the salon, in order */
+            /** @description Company or contact details still needed for a complete text, like {NIP} */
             missing: string[];
         };
         Location: {
@@ -9259,12 +9259,14 @@ export interface components {
             /** @description Task 80: ask for a short note for the specialist */
             askNote: boolean;
             /** @description Languages the salon speaks with clients, in the salon’s order */
-            languages: ("pl" | "uk" | "ru" | "be" | "en")[];
+            languages: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
             description: string | null;
-            /** @description Booking terms (regulamin), Markdown; needed to switch online booking on */
+            /** @description The salon’s own booking terms (regulamin), Markdown; null = the base text */
             bookingTerms: string | null;
-            /** @description Privacy policy, Markdown; needed to switch online booking on */
+            /** @description The salon’s own privacy policy, Markdown; null = the base text */
             privacyPolicy: string | null;
+            /** @description Single location only: clients have both texts to read — the salon’s own, or the base ones with complete company details */
+            legalReady?: boolean;
             /** @description Send it back when updating (optimistic locking) */
             version: number;
             createdAt: string;
@@ -9360,12 +9362,14 @@ export interface components {
             /** @description Task 80: ask for a short note for the specialist */
             askNote: boolean;
             /** @description Languages the salon speaks with clients, in the salon’s order */
-            languages: ("pl" | "uk" | "ru" | "be" | "en")[];
+            languages: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
             description: string | null;
-            /** @description Booking terms (regulamin), Markdown; needed to switch online booking on */
+            /** @description The salon’s own booking terms (regulamin), Markdown; null = the base text */
             bookingTerms: string | null;
-            /** @description Privacy policy, Markdown; needed to switch online booking on */
+            /** @description The salon’s own privacy policy, Markdown; null = the base text */
             privacyPolicy: string | null;
+            /** @description Single location only: clients have both texts to read — the salon’s own, or the base ones with complete company details */
+            legalReady?: boolean;
             /** @description Send it back when updating (optimistic locking) */
             version: number;
             createdAt: string;
@@ -10484,6 +10488,10 @@ export interface components {
             name: string;
             /** @description Polish tax number */
             nip: string | null;
+            /** @description Registered address; null without access to settings */
+            address: string | null;
+            /** @description KRS; null for a sole trader */
+            registryNumber: string | null;
             country: string;
             /**
              * @description Your role in this organization
@@ -10497,6 +10505,10 @@ export interface components {
             name: string;
             /** @description Polish tax number */
             nip: string | null;
+            /** @description Registered address; null without access to settings */
+            address: string | null;
+            /** @description KRS; null for a sole trader */
+            registryNumber: string | null;
             country: string;
             /**
              * @description Your role in this organization
@@ -11004,7 +11016,7 @@ export interface components {
             currency: string;
             defaultLocale: string;
             /** @description Languages the salon speaks with clients, in the salon’s order */
-            languages: ("pl" | "uk" | "ru" | "be" | "en")[];
+            languages: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
             /** @description What the salon writes about itself */
             description: string | null;
             /** @description Gift vouchers a client can order in the app; null = not sold there */
@@ -11095,7 +11107,7 @@ export interface components {
                 }[];
                 displayName: string;
                 bio: string | null;
-                languages: ("pl" | "uk" | "ru" | "be" | "en")[];
+                languages: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
                 /** @description Main one first */
                 specialties: ("hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage")[];
                 customSpecialty: string | null;
@@ -11152,7 +11164,7 @@ export interface components {
                 addressLine: string;
                 city: string;
                 postalCode: string;
-                languages: ("pl" | "uk" | "ru" | "be" | "en")[];
+                languages: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
                 latitude: number | null;
                 longitude: number | null;
                 currency: string;
@@ -12519,7 +12531,7 @@ export interface components {
             /** @description Shown to clients */
             displayName: string;
             bio: string | null;
-            languages: ("pl" | "uk" | "ru" | "be" | "en")[];
+            languages: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
             /** @description What the specialist does, main one first; shown to clients */
             specialties: ("hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage")[];
             /** @description The salon’s own words, shown after the list */
@@ -12607,7 +12619,7 @@ export interface components {
             /** @description Shown to clients */
             displayName: string;
             bio: string | null;
-            languages: ("pl" | "uk" | "ru" | "be" | "en")[];
+            languages: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
             /** @description What the specialist does, main one first; shown to clients */
             specialties: ("hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage")[];
             /** @description The salon’s own words, shown after the list */
@@ -13759,6 +13771,8 @@ export interface operations {
                     country?: string;
                     name: string;
                     nip?: string;
+                    address?: string;
+                    registryNumber?: string;
                 };
             };
         };
@@ -13824,6 +13838,8 @@ export interface operations {
                     country?: string;
                     name?: string;
                     nip?: string;
+                    address?: string;
+                    registryNumber?: string;
                 };
             };
         };
@@ -13924,7 +13940,7 @@ export interface operations {
                     drinks?: ("coffee" | "tea" | "water")[];
                     /** @default true */
                     askNote?: boolean;
-                    languages?: ("pl" | "uk" | "ru" | "be" | "en")[];
+                    languages?: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
                     description?: string | null;
                     bookingTerms?: string | null;
                     privacyPolicy?: string | null;
@@ -14016,7 +14032,7 @@ export interface operations {
                     askDrink?: boolean;
                     drinks?: ("coffee" | "tea" | "water")[];
                     askNote?: boolean;
-                    languages?: ("pl" | "uk" | "ru" | "be" | "en")[];
+                    languages?: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
                     description?: string | null;
                     bookingTerms?: string | null;
                     privacyPolicy?: string | null;
@@ -14339,7 +14355,7 @@ export interface operations {
                     locationIds: string[];
                     /** Format: uuid */
                     staffMemberId?: string;
-                    languages?: ("pl" | "uk" | "ru" | "be" | "en")[];
+                    languages?: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
                     /** Format: uuid */
                     staffCategoryId?: string;
                     /**
@@ -14800,7 +14816,7 @@ export interface operations {
                 "application/json": {
                     displayName: string;
                     bio?: string | null;
-                    languages?: ("pl" | "uk" | "ru" | "be" | "en")[];
+                    languages?: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
                     specialties?: ("hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage")[];
                     customSpecialty?: string | null;
                     /** @default true */
@@ -14860,7 +14876,7 @@ export interface operations {
                 "application/json": {
                     displayName?: string;
                     bio?: string | null;
-                    languages?: ("pl" | "uk" | "ru" | "be" | "en")[];
+                    languages?: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
                     specialties?: ("hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage")[];
                     customSpecialty?: string | null;
                     active?: boolean;
@@ -14893,7 +14909,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    languages: ("pl" | "uk" | "ru" | "be" | "en")[];
+                    languages: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
                 };
             };
         };
@@ -15298,7 +15314,7 @@ export interface operations {
                 specialty?: "hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage";
                 /** @description Task 180b: words in the name, city, street or an online service; Polish letters optional */
                 q?: string;
-                /** @description Spoken by the salon or by one of its staff members; several codes comma-separated = any of them (task 192). Codes: pl, uk, ru, be, en */
+                /** @description Spoken by the salon or by one of its staff members; several codes comma-separated = any of them (task 192). Codes: pl, uk, ru, be, en, sq, ar, hy, az, bn, bg, zh, hr, cs, da, nl, et, fi, fr, ka, de, el, he, hi, hu, it, ja, kk, ko, lv, lt, mk, no, fa, pt, ro, sr, sk, sl, es, sv, th, tr, uz, vi */
                 language?: string;
             };
             header?: never;
