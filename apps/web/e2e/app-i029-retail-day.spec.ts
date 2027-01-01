@@ -98,7 +98,7 @@ test('I029: returning the specialist sale restores stock and leaves only the wal
     await page.addStyleTag(largeText);
     await page.getByRole('tab', { name: page === staff ? 'Więcej' : 'Sklep', exact: true }).click();
     if (page === staff) await button(page, 'Sklep').click();
-    await button(page, 'Sprzedaż').click();
+    await button(page, page === staff ? 'Sprzedaż' : 'Sprzedaj').click();
   }
   async function pay(page: Page, method: string) {
     await button(page, method).click();

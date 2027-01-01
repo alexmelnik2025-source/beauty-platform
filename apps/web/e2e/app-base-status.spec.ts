@@ -229,7 +229,9 @@ test('"Base" in "Mój sklep" of the business app: status and "Synchronizuj teraz
     );
 
     await app.getByRole('tab', { name: 'Sklep', exact: true }).click();
-    await expect(app.getByText('Reuzel Pink Pomade 113 g', { exact: true })).toBeVisible();
+    await expect(
+      app.getByRole('button', { name: 'Reuzel Pink Pomade 113 g', exact: true }),
+    ).toBeVisible();
     await openShopSettings(app);
     await openImport(app, 'pl');
     await expect(app.getByText('połączono', { exact: true })).toBeVisible();

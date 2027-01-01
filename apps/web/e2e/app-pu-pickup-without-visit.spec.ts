@@ -220,8 +220,9 @@ for (const width of [320, 390]) {
         await expect(ordersHeading(desk)).toHaveText('Wydaj · 1');
         await expectAuditTextFits(desk.getByText('Maska PU', { exact: true }));
         await expectAuditTextFits(desk.getByText(/10:15 · /));
-        // The action button names the order too; the card also carries the client.
-        const card = desk.getByRole('button', { name: /#ABC12345 · Anna/ });
+        const card = desk
+          .getByRole('group', { name: 'Anna · #ABC12345' })
+          .getByRole('button', { name: /Maska PU/ });
         await card.click();
         await expectAuditTextFits(desk.getByText(/10:15 .*±15 min/));
         await desk.getByRole('button', { name: 'Gotowe do odbioru' }).click();

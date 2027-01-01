@@ -13,7 +13,7 @@ test.use({ locale: 'pl-PL', isMobile: true });
 
 for (const width of [320, 390]) {
   test(
-    'Market reuses salon stock for more, category, filter and search at ' + width,
+    'Market reads the shop once, again only for a category or a search at ' + width,
     async ({ page }) => {
       await page.setViewportSize({ width, height: 720 });
       const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -32,8 +32,9 @@ for (const width of [320, 390]) {
       const requests: string[] = [];
       await page.route('**/v1/**', (r) => {
         const { pathname, search } = new URL(r.request().url());
-        if (pathname.endsWith('/products')) {
-          requests.push(pathname + search);
+        // Answered by the fixture from the salon's own list.
+        if (pathname.endsWith('/shop/products')) requests.push(search);
+        else if (pathname.endsWith('/products')) {
           return r.fulfill({ json: salonStock(products) });
         }
         return r.fulfill({ status: 404, json: {} });
@@ -49,7 +50,8 @@ for (const width of [320, 390]) {
       await page.goto(app.url);
       await page.getByRole('tab', { name: pl.navigation.market, exact: true }).click();
       await expect(heart('Serum')).toBeVisible();
-      const stock = ['/v1/public/locations/studio/products'];
+      const first = '?page=1&pageSize=24';
+      const stock = [first];
       expect(requests).toEqual(stock);
       await button(pl.shop.all).click();
       await expect(button(pl.shop.more)).toHaveCount(0);
@@ -59,6 +61,7 @@ for (const width of [320, 390]) {
       await button(pl.shop.categories.hair_care).click();
       await expect(heart('Oil')).toHaveCount(0);
       await expect(heart('Mask')).toBeVisible();
+      stock.push(first + '&category=hair_care');
       expect(requests).toEqual(stock);
       await button(words.filters).click();
       await page.getByRole('switch', { name: words.available }).click();
@@ -70,6 +73,8 @@ for (const width of [320, 390]) {
       await expect(search).toHaveValue('Serum');
       await expect(heart('Serum')).toBeVisible();
       await expect(heart('Gel')).toHaveCount(0);
+      // One request for the whole word, not one for every letter.
+      stock.push(first + '&q=Serum&category=hair_care');
       expect(requests).toEqual(stock);
       await page.getByRole('button', { name: /^Serum,/ }).click();
       const title = page.getByRole('heading', { name: 'Serum', exact: true });
