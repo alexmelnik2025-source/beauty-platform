@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppointmentsService } from '../booking/appointments.service';
+import { checkoutLines } from '../booking/checkout';
 import { AppException, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
 import type { GiftVoucher, Location, PaymentMethod, Prisma } from '../generated/prisma/client';
@@ -419,8 +420,9 @@ export class VouchersService {
   /**
    * "Zapłać bonem": takes the amount from what is left, in one step. Cancelled → 409
    * VOUCHER_CANCELLED, past its last day → 409 VOUCHER_EXPIRED, more than is left → 409
-   * VOUCHER_BALANCE, for a cancelled / no-show / held visit → 409 VISIT_NOT_PAYABLE; nothing is
-   * changed then.
+   * VOUCHER_BALANCE, for a cancelled / no-show / held visit → 409 VISIT_NOT_PAYABLE, for a visit
+   * with nothing left to pay → 409 VISIT_COVERED; nothing is changed then. A visit never takes more
+   * than is left to pay for it: the rest stays on the voucher, `uses` says what was taken.
    */
   async redeem(
     m: MembershipContext,
@@ -435,9 +437,12 @@ export class VouchersService {
       ? await this.appointments.changeable(m, userId, locationId, input.appointmentId)
       : null;
     const after = await this.prisma.$transaction(async (tx) => {
+      let { amountGrosze } = input;
       if (visit) {
-        const [current] = await tx.$queryRaw<{ status: string; locked: boolean }[]>`
-          SELECT status, (bonus_service_grosze > 0 OR reserved_bonus_grosze > 0
+        const [current] = await tx.$queryRaw<
+          { status: string; locked: boolean; netGrosze: number }[]
+        >`
+          SELECT status, price_grosze - discount_grosze AS "netGrosze", (bonus_service_grosze > 0 OR reserved_bonus_grosze > 0
             OR checkout_method IS NOT NULL) AS locked
           FROM appointment
           WHERE id = ${visit.id}::uuid AND location_id = ${locationId}::uuid
@@ -457,6 +462,9 @@ export class VouchersService {
             'VISIT_ALREADY_PAID',
             'Refund the bonus payment before applying a gift voucher',
           );
+        // What is more than the bill stays on the voucher: the visit could not be settled with it.
+        const { productsGrosze, voucherGrosze } = await checkoutLines(tx, visit.id);
+        amountGrosze = Math.min(amountGrosze, current.netGrosze + productsGrosze - voucherGrosze);
       }
       // A wait for either lock can cross midnight in the salon.
       const [voucher] = await tx.$queryRaw<
@@ -479,7 +487,14 @@ export class VouchersService {
       ) {
         throw new AppException(HttpStatus.CONFLICT, 'VOUCHER_EXPIRED', 'The voucher has expired');
       }
-      if (voucher.balanceGrosze < input.amountGrosze) {
+      if (amountGrosze <= 0) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'VISIT_COVERED',
+          'Nothing is left to pay for the visit',
+        );
+      }
+      if (voucher.balanceGrosze < amountGrosze) {
         throw new AppException(
           HttpStatus.CONFLICT,
           'VOUCHER_BALANCE',
@@ -488,12 +503,12 @@ export class VouchersService {
       }
       const updated = await tx.giftVoucher.update({
         where: { id: voucherId },
-        data: { balanceGrosze: { decrement: input.amountGrosze } },
+        data: { balanceGrosze: { decrement: amountGrosze } },
       });
       await tx.giftVoucherUse.create({
         data: {
           voucherId,
-          amountGrosze: input.amountGrosze,
+          amountGrosze,
           note: input.note ?? null,
           createdByUserId: userId,
           appointmentId: input.appointmentId ?? null,

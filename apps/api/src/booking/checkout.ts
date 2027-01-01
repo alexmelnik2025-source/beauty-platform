@@ -187,12 +187,18 @@ export async function checkout(
   const priceGrosze = visit.priceGrosze + extrasGrosze;
   const discountGrosze = visit.discountGrosze + input.discountGrosze;
   const { productsGrosze, voucherGrosze } = await checkoutLines(tx, visit.id);
-  const serviceDue = priceGrosze - discountGrosze - visit.bonusServiceGrosze - voucherGrosze;
-  const due = serviceDue + productsGrosze;
+  const serviceDue = priceGrosze - discountGrosze - visit.bonusServiceGrosze;
+  // A voucher used before pays for the products of the visit too.
+  const due = serviceDue + productsGrosze - voucherGrosze;
   const { tipGrosze, cashGrosze } = input;
   // The voucher's part is a voucher payment of its own; the visit keeps how the rest was paid.
   const method = input.restMethod ?? input.method;
-  if (serviceDue < 0 || due + tipGrosze !== input.totalGrosze || priceGrosze > 10_000_000)
+  if (
+    serviceDue < 0 ||
+    due < 0 ||
+    due + tipGrosze !== input.totalGrosze ||
+    priceGrosze > 10_000_000
+  )
     throw versionConflict();
   if (method === 'mixed' ? cashGrosze <= 0 || cashGrosze >= due : cashGrosze !== 0)
     throw versionConflict();

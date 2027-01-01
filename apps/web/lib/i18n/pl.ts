@@ -209,6 +209,7 @@ export const pl = {
     LOYALTY_MODE_LOCKED:
       'Rodzaju programu nie można zmienić, dopóki klienci mają pieczątki lub punkty.',
     LOYALTY_DISABLED: 'Program lojalnościowy jest wyłączony.',
+    VISIT_COVERED: 'Za tę wizytę nie ma już nic do zapłaty.',
     VISIT_ALREADY_PAID: 'Najpierw cofnij opłatę za wizytę.',
     LOYALTY_NOT_ENOUGH: 'Brak wystarczających bonusów na tę płatność.',
     COUPON_NOT_ACTIVE: 'Ten kupon jest już wykorzystany, anulowany lub nieważny.',

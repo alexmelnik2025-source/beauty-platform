@@ -148,7 +148,9 @@ export function VisitVouchers({
         `${base}/gift-vouchers/${voucher.voucher.id}/redeem`,
         { amountGrosze: grosze, appointmentId, note: serviceName.slice(0, 120) },
       );
-      setInfo(fill(v.paid, { amount: money(grosze), left: money(next.voucher.balanceGrosze) }));
+      // No more than the visit costs is taken: the rest stays on the voucher.
+      const taken = next.uses[0]?.amountGrosze ?? grosze;
+      setInfo(fill(v.paid, { amount: money(taken), left: money(next.voucher.balanceGrosze) }));
       setCode('');
       setOpen(false);
       await load();

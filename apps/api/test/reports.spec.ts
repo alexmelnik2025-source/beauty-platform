@@ -406,6 +406,12 @@ describe('report access and salon dates (E055)', () => {
   });
 });
 
+/** Three days ago, or today when that was last month: a new commission counts from this month on. */
+const thisMonth = () => {
+  const day = addDays(today, -3);
+  return day.slice(0, 7) === today.slice(0, 7) ? day : today;
+};
+
 describe('salon report', () => {
   it('counts visits, revenue, clients, specialists, services and days', async () => {
     const d1 = addDays(today, -5);
@@ -1585,7 +1591,7 @@ describe('salon report', () => {
       .expect(200);
     expect(service.body.staff[0]).toMatchObject({ productCommissionPercent: 12.5 });
 
-    const d1 = addDays(today, -3);
+    const d1 = thisMonth();
     // Kasia: 8000 + (8000 − 1000 discount) paid, a tip that is not part of it, one unpaid.
     await visit({ date: d1, status: 'completed', paid: true, tipGrosze: 2000 });
     await visit({ date: d1, status: 'completed', paid: true, discountGrosze: 1000 });
@@ -2462,7 +2468,7 @@ describe('salon report', () => {
 
   it('"Ten rok": the series by calendar month gives 12 points (RP 08.12)', async () => {
     const year = today.slice(0, 4);
-    const d1 = addDays(today, -3);
+    const d1 = thisMonth();
     await visit({ date: d1, status: 'completed', paid: true });
     await visit({ date: d1, staffId: olaId, serviceId: beardId, status: 'completed' });
     const res = await report(owner.auth, {

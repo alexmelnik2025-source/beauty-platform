@@ -742,9 +742,18 @@ describe('gift vouchers in the till (tasks 546–547)', () => {
       expectedCashGrosze: 11_000,
     });
 
-    // Paid with vouchers more than the price: nothing in cash, never below zero.
+    // A voucher never pays more than is left for the visit (30,00): the rest stays on it.
     const second = await pay(visit.id, 4000);
-    expect(second.body.voucher.balanceGrosze).toBe(3000);
+    expect(second.body.voucher.balanceGrosze).toBe(4000);
+    expect((await till().expect(200)).body).toMatchObject({
+      visitsCashGrosze: 8000,
+      visitsVoucherGrosze: 8000,
+    });
+    // Older payments could be more than the price: nothing in cash, never below zero.
+    await ctx.prisma.giftVoucherUse.update({
+      where: { id: second.body.uses[0].id },
+      data: { amountGrosze: 4000 },
+    });
     const over = await till().expect(200);
     expect(over.body).toMatchObject({ visitsCashGrosze: 8000, visitsVoucherGrosze: 8000 });
 
@@ -756,7 +765,7 @@ describe('gift vouchers in the till (tasks 546–547)', () => {
       .set(owner.auth)
       .expect(200);
     const undone = await till().expect(200);
-    expect(uses[0]!.amountGrosze).toBe(4000);
+    expect(uses[0]!.amountGrosze).toBe(3000);
     expect(undone.body).toMatchObject({ visitsCashGrosze: 11_000, visitsVoucherGrosze: 5000 });
   });
 

@@ -203,6 +203,7 @@ for (const [locale, t] of [
         await expect(picker.sheet.getByRole('status')).toHaveText(p.searchNone);
         await expectFits(picker.sheet);
         await code.fill('');
+        await expect(code).toHaveValue('');
         await product.click();
         await expect(title).toHaveText(fill(p.soldTotal, { amount: money(price) }));
         await code.fill(barcode);

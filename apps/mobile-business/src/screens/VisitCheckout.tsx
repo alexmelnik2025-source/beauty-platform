@@ -132,8 +132,9 @@ function CheckoutForm({
     price + extras.reduce((sum, s) => sum + s.priceGrosze, 0),
     products,
     discount ?? '',
-    locked + voucher,
+    locked,
     preset === 'custom' ? custom : preset,
+    voucher,
   );
   const tip = amounts.tip ?? 0;
   const mixed = method === 'mixed';

@@ -208,6 +208,7 @@ export const en: Dict = {
     VOUCHER_DATE_PAST: 'The last day cannot be before today.',
     LOYALTY_MODE_LOCKED: "The program type can't be changed while clients have stamps or points.",
     LOYALTY_DISABLED: 'The loyalty program is switched off.',
+    VISIT_COVERED: 'Nothing is left to pay for this visit.',
     VISIT_ALREADY_PAID: 'Refund the visit payment first.',
     LOYALTY_NOT_ENOUGH: 'There are not enough available bonuses for this payment.',
     COUPON_NOT_ACTIVE: 'This coupon is already used, cancelled or no longer valid.',
