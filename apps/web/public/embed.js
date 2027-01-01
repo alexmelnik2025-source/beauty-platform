@@ -63,7 +63,7 @@
     es: { book: 'Reservar cita', close: 'Cerrar' },
     it: { book: 'Prenota un appuntamento', close: 'Chiudi' },
     pt: { book: 'Fazer marcação', close: 'Fechar' },
-    lv: { book: 'Pierakstīties', close: 'Aizvērt' },
+    lv: { book: 'Rezervēt vizīti', close: 'Aizvērt' },
     et: { book: 'Broneeri aeg', close: 'Sulge' },
     cs: { book: 'Rezervovat termín', close: 'Zavřít' },
     sk: { book: 'Rezervovať termín', close: 'Zavrieť' },
