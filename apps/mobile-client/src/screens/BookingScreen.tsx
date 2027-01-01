@@ -93,7 +93,7 @@ import {
   slotsByDay,
 } from '../format';
 import { fill, type Dictionary } from '../i18n';
-import { dialForTimeZone } from '../phone';
+import { dialForTimeZone, formatPhone } from '../phone';
 import { durationText, serviceGroups, specialtyText } from '../salon';
 import { Button, Card, Chip, colors, ErrorText, FieldInput, Pressable } from '../ui';
 import { BookingDone } from './booking/BookingDone';
@@ -104,6 +104,7 @@ import { PromoCard } from './booking/PromoCode';
 import { isPromoError } from './booking/promoWords';
 import { useHoldPromo } from './booking/useHoldPromo';
 import { WaitlistPanel } from './WaitlistPanel';
+import { clockText } from '../us';
 
 /** A booking error in the client's words (the same texts as the web booking page). */
 function bookingErrorText(error: unknown, t: Dictionary): string {
@@ -271,12 +272,14 @@ function useBookingTimes(slug: string, query: AvailabilityQuery | null, preferre
 const BookingDay = memo(function BookingDay({
   date,
   locale,
+  timeZone,
   on,
   busy,
   onSelect,
 }: {
   date: string;
   locale: Locale;
+  timeZone: string;
   on: boolean;
   busy: boolean;
   onSelect: (date: string) => void;
@@ -285,7 +288,7 @@ const BookingDay = memo(function BookingDay({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={formatDay(date, locale)}
+      accessibilityLabel={formatDay(date, locale, timeZone)}
       aria-pressed={on}
       accessibilityState={{ selected: on, disabled: busy }}
       disabled={busy}
@@ -337,6 +340,8 @@ export function BookingScreen(props: {
   const [gone, setGone] = useState(start.gone);
   const presetStep = props.preset && start.step !== 'service' ? start.step : null;
   const [selectedDay, setDay] = useState('');
+  /** "3:30 PM" at a US salon; the API still gets "15:30". */
+  const clock = (time: string) => clockText(time, locale, salon.timezone);
   const selection = JSON.stringify([salon.slug, serviceId, staffId]);
   const [bonus, setBonus] = useState<{ id: string; amount: number }>();
   const [hold, setHold] = useState<(Hold & { selection: string }) | null>(null);
@@ -406,7 +411,7 @@ export function BookingScreen(props: {
         const typed = typedForm(person.id);
         const known: ContactForm = typed ?? {
           name,
-          phone: phone || `+${dial} `,
+          phone: formatPhone(phone) || `+${dial} `,
           email: person.email,
           acceptTerms: false,
           marketingConsent: false,
@@ -566,7 +571,13 @@ export function BookingScreen(props: {
   function nearestFree(id: string): string | undefined {
     if (nearest === null) return undefined;
     const today = from;
-    return nearestText(nearest.get(id), { today, tomorrow: addDays(today, 1) }, b, locale);
+    return nearestText(
+      nearest.get(id),
+      { today, tomorrow: addDays(today, 1) },
+      b,
+      locale,
+      salon.timezone,
+    );
   }
 
   const backToTimes = useCallback(
@@ -1003,8 +1014,8 @@ export function BookingScreen(props: {
         : '';
   const summaryLine = [
     service && durationText(staffDuration(previewHold?.staffId ?? footerStaff?.id), t.units),
-    previewHold && formatDay(previewHold.date, locale),
-    previewHold?.time,
+    previewHold && formatDay(previewHold.date, locale, salon.timezone),
+    previewHold && clock(previewHold.time),
     previewHold?.staffName ?? (hasStaff && step !== 'time' ? staffLabel : null),
   ]
     .filter(Boolean)
@@ -1092,9 +1103,11 @@ export function BookingScreen(props: {
   }
   useAnnounceSelection(
     step === 'time' && day
-      ? [formatDay(day, locale), heldOnDay?.time].filter(Boolean).join(' · ')
+      ? [formatDay(day, locale, salon.timezone), heldOnDay && clock(heldOnDay.time)]
+          .filter(Boolean)
+          .join(' · ')
       : (step === 'details' || step === 'wishes' || step === 'summary') && selectedHold
-        ? formatDay(selectedHold.date, locale) + ' · ' + selectedHold.time
+        ? formatDay(selectedHold.date, locale, salon.timezone) + ' · ' + clock(selectedHold.time)
         : '',
   );
   /** With the other wishes, or on the summary when the salon asks for none. */
@@ -1320,6 +1333,7 @@ export function BookingScreen(props: {
                       key={date}
                       date={date}
                       locale={locale}
+                      timeZone={salon.timezone}
                       on={date === day}
                       busy={busy}
                       onSelect={selectDay}
@@ -1328,7 +1342,7 @@ export function BookingScreen(props: {
                 </ScrollView>
                 {day ? (
                   <Text testID="booking-selection" aria-live="polite" style={styles.strong}>
-                    {formatDay(day, locale)}
+                    {formatDay(day, locale, salon.timezone)}
                   </Text>
                 ) : null}
                 {!daySlots && !result?.error ? (
@@ -1344,7 +1358,9 @@ export function BookingScreen(props: {
                     {freeDates.length > 0 && (
                       <Button
                         kind="link"
-                        label={b.earliest + ' · ' + formatDay(freeDates[0]!, locale)}
+                        label={
+                          b.earliest + ' · ' + formatDay(freeDates[0]!, locale, salon.timezone)
+                        }
                         onPress={() => setDay(freeDates[0]!)}
                       />
                     )}
@@ -1352,12 +1368,12 @@ export function BookingScreen(props: {
                 ) : null}
                 {holdingSlot ? (
                   <Text role="status" aria-live="polite" style={styles.text}>
-                    {fill(b.holdingTime, { time: holdingSlot.time })}
+                    {fill(b.holdingTime, { time: clock(holdingSlot.time) })}
                   </Text>
                 ) : null}
                 {heldOnDay ? (
                   <Chip
-                    label={heldOnDay.time}
+                    label={clock(heldOnDay.time)}
                     pressed
                     disabled={busy}
                     onPress={() => {
@@ -1373,6 +1389,7 @@ export function BookingScreen(props: {
                   slotPrices={slotPrices}
                   locale={locale}
                   currency={salon.currency}
+                  timeZone={salon.timezone}
                   t={t}
                   busy={busy}
                   holdingSlot={holdingSlot}
@@ -1400,7 +1417,7 @@ export function BookingScreen(props: {
         {(step === 'details' || step === 'summary') && hold ? (
           <Card>
             <Text testID="booking-selection" aria-live="polite" style={styles.big}>
-              {hold.time} · {formatDay(hold.date, locale)}
+              {clock(hold.time)} · {formatDay(hold.date, locale, salon.timezone)}
             </Text>
             <Text
               style={styles.text}

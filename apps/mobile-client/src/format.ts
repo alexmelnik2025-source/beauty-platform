@@ -1,5 +1,6 @@
 import type { ClientAppointment, ClientVisitSummary, Locale, Slot } from './api';
 import { fill } from './i18n';
+import { clockText, isUsTimeZone, usAddress, usTag, type SalonAddress } from './us';
 
 /** Dates and prices as the client reads them. No React Native here — tested in Vitest. */
 
@@ -32,6 +33,14 @@ export const LOCALE_TAGS: Record<Locale, string> = {
   hu: 'hu-HU',
 };
 
+/**
+ * The tag for a salon's dates, times and numbers: LOCALE_TAGS, except en-US and es-US in the USA.
+ * Without a time zone (no salon at all) the phone's own decides.
+ */
+export function salonTag(locale: Locale, timeZone?: string | null): string {
+  return usTag(locale, timeZone) ?? LOCALE_TAGS[locale];
+}
+
 /** A salon-local YYYY-MM-DD. Reject impossible days before Date can roll them forward. */
 function calendarDay(value: string): Date | null {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
@@ -46,11 +55,14 @@ export function parseInstant(iso: string): number {
   return match && calendarDay(match[1]!) ? Date.parse(iso) : NaN;
 }
 
-/** "wtorek, 10 listopada" for the salon-local date YYYY-MM-DD (no time zone shift). */
-export function formatDay(date: string, locale: Locale): string {
+/**
+ * "wtorek, 10 listopada" for the salon-local date YYYY-MM-DD (no time zone shift). The salon's
+ * time zone only says whether it is an American one: "Tuesday, November 10".
+ */
+export function formatDay(date: string, locale: Locale, timeZone?: string | null): string {
   const day = calendarDay(date);
   if (!day) return '—';
-  return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+  return new Intl.DateTimeFormat(salonTag(locale, timeZone), {
     timeZone: 'UTC',
     weekday: 'long',
     day: 'numeric',
@@ -65,15 +77,22 @@ const SHORT_MONTHS: Partial<Record<Locale, string[]>> = {
 };
 
 /** The month under the day on a visit's card: "gru", "Dez", "gruod". */
-export function shortMonth(date: Date, locale: Locale): string {
+export function shortMonth(date: Date, locale: Locale, timeZone?: string | null): string {
   const month =
     SHORT_MONTHS[locale]?.[date.getUTCMonth()] ??
-    new Intl.DateTimeFormat(LOCALE_TAGS[locale], { month: 'short', timeZone: 'UTC' }).format(date);
+    new Intl.DateTimeFormat(salonTag(locale, timeZone), { month: 'short', timeZone: 'UTC' }).format(
+      date,
+    );
   return month.replace(/\.$/, '');
 }
 
 /** Salon currencies Intl rounds to whole units, though their prices are kept in hundredths. */
 const ROUNDED_BY_INTL = new Set(['HUF', 'ALL']);
+
+/** Dollars read "$20" in English and Spanish, never "US$20" (launch in the USA, 01.01.2027). */
+const DOLLAR_TAGS: Partial<Record<Locale, string>> = { en: 'en-US', es: 'es-US' };
+export const dollarTag = (currency: string, locale: Locale) =>
+  currency.toUpperCase() === 'USD' ? DOLLAR_TAGS[locale] : undefined;
 
 /** Prices come in hundredths of the salon's currency (ISO 4217, launch task L5). */
 export function formatPrice(
@@ -90,16 +109,20 @@ export function formatPrice(
   )
     return '—';
   const zloty = currency.toUpperCase() === 'PLN';
-  const formatter = new Intl.NumberFormat(zloty ? LOCALE_TAGS.pl : LOCALE_TAGS[locale], {
-    style: 'currency',
-    currency,
-    currencyDisplay: zloty ? 'symbol' : currencyDisplay,
-    ...(zloty && hundredths % 100 === 0 && { minimumFractionDigits: 0 }),
-    ...(ROUNDED_BY_INTL.has(currency.toUpperCase()) && {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }),
-  });
+  const dollars = dollarTag(currency, locale);
+  const formatter = new Intl.NumberFormat(
+    zloty ? LOCALE_TAGS.pl : (dollars ?? LOCALE_TAGS[locale]),
+    {
+      style: 'currency',
+      currency,
+      currencyDisplay: zloty || dollars ? 'symbol' : currencyDisplay,
+      ...((zloty || dollars) && hundredths % 100 === 0 && { minimumFractionDigits: 0 }),
+      ...(ROUNDED_BY_INTL.has(currency.toUpperCase()) && {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }),
+    },
+  );
   if (!Number.isSafeInteger(hundredths) || Math.abs(hundredths) <= 2 ** 32)
     return formatter.format(hundredths === 0 ? 0 : hundredths / 100);
 
@@ -134,12 +157,18 @@ export function servicePriceText(
   return fromText.replace('{price}', from);
 }
 
-/** "ul. Marszałkowska 1, Warszawa" — the parts the salon filled in. */
-export function salonAddress(salon: ClientAppointment['salon']): string {
-  return [salon.addressLine, salon.city]
-    .map((part) => (typeof part === 'string' ? part.trim() : ''))
-    .filter(Boolean)
-    .join(', ');
+/**
+ * "ul. Marszałkowska 1, Warszawa" — the parts the salon filled in; in the USA always
+ * "123 Main St, Austin, TX 78701".
+ */
+export function salonAddress(salon: SalonAddress | null | undefined): string {
+  return (
+    (salon && usAddress(salon)) ||
+    [salon?.addressLine, salon?.city]
+      .map((part) => (typeof part === 'string' ? part.trim() : ''))
+      .filter(Boolean)
+      .join(', ')
+  );
 }
 
 /**
@@ -158,14 +187,28 @@ export function groupByDay(
   return groups;
 }
 
-/** A missing instant or an unknown salon time zone has no reliable display value. */
+/**
+ * A missing instant or an unknown salon time zone has no reliable display value. At a US salon
+ * (`salonZone`, by default the zone of `options`) the clock has 12 hours in English and Spanish,
+ * also when `options` ask for 24.
+ */
 export function formatInstant(
   iso: string,
   locale: Locale,
   options: Intl.DateTimeFormatOptions,
+  salonZone: string | null | undefined = options.timeZone,
 ): string {
   try {
-    return new Intl.DateTimeFormat(LOCALE_TAGS[locale], options).format(parseInstant(iso));
+    const american = usTag(locale, salonZone);
+    if (!american)
+      return new Intl.DateTimeFormat(LOCALE_TAGS[locale], options).format(parseInstant(iso));
+    const { hourCycle: _24, ...rest } = options;
+    return (
+      new Intl.DateTimeFormat(american, { ...rest, ...(rest.hour && { hour: 'numeric' }) })
+        .format(parseInstant(iso))
+        // Phones differ in the space before PM (a narrow one in some).
+        .replace(/\u202f/g, ' ')
+    );
   } catch (error) {
     if (error instanceof RangeError) return '—';
     throw error;
@@ -266,19 +309,21 @@ export function nearestText(
   days: { today: string; tomorrow: string },
   texts: { nearestToday: string; nearestTomorrow: string; nearestOn: string; nearestNone: string },
   locale: Locale,
+  timeZone?: string | null,
 ): string {
   if (!slot) return texts.nearestNone;
-  if (slot.date === days.today) return fill(texts.nearestToday, { time: slot.time });
-  if (slot.date === days.tomorrow) return fill(texts.nearestTomorrow, { time: slot.time });
+  const time = clockText(slot.time, locale, timeZone);
+  if (slot.date === days.today) return fill(texts.nearestToday, { time });
+  if (slot.date === days.tomorrow) return fill(texts.nearestTomorrow, { time });
   const local = calendarDay(slot.date);
   if (!local) return texts.nearestNone;
-  const day = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+  const day = new Intl.DateTimeFormat(salonTag(locale, timeZone), {
     timeZone: 'UTC',
     weekday: 'short',
     day: 'numeric',
     month: 'short',
   }).format(local);
-  return fill(texts.nearestOn, { day, time: slot.time });
+  return fill(texts.nearestOn, { day, time });
 }
 
 /** What the client can do with a visit on its card. */
@@ -303,6 +348,31 @@ export function formatKm(km: number, locale: Locale): string {
     minimumFractionDigits: km < 10 ? 1 : 0,
     maximumFractionDigits: km < 10 ? 1 : 0,
   }).format(km);
+}
+
+/** The short name of a mile where "mi" would be unreadable. */
+const MILES: Partial<Record<Locale, (whole: boolean) => string>> = {
+  ru: (whole) => (whole ? 'миль' : 'мили'),
+  uk: (whole) => (whole ? 'миль' : 'милі'),
+  bg: () => 'мили',
+};
+
+/**
+ * "1,2 km od Ciebie" from the language's "{km} km od Ciebie"; near a salon in the USA the same
+ * sentence in miles: "0.4 mi from you".
+ */
+export function distanceText(
+  text: string,
+  km: number,
+  locale: Locale,
+  timeZone: string | null | undefined,
+): string {
+  if (!isUsTimeZone(timeZone)) return fill(text, { km: formatKm(km, locale) });
+  const miles = km * 0.621371;
+  const unit = MILES[locale]?.(miles >= 10) ?? 'mi';
+  return fill(text.replace(/\{km\}\s*(km|км|χλμ\.)/, `{km} ${unit}`), {
+    km: formatKm(miles, locale),
+  });
 }
 
 /**

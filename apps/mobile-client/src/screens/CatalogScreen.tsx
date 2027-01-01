@@ -29,7 +29,7 @@ import { filterLabel as catalogCount } from './clientAccessibility';
 import { LanguageRow } from '../LanguageRow';
 import { SalonMap } from '../SalonMap';
 import { catalogLanguagesStore } from '../storage';
-import { formatKm, formatPrice } from '../format';
+import { distanceText, formatPrice } from '../format';
 import { clientLocation } from '../clientLocation';
 import type { Place } from '../location';
 import { addressText, catalogSearch } from '../salon';
@@ -672,7 +672,7 @@ const SalonRow = memo(function SalonRow({
         <OpenNow salon={s} t={t} locale={locale} />
         {s.distanceKm !== null ? (
           <Text style={styles.small}>
-            {fill(t.catalog.distance, { km: formatKm(s.distanceKm, locale) })}
+            {distanceText(t.catalog.distance, s.distanceKm, locale, s.timezone)}
           </Text>
         ) : null}
         <SalonRating salon={s} t={t} locale={locale} style={styles.price} />

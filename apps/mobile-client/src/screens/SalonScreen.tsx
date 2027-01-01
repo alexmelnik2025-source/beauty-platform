@@ -75,6 +75,7 @@ import type { VoucherSalon } from '../voucherBuy';
 import { SalonMap } from '../SalonMap';
 import { hasCoordinates } from '../location';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { formatPhone } from '../phone';
 
 function hasText(value: unknown): boolean {
   return typeof value === 'string' && value.trim().length > 0;
@@ -726,7 +727,13 @@ export function SalonScreen(props: {
             </View>
           ) : null}
           <View style={styles.actionList}>
-            <VoucherCheck api={api} t={t} locale={locale} slug={salon.slug} />
+            <VoucherCheck
+              api={api}
+              t={t}
+              locale={locale}
+              slug={salon.slug}
+              timeZone={salon.timezone}
+            />
             <SalonAction
               icon="share"
               title={t.salon.share}
@@ -758,7 +765,7 @@ export function SalonScreen(props: {
           {salon.phone ? (
             <Button
               kind="secondary"
-              label={`${t.salon.call} ${salon.phone}`}
+              label={`${t.salon.call} ${formatPhone(salon.phone)}`}
               onPress={() => void Linking.openURL(`tel:${salon.phone}`)}
             />
           ) : null}
@@ -848,7 +855,7 @@ function SalonStatus({
   const large = useLargeText();
   const minute = useCurrentMinute();
   const status = openStatus(salon, salonNow(minute * 60_000, salon.timezone));
-  const label = openStatusText(status, t.salon, locale);
+  const label = openStatusText(status, t.salon, locale, salon.timezone);
   return (
     <Text
       style={[large ? styles.largeBody : styles.body, styles.openStatus]}

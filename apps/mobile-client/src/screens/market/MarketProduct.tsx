@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { type ClientApi, type Locale, type ShopOffer, type ShopProduct } from '../../api';
 import { clientLocation } from '../../clientLocation';
-import { formatKm } from '../../format';
+import { distanceText, salonAddress } from '../../format';
 import { fill, type Dictionary } from '../../i18n';
 import { cartText, deliveryFee, inBasket } from '../../shop';
 import { Button, Chip, colors, Heading, Pressable, useProductSurface } from '../../ui';
@@ -15,6 +15,9 @@ import { marketWords } from '../marketWords';
 import { readAddress } from './addressRead';
 import { adjacentOffer } from './catalog';
 import { Heart, ProductPhoto, productType } from './ProductCard';
+
+/** How far a salon is; its time zone says whether to count in miles. */
+type Distance = { km: number; timeZone: string };
 
 type MarketActions = {
   product: ShopProduct;
@@ -42,7 +45,7 @@ export function Address({
     if (salon.addressLine) return;
     return readAddress(api, locale, salon.slug, setAddress);
   }, [api, locale, salon.slug, salon.addressLine]);
-  const line = address || [salon.addressLine, salon.city].filter(Boolean).join(', ');
+  const line = address || salonAddress(salon);
   return line ? <Text style={styles.small}>{line}</Text> : null;
 }
 
@@ -61,7 +64,7 @@ export function MarketProduct(
   const surface = useProductSurface();
   const words = marketWords[locale];
   const [choice, choose] = useState(props.initialOfferId);
-  const [distances, setDistances] = useState(new Map<string, number>());
+  const [distances, setDistances] = useState(new Map<string, Distance>());
   const [order, setOrder] = useState<'nearest' | 'cheapest'>('cheapest');
   const [locating, setLocating] = useState(false);
   const [distanceError, setDistanceError] = useState(false);
@@ -103,7 +106,7 @@ export function MarketProduct(
   const gallery = (p.photoIds?.length ?? 0) > 1;
   const inCart = selected && inBasket(props.basket, selected);
   const price = (offer: ShopOffer) => marketPrice(offer.priceGrosze, offer.currency, locale);
-  const distance = (o: ShopOffer) => distances.get(o.salon.slug) ?? Infinity;
+  const distance = (o: ShopOffer) => distances.get(o.salon.slug)?.km ?? Infinity;
   const sorted =
     order === 'nearest'
       ? [...offers].sort(
@@ -134,7 +137,7 @@ export function MarketProduct(
       setDistanceError(false);
       const near = await clientLocation(true);
       if (!live) return;
-      const found = new Map<string, number>();
+      const found = new Map<string, Distance>();
       if (near) {
         const salons = new Map<string, Set<string>>();
         for (const { salon } of offers) {
@@ -154,8 +157,9 @@ export function MarketProduct(
                   { locale, signal: controller.signal, refresh: true },
                 ),
               );
-              for (const { slug, distanceKm } of list.items) {
-                if (slugs.has(slug) && distanceKm != null) found.set(slug, distanceKm);
+              for (const { slug, distanceKm, timezone } of list.items) {
+                if (slugs.has(slug) && distanceKm != null)
+                  found.set(slug, { km: distanceKm, timeZone: timezone });
               }
             } finally {
               controller.abort();
@@ -247,7 +251,7 @@ export function MarketProduct(
               <View role="radiogroup" aria-label={words.where} style={{ gap: 12 }}>
                 {sorted.map((o) => {
                   const active = selected?.productId === o.productId;
-                  const km = distances.get(o.salon.slug);
+                  const away = distances.get(o.salon.slug);
                   return (
                     <Pressable
                       key={o.productId}
@@ -294,9 +298,9 @@ export function MarketProduct(
                           </Text>
                         )}
                         <Address api={api} offer={o} locale={locale} />
-                        {km != null && (
+                        {away != null && (
                           <Text style={styles.small}>
-                            {fill(t.catalog.distance, { km: formatKm(km, locale) })}
+                            {distanceText(t.catalog.distance, away.km, locale, away.timeZone)}
                           </Text>
                         )}
                       </View>

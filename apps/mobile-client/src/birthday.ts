@@ -1,5 +1,5 @@
 import type { Locale } from './api';
-import { LOCALE_TAGS } from './format';
+import { salonTag } from './format';
 
 /**
  * "Mój dzień urodzin" (owner 26.12.2026): the client types the day and the month, never the
@@ -67,7 +67,7 @@ export function birthdayText(birthday: string | null | undefined, locale: Locale
   // Browsers and some phones have no Albanian month names ("M01 10"): the app's own.
   if (locale === 'sq') return `${saved.day} ${SQ_MONTHS[saved.month - 1]}`;
   // A leap year, so 29 February is shown as itself.
-  return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+  return new Intl.DateTimeFormat(salonTag(locale), {
     timeZone: 'UTC',
     day: 'numeric',
     month: 'long',

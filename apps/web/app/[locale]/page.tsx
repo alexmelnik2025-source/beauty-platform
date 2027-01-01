@@ -7,10 +7,11 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ClientNav } from '@/components/client/ClientNav';
 import { LanguageSwitch } from '@/components/ui';
 import { api } from '@/lib/api';
-import { fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { fill, useI18n } from '@/lib/i18n';
 import { formatRating } from '@/lib/location';
 import { forgetRecent, recentSalons, type RecentSalon } from '@/lib/recent-salons';
 import { formatPrice } from '@/lib/time';
+import { addressText, salonTag } from '@/lib/us';
 import type { ClientFavorites, PublicSalonDirectory, Specialty } from '@/lib/types';
 
 /** Task 180b: the kinds of place on the home page, the most asked for first. */
@@ -192,14 +193,12 @@ export default function Home() {
                   <Link href={`/${locale}/b/${salon.slug}`} aria-label={salon.name}>
                     {salon.photoUrl ? <img src={salon.photoUrl} alt="" decoding="async" /> : null}
                     <strong>{salon.name}</strong>
-                    <span className="small muted">
-                      {salon.addressLine}, {salon.city}
-                    </span>
+                    <span className="small muted">{addressText(salon, { short: true })}</span>
                     <OpenNow salon={salon} />
-                    {formatRating(salon, LOCALE_TAGS[locale]) ? (
+                    {formatRating(salon, salonTag(locale, salon.timezone)) ? (
                       <span className="small directory-rating">
                         {fill(t.directory.rating, {
-                          rating: formatRating(salon, LOCALE_TAGS[locale])!,
+                          rating: formatRating(salon, salonTag(locale, salon.timezone))!,
                           n: String(salon.reviewCount),
                         })}
                       </span>
@@ -210,7 +209,7 @@ export default function Home() {
                           price: formatPrice(
                             salon.priceFromGrosze,
                             salon.currency,
-                            LOCALE_TAGS[locale],
+                            salonTag(locale, salon.timezone),
                           ),
                         })}
                       </span>

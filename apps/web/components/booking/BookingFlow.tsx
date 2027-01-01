@@ -8,7 +8,7 @@ import { rememberedLanguages, speakersFirst } from '@/lib/catalogue-languages';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { announceClientSession } from '@/lib/client-session';
 import { bookingChannel } from '@/lib/booking-channel';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import {
   addDays,
   clockToMinutes,
@@ -28,7 +28,8 @@ import type {
 } from '@/lib/types';
 import { formatRating } from '@/lib/location';
 import { CONTACT_ORDER, contactProblems, type ContactField } from '@/lib/contact-check';
-import { dialForTimeZone, normalizePhone } from '@/lib/phone';
+import { dialForTimeZone, formatPhone, normalizePhone } from '@/lib/phone';
+import { addressText, clockText, salonTag } from '@/lib/us';
 import { PhoneField } from '../PhoneField';
 import { LanguageBadges, SPOKEN, SPOKEN_SHORT, type Spoken } from '../Languages';
 import { useSpecialtyText } from '../Specialties';
@@ -177,9 +178,9 @@ export function BookingFlow({
 }) {
   const { t, locale } = useI18n();
   const specialtyText = useSpecialtyText();
-  const tag = LOCALE_TAGS[locale];
 
   const [salon, setSalon] = useState<PublicLocation | null>(null);
+  const tag = salonTag(locale, salon?.timezone);
   // The salon's country code is suggested for the phone number (launch task L5).
   const dial = dialForTimeZone(salon?.timezone ?? 'Europe/Warsaw');
   const [closed, setClosed] = useState(false);
@@ -252,7 +253,7 @@ export function BookingFlow({
     }
     const saved = loadRemembered();
     if (saved) {
-      setContact((c) => ({ ...c, ...saved, phone: saved.phone || c.phone }));
+      setContact((c) => ({ ...c, ...saved, phone: formatPhone(saved.phone) || c.phone }));
       setRemember(true);
       setRemembered(true);
     }
@@ -266,7 +267,7 @@ export function BookingFlow({
           ...c,
           email: me.email,
           name: me.name ?? c.name,
-          phone: me.phone ?? c.phone,
+          phone: me.phone ? formatPhone(me.phone) : c.phone,
         }));
       })
       .catch(() => undefined);
@@ -396,12 +397,13 @@ export function BookingFlow({
   function nearestText(slot: Slot | undefined): string {
     if (!slot) return t.booking.nearestNone;
     const today = todayIn(tz);
-    if (slot.date === today) return fill(t.booking.nearestToday, { time: slot.time });
+    if (slot.date === today)
+      return fill(t.booking.nearestToday, { time: clockText(slot.time, tag) });
     if (slot.date === addDays(today, 1))
-      return fill(t.booking.nearestTomorrow, { time: slot.time });
+      return fill(t.booking.nearestTomorrow, { time: clockText(slot.time, tag) });
     return fill(t.booking.nearestOn, {
       day: formatDay(slot.date, tag, { short: true }),
-      time: slot.time,
+      time: clockText(slot.time, tag),
     });
   }
 
@@ -854,9 +856,7 @@ export function BookingFlow({
             <LanguageSwitch query={embed ? '?embed=1' : ''} />
           </div>
           <h1 className="salon-name">{salon.name}</h1>
-          <span className="muted small">
-            {salon.addressLine}, {salon.postalCode} {salon.city}
-          </span>
+          <span className="muted small">{addressText(salon)}</span>
           <LanguageBadges codes={salon.languages ?? []} label={t.languages.speaks} />
           {/* Task 405: a client signed in to "Moje wizyty" saves the salon to "Ulubione". */}
           {signedInAs && !embed ? <FavoriteButton slug={salon.slug} /> : null}
@@ -889,7 +889,7 @@ export function BookingFlow({
               )}
             </div>
           </details>
-          <SalonReviews slug={salon.slug} />
+          <SalonReviews slug={salon.slug} timeZone={tz} />
           {step === 'service' && (
             <a className="btn" href="#booking-services">
               {t.booking.startBooking}
@@ -973,7 +973,7 @@ export function BookingFlow({
         ) : null}
 
         {/* Task 537: "Sprawdź bon" — also on the salon's own site. */}
-        {step === 'service' ? <VoucherCheck slug={salon.slug} /> : null}
+        {step === 'service' ? <VoucherCheck slug={salon.slug} timeZone={tz} /> : null}
 
         {/* Task 400: on the salon's own site (embed) the client stays with this salon. */}
         {step === 'service' && !embed ? <NearbySalons slug={salon.slug} /> : null}
@@ -1070,10 +1070,10 @@ export function BookingFlow({
                       ) : null}
                       {s.bio ? <span className="c-meta">{s.bio}</span> : null}
                       {/* Task 384: the specialist's stars, as on the salon cards of the catalogue. */}
-                      {formatRating(s, LOCALE_TAGS[locale]) ? (
+                      {formatRating(s, tag) ? (
                         <span className="c-meta staff-rating">
                           {fill(t.directory.rating, {
-                            rating: formatRating(s, LOCALE_TAGS[locale])!,
+                            rating: formatRating(s, tag)!,
                             n: String(s.reviewCount),
                           })}
                         </span>
@@ -1168,6 +1168,7 @@ export function BookingFlow({
                         serviceId={serviceId}
                         staffId={staffId}
                         date={day}
+                        timeZone={tz}
                         name={contact.name}
                         email={contact.email}
                         signedInAs={signedInAs}
@@ -1186,7 +1187,7 @@ export function BookingFlow({
                             disabled={busy}
                             onClick={() => void pickTime(s)}
                           >
-                            {s.time}
+                            {clockText(s.time, tag)}
                             {s.discountPercent ? (
                               // The salon's happy hours (task 16): at least this much off.
                               <span className="time-deal">−{s.discountPercent}%</span>
@@ -1212,6 +1213,7 @@ export function BookingFlow({
         {(step === 'details' || step === 'code') && hold ? (
           <HoldSummary
             hold={hold}
+            timeZone={tz}
             onExpired={() => backToTime(new ApiError(410, 'HOLD_EXPIRED', ''))}
           >
             <button
@@ -1380,7 +1382,9 @@ export function BookingFlow({
             <h2>{codeChannel === 'sms' ? t.booking.codeTitleSms : t.booking.codeTitle}</h2>
             <p className="muted">
               {codeChannel === 'sms'
-                ? fill(t.booking.codeLeadSms, { phone: normalizePhone(contact.phone, dial) })
+                ? fill(t.booking.codeLeadSms, {
+                    phone: formatPhone(normalizePhone(contact.phone, dial)),
+                  })
                 : fill(t.booking.codeLead, { email: contact.email })}
             </p>
             <input
@@ -1462,14 +1466,14 @@ export function BookingFlow({
             </p>
             <div className="summary">
               <span className="big">
-                {result.appointment.time} ·{' '}
+                {clockText(result.appointment.time, tag)} ·{' '}
                 {formatDay(result.appointment.date, tag, { short: true })}
               </span>
               <span>
                 {result.appointment.service.name} · {result.appointment.staff.displayName}
               </span>
               <span className="muted small">
-                {salon.name}, {salon.addressLine}, {salon.city}
+                {salon.name}, {addressText(salon, { short: true })}
               </span>
             </div>
             {/* Task Q5: one main button; the rest are quiet links. */}
@@ -1576,7 +1580,7 @@ function ServiceList({
   onPick: (serviceId: string, row?: string[]) => void;
 }) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const tag = salonTag(locale, salon.timezone);
   // Task 120: "Wolne dziś" — who can still be booked today (any of their services).
   const [freeToday, setFreeToday] = useState<Set<string>>(new Set());
   useEffect(() => {
@@ -1771,15 +1775,17 @@ function ServiceList({
 /** The held time with a countdown; when it runs out the client picks a time again. */
 function HoldSummary({
   hold,
+  timeZone,
   onExpired,
   children,
 }: {
   hold: Hold;
+  timeZone: string;
   onExpired: () => void;
   children?: ReactNode;
 }) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const tag = salonTag(locale, timeZone);
   const [left, setLeft] = useState(() => Date.parse(hold.expiresAt) - Date.now());
   const expired = useRef(onExpired);
   expired.current = onExpired;
@@ -1799,7 +1805,7 @@ function HoldSummary({
   return (
     <div className="summary">
       <span className="big">
-        {hold.time} · {formatDay(hold.date, tag, { short: true })}
+        {clockText(hold.time, tag)} · {formatDay(hold.date, tag, { short: true })}
       </span>
       <span>
         {hold.serviceName} · {hold.staffName} ·{' '}

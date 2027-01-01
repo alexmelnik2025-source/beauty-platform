@@ -1,4 +1,4 @@
-import { formatPrice, LOCALE_TAGS } from './format';
+import { dollarTag, formatPrice, LOCALE_TAGS } from './format';
 import {
   ClientApi,
   type Locale,
@@ -478,7 +478,9 @@ export function marketPrice(
   if (
     !Number.isFinite(amount) ||
     (settings && settings.currency !== currency) ||
-    !/^[A-Z]{3}$/.test(currency)
+    !/^[A-Z]{3}$/.test(currency) ||
+    // The shop of a US salon: "$12.34", like its services.
+    (!settings && dollarTag(currency, locale))
   )
     return formatPrice(amount, currency, locale);
   // Unconfigured legacy offers are denominated in hundredths by the shop API.

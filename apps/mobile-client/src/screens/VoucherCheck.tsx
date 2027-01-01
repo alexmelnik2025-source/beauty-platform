@@ -17,7 +17,7 @@ import { ApiError, ClientApi, type Locale, type PublicGiftVoucher } from '../api
 import { API_URL } from '../config';
 import { tokenStore } from '../storage';
 import { errorText } from '../errors';
-import { formatPrice, LOCALE_TAGS } from '../format';
+import { formatPrice, salonTag } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { Button, Pressable, colors, ErrorText } from '../ui';
 import { compactVoucherCode, voucherLookupCode, voucherStatus } from '../voucherCode';
@@ -81,8 +81,11 @@ export function VoucherResult({
   voucher,
   t,
   locale,
+  timeZone,
 }: {
   voucher: PublicGiftVoucher;
+  /** The salon's: the date reads the American way in the USA. */
+  timeZone?: string;
   t: Dictionary;
   locale: Locale;
 }) {
@@ -126,7 +129,9 @@ export function VoucherResult({
         </Text>
         <Text style={[styles.small, large && wrapText]}>
           {voucher.validUntil
-            ? fill(v.validUntil, { date: dayWithYear(voucher.validUntil, LOCALE_TAGS[locale]) })
+            ? fill(v.validUntil, {
+                date: dayWithYear(voucher.validUntil, salonTag(locale, timeZone)),
+              })
             : v.noEnd}
         </Text>
       </View>
@@ -142,6 +147,8 @@ type VoucherProps = {
   t: Dictionary;
   locale: Locale;
   slug: string;
+  /** The salon's: dates read the American way in the USA. */
+  timeZone?: string;
 };
 
 export const VoucherCheck = memo(function VoucherCheck(props: VoucherProps) {
@@ -164,7 +171,14 @@ export const VoucherCheck = memo(function VoucherCheck(props: VoucherProps) {
   );
 });
 
-function VoucherForm({ api, t, locale, slug, close }: VoucherProps & { close: () => void }) {
+function VoucherForm({
+  api,
+  t,
+  locale,
+  slug,
+  timeZone,
+  close,
+}: VoucherProps & { close: () => void }) {
   const { footer, inset } = useKeyboardFooter('modal');
   const pending = useRef<symbol | null>(null);
   const reader = useRef<ClientApi | null>(null);
@@ -262,7 +276,7 @@ function VoucherForm({ api, t, locale, slug, close }: VoucherProps & { close: ()
           </View>
           {voucher ? (
             <>
-              <VoucherResult voucher={voucher} t={t} locale={locale} />
+              <VoucherResult voucher={voucher} t={t} locale={locale} timeZone={timeZone} />
               <Button
                 kind="secondary"
                 label={v.another}

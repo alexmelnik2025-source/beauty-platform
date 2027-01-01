@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
+import { dialForTimeZone, normalizePhone } from '@/lib/phone';
 import { formatDay, formatPrice } from '@/lib/time';
 import type { WaitlistOffer } from '@/lib/types';
+import { clockText, isTwelveHour, isUsTimeZone, salonTag } from '@/lib/us';
 import { FieldError, LanguageSwitch, RetryBox, Spinner } from '../ui';
 
 /**
@@ -13,7 +15,6 @@ import { FieldError, LanguageSwitch, RetryBox, Spinner } from '../ui';
  */
 export function WaitlistOfferView({ token }: { token: string }) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
   const [offer, setOffer] = useState<WaitlistOffer | null>(null);
   const [missing, setMissing] = useState(false);
   const [phone, setPhone] = useState('');
@@ -28,6 +29,7 @@ export function WaitlistOfferView({ token }: { token: string }) {
   const [busy, setBusy] = useState(false);
 
   const [zone, setZone] = useState<string>();
+  const tag = salonTag(locale, zone);
   const request = useRef(0);
   const [loadError, setLoadError] = useState('');
   // An older read must never overwrite a later answer.
@@ -104,6 +106,8 @@ export function WaitlistOfferView({ token }: { token: string }) {
       document.getElementById('offer-phone')?.focus();
       return;
     }
+    // Ten digits are enough in the USA; elsewhere the number goes as typed.
+    const typed = isUsTimeZone(zone) ? normalizePhone(phone, dialForTimeZone(zone!)) : phone.trim();
     request.current++;
     setBusy(true);
     setError(null);
@@ -113,7 +117,7 @@ export function WaitlistOfferView({ token }: { token: string }) {
         await api<WaitlistOffer>(`/v1/public/waitlist-offers/${token}/${kind}`, {
           method: 'POST',
           auth: false,
-          ...(kind === 'accept' ? { body: phone.trim() ? { phone: phone.trim() } : {} } : {}),
+          ...(kind === 'accept' ? { body: typed ? { phone: typed } : {} } : {}),
         }),
       );
     } catch (err) {
@@ -153,7 +157,7 @@ export function WaitlistOfferView({ token }: { token: string }) {
 
   const until = offer.expiresAt
     ? new Intl.DateTimeFormat(tag, {
-        hour: '2-digit',
+        hour: isTwelveHour(tag) ? 'numeric' : '2-digit',
         minute: '2-digit',
         timeZone: zone ?? 'UTC',
         ...(!zone && { timeZoneName: 'short' }),
@@ -185,7 +189,7 @@ export function WaitlistOfferView({ token }: { token: string }) {
           </p>
           <p>
             {formatDay(offer.date, tag)}
-            {offer.time ? `, ${offer.time}` : ''}
+            {offer.time ? `, ${clockText(offer.time, tag)}` : ''}
             {offer.durationMinutes ? ` · ${offer.durationMinutes} ${t.common.minutes}` : ''}
             {offer.priceGrosze !== null
               ? ` · ${formatPrice(offer.priceGrosze, offer.currency, tag)}`
@@ -210,7 +214,7 @@ export function WaitlistOfferView({ token }: { token: string }) {
                     id="offer-phone"
                     type="tel"
                     autoComplete="tel"
-                    placeholder="+48 600 000 000"
+                    placeholder={isUsTimeZone(zone) ? '+1 212-555-0123' : '+48 600 000 000'}
                     value={phone}
                     aria-invalid={phoneProblem ? true : undefined}
                     aria-describedby={phoneProblem ? 'offer-phone-error' : undefined}

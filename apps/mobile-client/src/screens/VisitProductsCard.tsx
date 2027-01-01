@@ -48,6 +48,7 @@ import {
   type VisitProductsApi,
 } from '../visitQuantity';
 import { withNetworkTimeout } from '../withNetworkTimeout';
+import { clockText } from '../us';
 
 // Keep the last successful list on screen if a refresh fails.
 export function useVisitProductList<T>(
@@ -701,10 +702,13 @@ export function CompletedVisitProducts({
   t,
   onBookNext,
   salon,
+  timeZone,
   onDelivery,
 }: Pick<Props, 'api' | 'visitId' | 'locale' | 't'> & {
   onBookNext: (preset: BookingPreset) => void;
   salon: ShopOffer['salon'];
+  /** The salon's: the next visit reads "3:30 PM" in the USA. */
+  timeZone?: string;
   onDelivery: (offer: ShopOffer, productName: string) => void;
 }) {
   const { data, setData, feedback, refresh } = useVisitProductList(
@@ -808,7 +812,9 @@ export function CompletedVisitProducts({
             {p.reservedForNext ? (
               <Text role="status">
                 {next
-                  ? fill(s.savedForNext, { when: `${next.time} · ${formatDay(next.date, locale)}` })
+                  ? fill(s.savedForNext, {
+                      when: `${clockText(next.time, locale, timeZone)} · ${formatDay(next.date, locale, timeZone)}`,
+                    })
                   : s.chosenForNext}
               </Text>
             ) : (
