@@ -564,13 +564,15 @@ export function SalonScreen(props: {
     setSentTo(null);
   }
 
+  // The server keeps what the ready legal texts need while clients book online.
+  const [legalLoss, setLegalLoss] = useState<'contact' | 'country' | null>(null);
   const problems: Record<FieldProblem, string> = {
     name: s.badName,
     address: s.badAddress,
     city: s.badCity,
     postalCode: s.badPostalCode,
-    phone: s.badPhone,
-    email: t.clientCard.badEmail,
+    phone: legalLoss === 'contact' ? t.settings.legal.keepContact : s.badPhone,
+    email: legalLoss === 'contact' ? t.settings.legal.keepContact : t.clientCard.badEmail,
     lead: s.badLead,
     horizon: s.badHorizon,
     deadline: s.badDeadline,
@@ -590,6 +592,7 @@ export function SalonScreen(props: {
     setError('');
     setInfo('');
     setFieldProblem(null);
+    setLegalLoss(null);
     setValidateMenu(true);
     setDrinkErrors({});
     if (form.drinkMenu.some((row) => !row.name.trim())) {
@@ -806,6 +809,17 @@ export function SalonScreen(props: {
         sendTo('country');
         setCountryError(true);
         reload();
+      } else if (problem === 'legalTexts' && location.onlineBookingEnabled && changes.country) {
+        sendTo('country');
+        setLegalLoss('country');
+      } else if (
+        problem === 'legalTexts' &&
+        location.onlineBookingEnabled &&
+        (changes.phone === null || (location.email && !email))
+      ) {
+        sendTo('details');
+        setLegalLoss('contact');
+        setFieldProblem(changes.phone === null ? 'phone' : 'email');
       } else if (problem === 'legalTexts') {
         sendTo('legal');
       } else if (problem === 'changedMeanwhile') {
@@ -1269,10 +1283,14 @@ export function SalonScreen(props: {
                         country === location?.country ? location.currency : choice.currency,
                       );
                       setCountryError(false);
+                      setLegalLoss(null);
                     }}
                   />
                   {countryNotice}
                   {invalidCountry && <ErrorText>! {t.salonCountry.invalid}</ErrorText>}
+                  {legalLoss === 'country' && (
+                    <ErrorText>! {t.settings.legal.keepCountry}</ErrorText>
+                  )}
                   <ChoiceList
                     t={t}
                     label={t.salonCountry.zone}

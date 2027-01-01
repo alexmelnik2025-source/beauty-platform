@@ -1073,7 +1073,7 @@ export const de: Dictionary = {
     no: 'Nein',
     badRange: '„Bis“ darf nicht vor „Von“ liegen.',
     added: 'Abwesenheit gespeichert. Kunden sehen an diesen Tagen keine freien Zeiten.',
-    saveWeek: 'Zeiten speichern',
+    saveWeek: 'Speichern',
     weekSaved: 'Arbeitszeiten gespeichert. Kunden sehen die neuen freien Zeiten.',
     teamOpen: 'Dienstplan des Teams',
     teamTitle: 'Dienstplan des Teams',

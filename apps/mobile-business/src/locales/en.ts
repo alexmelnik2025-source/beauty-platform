@@ -1033,7 +1033,7 @@ export const en: Dictionary = {
     no: 'No',
     badRange: '"To" cannot be before "From".',
     added: 'Time off saved. Clients will not see free times on those days.',
-    saveWeek: 'Save hours',
+    saveWeek: 'Save',
     weekSaved: 'Working hours saved. Clients see the new free times.',
     teamOpen: 'Team schedule',
     teamTitle: 'Team schedule',

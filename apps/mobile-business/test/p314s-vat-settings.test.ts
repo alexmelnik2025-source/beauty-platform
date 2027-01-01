@@ -29,7 +29,13 @@ const settings: VatSettings = {
   productCommissionBase: 'gross',
   firstDay: false,
 };
-type Control = { children?: ReactNode; label?: string; onPress?: () => Promise<void> };
+type Control = {
+  children?: ReactNode;
+  label?: string;
+  onPress?: () => Promise<void>;
+  onSave?: () => Promise<boolean>;
+  error?: string;
+};
 function controls(node: ReactNode): Control[] {
   return Children.toArray(node).flatMap((child) =>
     isValidElement<Control>(child) ? [child.props, ...controls(child.props.children)] : [],
@@ -108,12 +114,12 @@ it.each([null, { vatPayer: true }, settings])(
       ...settings,
       serviceVatPercent: 7.5,
     });
-    const save = (items: Control[]) => items.find((c) => c.label === pl.salon.save)!.onPress!();
+    const save = (items: Control[]) => items.find((c) => c.label === pl.salon.save)!.onSave!();
     await save(await load());
     expect(reset).not.toHaveBeenCalled();
     const failed = render();
     expect(failed.some((c) => c.children === pl.salon.saved)).toBe(false);
-    expect(failed.some((c) => c.children === pl.error.generic)).toBe(true);
+    expect(failed.some((c) => c.error === pl.error.generic)).toBe(true);
     await save(failed);
     expect(authed.mock.calls[2]).toEqual(authed.mock.calls[1]);
     expect(reset).toHaveBeenCalledOnce();

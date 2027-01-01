@@ -1029,7 +1029,7 @@ export const pl = {
     no: 'Nie',
     badRange: 'Dzień „Do” nie może być wcześniej niż „Od”.',
     added: 'Wolne zapisane. Klienci nie zobaczą wolnych terminów w tych dniach.',
-    saveWeek: 'Zapisz godziny',
+    saveWeek: 'Zapisz',
     weekSaved: 'Godziny pracy zapisane. Klienci widzą nowe wolne terminy.',
     teamOpen: 'Grafik zespołu',
     teamTitle: 'Grafik zespołu',

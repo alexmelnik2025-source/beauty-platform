@@ -175,8 +175,14 @@ it.each(['pl', 'en', 'uk', 'ru'] as const)(
     const label = 'UA · Українська';
     expect(control(label).accessibilityState?.checked).toBe(true);
     const text = [...mounted].find((p) => p.children === label);
-    expect(StyleSheet.flatten(text?.style)?.flex).toBe(1);
+    const box = [...mounted].find(
+      (p) =>
+        Array.isArray(p.children) &&
+        (p.children[0] as { props?: Control } | undefined)?.props?.children === label,
+    );
+    expect(StyleSheet.flatten(box?.style)).toMatchObject({ flex: 1, minWidth: 0 });
     expect(text?.numberOfLines).toBeUndefined();
-    expect(control(t.profile.save).accessibilityState?.disabled).toBe(true);
+    // Nothing changed yet, so there is nothing to save (owner 01.01.2027).
+    expect([...mounted].some((p) => p.accessibilityLabel === t.profile.save)).toBe(false);
   },
 );

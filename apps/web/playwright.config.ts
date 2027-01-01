@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 // Only mobile previews with stubbed APIs belong here. New specs run serially by default.
 const mockedApps = [
+  'salon-settings-screens',
   'i040-client-conflicts',
   'i042-recent-clear',
   'i039-salon-conflicts',

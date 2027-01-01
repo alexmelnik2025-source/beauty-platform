@@ -1031,7 +1031,7 @@ export function ScheduleScreen(props: {
         ) : null}
       </ScrollView>
       {canEdit && weekChanged && !addingBreak ? (
-        <SaveBar label={t.settings.save} busy={busy} onSave={saveWeek} />
+        <SaveBar label={s.saveWeek} busy={busy} onSave={saveWeek} />
       ) : null}
       {check.sheet}
     </View>

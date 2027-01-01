@@ -1033,7 +1033,7 @@ export const it: Dictionary = {
     no: 'No',
     badRange: '«A» non può precedere «Da».',
     added: 'Assenza salvata. I clienti non vedranno orari liberi in quei giorni.',
-    saveWeek: 'Salva orari',
+    saveWeek: 'Salva',
     weekSaved: 'Orari salvati. I clienti vedono le nuove disponibilità.',
     teamOpen: 'Turni del team',
     teamTitle: 'Turni del team',

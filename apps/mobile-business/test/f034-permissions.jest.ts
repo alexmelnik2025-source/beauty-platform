@@ -49,6 +49,7 @@ type Control = {
   member?: unknown;
   onEdit?: (member: unknown) => void;
   onPress?: () => void;
+  onSave?: () => unknown;
 };
 function controls(node: ReactNode): Control[] {
   return Children.toArray(node).flatMap((child) =>
@@ -109,10 +110,10 @@ it.each(['reception', 'specialist_pro'])(
     const anna = render().find((c) => c.member === member)!;
     anna.onEdit!(member);
     render().find((c) => c.name === t.rights.levels.reception)!.onPress!();
-    render().find((c) => c.label === t.rights.save)!.onPress!();
+    render().find((c) => c.label === t.rights.save)!.onSave!();
     await settle();
     expect(render().map((c) => c.label)).toContain(t.retry);
-    render().find((c) => c.label === t.retry)!.onPress!();
+    render().find((c) => c.label === t.retry)!.onSave!();
     await settle();
     expect(members).toHaveBeenCalledTimes(3);
     expect(setMemberPermissions).toHaveBeenCalledTimes(1);
@@ -120,7 +121,7 @@ it.each(['reception', 'specialist_pro'])(
       expect(render().find((c) => c.member)?.member).toMatchObject({ access, version: 2 });
     } else {
       // A different choice needs explicit confirmation against the current version.
-      render().find((c) => c.label === t.rights.save)!.onPress!();
+      render().find((c) => c.label === t.rights.save)!.onSave!();
       await settle();
       expect(setMemberPermissions).toHaveBeenNthCalledWith(
         2,

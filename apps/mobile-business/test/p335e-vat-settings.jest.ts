@@ -262,7 +262,7 @@ it('allows wrapping and bounds the VAT choices at 320px and 200% text', async ()
   expect(control(w.pays).style?.maxWidth).toBe('100%');
   expect(control(w.pays + ', ' + w.yes).accessibilityState?.checked).toBe(true);
   typeRate(services, '9');
-  expect(
-    [...mounted].some((p) => p.style?.flexWrap === 'wrap' && p.style.maxWidth === '100%'),
-  ).toBe(true);
+  // Only the save button waits at the bottom (owner 01.01.2027).
+  expect(control(pl.salon.save)).toBeDefined();
+  expect([...mounted].some((p) => p.accessibilityLabel === pl.settings.dontSave)).toBe(false);
 });

@@ -344,7 +344,8 @@ const styles = StyleSheet.create({
   divided: { borderTopWidth: 1, borderTopColor: colors.line },
   under: { borderBottomWidth: 1, borderBottomColor: colors.line },
   flag: { fontSize: 30 },
-  name: { fontSize: 16, fontWeight: '700', color: colors.ink },
+  // Arabic and Hebrew names stay next to their flag.
+  name: { fontSize: 16, fontWeight: '700', color: colors.ink, textAlign: 'left' },
   small: { fontSize: 14, color: colors.muted },
   arrow: { fontSize: 22, color: colors.muted },
   add: { minHeight: 48, justifyContent: 'center' },

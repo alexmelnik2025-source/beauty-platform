@@ -1061,7 +1061,7 @@ export const pt: Dictionary = {
     no: 'Não',
     badRange: '«Até» não pode ser anterior a «De».',
     added: 'Ausência guardada. Os clientes não verão vagas nesses dias.',
-    saveWeek: 'Guardar horário',
+    saveWeek: 'Guardar',
     weekSaved: 'Horário guardado. Os clientes veem as novas vagas.',
     teamOpen: 'Horário da equipa',
     teamTitle: 'Horário da equipa',

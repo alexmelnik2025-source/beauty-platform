@@ -1034,7 +1034,7 @@ export const fr: Dictionary = {
     no: 'Non',
     badRange: 'La fin ne peut pas précéder le début.',
     added: 'Absence enregistrée. Aucun créneau libre ne sera proposé ces jours-là.',
-    saveWeek: 'Enregistrer les horaires',
+    saveWeek: 'Enregistrer',
     weekSaved: 'Horaires enregistrés. Les nouveaux créneaux sont visibles pour les clients.',
     teamOpen: 'Planning de l’équipe',
     teamTitle: 'Planning de l’équipe',

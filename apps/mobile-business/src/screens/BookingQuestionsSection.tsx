@@ -1,4 +1,4 @@
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { Platform, StyleSheet, Switch, Text, View } from 'react-native';
 import type { BusinessApi } from '../api';
 import type { Dictionary } from '../i18n';
 import { Card, colors, switchTouchTarget } from '../ui';
@@ -41,6 +41,8 @@ export function BookingQuestionsSection(props: {
         value={values[key]}
         onValueChange={(on) => draft.change(key, on)}
         trackColor={{ true: colors.accent, false: colors.line }}
+        thumbColor={colors.card}
+        {...Platform.select({ web: { activeThumbColor: colors.card } })}
       />
     </View>
   );

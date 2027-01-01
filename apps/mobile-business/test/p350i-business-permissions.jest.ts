@@ -163,7 +163,7 @@ it('cancels two checkbox presses in one render without losing an existing edit',
   await press(notes);
   await press(notes, true);
   expect(find(notes)?.accessibilityState?.checked).toBe(true);
-  expect(texts()).toContain(t.navigation.unsaved);
+  expect(find(t.rights.save)).toBeDefined();
 });
 
 it('shows confirmed rights after a network failure and retries the same draft once', async () => {

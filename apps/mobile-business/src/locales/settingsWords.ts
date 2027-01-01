@@ -94,6 +94,9 @@ const pl = {
     edit: 'Zmień tekst',
     restore: 'Przywróć tekst podstawowy',
     needCompany: 'Aby włączyć rezerwacje online, uzupełnij dane firmy.',
+    keepContact: 'Klienci rezerwują online — zostaw telefon lub e-mail.',
+    keepCountry:
+      'Klienci rezerwują online. Zanim zmienisz kraj, napisz własne zasady rezerwacji i politykę prywatności albo wyłącz rezerwacje online.',
     needTexts: 'Aby włączyć rezerwacje online, napisz oba teksty.',
     gaps: 'Uzupełnij w tekście: {list}',
     name: 'Nazwa firmy',
@@ -204,6 +207,9 @@ const en: SettingsWords = {
     edit: 'Change the text',
     restore: 'Restore the ready text',
     needCompany: 'To switch on online booking, fill in the company details.',
+    keepContact: 'Clients book online — keep a phone number or an email.',
+    keepCountry:
+      'Clients book online. Before changing the country, write your own booking terms and privacy policy or switch online booking off.',
     needTexts: 'To switch on online booking, write both texts.',
     gaps: 'Fill in the text: {list}',
     name: 'Company name',
@@ -312,6 +318,9 @@ const ru: SettingsWords = {
     edit: 'Изменить текст',
     restore: 'Вернуть базовый текст',
     needCompany: 'Чтобы включить онлайн-запись, заполните данные компании.',
+    keepContact: 'Клиенты записываются онлайн — оставьте телефон или почту.',
+    keepCountry:
+      'Клиенты записываются онлайн. Перед сменой страны напишите свои условия записи и политику конфиденциальности или выключите онлайн-запись.',
     needTexts: 'Чтобы включить онлайн-запись, напишите оба текста.',
     gaps: 'Заполните в тексте: {list}',
     name: 'Название компании',
@@ -322,7 +331,7 @@ const ru: SettingsWords = {
     badAddress: 'Введите адрес компании.',
     badNip: 'В NIP 10 цифр.',
     badKrs: 'В KRS 10 цифр.',
-    contact: 'Добавьте ещё телефон или e-mail салона в «Данные салона».',
+    contact: 'Добавьте ещё телефон или почту салона в «Данные салона».',
     ownerOnly: 'Данные компании меняет владелец.',
   },
 };
@@ -420,6 +429,9 @@ const uk: SettingsWords = {
     edit: 'Змінити текст',
     restore: 'Повернути базовий текст',
     needCompany: 'Щоб увімкнути онлайн-запис, заповніть дані компанії.',
+    keepContact: 'Клієнти записуються онлайн — залиште телефон або пошту.',
+    keepCountry:
+      'Клієнти записуються онлайн. Перед зміною країни напишіть свої умови запису й політику конфіденційності або вимкніть онлайн-запис.',
     needTexts: 'Щоб увімкнути онлайн-запис, напишіть обидва тексти.',
     gaps: 'Заповніть у тексті: {list}',
     name: 'Назва компанії',
@@ -430,7 +442,7 @@ const uk: SettingsWords = {
     badAddress: 'Введіть адресу компанії.',
     badNip: 'У NIP 10 цифр.',
     badKrs: 'У KRS 10 цифр.',
-    contact: 'Додайте ще телефон або e-mail салону в «Дані салону».',
+    contact: 'Додайте ще телефон або пошту салону в «Дані салону».',
     ownerOnly: 'Дані компанії змінює власник.',
   },
 };

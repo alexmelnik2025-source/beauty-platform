@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   BackHandler,
   KeyboardAvoidingView,
@@ -87,13 +87,7 @@ export function SaveBar(props: {
     <View style={styles.bar}>
       {props.error ? <ErrorText>{props.error}</ErrorText> : null}
       {props.children}
-      <Button
-        label={props.label}
-        busy={props.busy ?? false}
-        onPress={async () => {
-          await props.onSave();
-        }}
-      />
+      <Button label={props.label} busy={props.busy ?? false} onPress={() => void props.onSave()} />
     </View>
   );
 }
@@ -118,13 +112,7 @@ export function LeaveSheet(props: {
       busy={props.busy}
       onClose={props.onClose}
     >
-      <Button
-        label={w.save}
-        busy={props.busy ?? false}
-        onPress={async () => {
-          await props.onSave();
-        }}
-      />
+      <Button label={w.save} busy={props.busy ?? false} onPress={() => void props.onSave()} />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={w.dontSave}
@@ -180,11 +168,14 @@ export function useLeaveCheck(options: {
 
 /** Android "back" does the same as the link at the top. */
 export function useBackButton(back: () => void, active = true) {
-  const press = useEffectEvent(back);
+  const latest = useRef(back);
+  useEffect(() => {
+    latest.current = back;
+  });
   useEffect(() => {
     if (!active) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      press();
+      latest.current();
       return true;
     });
     return () => sub.remove();

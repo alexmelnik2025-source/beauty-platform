@@ -1047,7 +1047,7 @@ export const es: Dictionary = {
     no: 'No',
     badRange: 'La fecha «Hasta» no puede ser anterior a «Desde».',
     added: 'Ausencia guardada. Los clientes no verán horas libres esos días.',
-    saveWeek: 'Guardar horario',
+    saveWeek: 'Guardar',
     weekSaved: 'Horario guardado. Los clientes ven las nuevas horas libres.',
     teamOpen: 'Horario del equipo',
     teamTitle: 'Horario del equipo',

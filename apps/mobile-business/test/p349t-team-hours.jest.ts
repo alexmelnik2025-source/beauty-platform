@@ -213,6 +213,8 @@ it('withholds editing for a missing interval list and retries only hours', async
   expect(workingHours).toHaveBeenCalledTimes(2);
   expect(timeOff).toHaveBeenCalledTimes(1);
   expect(control(monday).value).toBe(true);
+  expect(mockControls.has(s.saveWeek)).toBe(false);
+  await act(async () => control(monday).onValueChange!(false));
   expect(mockControls.has(s.saveWeek)).toBe(true);
 });
 
@@ -230,7 +232,7 @@ it('keeps edits after a failed double tap and resends once after verifying the o
   });
   expect(setWorkingHours).toHaveBeenCalledTimes(1);
   expect(mockTexts).toContain(t.error.network);
-  expect(mockTexts).toContain(t.navigation.unsaved);
+  expect(mockControls.has(s.saveWeek)).toBe(true);
   expect(control(monday).value).toBe(true);
   await press(s.saveWeek);
   expect(workingHours).toHaveBeenCalledTimes(2);
