@@ -166,7 +166,7 @@ async function openSeller(result: SellerProfile = data, empty = false) {
   return api;
 }
 
-it('announces the courier and payment terms on the native shipping disclosure', () => {
+it('announces the courier on the native shipping disclosure and the payment terms inside', async () => {
   act(() =>
     root.render(
       h(ShippingSettingsCard, {
@@ -185,7 +185,12 @@ it('announces the courier and payment terms on the native shipping disclosure', 
     (c) => c.accessibilityRole === 'button' && c.accessibilityLabel !== t.shipping.save,
   );
   expect(heading?.accessibilityLabel).toContain(simpleShopWords.en.courier);
-  expect(heading?.accessibilityLabel).toContain(simpleShopWords.en.payment);
+  expect(heading?.accessibilityHint).toBe(simpleShopWords.en.courierHint);
+  const terms = () => [...mockControls].some((c) => c.accessibilityLabel === t.shipping.enable);
+  expect(terms()).toBe(false);
+  await press(heading!.accessibilityLabel!);
+  expect(t.shipping.enable).toContain('on delivery');
+  expect(terms()).toBe(true);
 });
 
 it('exposes missing consent on the focused checkbox until it is checked', async () => {

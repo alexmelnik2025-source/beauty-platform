@@ -37,6 +37,7 @@ function setup() {
   const onSaved = vi.fn();
   renderToStaticMarkup(
     createElement(ShippingSettingsCard, {
+      initiallyOpen: true,
       locale: 'pl',
       t: pl,
       salon: { orgId: 'org', locationId: 'salon', currency: 'PLN' } as SalonChoice,

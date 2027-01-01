@@ -30,6 +30,7 @@ it('labels both amounts, submits exact grosze once and ignores a late confirmati
   const onSaved = vi.fn();
   const html = renderToStaticMarkup(
     createElement(ShippingSettingsCard, {
+      initiallyOpen: true,
       locale: 'pl',
       t: pl,
       salon: { orgId: 'org', locationId: 'salon', currency: 'PLN' } as SalonChoice,
