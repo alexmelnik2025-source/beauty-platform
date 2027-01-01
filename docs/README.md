@@ -2405,7 +2405,7 @@ na potwierdzenie (salonu)». Скриншоты 161c–161d в том же e2e.
 - `GET /v1/public/locations?q=…` — все слова должны найтись в названии, городе, улице или названии активной услуги
   салона; регистр и знаки (ą ć ę ł ń ó ś ź ż, ç ğ ı ş ö ü ë é) не важны (`plain()` в JS и `translate(lower(…))` в SQL,
   `%` и `_` — обычные символы). Числа на чипах языков и видов — с учётом поиска. Тест — `public-directory.spec.ts`.
-- Главная `/{lang}` (`app/[locale]/page.tsx`): форма «Czego szukasz?» + «Gdzie?» (обе строки → `q`), кнопки видов
+- Главная `/{lang}` (`app/[locale]/(home)/page.tsx`): форма «Czego szukasz?» + «Gdzie?» (обе строки → `q`), кнопки видов
   заведений (`?specialty=`), «Znajdź salon», «Polecane salony» (первые 6 салонов каталога), «Moje wizyty» с
   пояснением, что аккаунт создаётся при первой записи, внизу «Dla salonów». Каталог читает `q` и `specialty` из
   адреса и ищет по мере ввода (350 мс). e2e — `client-nav.spec.ts` (скриншоты 180b, 180b-a).

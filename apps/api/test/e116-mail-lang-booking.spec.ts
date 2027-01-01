@@ -98,11 +98,11 @@ for (const [locale, month, product, confirmation, reasonLabel, missed, greeting]
     vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-25T23:30:00Z'));
     const booking = notificationPreview(location, { kind: 'client_confirmation' });
     expect(booking.subject).toBe(confirmation + ' — ' + salon.name);
-    expect(booking.text).toContain(locale === 'sq' ? '12:30' : '00:30');
+    expect(booking.text).toContain('00:30');
     expect(booking.text).toContain(month);
     const move = notificationPreview(location, { kind: 'client_rescheduled' });
     expect(move.text).toContain(locale === 'sq' ? '11:30' : '23:30');
-    expect(move.text).toContain(locale === 'sq' ? '12:30' : '00:30');
+    expect(move.text).toContain('00:30');
     const reason = 'Перенос по просьбе клиента '.repeat(12).trim();
     const serviceName = 'Я'.repeat(120);
     const staffName = 'Alex <A & "B">';

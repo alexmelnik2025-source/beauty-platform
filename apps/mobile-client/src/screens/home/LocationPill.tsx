@@ -169,7 +169,13 @@ export const LocationPill = memo(function LocationPill(props: Props) {
         </Pressable>
       </View>
       {open && (
-        <Modal transparent visible onRequestClose={close} statusBarTranslucent>
+        <Modal
+          transparent
+          visible
+          onRequestClose={close}
+          statusBarTranslucent
+          aria-label={words.search}
+        >
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             style={styles.overlay}

@@ -125,7 +125,8 @@ h3 {
   cursor: pointer;
 }
 
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled='true'] {
   opacity: 0.45;
   cursor: default;
 }
@@ -1827,8 +1828,11 @@ fieldset.field > legend {
 
 /* A full day (task 50): still chosen for the waiting list, but looks empty. */
 .day-strip button.full {
-  opacity: 0.45;
   border-style: dashed;
+}
+
+.day-strip button.full b {
+  color: var(--graphite);
 }
 
 .day-strip button[aria-pressed='true'] {
@@ -1873,6 +1877,10 @@ fieldset.field > legend {
   letter-spacing: 0;
 }
 
+.times button:hover .time-deal {
+  color: #ffb3ad;
+}
+
 .summary .time-deal {
   display: inline;
   margin-left: 6px;
@@ -1890,6 +1898,26 @@ fieldset.field > legend {
   font-family: var(--font-display), var(--font-body);
   font-size: 1.25rem;
   letter-spacing: 0.02em;
+}
+
+.hold-extend {
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 10px 10px 16px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-m);
+  background: var(--paper);
+}
+
+/* A field that takes the focus does not hide under the strip. */
+html:has(.hold-extend) {
+  scroll-padding-top: 96px;
 }
 
 .timer {
@@ -3602,7 +3630,8 @@ ul.wish-photos {
   line-height: 1;
   border: 0;
   background: none;
-  color: var(--line);
+  /* 4.5:1 on white: an empty star is seen before it is chosen. */
+  color: #767676;
   cursor: pointer;
 }
 

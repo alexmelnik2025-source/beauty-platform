@@ -11,7 +11,12 @@ const web = join(__dirname, '..');
 
 test('code of the browser does not import the texts of the languages', () => {
   // Server components: their code stays on the server.
-  const server = ['app/[locale]/c/layout.tsx', 'app/[locale]/salons/page.tsx', 'lib/seo.ts'];
+  const server = [
+    'app/[locale]/c/layout.tsx',
+    'app/[locale]/salons/page.tsx',
+    'lib/page-title.ts',
+    'lib/seo.ts',
+  ];
   const files = execFileSync('git', ['ls-files', 'app', 'components', 'lib'], { cwd: web })
     .toString()
     .split('\n')

@@ -97,6 +97,7 @@ import { dialForTimeZone, formatPhone } from '../phone';
 import { durationText, serviceGroups, specialtyText } from '../salon';
 import { Button, Card, Chip, colors, ErrorText, FieldInput, Pressable } from '../ui';
 import { BookingDone } from './booking/BookingDone';
+import { HoldExtend } from './booking/HoldExtend';
 import { useAnnounceSelection } from './booking/useAnnounceSelection';
 import { StepFooter, StepHeader } from './booking/BookingStepLayout';
 import { SlotList } from './booking/SlotList';
@@ -610,9 +611,12 @@ export function BookingScreen(props: {
 
   // A lost confirmation can already have booked the visit. Keep its exact retry
   // available after expiry so the API can return the original result.
+  // While "Extend" is on its way, its answer decides whether the time is gone.
+  const [extending, setExtending] = useState(false);
   const canExpire =
     (step === 'details' || step === 'wishes' || step === 'summary' || step === 'time') &&
     !busy &&
+    !extending &&
     !failure?.confirmationPending;
   useEffect(() => {
     if (!hold || !canExpire) return;
@@ -1757,6 +1761,20 @@ export function BookingScreen(props: {
           />
         ) : null}
       </ScrollView>
+      {hold && currentStep && !failure?.confirmationPending ? (
+        <HoldExtend
+          key={hold.holdId}
+          api={api}
+          hold={hold}
+          t={t}
+          disabled={busy}
+          onExtending={setExtending}
+          onExtended={(expiresAt) =>
+            setHold((now) => (now?.holdId === hold.holdId ? { ...now, expiresAt } : now))
+          }
+          onLost={(error) => backToTimes(bookingErrorText(error, t))}
+        />
+      ) : null}
       {currentStep && (
         <StepFooter
           service={step === 'details' || step === 'summary' ? undefined : service?.name}

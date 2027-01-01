@@ -522,7 +522,7 @@ export function AppointmentManager<T extends PublicAppointment>({
               <p className="note">{t.booking.noSlotsAtAll}</p>
             ) : (
               <>
-                <div className="day-strip" role="group">
+                <div className="day-strip" role="group" aria-label={t.booking.stepTime}>
                   {days.map((d) => (
                     <button
                       key={d}
