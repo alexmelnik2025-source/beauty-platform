@@ -67,6 +67,35 @@ describe('what a client looks for, in any language', () => {
     expect([...MARKED]).toHaveLength([...PLAIN].length);
   });
 
+  it.each([
+    ['nl', 'kapper baard nagels wenkbrauwen visagie massage ontharen'],
+    ['da', 'frisør skæg negle øjenbryn makeup massage hårfjerning'],
+    ['sv', 'frisör skägg naglar ögonbryn smink massage vaxning'],
+    ['fi', 'kampaamo parturi kynnet ripset meikki hieronta vahaus'],
+    ['et', 'juuksur habemeajaja küüned ripsmed jumestus massaaž karvaeemaldus'],
+    ['lv', 'frizieris bārddzinis nagi uzacis grims masāža vaksācija'],
+    ['cs', 'kadeřnictví holič nehty obočí líčení masáž depilace'],
+    ['sk', 'kaderníctvo holič nechty mihalnice líčenie masáž depilácia'],
+    ['sl', 'frizerstvo brivec nohti trepalnice ličenje masaža depilacija'],
+    ['hr', 'frizer brijač nokti obrve šminkanje masaža depilacija'],
+    ['ro', 'coafor barbă unghii sprâncene machiaj masaj epilare'],
+    ['hu', 'fodrász borbély köröm szempilla smink masszázs szőrtelenítés'],
+    ['bg', 'фризьор бръснар нокти мигли грим масаж епилация'],
+    ['el', 'κομμωτήριο μπαρμπέρης νύχια φρύδια μακιγιάζ μασάζ αποτρίχωση'],
+  ])('understands the same trades in %s', (_language, words) => {
+    expect(meant(words).sort()).toEqual(
+      [
+        'hairdresser+barber',
+        'barber',
+        'nails',
+        'brows_lashes',
+        'makeup',
+        'massage',
+        'service',
+      ].sort(),
+    );
+  });
+
   it('understands a word that is still being typed, but not a mere beginning', () => {
     expect(meant('маникю')).toEqual(['nails']);
     expect(meant('barb')).toEqual(['barber']);
@@ -104,7 +133,7 @@ describe('what a client looks for, in any language', () => {
     expect([...MARKED]).toHaveLength([...PLAIN].length);
     expect(new Set(MARKED).size).toBe([...MARKED].length);
     for (const { stems } of searchWords('barber hair nail facial brow makeup massage'))
-      for (const { text } of stems) expect(text).toMatch(/^[a-zа-яіїєўёь'-]+$/);
+      for (const { text } of stems) expect(text).toMatch(/^[a-zа-яіїєўёьα-ω'-]+$/);
     expect(stemPattern([{ text: "men's", whole: true }])).toContain('men.s(');
   });
 });
