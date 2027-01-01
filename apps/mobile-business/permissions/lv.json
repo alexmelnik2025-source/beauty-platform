@@ -1,0 +1,7 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Lietotne atradīs salonu kartē pēc adreses.",
+    "NSCameraUsageDescription": "Skenējiet preču svītrkodus un QR kodus, izsniedzot pasūtījumus.",
+    "NSPhotoLibraryUsageDescription": "Izvēlieties fotoattēlus rezervācijas lapai, komandas profiliem, portfolio, pakalpojumiem, precēm un dzērienu kartei."
+  }
+}

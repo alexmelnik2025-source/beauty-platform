@@ -1,0 +1,7 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Appen hittar salongen på kartan utifrån adressen.",
+    "NSCameraUsageDescription": "Skanna produkternas streckkoder och QR-koder när kunder hämtar beställningar.",
+    "NSPhotoLibraryUsageDescription": "Välj bilder till bokningssidan, teamets profiler, portfolior, behandlingar, produkter och dryckesmenyn."
+  }
+}

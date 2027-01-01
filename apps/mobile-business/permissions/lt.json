@@ -1,0 +1,7 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Programėlė suras saloną žemėlapyje pagal adresą.",
+    "NSCameraUsageDescription": "Skenuokite prekių brūkšninius kodus ir QR kodus atiduodami užsakymus.",
+    "NSPhotoLibraryUsageDescription": "Pasirinkite nuotraukas registracijos puslapiui, komandos profiliams, darbų galerijai, paslaugoms, prekėms ir gėrimų meniu."
+  }
+}
