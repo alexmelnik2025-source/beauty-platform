@@ -37,7 +37,7 @@ import { Button, colors, ErrorText, Heading, Pressable, switchTouchTarget } from
 import type { SalonChoice } from './SalonsScreen';
 import {
   LoadingSkeleton,
-  SalonReadCache,
+  locationCache,
   useScreenLifetime,
   withNetworkTimeout,
 } from './HistoryScreen';
@@ -58,7 +58,7 @@ export class MessagePreviewRequests {
   }
 }
 
-export const locationCache = new SalonReadCache<Location>();
+export { locationCache };
 
 type MessageEdits = Partial<MessagesForm> & { customText?: boolean };
 type MessageRow = NotificationKind | 'hold';

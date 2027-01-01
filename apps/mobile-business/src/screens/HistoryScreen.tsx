@@ -1,7 +1,7 @@
 import { OfflineError, onReadRetry, readTimeout } from '../network';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, FlatList, StyleSheet, Text, View } from 'react-native';
-import { ApiError, type AuditLog, type BusinessApi, type Locale } from '../api';
+import { ApiError, type AuditLog, type BusinessApi, type Locale, type Location } from '../api';
 import { isScheduleDate } from '../day';
 import { errorText } from '../errors';
 import {
@@ -104,6 +104,9 @@ export class SalonReadCache<T> {
     this.entries.delete(salon);
   }
 }
+
+/** The salon as its settings screens read it. Clear it after every write: the version has changed. */
+export const locationCache = new SalonReadCache<Location>();
 
 // Capture the signal before awaiting: a later mount or filter gets a different lifetime.
 export function useScreenLifetime(salon: SalonChoice, key = '') {
