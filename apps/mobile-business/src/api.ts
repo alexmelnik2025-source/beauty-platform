@@ -1,3 +1,4 @@
+import { readServerClock } from './serverClock';
 import type { ShopStock, StockChange } from '../../shared/shopStock';
 import type { BusinessNetwork } from './network';
 import type { BonusRulesSave } from './bonusRules';
@@ -378,8 +379,13 @@ export class BusinessApi {
     init: RequestInit,
     decode: (response: Response) => T | Promise<T>,
   ): Promise<T> {
-    const send = async () =>
-      decode(await checkedResponse(await this.fetchFn(this.baseUrl + path, init)));
+    const send = async () => {
+      const sentAt = Date.now();
+      const response = await this.fetchFn(this.baseUrl + path, init);
+      // A read can be answered by a cache with the time of an older answer.
+      if (init.method !== 'GET') readServerClock(response, sentAt);
+      return decode(await checkedResponse(response));
+    };
     return this.network
       ? this.network.send(
           send,

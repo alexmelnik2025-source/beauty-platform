@@ -37827,6 +37827,10 @@
           "marketVerified": {
             "type": "boolean"
           },
+          "clientShop": {
+            "description": "false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do",
+            "type": "boolean"
+          },
           "shopFulfillment": {
             "type": "array",
             "items": {
@@ -38282,6 +38286,10 @@
               "type": "boolean"
             },
             "marketVerified": {
+              "type": "boolean"
+            },
+            "clientShop": {
+              "description": "false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do",
               "type": "boolean"
             },
             "shopFulfillment": {
@@ -43834,6 +43842,10 @@
       "ProductFormSettings": {
         "type": "object",
         "properties": {
+          "clientShop": {
+            "description": "false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do",
+            "type": "boolean"
+          },
           "marketVerified": {
             "type": "boolean"
           },
@@ -44061,6 +44073,10 @@
       "ProductList": {
         "type": "object",
         "properties": {
+          "clientShop": {
+            "description": "false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do",
+            "type": "boolean"
+          },
           "products": {
             "type": "array",
             "items": {

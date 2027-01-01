@@ -19,7 +19,7 @@ export async function suspendMarket({ prisma }: TestContext, at = new Date()) {
   });
 }
 
-/** Temporary non-launch markets for the real registration and booking scenarios. */
+/** Opens the Market in another country for a test; its own settings come back afterwards. */
 export async function publishMarket(
   { prisma }: TestContext,
   countryCode: string,
@@ -29,13 +29,13 @@ export async function publishMarket(
   const extra = !(await prisma.country.findUnique({ where: { iso2: countryCode } }));
   if (extra) await prisma.country.create({ data: { iso2: countryCode, name: countryCode } });
   const seed = await prisma.countrySettings.findFirstOrThrow({ where: { countryCode: 'PL' } });
-  await prisma.countrySettings.create({
-    data: { ...seed, countryCode, currency, timezone, postalCodePattern: '^.{3,12}$' },
-  });
+  const own = { countryCode_version: { countryCode, version: seed.version } };
+  const before = await prisma.countrySettings.findUnique({ where: own });
+  const data = { ...seed, countryCode, currency, timezone, postalCodePattern: '^.{3,12}$' };
+  await prisma.countrySettings.upsert({ where: own, create: data, update: data });
   onTestFinished(async () => {
-    await prisma.countrySettings.delete({
-      where: { countryCode_version: { countryCode, version: seed.version } },
-    });
+    if (before) await prisma.countrySettings.update({ where: own, data: before });
+    else await prisma.countrySettings.delete({ where: own });
     if (extra) {
       await prisma.location.deleteMany({ where: { country: countryCode } });
       await prisma.country.delete({ where: { iso2: countryCode } });

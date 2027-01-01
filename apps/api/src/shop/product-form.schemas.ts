@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { createProductSchema } from '../booking/products.schemas';
+import { clientShopFlag, createProductSchema } from '../booking/products.schemas';
 import { responseSchema } from '../common/openapi';
 import { createCatalogProductSchema } from './shop.schemas';
 
@@ -63,6 +63,7 @@ export const stagedPhotoSchema = responseSchema(
 export const productFormSettingsSchema = responseSchema(
   'ProductFormSettings',
   z.strictObject({
+    clientShop: clientShopFlag,
     marketVerified: z.boolean(),
     shipping: z.boolean(),
     drafts: z.array(productFormSchema),

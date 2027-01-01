@@ -1,4 +1,5 @@
 import { menuItemSchema } from './location-drinks';
+import { clientShopFlag } from '../booking/products.schemas';
 import { offeredDrinkSchema } from '../booking/visit-wishes';
 import { z } from 'zod';
 import { languageSchema, localeSchema, membershipRoleSchema } from '../common/enums.schemas';
@@ -118,6 +119,7 @@ export const locationSchema = responseSchema(
     winbackText: z.string().nullable().optional(),
     onlineBookingEnabled: z.boolean(),
     marketVerified: z.boolean().optional(),
+    clientShop: clientShopFlag,
     shopFulfillment: z
       .array(z.enum(['pickup_at_salon', 'shipping']))
       .describe(

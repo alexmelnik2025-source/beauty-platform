@@ -14,12 +14,10 @@ export function mockSalonCountries(page: Page) {
 }
 
 const settings = {
-  CZ: ['Česko', 'CZK', 'Europe/Prague'],
   TR: ['Türkiye', 'TRY', 'Europe/Istanbul'],
-  DE: ['Deutschland', 'EUR', 'Europe/Berlin'],
 } as const;
 
-// Only used by serial real-API tests. Keep the production migration limited to one enabled market.
+// Only used by serial real-API tests, for a country outside the EU: the EU is published already.
 function sql(statement: string) {
   const url = (process.env.DATABASE_URL ?? '').split('?')[0]!;
   if (!new URL(url).pathname.endsWith('_e2e')) throw new Error('Use an isolated e2e database');
@@ -34,5 +32,12 @@ export function enableTestMarket(code: keyof typeof settings) {
 }
 
 export function clearTestMarkets() {
-  sql("DELETE FROM country_settings WHERE version=20261220 AND country_code IN ('CZ','TR','DE')");
+  sql("DELETE FROM country_settings WHERE version=20261220 AND country_code='TR'");
+}
+
+/** As if the salon had opened there: one with prices cannot change its currency by itself. */
+export function placeSalon(id: string, country: string, currency: string, zone: string) {
+  sql(
+    `UPDATE location SET country='${country}',currency='${currency}',timezone='${zone}' WHERE id='${id}'`,
+  );
 }

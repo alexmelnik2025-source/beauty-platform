@@ -1,3 +1,4 @@
+import { serverNow } from '../serverClock';
 import { colors } from '../colors';
 import { shortPrice } from '../newVisit';
 import type { AppointmentDetail, Locale } from '../api';
@@ -9,7 +10,7 @@ type Visit = Pick<AppointmentDetail, 'status' | 'paidAt' | 'start' | 'priceGrosz
  * start it is "Check out" at once. Without the price (hidden until the visit took place) the
  * specialist first marks that the client came.
  */
-export function visitPrimaryAction(visit: Visit, canChange: boolean, now = Date.now()) {
+export function visitPrimaryAction(visit: Visit, canChange: boolean, now = serverNow()) {
   if (!canChange || visit.paidAt !== null) return null;
   if (visit.status === 'confirmed') {
     const start = Date.parse(visit.start);

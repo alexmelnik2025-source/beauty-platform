@@ -1,3 +1,4 @@
+import { serverNow } from './serverClock';
 import {
   ApiError,
   type Availability,
@@ -385,7 +386,7 @@ export function createProblem(error: unknown): CreateProblem {
 export function mayMoveOrCancel(
   visit: { status: string; start: string },
   canChange: boolean,
-  now = Date.now(),
+  now = serverNow(),
 ): boolean {
   return canChange && visit.status === 'confirmed' && Date.parse(visit.start) > now;
 }

@@ -5,7 +5,7 @@ import { storable } from '../../common/same-text';
 import { serializable } from '../../common/serializable';
 import { conflictReason, eanCards, gtinCodes, rememberEan, requestReview } from '../catalog-ean';
 import { offerFields } from '../import-fields';
-import { productMarket } from '../country-settings';
+import { clientShopOpened, productMarket } from '../country-settings';
 import { lockConnection } from './sync-runs';
 
 /**
@@ -175,7 +175,8 @@ export async function upsertSellerProduct(
       externalRef: p.externalRef,
       catalogProductId,
       inSalonShop: p.inSalonShop || !!existing?.inSalonShop,
-      inMarketplace: p.online || !!existing?.inMarketplace,
+      inMarketplace:
+        (p.online && (await clientShopOpened(tx, market.country))) || !!existing?.inMarketplace,
     } satisfies Prisma.ProductUncheckedUpdateInput;
     if (existing) {
       const changes = { ...managed.forProduct(data), externalRef: p.externalRef };

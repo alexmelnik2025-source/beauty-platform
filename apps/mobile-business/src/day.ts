@@ -1,3 +1,4 @@
+import { serverNow } from './serverClock';
 import type { AppointmentDetail, Calendar, StaffList, TimeOff, WorkingHours } from './api';
 import { moneyLocale } from './money';
 
@@ -41,7 +42,7 @@ const clockFormat = forLastTimeZone((timeZone) =>
 );
 
 /** Today in the salon's time zone (not the phone's). */
-export function todayIn(timeZone = DEFAULT_TIME_ZONE, now = new Date()): string {
+export function todayIn(timeZone = DEFAULT_TIME_ZONE, now = new Date(serverNow())): string {
   const format = dayFormat(timeZone);
   const parts = format.formatToParts(now);
   const field = (type: 'year' | 'month' | 'day') => parts.find((part) => part.type === type)!.value;
@@ -94,7 +95,7 @@ export function shortDay(
   iso: string,
   timeZone: string,
   locale: DayLocale,
-  now: Date | number = Date.now(),
+  now: Date | number = serverNow(),
 ): string {
   const at = Date.parse(iso);
   const year = salonFormatter(timeZone, { year: 'numeric' });
@@ -227,7 +228,7 @@ export function onlyMine(visits: DayVisit[], staffId: string | null): DayVisit[]
 export function visitActions(
   visit: Pick<AppointmentDetail, 'status' | 'start' | 'paidAt'>,
   canChange: boolean,
-  now = Date.now(),
+  now = serverNow(),
 ): { came: boolean; noShow: boolean; pay: boolean; unpay: boolean } {
   const started = Date.parse(visit.start) <= now;
   const live = canChange && visit.status === 'confirmed' && started;

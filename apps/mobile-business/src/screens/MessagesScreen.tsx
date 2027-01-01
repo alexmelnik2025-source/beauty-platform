@@ -34,13 +34,9 @@ import {
 } from '../messages';
 import { saveProblem } from '../salon';
 import { Button, colors, ErrorText, Heading, Pressable, switchTouchTarget } from '../ui';
+import { locationCache } from '../salonReadCache';
 import type { SalonChoice } from './SalonsScreen';
-import {
-  LoadingSkeleton,
-  SalonReadCache,
-  useScreenLifetime,
-  withNetworkTimeout,
-} from './HistoryScreen';
+import { LoadingSkeleton, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 
 // Ignore stale previews when the draft changes or the sheet closes.
 export class MessagePreviewRequests {
@@ -58,7 +54,7 @@ export class MessagePreviewRequests {
   }
 }
 
-export const locationCache = new SalonReadCache<Location>();
+export { locationCache };
 
 type MessageEdits = Partial<MessagesForm> & { customText?: boolean };
 type MessageRow = NotificationKind | 'hold';
