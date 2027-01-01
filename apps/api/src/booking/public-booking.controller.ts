@@ -172,7 +172,7 @@ export class PublicBookingController {
       'Offered 2 minutes before the hold ends. A code already sent stays valid until the new end; ' +
       'its attempts and sends are not given back. A second tap right after the first changes ' +
       'nothing. 410 HOLD_EXPIRED when the hold is over, 409 HOLD_NOT_EXTENDABLE after 10 times ' +
-      'or when the salon no longer takes online bookings for this start; the hold then keeps its end.',
+      'or when the visit should have started already; the hold then keeps its end.',
   })
   @ApiZodBody(releaseHoldSchema)
   @ApiZodResponse(holdExtendedSchema)
