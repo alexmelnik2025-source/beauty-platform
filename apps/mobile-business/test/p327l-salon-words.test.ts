@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DICTIONARIES, LOCALES } from '../src/i18n';
+import { DICTIONARIES } from '../src/i18n';
 import { pickupDesk, pickupLabel, pickupWords } from '../src/pickupWords';
 import { referralWords } from '../src/referralWords';
 import { alertSettingsWords } from '../src/screens/staffAlertSettingsWords';

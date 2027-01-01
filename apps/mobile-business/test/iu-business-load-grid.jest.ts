@@ -4,7 +4,7 @@ import type { BusinessApi, Calendar } from '../src/api';
 import type { LoadDay } from '../src/calendarLoad';
 import { loadThemes } from '../src/colors';
 import { addDays, dayTitle } from '../src/day';
-import { DICTIONARIES, fill, LOCALES } from '../src/i18n';
+import { DICTIONARIES, fill } from '../src/i18n';
 import { calendarLoadWords } from '../src/locales/calendarLoadWords';
 import { LoadGrid } from '../src/screens/LoadGrid';
 import { WeekScreen } from '../src/screens/WeekScreen';

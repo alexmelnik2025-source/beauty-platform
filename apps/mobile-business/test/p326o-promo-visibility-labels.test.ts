@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DICTIONARIES, fill, LOCALES, pickLocale } from '../src/i18n';
+import { DICTIONARIES, fill, pickLocale } from '../src/i18n';
 import { productVisibilityLabel } from '../src/screens/productVisibilityLabel';
 import { promotionStaffCopy } from '../src/screens/promotionStaffCopy';
 

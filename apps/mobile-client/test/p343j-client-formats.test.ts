@@ -51,8 +51,6 @@ describe.each(LOCALES)('client formats in %s', (locale) => {
       ? '1,000,000'
       : '1 000 000';
   const decimal = locale === 'en' ? '.' : ',';
-  const euro = (number: string) =>
-    locale === 'nl' ? '€ ' + number : number + (['ro', 'hu'].includes(locale) ? ' EUR' : ' €');
   const minus = ['lt', 'et', 'hr', 'sl', 'sv', 'fi'].includes(locale) ? '−' : '-';
 
   it('distinguishes salon midnight from noon on the same summer day', () => {
