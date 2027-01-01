@@ -224,6 +224,11 @@ export class ClientService {
     );
   }
 
+  /** The account was deleted after the request was let in. */
+  async isGone({ personId }: ClientAuth): Promise<boolean> {
+    return (await this.prisma.person.count({ where: { id: personId } })) === 0;
+  }
+
   /** Task 180d: the booking form of a signed-in client fills itself in. */
   async contact(auth: ClientAuth): Promise<ClientContactResponse> {
     const card = await this.prisma.customer.findFirst({

@@ -29306,6 +29306,11 @@
                 },
                 "timezone": {
                   "type": "string"
+                },
+                "customerName": {
+                  "nullable": true,
+                  "description": "The name on the salon's card when it is not the client's own, else null",
+                  "type": "string"
                 }
               },
               "required": [
@@ -29313,7 +29318,8 @@
                 "salonName",
                 "serviceName",
                 "start",
-                "timezone"
+                "timezone",
+                "customerName"
               ],
               "additionalProperties": false
             },

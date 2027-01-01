@@ -815,15 +815,22 @@ export class LoyaltyLedger {
     });
   }
 
-  /** Expire only unspent credit, leaving the amount promised to booked visits intact. */
+  /**
+   * Expire only unspent credit, leaving the amount promised to booked visits intact. An erased card
+   * has nobody to spend it: what comes back to it (a payment undone, a visit that did not take
+   * place) goes at once.
+   */
   async expireDue(
     tx: Prisma.TransactionClient,
     accountId: string,
     now = new Date(),
   ): Promise<number> {
-    const [locked] = await tx.$queryRaw<{ balance: number }[]>`
-      SELECT balance - reserved_grosze AS balance FROM loyalty_account WHERE id = ${accountId}::uuid FOR UPDATE`;
-    const due = await this.dueBy(tx, accountId, locked?.balance ?? 0, now);
+    const [locked] = await tx.$queryRaw<{ balance: number; erased: boolean }[]>`
+      SELECT a.balance - a.reserved_grosze AS balance, c.anonymized_at IS NOT NULL AS erased
+      FROM loyalty_account a JOIN customer c ON c.id = a.customer_id
+      WHERE a.id = ${accountId}::uuid FOR UPDATE OF a`;
+    const balance = locked?.balance ?? 0;
+    const due = locked?.erased ? balance : await this.dueBy(tx, accountId, balance, now);
     if (due <= 0) return 0;
     const updated = await tx.loyaltyAccount.update({
       where: { id: accountId },

@@ -6965,6 +6965,8 @@ export interface components {
                 serviceName: string;
                 start: string;
                 timezone: string;
+                /** @description The name on the salon's card when it is not the client's own, else null */
+                customerName: string | null;
             }[];
             /** @description Not paid and not handed over yet: cancelled */
             orders: {

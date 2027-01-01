@@ -5,6 +5,7 @@ import { CustomerPrivacyService } from '../booking/customer-privacy.service';
 import { PublicBookingService } from '../booking/public-booking.service';
 import { AppException } from '../common/app-exception';
 import { hashToken } from '../common/crypto';
+import { sameText } from '../common/same-text';
 import { isWriteConflict } from '../common/serializable';
 import { Prisma } from '../generated/prisma/client';
 import { bonusBranch } from '../loyalty/bonus-currency';
@@ -12,7 +13,7 @@ import { availableBalance } from '../loyalty/loyalty-expiry.service';
 import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import { PrismaService } from '../prisma/prisma.service';
 import { localToday } from '../scheduling/time';
-import { orderNumber, owned, ShippingService } from '../shop/shipping.service';
+import { orderNumber, ShippingService } from '../shop/shipping.service';
 import { dateString, statusOf } from '../vouchers/vouchers.service';
 import type {
   AccountDeletedResponse,
@@ -28,6 +29,8 @@ type Tx = Prisma.TransactionClient;
 const RECENT_MS = 5 * 60_000;
 const REPEAT_MS = 24 * 60 * 60_000;
 const ATTEMPTS = 5;
+/** The salon may forget to mark a parcel as received: it does not hold the account for ever. */
+const ON_ITS_WAY_MS = 30 * 24 * 60 * 60_000;
 /** Somebody changed a visit or a card at the same moment: all of it starts again. */
 const RETRIED = new Set([
   'CUSTOMER_ANONYMIZED',
@@ -149,7 +152,7 @@ export class AccountDeletionService {
     await tx.$executeRaw`SELECT id FROM customer
       WHERE email = ${email} AND anonymized_at IS NULL ORDER BY id FOR UPDATE`;
     await tx.$executeRaw`SELECT id FROM shop_order
-      WHERE (person_id = ${personId}::uuid OR email = ${email})
+      WHERE (person_id = ${personId}::uuid OR lower(email) = ${email})
         AND status IN ('new', 'accepted', 'shipped') ORDER BY id FOR UPDATE`;
 
     const { preview, visits, cards, orders, products } = await this.contents(tx, auth);
@@ -189,7 +192,7 @@ export class AccountDeletionService {
     // Takes the sessions, push devices, favourites, basket and market choice with it.
     await tx.person.delete({ where: { id: personId } });
 
-    const deleted = { visits: preview.visits };
+    const deleted = { visits: preview.visits.map(({ customerName: _, ...visit }) => visit) };
     await tx.idempotencyKey.create({
       data: {
         ...repeat,
@@ -218,7 +221,7 @@ export class AccountDeletionService {
   ): Promise<string[]> {
     const rows = await tx.$queryRaw<{ id: string }[]>`
       SELECT DISTINCT l.organization_id::text AS id FROM location l JOIN (
-        SELECT location_id FROM shop_order WHERE person_id = ${personId}::uuid OR email = ${email}
+        SELECT location_id FROM shop_order WHERE person_id = ${personId}::uuid OR lower(email) = ${email}
         UNION SELECT location_id FROM shop_order_code WHERE lower(email) = ${email}
         UNION SELECT location_id FROM gift_voucher WHERE person_id = ${personId}::uuid
         UNION SELECT location_id FROM gift_voucher_order WHERE person_id = ${personId}::uuid
@@ -226,6 +229,25 @@ export class AccountDeletionService {
       ) x ON x.location_id = l.id ORDER BY id`;
     const erased = new Set(cards.map((c) => c.organizationId));
     return rows.map((r) => r.id).filter((id) => !erased.has(id));
+  }
+
+  /**
+   * Cards with another name than the client's own: the salon may have typed this e-mail for a
+   * relative. The own name is that of the card changed last with a visit the client booked online;
+   * while there is none, nobody knows it and every card says its name.
+   */
+  private async otherNames(db: Tx, email: string, cards: { id: string; name: string }[]) {
+    const own = await db.customer.findFirst({
+      where: { email, anonymizedAt: null, appointments: { some: { source: 'online' } } },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      select: { name: true },
+    });
+    const plain = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+    return new Map(
+      cards
+        .filter((c) => !own || plain(c.name) !== plain(own.name))
+        .map((c) => [c.id, c.name] as const),
+    );
   }
 
   /** What the account holds now: the screen shows it, and the deletion works through the same rows. */
@@ -238,6 +260,7 @@ export class AccountDeletionService {
         id: true,
         organizationId: true,
         version: true,
+        name: true,
         organization: {
           select: {
             locations: { select: { name: true, currency: true }, orderBy: { createdAt: 'asc' } },
@@ -282,7 +305,8 @@ export class AccountDeletionService {
       orderBy: { id: 'asc' },
     });
     const open = await db.shopOrder.findMany({
-      where: { ...owned(personId, email), status: notFinished },
+      // Also ordered as a guest: the address was confirmed with a code, and its contact goes too.
+      where: { OR: [{ personId }, { email: sameText(email) }], status: notFinished },
       include: { location: true },
       orderBy: { id: 'asc' },
     });
@@ -338,6 +362,7 @@ export class AccountDeletionService {
       }
     }
 
+    const others = await this.otherNames(db, email, cards);
     const preview = {
       blockers: [
         ...ahead
@@ -348,7 +373,11 @@ export class AccountDeletionService {
             name: v.service.name,
           })),
         ...open
-          .filter((o) => o.status === 'shipped')
+          .filter(
+            (o) =>
+              o.status === 'shipped' &&
+              now.getTime() - (o.shippedAt ?? o.createdAt).getTime() < ON_ITS_WAY_MS,
+          )
           .map((o) => ({
             kind: 'order_shipped' as const,
             salonName: o.location.name,
@@ -369,6 +398,7 @@ export class AccountDeletionService {
         id: v.id,
         salonName: v.location.name,
         serviceName: v.service.name,
+        customerName: others.get(v.customerId!) ?? null,
         start: v.startAt.toISOString(),
         timezone: v.location.timezone,
       })),

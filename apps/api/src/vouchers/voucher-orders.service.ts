@@ -1,3 +1,5 @@
+import { notSignedIn } from '../client/client-session';
+import { retryDeadlock } from '../common/serializable';
 import { randomInt } from 'node:crypto';
 import { safeError } from '../common/safe-error';
 import {
@@ -181,7 +183,7 @@ export class VoucherOrdersService implements OnModuleInit, OnModuleDestroy {
   ): Promise<VoucherOrderResponse> {
     const location = await this.access.writable(m, locationId, 'sellVouchers');
     const paid = await this.vouchers.withNewCode((code) =>
-      this.prisma.$transaction(async (tx) => {
+      retryDeadlock(this.prisma, async (tx) => {
         await this.lock(tx, { id: orderId, locationId });
         const order = await tx.giftVoucherOrder.findUniqueOrThrow({ where: { id: orderId } });
         // The wait for the lock may have crossed midnight or the last moment of the order.
@@ -302,7 +304,10 @@ export class VoucherOrdersService implements OnModuleInit, OnModuleDestroy {
   ): Promise<ClientVoucherOrderResponse> {
     const order = await this.prisma.$transaction(async (tx) => {
       // One order of this client at a time, so the limit below cannot be passed by two at once.
-      await tx.$queryRaw`SELECT id FROM person WHERE id = ${client.personId}::uuid FOR UPDATE`;
+      const account = await tx.$queryRaw<unknown[]>`
+        SELECT id FROM person WHERE id = ${client.personId}::uuid FOR UPDATE`;
+      // Deleted after the request was let in.
+      if (!account.length) throw notSignedIn();
       const location = await tx.location.findFirst({
         where: { slug: input.slug.toLowerCase(), onlineBookingEnabled: true },
         include: { giftVoucherSettings: true },

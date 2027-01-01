@@ -43,7 +43,16 @@ export const accountDeletionPreviewSchema = responseSchema(
         }),
       )
       .describe('Stay valid by their code'),
-    visits: z.array(deletedVisitSchema).describe('Cancelled, soonest first'),
+    visits: z
+      .array(
+        deletedVisitSchema.extend({
+          customerName: z
+            .string()
+            .nullable()
+            .describe("The name on the salon's card when it is not the client's own, else null"),
+        }),
+      )
+      .describe('Cancelled, soonest first'),
     orders: z
       .array(z.strictObject({ id: z.string(), salonName, number: z.string() }))
       .describe('Not paid and not handed over yet: cancelled'),

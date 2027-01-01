@@ -21,6 +21,7 @@ const visit = {
   id: '4f0c7f0e-0000-4000-8000-000000000001',
   salonName: SALON,
   serviceName: 'Стрижка',
+  customerName: null,
   start: '2027-01-22T19:00:00.000Z',
   timezone: 'America/New_York',
 };
@@ -72,6 +73,7 @@ export const manySalons: AccountDeletion = {
       id: '4f0c7f0e-0000-4000-8000-000000000004',
       salonName: 'Salon Fryzjerski Konstantynopolitańczykowianeczka',
       serviceName: 'Strzyżenie, modelowanie i koloryzacja włosów długich',
+      customerName: 'Maria Magdalena Kowalska-Nowakowska',
       start: '2027-02-10T13:30:00.000Z',
       timezone: 'Europe/Warsaw',
     },

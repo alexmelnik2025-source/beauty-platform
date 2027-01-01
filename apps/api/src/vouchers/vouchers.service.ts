@@ -9,6 +9,7 @@ import { LocationAccessService } from '../organizations/location-access.service'
 import { PrismaService } from '../prisma/prisma.service';
 import type { CsvLocale } from '../reports/visits-csv';
 import { addDays, instantToLocal, localToday } from '../scheduling/time';
+import { retryDeadlock } from '../common/serializable';
 import { linkVoucherToVisitClient } from './voucher-owner';
 import { voucherUsesCsv, vouchersCsv } from './vouchers-csv';
 import type {
@@ -436,7 +437,7 @@ export class VouchersService {
     const visit = input.appointmentId
       ? await this.appointments.changeable(m, userId, locationId, input.appointmentId)
       : null;
-    const after = await this.prisma.$transaction(async (tx) => {
+    const after = await retryDeadlock(this.prisma, async (tx) => {
       let { amountGrosze } = input;
       if (visit) {
         const [current] = await tx.$queryRaw<

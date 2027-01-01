@@ -1,3 +1,4 @@
+import { retryDeadlock } from '../common/serializable';
 import { recheckMovedPromo, promoSnapshotFields } from './visit-promo';
 import { checkout, checkoutLines, extraServices, undoCheckout } from './checkout';
 import { completionCutoffs } from './auto-complete.service';
@@ -794,7 +795,7 @@ export class AppointmentsService {
       }
       return this.get(m, userId, locationId, appointmentId);
     }
-    await this.prisma.$transaction(async (tx) => {
+    await retryDeadlock(this.prisma, async (tx) => {
       const result = await tx.appointment.updateMany({
         where: {
           id: appointment.id,

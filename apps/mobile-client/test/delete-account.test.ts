@@ -20,6 +20,7 @@ const empty: AccountDeletion = {
   waitlist: [],
 };
 const visit = {
+  customerName: null,
   id: 'v',
   salonName: 'Nova',
   serviceName: 'Cut',
@@ -62,6 +63,12 @@ it('never adds up two currencies and names the salons when there are several', (
   const one = deletionText({ ...empty, bonuses: bonuses.slice(0, 1), visits: [visit] }, 'pl');
   expect(one.money[0]?.lines).toEqual([deleteAccountWords.pl.bonusesHint]);
   expect(one.details[1]?.lines[0]).not.toContain('Nova');
+});
+
+it('says whose visit it is when the card has another name', () => {
+  const [line] = deletionText({ ...empty, visits: [{ ...visit, customerName: 'Maria' }] }, 'pl')
+    .details[1]!.lines;
+  expect(line).toMatch(/^Cut · 22 stycznia, .* · Maria$/);
 });
 
 it("uses the salon's own day for a visit", () => {

@@ -3039,6 +3039,8 @@ model ShopOrder {
   totalGrosze    Int             @map("total_grosze")
   carrier        String?
   trackingNumber String?         @map("tracking_number")
+  /// Null for orders sent before this time was kept and for pickups.
+  shippedAt      DateTime?       @map("shipped_at") @db.Timestamptz(3)
   deliveredAt    DateTime?       @map("delivered_at") @db.Timestamptz(3)
   /// Null also for orders cancelled before this time was kept.
   cancelledAt    DateTime?       @map("cancelled_at") @db.Timestamptz(3)

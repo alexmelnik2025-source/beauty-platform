@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CustomerPrivacyService } from '../src/booking/customer-privacy.service';
 import type { AccountDeletionPreview } from '../src/client/account-deletion.responses';
+import { unsubscribeToken } from '../src/booking/rebook-reminder';
 import { createClientSession } from '../src/client/client-session';
+import { ClientService } from '../src/client/client.service';
+import { APP_CONFIG, type AppConfig } from '../src/config/config';
 import { RateLimiterService } from '../src/common/rate-limiter.service';
 import {
   at,
@@ -27,6 +30,15 @@ import {
 const ANNA = CLIENT.email;
 const CARD = { name: CLIENT.name, phone: '+48600100200', email: ANNA };
 const HOUR = 3_600_000;
+const PARCEL = {
+  name: CLIENT.name,
+  phone: CARD.phone,
+  street: 'Polna 2',
+  postalCode: '00-001',
+  city: 'Warszawa',
+  country: 'PL',
+  locale: 'pl',
+};
 
 let ctx: TestContext;
 let salon: Salon;
@@ -278,7 +290,7 @@ it('deletes the account and its data in every salon, and keeps what the salons n
 
   ctx.mail.clear();
   const res = await remove(shown.revision).expect(200);
-  expect(res.body).toEqual({ visits: shown.visits });
+  expect(res.body).toEqual({ visits: shown.visits.map(({ customerName: _, ...v }) => v) });
 
   // The account, on every device.
   expect(await person()).toBeNull();
@@ -555,36 +567,331 @@ it('a booking finished at the same moment never outlives the account', async () 
   }
 });
 
-it('a payment at the same moment is finished or comes after, and its bonuses stay counted', async () => {
-  const { id, version } = await bookInSalon(ctx, salon, at(dayAhead(2), 10), CARD);
-  const startAt = new Date(Date.now() - 2 * HOUR);
+/** A visit at the salon `hours` ago that took place. */
+async function came(hours: number, slot: number, extra: object = {}) {
+  const { id, version } = await bookInSalon(ctx, salon, at(dayAhead(2 + slot), 10), CARD);
+  const startAt = new Date(Date.now() - hours * HOUR);
+  const endAt = new Date(+startAt + HOUR / 2);
   const { customerId } = await ctx.prisma.appointment.update({
     where: { id },
     data: {
       status: 'completed',
       bookedInApp: true,
       startAt,
-      endAt: new Date(+startAt + HOUR / 2),
-      blockedUntil: new Date(+startAt + HOUR / 2),
+      endAt,
+      blockedUntil: endAt,
+      ...extra,
     },
   });
-  const account = await bonuses(salon.orgId, customerId!, 'PLN', 900);
-  const { revision } = await preview();
-  const [paid, deleted] = await Promise.all([
+  return { id, version, customerId: customerId! };
+}
+const pay = (id: string, body: object) =>
+  ctx
+    .http()
+    .post(`${salon.base}/appointments/${id}/payment`)
+    .set(salon.owner.auth)
+    .send({ paid: true, ...body });
+const sums = async (customerId: string) =>
+  (
+    await ctx.prisma.loyaltyAccount.findMany({
+      where: { customerId },
+      include: { transactions: true },
+    })
+  ).map((a) => [a.balance, a.transactions.reduce((sum, t) => sum + t.points, 0)]);
+/** Deletes the account also when something changed since the preview. */
+async function removeAtLast(first: { status: number }, auth: { authorization: string }) {
+  expect([200, 409]).toContain(first.status);
+  if (first.status === 409) await remove((await preview(auth)).revision, auth).expect(200);
+}
+/** Every request starts while this row is locked, so that all of them are under way together. */
+async function whileLocked(table: 'gift_voucher', id: string, work: () => Promise<void>) {
+  await ctx.prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRawUnsafe(`SELECT id FROM ${table} WHERE id = $1::uuid FOR UPDATE`, id);
+      await work();
+    },
+    { timeout: 20_000 },
+  );
+}
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+it('a payment at the same moment is taken, and its bonuses stay counted', async () => {
+  for (let round = 0; round < 5; round += 1) {
+    ctx.app.get(RateLimiterService).reset();
+    const auth = await signIn(ANNA);
+    const { id, version, customerId } = await came(2 + round, round);
+    await bonuses(salon.orgId, customerId, 'PLN', 900);
+    const { revision } = await preview(auth);
+    const paying = pay(id, { version, method: 'cash' }).then((r) => r);
+    await pause(round * 5);
+    const deleted = await remove(revision, auth);
+    expect((await paying).status).toBe(200);
+    await removeAtLast(deleted, auth);
+    expect((await visit(id)).paidAt).not.toBeNull();
+    expect(await sums(customerId)).toEqual([[0, 0]]);
+    expect((await customer(customerId)).name).toBe('—');
+  }
+});
+
+describe('a gift card paid with at the same moment', { timeout: 30_000 }, () => {
+  const voucher = (code: string) =>
+    ctx.prisma.giftVoucher.create({
+      data: { locationId: salon.locationId, code, amountGrosze: 50_000, balanceGrosze: 50_000 },
+    });
+
+  it.each(['the voucher screen', 'the payment of the visit'])('%s: never a 500', async (way) => {
+    for (let round = 0; round < 3; round += 1) {
+      ctx.app.get(RateLimiterService).reset();
+      const auth = await signIn(ANNA);
+      const { id, version } = await came(3 + round, round);
+      const { priceGrosze } = await visit(id);
+      const code = `AAAA222${2 + round}`;
+      const gift = await voucher(code);
+      const { revision } = await preview(auth);
+      const requests: Promise<{ status: number }>[] = [];
+      await whileLocked('gift_voucher', gift.id, async () => {
+        requests.push(
+          way === 'the voucher screen'
+            ? ctx
+                .http()
+                .post(`${salon.base}/gift-vouchers/${gift.id}/redeem`)
+                .set(salon.owner.auth)
+                .send({ amountGrosze: 1_000, appointmentId: id })
+                .then((r) => r)
+            : pay(id, {
+                version,
+                checkout: {
+                  tipGrosze: 0,
+                  totalGrosze: priceGrosze,
+                  method: 'voucher',
+                  voucherCode: code,
+                },
+              }).then((r) => r),
+        );
+        await pause(300);
+        requests.push(remove(revision, auth).then((r) => r));
+        await pause(round === 1 ? 1_500 : 300);
+      });
+      const [paid, deleted] = await Promise.all(requests);
+      expect(paid!.status).toBe(200);
+      await removeAtLast(deleted!, auth);
+      const after = await ctx.prisma.giftVoucher.findUniqueOrThrow({ where: { id: gift.id } });
+      expect(after.personId).toBeNull();
+      expect(after.balanceGrosze).toBe(
+        50_000 - (way === 'the voucher screen' ? 1_000 : priceGrosze),
+      );
+    }
+  });
+
+  it('an ordered gift card is sold once or cancelled', async () => {
+    for (let round = 0; round < 4; round += 1) {
+      ctx.app.get(RateLimiterService).reset();
+      const auth = await signIn(ANNA);
+      const { id } = await ctx.prisma.giftVoucherOrder.create({
+        data: {
+          locationId: salon.locationId,
+          personId: (await person())!.id,
+          number: 1_000 + round,
+          amountGrosze: 2_000,
+          buyerName: CLIENT.name,
+          gift: false,
+          expiresAt: new Date(Date.now() + HOUR),
+        },
+      });
+      const { revision } = await preview(auth);
+      const [paid, deleted] = await Promise.all([
+        ctx
+          .http()
+          .post(`${salon.base}/gift-voucher-orders/${id}/pay`)
+          .set(salon.owner.auth)
+          .send({ paymentMethod: 'cash' }),
+        remove(revision, auth),
+      ]);
+      expect([200, 409]).toContain(paid.status);
+      await removeAtLast(deleted, auth);
+      const after = await ctx.prisma.giftVoucherOrder.findUniqueOrThrow({
+        where: { id },
+        include: { voucher: true },
+      });
+      expect(after).toMatchObject({
+        status: paid.status === 200 ? 'paid' : 'cancelled',
+        buyerName: '—',
+        personId: null,
+      });
+      if (paid.status === 200)
+        expect(after.voucher).toMatchObject({ personId: null, recipient: null });
+    }
+  });
+});
+
+describe('a parcel ordered without signing in', () => {
+  async function guestParcel() {
+    const loc = await ctx.http().get(salon.base).set(salon.owner.auth).expect(200);
+    await ctx
+      .http()
+      .patch(salon.base)
+      .set(salon.owner.auth)
+      .send({
+        version: loc.body.version,
+        shopFulfillment: ['pickup_at_salon', 'shipping'],
+        shippingPriceGrosze: 1_500,
+      })
+      .expect(200);
+    const product = await ctx
+      .http()
+      .post(salon.base + '/products')
+      .set(salon.owner.auth)
+      .send({ name: 'Wosk', priceGrosze: 3_000, stockQuantity: 2, inSalonShop: true })
+      .expect(201);
+    const orders = `/v1/public/locations/${salon.slug}/shop/orders`;
+    await ctx
+      .http()
+      .post(orders + '/code')
+      .send({ email: ANNA })
+      .expect(202);
+    await ctx
+      .http()
+      .post(orders)
+      .set('Idempotency-Key', 'guest-order-1')
+      .send({
+        ...PARCEL,
+        email: ANNA,
+        code: lastCode(ctx, ANNA),
+        items: [{ productId: product.body.id, quantity: 1 }],
+      })
+      .expect(201);
+    return (await ctx.prisma.shopOrder.findFirstOrThrow()).id;
+  }
+  const move = (id: string, body: object) =>
     ctx
       .http()
-      .post(`${salon.base}/appointments/${id}/payment`)
+      .post(`${salon.base}/shop/orders/${id}/status`)
       .set(salon.owner.auth)
-      .send({ version, method: 'cash' }),
-    remove(revision),
-  ]);
-  expect(paid.status).toBeLessThan(500);
-  expect([200, 409]).toContain(deleted.status);
-  if (deleted.status === 409) await remove((await preview()).revision).expect(200);
-  const { balance, transactions } = await ctx.prisma.loyaltyAccount.findUniqueOrThrow({
-    where: { id: account.id },
-    include: { transactions: true },
+      .send(body)
+      .expect(200);
+
+  it.each(['new', 'accepted'])('%s: shown, cancelled, and the salon is told', async (status) => {
+    const id = await guestParcel();
+    if (status === 'accepted') await move(id, { status });
+    const shown = await preview();
+    expect(shown.orders).toMatchObject([{ id }]);
+    await remove(shown.revision).expect(200);
+    const after = await ctx.prisma.shopOrder.findUniqueOrThrow({ where: { id } });
+    expect(after).toMatchObject({ status: 'cancelled', street: null, phone: null, email: '' });
+    const [bell] = await ctx.prisma.notification.findMany({
+      where: { type: 'shop.order_cancelled' },
+    });
+    expect(JSON.stringify(bell)).toContain(id.slice(0, 8).toUpperCase());
+    expect(JSON.stringify(bell)).not.toMatch(/Anna|Polna|600100200/);
   });
-  expect(transactions.reduce((sum, t) => sum + t.points, 0)).toBe(balance);
-  expect((await customer(customerId!)).name).toBe('—');
+
+  it('on its way: must arrive first, but not for ever', async () => {
+    const id = await guestParcel();
+    await move(id, { status: 'accepted' });
+    await move(id, { status: 'shipped', carrier: 'dpd', trackingNumber: '123' });
+    const shown = await preview();
+    expect(shown.blockers).toMatchObject([{ kind: 'order_shipped' }]);
+    expectError((await remove(shown.revision).expect(409)).body, 'ACCOUNT_DELETION_BLOCKED');
+    const daysAgo = (days: number) => ({ shippedAt: new Date(Date.now() - days * 24 * HOUR) });
+    await ctx.prisma.shopOrder.update({ where: { id }, data: daysAgo(29) });
+    expect((await preview()).blockers).toHaveLength(1);
+    await ctx.prisma.shopOrder.update({ where: { id }, data: daysAgo(31) });
+    await remove((await preview()).revision).expect(200);
+    // The salon can still close it; nobody is written to.
+    expect(await ctx.prisma.shopOrder.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      status: 'shipped',
+      street: null,
+      email: '',
+    });
+    await move(id, { status: 'delivered' });
+    expect(await ctx.prisma.shopOrderMail.count({ where: { recipient: { in: ['', ANNA] } } })).toBe(
+      0,
+    );
+  });
+});
+
+it('says whose visit it is when the card has another name', async () => {
+  // Typed by the salon; the client has never booked, so nobody knows their own name.
+  await bookInSalon(ctx, salon, at(dayAhead(3), 10), {
+    name: 'Maria Obca',
+    phone: '+48700700700',
+    email: ANNA,
+  });
+  expect((await preview()).visits).toMatchObject([{ customerName: 'Maria Obca' }]);
+  // Booked online in Austin: now the own name is known, and only the other one is said.
+  await dollarVisit(new Date(Date.now() + 9 * 24 * HOUR), { source: 'online' });
+  const shown = await preview();
+  expect(shown.visits.map((v) => v.customerName)).toEqual(['Maria Obca', null]);
+  const { body } = await remove(shown.revision).expect(200);
+  expect(JSON.stringify(body)).not.toContain('Maria');
+});
+
+it('nothing is written on an erased card later', async () => {
+  const { id, customerId } = await came(3, 0, { reservedBonusGrosze: 1_000, status: 'confirmed' });
+  const account = await bonuses(salon.orgId, customerId, 'PLN', 2_500);
+  await ctx.prisma.loyaltyAccount.update({
+    where: { id: account.id },
+    data: { reservedGrosze: 1_000 },
+  });
+  await ctx.prisma.consentRecord.create({
+    data: { customerId, type: 'marketing', version: '1', granted: true, ip: '203.0.113.9' },
+  });
+  await remove((await preview()).revision).expect(200);
+  expect(await sums(customerId)).toEqual([[1_000, 1_000]]);
+
+  // The visit did not take place: the bonuses held for it have nobody to go back to.
+  const { version } = await visit(id);
+  await ctx
+    .http()
+    .post(`${salon.base}/appointments/${id}/status`)
+    .set(salon.owner.auth)
+    .send({ version, status: 'no_show' })
+    .expect(200);
+  expect(await sums(customerId)).toEqual([[0, 0]]);
+
+  // The link at the bottom of an old e-mail.
+  const { JWT_ACCESS_SECRET } = ctx.app.get<AppConfig>(APP_CONFIG);
+  const token = unsubscribeToken(JWT_ACCESS_SECRET, customerId);
+  await ctx.http().post('/v1/public/unsubscribe').send({ token }).expect(200);
+  expect(await ctx.prisma.consentRecord.findMany({ where: { customerId } })).toMatchObject([
+    { version: '1', ip: null },
+  ]);
+});
+
+it('a request let in before the deletion is told to sign in again', async () => {
+  await ctx.prisma.giftVoucherSettings.create({
+    data: { locationId: salon.locationId, enabled: true },
+  });
+  const clients = ctx.app.get(ClientService);
+  const session = await clients.authenticate(anna.authorization.slice(7));
+  await remove((await preview()).revision).expect(200);
+  const guard = vi.spyOn(clients, 'authenticate').mockResolvedValue(session);
+  try {
+    const attempts = [
+      () =>
+        ctx
+          .http()
+          .post('/v1/client/gift-voucher-orders')
+          .set('Idempotency-Key', 'late-gift-1')
+          .send({
+            slug: salon.slug,
+            amountGrosze: 10_000,
+            buyerName: CLIENT.name,
+          }),
+      () => ctx.http().put(`/v1/client/favorites/${salon.slug}`),
+      () => ctx.http().patch('/v1/client/me').send({ locale: 'en' }),
+      () =>
+        ctx
+          .http()
+          .post(`/v1/client/locations/${salon.slug}/shop/orders`)
+          .set('Idempotency-Key', 'late-order-1')
+          .send({ ...PARCEL, items: [{ productId: salon.serviceId, quantity: 1 }] }),
+    ];
+    for (const attempt of attempts)
+      expectError((await attempt().set(anna).expect(401)).body, 'UNAUTHORIZED');
+  } finally {
+    guard.mockRestore();
+  }
+  expect(await ctx.prisma.giftVoucherOrder.count()).toBe(0);
+  expect(await ctx.prisma.shopOrder.count()).toBe(0);
 });
