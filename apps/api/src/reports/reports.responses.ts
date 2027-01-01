@@ -313,7 +313,10 @@ export const salonReportSchema = responseSchema(
       .strictObject({
         sold: z.number().int().describe('Vouchers sold in the period (not cancelled)'),
         soldGrosze: money('What they were worth'),
-        payments: z.number().int().describe('Payments taken with vouchers in the period'),
+        payments: z
+          .number()
+          .int()
+          .describe('Payments taken with vouchers in the period, without a rest given in cash'),
         paidGrosze: money('What was paid with vouchers in the period'),
         activeBalanceGrosze: money('What is left today on the vouchers that may still be used'),
         soldByPayment: z
@@ -855,6 +858,12 @@ export const tillCloseSchema = responseSchema(
           id: z.string(),
           tipAppointmentId: z.string().optional(),
           tipStaffName: z.string().optional(),
+          voucherCode: z
+            .string()
+            .optional()
+            .describe(
+              'USA: the rest of this gift voucher given in cash ("out") or put back ("in"); it is undone at the voucher, not here',
+            ),
           kind: z.enum(['in', 'out']),
           amountGrosze: money('The amount put in or taken out'),
           note: z.string().describe('Why (e.g. "change for the day", "towels")'),

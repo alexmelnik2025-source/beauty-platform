@@ -1,5 +1,6 @@
 import { wrapText } from './profile/text';
 import { KeyboardSafe, useKeyboardFooter } from '../KeyboardSafe';
+import { usCardWords } from './voucher/usCardWords';
 import { useLargeText } from './useLargeText';
 import { SalonAction } from './SalonAction';
 import { type ComponentRef, memo, useEffect, useId, useRef, useState } from 'react';
@@ -127,7 +128,9 @@ export function VoucherResult({
         <Text style={[styles.small, large && wrapText]}>
           {voucher.validUntil
             ? fill(v.validUntil, { date: dayWithYear(voucher.validUntil, LOCALE_TAGS[locale]) })
-            : v.noEnd}
+            : voucher.neverExpires
+              ? usCardWords[locale].noExpiration
+              : v.noEnd}
         </Text>
       </View>
       {voucher.status === 'active' && (

@@ -674,7 +674,8 @@ export function SalonScreen(props: {
               confirmed ? draft.afterSave(previous.submitted, saved) : draft.afterConflict(saved),
             );
             if (saved.name !== location.name) onRenamed(saved.name);
-            if (saved.currency !== location.currency) updateCurrency?.(saved.id, saved.currency);
+            if (saved.currency !== location.currency)
+              updateCurrency?.(saved.id, saved.currency, saved.country);
             if (!confirmed) setError(s.changedMeanwhile);
             return false;
           }
@@ -796,7 +797,8 @@ export function SalonScreen(props: {
         setSentTo(null);
         setInfo(s.saved);
       }
-      if (saved.currency !== location.currency) updateCurrency?.(saved.id, saved.currency);
+      if (saved.currency !== location.currency)
+        updateCurrency?.(saved.id, saved.currency, saved.country);
       if (saved.name !== location.name) onRenamed(saved.name);
       return complete;
     } catch (e) {

@@ -125,15 +125,15 @@ export default function App() {
     },
     [applyLocale],
   );
-  const updateCurrency = useCallback((locationId: string, currency: string) => {
+  const updateCurrency = useCallback((locationId: string, currency: string, country?: string) => {
     setStage((current) => {
       if (
         current.kind !== 'day' ||
         current.salon.locationId !== locationId ||
-        current.salon.currency === currency
+        (current.salon.currency === currency && current.salon.country === country)
       )
         return current;
-      const salon = { ...current.salon, currency };
+      const salon = { ...current.salon, currency, country };
       return {
         ...current,
         salon,
@@ -175,6 +175,7 @@ export default function App() {
               locationName: location.name ?? '',
               city: location.city ?? '',
               currency: location.currency,
+              country: location.country,
               timeZone: location.timezone?.trim() || 'Europe/Warsaw',
               drafts,
             });

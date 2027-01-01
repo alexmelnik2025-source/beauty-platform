@@ -48,6 +48,9 @@ import { WEB_URL } from '../config';
 import { bookingLink, shareCsv, shareText } from '../share';
 import { csvTools, orderShareTools } from './csvTools';
 import type { PaymentMethod } from '../payment';
+import { usCardWords } from '../usGiftCards';
+import { OrderSheet } from './OrderSheet';
+import { movementKey } from '../tillClose';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
 import { invalidateVisitVoucherPayments } from './VisitVoucherSection';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
@@ -223,6 +226,7 @@ function VoucherCard(props: {
   const { api, t, locale, salon, details } = props;
   const manager = salon.role !== 'staff';
   const v = t.vouchers;
+  const us = usCardWords[locale];
   const { voucher, uses } = details;
   const money = (n: number) => formatPrice(n, salon.currency, locale);
   const [amount, setAmount, clearAmount] = useFormDraft(`voucher.${voucher.id}.amount`, '');
@@ -280,6 +284,11 @@ function VoucherCard(props: {
   const editRecipient = editDraft?.recipient ?? voucher.recipient ?? '';
   const editNote = editDraft?.note ?? voucher.note ?? '';
   const editPayment = editDraft?.payment === undefined ? voucher.paymentMethod : editDraft.payment;
+  const cash = manager ? voucher.cashOutGrosze : undefined;
+  const [cashing, setCashing] = useState<number | null>(null);
+  const [cashError, setCashError] = useState('');
+  // A lost answer is asked for again with the same key, so the money is given once.
+  const cashKey = useRef('');
   // Task 532: the payment the owner or a manager is asked about before undoing it.
   const [undoing, setUndoing] = useState<string | null>(null);
   // Task 539: while the salon page is public, "Wyślij bon" adds the link that shows what is left.
@@ -335,7 +344,45 @@ function VoucherCard(props: {
     locale,
   ]);
 
-  async function undo(useId: string, amountGrosze: number) {
+  /** USA: "Выдать остаток деньгами" — the whole rest; the card is then used up. */
+  async function cashOut(amountGrosze: number) {
+    if (writing.current || busy) return;
+    setCashError('');
+    setInfo('');
+    writing.current = true;
+    setSaving(true);
+    try {
+      const next = await api.cashOutGiftVoucher(
+        salon.orgId,
+        salon.locationId,
+        voucher.id,
+        amountGrosze,
+        cashKey.current,
+      );
+      props.onChange(next);
+      setCashing(null);
+      clearAmount();
+      clearNote();
+      setInfo(fill(us.done, { amount: money(amountGrosze) }));
+    } catch (e) {
+      // The sheet covers the line about the lost connection, so it says it itself.
+      if (uncertainVoucherWrite(e)) return setCashError(voucherErrorText(e, t) || t.error.network);
+      setCashing(null);
+      setError(voucherErrorText(e, t));
+      if (mounted.current) props.onRefresh();
+    } finally {
+      writing.current = false;
+      setSaving(false);
+    }
+  }
+
+  function closeCash() {
+    setCashing(null);
+    // Nobody knows yet whether the money was written down.
+    if (cashError) props.onRefresh();
+  }
+
+  async function undo(useId: string, amountGrosze: number, wasCash?: boolean) {
     if (writing.current || busy) return;
     setUndoError('');
     setInfo('');
@@ -346,7 +393,10 @@ function VoucherCard(props: {
       props.onChange(next);
       setUndoing(null);
       setInfo(
-        fill(v.undone, { amount: money(amountGrosze), left: money(next.voucher.balanceGrosze) }),
+        fill(wasCash ? us.undone : v.undone, {
+          amount: money(amountGrosze),
+          left: money(next.voucher.balanceGrosze),
+        }),
       );
     } catch (e) {
       setUndoError(voucherErrorText(e, t));
@@ -374,7 +424,7 @@ function VoucherCard(props: {
     setSaving(true);
     try {
       const updated = await api.updateGiftVoucher(salon.orgId, salon.locationId, voucher.id, {
-        validUntil: until,
+        ...(voucher.neverExpires ? {} : { validUntil: until }),
         recipient: editRecipient.trim() || null,
         note: editNote.trim() || null,
         paymentMethod: editPayment,
@@ -468,6 +518,20 @@ function VoucherCard(props: {
           />
           <Input editable={!busy} label={v.payNote} value={note} onChange={setNote} />
           <Button label={v.pay} busy={busy} onPress={() => trackWrite(pay())} />
+          {cash ? (
+            <Button
+              kind="secondary"
+              label={us.payOut}
+              disabled={busy}
+              onPress={() => {
+                setError('');
+                setCashError('');
+                setInfo('');
+                cashKey.current = movementKey();
+                setCashing(cash);
+              }}
+            />
+          ) : null}
           <Button
             kind="secondary"
             label={v.share}
@@ -497,17 +561,22 @@ function VoucherCard(props: {
         editDraft ? (
           <View style={styles.confirm}>
             <Text style={styles.subheading}>{v.edit}</Text>
-            <VoucherHint label={`${t.navigation.more}: ${v.edit}`} text={v.editHint} />
-            <Input
-              editable={!busy}
-              error={dateError ? editError : undefined}
-              label={v.validUntilField}
-              value={editUntil}
-              onChange={(until) => {
-                setEditDraft((draft) => draft && { ...draft, until });
-                if (dateError) setEditError('');
-              }}
+            <VoucherHint
+              label={`${t.navigation.more}: ${v.edit}`}
+              text={voucher.neverExpires ? us.editHint : v.editHint}
             />
+            {voucher.neverExpires ? null : (
+              <Input
+                editable={!busy}
+                error={dateError ? editError : undefined}
+                label={v.validUntilField}
+                value={editUntil}
+                onChange={(until) => {
+                  setEditDraft((draft) => draft && { ...draft, until });
+                  if (dateError) setEditError('');
+                }}
+              />
+            )}
             <Input
               editable={!busy}
               label={v.recipient}
@@ -559,6 +628,7 @@ function VoucherCard(props: {
               })}
               {u.byName ? ` · ${u.byName}` : ''}
               {u.note ? ` · ${u.note}` : ''}
+              {u.cashOut ? ` · ${us.paidOut}` : ''}
             </Text>
             {u.undoneDate ? (
               <Text style={styles.text}>
@@ -569,7 +639,7 @@ function VoucherCard(props: {
               undoing === u.id ? (
                 <View style={styles.confirm}>
                   <Text style={styles.text}>
-                    {fill(v.undoAsk, { amount: money(u.amountGrosze) })}
+                    {fill(u.cashOut ? us.undoAsk : v.undoAsk, { amount: money(u.amountGrosze) })}
                   </Text>
                   {undoError ? <ErrorText>{undoError}</ErrorText> : null}
                   <View style={styles.buttons}>
@@ -577,7 +647,7 @@ function VoucherCard(props: {
                       kind="secondary"
                       label={v.undoYes}
                       busy={busy}
-                      onPress={() => trackWrite(undo(u.id, u.amountGrosze))}
+                      onPress={() => trackWrite(undo(u.id, u.amountGrosze, u.cashOut))}
                     />
                     <Button
                       kind="link"
@@ -590,8 +660,8 @@ function VoucherCard(props: {
               ) : (
                 <Button
                   kind="link"
-                  label={v.undoUse}
-                  a11yLabel={`${v.undoUse} ${money(u.amountGrosze)}`}
+                  label={u.cashOut ? us.undo : v.undoUse}
+                  a11yLabel={`${u.cashOut ? us.undo : v.undoUse} ${money(u.amountGrosze)}`}
                   onPress={() => {
                     setInfo('');
                     setUndoError('');
@@ -603,6 +673,28 @@ function VoucherCard(props: {
           </View>
         ))
       )}
+      {cashing !== null ? (
+        <OrderSheet
+          title={fill(us.ask, { amount: money(cashing) })}
+          back={t.clientCard.cancel}
+          busy={saving}
+          onClose={closeCash}
+        >
+          <Text style={styles.text}>{us.hint}</Text>
+          {cashError ? <ErrorText>{cashError}</ErrorText> : null}
+          <Button
+            label={fill(us.yes, { amount: money(cashing) })}
+            busy={saving}
+            onPress={() => trackWrite(cashOut(cashing))}
+          />
+          <Button
+            kind="secondary"
+            label={t.clientCard.cancel}
+            disabled={saving}
+            onPress={closeCash}
+          />
+        </OrderSheet>
+      ) : null}
     </Card>
   );
 }
@@ -700,7 +792,8 @@ export function VouchersScreen(props: {
   const sellingRef = useRef(false);
   const [selling, setSelling] = useState(false);
   const saleGrosze = voucherAmount(amount, 'sale');
-  const saleUntil = parseValidUntil(validUntil);
+  const neverExpires = salon.country === 'US';
+  const saleUntil = neverExpires ? null : parseValidUntil(validUntil);
   const saleBody =
     saleGrosze === null || saleUntil === undefined
       ? null
@@ -1167,16 +1260,18 @@ export function VouchersScreen(props: {
                 }}
                 numeric
               />
-              <Input
-                editable={!selling}
-                error={dateError ? v[dateError] : undefined}
-                label={v.validUntilField}
-                value={validUntil}
-                onChange={(validUntil) => {
-                  setSale((draft) => ({ ...draft, validUntil }));
-                  setDateError(null);
-                }}
-              />
+              {neverExpires ? null : (
+                <Input
+                  editable={!selling}
+                  error={dateError ? v[dateError] : undefined}
+                  label={v.validUntilField}
+                  value={validUntil}
+                  onChange={(validUntil) => {
+                    setSale((draft) => ({ ...draft, validUntil }));
+                    setDateError(null);
+                  }}
+                />
+              )}
               <Input
                 editable={!selling}
                 label={v.recipient}

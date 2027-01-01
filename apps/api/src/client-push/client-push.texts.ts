@@ -12,6 +12,7 @@ import {
 } from '../push/push-fit';
 import { pushLocale } from '../push/push-texts';
 import { visitChangeTitle } from '../mail/visit-change';
+import { US_GIFT_CARD_WORDS } from '../vouchers/us-gift-card-words';
 
 /** What a push shows on the lock screen: the visit, never contacts or prices. */
 export interface PushText {
@@ -858,7 +859,14 @@ const VOUCHER_PAID_WORDS: Record<
 /** The push of a paid order: the salon and the amount; never the code, the names or the wish. */
 export function voucherPaidPushText(
   locale: Locale,
-  order: { salonName: string; amountGrosze: number; currency: string; gift: boolean },
+  order: {
+    salonName: string;
+    amountGrosze: number;
+    currency: string;
+    gift: boolean;
+    /** A salon in the USA. */
+    neverExpires?: boolean;
+  },
 ): PushText {
   const words = VOUCHER_PAID_WORDS[pushLocale(locale)];
   const amount = formatWholeMoney(
@@ -868,6 +876,10 @@ export function voucherPaidPushText(
   );
   return {
     title: shorten(order.salonName, PUSH_TITLE_MAX),
-    body: `${words.paid(amount)} ${order.gift ? words.gift : words.mine}`,
+    body: [
+      words.paid(amount),
+      order.gift ? words.gift : words.mine,
+      ...(order.neverExpires ? [`${US_GIFT_CARD_WORDS[pushLocale(locale)].noExpiration}.`] : []),
+    ].join(' '),
   };
 }

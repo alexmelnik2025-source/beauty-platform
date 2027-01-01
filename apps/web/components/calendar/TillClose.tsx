@@ -291,21 +291,23 @@ function TillMovements({ base, view, currency, timeZone, onChange }: TillPartPro
                 })}
                 )
               </span>{' '}
-              <button
-                type="button"
-                className="btn btn--quiet btn--small"
-                disabled={busy}
-                aria-label={fill(t.calendar.tillMoveRemoveLabel, { what: rowText(m) })}
-                onClick={() =>
-                  void run(() =>
-                    api<TillCloseView>(`${base}/reports/till-movements/${m.id}`, {
-                      method: 'DELETE',
-                    }),
-                  )
-                }
-              >
-                {t.calendar.tillMoveRemove}
-              </button>
+              {m.voucherCode ? null : (
+                <button
+                  type="button"
+                  className="btn btn--quiet btn--small"
+                  disabled={busy}
+                  aria-label={fill(t.calendar.tillMoveRemoveLabel, { what: rowText(m) })}
+                  onClick={() =>
+                    void run(() =>
+                      api<TillCloseView>(`${base}/reports/till-movements/${m.id}`, {
+                        method: 'DELETE',
+                      }),
+                    )
+                  }
+                >
+                  {t.calendar.tillMoveRemove}
+                </button>
+              )}
             </li>
           ))}
         </ul>

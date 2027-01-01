@@ -2,6 +2,7 @@ import type { ClientVoucher, Locale, PublicLocation } from './api';
 import { formatPrice, LOCALE_TAGS } from './format';
 import { fill } from './i18n';
 import { buyWords } from './screens/voucher/buyWords';
+import { usCardWords } from './screens/voucher/usCardWords';
 import type { ShareMessage } from './share';
 import { compactVoucherCode } from './voucherCode';
 
@@ -46,6 +47,13 @@ export function typedAmount(input: string, offer: VoucherOffer | null | undefine
 export const spacedCode = (code: string) =>
   compactVoucherCode(code)?.replace(/(.{4})(?=.)/g, '$1 ') ?? code;
 
+/** USA: the same words, with "No expiration" in place of ", valid until {date}". */
+const shareWithoutEnd = (locale: Locale) =>
+  buyWords[locale].shareCode.replace(
+    /, [^.]*\{date\}[^.]*\./,
+    `. ${usCardWords[locale].noExpiration}.`,
+  );
+
 /** What the person who gets the gift reads in the message. */
 export function voucherShare(voucher: ClientVoucher, locale: Locale): ShareMessage {
   const words = buyWords[locale];
@@ -59,7 +67,7 @@ export function voucherShare(voucher: ClientVoucher, locale: Locale): ShareMessa
     gift && fill(words.forName, { name: gift.to }),
     gift?.message,
     gift?.from && fill(words.fromName, { name: gift.from }),
-    fill(words.shareCode, {
+    fill(voucher.neverExpires ? shareWithoutEnd(locale) : words.shareCode, {
       code: spacedCode(voucher.code),
       date: voucher.validUntil ? voucherDay(voucher.validUntil, locale) : '—',
     }),
