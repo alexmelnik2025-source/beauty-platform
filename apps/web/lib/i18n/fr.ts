@@ -32,7 +32,7 @@ export const fr: Dict = {
     emailStatus: 'Vous recevrez par e-mail un lien pour suivre la commande.',
     other: 'Autre transporteur',
     preparing: 'En préparation',
-    showCode: 'Montrez ce code au salon',
+    showCode: 'Montrez le code au salon',
     due: 'À payer au salon',
     payment: 'paiement au salon',
     margin: '±15 min',
