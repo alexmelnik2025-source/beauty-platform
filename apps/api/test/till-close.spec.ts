@@ -604,7 +604,7 @@ describe('the till as a CSV cash journal (task 238)', () => {
   it('owners and managers only; a wrong period is refused', async () => {
     expectError(JSON.parse((await csv({}, kasia.auth).expect(403)).body as string), 'FORBIDDEN');
     await csv({ from: DAY, to: addDays(DAY, -1) }).expect(400);
-    await csv({ locale: 'cs' }).expect(400);
+    await csv({ locale: 'xx' }).expect(400);
     const empty = (await csv().expect(200)).body as string;
     expect(empty.slice(1).trimEnd().split('\r\n')).toHaveLength(1);
 
