@@ -187,7 +187,11 @@ async function loadTab(
     return { tab, items };
   }
   if (tab === 'vouchers') return readVouchers(api);
-  if (tab === 'favorites') return { tab, items: (await api.favorites()).items };
+  if (tab === 'favorites') {
+    const { items } = await api.favorites();
+    if (!Array.isArray(items)) throw new TypeError('Incomplete favorites');
+    return { tab, items };
+  }
   if (tab === 'past') {
     const [visits, summary] = await Promise.all([past(), api.visitSummary()]);
     if (!Array.isArray(visits.items) || (summary.completed > 0 && !Array.isArray(summary.spent))) {
