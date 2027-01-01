@@ -6730,7 +6730,7 @@
     },
     "/v1/public/locations/{slug}/holds": {
       "post": {
-        "description": "start = a slot \"start\" from the availability list. Omit staffId for \"any staff member\". Send releaseHoldToken to free a previous hold.",
+        "description": "start = a slot \"start\" from the availability list. Omit staffId for \"any staff member\". Send releaseHoldToken to free a previous hold. The same specialist and time again counts as an extension (see …/extend): after 10 of them 409 SLOT_TAKEN with details releaseHoldToken: HOLD_NOT_EXTENDABLE, and the previous hold stays.",
         "operationId": "PublicBookingController_createHold",
         "parameters": [
           {

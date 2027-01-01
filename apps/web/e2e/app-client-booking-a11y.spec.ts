@@ -258,3 +258,41 @@ for (const answer of ['extended', 'refused'] as const) {
     await expect(extend).toBeVisible();
   });
 }
+
+test('the same time that cannot be held anew stays held, and the client is told', async ({
+  page,
+}) => {
+  const t = DICTIONARIES.pl;
+  const { path, slot } = await mockBookingSteps(page);
+  await page.route('**/v1/public/locations/studio-nz/holds', (route) =>
+    route.request().postDataJSON().releaseHoldToken
+      ? route.fulfill({
+          status: 409,
+          json: {
+            error: {
+              code: 'SLOT_TAKEN',
+              message: 'no longer',
+              details: [{ path: 'releaseHoldToken', message: 'HOLD_NOT_EXTENDABLE' }],
+            },
+          },
+        })
+      : route.fallback(),
+  );
+  // The app holds nothing anew for the same start; 15 minutes later is the same time as well.
+  const later = { ...slot, time: '11:15', start: slot.start.replace('T11:00', 'T11:15') };
+  await page.route('**/v1/public/locations/studio-nz/availability?*', (route) =>
+    route.fulfill({ json: { slots: [slot, later] } }),
+  );
+  await page.goto(app.url + path);
+  await page.getByRole('button', { name: /^Ola,/ }).click();
+  const time = page.getByRole('button', { name: slot.time, exact: true });
+  await time.click();
+  const next = page.getByTestId('booking-step-footer').getByRole('button', { name: t.book.next });
+  await next.click();
+  await page.getByRole('button', { name: t.visit.move, exact: true }).click();
+  await page.getByRole('button', { name: later.time, exact: true }).click();
+  await expect(page.getByTestId('booking-selection')).toContainText(slot.time);
+  await expect(page.getByText(t.book.extendRefused)).toBeVisible();
+  await expect(page.getByLabel(t.book.name, { exact: true })).toBeVisible();
+  await expect(next).toBeEnabled();
+});
