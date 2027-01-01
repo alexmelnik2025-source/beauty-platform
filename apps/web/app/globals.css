@@ -4267,6 +4267,11 @@ ul.wish-photos {
     white-space: nowrap;
   }
 
+  /* "As minhas marcações" at 200% text is wider than a 320 px screen. */
+  :lang(pt) .client-nav-link {
+    white-space: normal;
+  }
+
   .client-nav-hint {
     position: absolute;
     width: 1px;
