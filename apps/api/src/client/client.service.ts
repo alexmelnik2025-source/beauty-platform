@@ -104,13 +104,34 @@ export class ClientService {
     const expiresAt = new Date(Date.now() + CODE_MINUTES * MINUTE_MS);
     const codeHash = this.codeHash(input.email, code);
     // A new code replaces the previous one.
-    await this.prisma.clientLoginCode.upsert({
-      where: { email: input.email },
-      create: { email: input.email, codeHash, expiresAt },
-      update: { codeHash, expiresAt, attempts: 0, createdAt: new Date() },
+    const replaced = await this.prisma.$transaction(async (tx) => {
+      // Locked so that a wrong guess counted right now is not lost if this code is taken back.
+      await tx.$queryRaw`SELECT id FROM client_login_code WHERE email = ${input.email} FOR UPDATE`;
+      const before = await tx.clientLoginCode.findMany({ where: { email: input.email } });
+      await tx.clientLoginCode.upsert({
+        where: { email: input.email },
+        create: { email: input.email, codeHash, expiresAt },
+        update: { codeHash, expiresAt, attempts: 0, createdAt: new Date() },
+      });
+      return before;
     });
     const { subject, text } = renderClientCodeEmail(input.locale, code);
-    await this.mail.send({ to: input.email, subject, text, lang: input.locale });
+    try {
+      await this.mail.send({ to: input.email, subject, text, lang: input.locale });
+    } catch (error) {
+      // An undelivered code gives way to the previous one, unless a newer code came meanwhile.
+      await this.prisma
+        .$transaction(async (tx) => {
+          const { count } = await tx.clientLoginCode.deleteMany({
+            where: { email: input.email, codeHash },
+          });
+          if (count === 1) {
+            await tx.clientLoginCode.createMany({ data: replaced, skipDuplicates: true });
+          }
+        })
+        .catch(() => undefined);
+      throw error;
+    }
     return { codeExpiresAt: expiresAt.toISOString() };
   }
 

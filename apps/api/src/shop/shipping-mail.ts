@@ -151,6 +151,18 @@ export async function queueClientOrderMail(
   for (const { id, salon } of parts) await queueSalonMail(tx, id, salon);
 }
 
+/**
+ * A letter nobody accepted for five days is not tried any more: mail servers themselves give up
+ * after 4–5 days (RFC 5321, 4.5.4.1), and later the news about the order is out of date.
+ */
+const GIVE_UP_AFTER_MS = 5 * 24 * 60 * 60_000;
+
+/** The smallest UUIDv7 of a moment: letters made earlier have a smaller id. */
+function oldestId(now: number): string {
+  const hex = (now - GIVE_UP_AFTER_MS).toString(16).padStart(12, '0');
+  return `${hex.slice(0, 8)}-${hex.slice(8)}-7000-8000-000000000000`;
+}
+
 @Injectable()
 export class ShippingMail implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
@@ -179,6 +191,7 @@ export class ShippingMail implements OnModuleInit, OnModuleDestroy {
           { id: string }[]
         >`UPDATE shop_order_mail SET next_attempt_at = now() + interval '5 minutes'
           WHERE id = (SELECT id FROM shop_order_mail WHERE next_attempt_at <= now()
+                        AND id >= ${oldestId(Date.now())}::uuid
                       ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
           RETURNING id`;
         if (!claim) break;

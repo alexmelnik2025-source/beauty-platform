@@ -91,7 +91,24 @@ export class AuthService {
       entityType: 'user',
       entityId: user.id,
     });
-    await this.sendEmailToken(user, 'verify_email');
+    try {
+      await this.sendEmailToken(user, 'verify_email');
+    } catch (error) {
+      // Otherwise the next try finds the address taken and quietly sends nothing. An account
+      // somebody has already opened in the meantime (an invitation by phone) stays.
+      await this.prisma.user
+        .deleteMany({
+          where: {
+            id: user.id,
+            emailVerifiedAt: null,
+            passwordHash,
+            sessions: { none: {} },
+            memberships: { none: {} },
+          },
+        })
+        .catch(() => undefined);
+      throw error;
+    }
   }
 
   async resendVerification(email: string, locale?: Locale): Promise<void> {
@@ -297,17 +314,19 @@ export class AuthService {
   ): Promise<void> {
     const token = generateToken();
     const ttl = type === 'verify_email' ? VERIFY_EMAIL_TTL_MS : RESET_PASSWORD_TTL_MS;
-    await this.prisma.$transaction([
+    const tokenHash = hashToken(token);
+    const [replaced] = await this.prisma.$transaction([
       // Only the newest link works.
-      this.prisma.emailToken.updateMany({
+      this.prisma.emailToken.updateManyAndReturn({
         where: { userId: user.id, type, usedAt: null },
         data: { usedAt: new Date() },
+        select: { id: true },
       }),
       this.prisma.emailToken.create({
         data: {
           userId: user.id,
           type,
-          tokenHash: hashToken(token),
+          tokenHash,
           expiresAt: new Date(Date.now() + ttl),
         },
       }),
@@ -318,12 +337,27 @@ export class AuthService {
     const template = (type === 'verify_email' ? templates.verifyEmail : templates.resetPassword)[
       locale
     ];
-    await this.mail.send({
-      to: user.email,
-      subject: template.subject,
-      text: template.text(user.name, link, token),
-      lang: locale,
-    });
+    try {
+      await this.mail.send({
+        to: user.email,
+        subject: template.subject,
+        text: template.text(user.name, link, token),
+        lang: locale,
+      });
+    } catch (error) {
+      // The link from the previous email works again, unless a newer one was made meanwhile.
+      await this.prisma
+        .$transaction(async (tx) => {
+          const { count } = await tx.emailToken.deleteMany({ where: { tokenHash, usedAt: null } });
+          if (count !== 1) return;
+          await tx.emailToken.updateMany({
+            where: { id: { in: replaced.map((t) => t.id) } },
+            data: { usedAt: null },
+          });
+        })
+        .catch(() => undefined);
+      throw error;
+    }
   }
 
   /** Marks a token used (single use, atomic) and returns its user id. */

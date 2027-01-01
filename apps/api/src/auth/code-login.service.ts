@@ -3,7 +3,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import { generateToken, hashToken } from '../common/crypto';
-import type { ClientLoginCode, Locale, User } from '../generated/prisma/client';
+import type { ClientLoginCode, Locale, StaffLoginCode, User } from '../generated/prisma/client';
 import { MailService } from '../mail/mail.service';
 import { InvitationsService } from '../organizations/invitations.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -162,7 +162,13 @@ export class CodeLoginService {
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const codeHash = this.codeHash(email, code);
     const locale = user?.locale ?? input.locale;
-    await this.prisma.$transaction(async (tx) => {
+    const replaced = await this.prisma.$transaction(async (tx) => {
+      // What this code replaces, locked so that a wrong guess counted right now is not lost.
+      const owners = { OR: [{ email }, ...(phone ? [{ phone }] : [])] };
+      await tx.$queryRaw`
+        SELECT id FROM staff_login_code WHERE email = ${email} OR phone = ${phone}
+        ORDER BY id FOR UPDATE`;
+      const before = await tx.staffLoginCode.findMany({ where: owners });
       // A number points at one pending code; a new code replaces the previous one.
       if (phone) await tx.staffLoginCode.deleteMany({ where: { phone, email: { not: email } } });
       await tx.staffLoginCode.upsert({
@@ -170,21 +176,41 @@ export class CodeLoginService {
         create: { email, phone, bySms, codeHash, expiresAt },
         update: { phone, bySms, codeHash, expiresAt, attempts: 0, createdAt: new Date() },
       });
-      // A rejected or timed-out SMS must not replace a usable code or reset its attempts.
+      return before;
+    });
+    // Sent after the commit: a slow provider must not hold the rows and a connection.
+    try {
       if (bySms && phone) {
         await this.sms.sendLoginCode(phone, SMS_TEXT[locale](code));
+      } else {
+        const words = WORDS[locale];
+        await this.mail.send({
+          to: email,
+          subject: words.subject,
+          text: words.text(code),
+          lang: locale,
+        });
       }
-    });
-    if (!bySms) {
-      const words = WORDS[locale];
-      await this.mail.send({
-        to: email,
-        subject: words.subject,
-        text: words.text(code),
-        lang: locale,
-      });
+    } catch (error) {
+      // A code that was not delivered must not replace a usable one or reset its attempts.
+      await this.takeBack(email, codeHash, replaced).catch(() => undefined);
+      throw error;
     }
     return answer;
+  }
+
+  /** Nothing changes when a newer code replaced the undelivered one meanwhile. */
+  private async takeBack(
+    email: string,
+    codeHash: string,
+    replaced: StaffLoginCode[],
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.staffLoginCode.deleteMany({ where: { email, codeHash } });
+      if (count === 1 && replaced.length > 0) {
+        await tx.staffLoginCode.createMany({ data: replaced, skipDuplicates: true });
+      }
+    });
   }
 
   /**
