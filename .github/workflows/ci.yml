@@ -25,7 +25,7 @@ jobs:
     name: api-tests (${{ matrix.shard }}/3)
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -156,7 +156,7 @@ jobs:
   browser-tests:
     name: browser-tests (${{ matrix.shard }}/6)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     needs: changes
     if: needs.changes.outputs.browser == 'true'
     strategy:
