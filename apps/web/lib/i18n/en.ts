@@ -66,6 +66,11 @@ export const en: Dict = {
     expected: 'Country currency',
     empty: 'No discrepancies.',
     zone: 'Time zone',
+    currencyLocked:
+      'The salon already has prices, visits or other amounts in {currency}. Choose a country with the same currency. Another currency needs a separate salon.',
+    shopClosed:
+      'The shop for clients and the Market do not work in this salon’s country yet. Selling at the salon works as usual.',
+    polishText: 'The ready text follows Polish law. Show it to a local lawyer before you use it.',
   },
   delivery: {
     method: 'Delivery method',
@@ -2039,8 +2044,7 @@ export const en: Dict = {
     timeZone: 'Country and time zone',
     timeZoneHint: 'Working hours, visits and emails use the time of this zone.',
     currency: 'Price currency',
-    currencyHint:
-      'Service prices and loyalty program amounts are in this currency. Changing it does not convert prices — correct them in “Services”.',
+    currencyHint: 'Service prices and loyalty program amounts are in this currency.',
     rebookTitle: 'Time for the next visit',
     rebookOn: 'Send clients a “Time for your next visit?” reminder',
     rebookDays: 'Days after the last visit',
@@ -2065,6 +2069,8 @@ export const en: Dict = {
     bonusTender: 'Bonuses',
     moreSettings: 'More settings',
     months: 'Validity (months)',
+    sameNumber: 'The number is the same in every currency, without conversion.',
+    otherBalance: 'Balance in another currency: {amount}',
     minBalance: 'Minimum balance ({currency})',
     spendCap: 'Maximum visit share paid with bonuses (%)',
     selectedOnly: 'Selected items only (empty = all)',

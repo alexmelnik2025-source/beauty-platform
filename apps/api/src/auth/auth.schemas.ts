@@ -1,6 +1,19 @@
 import { z } from 'zod';
 
-export const LOCALES = ['pl', 'uk', 'ru', 'en', 'tr', 'sq'] as const;
+export const LOCALES = [
+  'pl',
+  'uk',
+  'ru',
+  'en',
+  'tr',
+  'sq',
+  'lt',
+  'de',
+  'fr',
+  'es',
+  'it',
+  'pt',
+] as const;
 
 const email = z
   .string()

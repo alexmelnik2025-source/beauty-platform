@@ -16,6 +16,12 @@ const sizeWords: Record<Locale, string> = {
   ru: 'Выбрать объём',
   tr: 'Boyut seç',
   sq: 'Zgjidh madhësinë',
+  lt: 'Pasirinkti dydį',
+  de: 'Größe wählen',
+  fr: 'Choisir la taille',
+  es: 'Elegir tamaño',
+  it: 'Scegli formato',
+  pt: 'Escolher tamanho',
 };
 
 export function ProductName({ name, expanded = false }: { name: string; expanded?: boolean }) {

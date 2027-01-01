@@ -1,4 +1,4 @@
-import { enableTestMarket, clearTestMarkets } from './location-countries';
+import { enableTestMarket, clearTestMarkets, placeSalon } from './location-countries';
 import { openClientTab, openVisitsSignIn } from './client-tabs';
 import { stepCalendarDay } from './calendar-day-navigation';
 import { signInForBooking } from './booking-account';
@@ -1630,7 +1630,6 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   expect(salonPhotos).toHaveLength(1);
   expect(salonPhotos[0]!.contentType).toBe('image/jpeg');
   expect(salonPhotos[0]!.sizeBytes).toBeLessThan(3 * 1024 * 1024);
-  enableTestMarket('DE');
   enableTestMarket('TR');
   // The photos stay after reloading the page.
   await ownerPage.reload();
@@ -1647,8 +1646,12 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   await expect(salonCountry.locator('option[value="TR"]')).toHaveText('Turcja · TRY');
   await salonCountry.selectOption('DE');
   await expect(currency).toHaveValue('EUR');
+  // The prices and visits in złoty never become euro by themselves.
   await ownerPage.locator('form.page').getByRole('button', { name: 'Zapisz' }).click();
-  await expect(ownerPage.getByText('Zapisano')).toBeVisible();
+  await expect(ownerPage.locator('#salon-country-error')).toContainText('kwoty w PLN');
+  placeSalon(location.id, 'DE', 'EUR', 'Europe/Warsaw');
+  await ownerPage.reload();
+  await expect(currency).toHaveValue('EUR');
   await currency.scrollIntoViewIfNeeded();
   await shot(ownerPage, '67-owner-currency');
   // Task 204: saving reloads the session; let it finish before loading another page.
@@ -1669,11 +1672,10 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   await euroPage.close();
   // Back to złoty for the rest of the scenario.
   await ownerPage.waitForLoadState('networkidle');
+  placeSalon(location.id, 'PL', 'PLN', 'Europe/Warsaw');
   await ownerPage.goto('/pl/app/settings?s=salon');
-  await salonCountry.selectOption('PL');
+  await expect(salonCountry).toHaveValue('PL');
   await expect(currency).toHaveValue('PLN');
-  await ownerPage.locator('form.page').getByRole('button', { name: 'Zapisz' }).click();
-  await expect(ownerPage.getByText('Zapisano')).toBeVisible();
 
   clearTestMarkets();
   // The owner's calendar on a phone.
@@ -1936,7 +1938,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   );
   const anyone = await request.get(`/s/${location.slug}`, {
     maxRedirects: 0,
-    headers: { 'accept-language': 'de-DE,de;q=0.9' },
+    headers: { 'accept-language': 'nl-NL,nl;q=0.9' },
   });
   expect(anyone.headers()['location']).toMatch(new RegExp(`/pl/b/${location.slug}$`));
   // Only the booking page may be shown in another site's frame.

@@ -14,7 +14,8 @@ datasource db {
   provider = "postgresql"
 }
 
-/// tr = Turkish, sq = Albanian (booking, client app and emails; the cabinet falls back to English).
+/// Interface and message languages. tr = Turkish, sq = Albanian (the cabinet falls back to English);
+/// pt = European Portuguese.
 enum Locale {
   pl
   uk
@@ -22,6 +23,12 @@ enum Locale {
   en
   tr
   sq
+  lt
+  de
+  fr
+  es
+  it
+  pt
 
   @@map("locale")
 }
@@ -1761,6 +1768,8 @@ model LoyaltyAccount {
   id             String   @id @default(uuid(7)) @db.Uuid
   programId      String   @map("program_id") @db.Uuid
   customerId     String   @map("customer_id") @db.Uuid
+  /// ISO 4217. One account per currency: balances are never added up or converted.
+  currency       String   @default("PLN") @db.Char(3)
   balance        Int      @default(0)
   lifetimeEarned Int      @default(0) @map("lifetime_earned")
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -1771,7 +1780,7 @@ model LoyaltyAccount {
   transactions LoyaltyTransaction[]
   coupons      LoyaltyCoupon[]
 
-  @@unique([programId, customerId])
+  @@unique([programId, customerId, currency])
   @@index([customerId])
   @@map("loyalty_account")
 }

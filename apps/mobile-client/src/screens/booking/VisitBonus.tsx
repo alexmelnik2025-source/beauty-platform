@@ -21,6 +21,36 @@ const words = {
   ru: { pay: 'Заплатить бонусами', cancel: 'Отменить выбор бонусов', paid: 'Оплачено бонусами' },
   tr: { pay: 'Bonuslarla öde', cancel: 'Bonusları kaldır', paid: 'Bonuslarla ödendi' },
   sq: { pay: 'Paguaj me bonuse', cancel: 'Hiq bonuset', paid: 'Paguar me bonuse' },
+  lt: {
+    pay: 'Mokėti bonusais',
+    cancel: 'Nenaudoti bonusų',
+    paid: 'Sumokėta bonusais',
+  },
+  de: {
+    pay: 'Mit Bonus bezahlen',
+    cancel: 'Bonus nicht nutzen',
+    paid: 'Mit Bonus bezahlt',
+  },
+  fr: {
+    pay: 'Payer avec les bonus',
+    cancel: 'Ne pas utiliser les bonus',
+    paid: 'Payé avec les bonus',
+  },
+  es: {
+    pay: 'Pagar con bonus',
+    cancel: 'No usar los bonus',
+    paid: 'Pagado con bonus',
+  },
+  it: {
+    pay: 'Paga con i bonus',
+    cancel: 'Non usare i bonus',
+    paid: 'Pagato con i bonus',
+  },
+  pt: {
+    pay: 'Pagar com bónus',
+    cancel: 'Não usar o bónus',
+    paid: 'Pago com bónus',
+  },
 };
 
 function validAmount(value: number | undefined): value is number {
@@ -70,6 +100,7 @@ export async function selectVisitBonus(
 export function VisitBonus({
   api,
   hold,
+  currency = 'PLN',
   quoted,
   t,
   locale,
@@ -83,6 +114,7 @@ export function VisitBonus({
 }: {
   api: ClientApi;
   hold?: Hold;
+  currency?: string;
   quoted?: number;
   t: Dictionary;
   locale: Locale;
@@ -153,7 +185,7 @@ export function VisitBonus({
   if (paid)
     return (
       <Text>
-        {label.paid} {formatPrice(paid, 'PLN', locale)}
+        {label.paid} {formatPrice(paid, currency, locale)}
       </Text>
     );
   const full = selected || (quoted ?? available);
@@ -166,7 +198,7 @@ export function VisitBonus({
       />
     );
   if (!validAmount(amount) || !amount) return null;
-  const sum = formatPrice(amount, 'PLN', locale);
+  const sum = formatPrice(amount, currency, locale);
   async function toggle() {
     if (saving.current || disabled) return;
     saving.current = true;

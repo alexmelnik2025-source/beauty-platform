@@ -286,8 +286,10 @@ describe('The salon’s settings', () => {
       rewardGrosze: 2000,
       loyaltyEnabled: false,
       currency: 'PLN',
+      currencies: ['PLN'],
       friendsCame: 0,
       bonusesGivenGrosze: 0,
+      bonusesGiven: [{ currency: 'PLN', amountGrosze: 0 }],
     });
     const saved = await saveReferral({ friendPercent: 20, rewardGrosze: 3000 });
     expect(saved.status).toBe(200);
@@ -399,6 +401,7 @@ describe('The personal code', () => {
       code,
       friendPercent: 15,
       rewardGrosze: 2000,
+      currencies: ['PLN'],
       friends: [],
     });
     expect(await ctx.prisma.referralCode.count()).toBe(1);
@@ -708,7 +711,13 @@ describe('The reward', () => {
     const { id } = await friendVisit();
     const visitDay = day;
     expect((await card(anna))!.referral!.friends).toEqual([
-      { firstName: 'Marta', date: visitDay, status: 'waiting', rewardGrosze: 2000 },
+      {
+        firstName: 'Marta',
+        date: visitDay,
+        status: 'waiting',
+        rewardGrosze: 2000,
+        currency: 'PLN',
+      },
     ]);
     expect(await balance()).toBe(0);
     expect(await settings()).toMatchObject({ friendsCame: 0, bonusesGivenGrosze: 0 });
@@ -912,6 +921,7 @@ describe('Privacy', () => {
     const res = await ctx.http().get('/v1/client/loyalty').set(anna).expect(200);
     const mine = (res.body.items as Card[])[0]!;
     expect(Object.keys(mine.referral!.friends[0]!).sort()).toEqual([
+      'currency',
       'date',
       'firstName',
       'rewardGrosze',
@@ -954,7 +964,13 @@ describe('Privacy', () => {
     const mine = await card(anna);
     expect(mine!.balance).toBe(20);
     expect(mine!.referral!.friends).toEqual([
-      { firstName: null, date: expect.any(String), status: 'rewarded', rewardGrosze: 2000 },
+      {
+        firstName: null,
+        date: expect.any(String),
+        status: 'rewarded',
+        rewardGrosze: 2000,
+        currency: 'PLN',
+      },
     ]);
     expect(JSON.stringify(mine)).not.toContain('Marta');
     expect(await settings()).toMatchObject({ friendsCame: 1, bonusesGivenGrosze: 2000 });
@@ -1229,7 +1245,9 @@ describe('The push about the reward', () => {
 
   it('has its words in every client language, with the amount in złoty', () => {
     const reward = { salonName: 'Barber Centrum', rewardGrosze: 2000, currency: 'PLN' };
-    const bodies = (['pl', 'uk', 'ru', 'en', 'tr', 'sq'] as const).map((locale) => {
+    const bodies = (
+      ['pl', 'uk', 'ru', 'en', 'tr', 'sq', 'lt', 'de', 'fr', 'es', 'it', 'pt'] as const
+    ).map((locale) => {
       const text = referralRewardPushText(locale, reward);
       expect(text.title).toBe('Barber Centrum');
       return amount(text.body);
@@ -1241,6 +1259,12 @@ describe('The push about the reward', () => {
       'Your friend came: +20,00 zł in bonuses.',
       'Arkadaşınız geldi: +20,00 zł bonus.',
       'Miku juaj erdhi: +20,00 zł bonuse.',
+      'Apsilankė Jūsų draugas: +20,00 zł bonusų.',
+      'Ihre Empfehlung war da: +20,00 zł Bonusguthaben.',
+      'Votre ami est venu : +20,00 zł de bonus.',
+      'Su amigo ha venido: +20,00 zł de bonus.',
+      'Il Suo amico è venuto: +20,00 zł di bonus.',
+      'O seu amigo veio: +20,00 zł de bónus.',
     ]);
     expect(amount(referralRewardPushText('pl', { ...reward, rewardGrosze: 12550 }).body)).toBe(
       'Twój znajomy przyszedł: +125,50 zł w bonusach.',

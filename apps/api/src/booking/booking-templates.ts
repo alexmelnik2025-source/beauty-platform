@@ -2,7 +2,7 @@ import type { Locale } from '../generated/prisma/client';
 import { formatMoney } from '../common/currency';
 
 /**
- * Booking emails in the interface languages (pl, uk, ru, en, tr, sq). Polish is the reference text;
+ * Booking emails in the interface languages (pl, uk, ru, en, tr, sq, lt, de, fr, es, it, pt). Polish is the reference text;
  * the other versions must be proofread by native speakers before the beta.
  */
 
@@ -333,6 +333,277 @@ const WORDS: Record<Locale, Words> = {
       `Kodi juaj i konfirmimit për ${salon}: ${code}\n\nKodi është i vlefshëm 10 minuta. Nëse nuk keni bërë rezervim, injorojeni këtë email.`,
     codeSms: (code, salon) => `${code} — kodi i rezervimit në ${salon}. I vlefshëm 10 min.`,
   },
+  lt: {
+    confirmVisit: 'Patvirtinti vizitą',
+    moveVisit: 'Keisti laiką',
+    cancelVisit: 'Atšaukti',
+    reservedProducts: 'Salone Jūsų laukia',
+    salonProducts: (l) => `Klientas nori įsigyti: ${l} — atidėkite jam.`,
+    subjects: {
+      client_confirmation: 'Vizitas patvirtintas',
+      client_rescheduled: 'Vizito laikas pakeistas',
+      client_cancelled: 'Vizitas atšauktas',
+      client_reminder: 'Priminimas apie vizitą',
+      salon_new_booking: 'Nauja internetinė rezervacija',
+      salon_client_cancelled: 'Klientas atšaukė vizitą',
+      salon_client_rescheduled: 'Klientas pakeitė vizito laiką',
+      client_awaiting_approval: 'Rezervacija laukia salono patvirtinimo',
+      salon_approval_needed: 'Rezervacija, kurią reikia patvirtinti',
+    },
+    intro: {
+      client_confirmation: 'Jūsų vizitas patvirtintas.',
+      client_rescheduled: 'Jūsų vizito laikas pakeistas.',
+      client_cancelled: 'Jūsų vizitas atšauktas.',
+      client_reminder: 'Primename apie Jūsų vizitą.',
+      salon_new_booking: 'Nauja rezervacija internetu.',
+      salon_client_cancelled: 'Klientas atšaukė vizitą.',
+      salon_client_rescheduled: 'Klientas perkėlė vizitą į kitą laiką.',
+      client_awaiting_approval:
+        'Salonas patvirtins Jūsų rezervaciją — laikas Jums jau rezervuotas. Parašysime, kai salonas ją priims.',
+      salon_approval_needed:
+        'Klientas užsirezervavo vizitą internetu. Pagal apsaugos nuo atšaukimų taisykles šis vizitas laukia patvirtinimo — priimkite arba atšaukite jį kalendoriuje.',
+    },
+    service: 'Paslauga',
+    staff: 'Specialistas',
+    when: 'Laikas',
+    where: 'Adresas',
+    price: 'Kaina',
+    client: 'Klientas',
+    manage: 'Keisti arba atšaukti vizitą',
+    directions: 'Kaip nuvykti',
+    addToCalendar: 'Pridėti į kalendorių',
+    reason: 'Priežastis',
+    codeSubject: 'Rezervacijos patvirtinimo kodas',
+    codeText: (code, salon) =>
+      `Jūsų rezervacijos salone ${salon} patvirtinimo kodas: ${code}\n\nKodas galioja 10 minučių. Jei vizito nerezervavote, nekreipkite dėmesio į šį laišką.`,
+    codeSms: (code, salon) => `${code} - vizito kodas, ${salon}. Galioja 10 min.`,
+  },
+  de: {
+    confirmVisit: 'Termin bestätigen',
+    moveVisit: 'Termin verschieben',
+    cancelVisit: 'Absagen',
+    reservedProducts: 'Liegt im Salon für Sie bereit',
+    salonProducts: (l) => `Der Kunde möchte kaufen: ${l} — bitte zurücklegen.`,
+    subjects: {
+      client_confirmation: 'Termin bestätigt',
+      client_rescheduled: 'Termin verschoben',
+      client_cancelled: 'Termin abgesagt',
+      client_reminder: 'Erinnerung an Ihren Termin',
+      salon_new_booking: 'Neue Online-Buchung',
+      salon_client_cancelled: 'Kunde hat den Termin abgesagt',
+      salon_client_rescheduled: 'Kunde hat den Termin verschoben',
+      client_awaiting_approval: 'Ihre Buchung wartet auf Bestätigung durch den Salon',
+      salon_approval_needed: 'Buchung zu bestätigen',
+    },
+    intro: {
+      client_confirmation: 'Ihr Termin ist bestätigt.',
+      client_rescheduled: 'Ihr Termin wurde verschoben.',
+      client_cancelled: 'Ihr Termin wurde abgesagt.',
+      client_reminder: 'Wir erinnern Sie an Ihren Termin.',
+      salon_new_booking: 'Eine neue Online-Buchung.',
+      salon_client_cancelled: 'Ein Kunde hat seinen Termin abgesagt.',
+      salon_client_rescheduled: 'Ein Kunde hat seinen Termin verschoben.',
+      client_awaiting_approval:
+        'Der Salon bestätigt Ihre Buchung noch — die Zeit ist für Sie reserviert. Wir schreiben Ihnen, sobald der Salon sie annimmt.',
+      salon_approval_needed:
+        'Ein Kunde hat online gebucht. Nach den Regeln zum Schutz vor Absagen wartet dieser Termin auf Bestätigung — nehmen Sie ihn im Kalender an oder sagen Sie ihn ab.',
+    },
+    service: 'Leistung',
+    staff: 'Fachkraft',
+    when: 'Wann',
+    where: 'Adresse',
+    price: 'Preis',
+    client: 'Kunde',
+    manage: 'Termin ändern oder absagen',
+    directions: 'Route',
+    addToCalendar: 'Zum Kalender hinzufügen',
+    reason: 'Grund',
+    codeSubject: 'Ihr Bestätigungscode für die Buchung',
+    codeText: (code, salon) =>
+      `Ihr Bestätigungscode für die Buchung bei ${salon}: ${code}\n\nDer Code ist 10 Minuten gültig. Falls Sie nichts gebucht haben, ignorieren Sie diese E-Mail.`,
+    codeSms: (code, salon) => `${code} - Ihr Code für ${salon}. 10 Min. gültig.`,
+  },
+  // French puts a space before a colon: a label that gets ":" after it ends with a no-break one.
+  fr: {
+    confirmVisit: 'Confirmer le rendez-vous\u00a0',
+    moveVisit: 'Déplacer\u00a0',
+    cancelVisit: 'Annuler\u00a0',
+    reservedProducts: 'Vous attend au salon\u00a0',
+    salonProducts: (l) => `Le client souhaite acheter\u00a0: ${l} — mettez-le de côté.`,
+    subjects: {
+      client_confirmation: 'Rendez-vous confirmé',
+      client_rescheduled: 'Rendez-vous déplacé',
+      client_cancelled: 'Rendez-vous annulé',
+      client_reminder: 'Rappel de votre rendez-vous',
+      salon_new_booking: 'Nouvelle réservation en ligne',
+      salon_client_cancelled: 'Un client a annulé son rendez-vous',
+      salon_client_rescheduled: 'Un client a déplacé son rendez-vous',
+      client_awaiting_approval: 'Votre réservation attend la confirmation du salon',
+      salon_approval_needed: 'Réservation à confirmer',
+    },
+    intro: {
+      client_confirmation: 'Votre rendez-vous est confirmé.',
+      client_rescheduled: 'Votre rendez-vous a été déplacé.',
+      client_cancelled: 'Votre rendez-vous a été annulé.',
+      client_reminder: 'Nous vous rappelons votre rendez-vous.',
+      salon_new_booking: 'Une nouvelle réservation en ligne.',
+      salon_client_cancelled: 'Un client a annulé son rendez-vous.',
+      salon_client_rescheduled: 'Un client a déplacé son rendez-vous.',
+      client_awaiting_approval:
+        'Le salon va confirmer votre réservation — le créneau vous est réservé. Nous vous écrirons dès que le salon l’aura acceptée.',
+      salon_approval_needed:
+        'Un client a réservé en ligne. Selon les règles de protection contre les annulations, ce rendez-vous attend une confirmation — acceptez-le ou annulez-le dans le calendrier.',
+    },
+    service: 'Prestation\u00a0',
+    staff: 'Spécialiste\u00a0',
+    when: 'Date et heure\u00a0',
+    where: 'Adresse\u00a0',
+    price: 'Prix\u00a0',
+    client: 'Client\u00a0',
+    manage: 'Modifier ou annuler le rendez-vous\u00a0',
+    directions: 'Itinéraire\u00a0',
+    addToCalendar: 'Ajouter au calendrier\u00a0',
+    reason: 'Motif\u00a0',
+    codeSubject: 'Code de confirmation de la réservation',
+    codeText: (code, salon) =>
+      `Votre code de confirmation pour ${salon}\u00a0: ${code}\n\nLe code est valable 10 minutes. Si vous n’avez rien réservé, ignorez cet e-mail.`,
+    codeSms: (code, salon) => `${code} - code pour ${salon}. Valable 10 min.`,
+  },
+  es: {
+    confirmVisit: 'Confirmar la cita',
+    moveVisit: 'Cambiar la hora',
+    cancelVisit: 'Cancelar',
+    reservedProducts: 'Le espera en el salón',
+    salonProducts: (l) => `El cliente quiere comprar: ${l} — resérveselo.`,
+    subjects: {
+      client_confirmation: 'Cita confirmada',
+      client_rescheduled: 'La hora de la cita ha cambiado',
+      client_cancelled: 'Cita cancelada',
+      client_reminder: 'Recordatorio de su cita',
+      salon_new_booking: 'Nueva reserva online',
+      salon_client_cancelled: 'Un cliente ha cancelado su cita',
+      salon_client_rescheduled: 'Un cliente ha cambiado la hora de su cita',
+      client_awaiting_approval: 'Su reserva espera la confirmación del salón',
+      salon_approval_needed: 'Reserva por confirmar',
+    },
+    intro: {
+      client_confirmation: 'Su cita está confirmada.',
+      client_rescheduled: 'La hora de su cita ha cambiado.',
+      client_cancelled: 'Su cita se ha cancelado.',
+      client_reminder: 'Le recordamos su cita.',
+      salon_new_booking: 'Una nueva reserva por internet.',
+      salon_client_cancelled: 'Un cliente ha cancelado su cita.',
+      salon_client_rescheduled: 'Un cliente ha cambiado su cita a otra hora.',
+      client_awaiting_approval:
+        'El salón confirmará su reserva; la hora ya está guardada para usted. Le escribiremos cuando el salón la acepte.',
+      salon_approval_needed:
+        'Un cliente ha reservado online. Según las reglas de protección contra cancelaciones, esta cita espera confirmación: acéptela o cancélela en el calendario.',
+    },
+    service: 'Servicio',
+    staff: 'Profesional',
+    when: 'Fecha y hora',
+    where: 'Dirección',
+    price: 'Precio',
+    client: 'Cliente',
+    manage: 'Cambiar o cancelar la cita',
+    directions: 'Cómo llegar',
+    addToCalendar: 'Añadir al calendario',
+    reason: 'Motivo',
+    codeSubject: 'Código de confirmación de la reserva',
+    codeText: (code, salon) =>
+      `Su código de confirmación para ${salon}: ${code}\n\nEl código es válido durante 10 minutos. Si no ha hecho ninguna reserva, ignore este correo.`,
+    codeSms: (code, salon) => `${code} - su código para ${salon}. Válido 10 min.`,
+  },
+  it: {
+    confirmVisit: 'Conferma l’appuntamento',
+    moveVisit: 'Sposta',
+    cancelVisit: 'Annulla',
+    reservedProducts: 'La aspetta in salone',
+    salonProducts: (l) => `Il cliente vuole acquistare: ${l} — da mettere da parte.`,
+    subjects: {
+      client_confirmation: 'Appuntamento confermato',
+      client_rescheduled: 'Appuntamento spostato',
+      client_cancelled: 'Appuntamento annullato',
+      client_reminder: 'Promemoria: il Suo appuntamento',
+      salon_new_booking: 'Nuova prenotazione online',
+      salon_client_cancelled: 'Un cliente ha annullato l’appuntamento',
+      salon_client_rescheduled: 'Un cliente ha spostato l’appuntamento',
+      client_awaiting_approval: 'La prenotazione attende la conferma del salone',
+      salon_approval_needed: 'Prenotazione da confermare',
+    },
+    intro: {
+      client_confirmation: 'Il Suo appuntamento è confermato.',
+      client_rescheduled: 'Il Suo appuntamento è stato spostato.',
+      client_cancelled: 'Il Suo appuntamento è stato annullato.',
+      client_reminder: 'Le ricordiamo il Suo appuntamento.',
+      salon_new_booking: 'Una nuova prenotazione online.',
+      salon_client_cancelled: 'Un cliente ha annullato l’appuntamento.',
+      salon_client_rescheduled: 'Un cliente ha spostato l’appuntamento a un altro orario.',
+      client_awaiting_approval:
+        'Il salone confermerà la prenotazione: l’orario è già riservato per Lei. Le scriveremo quando il salone la accetterà.',
+      salon_approval_needed:
+        'Un cliente ha prenotato online. Secondo le regole di protezione dalle cancellazioni, questo appuntamento attende conferma: lo accetti o lo annulli nel calendario.',
+    },
+    service: 'Servizio',
+    staff: 'Specialista',
+    when: 'Data e ora',
+    where: 'Indirizzo',
+    price: 'Prezzo',
+    client: 'Cliente',
+    manage: 'Modifica o annulla l’appuntamento',
+    directions: 'Indicazioni stradali',
+    addToCalendar: 'Aggiungi al calendario',
+    reason: 'Motivo',
+    codeSubject: 'Codice di conferma della prenotazione',
+    codeText: (code, salon) =>
+      `Il Suo codice di conferma per ${salon}: ${code}\n\nIl codice è valido per 10 minuti. Se non ha effettuato una prenotazione, ignori questa e-mail.`,
+    codeSms: (code, salon) => `${code} - codice per ${salon}. Valido 10 min.`,
+  },
+  pt: {
+    confirmVisit: 'Confirmar a marcação',
+    moveVisit: 'Alterar o horário',
+    cancelVisit: 'Cancelar',
+    reservedProducts: 'À sua espera no salão',
+    salonProducts: (l) => `O cliente quer comprar: ${l} — reserve para ele.`,
+    subjects: {
+      client_confirmation: 'Marcação confirmada',
+      client_rescheduled: 'Horário da marcação alterado',
+      client_cancelled: 'Marcação cancelada',
+      client_reminder: 'Lembrete da sua marcação',
+      salon_new_booking: 'Nova marcação online',
+      salon_client_cancelled: 'Um cliente cancelou a marcação',
+      salon_client_rescheduled: 'Um cliente alterou o horário da marcação',
+      client_awaiting_approval: 'A sua marcação aguarda a confirmação do salão',
+      salon_approval_needed: 'Marcação por confirmar',
+    },
+    intro: {
+      client_confirmation: 'A sua marcação está confirmada.',
+      client_rescheduled: 'O horário da sua marcação foi alterado.',
+      client_cancelled: 'A sua marcação foi cancelada.',
+      client_reminder: 'Lembramos a sua marcação.',
+      salon_new_booking: 'Uma nova marcação pela internet.',
+      salon_client_cancelled: 'Um cliente cancelou a marcação.',
+      salon_client_rescheduled: 'Um cliente mudou a marcação para outro horário.',
+      client_awaiting_approval:
+        'O salão vai confirmar a sua marcação — o horário já está reservado para si. Escrevemos-lhe quando o salão a aceitar.',
+      salon_approval_needed:
+        'Um cliente fez uma marcação online. Segundo as regras de proteção contra cancelamentos, esta marcação aguarda confirmação — aceite-a ou cancele-a no calendário.',
+    },
+    service: 'Serviço',
+    staff: 'Profissional',
+    when: 'Data e hora',
+    where: 'Morada',
+    price: 'Preço',
+    client: 'Cliente',
+    manage: 'Alterar ou cancelar a marcação',
+    directions: 'Como chegar',
+    addToCalendar: 'Adicionar ao calendário',
+    reason: 'Motivo',
+    codeSubject: 'Código de confirmação da marcação',
+    codeText: (code, salon) =>
+      `O seu código de confirmação para ${salon}: ${code}\n\nO código é válido durante 10 minutos. Se não fez nenhuma marcação, ignore este e-mail.`,
+    codeSms: (code, salon) => `${code} - código para ${salon}. Válido 10 min.`,
+  },
 };
 
 export const LOCALE_TAGS: Record<Locale, string> = {
@@ -342,6 +613,12 @@ export const LOCALE_TAGS: Record<Locale, string> = {
   en: 'en-GB',
   tr: 'tr-TR',
   sq: 'sq-AL',
+  lt: 'lt-LT',
+  de: 'de-DE',
+  fr: 'fr-FR',
+  es: 'es-ES',
+  it: 'it-IT',
+  pt: 'pt-PT',
 };
 
 export function formatWhen(date: Date, timeZone: string, locale: Locale): string {
@@ -487,19 +764,42 @@ const BONUS_EXPIRING: Record<
     'Bonuslarınızın süresi yakında doluyor',
     (a, d, s) => `${s} salonundaki ${a} bonusunuzun süresi ${d} tarihinde doluyor.`,
   ],
+  lt: [
+    'Netrukus baigsis Jūsų bonusų galiojimas',
+    // The date goes first: it ends with "d." and would double the full stop.
+    (a, d, s) => `${d} baigsis ${a} bonusų galiojimas salone ${s}.`,
+  ],
+  de: [
+    'Ihr Bonusguthaben läuft bald ab',
+    (a, d, s) => `Bei ${s} läuft Ihr Bonusguthaben von ${a} am ${d} ab.`,
+  ],
+  fr: ['Vos bonus expirent bientôt', (a, d, s) => `Chez ${s}, ${a} de bonus expirent le ${d}.`],
+  es: [
+    'Sus bonus caducan pronto',
+    (a, d, s) => `En ${s}, ${a} de sus bonus caducan el ${d}.`,
+  ],
+  it: ['I Suoi bonus scadono presto', (a, d, s) => `Presso ${s}, ${a} di bonus scadono il ${d}.`],
+  pt: ['Os seus bónus expiram em breve', (a, d, s) => `Em ${s}, ${a} de bónus expiram a ${d}.`],
 };
 
 export function renderPointsExpiringEmail(
   locale: Locale,
-  input: { salonName: string; points: number; expiresAt: Date; timeZone: string },
+  input: {
+    salonName: string;
+    points: number;
+    currency: string;
+    expiresAt: Date;
+    timeZone: string;
+  },
 ): { subject: string; text: string } {
   const [subject, body] = BONUS_EXPIRING[locale];
-  const amount = formatPrice(input.points, 'PLN', locale);
+  const amount = formatPrice(input.points, input.currency, locale);
   const date = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
     timeZone: input.timeZone,
     day: 'numeric',
     month: 'long',
     year: 'numeric',
   }).format(input.expiresAt);
-  return { subject, text: body(amount, date, input.salonName) };
+  // The Russian and Ukrainian year ends with a full stop of its own ("2027 г.").
+  return { subject, text: body(amount, date, input.salonName).replace(/\.\.$/, '.') };
 }

@@ -91,6 +91,36 @@ const TEXTS: Record<
     text: (org, link, phone) =>
       `${org} ju fton të bashkoheni me ekipin.\n\nPër t'u bashkuar, hapni lidhjen (e vlefshme 7 ditë) dhe identifikohuni me kodin që do t'ju dërgojmë në këtë adresë emaili. Nuk nevojitet fjalëkalim as regjistrim:\n${link}\n\nMund të identifikoheni edhe në aplikacionin e sallonit me këtë adresë emaili${phone ? ` ose me numrin ${phone}` : ''}.\n\nNëse nuk e prisnit këtë ftesë, injorojeni këtë email.`,
   },
+  lt: {
+    subject: 'Kvietimas į komandą',
+    text: (org, link, phone) =>
+      `${org} kviečia Jus prisijungti prie savo komandos.\n\nNorėdami prisijungti, atidarykite nuorodą (galioja 7 dienas) ir įveskite kodą, kurį atsiųsime šiuo el. pašto adresu. Slaptažodžio ar registracijos nereikia:\n${link}\n\nTaip pat galite prisijungti salono programėlėje šiuo el. pašto adresu${phone ? ` arba numeriu ${phone}` : ''}.\n\nJei kvietimo nelaukėte, nekreipkite dėmesio į šį laišką.`,
+  },
+  de: {
+    subject: 'Einladung ins Team',
+    text: (org, link, phone) =>
+      `${org} lädt Sie in das Team ein.\n\nUm beizutreten, öffnen Sie den Link (7 Tage gültig) und melden Sie sich mit dem Code an, den wir an diese E-Mail-Adresse senden. Sie brauchen weder ein Passwort noch eine Registrierung:\n${link}\n\nSie können sich auch in der Salon-App mit dieser E-Mail-Adresse${phone ? ` oder der Nummer ${phone}` : ''} anmelden.\n\nFalls Sie keine Einladung erwarten, ignorieren Sie diese E-Mail.`,
+  },
+  fr: {
+    subject: 'Invitation à rejoindre l’équipe',
+    text: (org, link, phone) =>
+      `${org} vous invite à rejoindre son équipe.\n\nPour la rejoindre, ouvrez le lien (valable 7 jours) et connectez-vous avec le code que nous enverrons à cette adresse e-mail. Ni mot de passe ni inscription\u00a0:\n${link}\n\nVous pouvez aussi vous connecter à l’application du salon avec cette adresse e-mail${phone ? ` ou le numéro ${phone}` : ''}.\n\nSi vous n’attendiez pas cette invitation, ignorez cet e-mail.`,
+  },
+  es: {
+    subject: 'Invitación al equipo',
+    text: (org, link, phone) =>
+      `${org} le invita a unirse a su equipo.\n\nPara unirse, abra el enlace (válido durante 7 días) e inicie sesión con el código que enviaremos a este correo. No necesita contraseña ni registro:\n${link}\n\nTambién puede iniciar sesión en la aplicación del salón con este correo${phone ? ` o con el número ${phone}` : ''}.\n\nSi no esperaba esta invitación, ignore este correo.`,
+  },
+  it: {
+    subject: 'Invito nel team',
+    text: (org, link, phone) =>
+      `${org} La invita a entrare nel team.\n\nPer partecipare apra il link (valido 7 giorni) e acceda con il codice che invieremo a questo indirizzo e-mail. Non servono password né registrazione:\n${link}\n\nPuò accedere anche all’app del salone con questo indirizzo e-mail${phone ? ` o con il numero ${phone}` : ''}.\n\nSe non aspettava questo invito, ignori questa e-mail.`,
+  },
+  pt: {
+    subject: 'Convite para a equipa',
+    text: (org, link, phone) =>
+      `${org} convida-o(a) a juntar-se à equipa.\n\nPara aceitar, abra o link (válido durante 7 dias) e inicie sessão com o código que enviaremos para este e-mail. Não precisa de palavra-passe nem de registo:\n${link}\n\nTambém pode iniciar sessão na aplicação do salão com este e-mail${phone ? ` ou com o número ${phone}` : ''}.\n\nSe não esperava este convite, ignore este e-mail.`,
+  },
 };
 
 const invitationGone = (): AppException =>

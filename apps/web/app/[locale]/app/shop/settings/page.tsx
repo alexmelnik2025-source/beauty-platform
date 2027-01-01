@@ -18,6 +18,7 @@ import { errorText, useI18n } from '@/lib/i18n';
 export default function ShopSettingsPage() {
   const { t } = useI18n();
   const { orgId, location, role } = useSession();
+  const closed = location.clientShop === false;
   const base = `/v1/organizations/${orgId}/locations/${location.id}`;
   const [settings, setSettings] = useState<Location | null>(null);
   const [error, setError] = useState('');
@@ -40,8 +41,9 @@ export default function ShopSettingsPage() {
     <div className="page stack">
       <h1>{t.nav.shopSettings}</h1>
       {error && <ErrorBox>{error}</ErrorBox>}
-      {role === 'owner' && <SellerSettings key={base} />}
-      {settings?.id === location.id && (
+      {closed && <p className="muted">{t.salonCountry.shopClosed}</p>}
+      {role === 'owner' && !closed && <SellerSettings key={base} />}
+      {settings?.id === location.id && !closed && (
         <>
           <ShippingSettings key={base} base={base} loc={settings} onSaved={setSettings} />
           <ReservationDays base={base} loc={settings} onSaved={setSettings} />

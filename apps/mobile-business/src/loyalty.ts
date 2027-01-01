@@ -1,6 +1,7 @@
 import type { EarnRows, EarnService } from './earnRules';
 import { moneyLocale } from './money';
 import type {
+  LoyaltyAccount,
   LoyaltyProgram,
   LoyaltyProgramSave,
   LoyaltyReward,
@@ -368,4 +369,28 @@ function loyaltyFormatter(currency: string, locale: DayLocale, minimumFractionDi
 
 export function loyaltyMoney(value: number, currency: string, locale: DayLocale) {
   return loyaltyFormatter(currency, locale, 0).format(value);
+}
+
+/**
+ * The program has one set of numbers for every currency of the company's branches, not converted
+ * (owner 01.01.2027): "20 zł / 20 €", "zł / EUR".
+ */
+export const inCurrencies = (
+  currencies: readonly string[],
+  text: (currency: string) => string,
+): string => currencies.map(text).join(' / ');
+
+type Balances = Pick<
+  LoyaltyAccount,
+  'currency' | 'balance' | 'lifetimeEarned' | 'transactions' | 'accounts'
+>;
+
+/** The client's balance in the currency of the branch now open; the others are only shown. */
+export function accountIn<A extends Balances>(account: A, currency: string | undefined): A {
+  if (!currency || !Array.isArray(account?.accounts)) return account;
+  const own = account.accounts.find((a) => a.currency === currency);
+  return {
+    ...account,
+    ...(own ?? { currency, balance: 0, lifetimeEarned: 0, transactions: [] }),
+  };
 }

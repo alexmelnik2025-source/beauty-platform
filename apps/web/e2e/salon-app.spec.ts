@@ -1,4 +1,3 @@
-import { enableTestMarket, clearTestMarkets } from './location-countries';
 import { expect, test, type APIResponse, type Locator, type Page } from '@playwright/test';
 import { waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
@@ -59,8 +58,6 @@ async function json<T>(res: APIResponse): Promise<T> {
   expect(res.ok(), `${res.url()} → ${res.status()} ${await res.text()}`).toBeTruthy();
   return (res.status() === 204 ? undefined : await res.json()) as T;
 }
-
-test.afterEach(clearTestMarkets);
 
 test('the owner changes the salon from the business app (task 131)', async ({
   browser,
@@ -375,7 +372,6 @@ test('the owner changes the salon from the business app (task 131)', async ({
     expect(spoken.find((person) => person.displayName === 'Anna')!.languages).toContain('uk');
 
     // ── Task 323: country (time zone) and currency ──────────────────────────
-    enableTestMarket('CZ');
     await openSettingsSection('Kraj i waluta');
     await expect(app.getByLabel('Strefa czasowa: PL (Warsaw)')).toBeVisible();
     await app.getByRole('button', { name: 'Zmień: Strefa czasowa' }).click();
@@ -385,21 +381,27 @@ test('the owner changes the salon from the business app (task 131)', async ({
     await expect(app.getByLabel('Strefa czasowa: CZ (Prague)')).toBeVisible();
     await expect(app.getByLabel(/^Waluta cen: PLN/)).toBeVisible();
     await app.getByRole('button', { name: 'Zmień: Kraj salonu' }).click();
-    await app.getByLabel('Szukaj: Kraj salonu').fill('esko');
+    await app.getByLabel('Szukaj: Kraj salonu').fill('czech');
     await expect(app.getByRole('radio')).toHaveCount(1);
-    await expect(app.getByRole('radio', { name: 'Česko' })).toBeVisible();
+    await expect(app.getByRole('radio', { name: 'Czechy' })).toBeVisible();
     await app.getByRole('heading', { name: 'Kraj i waluta', exact: true }).scrollIntoViewIfNeeded();
     await shot(app, '323-business-app-salon-country');
-    await app.getByRole('radio', { name: 'Česko' }).click();
+    await app.getByRole('radio', { name: 'Czechy' }).click();
     await expect(app.getByLabel(/^Waluta cen: CZK/)).toBeVisible();
+    // The salon has prices in złoty: they never become koruna by themselves.
+    await app.getByRole('button', { name: 'Zapisz' }).click();
+    await expect(app.getByRole('alert')).toContainText('kwoty w PLN');
+    await app.getByRole('button', { name: 'Zmień: Kraj salonu' }).click();
+    await app.getByRole('radio', { name: 'Polska' }).click();
+    await app.getByRole('button', { name: 'Zmień: Strefa czasowa' }).click();
+    await app.getByRole('radio', { name: 'CZ (Prague)' }).click();
     await app.getByRole('button', { name: 'Zapisz' }).click();
     await expect(app.getByText('Zapisano.')).toBeVisible();
     await expect
       .poll(async () =>
         json<{ timezone: string; currency: string }>(await request.get(path, { headers: owner })),
       )
-      .toMatchObject({ country: 'CZ', timezone: 'Europe/Prague', currency: 'CZK' });
-    clearTestMarkets();
+      .toMatchObject({ country: 'PL', timezone: 'Europe/Prague', currency: 'PLN' });
 
     // ── Task 324: terms and privacy ─────────────────────────────────────────
     await openSettingsSection('Regulamin i dane klientów');

@@ -1485,6 +1485,7 @@ export function BookingScreen(props: {
             locale={locale}
             t={t}
             hold={hold}
+            currency={hold.currency}
             selected={bonus?.id === hold.holdId ? bonus.amount : 0}
             disabled={busy || promo.checking}
             fit={fitBonus}

@@ -38,6 +38,36 @@ const verifyEmail: Record<Locale, Template> = {
     text: (name, link, token) =>
       `Përshëndetje ${name},\n\nKonfirmoni adresën tuaj të emailit duke hapur lidhjen (e vlefshme 24 orë):\n${link}\n\nKodi: ${token}\n\nNëse nuk keni krijuar llogari, injorojeni këtë email.`,
   },
+  lt: {
+    subject: 'Patvirtinkite el. pašto adresą',
+    text: (name, link, token) =>
+      `Sveiki, ${name}!\n\nPatvirtinkite savo el. pašto adresą atidarę nuorodą (galioja 24 valandas):\n${link}\n\nKodas: ${token}\n\nJei paskyros nekūrėte, nekreipkite dėmesio į šį laišką.`,
+  },
+  de: {
+    subject: 'Bestätigen Sie Ihre E-Mail-Adresse',
+    text: (name, link, token) =>
+      `Guten Tag ${name},\n\nbestätigen Sie Ihre E-Mail-Adresse, indem Sie diesen Link öffnen (24 Stunden gültig):\n${link}\n\nCode: ${token}\n\nFalls Sie kein Konto erstellt haben, ignorieren Sie diese E-Mail.`,
+  },
+  fr: {
+    subject: 'Confirmez votre adresse e-mail',
+    text: (name, link, token) =>
+      `Bonjour ${name},\n\nConfirmez votre adresse e-mail en ouvrant ce lien (valable 24 heures)\u00a0:\n${link}\n\nCode\u00a0: ${token}\n\nSi vous n’avez pas créé de compte, ignorez cet e-mail.`,
+  },
+  es: {
+    subject: 'Confirme su correo electrónico',
+    text: (name, link, token) =>
+      `Hola, ${name}:\n\nConfirme su correo electrónico abriendo este enlace (válido durante 24 horas):\n${link}\n\nCódigo: ${token}\n\nSi no ha creado una cuenta, ignore este correo.`,
+  },
+  it: {
+    subject: 'Confermi il Suo indirizzo e-mail',
+    text: (name, link, token) =>
+      `Buongiorno ${name},\n\nconfermi il Suo indirizzo e-mail aprendo questo link (valido 24 ore):\n${link}\n\nCodice: ${token}\n\nSe non ha creato un account, ignori questa e-mail.`,
+  },
+  pt: {
+    subject: 'Confirme o seu e-mail',
+    text: (name, link, token) =>
+      `Olá, ${name}!\n\nConfirme o seu e-mail abrindo este link (válido durante 24 horas):\n${link}\n\nCódigo: ${token}\n\nSe não criou uma conta, ignore este e-mail.`,
+  },
 };
 
 const resetPassword: Record<Locale, Template> = {
@@ -70,6 +100,36 @@ const resetPassword: Record<Locale, Template> = {
     subject: 'Rivendosja e fjalëkalimit',
     text: (name, link, token) =>
       `Përshëndetje ${name},\n\nPër të vendosur një fjalëkalim të ri, hapni lidhjen (e vlefshme 1 orë):\n${link}\n\nKodi: ${token}\n\nNëse nuk e keni kërkuar rivendosjen, injorojeni këtë email — fjalëkalimi juaj nuk ndryshon.`,
+  },
+  lt: {
+    subject: 'Slaptažodžio keitimas',
+    text: (name, link, token) =>
+      `Sveiki, ${name}!\n\nNorėdami nustatyti naują slaptažodį, atidarykite nuorodą (galioja 1 valandą):\n${link}\n\nKodas: ${token}\n\nJei slaptažodžio keisti neprašėte, nekreipkite dėmesio į šį laišką — slaptažodis nepasikeis.`,
+  },
+  de: {
+    subject: 'Passwort zurücksetzen',
+    text: (name, link, token) =>
+      `Guten Tag ${name},\n\num ein neues Passwort festzulegen, öffnen Sie diesen Link (1 Stunde gültig):\n${link}\n\nCode: ${token}\n\nFalls Sie das nicht angefordert haben, ignorieren Sie diese E-Mail — Ihr Passwort bleibt unverändert.`,
+  },
+  fr: {
+    subject: 'Réinitialisation du mot de passe',
+    text: (name, link, token) =>
+      `Bonjour ${name},\n\nPour choisir un nouveau mot de passe, ouvrez ce lien (valable 1 heure)\u00a0:\n${link}\n\nCode\u00a0: ${token}\n\nSi vous n’avez rien demandé, ignorez cet e-mail — votre mot de passe ne change pas.`,
+  },
+  es: {
+    subject: 'Restablecer la contraseña',
+    text: (name, link, token) =>
+      `Hola, ${name}:\n\nPara elegir una contraseña nueva, abra este enlace (válido durante 1 hora):\n${link}\n\nCódigo: ${token}\n\nSi no lo ha solicitado, ignore este correo: su contraseña no cambiará.`,
+  },
+  it: {
+    subject: 'Reimpostazione della password',
+    text: (name, link, token) =>
+      `Buongiorno ${name},\n\nper scegliere una nuova password apra questo link (valido 1 ora):\n${link}\n\nCodice: ${token}\n\nSe non l’ha richiesto Lei, ignori questa e-mail: la password resta invariata.`,
+  },
+  pt: {
+    subject: 'Repor a palavra-passe',
+    text: (name, link, token) =>
+      `Olá, ${name}!\n\nPara definir uma nova palavra-passe, abra este link (válido durante 1 hora):\n${link}\n\nCódigo: ${token}\n\nSe não fez este pedido, ignore este e-mail — a sua palavra-passe não será alterada.`,
   },
 };
 

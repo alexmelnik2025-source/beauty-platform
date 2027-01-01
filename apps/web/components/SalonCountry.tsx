@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { components } from '@beauty/api-client';
 import { api } from '@/lib/api';
-import { useI18n } from '@/lib/i18n';
+import { LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { FieldError } from './ui';
 
 type Countries = components['schemas']['LocationCountries'];
@@ -53,6 +53,14 @@ export function CountryField({
   const id = company ? 'company-country' : 'salon-country';
   const unavailable = countries?.length === 0;
   const names = new Intl.DisplayNames([locale], { type: 'region' });
+  // Poland first, then by name: the list is long and typing a letter jumps to the name.
+  const rows = (countries ?? [])
+    .map((c) => ({ ...c, name: names.of(c.country) ?? c.name }))
+    .sort(
+      (a, b) =>
+        Number(b.country === 'PL') - Number(a.country === 'PL') ||
+        a.name.localeCompare(b.name, LOCALE_TAGS[locale]),
+    );
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
@@ -72,9 +80,9 @@ export function CountryField({
             {value || t.salonCountry.choose}
           </option>
         )}
-        {countries?.map((c) => (
+        {rows.map((c) => (
           <option key={c.country} value={c.country}>
-            {names.of(c.country) ?? c.name}
+            {c.name}
             {company ? '' : ' · ' + c.currency}
           </option>
         ))}

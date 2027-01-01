@@ -52,6 +52,36 @@ export const NO_SHOW_WORDS: Record<Locale, Words> = {
     text: 'Përshëndetje {name},\n\nkishim një takim më {date} në orën {time} ({service}), por nuk arritëm të takohemi. E kuptojmë — ndonjëherë ndodhin gjëra.\n\nNëse dëshironi, zgjidhni një orar të ri që ju përshtatet:\n{link}\n\nShihemi së shpejti!\n{salon}',
     button: 'Rezervo një orar të ri',
   },
+  lt: {
+    subject: 'Pasirinkite naują laiką — {salon}',
+    text: 'Sveiki, {name}!\n\nBuvome susitarę {date}, {time} ({service}), bet susitikti nepavyko. Suprantame — visko pasitaiko.\n\nJei norite, pasirinkite naują patogų laiką:\n{link}\n\nIki pasimatymo!\n{salon}',
+    button: 'Pasirinkti naują laiką',
+  },
+  de: {
+    subject: 'Neuen Termin buchen — {salon}',
+    text: 'Guten Tag {name},\n\nwir hatten am {date} um {time} Uhr einen Termin ({service}), haben uns aber leider nicht gesehen. Das verstehen wir — manchmal kommt etwas dazwischen.\n\nWenn Sie möchten, wählen Sie einen neuen passenden Termin:\n{link}\n\nBis bald!\n{salon}',
+    button: 'Neuen Termin buchen',
+  },
+  fr: {
+    subject: 'Choisissez un nouveau créneau — {salon}',
+    text: 'Bonjour {name},\n\nNous avions rendez-vous le {date} à {time} ({service}), mais nous ne nous sommes pas vus. Nous comprenons — un imprévu peut arriver.\n\nSi vous le souhaitez, choisissez un nouveau créneau qui vous convient\u00a0:\n{link}\n\nÀ bientôt\u00a0!\n{salon}',
+    button: 'Choisir un nouveau créneau',
+  },
+  es: {
+    subject: 'Reserve una nueva cita — {salon}',
+    text: 'Hola, {name}:\n\nTeníamos una cita el {date} a las {time} ({service}), pero no pudimos vernos. Lo entendemos: a veces surgen imprevistos.\n\nSi lo desea, elija una nueva hora que le venga bien:\n{link}\n\n¡Hasta pronto!\n{salon}',
+    button: 'Reservar una nueva cita',
+  },
+  it: {
+    subject: 'Prenoti un nuovo appuntamento — {salon}',
+    text: 'Buongiorno {name},\n\navevamo un appuntamento il {date} alle {time} ({service}), ma non siamo riusciti a vederci. Capiamo: a volte capita un imprevisto.\n\nSe lo desidera, scelga un nuovo orario comodo per Lei:\n{link}\n\nA presto!\n{salon}',
+    button: 'Scegli un nuovo orario',
+  },
+  pt: {
+    subject: 'Escolha um novo horário — {salon}',
+    text: 'Olá, {name}!\n\nTínhamos uma marcação a {date} às {time} ({service}), mas não nos chegámos a encontrar. Compreendemos — por vezes surgem imprevistos.\n\nSe quiser, escolha um novo horário que lhe dê jeito:\n{link}\n\nAté breve!\n{salon}',
+    button: 'Escolher um novo horário',
+  },
 };
 
 function fill(text: string, values: Record<string, string>): string {

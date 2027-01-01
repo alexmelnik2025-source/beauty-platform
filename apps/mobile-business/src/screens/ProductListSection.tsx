@@ -627,6 +627,7 @@ export function ProductListSection(props: {
             api={api}
             loadCard={loadCard}
             salon={salon}
+            closed={inventory?.clientShop === false}
             onReload={onReload}
             locale={props.locale}
             expanded={expandedId === x.id}
@@ -1049,6 +1050,7 @@ const ProductRow = memo(function ProductRow({
   api,
   loadCard,
   salon,
+  closed,
   locale,
   expanded,
   primary,
@@ -1062,6 +1064,7 @@ const ProductRow = memo(function ProductRow({
   api: BusinessApi;
   loadCard: (id: string) => Promise<CatalogProduct>;
   salon: SalonChoice;
+  closed: boolean;
   locale: Locale;
   expanded: boolean;
   primary: ReactNode;
@@ -1123,6 +1126,7 @@ const ProductRow = memo(function ProductRow({
           salon={salon}
           t={t}
           card={card}
+          closed={closed}
           onReload={onReload}
         >
           {children}

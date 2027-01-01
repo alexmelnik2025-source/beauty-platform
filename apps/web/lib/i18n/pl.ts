@@ -65,6 +65,12 @@ export const pl = {
     expected: 'Waluta kraju',
     empty: 'Brak rozbieżności.',
     zone: 'Strefa czasowa',
+    currencyLocked:
+      'W salonie są już ceny, wizyty lub inne kwoty w {currency}. Wybierz kraj z tą samą walutą. Dla innej waluty potrzebny jest osobny salon.',
+    shopClosed:
+      'Sklep dla klientów i Market jeszcze nie działają w kraju tego salonu. W salonie sprzedajesz normalnie.',
+    polishText:
+      'Gotowy tekst napisano według polskich przepisów. Zanim go użyjesz, pokaż go miejscowemu prawnikowi.',
   },
   delivery: {
     method: 'Sposób odbioru',
@@ -2033,8 +2039,7 @@ export const pl = {
     timeZone: 'Kraj i strefa czasowa',
     timeZoneHint: 'Godziny pracy, wizyty i e-maile są w czasie tej strefy.',
     currency: 'Waluta cen',
-    currencyHint:
-      'Ceny usług i kwoty w programie lojalnościowym są w tej walucie. Zmiana waluty nie przelicza cen — popraw je w „Usługi”.',
+    currencyHint: 'Ceny usług i kwoty w programie lojalnościowym są w tej walucie.',
     rebookTitle: 'Pora na kolejną wizytę',
     rebookOn: 'Wysyłaj klientom przypomnienie „Pora na kolejną wizytę?”',
     rebookDays: 'Ile dni po ostatniej wizycie',
@@ -2059,6 +2064,8 @@ export const pl = {
     bonusTender: 'Bonusy',
     moreSettings: 'Więcej ustawień',
     months: 'Ważność (mies.)',
+    sameNumber: 'Liczba jest taka sama w każdej walucie, bez przeliczania.',
+    otherBalance: 'Saldo w innej walucie: {amount}',
     minBalance: 'Od salda ({currency})',
     spendCap: 'Maksymalnie % wizyty bonusami',
     selectedOnly: 'Tylko wybrane (puste = wszystkie)',

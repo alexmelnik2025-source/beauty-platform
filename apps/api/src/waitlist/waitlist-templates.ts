@@ -156,6 +156,121 @@ const WORDS: Record<Locale, Words> = {
     answer: 'Konfirmoni ose refuzoni',
     next: 'Nëse nuk përgjigjeni, do t’ia ofrojmë personit tjetër në listë.',
   },
+  lt: {
+    joinedSubject: 'Jūs laukiančiųjų sąraše',
+    joinedHold: (m) =>
+      `Kai atsilaisvins laikas, palaikysime jį Jums ${m} ${minuteUnit('lt', m, 'minutę', 'minučių', 'minutes')} — tereikės patvirtinti programėlėje arba el. laiške.`,
+    joined: (what, day) =>
+      `Įtraukėme Jus į laukiančiųjų sąrašą: ${what}, ${day}. Kai atsilaisvins laikas, Jums parašysime.`,
+    freeSubject: 'Atsilaisvino laikas',
+    free: (what, day, times) =>
+      `Atsilaisvino laikas: ${what}, ${day}. Laisvi laikai: ${times}. Kas pirmesnis, tam ir atiteks.`,
+    // No preposition: it would change the ending of the name.
+    at: (name) => `– ${name}`,
+    book: 'Rezervuoti',
+    leave: 'Nebenorite laukti? Išeikite iš sąrašo',
+    once: 'Parašysime tik vieną kartą.',
+    offerSubject: 'Jūsų laukia laisvas laikas',
+    offer: (what, day, time, minutes) =>
+      `Atsilaisvino laikas: ${what}, ${day}, ${time}. Palaikysime jį Jums ${minutes} ${minuteUnit('lt', minutes, 'minutę', 'minučių', 'minutes')}.`,
+    answer: 'Patvirtinkite arba atsisakykite',
+    next: 'Jei neatsakysite, pasiūlysime jį kitam žmogui iš sąrašo.',
+  },
+  de: {
+    joinedSubject: 'Sie stehen auf der Warteliste',
+    joinedHold: (m) =>
+      `Sobald ein Termin frei wird, halten wir ihn ${m} ${minuteUnit('de', m, 'Minute', 'Minuten')} für Sie frei — bestätigen Sie ihn einfach in der App oder in der E-Mail.`,
+    joined: (what, day) =>
+      `Sie stehen auf der Warteliste: ${what}, ${day}. Sobald ein Termin frei wird, schreiben wir Ihnen.`,
+    freeSubject: 'Ein Termin ist frei geworden',
+    free: (what, day, times) =>
+      `Ein Termin ist frei geworden: ${what}, ${day}. Freie Zeiten: ${times}. Wer zuerst kommt, mahlt zuerst.`,
+    at: (name) => `bei ${name}`,
+    book: 'Buchen',
+    leave: 'Sie möchten nicht mehr warten? Liste verlassen',
+    once: 'Wir schreiben nur einmal.',
+    offerSubject: 'Ein Termin wartet auf Sie',
+    offer: (what, day, time, minutes) =>
+      `Ein Termin ist frei geworden: ${what}, ${day}, ${time} Uhr. Wir halten ihn ${minutes} ${minuteUnit('de', minutes, 'Minute', 'Minuten')} für Sie frei.`,
+    answer: 'Bestätigen oder ablehnen',
+    next: 'Wenn Sie nicht antworten, bieten wir ihn der nächsten Person auf der Liste an.',
+  },
+  fr: {
+    joinedSubject: 'Vous êtes sur la liste d’attente',
+    joinedHold: (m) =>
+      `Dès qu’un créneau se libère, nous vous le gardons ${m} ${minuteUnit('fr', m, 'minute', 'minutes')} — il suffit de le confirmer dans l’application ou dans l’e-mail.`,
+    joined: (what, day) =>
+      `Vous êtes sur la liste d’attente\u00a0: ${what}, ${day}. Dès qu’un créneau se libère, nous vous écrirons.`,
+    freeSubject: 'Un créneau s’est libéré\u00a0',
+    free: (what, day, times) =>
+      `Un créneau s’est libéré\u00a0: ${what}, ${day}. Heures libres\u00a0: ${times}. Premier arrivé, premier servi.`,
+    at: (name) => `avec ${name}`,
+    book: 'Réserver\u00a0',
+    leave: 'Vous ne voulez plus attendre\u00a0? Quittez la liste\u00a0',
+    once: 'Nous n’écrivons qu’une seule fois.',
+    offerSubject: 'Un créneau vous attend\u00a0',
+    offer: (what, day, time, minutes) =>
+      `Un créneau s’est libéré\u00a0: ${what}, ${day}, à ${time}. Nous vous le gardons ${minutes} ${minuteUnit('fr', minutes, 'minute', 'minutes')}.`,
+    answer: 'Confirmez ou refusez\u00a0',
+    next: 'Sans réponse de votre part, nous le proposerons à la personne suivante sur la liste.',
+  },
+  es: {
+    joinedSubject: 'Está en la lista de espera',
+    joinedHold: (m) =>
+      `Cuando se libere una hora, se la guardaremos durante ${m} ${minuteUnit('es', m, 'minuto', 'minutos')}: basta con confirmarla en la aplicación o en el correo.`,
+    joined: (what, day) =>
+      `Está en la lista de espera: ${what}, ${day}. Cuando se libere una hora, le escribiremos.`,
+    freeSubject: 'Se ha liberado una hora',
+    free: (what, day, times) =>
+      `Se ha liberado una hora: ${what}, ${day}. Horas libres: ${times}. Por orden de llegada.`,
+    at: (name) => `con ${name}`,
+    book: 'Reservar',
+    leave: '¿Ya no quiere esperar? Salga de la lista',
+    once: 'Solo escribimos una vez.',
+    offerSubject: 'Hay una hora esperándole',
+    offer: (what, day, time, minutes) =>
+      `Se ha liberado una hora: ${what}, ${day}, ${time}. Se la guardamos durante ${minutes} ${minuteUnit('es', minutes, 'minuto', 'minutos')}.`,
+    answer: 'Confirme o rechace',
+    next: 'Si no responde, se la ofreceremos a la siguiente persona de la lista.',
+  },
+  it: {
+    joinedSubject: 'È in lista d’attesa',
+    joinedHold: (m) =>
+      `Quando si libera un orario, lo terremo per Lei per ${m} ${minuteUnit('it', m, 'minuto', 'minuti')}: basta confermarlo nell’app o nell’e-mail.`,
+    joined: (what, day) =>
+      `È in lista d’attesa: ${what}, ${day}. Quando si libera un orario, Le scriveremo.`,
+    freeSubject: 'Si è liberato un orario',
+    free: (what, day, times) =>
+      `Si è liberato un orario: ${what}, ${day}. Orari liberi: ${times}. Chi prima arriva, prima prenota.`,
+    at: (name) => `con ${name}`,
+    book: 'Prenota',
+    leave: 'Non vuole più aspettare? Esca dalla lista',
+    once: 'Scriviamo una sola volta.',
+    offerSubject: 'Un orario La aspetta',
+    offer: (what, day, time, minutes) =>
+      `Si è liberato un orario: ${what}, ${day}, ore ${time}. Lo teniamo per Lei per ${minutes} ${minuteUnit('it', minutes, 'minuto', 'minuti')}.`,
+    answer: 'Confermi o rifiuti',
+    next: 'Se non risponde, lo proporremo alla persona successiva in lista.',
+  },
+  pt: {
+    joinedSubject: 'Está na lista de espera',
+    joinedHold: (m) =>
+      `Quando um horário ficar livre, guardamo-lo para si durante ${m} ${minuteUnit('pt', m, 'minuto', 'minutos')} — basta confirmá-lo na aplicação ou no e-mail.`,
+    joined: (what, day) =>
+      `Está na lista de espera: ${what}, ${day}. Quando um horário ficar livre, escrevemos-lhe.`,
+    freeSubject: 'Ficou livre um horário',
+    free: (what, day, times) =>
+      `Ficou livre um horário: ${what}, ${day}. Horas livres: ${times}. Por ordem de chegada.`,
+    at: (name) => `com ${name}`,
+    book: 'Marcar',
+    leave: 'Já não quer esperar? Saia da lista',
+    once: 'Só escrevemos uma vez.',
+    offerSubject: 'Há um horário à sua espera',
+    offer: (what, day, time, minutes) =>
+      `Ficou livre um horário: ${what}, ${day}, às ${time}. Guardamo-lo para si durante ${minutes} ${minuteUnit('pt', minutes, 'minuto', 'minutos')}.`,
+    answer: 'Confirme ou recuse',
+    next: 'Se não responder, vamos propô-lo à pessoa seguinte da lista.',
+  },
 };
 
 function dayText(date: string, locale: Locale): string {

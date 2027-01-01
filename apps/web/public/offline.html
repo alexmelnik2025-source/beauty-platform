@@ -50,5 +50,31 @@
       <p lang="en">No connection. Check your internet.</p>
       <button type="button" onclick="location.reload()">Spróbuj ponownie</button>
     </main>
+    <script>
+      // The page that did not open keeps its address, so its language is known.
+      var TEXT = {
+        lt: ['Nėra ryšio', 'Patikrinkite internetą ir bandykite dar kartą.', 'Bandyti dar kartą'],
+        de: [
+          'Keine Verbindung',
+          'Prüfen Sie das Internet und versuchen Sie es noch einmal.',
+          'Nochmal versuchen',
+        ],
+        fr: ['Pas de connexion', 'Vérifiez votre connexion et réessayez.', 'Réessayer'],
+        es: ['Sin conexión', 'Compruebe internet e inténtelo de nuevo.', 'Reintentar'],
+        it: ['Nessuna connessione', 'Controlli la connessione e riprovi.', 'Riprova'],
+        pt: ['Sem ligação', 'Verifique a internet e tente novamente.', 'Tentar novamente'],
+      };
+      var lang = location.pathname.split('/')[1];
+      if (Object.prototype.hasOwnProperty.call(TEXT, lang)) {
+        document.documentElement.lang = lang;
+        document.title = 'GESTALT — ' + TEXT[lang][0];
+        document.querySelector('h1').textContent = TEXT[lang][0];
+        document.querySelectorAll('p').forEach(function (p, i) {
+          if (i) p.remove();
+          else p.textContent = TEXT[lang][1];
+        });
+        document.querySelector('button').textContent = TEXT[lang][2];
+      }
+    </script>
   </body>
 </html>

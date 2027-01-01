@@ -143,9 +143,7 @@ async function resolveReferral(
     where: { organizationId_code: { organizationId, code } },
     select: { id: true, customerId: true, customer: { select: { phone: true } } },
   });
-  // Salon bonuses exist in PLN only (see LoyaltyLedger.earnForVisit): no reward, no code.
-  const terms =
-    referral && visit.location.currency === 'PLN' ? await activeReferral(db, organizationId) : null;
+  const terms = referral ? await activeReferral(db, organizationId) : null;
   if (!referral || !terms) throw promoError('NOT_FOUND');
   const priceGrosze = visit.listPriceGrosze ?? visit.priceGrosze;
   const discountGrosze = Math.floor((priceGrosze * terms.friendPercent) / 100);

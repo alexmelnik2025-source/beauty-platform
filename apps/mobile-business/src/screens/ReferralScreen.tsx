@@ -5,6 +5,7 @@ import { percentText } from '../commissions';
 import { errorText } from '../errors';
 import { FormField } from '../formFields';
 import type { Dictionary } from '../i18n';
+import { inCurrencies } from '../loyalty';
 import { currencySign } from '../money';
 import { screenRead } from '../network';
 import {
@@ -155,7 +156,12 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
     }
   }
 
-  const currency = settings?.currency ?? salon.currency;
+  const currencies = settings?.currencies?.length
+    ? settings.currencies
+    : [settings?.currency ?? salon.currency];
+  const reward = (value: number) =>
+    inCurrencies(currencies, (currency) => referralMoney(value, currency, locale));
+  const rewardLabel = w.otherReward.replace('{currency}', inCurrencies(currencies, currencySign));
   const ready = settings && draft && settings.loyaltyEnabled;
   return (
     <VisitActionLayout
@@ -210,7 +216,7 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
           {error === w.changed && (
             <Text style={s.text}>
               {w.current} · {percentText(settings.friendPercent, locale)} ·{' '}
-              {referralMoney(settings.rewardGrosze, currency, locale)}
+              {reward(settings.rewardGrosze)}
             </Text>
           )}
           <Card>
@@ -283,7 +289,7 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
                 label={w.reward}
                 options={REWARD_AMOUNTS.map((value) => ({
                   value,
-                  label: referralMoney(value, currency, locale),
+                  label: reward(value),
                 }))}
                 other={w.other}
                 value={draft.reward}
@@ -291,8 +297,8 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
               />
               {draft.reward === 'other' && (
                 <FormField
-                  accessibilityLabel={w.otherReward.replace('{currency}', currencySign(currency))}
-                  placeholder={w.otherReward.replace('{currency}', currencySign(currency))}
+                  accessibilityLabel={rewardLabel}
+                  placeholder={rewardLabel}
                   placeholderTextColor={colors.muted}
                   style={s.input}
                   editable={!busy}
@@ -304,6 +310,7 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
                 />
               )}
               <Text style={s.muted}>{w.rewardHint}</Text>
+              {currencies.length > 1 && <Text style={s.muted}>{t.loyalty.sameNumber}</Text>}
             </View>
           </Card>
           <Card>
@@ -315,7 +322,13 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
               <View style={[s.counter, s.divided]}>
                 <Text style={[s.text, s.grow]}>{w.bonusesGiven}</Text>
                 <Text style={s.number}>
-                  {referralMoney(settings.bonusesGivenGrosze, currency, locale)}
+                  {(
+                    settings.bonusesGiven ?? [
+                      { currency: currencies[0]!, amountGrosze: settings.bonusesGivenGrosze },
+                    ]
+                  )
+                    .map((sum) => referralMoney(sum.amountGrosze, sum.currency, locale))
+                    .join(' · ')}
                 </Text>
               </View>
             </View>

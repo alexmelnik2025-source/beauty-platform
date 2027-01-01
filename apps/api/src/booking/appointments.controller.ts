@@ -28,6 +28,7 @@ import { Idempotent } from '../common/idempotency.interceptor';
 import { ApiZodBody, ApiZodResponse } from '../common/openapi';
 import type { AuthContext, MembershipContext } from '../common/request-context';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { CSV_LOCALES } from '../reports/visits-csv';
 import {
   applyVisitCouponSchema,
   removeVisitCouponSchema,
@@ -514,7 +515,7 @@ export class CustomersController {
     description:
       'Semicolon-separated, UTF-8 with a byte order mark (opens in Excel). Every export is written to the audit log.',
   })
-  @ApiQuery({ name: 'lang', required: false, enum: ['pl', 'uk', 'ru', 'en'] })
+  @ApiQuery({ name: 'lang', required: false, enum: CSV_LOCALES })
   @ApiProduces('text/csv')
   @ApiOkResponse({ description: 'The CSV file', schema: { type: 'string' } })
   async exportCsv(

@@ -11,6 +11,12 @@ it.each([
   ['en', 'minute', 'minutes', 'minutes', 'minutes', 'minutes', 'minutes'],
   ['tr', 'dakika', 'dakika', 'dakika', 'dakika', 'dakika', 'dakika'],
   ['sq', 'minutë', 'minuta', 'minuta', 'minuta', 'minuta', 'minuta'],
+  ['lt', 'minutę', 'minutes', 'minutes', 'minučių', 'minutę', 'minutes'],
+  ['de', 'Minute', 'Minuten', 'Minuten', 'Minuten', 'Minuten', 'Minuten'],
+  ['fr', 'minute', 'minutes', 'minutes', 'minutes', 'minutes', 'minutes'],
+  ['es', 'minuto', 'minutos', 'minutos', 'minutos', 'minutos', 'minutos'],
+  ['it', 'minuto', 'minuti', 'minuti', 'minuti', 'minuti', 'minuti'],
+  ['pt', 'minuto', 'minutos', 'minutos', 'minutos', 'minutos', 'minutos'],
 ] as const)('uses the remaining minutes in a %s waitlist offer', (locale, ...forms) => {
   const link = `https://example.org/${locale}/wo/offer`;
   const values = [1, 2, 5, 12, 21, 22];

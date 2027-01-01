@@ -418,6 +418,18 @@ fieldset.field > legend {
   font-weight: 600;
 }
 
+/* The public pages offer every language: three across, so that the list fits a small phone. */
+.lang-menu__list--all {
+  grid-template-columns: repeat(3, 48px);
+}
+
+.lang-menu__list--all a {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0;
+}
+
 /* ── App shell ────────────────────────────────────────── */
 
 .shell {
@@ -4253,6 +4265,11 @@ ul.wish-photos {
 @media (max-width: 480px) {
   .client-nav-link {
     white-space: nowrap;
+  }
+
+  /* "As minhas marcações" at 200% text is wider than a 320 px screen. */
+  :lang(pt) .client-nav-link {
+    white-space: normal;
   }
 
   .client-nav-hint {

@@ -6163,7 +6163,7 @@ export interface components {
             }[];
             productsGrosze?: number;
             voucherGrosze?: number;
-            /** @description Amount this visit can pay now from the client’s balance in this salon, in PLN grosze */
+            /** @description Amount this visit can pay now from the client’s balance in this salon, in hundredths of its currency */
             availableBonusGrosze?: number;
             history: {
                 type: string;
@@ -7103,7 +7103,7 @@ export interface components {
             person: {
                 email: string;
                 /** @enum {string} */
-                locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                 /** @description "Mój dzień urodzin": "MM-DD" typed by the client in the app; null = none */
                 birthday: string | null;
                 createdAt: string;
@@ -7118,7 +7118,7 @@ export interface components {
                     phone: string;
                     email: string | null;
                     /** @enum {string} */
-                    locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                     /** @description "MM-DD", no year, if the salon or the client wrote it down (task 240) */
                     birthday: string | null;
                     createdAt: string;
@@ -7198,7 +7198,9 @@ export interface components {
                 }[];
                 /** @description Loyalty cards in this salon (one per program) */
                 loyalty: {
-                    /** @description Bonus balance in złoty */
+                    /** @description ISO 4217 of the bonuses in this salon */
+                    currency?: string;
+                    /** @description Bonus balance in `currency` */
                     balance: number;
                     lifetimeEarned: number;
                     history: {
@@ -7356,22 +7358,22 @@ export interface components {
                 };
                 /** @description A location of the salon that takes online booking */
                 bookingSlug: string | null;
-                /** @description ISO 4217; the amounts in earning are in hundredths of it */
+                /** @description ISO 4217 of the bonuses; the amounts in earning are in hundredths of it */
                 currency: string;
                 /** @description false: the salon switched the program off; coupons already taken are shown */
                 enabled: boolean;
                 /** @enum {string} */
                 mode: "stamps" | "points";
-                /** @description Salon bonus balance in PLN */
+                /** @description Salon bonus balance in `currency` */
                 balance: number;
                 lifetimeEarned: number;
                 /** @description How my bonuses may be spent now; null = the salon has the program off */
                 spending?: {
                     /** @description Bonuses pay at most this share of a visit; 0 = nothing */
                     percent: number;
-                    /** @description PLN that must be collected before they may be used */
+                    /** @description What must be collected before they may be used */
                     minimumBalance: number;
-                    /** @description PLN still to collect until then; 0 = enough already */
+                    /** @description Still to collect until then; 0 = enough already */
                     missing: number;
                     /** @description Not every service or product may be paid with bonuses */
                     partly: boolean;
@@ -7437,13 +7439,35 @@ export interface components {
                     id: string;
                     /** @enum {string} */
                     type: "earn" | "reverse" | "redeem" | "adjust" | "expire";
-                    /** @description Signed PLN: + earned, − taken back or spent */
+                    /** @description Signed, in `currency`: + earned, − taken back or spent */
                     points: number;
                     balanceAfter: number;
                     /** @description The visit it was for, if any */
                     serviceName: string | null;
                     expiresAt: string | null;
                     createdAt: string;
+                }[];
+                /** @description A balance per currency of the salon’s branches, never added up or converted; the first one is also in the fields of the card itself */
+                accounts?: {
+                    /** @description ISO 4217 */
+                    currency: string;
+                    balance: number;
+                    lifetimeEarned: number;
+                    /** @description Still to collect before these may be used; 0 = enough */
+                    missing: number;
+                    /** @description Newest first, at most 30 */
+                    history: {
+                        id: string;
+                        /** @enum {string} */
+                        type: "earn" | "reverse" | "redeem" | "adjust" | "expire";
+                        /** @description Signed, in `currency`: + earned, − taken back or spent */
+                        points: number;
+                        balanceAfter: number;
+                        /** @description The visit it was for, if any */
+                        serviceName: string | null;
+                        expiresAt: string | null;
+                        createdAt: string;
+                    }[];
                 }[];
                 /** @description My tier in this salon; null = no tiers */
                 tier: {
@@ -7452,6 +7476,8 @@ export interface components {
                     periodDays: number;
                     /** @description Paid visits or what was paid (hundredths) in the period */
                     value: number;
+                    /** @description basis spend: ISO 4217 of value, threshold and missing */
+                    currency?: string;
                     /** @description null = below the lowest tier */
                     current: {
                         name: string;
@@ -7481,6 +7507,8 @@ export interface components {
                 referral?: {
                     /** @description My personal code in this salon */
                     code: string;
+                    /** @description Of the salon’s branches: the reward is in that of the branch the friend visits */
+                    currencies?: string[];
                     friendPercent: number;
                     rewardGrosze: number;
                     /** @description Who booked with my code, newest first, at most 50; cancelled visits are not here */
@@ -7495,6 +7523,8 @@ export interface components {
                          */
                         status: "waiting" | "rewarded";
                         rewardGrosze: number;
+                        /** @description ISO 4217 of the reward: of the friend’s branch */
+                        currency?: string;
                     }[];
                 } | null;
             }[];
@@ -7585,7 +7615,7 @@ export interface components {
             id: string;
             email: string;
             /** @enum {string} */
-            locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+            locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
             /** @description «Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push) */
             receiveVisitSummary: boolean;
             /** @description "Mój dzień urodzin": the day and month the client typed ("MM-DD", no year); null = not given */
@@ -7596,7 +7626,7 @@ export interface components {
                 id: string;
                 email: string;
                 /** @enum {string} */
-                locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                 /** @description «Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push) */
                 receiveVisitSummary: boolean;
                 /** @description "Mój dzień urodzin": the day and month the client typed ("MM-DD", no year); null = not given */
@@ -7988,7 +8018,7 @@ export interface components {
             /** @description null when the caller may not see client contacts */
             email: string | null;
             /** @enum {string} */
-            locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+            locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
             /** @description null when the caller may not see notes and tags */
             note: string | null;
             tags: string[] | null;
@@ -8007,7 +8037,7 @@ export interface components {
             /** @description null when the caller may not see client contacts */
             email: string | null;
             /** @enum {string} */
-            locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+            locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
             /** @description null when the caller may not see notes and tags */
             note: string | null;
             tags: string[] | null;
@@ -8130,7 +8160,7 @@ export interface components {
                 phone: string;
                 email: string | null;
                 /** @enum {string} */
-                language: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                language: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                 note: string | null;
                 tags: string[];
                 /** @description "MM-DD", no year (task 240) */
@@ -8159,6 +8189,7 @@ export interface components {
                 cancelReason: string | null;
             }[];
             loyalty: {
+                currency?: string;
                 balance: number;
                 history: {
                     type: string;
@@ -8235,7 +8266,7 @@ export interface components {
             /** @description null when the caller may not see client contacts */
             email: string | null;
             /** @enum {string} */
-            locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+            locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
             /** @description null when the caller may not see notes and tags */
             note: string | null;
             tags: string[] | null;
@@ -9211,7 +9242,7 @@ export interface components {
             phone: string | null;
             email: string | null;
             /** @enum {string} */
-            defaultLocale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+            defaultLocale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
             slotStepMinutes: number;
             minLeadMinutes: number;
             bookingHorizonDays: number;
@@ -9236,6 +9267,8 @@ export interface components {
             winbackText?: string | null;
             onlineBookingEnabled: boolean;
             marketVerified?: boolean;
+            /** @description false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do */
+            clientShop?: boolean;
             /** @description Task Q3: how a client gets a product bought from the salon; pickup and optional courier delivery */
             shopFulfillment: ("pickup_at_salon" | "shipping")[];
             shippingPriceGrosze?: number;
@@ -9314,7 +9347,7 @@ export interface components {
             phone: string | null;
             email: string | null;
             /** @enum {string} */
-            defaultLocale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+            defaultLocale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
             slotStepMinutes: number;
             minLeadMinutes: number;
             bookingHorizonDays: number;
@@ -9339,6 +9372,8 @@ export interface components {
             winbackText?: string | null;
             onlineBookingEnabled: boolean;
             marketVerified?: boolean;
+            /** @description false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do */
+            clientShop?: boolean;
             /** @description Task Q3: how a client gets a product bought from the salon; pickup and optional courier delivery */
             shopFulfillment: ("pickup_at_salon" | "shipping")[];
             shippingPriceGrosze?: number;
@@ -9391,8 +9426,10 @@ export interface components {
             };
             /** @enum {string} */
             mode: "stamps" | "points";
-            /** @description Salon bonus balance in PLN */
+            /** @description Salon bonus balance in `currency` */
             balance: number;
+            /** @description ISO 4217 of these salon bonuses: 1 bonus = 1 unit of it */
+            currency?: string;
             lifetimeEarned: number;
             /** @description Newest first, at most 100 */
             transactions: {
@@ -9403,8 +9440,10 @@ export interface components {
                 };
                 /** @enum {string} */
                 type: "earn" | "reverse" | "redeem" | "adjust" | "expire";
-                /** @description Signed salon bonuses in PLN, including fractional bonuses */
+                /** @description Signed salon bonuses in `currency`, including fractional bonuses */
                 points: number;
+                /** @description ISO 4217 of these salon bonuses: 1 bonus = 1 unit of it */
+                currency?: string;
                 balanceAfter: number;
                 appointmentId: string | null;
                 /** @description reverse: the entry it takes back */
@@ -9413,6 +9452,34 @@ export interface components {
                 actorUserId: string | null;
                 note: string | null;
                 createdAt: string;
+            }[];
+            /** @description A balance per currency, never added up; the first one is also in the fields above. A currency without any bonuses yet is not here */
+            accounts?: {
+                currency: string;
+                balance: number;
+                lifetimeEarned: number;
+                /** @description Newest first, at most 100 */
+                transactions: {
+                    id: string;
+                    customer: {
+                        id: string;
+                        name: string;
+                    };
+                    /** @enum {string} */
+                    type: "earn" | "reverse" | "redeem" | "adjust" | "expire";
+                    /** @description Signed salon bonuses in `currency`, including fractional bonuses */
+                    points: number;
+                    /** @description ISO 4217 of these salon bonuses: 1 bonus = 1 unit of it */
+                    currency?: string;
+                    balanceAfter: number;
+                    appointmentId: string | null;
+                    /** @description reverse: the entry it takes back */
+                    reversesId: string | null;
+                    expiresAt: string | null;
+                    actorUserId: string | null;
+                    note: string | null;
+                    createdAt: string;
+                }[];
             }[];
             /** @description Newest first, at most 100 */
             coupons: {
@@ -9448,6 +9515,8 @@ export interface components {
                 periodDays: number;
                 /** @description Paid visits or what was paid (hundredths) in the period */
                 value: number;
+                /** @description basis spend: ISO 4217 of value, threshold and missing */
+                currency?: string;
                 /** @description null = below the lowest tier */
                 current: {
                     name: string;
@@ -9546,6 +9615,10 @@ export interface components {
             }[];
             /** @description 0 = never saved, these are the defaults */
             version: number;
+            /** @description ISO 4217 of these salon bonuses: 1 bonus = 1 unit of it */
+            currency?: string;
+            /** @description ISO 4217 of every branch of the company; `currency` is the first */
+            currencies?: string[];
         };
         LoyaltyReward: {
             id: string;
@@ -9594,6 +9667,8 @@ export interface components {
             periodDays: number;
             /** @description Paid visits or what was paid (hundredths) in the period */
             value: number;
+            /** @description basis spend: ISO 4217 of value, threshold and missing */
+            currency?: string;
             /** @description null = below the lowest tier */
             current: {
                 name: string;
@@ -9632,8 +9707,10 @@ export interface components {
             };
             /** @enum {string} */
             type: "earn" | "reverse" | "redeem" | "adjust" | "expire";
-            /** @description Signed salon bonuses in PLN, including fractional bonuses */
+            /** @description Signed salon bonuses in `currency`, including fractional bonuses */
             points: number;
+            /** @description ISO 4217 of these salon bonuses: 1 bonus = 1 unit of it */
+            currency?: string;
             balanceAfter: number;
             appointmentId: string | null;
             /** @description reverse: the entry it takes back */
@@ -9651,8 +9728,10 @@ export interface components {
             };
             /** @enum {string} */
             type: "earn" | "reverse" | "redeem" | "adjust" | "expire";
-            /** @description Signed salon bonuses in PLN, including fractional bonuses */
+            /** @description Signed salon bonuses in `currency`, including fractional bonuses */
             points: number;
+            /** @description ISO 4217 of these salon bonuses: 1 bonus = 1 unit of it */
+            currency?: string;
             balanceAfter: number;
             appointmentId: string | null;
             /** @description reverse: the entry it takes back */
@@ -9839,7 +9918,7 @@ export interface components {
                 email: string;
                 name: string;
                 /** @enum {string} */
-                locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                 emailVerified: boolean;
             };
             organizations: {
@@ -10759,6 +10838,8 @@ export interface components {
             inMarketplace: boolean;
         };
         ProductFormSettings: {
+            /** @description false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do */
+            clientShop?: boolean;
             marketVerified: boolean;
             shipping: boolean;
             drafts: {
@@ -10810,6 +10891,8 @@ export interface components {
             }[];
         };
         ProductList: {
+            /** @description false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do */
+            clientShop?: boolean;
             /** @description The salon’s products, sold ones first, then by name */
             products: {
                 /** @enum {string} */
@@ -11378,12 +11461,19 @@ export interface components {
             rewardGrosze: number;
             /** @description false: salon bonuses are off, so nothing works until they are switched on */
             loyaltyEnabled: boolean;
-            /** @description ISO 4217 of the reward and of bonusesGivenGrosze */
+            /** @description ISO 4217 of bonusesGivenGrosze: the first of `currencies` */
             currency: string;
+            /** @description Of the branches: the reward is the same number of any of them */
+            currencies?: string[];
             /** @description Paid visits booked with a client’s personal code */
             friendsCame: number;
             /** @description Rewards credited and not taken back */
             bonusesGivenGrosze: number;
+            /** @description The same for every currency: they are never added up */
+            bonusesGiven?: {
+                currency: string;
+                amountGrosze: number;
+            }[];
         };
         ReviewSettings: {
             enabled: boolean;
@@ -13040,7 +13130,7 @@ export interface components {
                 email: string;
                 name: string;
                 /** @enum {string} */
-                locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                 emailVerified: boolean;
             };
             /** @description Mobile only: keep it in the Keychain/Keystore. Web: an httpOnly cookie instead */
@@ -13092,7 +13182,7 @@ export interface components {
             email: string;
             name: string;
             /** @enum {string} */
-            locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+            locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
             emailVerified: boolean;
         };
         VatSettings: {
@@ -13418,7 +13508,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                 };
             };
         };
@@ -13470,7 +13560,7 @@ export interface operations {
                 "application/json": {
                     email: string;
                     /** @enum {string} */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                 };
             };
         };
@@ -13533,7 +13623,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                 };
             };
         };
@@ -13572,7 +13662,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                 };
             };
         };
@@ -13641,7 +13731,7 @@ export interface operations {
                 "application/json": {
                     email: string;
                     /** @enum {string} */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                 };
             };
         };
@@ -13900,7 +13990,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    defaultLocale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    defaultLocale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                     /** @default 15 */
                     slotStepMinutes?: 5 | 10 | 15 | 30;
                     /** @default 60 */
@@ -14005,7 +14095,7 @@ export interface operations {
                     phone?: string | null;
                     email?: string | null;
                     /** @enum {string} */
-                    defaultLocale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    defaultLocale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                     slotStepMinutes?: 5 | 10 | 15 | 30;
                     minLeadMinutes?: number;
                     bookingHorizonDays?: number;
@@ -14362,7 +14452,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                 };
             };
         };
@@ -16027,7 +16117,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                     /** @constant */
                     acceptTerms: true;
                     /** @default false */
@@ -16341,7 +16431,7 @@ export interface operations {
                          * @default pl
                          * @enum {string}
                          */
-                        locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                        locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                     };
                     /** Format: uuid */
                     waitlistEntryId?: string;
@@ -16817,7 +16907,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                     note?: string;
                     tags?: string[];
                     birthday?: string;
@@ -16840,7 +16930,7 @@ export interface operations {
     CustomersController_exportCsv: {
         parameters: {
             query?: {
-                lang?: "pl" | "uk" | "ru" | "en";
+                lang?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt";
             };
             header?: never;
             path?: never;
@@ -16935,7 +17025,7 @@ export interface operations {
                     phone?: string;
                     email?: string | null;
                     /** @enum {string} */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                     note?: string | null;
                     tags?: string[];
                     birthday?: string | null;
@@ -17619,7 +17709,7 @@ export interface operations {
             query?: {
                 toOrder?: "true" | "false";
                 supplier?: string;
-                locale?: "pl" | "uk" | "ru" | "en";
+                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt";
             };
             header?: never;
             path: {
@@ -18510,6 +18600,8 @@ export interface operations {
                 "application/json": {
                     /** Format: uuid */
                     rewardId: string;
+                    /** @enum {string} */
+                    currency?: "PLN" | "EUR" | "CZK" | "HUF" | "RON" | "SEK" | "DKK" | "NOK" | "CHF" | "GBP" | "ALL" | "TRY" | "MKD" | "RSD" | "BAM" | "MDL" | "UAH" | "GEL" | "AMD" | "AZN" | "KZT" | "KGS" | "UZS" | "TJS" | "TMT" | "BYN" | "RUB" | "USD";
                 };
             };
         };
@@ -18538,6 +18630,8 @@ export interface operations {
                 "application/json": {
                     points: number;
                     reason: string;
+                    /** @enum {string} */
+                    currency?: "PLN" | "EUR" | "CZK" | "HUF" | "RON" | "SEK" | "DKK" | "NOK" | "CHF" | "GBP" | "ALL" | "TRY" | "MKD" | "RSD" | "BAM" | "MDL" | "UAH" | "GEL" | "AMD" | "AZN" | "KZT" | "KGS" | "UZS" | "TJS" | "TMT" | "BYN" | "RUB" | "USD";
                 };
             };
         };
@@ -18994,7 +19088,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                 };
             };
         };
@@ -19121,7 +19215,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                     country?: string;
                     originCountry?: string;
                     destinationCountry?: string;
@@ -19171,7 +19265,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                     country: string;
                     originCountry?: string;
                     destinationCountry?: string;
@@ -19220,7 +19314,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                 };
             };
         };
@@ -19248,7 +19342,7 @@ export interface operations {
                     email: string;
                     code: string;
                     /** @enum {string} */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                     /**
                      * @default web
                      * @enum {string}
@@ -19315,7 +19409,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                     receiveVisitSummary?: boolean;
                     birthday?: string | null;
                 };
@@ -19418,7 +19512,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                     /** @constant */
                     acceptTerms: true;
                     /** @default false */
@@ -19934,7 +20028,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                     /** @constant */
                     acceptTerms: true;
                     /** @description Owner 08.12.2026: free times from this hour (HH:MM, salon time zone); omit = all day */
@@ -20290,7 +20384,7 @@ export interface operations {
                     /** @enum {string} */
                     platform: "ios" | "android";
                     /** @enum {string} */
-                    locale?: "pl" | "en" | "uk" | "ru" | "tr" | "sq";
+                    locale?: "pl" | "en" | "uk" | "ru" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                 };
             };
         };
@@ -20468,7 +20562,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                     /** @constant */
                     acceptTerms: true;
                     /** @description Owner 08.12.2026: free times from this hour (HH:MM, salon time zone); omit = all day */
@@ -20755,7 +20849,7 @@ export interface operations {
     ReviewsController_exportCsv: {
         parameters: {
             query?: {
-                lang?: "pl" | "uk" | "ru" | "en";
+                lang?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                 unanswered?: "true" | "false";
                 /** @description Only this many stars */
                 rating?: number;
@@ -20994,7 +21088,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                 };
             };
         };
@@ -21046,7 +21140,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                     country?: string;
                     originCountry?: string;
                     destinationCountry?: string;
@@ -21095,7 +21189,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                     country: string;
                     originCountry?: string;
                     destinationCountry?: string;
@@ -22486,7 +22580,7 @@ export interface operations {
     VouchersController_csv: {
         parameters: {
             query?: {
-                locale?: "pl" | "uk" | "ru" | "en";
+                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt";
             };
             header?: never;
             path: {
@@ -22510,7 +22604,7 @@ export interface operations {
     VouchersController_usesCsv: {
         parameters: {
             query?: {
-                locale?: "pl" | "uk" | "ru" | "en";
+                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt";
             };
             header?: never;
             path: {
@@ -23155,7 +23249,7 @@ export interface operations {
     ReportsController_visitsCsv: {
         parameters: {
             query: {
-                locale?: "pl" | "uk" | "ru" | "en";
+                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                 to: unknown;
                 from: unknown;
             };
@@ -23181,7 +23275,7 @@ export interface operations {
     ReportsController_payoutCsv: {
         parameters: {
             query: {
-                locale?: "pl" | "uk" | "ru" | "en";
+                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                 to: unknown;
                 from: unknown;
             };
@@ -23207,7 +23301,7 @@ export interface operations {
     ReportsController_productsCsv: {
         parameters: {
             query: {
-                locale?: "pl" | "uk" | "ru" | "en";
+                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                 to: unknown;
                 from: unknown;
             };
@@ -23233,7 +23327,7 @@ export interface operations {
     ReportsController_stockHistoryCsv: {
         parameters: {
             query: {
-                locale?: "pl" | "uk" | "ru" | "en";
+                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                 to: unknown;
                 from: unknown;
             };
@@ -23259,7 +23353,7 @@ export interface operations {
     ReportsController_tillCsv: {
         parameters: {
             query: {
-                locale?: "pl" | "uk" | "ru" | "en";
+                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt";
                 to: unknown;
                 from: unknown;
             };

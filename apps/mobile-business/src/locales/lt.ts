@@ -56,6 +56,12 @@ export const lt: Dictionary = {
     unavailable: 'Nėra galimų šalių.',
     hint: 'Valiuta priklauso nuo salono šalies.',
     zone: 'Laiko juosta',
+    currencyLocked:
+      'Salone jau yra kainų, vizitų ar kitų sumų {currency} valiuta. Pasirinkite šalį su ta pačia valiuta. Kitai valiutai reikia atskiro salono.',
+    shopClosed:
+      'Parduotuvė klientams ir Market šio salono šalyje dar neveikia. Salone pardavinėkite kaip įprasta.',
+    polishText:
+      'Parengtas tekstas parašytas pagal Lenkijos teisę. Prieš naudodami parodykite jį vietos teisininkui.',
   },
   reminder: {
     title: 'Uždarykite savo dieną',
@@ -2003,7 +2009,9 @@ export const lt: Dictionary = {
     payBonus: 'Mokėti bonusais (turima: {amount})',
     moreSettings: 'Daugiau nustatymų',
     months: 'Galiojimas (mėn.)',
-    minBalance: 'Nuo likučio (zł)',
+    sameNumber: 'Skaičius visomis valiutomis toks pat, be konvertavimo.',
+    otherBalance: 'Likutis kita valiuta: {amount}',
+    minBalance: 'Nuo likučio ({currency})',
     spendCap: 'Daugiausia % vizito bonusais',
     selectedOnly: 'Tik pasirinktos (tuščia = visos)',
     spendOn: 'Kam galima išleisti bonusus',
@@ -2103,7 +2111,7 @@ export const lt: Dictionary = {
     bonusChoice: '{label} · {n} taisyklė',
     bonusDays: 'Dienos (nieko nepažymėta = kasdien)',
     bonusMultiplier: 'Daugiklis × ({n} taisyklė)',
-    bonusExtra: 'Papildomai (zł) · {n}',
+    bonusExtra: 'Papildomai ({currency}) · {n}',
     bonusWithin: 'Kai sugrįžta per dienų, tuščia – bet kuris vizitas ({n} taisyklė)',
     bonusAdd: '+ Pridėti taisyklę',
     bonusRemove: 'Ištrinti {n} taisyklę',

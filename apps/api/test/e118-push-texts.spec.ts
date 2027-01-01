@@ -15,7 +15,7 @@ import { pushMessage } from '../src/push/push-texts';
 import { firstName, fitList, PUSH_BODY_MAX, PUSH_TITLE_MAX, shorten } from '../src/push/push-fit';
 import { NOTIFICATION_TYPES } from '../src/common/system.responses';
 
-const locales = ['pl', 'uk', 'ru', 'en', 'tr', 'sq'] as const;
+const locales = ['pl', 'uk', 'ru', 'en', 'tr', 'sq', 'lt', 'de', 'fr', 'es', 'it', 'pt'] as const;
 const visit = {
   startAt: new Date('2026-07-01T22:30:00Z'),
   timeZone: 'Europe/Warsaw',
@@ -141,13 +141,13 @@ it('keeps whole amounts in long monthly summaries', () => {
   expect.soft(message.body).toMatch(/45\s*(PLN|zł)/);
 });
 it('falls back to Polish consistently for an unsupported language', () => {
-  const de = 'de' as 'pl';
+  const other = 'xx' as 'pl';
   for (const type of ['appointment.created', 'shop.order_new'])
-    expect.soft(staff(type, data, de)).toEqual(staff(type));
+    expect.soft(staff(type, data, other)).toEqual(staff(type));
   expect
-    .soft(appointmentPushText('client_changed', de, visit))
+    .soft(appointmentPushText('client_changed', other, visit))
     .toEqual(appointmentPushText('client_changed', 'pl', visit));
-  expect.soft(waitlistOfferPushText(de, visit)).toEqual(waitlistOfferPushText('pl', visit));
+  expect.soft(waitlistOfferPushText(other, visit)).toEqual(waitlistOfferPushText('pl', visit));
 });
 it('gives readable text for unknown events', () => {
   check(staff('unknown', {}));

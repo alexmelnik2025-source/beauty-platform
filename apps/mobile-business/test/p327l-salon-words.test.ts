@@ -88,7 +88,9 @@ describe.each(LOCALES)('salon words in %s', (locale) => {
   });
 
   it('preserves amount, currency and both waitlist times', () => {
-    expect(alerts.tillDifferenceValue.replace('{amount}', '50')).toBe('50 zł');
+    expect(alerts.tillDifferenceValue.replace('{amount}', '50').replace('{currency}', 'zł')).toBe(
+      '50 zł',
+    );
     expect(referralWords[locale].otherReward.replace('{currency}', 'EUR')).toBe(words.reward);
     expect(waitlistWords(t).offered.replace('{time}', '14:30').replace('{until}', '12:00')).toBe(
       words.slot,

@@ -53,6 +53,48 @@ const subjects = {
     cancelled: 'Sipariş iptal edildi',
     code: 'Sipariş onay kodu',
   },
+  lt: {
+    new: 'Naujas užsakymas',
+    accepted: 'Užsakymas priimtas',
+    shipped: 'Užsakymas išsiųstas',
+    cancelled: 'Užsakymas atšauktas',
+    code: 'Užsakymo patvirtinimo kodas',
+  },
+  de: {
+    new: 'Neue Bestellung',
+    accepted: 'Bestellung angenommen',
+    shipped: 'Bestellung versandt',
+    cancelled: 'Bestellung storniert',
+    code: 'Bestätigungscode für die Bestellung',
+  },
+  fr: {
+    new: 'Nouvelle commande',
+    accepted: 'Commande acceptée',
+    shipped: 'Commande expédiée',
+    cancelled: 'Commande annulée',
+    code: 'Code de confirmation de la commande',
+  },
+  es: {
+    new: 'Nuevo pedido',
+    accepted: 'Pedido aceptado',
+    shipped: 'Pedido enviado',
+    cancelled: 'Pedido cancelado',
+    code: 'Código de confirmación del pedido',
+  },
+  it: {
+    new: 'Nuovo ordine',
+    accepted: 'Ordine accettato',
+    shipped: 'Ordine spedito',
+    cancelled: 'Ordine annullato',
+    code: 'Codice di conferma dell’ordine',
+  },
+  pt: {
+    new: 'Nova encomenda',
+    accepted: 'Encomenda aceite',
+    shipped: 'Encomenda enviada',
+    cancelled: 'Encomenda cancelada',
+    code: 'Código de confirmação da encomenda',
+  },
 } as const;
 export const codeSubject = (locale: Locale) => subjects[locale].code;
 
@@ -82,6 +124,12 @@ export async function queueOrderMail(
           uk: 'Замовлення готове до видачі',
           tr: 'Teslim almaya hazır',
           sq: 'Gati për tërheqje',
+          lt: 'Paruošta atsiimti',
+          de: 'Zur Abholung bereit',
+          fr: 'Prête à être retirée',
+          es: 'Listo para recoger',
+          it: 'Pronto per il ritiro',
+          pt: 'Pronta para levantamento',
         }[order.locale]
       : subjects[order.locale][order.status];
   const number = order.status === 'shipped' ? order.trackingNumber : null;

@@ -4,13 +4,19 @@ import type { Prisma } from '../generated/prisma/client';
 import type { MailMessage } from '../mail/mail.service';
 import { currentPicks, mayNotify, pickContext } from './master-picks';
 
-const words = {
+export const words = {
   pl: ['Polecane po wizycie', 'Zobacz propozycje', 'Wypisz się'],
   en: ['Recommended after your visit', 'View picks', 'Unsubscribe'],
   uk: ['Рекомендації після візиту', 'Переглянути добірку', 'Відписатися'],
   ru: ['Рекомендации после визита', 'Открыть подборку', 'Отписаться'],
   tr: ['Ziyaret sonrası öneriler', 'Önerileri gör', 'Abonelikten çık'],
   sq: ['Rekomandime pas vizitës', 'Shiko rekomandimet', 'Çregjistrohu'],
+  lt: ['Rekomendacijos po vizito', 'Žiūrėti rekomendacijas', 'Atsisakyti laiškų'],
+  de: ['Empfehlungen nach Ihrem Termin', 'Empfehlungen ansehen', 'Abbestellen'],
+  fr: ['Conseillé après votre rendez-vous', 'Voir la sélection\u00a0', 'Se désabonner\u00a0'],
+  es: ['Recomendado después de su cita', 'Ver recomendaciones', 'Darse de baja'],
+  it: ['Consigliati dopo l’appuntamento', 'Vedi i consigli', 'Annulla l’iscrizione'],
+  pt: ['Recomendado após a sua visita', 'Ver sugestões', 'Cancelar a subscrição'],
 } as const;
 
 export async function masterPicksMail(

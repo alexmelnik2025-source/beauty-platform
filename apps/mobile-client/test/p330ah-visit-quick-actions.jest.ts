@@ -170,7 +170,7 @@ it('wraps on narrow screens and stacks labelled buttons for enlarged text', asyn
   );
 });
 
-it.each(['pl', 'en', 'uk', 'ru', 'tr', 'sq'] as const)(
+it.each(['pl', 'en', 'uk', 'ru', 'tr', 'sq', 'lt', 'de', 'fr', 'es', 'it', 'pt'] as const)(
   'has distinct labels and calendar feedback in %s',
   (locale) => {
     const { route, call, calendar } = visitCardWords[locale];

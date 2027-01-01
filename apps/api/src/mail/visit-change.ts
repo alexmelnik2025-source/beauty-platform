@@ -40,6 +40,12 @@ const words = {
   ru: ['Ваша запись изменилась', 'Мне подходит', 'Мне не подходит'],
   tr: ['Randevunuz değişti', 'Bana uygun', 'Bana uygun değil'],
   sq: ['Takimi juaj ka ndryshuar', 'Më përshtatet', 'Nuk më përshtatet'],
+  lt: ['Jūsų vizitas pakeistas', 'Man tinka', 'Man netinka'],
+  de: ['Ihr Termin hat sich geändert', 'Passt mir', 'Passt mir nicht'],
+  fr: ['Votre rendez-vous a changé', 'Cela me convient\u00a0', 'Cela ne me convient pas\u00a0'],
+  es: ['Su cita ha cambiado', 'Me viene bien', 'No me viene bien'],
+  it: ['L’appuntamento è cambiato', 'Mi va bene', 'Non mi va bene'],
+  pt: ['A sua marcação foi alterada', 'Serve-me', 'Não me serve'],
 } as const satisfies Record<Locale, readonly [string, string, string]>;
 
 /** "Your appointment has changed" — the email's subject, also the push title. */

@@ -41,7 +41,7 @@ it('backfills Poland without relabelling existing currencies', async () => {
   });
 });
 
-it('uses only published, supported markets, independent of company, language and time zone', async () => {
+it('uses only published countries with a supported currency, independent of company, language and time zone', async () => {
   const { auth } = await signUp(ctx, 'owner@example.com');
   await publishMarket(ctx, 'LV', 'EUR', 'Europe/Riga');
   await publishMarket(ctx, 'LT', 'EUR', 'Europe/Vilnius');
@@ -53,7 +53,10 @@ it('uses only published, supported markets, independent of company, language and
     .get(orgPath + '/location-countries')
     .set(auth)
     .expect(200);
-  expect(choices.body.map((c: { country: string }) => c.country)).toEqual(['LT', 'LV']);
+  expect(choices.body.map((c: { country: string }) => c.country)).toEqual(
+    // Poland first; Germany has an unknown currency here. The Market does not matter.
+    'PL AT BE BG CY CZ DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PT RO SE SI SK'.split(' '),
+  );
   const org = await ctx
     .http()
     .post(orgPath)
@@ -67,13 +70,7 @@ it('uses only published, supported markets, independent of company, language and
       .post(base)
       .set(auth)
       .send({ ...LOCATION, ...fields });
-  for (const fields of [
-    {},
-    { country: 'PL' },
-    { country: 'ZZ' },
-    { country: 'DE' },
-    { country: 'LV', currency: 'PLN' },
-  ]) {
+  for (const fields of [{ country: 'ZZ' }, { country: 'DE' }, { country: 'LV', currency: 'PLN' }]) {
     const res = await create(fields).expect(400);
     expect(res.body.error.details[0].path).toBe('currency' in fields ? 'currency' : 'country');
   }
@@ -86,7 +83,6 @@ it('uses only published, supported markets, independent of company, language and
       .set(auth)
       .send({ version: loc.version, ...fields });
   await patch({ currency: 'PLN' }).expect(400);
-  await patch({ country: 'PL', currency: 'PLN' }).expect(400);
   const saved = await patch({ country: 'LT' }).expect(200);
   expect(saved.body).toMatchObject({ country: 'LT', currency: 'EUR', timezone: 'Europe/Riga' });
   expect(

@@ -222,10 +222,10 @@ it.each([
   release.mockResolvedValueOnce(response as never);
   await mount();
   await press(releaseLabel);
-  act(() => find(g.note)!.onChangeText!('private note'));
+  act(() => find(fill(g.note, { currency: 'zł' }))!.onChangeText!('private note'));
   await press(g.releaseYes);
   expect(visible()).not.toContain(g.released);
-  expect(find(g.note)?.value).toBe('private note');
+  expect(find(fill(g.note, { currency: 'zł' }))?.value).toBe('private note');
   clients.mockResolvedValue({ ...list, items: [] });
   await press(g.releaseYes);
   expect(release).toHaveBeenCalledTimes(1);

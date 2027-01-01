@@ -150,7 +150,7 @@ test('the offer disappears at its deadline', async ({ page }) => {
   await expect(actions).toHaveCount(0);
 });
 
-for (const lang of ['en', 'pl', 'ru', 'uk', 'tr', 'sq']) {
+for (const lang of ['en', 'pl', 'ru', 'uk', 'tr', 'sq', 'lt', 'de', 'fr', 'es', 'it', 'pt']) {
   test(lang + ' visits fit at 320px with double text', async ({ page }) => {
     await setup(page);
     await page.goto('/' + lang + '/c');

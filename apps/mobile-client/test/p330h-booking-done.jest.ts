@@ -132,7 +132,7 @@ describe('BookingDone', () => {
     expect(button(t.visit.share)).toBeUndefined();
     expect(button(t.visit.move)).toBeUndefined();
   });
-  it.each(['pl', 'en', 'uk', 'ru', 'tr', 'sq'] as const)(
+  it.each(['pl', 'en', 'uk', 'ru', 'tr', 'sq', 'lt', 'de', 'fr', 'es', 'it', 'pt'] as const)(
     'allows enlarged text and labels actions in %s',
     async (locale) => {
       await open(response, locale);
