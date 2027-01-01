@@ -65,6 +65,76 @@ const WORDS: Record<Locale, { subject: string; text: (code: string) => string }>
     text: (code) =>
       `Código: ${code}\n\nIntroduza-o para ver as suas marcações em todos os salões. O código é válido durante 10 minutos.\nSe não foi o próprio a pedi-lo, ignore este e-mail.`,
   },
+  lv: {
+    subject: 'Pieslēgšanās kods sadaļai „Manas vizītes”',
+    text: (code) =>
+      `Kods: ${code}\n\nIevadiet to, lai redzētu savas vizītes visos salonos. Kods ir derīgs 10 minūtes.\nJa tas nebijāt Jūs, neņemiet vērā šo ziņu.`,
+  },
+  et: {
+    subject: 'Sisselogimiskood – „Minu visiidid“',
+    text: (code) =>
+      `Kood: ${code}\n\nSisestage see, et näha oma visiite kõigis salongides. Kood kehtib 10 minutit.\nKui see polnud teie, jätke see kiri tähelepanuta.`,
+  },
+  cs: {
+    subject: 'Přihlašovací kód do „Moje návštěvy“',
+    text: (code) =>
+      `Kód: ${code}\n\nZadejte ho a uvidíte své návštěvy ve všech salonech. Kód platí 10 minut.\nPokud to nejste vy, zprávu ignorujte.`,
+  },
+  sk: {
+    subject: 'Prihlasovací kód do časti „Moje návštevy“',
+    text: (code) =>
+      `Kód: ${code}\n\nZadajte ho a uvidíte svoje návštevy vo všetkých salónoch. Kód platí 10 minút.\nAk ste o kód nežiadali, túto správu ignorujte.`,
+  },
+  nl: {
+    subject: 'Inlogcode voor “Mijn afspraken”',
+    text: (code) =>
+      `Code: ${code}\n\nVul deze code in om je afspraken in alle salons te zien. De code is 10 minuten geldig.\nWas jij dit niet? Dan kun je deze e-mail negeren.`,
+  },
+  ro: {
+    subject: 'Codul de conectare la „Programările mele”',
+    text: (code) =>
+      `Cod: ${code}\n\nIntroduceți-l ca să vă vedeți programările la toate saloanele. Codul este valabil 10 minute.\nDacă nu ați fost dvs., ignorați acest mesaj.`,
+  },
+  bg: {
+    subject: 'Код за вход в „Моите посещения“',
+    text: (code) =>
+      `Код: ${code}\n\nВъведете го, за да видите посещенията си във всички салони. Кодът е валиден 10 минути.\nАко не сте Вие, не обръщайте внимание на това съобщение.`,
+  },
+  hr: {
+    subject: 'Kod za prijavu u „Moje termine”',
+    text: (code) =>
+      `Kod: ${code}\n\nUnesite ga da vidite svoje termine u svim salonima. Kod vrijedi 10 minuta.\nAko to niste bili vi, zanemarite ovu poruku.`,
+  },
+  sl: {
+    subject: 'Koda za prijavo v »Moji termini«',
+    text: (code) =>
+      `Koda: ${code}\n\nVnesite jo, da vidite svoje termine v vseh salonih. Koda velja 10 minut.\nČe to niste bili vi, prezrite to sporočilo.`,
+  },
+  da: {
+    subject: 'Din kode til »Mine tider«',
+    text: (code) =>
+      `Kode: ${code}\n\nIndtast den for at se dine tider i alle saloner. Koden gælder i 10 minutter.\nHvis det ikke var dig, kan du se bort fra denne mail.`,
+  },
+  sv: {
+    subject: 'Inloggningskod till Mina bokningar',
+    text: (code) =>
+      `Kod: ${code}\n\nAnge den för att se dina bokningar i alla salonger. Koden gäller i 10 minuter.\nOm det inte var du kan du bortse från det här mejlet.`,
+  },
+  fi: {
+    subject: 'Kirjautumiskoodi: Omat varaukset',
+    text: (code) =>
+      `Koodi: ${code}\n\nAnna se, niin näet varauksesi kaikissa salongeissa. Koodi on voimassa 10 minuuttia.\nJos tämä et ollut sinä, jätä viesti huomiotta.`,
+  },
+  el: {
+    subject: 'Κωδικός σύνδεσης για «Τα ραντεβού μου»',
+    text: (code) =>
+      `Κωδικός: ${code}\n\nΓράψτε τον για να δείτε τα ραντεβού σας σε όλα τα σαλόνια. Ο κωδικός ισχύει για 10 λεπτά.\nΑν δεν ήσασταν εσείς, αγνοήστε αυτό το μήνυμα.`,
+  },
+  hu: {
+    subject: 'Bejelentkezési kód az időpontjaihoz',
+    text: (code) =>
+      `Kód: ${code}\n\nÍrja be, hogy minden szalonban lássa az időpontjait. A kód 10 percig érvényes.\nHa nem Ön kérte, hagyja figyelmen kívül ezt az üzenetet.`,
+  },
 };
 
 export function renderClientCodeEmail(

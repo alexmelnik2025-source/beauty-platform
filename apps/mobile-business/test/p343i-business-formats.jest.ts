@@ -49,13 +49,15 @@ it.each(LOCALES)('truncates fractional counts before selecting the form in %s', 
   // French counts 0 as one; Lithuanian has "few" and "other", the western languages only "other".
   const slavic = ['pl', 'uk', 'ru'].includes(locale);
   const many = slavic ? 'many' : 'other';
+  // Romanian puts 0 and 12 with "few"; only from 20 on does it need "de".
+  const teen = locale === 'ro' ? 'few' : many;
   expect(
     [0.01, -1.99, -1_000_002.01, 1_000_012.99, 1_000_000].map((n) => pluralForm(locale, n)),
   ).toEqual([
-    locale === 'fr' ? 'one' : many,
+    locale === 'fr' ? 'one' : teen,
     'one',
-    slavic || locale === 'lt' ? 'few' : 'other',
-    many,
+    slavic || ['lt', 'hr', 'sl', 'ro'].includes(locale) ? 'few' : 'other',
+    teen,
     many,
   ]);
 });

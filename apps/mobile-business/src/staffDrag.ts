@@ -52,6 +52,76 @@ export const dragWords = {
     up: 'Subir',
     down: 'Descer',
   },
+  lv: {
+    hint: 'Turiet un velciet, lai mainītu secību – tādā secībā klienti redz speciālistus.',
+    up: 'Pārvietot augstāk',
+    down: 'Pārvietot zemāk',
+  },
+  et: {
+    hint: 'Järjekorra muutmiseks hoidke all ja lohistage – selles järjekorras näevad kliendid spetsialiste.',
+    up: 'Liiguta üles',
+    down: 'Liiguta alla',
+  },
+  cs: {
+    hint: 'Podržte a přetáhněte, chcete-li změnit pořadí — v tomto pořadí klienti vidí specialisty.',
+    up: 'Posunout výš',
+    down: 'Posunout níž',
+  },
+  sk: {
+    hint: 'Podržte a potiahnutím zmeňte poradie – v tomto poradí klienti vidia špecialistov.',
+    up: 'Posunúť vyššie',
+    down: 'Posunúť nižšie',
+  },
+  nl: {
+    hint: 'Houd vast en sleep om de volgorde te wijzigen. In deze volgorde zien klanten de specialisten.',
+    up: 'Omhoog',
+    down: 'Omlaag',
+  },
+  ro: {
+    hint: 'Țineți apăsat și trageți pentru a schimba ordinea — în această ordine văd clienții specialiștii.',
+    up: 'Mută mai sus',
+    down: 'Mută mai jos',
+  },
+  bg: {
+    hint: 'Задръжте и плъзнете, за да промените реда — в този ред клиентите виждат специалистите.',
+    up: 'Нагоре',
+    down: 'Надолу',
+  },
+  hr: {
+    hint: 'Pritisnite, držite i povucite da promijenite redoslijed — tim redom klijenti vide djelatnike.',
+    up: 'Pomakni gore',
+    down: 'Pomakni dolje',
+  },
+  sl: {
+    hint: 'Pridržite in povlecite, da spremenite vrstni red — v tem vrstnem redu stranke vidijo izvajalce.',
+    up: 'Premakni višje',
+    down: 'Premakni nižje',
+  },
+  da: {
+    hint: 'Hold og træk for at ændre rækkefølgen – sådan ser kunderne behandlerne.',
+    up: 'Flyt op',
+    down: 'Flyt ned',
+  },
+  sv: {
+    hint: 'Håll in och dra för att ändra ordningen – kunderna ser specialisterna i den ordningen.',
+    up: 'Flytta upp',
+    down: 'Flytta ner',
+  },
+  fi: {
+    hint: 'Muuta järjestystä painamalla pitkään ja vetämällä – asiakkaat näkevät tekijät tässä järjestyksessä.',
+    up: 'Siirrä ylös',
+    down: 'Siirrä alas',
+  },
+  el: {
+    hint: 'Πατήστε παρατεταμένα και σύρετε για αλλαγή σειράς — με αυτή τη σειρά βλέπουν οι πελάτες τους ειδικούς.',
+    up: 'Μετακίνηση πάνω',
+    down: 'Μετακίνηση κάτω',
+  },
+  hu: {
+    hint: 'A sorrend módosításához tartsa nyomva és húzza – a vendégek ebben a sorrendben látják a szakembereket.',
+    up: 'Mozgatás feljebb',
+    down: 'Mozgatás lejjebb',
+  },
 };
 
 type ShowTeam = (rows: StaffList) => void;

@@ -72,15 +72,29 @@ it.each(LOCALES)('shows all names and marks only %s at 320px and 200%%', async (
   choices.length = names.length = 0;
   await act(async () => buttons.at(-1)!.onPress());
   expect(LOCALES.slice().sort()).toEqual([
+    'bg',
+    'cs',
+    'da',
     'de',
+    'el',
     'en',
     'es',
+    'et',
+    'fi',
     'fr',
+    'hr',
+    'hu',
     'it',
     'lt',
+    'lv',
+    'nl',
     'pl',
     'pt',
+    'ro',
     'ru',
+    'sk',
+    'sl',
+    'sv',
     'uk',
   ]);
   expect(group).toMatchObject({ accessibilityLabel: t.language });

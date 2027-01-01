@@ -121,7 +121,7 @@ const translations = {
   pt: ['Altere esta definição e guarde novamente.', '+ Adicionar escalão', 'Remover escalão'],
 } as const;
 
-it.each(LOCALES)(
+it.each(Object.keys(translations) as (keyof typeof translations)[])(
   '%s shows the salon setup message and step controls in the selected language',
   (locale) => {
     const [invalid, add, remove] = translations[locale];

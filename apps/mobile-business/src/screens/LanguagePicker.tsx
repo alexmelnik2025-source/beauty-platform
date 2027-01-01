@@ -16,6 +16,20 @@ const codes: Record<Locale, string> = {
   es: 'ES',
   it: 'IT',
   pt: 'PT',
+  lv: 'LV',
+  et: 'ET',
+  cs: 'CS',
+  sk: 'SK',
+  nl: 'NL',
+  ro: 'RO',
+  bg: 'BG',
+  hr: 'HR',
+  sl: 'SL',
+  da: 'DA',
+  sv: 'SV',
+  fi: 'FI',
+  el: 'EL',
+  hu: 'HU',
 };
 
 export const LanguagePicker = memo(function LanguagePicker({

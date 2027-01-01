@@ -5,7 +5,7 @@ import { join } from 'node:path';
 const apiUrl = process.env.API_URL ?? 'http://127.0.0.1:4000';
 
 /** Every language of the site (LOCALES in lib/i18n/languages.ts), as a route pattern. */
-const languages = 'pl|uk|ru|en|tr|sq|lt|de|fr|es|it|pt';
+const languages = 'pl|uk|ru|en|tr|sq|lt|de|fr|es|it|pt|lv|et|cs|sk|nl|ro|bg|hr|sl|da|sv|fi|el|hu';
 
 const config: NextConfig = {
   output: 'standalone',

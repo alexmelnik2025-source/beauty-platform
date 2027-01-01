@@ -106,7 +106,7 @@ const levels = [
   [null, 'empty'],
 ] as const;
 
-describe.each(LOCALES)('salon occupancy in %s', (locale) => {
+describe.each(Object.keys(labels) as (keyof typeof labels)[])('salon occupancy in %s', (locale) => {
   const t = DICTIONARIES[locale];
   const w = t.week;
   const props = { large: false, locale, w, theme, today: monday, timeZone: 'UTC' };

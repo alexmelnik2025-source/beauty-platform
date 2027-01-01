@@ -138,6 +138,20 @@ export const waitlistChanged = {
   es: 'La lista de espera ha cambiado. Vuelva a la lista y compruebe el estado del cliente.',
   it: 'La lista d’attesa è cambiata. Torni all’elenco e controlli lo stato del cliente.',
   pt: 'A lista de espera mudou. Volte à lista e verifique o estado do cliente.',
+  lv: 'Gaidīšanas saraksts ir mainījies. Atgriezieties sarakstā un pārbaudiet klienta statusu.',
+  et: 'Ootenimekiri on muutunud. Minge tagasi nimekirja ja kontrollige kliendi olekut.',
+  cs: 'Čekací listina se změnila. Vraťte se na seznam a zkontrolujte stav klienta.',
+  sk: 'Čakacia listina sa zmenila. Vráťte sa na zoznam a skontrolujte stav klienta.',
+  nl: 'De wachtlijst is gewijzigd. Ga terug naar de lijst en controleer de status van de klant.',
+  ro: 'Lista de așteptare s-a schimbat. Reveniți la listă și verificați starea clientului.',
+  bg: 'Списъкът на чакащите се промени. Върнете се към списъка и проверете статуса на клиента.',
+  hr: 'Lista čekanja se promijenila. Vratite se na listu i provjerite status klijenta.',
+  sl: 'Čakalni seznam se je spremenil. Vrnite se na seznam in preverite status stranke.',
+  da: 'Ventelisten er ændret. Gå tilbage til listen, og tjek kundens status.',
+  sv: 'Väntelistan har ändrats. Gå tillbaka till listan och kontrollera kundens status.',
+  fi: 'Jonotuslista on muuttunut. Palaa listaan ja tarkista asiakkaan tila.',
+  el: 'Η λίστα αναμονής άλλαξε. Επιστρέψτε στη λίστα και ελέγξτε την κατάσταση του πελάτη.',
+  hu: 'A várólista megváltozott. Térjen vissza a listához, és ellenőrizze a vendég állapotát.',
 } satisfies Record<Locale, string>;
 
 export function canBookEntry(entry: WaitlistEntry) {

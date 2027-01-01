@@ -22,6 +22,20 @@ export const LOCALES = [
   'es',
   'it',
   'pt',
+  'lv',
+  'et',
+  'cs',
+  'sk',
+  'nl',
+  'ro',
+  'bg',
+  'hr',
+  'sl',
+  'da',
+  'sv',
+  'fi',
+  'el',
+  'hu',
 ] as const;
 export type Locale = (typeof LOCALES)[number];
 
@@ -47,6 +61,20 @@ export const LOCALE_TAGS: Record<Locale, string> = {
   es: 'es-ES',
   it: 'it-IT',
   pt: 'pt-PT',
+  lv: 'lv-LV',
+  et: 'et-EE',
+  cs: 'cs-CZ',
+  sk: 'sk-SK',
+  nl: 'nl-NL',
+  ro: 'ro-RO',
+  bg: 'bg-BG',
+  hr: 'hr-HR',
+  sl: 'sl-SI',
+  da: 'da-DK',
+  sv: 'sv-SE',
+  fi: 'fi-FI',
+  el: 'el-GR',
+  hu: 'hu-HU',
 };
 
 export function isLocale(value: string): value is Locale {
@@ -65,6 +93,8 @@ export function plural(
   forms: Record<'one' | 'few' | 'many' | 'other', string>,
 ): string {
   const rule = new Intl.PluralRules(LOCALE_TAGS[locale]).select(count);
+  // Slovenian has a form of its own for two; the nearest we keep is the one for 3 and 4.
+  if (rule === 'two') return forms.few;
   return rule === 'one' || rule === 'few' || rule === 'many' ? forms[rule] : forms.other;
 }
 

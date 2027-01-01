@@ -41,7 +41,7 @@ it.each([...LOCALES])('formats both specialist counts in %s', (locale) => {
     for (const n of [0, 1, 2, 5, 21, 22]) {
       const singular =
         n === 1 ||
-        (n === 21 && ['ru', 'uk', 'lt'].includes(locale)) ||
+        (n === 21 && ['ru', 'uk', 'lt', 'lv', 'hr'].includes(locale)) ||
         (n === 0 && locale === 'fr');
       const template = forms[singular ? 0 : 1]!;
       expect(template.match(/\{n\}/g)).toHaveLength(1);

@@ -28,6 +28,20 @@ const INTL_LOCALE = {
   es: 'es-ES',
   it: 'it-IT',
   pt: 'pt-PT',
+  lv: 'lv-LV',
+  et: 'et-EE',
+  cs: 'cs-CZ',
+  sk: 'sk-SK',
+  nl: 'nl-NL',
+  ro: 'ro-RO',
+  bg: 'bg-BG',
+  hr: 'hr-HR',
+  sl: 'sl-SI',
+  da: 'da-DK',
+  sv: 'sv-SE',
+  fi: 'fi-FI',
+  el: 'el-GR',
+  hu: 'hu-HU',
 } as const;
 
 /** 45.5 → "45,5" (pl, uk, ru) / "45.5" (en): as the owner would type it. */

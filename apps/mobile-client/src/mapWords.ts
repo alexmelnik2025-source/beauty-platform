@@ -13,6 +13,20 @@ const labels = {
   es: ['Acercar el mapa', 'Alejar el mapa', 'Mostrar dónde estoy', 'Está aquí'],
   it: ['Ingrandisci mappa', 'Riduci mappa', 'Mostra dove sono', 'Lei è qui'],
   pt: ['Aproximar o mapa', 'Afastar o mapa', 'Mostrar onde estou', 'Está aqui'],
+  lv: ['Tuvināt karti', 'Tālināt karti', 'Rādīt, kur esmu', 'Jūs esat šeit'],
+  et: ['Suurenda kaarti', 'Vähenda kaarti', 'Näita minu asukohta', 'Olete siin'],
+  cs: ['Přiblížit mapu', 'Oddálit mapu', 'Ukázat, kde jsem', 'Tady jste'],
+  sk: ['Priblížiť mapu', 'Oddialiť mapu', 'Ukázať, kde som', 'Tu ste'],
+  nl: ['Inzoomen', 'Uitzoomen', 'Mijn locatie tonen', 'Je bent hier'],
+  ro: ['Mărește harta', 'Micșorează harta', 'Arată unde sunt', 'Sunteți aici'],
+  bg: ['Увеличаване на картата', 'Намаляване на картата', 'Покажи къде съм', 'Вие сте тук'],
+  hr: ['Povećaj kartu', 'Smanji kartu', 'Pokaži gdje sam', 'Ovdje ste'],
+  sl: ['Povečaj zemljevid', 'Pomanjšaj zemljevid', 'Pokaži mojo lokacijo', 'Tukaj ste'],
+  da: ['Zoom ind', 'Zoom ud', 'Vis, hvor jeg er', 'Du er her'],
+  sv: ['Zooma in kartan', 'Zooma ut kartan', 'Visa var jag är', 'Du är här'],
+  fi: ['Lähennä karttaa', 'Loitonna karttaa', 'Näytä sijaintini', 'Olet tässä'],
+  el: ['Μεγέθυνση χάρτη', 'Σμίκρυνση χάρτη', 'Δείξε πού είμαι', 'Είστε εδώ'],
+  hu: ['Nagyítás', 'Kicsinyítés', 'Mutassa, hol vagyok', 'Ön itt van'],
 } satisfies Record<Locale, [string, string, string, string]>;
 
 export function mapWords(locale: Locale) {

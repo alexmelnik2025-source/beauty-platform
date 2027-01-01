@@ -1,6 +1,6 @@
 import { expect, it } from '@jest/globals';
 import { gridEditCancelled } from '../src/calendarGridWords';
-import { DICTIONARIES, LOCALES } from '../src/i18n';
+import { DICTIONARIES } from '../src/i18n';
 
 const messages = {
   pl: 'Anulowano zmianę. Poprzedni termin pozostaje bez zmian.',
@@ -15,9 +15,12 @@ const messages = {
   pt: 'Alteração cancelada. A marcação mantém-se como estava.',
 };
 
-it.each(LOCALES)('confirms the original appointment is unchanged in %s', (locale) => {
-  expect(gridEditCancelled(DICTIONARIES[locale])).toBe(messages[locale]);
-});
+it.each(Object.keys(messages) as (keyof typeof messages)[])(
+  'confirms the original appointment is unchanged in %s',
+  (locale) => {
+    expect(gridEditCancelled(DICTIONARIES[locale])).toBe(messages[locale]);
+  },
+);
 
 it('defaults to Polish for an unregistered dictionary', () => {
   expect(gridEditCancelled({ ...DICTIONARIES.uk })).toBe(messages.pl);

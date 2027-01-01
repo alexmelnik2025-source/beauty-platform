@@ -217,9 +217,10 @@ describe('the language of the app', () => {
 
   it('opens in the new language of the phone before anyone chose one', () => {
     expect(['lt-LT', 'de-AT', 'fr', 'es-419', 'it_IT', 'pt-BR'].map(firstLocale)).toEqual(NEW);
+    expect(['sv-SE', 'el-CY', 'cs-CZ', 'hu'].map(firstLocale)).toEqual(['sv', 'el', 'cs', 'hu']);
   });
 
-  it.each(['pl-PL', 'uk-UA', 'ru-RU', 'en-US', 'sv-SE', ''])(
+  it.each(['pl-PL', 'uk-UA', 'ru-RU', 'en-US', 'ja-JP', ''])(
     'keeps Polish on a %s phone',
     (phone) => expect(firstLocale(phone)).toBe('pl'),
   );

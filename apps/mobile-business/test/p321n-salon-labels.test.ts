@@ -82,6 +82,21 @@ const expectedForms = {
   },
 };
 
+describe.each(Object.keys(countsByForm) as (keyof typeof countsByForm)[])(
+  'salon report counts (%s)',
+  (locale) => {
+    it.each(['staff', 'paid', 'visits'] as const)('selects the correct %s form', (key) => {
+      for (const [form, counts] of countsByForm[locale].entries()) {
+        for (const count of counts) {
+          expect(reportCount(locale, key, count)).toBe(
+            count + ' ' + expectedForms[locale][key][form],
+          );
+        }
+      }
+    });
+  },
+);
+
 describe.each(LOCALES)('salon labels (%s)', (locale) => {
   const t = DICTIONARIES[locale];
   const { labels, ...link } = t.bookingLink;
@@ -97,16 +112,6 @@ describe.each(LOCALES)('salon labels (%s)', (locale) => {
     expect(Object.keys(words).sort()).toEqual(Object.keys(reference).sort());
     for (const [key, value] of Object.entries(words)) {
       for (const text of [value].flat()) expect(text, key).toMatch(/\S/);
-    }
-  });
-
-  it.each(['staff', 'paid', 'visits'] as const)('selects the correct %s form', (key) => {
-    for (const [form, counts] of countsByForm[locale].entries()) {
-      for (const count of counts) {
-        expect(reportCount(locale, key, count)).toBe(
-          count + ' ' + expectedForms[locale][key][form],
-        );
-      }
     }
   });
 

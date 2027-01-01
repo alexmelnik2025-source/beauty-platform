@@ -56,8 +56,8 @@ it.each([
     es: `Resultado: ${n} ${n === 1 ? 'producto' : 'productos'}`,
     it: `Risultato: ${n} ${n === 1 ? 'prodotto' : 'prodotti'}`,
     pt: `Resultado: ${n} ${n === 1 ? 'produto' : 'produtos'}`,
-  } satisfies Record<Locale, string>;
-  for (const locale of Object.keys(expected) as Locale[]) {
+  };
+  for (const locale of Object.keys(expected) as (keyof typeof expected)[]) {
     const message = foundProducts(locale, n);
     expect(message.split('.')[0]).toBe(expected[locale]);
     expect(message).not.toMatch(/[{}]|undefined/);

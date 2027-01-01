@@ -109,6 +109,90 @@ const WORDS: Record<
       `Obrigado pela sua visita a ${salon} (${service}, ${staff}). Como correu? A sua avaliação ajuda outros clientes e o profissional.`,
     rate: 'Avaliar a visita',
   },
+  lv: {
+    subject: (salon) => `${salon}: kā patika?`,
+    body: (salon, service, staff) =>
+      `Paldies par vizīti salonā ${salon} (${service}, ${staff}). Kā patika? Jūsu atsauksme palīdzēs citiem klientiem un speciālistam.`,
+    rate: 'Novērtēt vizīti',
+  },
+  et: {
+    subject: (salon) => `${salon}: kuidas jäite rahule?`,
+    body: (salon, service, staff) =>
+      `Täname visiidi eest – ${salon} (${service}, ${staff}). Kuidas jäite rahule? Teie arvustus aitab teisi kliente ja spetsialisti.`,
+    rate: 'Hinda visiiti',
+  },
+  cs: {
+    subject: (salon) => `${salon}: jaké to bylo?`,
+    body: (salon, service, staff) =>
+      `Děkujeme za návštěvu: ${salon} (${service}, ${staff}). Jaké to bylo? Vaše recenze pomůže dalším klientům i specialistovi.`,
+    rate: 'Ohodnotit návštěvu',
+  },
+  sk: {
+    subject: (salon) => `${salon}: ako ste boli spokojní?`,
+    body: (salon, service, staff) =>
+      `Ďakujeme za návštevu salónu ${salon} (${service}, ${staff}). Ako ste boli spokojní? Vaša recenzia pomôže ďalším klientom aj špecialistovi.`,
+    rate: 'Ohodnotiť návštevu',
+  },
+  nl: {
+    subject: (salon) => `${salon}: hoe was het?`,
+    body: (salon, service, staff) =>
+      `Bedankt voor je bezoek aan ${salon} (${service}, ${staff}). Hoe was het? Je review helpt andere klanten en de specialist.`,
+    rate: 'Afspraak beoordelen',
+  },
+  ro: {
+    subject: (salon) => `${salon}: cum a fost?`,
+    body: (salon, service, staff) =>
+      `Vă mulțumim că ați venit la ${salon} (${service}, ${staff}). Cum a fost? Recenzia dvs. îi ajută pe alți clienți și pe specialist.`,
+    rate: 'Evaluează programarea',
+  },
+  bg: {
+    subject: (salon) => `${salon}: как беше?`,
+    body: (salon, service, staff) =>
+      `Благодарим за посещението в ${salon} (${service}, ${staff}). Как беше? Отзивът Ви ще помогне на други клиенти и на специалиста.`,
+    rate: 'Оценете посещението',
+  },
+  hr: {
+    subject: (salon) => `${salon}: kako je bilo?`,
+    body: (salon, service, staff) =>
+      `${salon} vam zahvaljuje na dolasku (${service}, ${staff}). Kako je bilo? Vaša će recenzija pomoći drugim klijentima i djelatniku.`,
+    rate: 'Ocijeni termin',
+  },
+  sl: {
+    subject: (salon) => `${salon}: kako je bilo?`,
+    body: (salon, service, staff) =>
+      `Hvala za vaš obisk: ${salon} (${service}, ${staff}). Kako je bilo? Vaše mnenje pomaga drugim strankam in izvajalcu.`,
+    rate: 'Oceni termin',
+  },
+  da: {
+    subject: (salon) => `${salon}: Hvordan gik det?`,
+    body: (salon, service, staff) =>
+      `Tak for dit besøg hos ${salon} (${service}, ${staff}). Hvordan gik det? Din anmeldelse hjælper både andre kunder og behandleren.`,
+    rate: 'Bedøm besøget',
+  },
+  sv: {
+    subject: (salon) => `${salon}: hur var det?`,
+    body: (salon, service, staff) =>
+      `Tack för ditt besök hos ${salon} (${service}, ${staff}). Hur var det? Ditt omdöme hjälper andra kunder och specialisten.`,
+    rate: 'Betygsätt besöket',
+  },
+  fi: {
+    subject: (salon) => `${salon}: millaista oli?`,
+    body: (salon, service, staff) =>
+      `Kiitos käynnistäsi salongissa ${salon} (${service}, ${staff}). Millaista oli? Arvostelusi auttaa muita asiakkaita ja tekijää.`,
+    rate: 'Arvostele käynti',
+  },
+  el: {
+    subject: (salon) => `${salon}: πώς ήταν;`,
+    body: (salon, service, staff) =>
+      `Ευχαριστούμε για την επίσκεψη — ${salon} (${service}, ${staff}). Πώς ήταν; Η κριτική σας βοηθά άλλους πελάτες και τον ειδικό.`,
+    rate: 'Αξιολόγηση ραντεβού',
+  },
+  hu: {
+    subject: (salon) => `${salon}: hogy tetszett?`,
+    body: (salon, service, staff) =>
+      `Köszönjük a látogatását – ${salon} (${service}, ${staff}). Hogy tetszett? Véleménye segít a többi vendégnek és a szakembernek.`,
+    rate: 'Látogatás értékelése',
+  },
 };
 
 export function renderReviewRequestEmail(

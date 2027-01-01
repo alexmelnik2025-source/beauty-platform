@@ -109,17 +109,20 @@ const labels = {
   pt: ['Código', 'AAAA-MM-DD', 'Utilizações: 0 de 1'],
 } as const;
 
-it.each(LOCALES)('provides nonblank copy and matching field guidance in %s', (locale) => {
-  const words = promoWords[locale];
-  const [code, date, usage] = labels[locale];
-  for (const text of Object.values(words)) expect(text.trim()).not.toBe('');
-  expect(words.date).toBe(date);
-  expect(words.badDate).toContain(date);
-  expect(words.invalid).toContain('4–20');
-  expect(words.badPercent).toMatch(/\b1\b.*\b100\b/);
-  expect(words.badAmount).toContain(locale === 'en' ? '0.01–100 000' : '0,01–100 000');
-  expect(promoUses({ uses: 0, maxUses: 1 }, locale)).toBe(usage);
-  expect(
-    promoLine({ code: 'LATO', discountGrosze: 1, currency: 'PLN', percent: null }, locale),
-  ).toBe(`${code} LATO: −0,01 zł`);
-});
+it.each(Object.keys(labels) as (keyof typeof labels)[])(
+  'provides nonblank copy and matching field guidance in %s',
+  (locale) => {
+    const words = promoWords[locale];
+    const [code, date, usage] = labels[locale];
+    for (const text of Object.values(words)) expect(text.trim()).not.toBe('');
+    expect(words.date).toBe(date);
+    expect(words.badDate).toContain(date);
+    expect(words.invalid).toContain('4–20');
+    expect(words.badPercent).toMatch(/\b1\b.*\b100\b/);
+    expect(words.badAmount).toContain(locale === 'en' ? '0.01–100 000' : '0,01–100 000');
+    expect(promoUses({ uses: 0, maxUses: 1 }, locale)).toBe(usage);
+    expect(
+      promoLine({ code: 'LATO', discountGrosze: 1, currency: 'PLN', percent: null }, locale),
+    ).toBe(`${code} LATO: −0,01 zł`);
+  },
+);

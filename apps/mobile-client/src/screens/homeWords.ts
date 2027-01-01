@@ -14,6 +14,20 @@ const copy = {
   es: ['Mi ubicación', 'Buscar salones y servicios', 'Mejor valorados'],
   it: ['La mia posizione', 'Cerca saloni e servizi', 'I più votati'],
   pt: ['A minha localização', 'Procurar salões e serviços', 'Mais bem avaliados'],
+  lv: ['Mana atrašanās vieta', 'Meklēt salonus un pakalpojumus', 'Augstāk vērtētie'],
+  et: ['Minu asukoht', 'Otsi salonge ja teenuseid', 'Parima hinnanguga'],
+  cs: ['Moje poloha', 'Hledat salony a služby', 'Nejlépe hodnocené'],
+  sk: ['Moja poloha', 'Hľadať salóny a služby', 'Najlepšie hodnotené'],
+  nl: ['Mijn locatie', 'Salons en behandelingen zoeken', 'Best beoordeeld'],
+  ro: ['Locația mea', 'Caută saloane și servicii', 'Cele mai apreciate'],
+  bg: ['Моето местоположение', 'Търсене на салони и услуги', 'С най-висока оценка'],
+  hr: ['Moja lokacija', 'Traži salone i usluge', 'Najbolje ocijenjeni'],
+  sl: ['Moja lokacija', 'Poišči salone in storitve', 'Najbolje ocenjeni'],
+  da: ['Min placering', 'Søg saloner og behandlinger', 'Bedst bedømt'],
+  sv: ['Min plats', 'Sök salonger och tjänster', 'Högst betyg'],
+  fi: ['Oma sijainti', 'Hae salonkeja ja palveluja', 'Parhaat arviot'],
+  el: ['Η τοποθεσία μου', 'Σαλόνια και υπηρεσίες', 'Κορυφαία σε κριτικές'],
+  hu: ['Saját helyzetem', 'Szalon vagy szolgáltatás keresése', 'Legjobbra értékelt'],
 } satisfies Record<Locale, [string, string, string]>;
 
 export function homeWords(locale: Locale) {
@@ -36,6 +50,20 @@ export function reviewCount(locale: Locale, count: number) {
     es: ['opinión', 'opiniones', 'opiniones'],
     it: ['recensione', 'recensioni', 'recensioni'],
     pt: ['avaliação', 'avaliações', 'avaliações'],
+    lv: ['atsauksme', 'atsauksmes', 'atsauksmes'],
+    et: ['arvustus', 'arvustust', 'arvustust'],
+    cs: ['recenze', 'recenze', 'recenzí'],
+    sk: ['recenzia', 'recenzie', 'recenzií'],
+    nl: ['review', 'reviews', 'reviews'],
+    ro: ['recenzie', 'recenzii', 'de recenzii'],
+    bg: ['отзив', 'отзива', 'отзива'],
+    hr: ['recenzija', 'recenzije', 'recenzija'],
+    sl: ['mnenje', 'mn.', 'mnenj'],
+    da: ['anmeldelse', 'anmeldelser', 'anmeldelser'],
+    sv: ['omdöme', 'omdömen', 'omdömen'],
+    fi: ['arvostelu', 'arvostelua', 'arvostelua'],
+    el: ['κριτική', 'κριτικές', 'κριτικές'],
+    hu: ['vélemény', 'vélemény', 'vélemény'],
   }[locale];
   const plural = pluralForm(locale, count);
   return count + ' ' + forms[plural === 'one' ? 0 : plural === 'few' ? 1 : 2];

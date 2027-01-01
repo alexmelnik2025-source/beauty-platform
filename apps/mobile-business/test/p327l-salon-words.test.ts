@@ -78,7 +78,7 @@ const expected = {
   },
 };
 
-describe.each(LOCALES)('salon words in %s', (locale) => {
+describe.each(Object.keys(expected) as (keyof typeof expected)[])('salon words in %s', (locale) => {
   const t = DICTIONARIES[locale];
   const alerts = alertSettingsWords[locale];
   const words = expected[locale];

@@ -8,6 +8,20 @@ import { it } from './locales/it';
 import { lt } from './locales/lt';
 import { pl, type Dictionary } from './locales/pl';
 import { pt } from './locales/pt';
+import { lv } from './locales/lv';
+import { et } from './locales/et';
+import { cs } from './locales/cs';
+import { sk } from './locales/sk';
+import { nl } from './locales/nl';
+import { ro } from './locales/ro';
+import { bg } from './locales/bg';
+import { hr } from './locales/hr';
+import { sl } from './locales/sl';
+import { da } from './locales/da';
+import { sv } from './locales/sv';
+import { fi } from './locales/fi';
+import { el } from './locales/el';
+import { hu } from './locales/hu';
 import { ru } from './locales/ru';
 import { sq } from './locales/sq';
 import { tr } from './locales/tr';
@@ -27,6 +41,20 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
   es,
   it,
   pt,
+  lv,
+  et,
+  cs,
+  sk,
+  nl,
+  ro,
+  bg,
+  hr,
+  sl,
+  da,
+  sv,
+  fi,
+  el,
+  hu,
 };
 export const LOCALES: Locale[] = [
   'pl',
@@ -41,6 +69,20 @@ export const LOCALES: Locale[] = [
   'es',
   'it',
   'pt',
+  'lv',
+  'et',
+  'cs',
+  'sk',
+  'nl',
+  'ro',
+  'bg',
+  'hr',
+  'sl',
+  'da',
+  'sv',
+  'fi',
+  'el',
+  'hu',
 ];
 /** Each language is named in itself on the switcher. */
 export const LANGUAGE_NAMES: Record<Locale, string> = {
@@ -56,6 +98,20 @@ export const LANGUAGE_NAMES: Record<Locale, string> = {
   es: 'Español',
   it: 'Italiano',
   pt: 'Português',
+  lv: 'Latviešu',
+  et: 'Eesti',
+  cs: 'Čeština',
+  sk: 'Slovenčina',
+  nl: 'Nederlands',
+  ro: 'Română',
+  bg: 'Български',
+  hr: 'Hrvatski',
+  sl: 'Slovenščina',
+  da: 'Dansk',
+  sv: 'Svenska',
+  fi: 'Suomi',
+  el: 'Ελληνικά',
+  hu: 'Magyar',
 };
 
 /** Use the profile language when supported, otherwise Polish. */

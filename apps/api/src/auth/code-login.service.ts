@@ -32,6 +32,23 @@ const SMS_TEXT: Record<Locale, (code: string) => string> = {
   es: (code) => `Código de acceso a la app del salón: ${code}. Válido ${LOGIN_CODE_MINUTES} min.`,
   it: (code) => `Codice di accesso all'app del salone: ${code}. Valido ${LOGIN_CODE_MINUTES} min.`,
   pt: (code) => `Código de acesso à aplicação do salão: ${code}. Válido ${LOGIN_CODE_MINUTES} min.`,
+  lv: (code) => `Salona lietotnes pieslēgšanās kods: ${code}. Derīgs ${LOGIN_CODE_MINUTES} min.`,
+  et: (code) => `Salongi rakenduse sisselogimiskood: ${code}. Kehtib ${LOGIN_CODE_MINUTES} min.`,
+  cs: (code) => `Přihlašovací kód do aplikace salonu: ${code}. Platí ${LOGIN_CODE_MINUTES} min.`,
+  sk: (code) => `Prihlasovací kód do aplikácie salónu: ${code}. Platí ${LOGIN_CODE_MINUTES} min.`,
+  nl: (code) => `Inlogcode voor de salon-app: ${code}. ${LOGIN_CODE_MINUTES} min. geldig.`,
+  ro: (code) =>
+    `Cod de conectare la aplicația salonului: ${code}. Valabil ${LOGIN_CODE_MINUTES} min.`,
+  bg: (code) => `Код за вход в приложението на салона: ${code}. Валиден ${LOGIN_CODE_MINUTES} мин.`,
+  hr: (code) => `Kod za prijavu u aplikaciju salona: ${code}. Vrijedi ${LOGIN_CODE_MINUTES} min.`,
+  sl: (code) => `Koda za prijavo v aplikacijo salona: ${code}. Velja ${LOGIN_CODE_MINUTES} min.`,
+  da: (code) => `Kode til login i salonappen: ${code}. Gælder i ${LOGIN_CODE_MINUTES} min.`,
+  sv: (code) => `Inloggningskod till salongsappen: ${code}. Gäller i ${LOGIN_CODE_MINUTES} min.`,
+  fi: (code) => `Salonkisovelluksen kirjautumiskoodi: ${code}. Voimassa ${LOGIN_CODE_MINUTES} min.`,
+  el: (code) =>
+    `Κωδικός σύνδεσης στην εφαρμογή του σαλονιού: ${code}. Ισχύει για ${LOGIN_CODE_MINUTES} λεπ.`,
+  hu: (code) =>
+    `Bejelentkezési kód a szalonalkalmazáshoz: ${code}. ${LOGIN_CODE_MINUTES} percig érvényes.`,
 };
 
 const WORDS: Record<Locale, { subject: string; text: (code: string) => string }> = {
@@ -94,6 +111,76 @@ const WORDS: Record<Locale, { subject: string; text: (code: string) => string }>
     subject: 'Código de acesso à aplicação do salão',
     text: (code) =>
       `Código: ${code}\n\nIntroduza-o na aplicação para iniciar sessão. O código é válido durante ${LOGIN_CODE_MINUTES} minutos.\n\nSe não foi o próprio a pedi-lo, ignore este e-mail.`,
+  },
+  lv: {
+    subject: 'Salona lietotnes pieslēgšanās kods',
+    text: (code) =>
+      `Kods: ${code}\n\nIevadiet to lietotnē, lai pieslēgtos. Kods ir derīgs ${LOGIN_CODE_MINUTES} minūtes.\n\nJa tas nebijāt Jūs, neņemiet vērā šo ziņu.`,
+  },
+  et: {
+    subject: 'Salongi rakenduse sisselogimiskood',
+    text: (code) =>
+      `Kood: ${code}\n\nSisselogimiseks sisestage see rakenduses. Kood kehtib ${LOGIN_CODE_MINUTES} minutit.\n\nKui see polnud teie, jätke see kiri tähelepanuta.`,
+  },
+  cs: {
+    subject: 'Přihlašovací kód do aplikace salonu',
+    text: (code) =>
+      `Kód: ${code}\n\nZadejte ho v aplikaci a přihlaste se. Kód platí ${LOGIN_CODE_MINUTES} minut.\n\nPokud to nejste vy, zprávu ignorujte.`,
+  },
+  sk: {
+    subject: 'Prihlasovací kód do aplikácie salónu',
+    text: (code) =>
+      `Kód: ${code}\n\nZadajte ho v aplikácii a prihlásite sa. Kód platí ${LOGIN_CODE_MINUTES} minút.\n\nAk ste o kód nežiadali, túto správu ignorujte.`,
+  },
+  nl: {
+    subject: 'Inlogcode voor de salon-app',
+    text: (code) =>
+      `Code: ${code}\n\nVul deze code in de app in om in te loggen. De code is ${LOGIN_CODE_MINUTES} minuten geldig.\n\nWas jij dit niet? Dan kun je deze e-mail negeren.`,
+  },
+  ro: {
+    subject: 'Cod de conectare la aplicația salonului',
+    text: (code) =>
+      `Cod: ${code}\n\nIntroduceți-l în aplicație pentru a vă conecta. Codul este valabil ${LOGIN_CODE_MINUTES} min.\n\nDacă nu ați fost dvs., ignorați acest mesaj.`,
+  },
+  bg: {
+    subject: 'Код за вход в приложението на салона',
+    text: (code) =>
+      `Код: ${code}\n\nВъведете го в приложението, за да влезете. Кодът е валиден ${LOGIN_CODE_MINUTES} минути.\n\nАко не сте Вие, не обръщайте внимание на това съобщение.`,
+  },
+  hr: {
+    subject: 'Kod za prijavu u aplikaciju salona',
+    text: (code) =>
+      `Kod: ${code}\n\nUnesite ga u aplikaciju da se prijavite. Kod vrijedi ${LOGIN_CODE_MINUTES} min.\n\nAko to niste bili vi, zanemarite ovu poruku.`,
+  },
+  sl: {
+    subject: 'Koda za prijavo v aplikacijo salona',
+    text: (code) =>
+      `Koda: ${code}\n\nVnesite jo v aplikacijo, da se prijavite. Koda velja ${LOGIN_CODE_MINUTES} min.\n\nČe to niste bili vi, prezrite to sporočilo.`,
+  },
+  da: {
+    subject: 'Kode til login i salonappen',
+    text: (code) =>
+      `Kode: ${code}\n\nIndtast den i appen for at logge ind. Koden gælder i ${LOGIN_CODE_MINUTES} minutter.\n\nHvis det ikke var dig, kan du se bort fra denne mail.`,
+  },
+  sv: {
+    subject: 'Inloggningskod till salongsappen',
+    text: (code) =>
+      `Kod: ${code}\n\nAnge den i appen för att logga in. Koden gäller i ${LOGIN_CODE_MINUTES} minuter.\n\nOm det inte var du kan du bortse från det här mejlet.`,
+  },
+  fi: {
+    subject: 'Salonkisovelluksen kirjautumiskoodi',
+    text: (code) =>
+      `Koodi: ${code}\n\nKirjaudu antamalla se sovelluksessa. Koodi on voimassa ${LOGIN_CODE_MINUTES} minuuttia.\n\nJos tämä et ollut sinä, jätä viesti huomiotta.`,
+  },
+  el: {
+    subject: 'Κωδικός σύνδεσης στην εφαρμογή του σαλονιού',
+    text: (code) =>
+      `Κωδικός: ${code}\n\nΓράψτε τον στην εφαρμογή για να συνδεθείτε. Ο κωδικός ισχύει για ${LOGIN_CODE_MINUTES} λεπτά.\n\nΑν δεν ήσασταν εσείς, αγνοήστε αυτό το μήνυμα.`,
+  },
+  hu: {
+    subject: 'Bejelentkezési kód a szalonalkalmazáshoz',
+    text: (code) =>
+      `Kód: ${code}\n\nÍrja be az alkalmazásba a bejelentkezéshez. A kód ${LOGIN_CODE_MINUTES} percig érvényes.\n\nHa nem Ön kérte, hagyja figyelmen kívül ezt az üzenetet.`,
   },
 };
 

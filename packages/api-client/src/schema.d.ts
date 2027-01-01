@@ -7103,7 +7103,7 @@ export interface components {
             person: {
                 email: string;
                 /** @enum {string} */
-                locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                 /** @description "Mój dzień urodzin": "MM-DD" typed by the client in the app; null = none */
                 birthday: string | null;
                 createdAt: string;
@@ -7118,7 +7118,7 @@ export interface components {
                     phone: string;
                     email: string | null;
                     /** @enum {string} */
-                    locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                     /** @description "MM-DD", no year, if the salon or the client wrote it down (task 240) */
                     birthday: string | null;
                     createdAt: string;
@@ -7615,7 +7615,7 @@ export interface components {
             id: string;
             email: string;
             /** @enum {string} */
-            locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+            locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
             /** @description «Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push) */
             receiveVisitSummary: boolean;
             /** @description "Mój dzień urodzin": the day and month the client typed ("MM-DD", no year); null = not given */
@@ -7626,7 +7626,7 @@ export interface components {
                 id: string;
                 email: string;
                 /** @enum {string} */
-                locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                 /** @description «Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push) */
                 receiveVisitSummary: boolean;
                 /** @description "Mój dzień urodzin": the day and month the client typed ("MM-DD", no year); null = not given */
@@ -8018,7 +8018,7 @@ export interface components {
             /** @description null when the caller may not see client contacts */
             email: string | null;
             /** @enum {string} */
-            locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+            locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
             /** @description null when the caller may not see notes and tags */
             note: string | null;
             tags: string[] | null;
@@ -8037,7 +8037,7 @@ export interface components {
             /** @description null when the caller may not see client contacts */
             email: string | null;
             /** @enum {string} */
-            locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+            locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
             /** @description null when the caller may not see notes and tags */
             note: string | null;
             tags: string[] | null;
@@ -8160,7 +8160,7 @@ export interface components {
                 phone: string;
                 email: string | null;
                 /** @enum {string} */
-                language: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                language: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                 note: string | null;
                 tags: string[];
                 /** @description "MM-DD", no year (task 240) */
@@ -8266,7 +8266,7 @@ export interface components {
             /** @description null when the caller may not see client contacts */
             email: string | null;
             /** @enum {string} */
-            locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+            locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
             /** @description null when the caller may not see notes and tags */
             note: string | null;
             tags: string[] | null;
@@ -9242,7 +9242,7 @@ export interface components {
             phone: string | null;
             email: string | null;
             /** @enum {string} */
-            defaultLocale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+            defaultLocale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
             slotStepMinutes: number;
             minLeadMinutes: number;
             bookingHorizonDays: number;
@@ -9347,7 +9347,7 @@ export interface components {
             phone: string | null;
             email: string | null;
             /** @enum {string} */
-            defaultLocale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+            defaultLocale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
             slotStepMinutes: number;
             minLeadMinutes: number;
             bookingHorizonDays: number;
@@ -9918,7 +9918,7 @@ export interface components {
                 email: string;
                 name: string;
                 /** @enum {string} */
-                locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                 emailVerified: boolean;
             };
             organizations: {
@@ -13130,7 +13130,7 @@ export interface components {
                 email: string;
                 name: string;
                 /** @enum {string} */
-                locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                 emailVerified: boolean;
             };
             /** @description Mobile only: keep it in the Keychain/Keystore. Web: an httpOnly cookie instead */
@@ -13182,7 +13182,7 @@ export interface components {
             email: string;
             name: string;
             /** @enum {string} */
-            locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+            locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
             emailVerified: boolean;
         };
         VatSettings: {
@@ -13508,7 +13508,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                 };
             };
         };
@@ -13560,7 +13560,7 @@ export interface operations {
                 "application/json": {
                     email: string;
                     /** @enum {string} */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                 };
             };
         };
@@ -13623,7 +13623,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                 };
             };
         };
@@ -13662,7 +13662,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                 };
             };
         };
@@ -13731,7 +13731,7 @@ export interface operations {
                 "application/json": {
                     email: string;
                     /** @enum {string} */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                 };
             };
         };
@@ -13990,7 +13990,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    defaultLocale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    defaultLocale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                     /** @default 15 */
                     slotStepMinutes?: 5 | 10 | 15 | 30;
                     /** @default 60 */
@@ -14095,7 +14095,7 @@ export interface operations {
                     phone?: string | null;
                     email?: string | null;
                     /** @enum {string} */
-                    defaultLocale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    defaultLocale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                     slotStepMinutes?: 5 | 10 | 15 | 30;
                     minLeadMinutes?: number;
                     bookingHorizonDays?: number;
@@ -14452,7 +14452,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                 };
             };
         };
@@ -16117,7 +16117,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                     /** @constant */
                     acceptTerms: true;
                     /** @default false */
@@ -16431,7 +16431,7 @@ export interface operations {
                          * @default pl
                          * @enum {string}
                          */
-                        locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                        locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                     };
                     /** Format: uuid */
                     waitlistEntryId?: string;
@@ -16907,7 +16907,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                     note?: string;
                     tags?: string[];
                     birthday?: string;
@@ -16930,7 +16930,7 @@ export interface operations {
     CustomersController_exportCsv: {
         parameters: {
             query?: {
-                lang?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                lang?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
             };
             header?: never;
             path?: never;
@@ -17025,7 +17025,7 @@ export interface operations {
                     phone?: string;
                     email?: string | null;
                     /** @enum {string} */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                     note?: string | null;
                     tags?: string[];
                     birthday?: string | null;
@@ -17709,7 +17709,7 @@ export interface operations {
             query?: {
                 toOrder?: "true" | "false";
                 supplier?: string;
-                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
             };
             header?: never;
             path: {
@@ -19088,7 +19088,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                 };
             };
         };
@@ -19215,7 +19215,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                     country?: string;
                     originCountry?: string;
                     destinationCountry?: string;
@@ -19265,7 +19265,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                     country: string;
                     originCountry?: string;
                     destinationCountry?: string;
@@ -19314,7 +19314,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                 };
             };
         };
@@ -19342,7 +19342,7 @@ export interface operations {
                     email: string;
                     code: string;
                     /** @enum {string} */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                     /**
                      * @default web
                      * @enum {string}
@@ -19409,7 +19409,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                     receiveVisitSummary?: boolean;
                     birthday?: string | null;
                 };
@@ -19512,7 +19512,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                     /** @constant */
                     acceptTerms: true;
                     /** @default false */
@@ -20028,7 +20028,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                     /** @constant */
                     acceptTerms: true;
                     /** @description Owner 08.12.2026: free times from this hour (HH:MM, salon time zone); omit = all day */
@@ -20384,7 +20384,7 @@ export interface operations {
                     /** @enum {string} */
                     platform: "ios" | "android";
                     /** @enum {string} */
-                    locale?: "pl" | "en" | "uk" | "ru" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "en" | "uk" | "ru" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                 };
             };
         };
@@ -20562,7 +20562,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                     /** @constant */
                     acceptTerms: true;
                     /** @description Owner 08.12.2026: free times from this hour (HH:MM, salon time zone); omit = all day */
@@ -20849,7 +20849,7 @@ export interface operations {
     ReviewsController_exportCsv: {
         parameters: {
             query?: {
-                lang?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                lang?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                 unanswered?: "true" | "false";
                 /** @description Only this many stars */
                 rating?: number;
@@ -21088,7 +21088,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                 };
             };
         };
@@ -21140,7 +21140,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                     country?: string;
                     originCountry?: string;
                     destinationCountry?: string;
@@ -21189,7 +21189,7 @@ export interface operations {
                      * @default pl
                      * @enum {string}
                      */
-                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                    locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                     country: string;
                     originCountry?: string;
                     destinationCountry?: string;
@@ -22580,7 +22580,7 @@ export interface operations {
     VouchersController_csv: {
         parameters: {
             query?: {
-                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
             };
             header?: never;
             path: {
@@ -22604,7 +22604,7 @@ export interface operations {
     VouchersController_usesCsv: {
         parameters: {
             query?: {
-                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
             };
             header?: never;
             path: {
@@ -23249,7 +23249,7 @@ export interface operations {
     ReportsController_visitsCsv: {
         parameters: {
             query: {
-                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                 to: unknown;
                 from: unknown;
             };
@@ -23275,7 +23275,7 @@ export interface operations {
     ReportsController_payoutCsv: {
         parameters: {
             query: {
-                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                 to: unknown;
                 from: unknown;
             };
@@ -23301,7 +23301,7 @@ export interface operations {
     ReportsController_productsCsv: {
         parameters: {
             query: {
-                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                 to: unknown;
                 from: unknown;
             };
@@ -23327,7 +23327,7 @@ export interface operations {
     ReportsController_stockHistoryCsv: {
         parameters: {
             query: {
-                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                 to: unknown;
                 from: unknown;
             };
@@ -23353,7 +23353,7 @@ export interface operations {
     ReportsController_tillCsv: {
         parameters: {
             query: {
-                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt";
+                locale?: "pl" | "uk" | "ru" | "en" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
                 to: unknown;
                 from: unknown;
             };

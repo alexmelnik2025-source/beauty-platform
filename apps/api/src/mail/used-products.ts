@@ -29,6 +29,36 @@ const words = {
   es: ['ha usado', 'Comprar', 'Reservar para la próxima cita'],
   it: ['ha usato', 'Acquista', 'Metti da parte per il prossimo appuntamento'],
   pt: ['usou', 'Comprar', 'Reservar para a próxima marcação'],
+  lv: ['izmantoja', 'Pirkt', 'Atlikt nākamajai vizītei'],
+  et: ['kasutas', 'Osta', 'Pane järgmiseks visiidiks kõrvale'],
+  cs: [
+    (count: number) => (count === 1 ? '— použitý produkt' : '— použité produkty'),
+    'Koupit',
+    'Odložit na příští návštěvu',
+  ],
+  sk: ['– použité pri návšteve', 'Kúpiť', 'Odložiť na ďalšiu návštevu'],
+  nl: ['gebruikte', 'Kopen', 'Apart leggen voor je volgende afspraak'],
+  ro: ['a folosit', 'Cumpără', 'Pune deoparte pentru data viitoare'],
+  bg: [
+    (count: number) => (count === 1 ? '— използван продукт' : '— използвани продукти'),
+    'Купуване',
+    'За следващото посещение',
+  ],
+  hr: [
+    (count: number) => (count === 1 ? '— korišteni proizvod' : '— korišteni proizvodi'),
+    'Kupi',
+    'Odvoji za sljedeći termin',
+  ],
+  sl: ['— uporabljeni izdelki', 'Kupi', 'Odloži za naslednji termin'],
+  da: ['har brugt', 'Køb', 'Læg til side til min næste tid'],
+  sv: [
+    (count: number) => (count === 1 ? '– använd produkt' : '– använda produkter'),
+    'Köp',
+    'Lägg undan till nästa besök',
+  ],
+  fi: ['käytti', 'Osta', 'Varaa seuraavaan käyntiin'],
+  el: ['— προϊόντα που χρησιμοποιήθηκαν', 'Αγορά', 'Κράτηση για το επόμενο ραντεβού'],
+  hu: ['– felhasznált termékek', 'Vásárlás', 'Félretétel a következő látogatásra'],
 } as const satisfies Record<
   Locale,
   readonly [string | ((count: number) => string), string, string]

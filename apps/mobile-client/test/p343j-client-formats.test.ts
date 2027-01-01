@@ -106,16 +106,15 @@ describe.each(LOCALES)('client formats in %s', (locale) => {
       east: ['one', 'many', 'many', 'one', 'few', 'other'],
       lt: ['one', 'other', 'other', 'one', 'few', 'many'],
       fr: ['one', 'other', 'other', 'other', 'other', 'one'],
+      cs: ['one', 'other', 'other', 'other', 'other', 'many'],
+      hr: ['one', 'other', 'other', 'one', 'few', 'other'],
+      ro: ['one', 'few', 'few', 'other', 'other', 'other'],
+      lv: ['one', 'other', 'other', 'one', 'other', 'other'],
       simple: ['one', 'other', 'other', 'other', 'other', 'other'],
     };
+    const rule = locale === 'uk' || locale === 'ru' ? 'east' : locale === 'sk' ? 'cs' : locale;
     expect(counts.map((n) => pluralForm(locale, n))).toEqual(
-      locale === 'pl'
-        ? expected.pl
-        : locale === 'uk' || locale === 'ru'
-          ? expected.east
-          : locale === 'lt' || locale === 'fr'
-            ? expected[locale]
-            : expected.simple,
+      rule in expected ? expected[rule as keyof typeof expected] : expected.simple,
     );
   });
 });

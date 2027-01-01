@@ -29,6 +29,20 @@ const LOCALES = [
   'es',
   'it',
   'pt',
+  'lv',
+  'et',
+  'cs',
+  'sk',
+  'nl',
+  'ro',
+  'bg',
+  'hr',
+  'sl',
+  'da',
+  'sv',
+  'fi',
+  'el',
+  'hu',
 ] as const satisfies readonly Locale[];
 
 export const registerPushDeviceSchema = z.object({

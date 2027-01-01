@@ -121,6 +121,76 @@ const TEXTS: Record<
     text: (org, link, phone) =>
       `${org} convida-o(a) a juntar-se à equipa.\n\nPara aceitar, abra o link (válido durante 7 dias) e inicie sessão com o código que enviaremos para este e-mail. Não precisa de palavra-passe nem de registo:\n${link}\n\nTambém pode iniciar sessão na aplicação do salão com este e-mail${phone ? ` ou com o número ${phone}` : ''}.\n\nSe não esperava este convite, ignore este e-mail.`,
   },
+  lv: {
+    subject: 'Uzaicinājums pievienoties komandai',
+    text: (org, link, phone) =>
+      `${org} aicina Jūs savā komandā.\n\nLai pievienotos, atveriet saiti (derīga 7 dienas) un pieslēdzieties ar kodu, ko nosūtīsim uz šo e-pasta adresi. Parole un reģistrācija nav vajadzīga:\n${link}\n\nVarat pieslēgties arī salona lietotnē ar šo e-pasta adresi${phone ? ` vai numuru ${phone}` : ''}.\n\nJa uzaicinājumu negaidījāt, neņemiet vērā šo ziņu.`,
+  },
+  et: {
+    subject: 'Kutse meeskonda',
+    text: (org, link, phone) =>
+      `${org} kutsub teid oma meeskonda.\n\nLiitumiseks avage link (kehtib 7 päeva) ja logige sisse koodiga, mille saadame sellele e-posti aadressile. Parooli ega registreerimist pole vaja:\n${link}\n\nSalongi rakendusse saate sisse logida ka selle e-posti aadressiga${phone ? ` või numbriga ${phone}` : ''}.\n\nKui te kutset ei oodanud, jätke see kiri tähelepanuta.`,
+  },
+  cs: {
+    subject: 'Pozvánka do týmu',
+    text: (org, link, phone) =>
+      `${org} vás zve do svého týmu.\n\nPro připojení otevřete odkaz (platí 7 dní) a přihlaste se kódem, který pošleme na tuto e-mailovou adresu. Heslo ani zakládání účtu není potřeba:\n${link}\n\nDo aplikace salonu se můžete přihlásit i touto e-mailovou adresou${phone ? ` nebo číslem ${phone}` : ''}.\n\nPokud pozvánku nečekáte, zprávu ignorujte.`,
+  },
+  sk: {
+    subject: 'Pozvánka do tímu',
+    text: (org, link, phone) =>
+      `${org} vás pozýva do svojho tímu.\n\nAk sa chcete pridať, otvorte odkaz (platí 7 dní) a prihláste sa kódom, ktorý pošleme na túto e-mailovú adresu. Nepotrebujete heslo ani registráciu:\n${link}\n\nDo aplikácie salónu sa môžete prihlásiť aj touto e-mailovou adresou${phone ? ` alebo číslom ${phone}` : ''}.\n\nAk pozvánku neočakávate, túto správu ignorujte.`,
+  },
+  nl: {
+    subject: 'Uitnodiging voor het team',
+    text: (org, link, phone) =>
+      `${org} nodigt je uit voor het team.\n\nOpen de link (7 dagen geldig) en log in met de code die we naar dit e-mailadres sturen. Een wachtwoord of registratie is niet nodig:\n${link}\n\nJe kunt ook in de salon-app inloggen met dit e-mailadres${phone ? ` of het nummer ${phone}` : ''}.\n\nVerwacht je geen uitnodiging? Dan kun je deze e-mail negeren.`,
+  },
+  ro: {
+    subject: 'Invitație în echipă',
+    text: (org, link, phone) =>
+      `${org} vă invită în echipă.\n\nPentru a vă alătura, deschideți linkul (valabil 7 zile) și conectați-vă cu codul pe care îl trimitem la această adresă de e-mail. Nu este nevoie de parolă sau de înregistrare:\n${link}\n\nVă puteți conecta și în aplicația salonului cu această adresă de e-mail${phone ? ` sau cu numărul ${phone}` : ''}.\n\nDacă nu așteptați o invitație, ignorați acest mesaj.`,
+  },
+  bg: {
+    subject: 'Покана за екипа',
+    text: (org, link, phone) =>
+      `${org} Ви кани в своя екип.\n\nЗа да се присъедините, отворете линка (валиден 7 дни) и влезте с кода, който ще изпратим на този имейл адрес. Не са нужни парола и регистрация:\n${link}\n\nМоже да влезете и в приложението на салона с този имейл адрес${phone ? ` или с номера ${phone}` : ''}.\n\nАко не очаквате покана, не обръщайте внимание на това съобщение.`,
+  },
+  hr: {
+    subject: 'Pozivnica u tim',
+    text: (org, link, phone) =>
+      `${org} vas poziva u svoj tim.\n\nDa se pridružite, otvorite poveznicu (vrijedi 7 dana) i prijavite se kodom koji ćemo poslati na ovu e-mail adresu. Ne trebaju vam ni lozinka ni otvaranje računa:\n${link}\n\nU aplikaciju salona možete se prijaviti i ovom e-mail adresom${phone ? ` ili brojem ${phone}` : ''}.\n\nAko ne očekujete pozivnicu, zanemarite ovu poruku.`,
+  },
+  sl: {
+    subject: 'Vabilo v ekipo',
+    text: (org, link, phone) =>
+      `${org} vas vabi v svojo ekipo.\n\nČe se želite pridružiti, odprite povezavo (velja 7 dni) in se prijavite s kodo, ki jo pošljemo na ta e-poštni naslov. Geslo in registracija nista potrebna:\n${link}\n\nV aplikacijo salona se lahko prijavite tudi s tem e-poštnim naslovom${phone ? ` ali številko ${phone}` : ''}.\n\nČe vabila niste pričakovali, prezrite to sporočilo.`,
+  },
+  da: {
+    subject: 'Invitation til teamet',
+    text: (org, link, phone) =>
+      `${org} inviterer dig til at blive en del af teamet.\n\nÅbn linket (gælder i 7 dage), og log ind med den kode, vi sender til denne e-mailadresse. Du behøver hverken adgangskode eller at oprette en konto:\n${link}\n\nDu kan også logge ind i salonappen med denne e-mailadresse${phone ? ` eller nummeret ${phone}` : ''}.\n\nHvis du ikke venter en invitation, kan du se bort fra denne mail.`,
+  },
+  sv: {
+    subject: 'Inbjudan till teamet',
+    text: (org, link, phone) =>
+      `${org} bjuder in dig till sitt team.\n\nFör att gå med öppnar du länken (gäller i 7 dagar) och loggar in med koden som vi skickar till den här e-postadressen. Du behöver varken lösenord eller skapa konto:\n${link}\n\nDu kan också logga in i salongsappen med den här e-postadressen${phone ? ` eller numret ${phone}` : ''}.\n\nOm du inte väntade dig någon inbjudan kan du bortse från det här mejlet.`,
+  },
+  fi: {
+    subject: 'Kutsu tiimiin',
+    text: (org, link, phone) =>
+      `${org} kutsuu sinut tiimiinsä.\n\nLiity avaamalla linkki (voimassa 7 päivää) ja kirjautumalla koodilla, jonka lähetämme tähän sähköpostiosoitteeseen. Et tarvitse salasanaa etkä rekisteröitymistä:\n${link}\n\nVoit kirjautua myös salonkisovellukseen tällä sähköpostiosoitteella${phone ? ` tai numerolla ${phone}` : ''}.\n\nJos et odottanut kutsua, jätä viesti huomiotta.`,
+  },
+  el: {
+    subject: 'Πρόσκληση στην ομάδα',
+    text: (org, link, phone) =>
+      `${org} σας προσκαλεί στην ομάδα.\n\nΓια να μπείτε, ανοίξτε τον σύνδεσμο (ισχύει για 7 ημέρες) και συνδεθείτε με τον κωδικό που θα στείλουμε σε αυτό το email. Δεν χρειάζεστε κωδικό πρόσβασης ούτε εγγραφή:\n${link}\n\nΜπορείτε επίσης να συνδεθείτε στην εφαρμογή του σαλονιού με αυτό το email${phone ? ` ή με τον αριθμό ${phone}` : ''}.\n\nΑν δεν περιμένατε πρόσκληση, αγνοήστε αυτό το μήνυμα.`,
+  },
+  hu: {
+    subject: 'Meghívó a csapatba',
+    text: (org, link, phone) =>
+      `${org} meghívja Önt a csapatába.\n\nA csatlakozáshoz nyissa meg a linket (7 napig érvényes), és jelentkezzen be azzal a kóddal, amelyet erre az e-mail-címre küldünk. Sem jelszó, sem regisztráció nem szükséges:\n${link}\n\nA szalonalkalmazásba is bejelentkezhet ezzel az e-mail-címmel${phone ? ` vagy ezzel a telefonszámmal: ${phone}` : ''}.\n\nHa nem vár meghívót, hagyja figyelmen kívül ezt az üzenetet.`,
+  },
 };
 
 const invitationGone = (): AppException =>

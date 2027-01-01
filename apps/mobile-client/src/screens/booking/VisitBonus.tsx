@@ -51,6 +51,28 @@ const words = {
     cancel: 'Não usar o bónus',
     paid: 'Pago com bónus',
   },
+  lv: { pay: 'Maksāt ar bonusiem', cancel: 'Neizmantot bonusus', paid: 'Apmaksāts ar bonusiem' },
+  et: { pay: 'Maksa boonustega', cancel: 'Ära kasuta boonuseid', paid: 'Makstud boonustega' },
+  cs: { pay: 'Zaplatit bonusy', cancel: 'Nepoužít bonusy', paid: 'Zaplaceno bonusy' },
+  sk: { pay: 'Zaplatiť bonusmi', cancel: 'Nepoužiť bonusy', paid: 'Zaplatené bonusmi' },
+  nl: { pay: 'Betalen met bonus', cancel: 'Bonus niet gebruiken', paid: 'Betaald met bonus' },
+  ro: {
+    pay: 'Plătește cu bonusuri',
+    cancel: 'Nu folosi bonusurile',
+    paid: 'Plătit cu bonusuri',
+  },
+  bg: { pay: 'Плащане с бонуси', cancel: 'Без бонуси', paid: 'Платено с бонуси' },
+  hr: { pay: 'Plati bonusima', cancel: 'Nemoj koristiti bonuse', paid: 'Plaćeno bonusima' },
+  sl: { pay: 'Plačaj z bonusi', cancel: 'Ne uporabi bonusov', paid: 'Plačano z bonusi' },
+  da: { pay: 'Betal med bonus', cancel: 'Brug ikke bonus', paid: 'Betalt med bonus' },
+  sv: { pay: 'Betala med bonus', cancel: 'Ångra bonusvalet', paid: 'Betalt med bonus' },
+  fi: { pay: 'Maksa bonuksilla', cancel: 'Älä käytä bonuksia', paid: 'Maksettu bonuksilla' },
+  el: {
+    pay: 'Πληρωμή με μπόνους',
+    cancel: 'Χωρίς μπόνους',
+    paid: 'Πληρώθηκε με μπόνους',
+  },
+  hu: { pay: 'Fizetés bónusszal', cancel: 'Bónusz nélkül fizetek', paid: 'Bónusszal fizetve' },
 };
 
 function validAmount(value: number | undefined): value is number {

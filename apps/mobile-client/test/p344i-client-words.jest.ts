@@ -72,9 +72,9 @@ const mapLabels = {
     locate: 'Mostrar onde estou',
     here: 'Está aqui',
   },
-} satisfies Record<Locale, ReturnType<typeof mapWords>>;
+} satisfies Partial<Record<Locale, ReturnType<typeof mapWords>>>;
 
-const locales = Object.keys(mapLabels) as Locale[];
+const locales = Object.keys(mapLabels) as (keyof typeof mapLabels)[];
 
 it.each(locales)(
   'assigns the correct labels to map controls and the position marker in %s',

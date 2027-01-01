@@ -6,7 +6,32 @@ import { preferenceWords } from '../src/locales/preferenceWords';
 import { allProfileSteps } from '../src/locales/salonProfileSteps';
 import { disabledServiceLabel } from '../src/locales/serviceStatus';
 
-const languages = ['de', 'en', 'es', 'fr', 'it', 'lt', 'pl', 'pt', 'ru', 'uk'] as const;
+const languages = [
+  'de',
+  'en',
+  'es',
+  'fr',
+  'it',
+  'lt',
+  'pl',
+  'pt',
+  'ru',
+  'uk',
+  'lv',
+  'et',
+  'cs',
+  'sk',
+  'nl',
+  'ro',
+  'bg',
+  'hr',
+  'sl',
+  'da',
+  'sv',
+  'fi',
+  'el',
+  'hu',
+] as const;
 
 describe('salon dictionaries', () => {
   it.each([
@@ -15,7 +40,7 @@ describe('salon dictionaries', () => {
     ['profile steps', allProfileSteps],
     ['service status', disabledServiceLabel],
   ] as const)('%s covers exactly the salon languages without a default entry', (_, words) => {
-    expect(Object.keys(words).sort()).toEqual(languages);
+    expect(Object.keys(words).sort()).toEqual([...languages].sort());
     for (const key of ['', 'zz', 'missing']) {
       expect(Reflect.get(words, key)).toBeUndefined();
     }

@@ -167,8 +167,6 @@ const expected = {
 };
 
 describe.each(LOCALES)('sale and visit products (%s)', (locale) => {
-  const labels = expected[locale];
-
   it('keeps every label and its placeholders in each translation', () => {
     for (const words of [counterSaleWords, productCount, saleProductsWords, usedProductsWords]) {
       const translated: Record<string, string> = words[locale];
@@ -181,26 +179,33 @@ describe.each(LOCALES)('sale and visit products (%s)', (locale) => {
       }
     }
   });
-
-  it.each(receipts)(
-    'shows the product count in the sale receipt for $count',
-    ({ count, ...nouns }) => {
-      const template = productCount[locale][pluralForm(locale, count)];
-      expect(fill(template, { n: String(count) })).toBe(`${count} ${nouns[locale]}`);
-    },
-  );
-
-  it.each([...receipts.map(({ count }) => String(count)), '—'])(
-    'preserves quantity %s in sale and visit actions',
-    (n) => {
-      expect(fill(counterSaleWords[locale].next, { n, amount: '10 zł' })).toBe(
-        labels.next.replace('{n}', n),
-      );
-      expect(fill(saleProductsWords[locale].added, { n })).toBe(labels.added.replace('{n}', n));
-      expect(fill(usedProductsWords[locale].done, { n })).toBe(labels.done.replace('{n}', n));
-    },
-  );
 });
+
+describe.each(Object.keys(expected) as (keyof typeof expected)[])(
+  'sale and visit counts (%s)',
+  (locale) => {
+    const labels = expected[locale];
+
+    it.each(receipts)(
+      'shows the product count in the sale receipt for $count',
+      ({ count, ...nouns }) => {
+        const template = productCount[locale][pluralForm(locale, count)];
+        expect(fill(template, { n: String(count) })).toBe(`${count} ${nouns[locale]}`);
+      },
+    );
+
+    it.each([...receipts.map(({ count }) => String(count)), '—'])(
+      'preserves quantity %s in sale and visit actions',
+      (n) => {
+        expect(fill(counterSaleWords[locale].next, { n, amount: '10 zł' })).toBe(
+          labels.next.replace('{n}', n),
+        );
+        expect(fill(saleProductsWords[locale].added, { n })).toBe(labels.added.replace('{n}', n));
+        expect(fill(usedProductsWords[locale].done, { n })).toBe(labels.done.replace('{n}', n));
+      },
+    );
+  },
+);
 
 it('uses Polish sale and visit labels for an unknown saved language', () => {
   const locale = pickLocale('xx');

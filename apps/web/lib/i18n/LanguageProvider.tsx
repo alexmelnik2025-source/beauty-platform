@@ -36,6 +36,20 @@ const LANGUAGES: Record<Locale, ComponentType<Props>> = {
   es: dynamic<Props>(() => import('./es').then((m) => words('es', m.es))),
   it: dynamic<Props>(() => import('./it').then((m) => words('it', m.it))),
   pt: dynamic<Props>(() => import('./pt').then((m) => words('pt', m.pt))),
+  lv: dynamic<Props>(() => import('./lv').then((m) => words('lv', m.lv))),
+  et: dynamic<Props>(() => import('./et').then((m) => words('et', m.et))),
+  cs: dynamic<Props>(() => import('./cs').then((m) => words('cs', m.cs))),
+  sk: dynamic<Props>(() => import('./sk').then((m) => words('sk', m.sk))),
+  nl: dynamic<Props>(() => import('./nl').then((m) => words('nl', m.nl))),
+  ro: dynamic<Props>(() => import('./ro').then((m) => words('ro', m.ro))),
+  bg: dynamic<Props>(() => import('./bg').then((m) => words('bg', m.bg))),
+  hr: dynamic<Props>(() => import('./hr').then((m) => words('hr', m.hr))),
+  sl: dynamic<Props>(() => import('./sl').then((m) => words('sl', m.sl))),
+  da: dynamic<Props>(() => import('./da').then((m) => words('da', m.da))),
+  sv: dynamic<Props>(() => import('./sv').then((m) => words('sv', m.sv))),
+  fi: dynamic<Props>(() => import('./fi').then((m) => words('fi', m.fi))),
+  el: dynamic<Props>(() => import('./el').then((m) => words('el', m.el))),
+  hu: dynamic<Props>(() => import('./hu').then((m) => words('hu', m.hu))),
 };
 
 export function LanguageProvider({ locale, children }: { locale: Locale; children: ReactNode }) {

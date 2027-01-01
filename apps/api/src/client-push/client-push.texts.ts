@@ -71,6 +71,20 @@ const VISIT_TITLE: Record<Locale, string> = {
   es: 'Su cita',
   it: 'Il Suo appuntamento',
   pt: 'A sua marcação',
+  lv: 'Jūsu vizīte',
+  et: 'Teie visiit',
+  cs: 'Vaše návštěva',
+  sk: 'Vaša návšteva',
+  nl: 'Jouw afspraak',
+  ro: 'Programarea dvs.',
+  bg: 'Вашето посещение',
+  hr: 'Vaš termin',
+  sl: 'Vaš termin',
+  da: 'Din tid',
+  sv: 'Din bokning',
+  fi: 'Varauksesi',
+  el: 'Το ραντεβού σας',
+  hu: 'Az Ön időpontja',
 };
 
 /**
@@ -217,6 +231,104 @@ export const VISIT_SUMMARY_WORDS: Record<Locale, SummaryWords> = {
     pickup: 'Pode reservá-los e levantá-los no salão — o pagamento é feito lá.',
     action: 'Levantar no salão',
   },
+  lv: {
+    title: 'Ko izmantojām Jūsu vizītē',
+    intro: (salon, service, staff) =>
+      `Preces, ko izmantojām Jūsu vizītē salonā ${salon} (${service}, ${staff}):`,
+    pickup: 'Varat tās atlikt un saņemt salonā – apmaksa uz vietas.',
+    action: 'Saņemt salonā',
+  },
+  et: {
+    title: 'Mida me teie puhul kasutasime',
+    intro: (salon, service, staff) =>
+      `Teie visiidil kasutatud tooted – ${salon} (${service}, ${staff}):`,
+    pickup: 'Saate need kõrvale panna ja salongis kätte saada – tasumine kohapeal.',
+    action: 'Saan kätte salongis',
+  },
+  cs: {
+    title: 'Čím jsme vás upravili',
+    intro: (salon, service, staff) =>
+      `Produkty použité při vaší návštěvě: ${salon} (${service}, ${staff}):`,
+    pickup: 'Můžete si je nechat odložit a vyzvednout v salonu — platba na místě.',
+    action: 'Vyzvednout v salonu',
+  },
+  sk: {
+    title: 'Čo sme použili pri vašej návšteve',
+    intro: (salon, service, staff) =>
+      `Produkty použité pri vašej návšteve v salóne ${salon} (${service}, ${staff}):`,
+    pickup: 'Môžete si ich nechať odložiť a vyzdvihnúť v salóne – platba na mieste.',
+    action: 'Vyzdvihnúť v salóne',
+  },
+  nl: {
+    title: 'Hiermee hebben we je gestyled',
+    intro: (salon, service, staff) =>
+      `Producten die bij je afspraak bij ${salon} zijn gebruikt (${service}, ${staff}):`,
+    pickup: 'Je kunt ze apart laten leggen en in de salon afhalen. Betalen doe je daar.',
+    action: 'Afhalen in de salon',
+  },
+  ro: {
+    title: 'Ce am folosit la programare',
+    intro: (salon, service, staff) =>
+      `Produse folosite la programarea dvs. la ${salon} (${service}, ${staff}):`,
+    pickup: 'Le puteți rezerva și ridica din salon — plata la fața locului.',
+    action: 'Ridică din salon',
+  },
+  bg: {
+    title: 'С какво Ви стилизирахме',
+    intro: (salon, service, staff) =>
+      `Продукти, използвани при посещението Ви в ${salon} (${service}, ${staff}):`,
+    pickup: 'Може да ги запазите и да ги вземете от салона — плащате на място.',
+    action: 'Вземане от салона',
+  },
+  hr: {
+    title: 'Čime smo vas stilizirali',
+    intro: (salon, service, staff) =>
+      `Proizvodi korišteni na vašem terminu — ${salon} (${service}, ${staff}):`,
+    pickup: 'Možemo ih odvojiti za vas, a vi ih preuzmite u salonu — plaćanje na licu mjesta.',
+    action: 'Preuzmi u salonu',
+  },
+  sl: {
+    title: 'S čim smo vas uredili',
+    intro: (salon, service, staff) =>
+      `Izdelki, uporabljeni na vašem terminu: ${salon} (${service}, ${staff}):`,
+    pickup: 'Lahko si jih odložite in prevzamete v salonu — plačate tam.',
+    action: 'Prevzem v salonu',
+  },
+  da: {
+    title: 'Det stylede vi dig med',
+    intro: (salon, service, staff) =>
+      `Produkter brugt ved dit besøg hos ${salon} (${service}, ${staff}):`,
+    pickup: 'Du kan få dem lagt til side og hente dem i salonen – du betaler på stedet.',
+    action: 'Hent i salonen',
+  },
+  sv: {
+    title: 'Det här stylade vi dig med',
+    intro: (salon, service, staff) =>
+      `Produkter som användes vid ditt besök hos ${salon} (${service}, ${staff}):`,
+    pickup: 'Du kan lägga undan dem och hämta dem i salongen – du betalar på plats.',
+    action: 'Hämta i salongen',
+  },
+  fi: {
+    title: 'Näillä muotoilimme tyylisi',
+    intro: (salon, service, staff) =>
+      `Käynnilläsi käytetyt tuotteet, salonki ${salon} (${service}, ${staff}):`,
+    pickup: 'Voit varata ne ja noutaa salongista – maksu paikan päällä.',
+    action: 'Nouda salongista',
+  },
+  el: {
+    title: 'Με τι σας περιποιηθήκαμε',
+    intro: (salon, service, staff) =>
+      `Προϊόντα που χρησιμοποιήθηκαν στο ραντεβού σας — ${salon} (${service}, ${staff}):`,
+    pickup: 'Μπορείτε να τα κρατήσετε και να τα παραλάβετε στο σαλόνι — πληρώνετε εκεί.',
+    action: 'Παραλαβή στο σαλόνι',
+  },
+  hu: {
+    title: 'Ezekkel a termékekkel dolgoztunk',
+    intro: (salon, service, staff) =>
+      `A látogatásakor használt termékek – ${salon} (${service}, ${staff}):`,
+    pickup: 'Kérheti a félretételüket, és átveheti őket a szalonban – fizetés a helyszínen.',
+    action: 'Átveszem a szalonban',
+  },
 };
 
 /** The push of the visit summary: the salon and the products' names. */
@@ -299,6 +411,63 @@ const WAITLIST_OFFER_WORDS: Record<
   pt: {
     title: 'Há um horário à sua espera',
     body: (day, time, m) => `Horário livre: ${day}, ${time} — confirme em ${m} min`,
+  },
+  lv: {
+    title: 'Jums ir rezervēts laiks',
+    body: (day, time, m) => `Atbrīvojās laiks: ${day}, ${time} – apstipriniet ${m} min laikā`,
+  },
+  et: {
+    title: 'Aeg ootab teid',
+    body: (day, time, m) => `Aeg vabanes: ${day}, ${time} – kinnitage ${m} min jooksul`,
+  },
+  cs: {
+    title: 'Čeká na vás termín',
+    body: (day, time, m) => `Uvolnil se termín: ${day}, ${time} — potvrďte do ${m} min`,
+  },
+  sk: {
+    title: 'Čaká na vás termín',
+    body: (day, time, m) => `Uvoľnil sa termín: ${day}, ${time} – potvrďte ho do ${m} min`,
+  },
+  nl: {
+    title: 'Er is een plek voor je',
+    body: (day, time, m) => `Er is een plek vrij: ${day}, ${time}. Bevestig binnen ${m} min.`,
+  },
+  ro: {
+    title: 'O oră liberă vă așteaptă',
+    body: (day, time, m) => `S-a eliberat o oră: ${day}, ${time} — confirmați în ${m} min`,
+  },
+  bg: {
+    title: 'Чака Ви свободен час',
+    body: (day, time, m) => `Освободи се час: ${day}, ${time} — потвърдете до ${m} мин`,
+  },
+  hr: {
+    title: 'Termin čeka na vas',
+    body: (day, time, m) => `Oslobodio se termin: ${day}, ${time} — potvrdite u roku od ${m} min`,
+  },
+  sl: {
+    title: 'Termin čaka na vas',
+    body: (day, time, m) => `Sprostil se je termin: ${day}, ${time} — potrdite v ${m} min`,
+  },
+  da: {
+    title: 'Der er en tid til dig',
+    body: (day, time, m) => `Ledig tid: ${day} kl. ${time} – bekræft inden for ${m} min.`,
+  },
+  sv: {
+    title: 'En tid väntar på dig',
+    body: (day, time, m) => `En tid har blivit ledig: ${day}, ${time} – bekräfta inom ${m} min`,
+  },
+  fi: {
+    title: 'Aika odottaa sinua',
+    body: (day, time, m) => `Aika vapautui: ${day} klo ${time} – vahvista ${m} minuutin sisällä`,
+  },
+  el: {
+    title: 'Μια ώρα σας περιμένει',
+    body: (day, time, m) => `Ελευθερώθηκε ώρα: ${day}, ${time} — επιβεβαιώστε μέσα σε ${m} λεπ.`,
+  },
+  hu: {
+    title: 'Egy időpont Önre vár',
+    body: (day, time, m) =>
+      `Felszabadult időpont: ${day}, ${time} – erősítse meg ${m} percen belül`,
   },
 };
 
@@ -396,6 +565,77 @@ const BIRTHDAY_GIFT_WORDS: Record<
     today: 'Feliz aniversário!',
     gift: (percent, day) => `Oferecemos-lhe ${percent}% de desconto numa visita até ${day}.`,
   },
+  lv: {
+    soon: 'Tuvojas Jūsu dzimšanas diena!',
+    today: 'Daudz laimes dzimšanas dienā!',
+    gift: (percent, day) => `Dāvinām Jums ${percent}% atlaidi vizītei. Derīga līdz: ${day}.`,
+  },
+  et: {
+    soon: 'Teie sünnipäev läheneb!',
+    today: 'Palju õnne sünnipäevaks!',
+    gift: (percent, day) => `Kingime visiidile ${percent}% soodustust. Kehtib kuni ${day}.`,
+  },
+  cs: {
+    soon: 'Blíží se vaše narozeniny!',
+    today: 'Všechno nejlepší k narozeninám!',
+    gift: (percent, day) => `Dáváme vám slevu ${percent}\u00a0% na návštěvu do ${day}.`,
+  },
+  sk: {
+    soon: 'Blížia sa vaše narodeniny!',
+    today: 'Všetko najlepšie k narodeninám!',
+    gift: (percent, day) => `Dávame vám zľavu ${percent}\u00a0% na návštevu do ${day}.`,
+  },
+  nl: {
+    soon: 'Je bent bijna jarig!',
+    today: 'Gefeliciteerd met je verjaardag!',
+    gift: (percent, day) =>
+      `Je krijgt ${percent}% korting op een afspraak, geldig tot en met ${day}.`,
+  },
+  ro: {
+    soon: 'Se apropie ziua dvs. de naștere!',
+    today: 'La mulți ani!',
+    gift: (percent, day) => `Vă oferim ${percent}% reducere la o programare, până pe ${day}.`,
+  },
+  bg: {
+    soon: 'Наближава рожденият Ви ден!',
+    today: 'Честит рожден ден!',
+    gift: (percent, day) => `Подаряваме Ви ${percent}% отстъпка за посещение до ${day}.`,
+  },
+  hr: {
+    soon: 'Bliži se vaš rođendan!',
+    today: 'Sretan rođendan!',
+    gift: (percent, day) => `Darujemo vam ${percent}% popusta na termin do ${day}.`,
+  },
+  sl: {
+    soon: 'Bliža se vaš rojstni dan!',
+    today: 'Vse najboljše!',
+    gift: (percent, day) => `Podarjamo vam ${percent}\u00a0% popusta na termin. Velja do: ${day}`,
+  },
+  da: {
+    soon: 'Du har snart fødselsdag!',
+    today: 'Tillykke med fødselsdagen!',
+    gift: (percent, day) => `Du får ${percent}\u00a0% rabat på et besøg til og med ${day}.`,
+  },
+  sv: {
+    soon: 'Du fyller snart år!',
+    today: 'Grattis på födelsedagen!',
+    gift: (percent, day) => `Du får ${percent} % rabatt på ett besök till och med ${day}.`,
+  },
+  fi: {
+    soon: 'Syntymäpäiväsi lähestyy!',
+    today: 'Hyvää syntymäpäivää!',
+    gift: (percent, day) => `Saat käynnistä ${percent}\u00a0% alennusta ${day} asti.`,
+  },
+  el: {
+    soon: 'Πλησιάζουν τα γενέθλιά σας!',
+    today: 'Χρόνια πολλά!',
+    gift: (percent, day) => `Σας χαρίζουμε έκπτωση ${percent}% σε ραντεβού έως ${day}.`,
+  },
+  hu: {
+    soon: 'Közeleg a születésnapja!',
+    today: 'Boldog születésnapot!',
+    gift: (percent, day) => `${percent}% kedvezményt adunk a látogatására. Érvényes eddig: ${day}.`,
+  },
 };
 
 /**
@@ -433,6 +673,20 @@ const REFERRAL_REWARD_WORDS: Record<Locale, (amount: string) => string> = {
   es: (amount) => `Su amigo ha venido: +${amount} de bonus.`,
   it: (amount) => `Il Suo amico è venuto: +${amount} di bonus.`,
   pt: (amount) => `O seu amigo veio: +${amount} de bónus.`,
+  lv: (amount) => `Jūsu draugs atnāca: +${amount} bonusos.`,
+  et: (amount) => `Teie sõber käis salongis: +${amount} boonustena.`,
+  cs: (amount) => `Váš známý přišel: +${amount} v bonusech.`,
+  sk: (amount) => `Prišiel k nám človek, ktorého ste pozvali: +${amount} v bonusoch.`,
+  nl: (amount) => `Je vriend(in) is geweest: +${amount} bonus.`,
+  ro: (amount) => `Prietenul dvs. a venit: +${amount} în bonusuri.`,
+  bg: (amount) => `Ваш познат дойде: +${amount} в бонуси.`,
+  hr: (amount) => `Vaš je prijatelj došao: +${amount} u bonusima.`,
+  sl: (amount) => `Prišel je nekdo po vašem priporočilu: +${amount} bonusov.`,
+  da: (amount) => `Din ven har været på besøg: +${amount} i bonus.`,
+  sv: (amount) => `Din vän har varit här: +${amount} i bonus.`,
+  fi: (amount) => `Ystäväsi kävi: +${amount} bonusta.`,
+  el: (amount) => `Ο φίλος σας μας επισκέφθηκε: +${amount} σε μπόνους.`,
+  hu: (amount) => `Az ismerőse eljött hozzánk: +${amount} bónusz.`,
 };
 
 /**
@@ -510,6 +764,76 @@ const VOUCHER_PAID_WORDS: Record<
     paid: (a) => `O cartão-oferta de ${a} está pago.`,
     mine: 'Já o pode usar!',
     gift: 'Já o pode oferecer!',
+  },
+  lv: {
+    paid: (a) => `Dāvanu karte ${a} vērtībā ir apmaksāta.`,
+    mine: 'Varat to izmantot!',
+    gift: 'Varat to dāvināt!',
+  },
+  et: {
+    paid: (a) => `Kinkekaart (${a}) on makstud.`,
+    mine: 'Võite seda kasutada!',
+    gift: 'Võite selle kinkida!',
+  },
+  cs: {
+    paid: (a) => `Dárkový poukaz na ${a} je zaplacený.`,
+    mine: 'Můžete ho použít!',
+    gift: 'Můžete ho darovat!',
+  },
+  sk: {
+    paid: (a) => `Darčeková poukážka na ${a} je zaplatená.`,
+    mine: 'Môžete ju použiť!',
+    gift: 'Môžete ju darovať!',
+  },
+  nl: {
+    paid: (a) => `De cadeaubon van ${a} is betaald.`,
+    mine: 'Je kunt hem gebruiken!',
+    gift: 'Je kunt hem cadeau geven!',
+  },
+  ro: {
+    paid: (a) => `Cardul cadou de ${a} este plătit.`,
+    mine: 'Îl puteți folosi!',
+    gift: 'Îl puteți dărui!',
+  },
+  bg: {
+    paid: (a) => `Подаръчният ваучер за ${a} е платен.`,
+    mine: 'Може да го използвате!',
+    gift: 'Може да го подарите!',
+  },
+  hr: {
+    paid: (a) => `Poklon bon (${a}) je plaćen.`,
+    mine: 'Možete ga koristiti!',
+    gift: 'Možete ga pokloniti!',
+  },
+  sl: {
+    paid: (a) => `Darilni bon za ${a} je plačan.`,
+    mine: 'Lahko ga uporabite!',
+    gift: 'Lahko ga podarite!',
+  },
+  da: {
+    paid: (a) => `Gavekortet på ${a} er betalt.`,
+    mine: 'Det er klar til brug!',
+    gift: 'Det er klar til at give væk!',
+  },
+  sv: {
+    paid: (a) => `Presentkortet på ${a} är betalt.`,
+    mine: 'Du kan använda det nu!',
+    gift: 'Nu kan du ge bort det!',
+  },
+  fi: {
+    paid: (a) => `Lahjakortti (${a}) on maksettu.`,
+    mine: 'Voit käyttää sitä heti!',
+    gift: 'Voit antaa sen lahjaksi!',
+  },
+  el: {
+    paid: (a) => `Η δωροκάρτα των ${a} πληρώθηκε.`,
+    mine: 'Μπορείτε να τη χρησιμοποιήσετε!',
+    gift: 'Μπορείτε να τη χαρίσετε!',
+  },
+  hu: {
+    paid: (a) => `Ajándékkártya kifizetve: ${a}.`,
+    mine: 'Már használhatja!',
+    gift: 'Már odaajándékozhatja!',
   },
 };
 

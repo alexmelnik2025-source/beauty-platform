@@ -29,7 +29,9 @@ it.each([
   ['es-ES', 'es'],
   ['it-IT', 'it'],
   ['pt-PT', 'pt'],
-  ['cs-CZ', 'pl'],
+  ['cs-CZ', 'cs'],
+  ['el-GR', 'el'],
+  ['ja-JP', 'pl'],
 ])('opens a new %s phone in %s', async (phone, locale) => {
   const options = new Intl.DateTimeFormat().resolvedOptions();
   jest

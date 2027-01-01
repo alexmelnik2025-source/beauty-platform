@@ -243,4 +243,338 @@ export const alertSettingsWords = {
     save: 'Guardar',
     saved: 'Guardado.',
   },
+  lv: {
+    conflict: 'Kāds mainīja iestatījumus. Pirms saglabāšanas pārbaudiet jaunākās vērtības.',
+    title: 'Paziņojumu iestatījumi',
+    morningSummary:
+      'Dienas plāns plkst. 8:30 – vizītes, jauni klienti, dzērieni, sagatavojamās preces (katrs speciālists saņem savu dienu)',
+    unclosedVisits: 'Plkst. 22:00 – šodienas vizītes, kas nav pabeigtas',
+    awaitingApproval: 'Tiešsaistes rezervācija gaida apstiprinājumu',
+    after: 'Atgādināt pēc',
+    hours: '{n} h',
+    lowStock: 'Prece drīz beigsies (slieksni iestatāt pie preces)',
+    shopOrders: 'Jauns veikala pasūtījums un klienta atcelts pasūtījums',
+    syncFailure: 'Sinhronizācija ar Base neizdodas 2 reizes pēc kārtas (īpašniekam, arī e-pastā)',
+    monthlySummary:
+      'Mēneša kopsavilkums 1. datumā plkst. 9:00 – ieņēmumi, izmaksas, neierašanās (īpašniekam, arī e-pastā)',
+    masterStatement:
+      'Aprēķins katram speciālistam 1. datumā plkst. 9:00 – tikai viņa vizītes un izmaksa (arī e-pastā)',
+    noShowRebookOffer: 'Poga „Nosūtīt jauna laika piedāvājumu” pie vizītes „Neieradās”',
+    noShowRebookOfferHint:
+      'Klients saņems e-pastu ar rezervācijas saiti tikai vienu reizi par katru vizīti.',
+    tillDifference: '„Slēgt kasi”: brīdināt, ja skaidrās naudas vai kartes starpība pārsniedz',
+    tillDifferenceValue: '{amount} {currency}',
+    save: 'Saglabāt',
+    saved: 'Saglabāts.',
+  },
+  et: {
+    conflict: 'Keegi muutis seadeid. Enne salvestamist kontrollige uusimaid väärtusi.',
+    title: 'Teavituste seaded',
+    morningSummary:
+      'Päevaplaan kell 8:30 – visiidid, uued kliendid, joogid, ettevalmistatavad tooted (iga spetsialist saab oma päeva)',
+    unclosedVisits: 'Kell 22:00 – tänased visiidid, mis on sulgemata',
+    awaitingApproval: 'Veebibroneering ootab kinnitust',
+    after: 'Tuleta meelde pärast',
+    hours: '{n} t',
+    lowStock: 'Toode on lõppemas (piiri määrate toote juures)',
+    shopOrders: 'Uus tellimus poes ja kliendi tühistatud tellimus',
+    syncFailure: 'Sünkroonimine Base’iga ebaõnnestus 2 korda järjest (omanik, ka e-postiga)',
+    monthlySummary:
+      'Kuu kokkuvõte 1. kuupäeval kell 9:00 – käive, väljamaksed, puudumised (omanik, ka e-postiga)',
+    masterStatement:
+      'Arveldus igale spetsialistile 1. kuupäeval kell 9:00 – ainult tema visiidid ja väljamakse (ka e-postiga)',
+    noShowRebookOffer: 'Nupp „Saada uue aja pakkumine“ visiidil olekuga „Ei tulnud“',
+    noShowRebookOfferHint: 'Klient saab broneerimislingiga e-kirja ainult üks kord visiidi kohta.',
+    tillDifference: '„Sulge kassa“: hoiata, kui sularaha või kaardimaksete vahe ületab',
+    tillDifferenceValue: '{amount} {currency}',
+    save: 'Salvesta',
+    saved: 'Salvestatud.',
+  },
+  cs: {
+    conflict: 'Nastavení někdo změnil. Než je uložíte, zkontrolujte aktuální hodnoty.',
+    title: 'Nastavení oznámení',
+    morningSummary:
+      'Plán dne v 8:30 — návštěvy, noví klienti, nápoje, produkty k přípravě (každý specialista dostane svůj den)',
+    unclosedVisits: 'Ve 22:00 — dnešní návštěvy, které nejsou uzavřené',
+    awaitingApproval: 'Online rezervace čeká na potvrzení',
+    after: 'Připomenout po',
+    hours: '{n} h',
+    lowStock: 'Dochází produkt (limit nastavíte u produktu)',
+    shopOrders: 'Nová objednávka v obchodě a objednávka zrušená klientem',
+    syncFailure: 'Synchronizace s Base selže 2× po sobě (majitel, také e-mailem)',
+    monthlySummary:
+      'Souhrn měsíce 1. den v 9:00 — tržby, výplaty, zmeškané návštěvy (majitel, také e-mailem)',
+    masterStatement:
+      'Vyúčtování pro každého specialistu 1. den v 9:00 — jen jeho návštěvy a výplata (také e-mailem)',
+    noShowRebookOffer: 'Tlačítko „Poslat návrh nového termínu“ u návštěvy „Nepřišel“',
+    noShowRebookOfferHint: 'Klient dostane e-mail s rezervačním odkazem jen jednou za návštěvu.',
+    tillDifference: '„Uzavřít pokladnu“: upozornit, když rozdíl v hotovosti nebo na kartě přesáhne',
+    tillDifferenceValue: '{amount} {currency}',
+    save: 'Uložit',
+    saved: 'Uloženo.',
+  },
+  sk: {
+    conflict: 'Niekto zmenil nastavenia. Pred uložením skontrolujte aktuálne hodnoty.',
+    title: 'Nastavenia oznámení',
+    morningSummary:
+      'Plán dňa o 8:30 – návštevy, noví klienti, nápoje, produkty na prípravu (každý špecialista dostane svoj deň)',
+    unclosedVisits: 'O 22:00 – dnešné návštevy, ktoré nie sú uzavreté',
+    awaitingApproval: 'Online rezervácia čaká na potvrdenie',
+    after: 'Pripomenúť po',
+    hours: '{n} h',
+    lowStock: 'Dochádza produkt (hranicu nastavíte pri produkte)',
+    shopOrders: 'Nová objednávka v obchode a objednávka zrušená klientom',
+    syncFailure: 'Synchronizácia s Base zlyhala 2-krát po sebe (majiteľ, aj e-mailom)',
+    monthlySummary: 'Súhrn mesiaca 1. deň o 9:00 – tržby, výplaty, neúčasti (majiteľ, aj e-mailom)',
+    masterStatement:
+      'Vyúčtovanie pre každého špecialistu 1. deň o 9:00 – len jeho návštevy a výplata (aj e-mailom)',
+    noShowRebookOffer: 'Tlačidlo „Poslať návrh nového termínu“ pri návšteve „Klient neprišiel“',
+    noShowRebookOfferHint: 'Klient dostane e-mail s odkazom na rezerváciu len raz na návštevu.',
+    tillDifference:
+      '„Uzavrieť pokladňu“: upozorniť, keď rozdiel v hotovosti alebo na karte presiahne',
+    tillDifferenceValue: '{amount} {currency}',
+    save: 'Uložiť',
+    saved: 'Uložené.',
+  },
+  nl: {
+    conflict:
+      'Iemand heeft de instellingen gewijzigd. Bekijk de actuele waarden voordat je opslaat.',
+    title: 'Meldingsinstellingen',
+    morningSummary:
+      'Dagplanning om 8:30: afspraken, nieuwe klanten, drankjes en producten om klaar te leggen (elke specialist krijgt de eigen dag)',
+    unclosedVisits: 'Om 22:00: afspraken van vandaag die niet zijn afgesloten',
+    awaitingApproval: 'Een online boeking wacht op bevestiging',
+    after: 'Herinneren na',
+    hours: '{n} uur',
+    lowStock: 'Een product is bijna op (de grens stel je in bij het product)',
+    shopOrders: 'Nieuwe bestelling in de winkel en bestelling geannuleerd door de klant',
+    syncFailure: 'Synchronisatie met Base mislukt 2 keer op rij (eigenaar, ook per e-mail)',
+    monthlySummary:
+      'Maandoverzicht op de 1e om 9:00: omzet, uitbetalingen, niet gekomen klanten (eigenaar, ook per e-mail)',
+    masterStatement:
+      'Afrekening voor elke specialist op de 1e om 9:00: alleen eigen afspraken en uitbetaling (ook per e-mail)',
+    noShowRebookOffer:
+      'Knop “Voorstel voor nieuwe afspraak versturen” bij een afspraak met “Niet gekomen”',
+    noShowRebookOfferHint: 'De klant krijgt per afspraak maar één e-mail met een boekingslink.',
+    tillDifference: '“Kassa sluiten”: waarschuwen als het verschil in contant of pin groter is dan',
+    tillDifferenceValue: '{amount} {currency}',
+    save: 'Opslaan',
+    saved: 'Opgeslagen.',
+  },
+  ro: {
+    conflict: 'Cineva a modificat setările. Verificați valorile actuale înainte de salvare.',
+    title: 'Setări notificări',
+    morningSummary:
+      'Planul zilei la 8:30 — programări, clienți noi, băuturi, produse de pregătit (fiecare specialist își primește ziua)',
+    unclosedVisits: 'La 22:00 — programările de azi care nu sunt închise',
+    awaitingApproval: 'O programare online așteaptă confirmarea',
+    after: 'Reamintește după',
+    hours: '{n} h',
+    lowStock: 'Un produs e pe terminate (pragul se setează la produs)',
+    shopOrders: 'Comandă nouă în magazin și comandă anulată de client',
+    syncFailure: 'Sincronizarea cu Base eșuează de 2 ori la rând (proprietar, și pe e-mail)',
+    monthlySummary:
+      'Rezumatul lunii pe data de 1 la 9:00 — venit, plăți, neprezentări (proprietar, și pe e-mail)',
+    masterStatement:
+      'Decont pentru fiecare specialist pe data de 1 la 9:00 — doar programările și plata lui (și pe e-mail)',
+    noShowRebookOffer: 'Butonul „Trimite o propunere de dată nouă” la o programare „Nu a venit”',
+    noShowRebookOfferHint:
+      'Clientul primește un singur e-mail cu linkul de programare pentru fiecare programare.',
+    tillDifference: '„Închide casa”: avertizează când diferența la numerar sau card depășește',
+    tillDifferenceValue: '{amount} {currency}',
+    save: 'Salvează',
+    saved: 'Salvat.',
+  },
+  bg: {
+    conflict: 'Някой промени настройките. Проверете новите стойности, преди да запазите.',
+    title: 'Настройки на известията',
+    morningSummary:
+      'План за деня в 8:30 — посещения, нови клиенти, напитки, продукти за подготвяне (всеки специалист получава своя ден)',
+    unclosedVisits: 'В 22:00 — днешните посещения, които не са приключени',
+    awaitingApproval: 'Онлайн резервация чака потвърждение',
+    after: 'Напомняне след',
+    hours: '{n} ч',
+    lowStock: 'Продукт е на изчерпване (прагът се задава при продукта)',
+    shopOrders: 'Нова поръчка в магазина и поръчка, отменена от клиента',
+    syncFailure: 'Синхронизацията с Base не успява 2 пъти поред (собственик, също и по имейл)',
+    monthlySummary:
+      'Обобщение за месеца на 1-во число в 9:00 — приходи, изплащания, неявявания (собственик, също и по имейл)',
+    masterStatement:
+      'Разплащателна справка за всеки специалист на 1-во число в 9:00 — само неговите посещения и сумата за изплащане (също и по имейл)',
+    noShowRebookOffer:
+      'Бутон „Изпращане на предложение за нов час“ при посещение със статус „Неявяване“',
+    noShowRebookOfferHint: 'Клиентът получава имейл с линк за резервация само веднъж за посещение.',
+    tillDifference:
+      '„Приключване на касата“: предупреждение, когато разликата в брой или по карта надвишава',
+    tillDifferenceValue: '{amount} {currency}',
+    save: 'Запазване',
+    saved: 'Запазено.',
+  },
+  hr: {
+    conflict: 'Netko je promijenio postavke. Provjerite najnovije vrijednosti prije spremanja.',
+    title: 'Postavke obavijesti',
+    morningSummary:
+      'Plan dana u 8:30 — termini, novi klijenti, pića, proizvodi za pripremu (svaki djelatnik dobiva svoj dan)',
+    unclosedVisits: 'U 22:00 — današnji termini koji nisu zaključeni',
+    awaitingApproval: 'Online rezervacija čeka odobrenje',
+    after: 'Podsjeti nakon',
+    hours: '{n} h',
+    lowStock: 'Proizvod je pri kraju (prag postavljate kod proizvoda)',
+    shopOrders: 'Nova narudžba u trgovini i narudžba koju je otkazao klijent',
+    syncFailure: 'Sinkronizacija s Baseom nije uspjela 2 puta zaredom (vlasnik, i e-mailom)',
+    monthlySummary:
+      'Mjesečni pregled 1. u mjesecu u 9:00 — prihod, isplate, nedolasci (vlasnik, i e-mailom)',
+    masterStatement:
+      'Obračun za svakog djelatnika 1. u mjesecu u 9:00 — samo njegovi termini i isplata (i e-mailom)',
+    noShowRebookOffer: 'Gumb „Pošalji prijedlog novog termina” kod termina „Nije došao”',
+    noShowRebookOfferHint:
+      'Klijent dobiva e-mail s poveznicom za rezervaciju samo jednom po terminu.',
+    tillDifference: '„Zatvori blagajnu”: upozori kad je razlika u gotovini ili na kartici veća od',
+    tillDifferenceValue: '{amount} {currency}',
+    save: 'Spremi',
+    saved: 'Spremljeno.',
+  },
+  sl: {
+    conflict: 'Nekdo je spremenil nastavitve. Pred shranjevanjem preverite najnovejše vrednosti.',
+    title: 'Nastavitve obvestil',
+    morningSummary:
+      'Načrt dneva ob 8:30 — termini, nove stranke, pijače, izdelki za pripravo (vsak izvajalec dobi svoj dan)',
+    unclosedVisits: 'Ob 22:00 — današnji termini, ki niso zaključeni',
+    awaitingApproval: 'Spletna rezervacija čaka na potrditev',
+    after: 'Opomni po',
+    hours: '{n} h',
+    lowStock: 'Izdelek pohaja (mejo nastavite pri izdelku)',
+    shopOrders: 'Novo naročilo v trgovini in naročilo, ki ga je preklicala stranka',
+    syncFailure: 'Sinhronizacija z Base ne uspe 2-krat zapored (lastnik, tudi po e-pošti)',
+    monthlySummary:
+      'Povzetek meseca 1. v mesecu ob 9:00 — prihodek, izplačila, neprihodi (lastnik, tudi po e-pošti)',
+    masterStatement:
+      'Obračun za vsakega izvajalca 1. v mesecu ob 9:00 — samo njegovi termini in izplačilo (tudi po e-pošti)',
+    noShowRebookOffer: 'Gumb »Pošlji predlog za nov termin« pri terminu »Neprihod«',
+    noShowRebookOfferHint: 'Stranka prejme samo eno e-pošto s povezavo za rezervacijo na termin.',
+    tillDifference: '»Zaključi blagajno«: opozori, če razlika pri gotovini ali kartici presega',
+    tillDifferenceValue: '{amount} {currency}',
+    save: 'Shrani',
+    saved: 'Shranjeno.',
+  },
+  da: {
+    conflict: 'Nogen har ændret indstillingerne. Tjek de aktuelle værdier, før du gemmer.',
+    title: 'Indstillinger for notifikationer',
+    morningSummary:
+      'Dagsplan kl. 8.30 – tider, nye kunder, drikkevarer, produkter, der skal gøres klar (hver behandler får sin egen dag)',
+    unclosedVisits: 'Kl. 22.00 – dagens tider, der ikke er lukket',
+    awaitingApproval: 'En onlinebooking venter på bekræftelse',
+    after: 'Påmind efter',
+    hours: '{n} t.',
+    lowStock: 'En vare er ved at slippe op (grænsen angiver du på varen)',
+    shopOrders: 'Ny ordre i shoppen og ordre annulleret af kunden',
+    syncFailure: 'Synkronisering med Base mislykkes 2 gange i træk (ejeren, også på mail)',
+    monthlySummary:
+      'Månedens overblik den 1. kl. 9.00 – omsætning, udbetalinger, udeblivelser (ejeren, også på mail)',
+    masterStatement:
+      'Opgørelse til hver behandler den 1. kl. 9.00 – kun egne tider og udbetaling (også på mail)',
+    noShowRebookOffer: 'Knappen »Foreslå en ny tid« ved en tid med status »Udeblevet«',
+    noShowRebookOfferHint: 'Kunden får kun én mail med et bookinglink pr. tid.',
+    tillDifference: '»Luk kassen«: advar, når differencen på kontanter eller kort er over',
+    tillDifferenceValue: '{amount} {currency}',
+    save: 'Gem',
+    saved: 'Gemt.',
+  },
+  sv: {
+    conflict: 'Någon har ändrat inställningarna. Kontrollera de senaste värdena innan du sparar.',
+    title: 'Aviseringsinställningar',
+    morningSummary:
+      'Dagsplan kl. 8:30 – bokningar, nya kunder, drycker, produkter att förbereda (varje specialist får sin egen dag)',
+    unclosedVisits: 'Kl. 22:00 – dagens besök som inte är avslutade',
+    awaitingApproval: 'En onlinebokning väntar på godkännande',
+    after: 'Påminn efter',
+    hours: '{n} tim',
+    lowStock: 'En produkt är snart slut (gränsen ställer du in på produkten)',
+    shopOrders: 'Ny beställning i butiken och beställning som kunden har avbrutit',
+    syncFailure: 'Synkroniseringen med Base misslyckas 2 gånger i rad (ägaren, även via e-post)',
+    monthlySummary:
+      'Månadssammanfattning den 1:a kl. 9:00 – intäkter, utbetalningar, uteblivna besök (ägaren, även via e-post)',
+    masterStatement:
+      'Avräkning till varje specialist den 1:a kl. 9:00 – bara egna besök och egen utbetalning (även via e-post)',
+    noShowRebookOffer: 'Knappen ”Skicka förslag på ny tid” vid besök med status ”Uteblev”',
+    noShowRebookOfferHint: 'Kunden får bara ett mejl med bokningslänk per besök.',
+    tillDifference: '”Stäng kassan”: varna när differensen i kontanter eller kort överstiger',
+    tillDifferenceValue: '{amount} {currency}',
+    save: 'Spara',
+    saved: 'Sparat.',
+  },
+  fi: {
+    conflict: 'Joku muutti asetuksia. Tarkista uusimmat arvot ennen tallennusta.',
+    title: 'Ilmoitusasetukset',
+    morningSummary:
+      'Päiväohjelma klo 8.30 – varaukset, uudet asiakkaat, juomat, valmisteltavat tuotteet (jokainen tekijä saa oman päivänsä)',
+    unclosedVisits: 'Klo 22.00 – tämän päivän käynnit, joita ei ole päätetty',
+    awaitingApproval: 'Nettivaraus odottaa hyväksyntää',
+    after: 'Muistuta, kun kulunut',
+    hours: '{n} t',
+    lowStock: 'Tuote on vähissä (raja asetetaan tuotteelle)',
+    shopOrders: 'Uusi tilaus kaupassa ja asiakkaan peruma tilaus',
+    syncFailure:
+      'Synkronointi Basen kanssa epäonnistuu 2 kertaa peräkkäin (omistaja, myös sähköpostilla)',
+    monthlySummary:
+      'Kuukauden yhteenveto 1. päivänä klo 9.00 – liikevaihto, maksut tekijöille, saapumatta jääneet (omistaja, myös sähköpostilla)',
+    masterStatement:
+      'Tilitys jokaiselle tekijälle 1. päivänä klo 9.00 – vain omat käynnit ja maksettava summa (myös sähköpostilla)',
+    noShowRebookOffer: 'Painike ”Ehdota uutta aikaa” käynnillä, jonka tila on ”Ei saapunut”',
+    noShowRebookOfferHint: 'Asiakas saa varauslinkin sähköpostiinsa vain kerran käyntiä kohti.',
+    tillDifference: '”Sulje kassa”: varoita, kun käteisen tai kortin erotus on yli',
+    tillDifferenceValue: '{amount} {currency}',
+    save: 'Tallenna',
+    saved: 'Tallennettu.',
+  },
+  el: {
+    conflict: 'Κάποιος άλλαξε τις ρυθμίσεις. Ελέγξτε τις νέες τιμές πριν αποθηκεύσετε.',
+    title: 'Ρυθμίσεις ειδοποιήσεων',
+    morningSummary:
+      'Πρόγραμμα ημέρας στις 8:30 — ραντεβού, νέοι πελάτες, ροφήματα, προϊόντα για προετοιμασία (κάθε ειδικός λαμβάνει τη δική του ημέρα)',
+    unclosedVisits: 'Στις 22:00 — σημερινά ραντεβού που δεν έκλεισαν',
+    awaitingApproval: 'Μια online κράτηση αναμένει έγκριση',
+    after: 'Υπενθύμιση μετά από',
+    hours: '{n} ώ.',
+    lowStock: 'Ένα προϊόν τελειώνει (το όριο ορίζεται στο προϊόν)',
+    shopOrders: 'Νέα παραγγελία στο κατάστημα και παραγγελία που ακύρωσε ο πελάτης',
+    syncFailure: 'Ο συγχρονισμός με το Base απέτυχε 2 συνεχόμενες φορές (ιδιοκτήτης, και με email)',
+    monthlySummary:
+      'Σύνοψη μήνα την 1η στις 9:00 — έσοδα, πληρωμές, απουσίες (ιδιοκτήτης, και με email)',
+    masterStatement:
+      'Εκκαθάριση για κάθε ειδικό την 1η στις 9:00 — μόνο τα δικά του ραντεβού και η πληρωμή του (και με email)',
+    noShowRebookOffer: 'Κουμπί «Αποστολή πρότασης για νέα ώρα» σε ραντεβού με «Απουσία»',
+    noShowRebookOfferHint:
+      'Ο πελάτης λαμβάνει μόνο ένα email με σύνδεσμο κράτησης για κάθε ραντεβού.',
+    tillDifference: '«Κλείσιμο ταμείου»: προειδοποίηση όταν η διαφορά σε μετρητά ή κάρτα ξεπερνά',
+    tillDifferenceValue: '{amount} {currency}',
+    save: 'Αποθήκευση',
+    saved: 'Αποθηκεύτηκε.',
+  },
+  hu: {
+    conflict:
+      'Valaki módosította a beállításokat. Mentés előtt ellenőrizze a legfrissebb értékeket.',
+    title: 'Értesítési beállítások',
+    morningSummary:
+      'Napi terv 8:30-kor – időpontok, új vendégek, italok, előkészítendő termékek (minden szakember a saját napját kapja)',
+    unclosedVisits: '22:00-kor – a mai nap lezáratlan időpontjai',
+    awaitingApproval: 'Egy online foglalás visszaigazolásra vár',
+    after: 'Emlékeztetés ennyi idő után:',
+    hours: '{n} óra',
+    lowStock: 'Egy termék fogyóban van (a határértéket a terméknél állíthatja be)',
+    shopOrders: 'Új rendelés a boltban, és a vendég által törölt rendelés',
+    syncFailure:
+      'A Base szinkronizálása egymás után kétszer nem sikerült (tulajdonos, e-mailben is)',
+    monthlySummary:
+      'Havi összesítő 1-jén 9:00-kor – bevétel, kifizetések, meg nem jelenések (tulajdonos, e-mailben is)',
+    masterStatement:
+      'Elszámolás minden szakembernek 1-jén 9:00-kor – csak a saját időpontjai és kifizetése (e-mailben is)',
+    noShowRebookOffer: '„Új időpont felajánlása” gomb a „Nem jött el” állapotú időpontnál',
+    noShowRebookOfferHint: 'A vendég időpontonként csak egyszer kap e-mailt a foglalási linkkel.',
+    tillDifference:
+      '„Kassza zárása”: figyelmeztetés, ha a készpénz vagy a kártya eltérése nagyobb, mint',
+    tillDifferenceValue: '{amount} {currency}',
+    save: 'Mentés',
+    saved: 'Mentve.',
+  },
 } as const;

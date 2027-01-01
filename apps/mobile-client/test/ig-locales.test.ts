@@ -1,7 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import { DICTIONARIES, fill, LOCALES } from '../src/i18n';
 
-const languages = ['pl', 'en', 'uk', 'ru', 'sq', 'tr', 'lt', 'de', 'fr', 'es', 'it', 'pt'] as const;
+const languages = [
+  'pl',
+  'en',
+  'uk',
+  'ru',
+  'sq',
+  'tr',
+  'lt',
+  'de',
+  'fr',
+  'es',
+  'it',
+  'pt',
+  'lv',
+  'et',
+  'cs',
+  'sk',
+  'nl',
+  'ro',
+  'bg',
+  'hr',
+  'sl',
+  'da',
+  'sv',
+  'fi',
+  'el',
+  'hu',
+] as const;
 
 // Give each Polish placeholder a distinct value so translations can reorder them
 // while still rendering each value the same number of times.
@@ -27,7 +54,7 @@ function renderedParameters(reference: object, translation: object, prefix = '')
 }
 
 describe('client languages', () => {
-  it('offers all twelve dictionaries', () => {
+  it('offers every dictionary', () => {
     expect([...LOCALES].sort()).toEqual([...languages].sort());
   });
 

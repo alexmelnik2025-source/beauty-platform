@@ -46,6 +46,20 @@ const words = {
   es: ['Su cita ha cambiado', 'Me viene bien', 'No me viene bien'],
   it: ['L’appuntamento è cambiato', 'Mi va bene', 'Non mi va bene'],
   pt: ['A sua marcação foi alterada', 'Serve-me', 'Não me serve'],
+  lv: ['Jūsu vizīte ir mainīta', 'Der', 'Man neder'],
+  et: ['Teie visiit on muutunud', 'Sobib', 'Ei sobi mulle'],
+  cs: ['Vaše návštěva se změnila', 'Hodí se mi', 'Nehodí se mi'],
+  sk: ['Vaša návšteva sa zmenila', 'Vyhovuje mi', 'Nevyhovuje mi'],
+  nl: ['Je afspraak is gewijzigd', 'Dat past', 'Dat past niet'],
+  ro: ['Programarea dvs. s-a schimbat', 'Îmi convine', 'Nu îmi convine'],
+  bg: ['Посещението Ви е променено', 'Удобно ми е', 'Не ми е удобно'],
+  hr: ['Vaš je termin promijenjen', 'Odgovara mi', 'Ne odgovara mi'],
+  sl: ['Vaš termin se je spremenil', 'Mi ustreza', 'Mi ne ustreza'],
+  da: ['Din tid er ændret', 'Passer mig', 'Passer mig ikke'],
+  sv: ['Din bokning har ändrats', 'Det passar', 'Passar inte'],
+  fi: ['Varauksesi on muuttunut', 'Sopii', 'Ei sovi minulle'],
+  el: ['Το ραντεβού σας άλλαξε', 'Με βολεύει', 'Δεν με βολεύει'],
+  hu: ['Az időpontja módosult', 'Megfelel', 'Nem felel meg'],
 } as const satisfies Record<Locale, readonly [string, string, string]>;
 
 /** "Your appointment has changed" — the email's subject, also the push title. */

@@ -22,6 +22,20 @@ const sizeWords: Record<Locale, string> = {
   es: 'Elegir tamaño',
   it: 'Scegli formato',
   pt: 'Escolher tamanho',
+  lv: 'Izvēlēties tilpumu',
+  et: 'Vali maht',
+  cs: 'Vyberte objem',
+  sk: 'Vybrať objem',
+  nl: 'Kies een maat',
+  ro: 'Alege volumul',
+  bg: 'Изберете обем',
+  hr: 'Odaberi volumen',
+  sl: 'Izberi velikost',
+  da: 'Vælg størrelse',
+  sv: 'Välj storlek',
+  fi: 'Valitse koko',
+  el: 'Επιλέξτε μέγεθος',
+  hu: 'Kiszerelés választása',
 };
 
 export function ProductName({ name, expanded = false }: { name: string; expanded?: boolean }) {

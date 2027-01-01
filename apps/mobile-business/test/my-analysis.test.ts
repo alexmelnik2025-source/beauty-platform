@@ -214,7 +214,7 @@ describe('the menu row', () => {
       it: 'Le mie statistiche',
       pt: 'A minha análise',
     };
-    for (const locale of LOCALES)
+    for (const locale of Object.keys(names) as (keyof typeof names)[])
       expect(JSON.stringify(DICTIONARIES[locale])).toMatch(
         new RegExp(`"viewOwnEarnings":"[^"]*${names[locale]}`),
       );

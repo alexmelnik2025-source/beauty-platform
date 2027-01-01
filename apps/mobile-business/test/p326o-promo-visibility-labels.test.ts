@@ -76,45 +76,48 @@ const expected = {
   },
 };
 
-describe.each(LOCALES)('salon labels in %s', (locale) => {
-  const staff = promotionStaffCopy[locale];
-  const labels = DICTIONARIES[locale].products;
-  const words = expected[locale];
+describe.each(Object.keys(expected) as (keyof typeof expected)[])(
+  'salon labels in %s',
+  (locale) => {
+    const staff = promotionStaffCopy[locale];
+    const labels = DICTIONARIES[locale].products;
+    const words = expected[locale];
 
-  it('names the entire team without a count', () => {
-    expect(staff.everyone).toBe(words.everyone);
-  });
+    it('names the entire team without a count', () => {
+      expect(staff.everyone).toBe(words.everyone);
+    });
 
-  it.each([0, 1, 2, 5, 11, 12, 13, 14, 22])('shows %i selected staff', (count) => {
-    expect(fill(staff.selected, { count: String(count) })).toBe(words.selected(count));
-  });
+    it.each([0, 1, 2, 5, 11, 12, 13, 14, 22])('shows %i selected staff', (count) => {
+      expect(fill(staff.selected, { count: String(count) })).toBe(words.selected(count));
+    });
 
-  it.each([
-    [false, false, false, words.hidden],
-    [false, false, true, words.hidden],
-    [false, true, false, words.hidden],
-    [false, true, true, words.hidden],
-    [true, false, false, words.hidden],
-    [true, false, true, words.hidden],
-    [true, true, false, words.page],
-    [true, true, true, words.shop],
-  ] as const)(
-    'active=%s salon=%s marketplace=%s gives %s',
-    (active, inSalonShop, inMarketplace, label) => {
-      expect(productVisibilityLabel({ active, inSalonShop, inMarketplace }, labels)).toBe(label);
-    },
-  );
+    it.each([
+      [false, false, false, words.hidden],
+      [false, false, true, words.hidden],
+      [false, true, false, words.hidden],
+      [false, true, true, words.hidden],
+      [true, false, false, words.hidden],
+      [true, false, true, words.hidden],
+      [true, true, false, words.page],
+      [true, true, true, words.shop],
+    ] as const)(
+      'active=%s salon=%s marketplace=%s gives %s',
+      (active, inSalonShop, inMarketplace, label) => {
+        expect(productVisibilityLabel({ active, inSalonShop, inMarketplace }, labels)).toBe(label);
+      },
+    );
 
-  it.each([
-    ['active', words.hidden],
-    ['inSalonShop', words.hidden],
-    ['inMarketplace', words.page],
-  ] as const)('does not assume visibility when %s is missing', (key, label) => {
-    const product = { active: true, inSalonShop: true, inMarketplace: true };
-    Reflect.deleteProperty(product, key);
-    expect(productVisibilityLabel(product, labels)).toBe(label);
-  });
-});
+    it.each([
+      ['active', words.hidden],
+      ['inSalonShop', words.hidden],
+      ['inMarketplace', words.page],
+    ] as const)('does not assume visibility when %s is missing', (key, label) => {
+      const product = { active: true, inSalonShop: true, inMarketplace: true };
+      Reflect.deleteProperty(product, key);
+      expect(productVisibilityLabel(product, labels)).toBe(label);
+    });
+  },
+);
 
 it('uses Polish labels for an unknown saved language', () => {
   const locale = pickLocale('unknown');

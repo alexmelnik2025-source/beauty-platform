@@ -271,6 +271,272 @@ const WORDS: Record<Locale, Words> = {
     answer: 'Confirme ou recuse',
     next: 'Se não responder, vamos propô-lo à pessoa seguinte da lista.',
   },
+  lv: {
+    joinedSubject: 'Jūs esat gaidīšanas sarakstā',
+    joinedHold: (m) =>
+      `Kad atbrīvosies laiks, paturēsim to Jums ${m} min – atliek tikai apstiprināt to lietotnē vai e-pastā.`,
+    joined: (what, day) =>
+      `Jūs esat gaidīšanas sarakstā: ${what}, ${day}. Kad atbrīvosies laiks, nosūtīsim e-pastu.`,
+    freeSubject: 'Atbrīvojās laiks',
+    free: (what, day, times) =>
+      `Atbrīvojās laiks: ${what}, ${day}. Brīvie laiki: ${times}. Pasteidzieties – to saņems pirmais, kurš rezervēs.`,
+    at: (name) => `speciālists: ${name}`,
+    book: 'Rezervēt',
+    leave: 'Vairs nevēlaties gaidīt? Izstāties no saraksta',
+    once: 'Rakstīsim tikai vienu reizi.',
+    offerSubject: 'Jums ir rezervēts laiks',
+    offer: (what, day, time, minutes) =>
+      `Atbrīvojās laiks: ${what}, ${day}, plkst. ${time}. Paturēsim to Jums ${minutes} ${minuteUnit('lv', minutes, 'minūti', 'minūtes')}.`,
+    answer: 'Apstiprināt vai noraidīt',
+    next: 'Ja neatbildēsiet, piedāvāsim to nākamajam sarakstā.',
+  },
+  et: {
+    joinedSubject: 'Olete ootenimekirjas',
+    joinedHold: (m) =>
+      `Kui aeg vabaneb, hoiame seda teile ${m} minutit – kinnitage see lihtsalt rakenduses või e-kirjas.`,
+    joined: (what, day) =>
+      `Lisasime teid ootenimekirja: ${what}, ${day}. Kui aeg vabaneb, kirjutame teile.`,
+    freeSubject: 'Üks aeg vabanes',
+    free: (what, day, times) =>
+      `Aeg vabanes: ${what}, ${day}. Vabad ajad: ${times}. Kes ees, see mees.`,
+    at: (name) => `spetsialist: ${name}`,
+    book: 'Broneeri',
+    leave: 'Kas te ei soovi enam oodata? Lahkuge nimekirjast',
+    once: 'Kirjutame ainult ühe korra.',
+    offerSubject: 'Aeg ootab teid',
+    offer: (what, day, time, minutes) =>
+      `Aeg vabanes: ${what}, ${day} kell ${time}. Hoiame seda teile veel ${minutes} ${minuteUnit('et', minutes, 'minut', 'minutit')}.`,
+    answer: 'Kinnitage või keelduge',
+    next: 'Kui te ei vasta, pakume seda nimekirjas järgmisele.',
+  },
+  cs: {
+    joinedSubject: 'Jste na čekací listině',
+    joinedHold: (m) =>
+      `Když se uvolní termín, podržíme vám ho ${m} ${minuteUnit('cs', m, 'minutu', 'minut', 'minuty')} — stačí ho potvrdit v aplikaci nebo v e-mailu.`,
+    joined: (what, day) =>
+      `Zapsali jsme vás na čekací listinu: ${what}, ${day}. Jakmile se uvolní termín, napíšeme vám.`,
+    freeSubject: 'Uvolnil se termín',
+    free: (what, day, times) =>
+      `Uvolnil se termín: ${what}, ${day}. Volné časy: ${times}. Kdo dřív přijde, ten dřív bere.`,
+    at: (name) => `specialista: ${name}`,
+    book: 'Rezervovat',
+    leave: 'Už nechcete čekat? Odejděte z listiny',
+    once: 'Napíšeme jen jednou.',
+    offerSubject: 'Čeká na vás termín',
+    offer: (what, day, time, minutes) =>
+      `Uvolnil se termín: ${what}, ${day}, ${time}. Držíme vám ho ${minutes} ${minuteUnit('cs', minutes, 'minutu', 'minut', 'minuty')}.`,
+    answer: 'Potvrdit nebo odmítnout',
+    next: 'Pokud neodpovíte, nabídneme ho další osobě na listině.',
+  },
+  sk: {
+    joinedSubject: 'Ste na čakacej listine',
+    joinedHold: (m) =>
+      `Keď sa uvoľní termín, podržíme vám ho ${m} ${minuteUnit('sk', m, 'minútu', 'minút', 'minúty')} – stačí ho potvrdiť v aplikácii alebo v e-maile.`,
+    joined: (what, day) =>
+      `Zapísali sme vás na čakaciu listinu: ${what}, ${day}. Keď sa uvoľní termín, napíšeme vám.`,
+    freeSubject: 'Uvoľnil sa termín',
+    free: (what, day, times) =>
+      `Uvoľnil sa termín: ${what}, ${day}. Voľné časy: ${times}. Kto prv príde, ten prv melie.`,
+    at: (name) => `– špecialista: ${name}`,
+    book: 'Rezervovať',
+    leave: 'Nechcete už čakať? Odhlásiť sa z listiny',
+    once: 'Napíšeme len raz.',
+    offerSubject: 'Čaká na vás termín',
+    offer: (what, day, time, minutes) =>
+      `Uvoľnil sa termín: ${what}, ${day} o ${time}. Držíme vám ho ${minutes} ${minuteUnit('sk', minutes, 'minútu', 'minút', 'minúty')}.`,
+    answer: 'Potvrdiť alebo odmietnuť',
+    next: 'Ak neodpoviete, ponúkneme ho ďalšej osobe zo zoznamu.',
+  },
+  nl: {
+    joinedSubject: 'Je staat op de wachtlijst',
+    joinedHold: (m) =>
+      `Komt er een plek vrij, dan houden we die ${m} ${minuteUnit('nl', m, 'minuut', 'minuten')} voor je vast. Bevestig hem in de app of in de e-mail.`,
+    joined: (what, day) =>
+      `Je staat op de wachtlijst: ${what}, ${day}. Zodra er een plek vrijkomt, laten we het je weten.`,
+    freeSubject: 'Er is een plek vrijgekomen',
+    free: (what, day, times) =>
+      `Er is een plek vrijgekomen: ${what}, ${day}. Vrije tijden: ${times}. Wie het eerst komt, het eerst maalt.`,
+    at: (name) => `bij ${name}`,
+    book: 'Boeken',
+    leave: 'Wil je niet meer wachten? Haal me van de lijst',
+    once: 'We sturen dit bericht maar één keer.',
+    offerSubject: 'Er is een plek voor je',
+    offer: (what, day, time, minutes) =>
+      `Er is een plek vrijgekomen: ${what}, ${day}, om ${time}. We houden hem ${minutes} ${minuteUnit('nl', minutes, 'minuut', 'minuten')} voor je vast.`,
+    answer: 'Bevestigen of afslaan',
+    next: 'Als je niet reageert, bieden we de plek aan de volgende op de lijst aan.',
+  },
+  ro: {
+    joinedSubject: 'Sunteți pe lista de așteptare',
+    joinedHold: (m) =>
+      `Când se eliberează o oră, v-o păstrăm ${m} ${minuteUnit('ro', m, 'minut', 'de minute', 'minute')} — o confirmați în aplicație sau din e-mail.`,
+    joined: (what, day) =>
+      `Sunteți pe lista de așteptare: ${what}, ${day}. Când se eliberează o oră, vă scriem.`,
+    freeSubject: 'S-a eliberat o oră',
+    free: (what, day, times) =>
+      `S-a eliberat o oră: ${what}, ${day}. Ore libere: ${times}. Primul venit, primul servit.`,
+    at: (name) => `la ${name}`,
+    book: 'Rezervă',
+    leave: 'Nu mai doriți să așteptați? Ieșiți din listă',
+    once: 'Vă scriem o singură dată.',
+    offerSubject: 'O oră liberă vă așteaptă',
+    offer: (what, day, time, minutes) =>
+      `S-a eliberat o oră: ${what}, ${day}, ora ${time}. V-o păstrăm ${minutes} ${minuteUnit('ro', minutes, 'minut', 'de minute', 'minute')}.`,
+    answer: 'Confirmați sau refuzați',
+    next: 'Dacă nu răspundeți, o oferim următoarei persoane din listă.',
+  },
+  bg: {
+    joinedSubject: 'Вие сте в списъка на чакащите',
+    joinedHold: (m) =>
+      `Когато се освободи час, ще го пазим за Вас ${m} ${minuteUnit('bg', m, 'минута', 'минути')} — достатъчно е да го потвърдите в приложението или от имейла.`,
+    joined: (what, day) =>
+      `Записахме Ви в списъка на чакащите: ${what}, ${day}. Когато се освободи час, ще Ви пишем.`,
+    freeSubject: 'Освободи се час',
+    free: (what, day, times) =>
+      `Освободи се час: ${what}, ${day}. Свободни часове: ${times}. Часът е за първия, който го запази.`,
+    at: (name) => `при ${name}`,
+    book: 'Запазете час',
+    leave: 'Не искате да чакате повече? Отпишете се от списъка',
+    once: 'Ще Ви пишем само веднъж.',
+    offerSubject: 'Чака Ви свободен час',
+    offer: (what, day, time, minutes) =>
+      `Освободи се час: ${what}, ${day}, ${time}. Пазим го за Вас ${minutes} ${minuteUnit('bg', minutes, 'минута', 'минути')}.`,
+    answer: 'Потвърдете или откажете',
+    next: 'Ако не отговорите, ще го предложим на следващия в списъка.',
+  },
+  hr: {
+    joinedSubject: 'Na listi čekanja ste',
+    joinedHold: (m) =>
+      `Kad se oslobodi termin, čuvat ćemo ga za vas ${m} ${minuteUnit('hr', m, 'minutu', 'minuta', 'minute')} — samo ga potvrdite u aplikaciji ili u e-mailu.`,
+    joined: (what, day) =>
+      `Upisali smo vas na listu čekanja: ${what}, ${day}. Kad se oslobodi termin, javit ćemo vam.`,
+    freeSubject: 'Oslobodio se termin',
+    free: (what, day, times) =>
+      `Oslobodio se termin: ${what}, ${day}. Slobodna vremena: ${times}. Tko se prvi javi, dobiva ga.`,
+    at: (name) => `djelatnik: ${name}`,
+    book: 'Rezerviraj',
+    leave: 'Ne želite više čekati? Napustite listu',
+    once: 'Javit ćemo se samo jednom.',
+    offerSubject: 'Termin čeka na vas',
+    offer: (what, day, time, minutes) =>
+      `Oslobodio se termin: ${what}, ${day}, u ${time}. Čuvamo ga za vas ${minutes} ${minuteUnit('hr', minutes, 'minutu', 'minuta', 'minute')}.`,
+    answer: 'Potvrdi ili odbij',
+    next: 'Ako ne odgovorite, ponudit ćemo ga sljedećoj osobi na listi.',
+  },
+  sl: {
+    joinedSubject: 'Ste na čakalnem seznamu',
+    joinedHold: (m) =>
+      `Ko se sprosti termin, ga ${m} min zadržimo za vas — potrdite ga v aplikaciji ali v e-pošti.`,
+    joined: (what, day) =>
+      `Ste na čakalnem seznamu: ${what}, ${day}. Ko se sprosti termin, vam pišemo.`,
+    freeSubject: 'Sprostil se je termin',
+    free: (what, day, times) =>
+      `Sprostil se je termin: ${what}, ${day}. Proste ure: ${times}. Kdor prej pride, prej melje.`,
+    at: (name) => `izvajalec: ${name}`,
+    book: 'Rezerviraj',
+    leave: 'Ne želite več čakati? Zapustite seznam',
+    once: 'Pišemo samo enkrat.',
+    offerSubject: 'Termin čaka na vas',
+    offer: (what, day, time, minutes) =>
+      `Sprostil se je termin: ${what}, ${day} ob ${time}. Za vas ga zadržujemo ${minutes} min.`,
+    answer: 'Potrdi ali zavrni',
+    next: 'Če ne odgovorite, ga ponudimo naslednji osebi na seznamu.',
+  },
+  da: {
+    joinedSubject: 'Du er på ventelisten',
+    joinedHold: (m) =>
+      `Når en tid bliver ledig, holder vi den til dig i ${m} ${minuteUnit('da', m, 'minut', 'minutter')} – bekræft den bare i appen eller i mailen.`,
+    joined: (what, day) =>
+      `Du er på ventelisten: ${what}, ${day}. Vi skriver til dig, når en tid bliver ledig.`,
+    freeSubject: 'En tid er blevet ledig',
+    free: (what, day, times) =>
+      `En tid er blevet ledig: ${what}, ${day}. Ledige tider: ${times}. Først til mølle.`,
+    at: (name) => `hos ${name}`,
+    book: 'Book',
+    leave: 'Vil du ikke vente længere? Forlad listen',
+    once: 'Vi skriver kun én gang.',
+    offerSubject: 'Der er en tid til dig',
+    offer: (what, day, time, minutes) =>
+      `En tid er blevet ledig: ${what}, ${day} kl. ${time}. Vi holder den til dig i ${minutes} ${minuteUnit('da', minutes, 'minut', 'minutter')}.`,
+    answer: 'Bekræft eller sig nej tak',
+    next: 'Hvis du ikke svarer, tilbyder vi den til den næste på listen.',
+  },
+  sv: {
+    joinedSubject: 'Du står på väntelistan',
+    joinedHold: (m) =>
+      `När en tid blir ledig håller vi den åt dig i ${m} minuter – bekräfta den bara i appen eller i mejlet.`,
+    joined: (what, day) =>
+      `Vi har satt upp dig på väntelistan: ${what}, ${day}. Vi hör av oss när en tid blir ledig.`,
+    freeSubject: 'En tid har blivit ledig',
+    free: (what, day, times) =>
+      `En tid har blivit ledig: ${what}, ${day}. Lediga tider: ${times}. Först till kvarn gäller.`,
+    at: (name) => `hos ${name}`,
+    book: 'Boka',
+    leave: 'Vill du inte vänta längre? Lämna väntelistan',
+    once: 'Vi skriver bara en gång.',
+    offerSubject: 'En tid väntar på dig',
+    offer: (what, day, time, minutes) =>
+      `En tid har blivit ledig: ${what}, ${day}, kl. ${time}. Vi håller den åt dig i ${minutes} ${minuteUnit('sv', minutes, 'minut', 'minuter')}.`,
+    answer: 'Bekräfta eller tacka nej',
+    next: 'Om du inte svarar erbjuder vi tiden till nästa person på listan.',
+  },
+  fi: {
+    joinedSubject: 'Olet jonotuslistalla',
+    joinedHold: (m) =>
+      `Kun aika vapautuu, pidämme sitä sinulle ${m} ${minuteUnit('fi', m, 'minuutin', 'minuuttia')} – vahvista se sovelluksessa tai sähköpostissa.`,
+    joined: (what, day) =>
+      `Olet jonotuslistalla: ${what}, ${day}. Kun aika vapautuu, kirjoitamme sinulle.`,
+    freeSubject: 'Aika vapautui',
+    free: (what, day, times) =>
+      `Aika vapautui: ${what}, ${day}. Vapaat ajat: ${times}. Nopein saa ajan.`,
+    at: (name) => `tekijä: ${name}`,
+    book: 'Varaa',
+    leave: 'Etkö halua enää jonottaa? Poistu listalta',
+    once: 'Kirjoitamme vain kerran.',
+    offerSubject: 'Aika odottaa sinua',
+    offer: (what, day, time, minutes) =>
+      `Aika vapautui: ${what}, ${day} klo ${time}. Pidämme sitä sinulle ${minutes} ${minuteUnit('fi', minutes, 'minuutin', 'minuuttia')}.`,
+    answer: 'Vahvista tai hylkää',
+    next: 'Jos et vastaa, tarjoamme aikaa listan seuraavalle.',
+  },
+  el: {
+    joinedSubject: 'Είστε στη λίστα αναμονής',
+    joinedHold: (m) =>
+      `Μόλις ελευθερωθεί ώρα, θα την κρατήσουμε για εσάς για ${m} λεπτά — απλώς επιβεβαιώστε την στην εφαρμογή ή από το email.`,
+    joined: (what, day) =>
+      `Μπήκατε στη λίστα αναμονής: ${what}, ${day}. Μόλις ελευθερωθεί ώρα, θα σας γράψουμε.`,
+    freeSubject: 'Ελευθερώθηκε ώρα',
+    free: (what, day, times) =>
+      `Ελευθερώθηκε ώρα: ${what}, ${day}. Ελεύθερες ώρες: ${times}. Προηγείται όποιος προλάβει.`,
+    at: (name) => `ειδικός: ${name}`,
+    book: 'Κράτηση',
+    leave: 'Δεν θέλετε να περιμένετε άλλο; Έξοδος από τη λίστα',
+    once: 'Θα γράψουμε μόνο μία φορά.',
+    offerSubject: 'Μια ώρα σας περιμένει',
+    offer: (what, day, time, minutes) =>
+      `Ελευθερώθηκε ώρα: ${what}, ${day}, ${time}. Την κρατάμε για εσάς για ${minutes} ${minuteUnit('el', minutes, 'λεπτό', 'λεπτά')}.`,
+    answer: 'Επιβεβαίωση ή απόρριψη',
+    next: 'Αν δεν απαντήσετε, θα την προτείνουμε στον επόμενο της λίστας.',
+  },
+  hu: {
+    joinedSubject: 'Feliratkozott a várólistára',
+    joinedHold: (m) =>
+      `Ha felszabadul egy időpont, ${m} percig fenntartjuk Önnek – elég megerősíteni az alkalmazásban vagy az e-mailben.`,
+    joined: (what, day) =>
+      `Feliratkozott a várólistára: ${what}, ${day}. Ha felszabadul egy időpont, írunk Önnek.`,
+    freeSubject: 'Felszabadult egy időpont',
+    free: (what, day, times) =>
+      `Felszabadult egy időpont: ${what}, ${day}. Szabad időpontok: ${times}. Érkezési sorrendben foglalhatók.`,
+    at: (name) => `szakember: ${name}`,
+    book: 'Foglalás',
+    leave: 'Már nem szeretne várni? Leiratkozás a listáról',
+    once: 'Csak egyszer írunk.',
+    offerSubject: 'Egy időpont Önre vár',
+    offer: (what, day, time, minutes) =>
+      `Felszabadult egy időpont: ${what}, ${day}, ${time}. ${minutes} ${minuteUnit('hu', minutes, 'percig', 'percig')} fenntartjuk Önnek.`,
+    answer: 'Megerősítés vagy elutasítás',
+    next: 'Ha nem válaszol, a listán következő személynek ajánljuk fel.',
+  },
 };
 
 function dayText(date: string, locale: Locale): string {

@@ -263,4 +263,308 @@ export const referralWords = {
     booked: 'marcação feita para {date}',
     waiting: 'à espera da marcação',
   },
+  lv: {
+    title: 'Iesakiet draugam',
+    terms: 'Draugs saņems −{percent} pirmajai vizītei.\nJūs – {amount} bonusos pēc šīs vizītes.',
+    termsWithoutPercent:
+      'Draugs saņems atlaidi pirmajai vizītei.\nJūs – {amount} bonusos pēc šīs vizītes.',
+    shareWithoutPercent:
+      '{salon}: ar manu kodu {code} saņemsi atlaidi pirmajai vizītei. Rezervē tiešsaistē: {url}',
+    yourCode: 'Jūsu kods',
+    share: 'Kopīgot',
+    copy: 'Kopēt',
+    copied: 'Kods nokopēts.',
+    textCopied: 'Teksts ar kodu nokopēts.',
+    failed: 'Neizdevās. Pārrakstiet kodu: {code}',
+    shareText:
+      '{salon}: ar manu kodu {code} saņemsi −{percent} pirmajai vizītei. Rezervē tiešsaistē: {url}',
+    friends: 'Kas atnāca ar manu kodu',
+    friend: 'Draugs',
+    visited: 'vizīte: {date}',
+    booked: 'vizīte rezervēta: {date}',
+    waiting: 'gaidām vizīti',
+  },
+  et: {
+    title: 'Soovita sõbrale',
+    terms:
+      'Sõber saab esimeselt visiidilt −{percent}.\nTeie saate pärast seda visiiti {amount} boonustena.',
+    termsWithoutPercent:
+      'Sõber saab esimesele visiidile soodustuse.\nTeie saate pärast seda visiiti {amount} boonustena.',
+    shareWithoutPercent:
+      '{salon}: minu koodiga {code} saad esimesele visiidile soodustuse. Broneeri veebis: {url}',
+    yourCode: 'Teie kood',
+    share: 'Jaga',
+    copy: 'Kopeeri',
+    copied: 'Kood on kopeeritud.',
+    textCopied: 'Koodiga tekst on kopeeritud.',
+    failed: 'See ei õnnestunud. Kirjutage kood üles: {code}',
+    shareText:
+      '{salon}: minu koodiga {code} saad esimeselt visiidilt −{percent}. Broneeri veebis: {url}',
+    friends: 'Kes tuli minu koodiga',
+    friend: 'Sõber',
+    visited: 'visiit {date}',
+    booked: 'visiit broneeritud: {date}',
+    waiting: 'ootame visiiti',
+  },
+  cs: {
+    title: 'Pozvat známé',
+    terms:
+      'Váš známý dostane −{percent} na první návštěvu.\nVy — {amount} v bonusech po této návštěvě.',
+    termsWithoutPercent:
+      'Váš známý dostane slevu na první návštěvu.\nVy — {amount} v bonusech po této návštěvě.',
+    shareWithoutPercent:
+      '{salon}: s mým kódem {code} máš slevu na první návštěvu. Rezervuj si online: {url}',
+    yourCode: 'Váš kód',
+    share: 'Sdílet',
+    copy: 'Kopírovat',
+    copied: 'Kód je zkopírovaný.',
+    textCopied: 'Text s kódem je zkopírovaný.',
+    failed: 'Nepodařilo se. Opište si kód: {code}',
+    shareText:
+      '{salon}: s mým kódem {code} máš −{percent} na první návštěvu. Rezervuj si online: {url}',
+    friends: 'Kdo přišel s mým kódem',
+    friend: 'Známý',
+    visited: 'návštěva {date}',
+    booked: 'návštěva rezervovaná na {date}',
+    waiting: 'čekáme na návštěvu',
+  },
+  sk: {
+    title: 'Odporučte priateľovi',
+    terms:
+      'Priateľ dostane −{percent} na prvú návštevu.\nVy po tejto návšteve dostanete {amount} v bonusoch.',
+    termsWithoutPercent:
+      'Priateľ dostane zľavu na prvú návštevu.\nVy po tejto návšteve dostanete {amount} v bonusoch.',
+    shareWithoutPercent:
+      '{salon}: s mojím kódom {code} dostanete zľavu na prvú návštevu. Rezervácia online: {url}',
+    yourCode: 'Váš kód',
+    share: 'Zdieľať',
+    copy: 'Kopírovať',
+    copied: 'Kód je skopírovaný.',
+    textCopied: 'Text s kódom je skopírovaný.',
+    failed: 'Nepodarilo sa. Odpíšte si kód: {code}',
+    shareText:
+      '{salon}: s mojím kódom {code} dostanete −{percent} na prvú návštevu. Rezervácia online: {url}',
+    friends: 'Kto prišiel s mojím kódom',
+    friend: 'Priateľ',
+    visited: 'návšteva {date}',
+    booked: 'návšteva rezervovaná na {date}',
+    waiting: 'čakáme na návštevu',
+  },
+  nl: {
+    title: 'Vrienden uitnodigen',
+    terms:
+      'Je vriend krijgt −{percent} op de eerste afspraak.\nJij krijgt na die afspraak {amount} bonus.',
+    termsWithoutPercent:
+      'Je vriend krijgt korting op de eerste afspraak.\nJij krijgt na die afspraak {amount} bonus.',
+    shareWithoutPercent:
+      '{salon}: met mijn code {code} krijg je korting op je eerste afspraak. Boek online: {url}',
+    yourCode: 'Jouw code',
+    share: 'Delen',
+    copy: 'Kopiëren',
+    copied: 'Code gekopieerd.',
+    textCopied: 'Tekst met de code gekopieerd.',
+    failed: 'Dat is niet gelukt. Neem de code over: {code}',
+    shareText:
+      '{salon}: met mijn code {code} krijg je −{percent} op je eerste afspraak. Boek online: {url}',
+    friends: 'Wie met mijn code kwam',
+    friend: 'Vriend(in)',
+    visited: 'afspraak op {date}',
+    booked: 'afspraak geboekt voor {date}',
+    waiting: 'we wachten op de afspraak',
+  },
+  ro: {
+    title: 'Recomandă unui prieten',
+    terms:
+      'Prietenul primește −{percent} la prima programare.\nDvs. primiți {amount} în bonusuri după aceasta.',
+    termsWithoutPercent:
+      'Prietenul primește o reducere la prima programare.\nDvs. primiți {amount} în bonusuri după aceasta.',
+    shareWithoutPercent:
+      '{salon}: cu codul meu {code} primești o reducere la prima programare. Programează-te online: {url}',
+    yourCode: 'Codul dvs.',
+    share: 'Distribuie',
+    copy: 'Copiază',
+    copied: 'Cod copiat.',
+    textCopied: 'Textul cu codul a fost copiat.',
+    failed: 'Nu a reușit. Notați codul: {code}',
+    shareText:
+      '{salon}: cu codul meu {code} primești −{percent} la prima programare. Programează-te online: {url}',
+    friends: 'Cine a venit cu codul meu',
+    friend: 'Prieten',
+    visited: 'a venit pe {date}',
+    booked: 'programare pe {date}',
+    waiting: 'așteptăm programarea',
+  },
+  bg: {
+    title: 'Поканете приятел',
+    terms:
+      'Приятелят Ви ще получи −{percent} за първото посещение.\nВие — {amount} в бонуси след това посещение.',
+    termsWithoutPercent:
+      'Приятелят Ви ще получи отстъпка за първото посещение.\nВие — {amount} в бонуси след това посещение.',
+    shareWithoutPercent:
+      '{salon}: с моя код {code} има отстъпка за първото посещение. Запазване на час онлайн: {url}',
+    yourCode: 'Вашият код',
+    share: 'Споделяне',
+    copy: 'Копиране',
+    copied: 'Кодът е копиран.',
+    textCopied: 'Текстът с кода е копиран.',
+    failed: 'Не се получи. Препишете кода: {code}',
+    shareText:
+      '{salon}: с моя код {code} има −{percent} за първото посещение. Запазване на час онлайн: {url}',
+    friends: 'Кой е дошъл с моя код',
+    friend: 'Приятел',
+    visited: 'посещение на {date}',
+    booked: 'запазен час на {date}',
+    waiting: 'очакваме посещението',
+  },
+  hr: {
+    title: 'Preporuči prijatelju',
+    terms:
+      'Prijatelj dobiva −{percent} na prvi termin.\nVi dobivate {amount} u bonusima nakon tog termina.',
+    termsWithoutPercent:
+      'Prijatelj dobiva popust na prvi termin.\nVi dobivate {amount} u bonusima nakon tog termina.',
+    shareWithoutPercent:
+      '{salon}: uz moj kod {code} dobivaš popust na prvi termin. Rezerviraj online: {url}',
+    yourCode: 'Vaš kod',
+    share: 'Podijeli',
+    copy: 'Kopiraj',
+    copied: 'Kod je kopiran.',
+    textCopied: 'Tekst s kodom je kopiran.',
+    failed: 'Nije uspjelo. Prepišite kod: {code}',
+    shareText:
+      '{salon}: uz moj kod {code} dobivaš −{percent} na prvi termin. Rezerviraj online: {url}',
+    friends: 'Tko je došao s mojim kodom',
+    friend: 'Prijatelj',
+    visited: 'termin {date}',
+    booked: 'termin rezerviran za {date}',
+    waiting: 'čekamo termin',
+  },
+  sl: {
+    title: 'Priporoči prijatelju',
+    terms: 'Prijatelj dobi −{percent} za prvi termin.\nVi po tem terminu dobite bonuse: {amount}.',
+    termsWithoutPercent:
+      'Prijatelj dobi popust za prvi termin.\nVi po tem terminu dobite bonuse: {amount}.',
+    shareWithoutPercent:
+      '{salon}: z mojo kodo {code} dobiš popust za prvi termin. Rezerviraj prek spleta: {url}',
+    yourCode: 'Vaša koda',
+    share: 'Deli',
+    copy: 'Kopiraj',
+    copied: 'Koda je kopirana.',
+    textCopied: 'Besedilo s kodo je kopirano.',
+    failed: 'Ni uspelo. Prepišite kodo: {code}',
+    shareText:
+      '{salon}: z mojo kodo {code} dobiš −{percent} za prvi termin. Rezerviraj prek spleta: {url}',
+    friends: 'Kdo je prišel z mojo kodo',
+    friend: 'Prijatelj',
+    visited: 'termin: {date}',
+    booked: 'termin rezerviran: {date}',
+    waiting: 'čakamo na termin',
+  },
+  da: {
+    title: 'Anbefal til en ven',
+    terms: 'Din ven får −{percent} på første besøg.\nDu får {amount} i bonus efter besøget.',
+    termsWithoutPercent:
+      'Din ven får rabat på første besøg.\nDu får {amount} i bonus efter besøget.',
+    shareWithoutPercent:
+      '{salon}: med min kode {code} får du rabat på dit første besøg. Book online: {url}',
+    yourCode: 'Din kode',
+    share: 'Del',
+    copy: 'Kopiér',
+    copied: 'Koden er kopieret.',
+    textCopied: 'Teksten med koden er kopieret.',
+    failed: 'Det lykkedes ikke. Skriv koden af: {code}',
+    shareText:
+      '{salon}: med min kode {code} får du −{percent} på dit første besøg. Book online: {url}',
+    friends: 'Hvem er kommet med min kode',
+    friend: 'En ven',
+    visited: 'besøg {date}',
+    booked: 'tid booket til {date}',
+    waiting: 'venter på besøget',
+  },
+  sv: {
+    title: 'Tipsa en vän',
+    terms: 'Din vän får −{percent} på första besöket.\nDu får {amount} i bonus efter det besöket.',
+    termsWithoutPercent:
+      'Din vän får rabatt på första besöket.\nDu får {amount} i bonus efter det besöket.',
+    shareWithoutPercent:
+      '{salon}: med min kod {code} får du rabatt på första besöket. Boka online: {url}',
+    yourCode: 'Din kod',
+    share: 'Dela',
+    copy: 'Kopiera',
+    copied: 'Koden är kopierad.',
+    textCopied: 'Texten med koden är kopierad.',
+    failed: 'Det gick inte. Skriv av koden: {code}',
+    shareText:
+      '{salon}: med min kod {code} får du −{percent} på första besöket. Boka online: {url}',
+    friends: 'Vilka har kommit med min kod',
+    friend: 'En vän',
+    visited: 'besök {date}',
+    booked: 'bokad tid {date}',
+    waiting: 'vi väntar på besöket',
+  },
+  fi: {
+    title: 'Suosittele ystävälle',
+    terms:
+      'Ystäväsi saa −{percent} ensimmäisestä käynnistä.\nSinä saat käynnin jälkeen {amount} bonuksina.',
+    termsWithoutPercent:
+      'Ystäväsi saa alennuksen ensimmäisestä käynnistä.\nSinä saat käynnin jälkeen {amount} bonuksina.',
+    shareWithoutPercent:
+      '{salon}: koodillani {code} saat alennuksen ensimmäisestä käynnistä. Varaa aika netissä: {url}',
+    yourCode: 'Koodisi',
+    share: 'Jaa',
+    copy: 'Kopioi',
+    copied: 'Koodi kopioitu.',
+    textCopied: 'Teksti ja koodi kopioitu.',
+    failed: 'Ei onnistunut. Kirjoita koodi muistiin: {code}',
+    shareText:
+      '{salon}: koodillani {code} saat −{percent} ensimmäisestä käynnistä. Varaa aika netissä: {url}',
+    friends: 'Ketkä tulivat koodillani',
+    friend: 'Ystävä',
+    visited: 'käynti {date}',
+    booked: 'aika varattu: {date}',
+    waiting: 'odotamme käyntiä',
+  },
+  el: {
+    title: 'Προτείνετε σε φίλο',
+    terms:
+      'Ο φίλος σας κερδίζει −{percent} στο πρώτο ραντεβού.\nΕσείς — {amount} σε μπόνους μετά από αυτό το ραντεβού.',
+    termsWithoutPercent:
+      'Ο φίλος σας κερδίζει έκπτωση στο πρώτο ραντεβού.\nΕσείς — {amount} σε μπόνους μετά από αυτό το ραντεβού.',
+    shareWithoutPercent:
+      '{salon}: με τον κωδικό μου {code} κερδίζεις έκπτωση στο πρώτο ραντεβού. Κλείσε online: {url}',
+    yourCode: 'Ο κωδικός σας',
+    share: 'Κοινοποίηση',
+    copy: 'Αντιγραφή',
+    copied: 'Ο κωδικός αντιγράφηκε.',
+    textCopied: 'Το κείμενο με τον κωδικό αντιγράφηκε.',
+    failed: 'Δεν πέτυχε. Σημειώστε τον κωδικό: {code}',
+    shareText:
+      '{salon}: με τον κωδικό μου {code} κερδίζεις −{percent} στο πρώτο ραντεβού. Κλείσε online: {url}',
+    friends: 'Ποιοι ήρθαν με τον κωδικό μου',
+    friend: 'Φίλος',
+    visited: 'ραντεβού: {date}',
+    booked: 'κλεισμένο ραντεβού: {date}',
+    waiting: 'περιμένουμε το ραντεβού',
+  },
+  hu: {
+    title: 'Ajánlja ismerősének',
+    terms:
+      'Ismerőse −{percent} kedvezményt kap az első látogatásra.\nÖn {amount} bónuszt kap a látogatás után.',
+    termsWithoutPercent:
+      'Ismerőse kedvezményt kap az első látogatásra.\nÖn {amount} bónuszt kap a látogatás után.',
+    shareWithoutPercent:
+      '{salon}: a kódommal ({code}) kedvezményt kapsz az első látogatásra. Foglalj online: {url}',
+    yourCode: 'Az Ön kódja',
+    share: 'Megosztás',
+    copy: 'Másolás',
+    copied: 'A kódot kimásoltuk.',
+    textCopied: 'A kódot tartalmazó szöveget kimásoltuk.',
+    failed: 'Nem sikerült. Írja le a kódot: {code}',
+    shareText:
+      '{salon}: a kódommal ({code}) −{percent} kedvezményt kapsz az első látogatásra. Foglalj online: {url}',
+    friends: 'Ki jött az én kódommal',
+    friend: 'Ismerős',
+    visited: 'látogatás: {date}',
+    booked: 'lefoglalt időpont: {date}',
+    waiting: 'várjuk a látogatást',
+  },
 } satisfies Record<Locale, Record<string, string>>;

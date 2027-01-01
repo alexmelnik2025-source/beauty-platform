@@ -52,13 +52,15 @@ describe('translations', () => {
     expect(pickLocale('es-MX')).toBe('es');
     expect(pickLocale('it-CH')).toBe('it');
     expect(pickLocale('pt-BR')).toBe('pt');
-    expect(pickLocale('sv-SE')).toBe('pl');
+    expect(pickLocale('sv-SE')).toBe('sv');
+    expect(pickLocale('el-CY')).toBe('el');
+    expect(pickLocale('ja-JP')).toBe('pl');
     expect(pickLocale(undefined)).toBe('pl');
   });
 
   it('keeps supported profile languages and falls back to Polish for an unknown or empty code', () => {
     for (const locale of LOCALES) expect(appLocale(locale)).toBe(locale);
-    expect(appLocale('sv')).toBe('pl');
+    expect(appLocale('ja')).toBe('pl');
     expect(appLocale('')).toBe('pl');
   });
 

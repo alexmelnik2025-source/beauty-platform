@@ -87,6 +87,20 @@ export const localeSchema = z.enum([
   'es',
   'it',
   'pt',
+  'lv',
+  'et',
+  'cs',
+  'sk',
+  'nl',
+  'ro',
+  'bg',
+  'hr',
+  'sl',
+  'da',
+  'sv',
+  'fi',
+  'el',
+  'hu',
 ] satisfies Locale[]);
 
 export const appointmentStatusSchema = z.enum([

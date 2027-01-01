@@ -29,6 +29,20 @@ enum Locale {
   es
   it
   pt
+  lv
+  et
+  cs
+  sk
+  nl
+  ro
+  bg
+  hr
+  sl
+  da
+  sv
+  fi
+  el
+  hu
 
   @@map("locale")
 }

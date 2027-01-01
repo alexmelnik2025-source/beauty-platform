@@ -13,6 +13,20 @@ export const LOCALES = [
   'es',
   'it',
   'pt',
+  'lv',
+  'et',
+  'cs',
+  'sk',
+  'nl',
+  'ro',
+  'bg',
+  'hr',
+  'sl',
+  'da',
+  'sv',
+  'fi',
+  'el',
+  'hu',
 ] as const;
 
 const email = z

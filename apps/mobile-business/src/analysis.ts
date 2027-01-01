@@ -83,10 +83,14 @@ export function analysisView(data: MyAnalysis, w: Words, locale: Locale, voice: 
   };
 }
 
+/** Languages that write a dot after the number of the day: "12. Januar". */
+const DAY_WITH_DOT: readonly Locale[] = ['de', 'cs', 'sk', 'hr', 'sl', 'da', 'fi', 'et', 'lv'];
+
 /** "12 stycznia", "12. Januar", "sausio 12 d.": the words of the month come from the dictionary. */
 function monthDay(day: number, month: string, locale: Locale): string {
   if (locale === 'lt') return `${month} ${day} d.`;
-  return `${day}${locale === 'de' ? '.' : ''} ${month}`;
+  if (locale === 'hu') return `${month} ${day}.`;
+  return `${day}${DAY_WITH_DOT.includes(locale) ? '.' : ''} ${month}`;
 }
 
 /** "В среднем 74 из 100 клиентов снова приходят к вам в течение 3 месяцев". */

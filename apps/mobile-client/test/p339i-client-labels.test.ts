@@ -14,6 +14,10 @@ it.each(LOCALES)('handles signs, hundreds and teen boundaries in %s', (locale) =
     en: ['other', 'one', 'other', 'other', 'other', 'other', 'other', 'other'],
     fr: ['one', 'one', 'other', 'other', 'other', 'other', 'other', 'other'],
     lt: ['other', 'one', 'few', 'few', 'other', 'other', 'one', 'few'],
+    hr: ['other', 'one', 'few', 'other', 'other', 'other', 'one', 'few'],
+    sl: ['other', 'one', 'few', 'other', 'other', 'other', 'other', 'other'],
+    ro: ['few', 'one', 'few', 'few', 'few', 'few', 'other', 'other'],
+    lv: ['other', 'one', 'other', 'other', 'other', 'other', 'one', 'other'],
   };
   const expected = locale in forms ? forms[locale as keyof typeof forms] : forms.en;
   for (const sign of [-1, 1]) {
@@ -21,7 +25,11 @@ it.each(LOCALES)('handles signs, hundreds and teen boundaries in %s', (locale) =
   }
   for (const n of [1.5, -2.1, NaN, Infinity, -Infinity])
     expect(pluralForm(locale, n)).toBe(
-      locale === 'lt' ? 'many' : locale === 'fr' && Math.abs(n) < 2 ? 'one' : 'other',
+      ['lt', 'cs', 'sk'].includes(locale)
+        ? 'many'
+        : locale === 'fr' && Math.abs(n) < 2
+          ? 'one'
+          : 'other',
     );
 });
 

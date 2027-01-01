@@ -18,9 +18,9 @@ const countdown = {
   es: (n: string) => `Quedan ${n} min`,
   it: (n: string) => `Restano ${n} min`,
   pt: (n: string) => `Restam ${n} min`,
-} satisfies Record<Locale, (n: string) => string>;
+} satisfies Partial<Record<Locale, (n: string) => string>>;
 
-for (const locale of Object.keys(countdown) as Locale[]) {
+for (const locale of Object.keys(countdown) as (keyof typeof countdown)[]) {
   describe(`client messages in ${locale}`, () => {
     const pickup = pickupWords[locale];
     const offer = waitlistOfferWords[locale];
