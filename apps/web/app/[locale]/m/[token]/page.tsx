@@ -1,5 +1,8 @@
 import { ManageAppointment } from '@/components/booking/ManageAppointment';
 import { storeLinksFromEnv } from '@/lib/install-banner';
+import { pageTitle } from '@/lib/page-title';
+
+export const generateMetadata = pageTitle((t) => t.manage.title);
 
 export default async function ManagePage({
   params,

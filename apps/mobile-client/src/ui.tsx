@@ -231,9 +231,20 @@ export function FieldInput({ error, style, ...props }: TextInputProps & { error?
   );
 }
 
-export function Heading({ children, centered }: { children: ReactNode; centered?: boolean }) {
+export function Heading({
+  children,
+  centered,
+  ref,
+}: {
+  children: ReactNode;
+  centered?: boolean;
+  /** For a heading that takes the focus when its screen opens (useFocusHeading). */
+  ref?: Ref<ComponentRef<typeof Text>>;
+}) {
   return (
     <Text
+      ref={ref}
+      {...(ref && { accessible: true, ...(Platform.OS === 'web' && { tabIndex: -1 }) })}
       role="heading"
       aria-level={1}
       style={[styles.heading, centered && { maxWidth: '100%', textAlign: 'center' }]}

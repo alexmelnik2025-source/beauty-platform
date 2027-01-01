@@ -367,6 +367,19 @@ export function BookingFlow({
       });
   }, [slug, attempt, t]);
 
+  // The next step is new content: the focus goes to its heading, so a screen reader says it.
+  // Not on the first screen, also when the link opens it on a later step.
+  const mainRef = useRef<HTMLElement>(null);
+  const shownStep = useRef<Step | null>(null);
+  useEffect(() => {
+    if (!salon) return;
+    const was = shownStep.current;
+    shownStep.current = step;
+    if (was && was !== step) {
+      mainRef.current?.querySelector<HTMLElement>('[data-step-focus]')?.focus();
+    }
+  }, [salon, step]);
+
   const service = salon?.services.find((s) => s.id === serviceId);
   const tz = salon?.timezone ?? 'Europe/Warsaw';
 
@@ -535,7 +548,8 @@ export function BookingFlow({
 
   async function sendCode(e?: FormEvent<HTMLFormElement>) {
     e?.preventDefault();
-    if (!hold) return;
+    // The button stays focusable while it waits (aria-disabled), so a second press ends here.
+    if (!hold || busy) return;
     if (step === 'details' && !detailsReady(e?.currentTarget ?? null)) return;
     setBusy(true);
     setError('');
@@ -598,7 +612,7 @@ export function BookingFlow({
   /** Task 180e: signed in to "My visits" - the session proved the email, no code is needed. */
   async function confirmSignedIn(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!hold) return;
+    if (!hold || busy) return;
     if (!detailsReady(e.currentTarget)) return;
     setBusy(true);
     setError('');
@@ -653,7 +667,7 @@ export function BookingFlow({
 
   async function confirm(e: FormEvent) {
     e.preventDefault();
-    if (!hold) return;
+    if (!hold || busy) return;
     // Task 702: fewer than 6 digits — said under the code (the button was silently switched off).
     if (code.length !== 6) {
       setError('');
@@ -898,12 +912,13 @@ export function BookingFlow({
         </div>
       </header>
 
-      <main className="narrow stack">
+      <main className="narrow stack" ref={mainRef}>
         {step !== 'done' ? (
           <ol className="progress" aria-label={t.booking.bookVisit}>
             {stepNames.map((name, i) => (
               <li
                 key={name}
+                id={i === stepIndex ? 'booking-step' : undefined}
                 data-state={i < stepIndex ? 'done' : i === stepIndex ? 'current' : 'next'}
                 aria-current={i === stepIndex ? 'step' : undefined}
               >
@@ -980,7 +995,9 @@ export function BookingFlow({
 
         {step === 'staff' && service ? (
           <section className="stack">
-            <h2>{service.name}</h2>
+            <h2 data-step-focus tabIndex={-1} aria-describedby="booking-step">
+              {service.name}
+            </h2>
             {filterLanguages.length > 0 ? (
               /* Task Q5: folded — most clients book without it; open while a language is chosen. */
               <details className="speaks-fold" open={activeSpeaks.length > 0}>
@@ -1100,7 +1117,9 @@ export function BookingFlow({
 
         {step === 'time' && service ? (
           <section className="stack">
-            <h2>{service.name}</h2>
+            <h2 data-step-focus tabIndex={-1} aria-describedby="booking-step">
+              {service.name}
+            </h2>
             {rowStaff.length > 1 ? (
               // Task 70b: the row's specialists over the calendar, "Dowolny" first (as in Booksy).
               <div className="row-staff" role="group" aria-label={t.booking.stepStaff}>
@@ -1141,7 +1160,7 @@ export function BookingFlow({
               <p className="note">{t.booking.noSlotsAtAll}</p>
             ) : (
               <>
-                <div className="day-strip" role="group">
+                <div className="day-strip" role="group" aria-label={t.booking.stepTime}>
                   {days.map((d) => (
                     <button
                       key={d}
@@ -1151,6 +1170,7 @@ export function BookingFlow({
                       className={daysWithSlots.has(d) ? undefined : 'full'}
                       onClick={() => setDay(d)}
                       aria-label={formatDay(d, tag)}
+                      aria-description={daysWithSlots.has(d) ? undefined : t.booking.noSlotsDay}
                     >
                       <span>{weekdayShort(d, tag)}</span>
                       <b>{Number(d.slice(8))}</b>
@@ -1232,7 +1252,9 @@ export function BookingFlow({
             className="form"
             onSubmit={(e) => void (signedInAs ? confirmSignedIn(e) : sendCode(e))}
           >
-            <h2>{t.booking.yourDetails}</h2>
+            <h2 data-step-focus tabIndex={-1}>
+              {t.booking.yourDetails}
+            </h2>
             {/* Audit EJ fix: products chosen on the last visit, named before confirming. */}
             <BringingProducts slug={salon.slug} ids={bring} />
             {signedInAs ? (
@@ -1362,7 +1384,7 @@ export function BookingFlow({
             {signedInAs ? payNoticeBox : null}
             <button
               className="btn btn--block"
-              disabled={busy}
+              aria-disabled={busy}
               aria-describedby={actionError?.on === 'details' ? 'details-action-error' : undefined}
             >
               {signedInAs ? confirmLabel : t.booking.sendCode}
@@ -1377,7 +1399,9 @@ export function BookingFlow({
 
         {step === 'code' && hold ? (
           <form noValidate className="form" onSubmit={confirm}>
-            <h2>{codeChannel === 'sms' ? t.booking.codeTitleSms : t.booking.codeTitle}</h2>
+            <h2 data-step-focus tabIndex={-1}>
+              {codeChannel === 'sms' ? t.booking.codeTitleSms : t.booking.codeTitle}
+            </h2>
             <p className="muted">
               {codeChannel === 'sms'
                 ? fill(t.booking.codeLeadSms, { phone: normalizePhone(contact.phone, dial) })
@@ -1404,7 +1428,7 @@ export function BookingFlow({
             {payNoticeBox}
             <button
               className="btn btn--block"
-              disabled={busy}
+              aria-disabled={busy}
               aria-describedby={actionError?.on === 'confirm' ? 'confirm-action-error' : undefined}
             >
               {confirmLabel}
@@ -1417,7 +1441,7 @@ export function BookingFlow({
             <button
               type="button"
               className="link-btn small"
-              disabled={busy}
+              aria-disabled={busy}
               aria-describedby={actionError?.on === 'resend' ? 'resend-action-error' : undefined}
               onClick={() => void sendCode()}
             >
@@ -1450,7 +1474,7 @@ export function BookingFlow({
               ✓
             </div>
             {/* Task 161b: the salon's cancellation guard asks it to accept this client's visit. */}
-            <h1>
+            <h1 data-step-focus tabIndex={-1}>
               {result.appointment.awaitingApproval
                 ? t.booking.doneTitleApproval
                 : t.booking.doneTitle}
@@ -1628,7 +1652,13 @@ function ServiceList({
   }
 
   return (
-    <section className="stack" id="booking-services" tabIndex={-1}>
+    <section
+      className="stack"
+      id="booking-services"
+      data-step-focus
+      tabIndex={-1}
+      aria-label={t.booking.stepService}
+    >
       {freeNames.length > 0 ? (
         <p className="free-today small" role="status">
           <span className="free-dot" aria-hidden="true" />
@@ -1795,6 +1825,14 @@ function HoldSummary({
     return () => window.clearInterval(timer);
   }, [hold.expiresAt]);
   const seconds = Math.max(0, Math.floor(left / 1000));
+  // A screen reader hears the time left twice, not every second; the end is said by the error box.
+  const mark =
+    left > 120_000 ? null : left > 30_000 ? ([2, 'minute'] as const) : ([30, 'second'] as const);
+  const spoken =
+    mark &&
+    new Intl.NumberFormat(tag, { style: 'unit', unit: mark[1], unitDisplay: 'long' }).format(
+      mark[0],
+    );
   const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   return (
     <div className="summary">
@@ -1815,8 +1853,9 @@ function HoldSummary({
           <span className="time-deal">−{hold.happyHourPercent}%</span>
         ) : null}
       </span>
-      <span className="small muted timer" aria-live="polite">
-        {fill(t.booking.heldFor, { time: clock })}
+      <span className="small muted timer">{fill(t.booking.heldFor, { time: clock })}</span>
+      <span className="visually-hidden" role="status">
+        {spoken ? fill(t.booking.heldFor, { time: spoken }) : ''}
       </span>
       {children}
     </div>

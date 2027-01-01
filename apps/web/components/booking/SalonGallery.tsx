@@ -18,6 +18,7 @@ export function SalonGallery({
   const [open, setOpen] = useState<number | null>(null);
   const thumbs = useRef<(HTMLButtonElement | null)[]>([]);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const count = photos.length;
 
   const openRef = useRef<number | null>(null);
@@ -43,6 +44,14 @@ export function SalonGallery({
       if (e.key === 'Escape') close();
       else if (e.key === 'ArrowRight') step(1);
       else if (e.key === 'ArrowLeft') step(-1);
+      else if (e.key === 'Tab') {
+        // Tab goes round the buttons of the photo, never to the page behind it.
+        e.preventDefault();
+        const buttons = [...(dialogRef.current?.querySelectorAll('button') ?? [])];
+        const at = buttons.findIndex((button) => button === document.activeElement);
+        const next = e.shiftKey ? (at <= 0 ? buttons.length : at) - 1 : (at + 1) % buttons.length;
+        buttons[next]?.focus();
+      }
     };
     window.addEventListener('keydown', onKey);
     const overflow = document.body.style.overflow;
@@ -86,6 +95,7 @@ export function SalonGallery({
       {shown ? (
         <div
           className="lightbox"
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-label={title ?? t.photos.title}

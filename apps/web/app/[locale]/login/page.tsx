@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { use, useEffect, useState, type FormEvent, type MouseEvent } from 'react';
+import { use, useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { AuthPage } from '@/components/AuthPage';
 import { ErrorBox, FieldError } from '@/components/ui';
 import { api, ApiError, setAccessToken } from '@/lib/api';
@@ -90,6 +90,14 @@ export default function LoginPage({
     null,
   );
   const [busy, setBusy] = useState(false);
+  /** The code was sent just now (not handed over by the language menu): the cursor goes to it. */
+  const codeField = useRef<HTMLInputElement>(null);
+  const codeJustSent = useRef(false);
+  useEffect(() => {
+    if (!codeJustSent.current || busy) return;
+    codeJustSent.current = false;
+    codeField.current?.focus();
+  }, [codeSent, busy]);
 
   useEffect(() => {
     typedBefore = null;
@@ -157,6 +165,7 @@ export default function LoginPage({
     try {
       // The answer is the same for every address: it never says whether an account exists.
       await api('/v1/auth/code', { method: 'POST', auth: false, body: { email: typed, locale } });
+      codeJustSent.current = true;
       setCodeSent(true);
       setCode('');
     } catch (err) {
@@ -306,6 +315,7 @@ export default function LoginPage({
               <label className="field">
                 <span>{t.auth.code}</span>
                 <input
+                  ref={codeField}
                   name="code"
                   inputMode="numeric"
                   autoComplete="one-time-code"

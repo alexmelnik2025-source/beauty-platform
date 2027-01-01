@@ -4,6 +4,18 @@ import { useKeyboardFooter } from '../../KeyboardSafe';
 import { Button, colors } from '../../ui';
 import { useLargeText } from '../useLargeText';
 
+/** A new screen: a screen reader goes to its heading, again when the title changes. */
+export function useFocusHeading(title: string) {
+  const heading = useRef<ComponentRef<typeof Text>>(null);
+  useEffect(() => {
+    const target = heading.current;
+    if (!target) return;
+    if (Platform.OS === 'web') target.focus();
+    else AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
+  }, [title]);
+  return heading;
+}
+
 export function StepHeader(props: {
   title: string;
   progress?: string;
@@ -13,13 +25,7 @@ export function StepHeader(props: {
   onBack: () => void;
   onClose: () => void;
 }) {
-  const heading = useRef<ComponentRef<typeof Text>>(null);
-  useEffect(() => {
-    const target = heading.current;
-    if (!target) return;
-    if (Platform.OS === 'web') target.focus();
-    else AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
-  }, [props.title]);
+  const heading = useFocusHeading(props.title);
   return (
     <View style={styles.header}>
       <View style={styles.nav}>

@@ -1,3 +1,4 @@
+import { placeWords } from '../../mobile-client/src/screens/home/placeWords';
 import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { catalogFilters } from '../../mobile-client/src/locales/catalogFilters';
 import { expect, test, type Page } from '@playwright/test';
@@ -269,4 +270,12 @@ test('recent salons and favorite actions follow reading order and the heart togg
   await remove.press('Enter');
   await expect(page.getByRole('status').filter({ hasText: t.favorites.empty })).toBeVisible();
   expect(saved).toBe(false);
+});
+
+test('the window for choosing a place has a name', async ({ page }) => {
+  await mockDirectory(page);
+  await page.goto(app.url);
+  const words = placeWords('pl');
+  await page.getByRole('button', { name: new RegExp('^' + words.location) }).click();
+  await expect(page.getByRole('dialog', { name: words.search })).toBeVisible();
 });

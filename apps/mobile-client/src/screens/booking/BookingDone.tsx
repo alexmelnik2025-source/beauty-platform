@@ -25,6 +25,7 @@ import { BookedProducts } from './BookedProducts';
 import { bookingDoneWords } from './bookingDoneWords';
 import { AppliedPromo, PromoRow, PromoSheet } from './PromoCode';
 import { promoDiscount, promoWords } from './promoWords';
+import { useFocusHeading } from './BookingStepLayout';
 import { SoftButton } from './SoftButton';
 
 /** The last screen of the booking: the visit can still be changed or cancelled right here. */
@@ -224,6 +225,8 @@ function VisitDetails(props: BookingDoneProps) {
     return () => sub.remove();
   });
 
+  // Only when the screen opens: a later change has its own status line.
+  const heading = useFocusHeading('');
   const cancelled = visit.status === 'cancelled';
   const actions = visitActions(visit);
   const waiting = visit.awaitingApproval;
@@ -246,7 +249,7 @@ function VisitDetails(props: BookingDoneProps) {
         </View>
         <View style={styles.titleText}>
           {/* Task 161b: the salon's cancellation guard asks it to accept this visit first. */}
-          <Heading>
+          <Heading ref={heading}>
             {cancelled ? t.visit.cancelled : waiting ? b.doneTitleWaiting : b.doneTitle}
           </Heading>
           {cancelled ? null : <Text style={muted}>{waiting ? b.doneLeadWaiting : b.doneLead}</Text>}

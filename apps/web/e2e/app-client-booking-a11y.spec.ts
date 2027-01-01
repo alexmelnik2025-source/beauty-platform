@@ -1,6 +1,7 @@
 import { mockBookingAccount } from './booking-account';
 import { expect, test, type Page } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
+import { bookVisit } from './booking-done-fixture';
 import { serveApp } from './mobile-app';
 
 const service = 'Strzyżenie długich włosów z konsultacją i modelowaniem';
@@ -188,3 +189,8 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
     });
   });
 }
+
+test('the focus goes to the heading of the booked visit', async ({ page }) => {
+  await bookVisit(page, app.url);
+  await expect(page.getByRole('heading', { name: DICTIONARIES.pl.book.doneTitle })).toBeFocused();
+});
