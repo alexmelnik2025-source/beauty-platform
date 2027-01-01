@@ -478,18 +478,31 @@ export class ShippingService {
           throw notFound('Shop');
         await pickupTimes(tx, location, new Date(edit.pickupAt));
       }
+      if ('status' in edit) return ticket(await this.cancelForClient(tx, id, location));
       const updated = await tx.shopOrder.update({
         where: { id },
-        data: { ...edit, ...('status' in edit ? { cancelledAt: new Date() } : {}) },
+        data: edit,
         include: orderRows,
       });
-      if ('status' in edit) {
-        await queueOrderMail(tx, updated, location, this.url(id));
-        const number = orderNumber(id);
-        await alertAboutOrder(tx, 'shop.order_cancelled', { ...updated, number }, location);
-      }
       return ticket(updated);
     });
+  }
+
+  /** The client gives the order up: its pieces are free and the salon is told. The row is locked. */
+  async cancelForClient(
+    tx: Prisma.TransactionClient,
+    id: string,
+    location: Location,
+  ): Promise<Order> {
+    const updated = await tx.shopOrder.update({
+      where: { id },
+      data: { status: 'cancelled', cancelledAt: new Date() },
+      include: orderRows,
+    });
+    await queueOrderMail(tx, updated, location, this.url(id));
+    const number = orderNumber(id);
+    await alertAboutOrder(tx, 'shop.order_cancelled', { ...updated, number }, location);
+    return updated;
   }
 
   async list(m: MembershipContext, locationId: string) {

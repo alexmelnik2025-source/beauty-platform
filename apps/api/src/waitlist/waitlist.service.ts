@@ -18,6 +18,7 @@ import { LocationAccessService } from '../organizations/location-access.service'
 import { PrismaService } from '../prisma/prisma.service';
 import { AvailabilityService } from '../scheduling/availability.service';
 import { PublicBookingService } from '../booking/public-booking.service';
+import { keepAccount } from '../client/client-session';
 import { addDays, instantToLocal, localToday } from '../scheduling/time';
 import type {
   ClientWaitlistEntryResponse,
@@ -242,6 +243,7 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
 
     const date = toDate(input.date);
     return this.prisma.$transaction(async (tx) => {
+      if (input.signedIn) await keepAccount(tx, input.email);
       // Serialize all days for this email at this salon, including the last free place.
       const key = `waitlist:${location.id}:${input.email}`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;

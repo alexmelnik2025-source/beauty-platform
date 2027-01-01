@@ -3,7 +3,7 @@ import type { PromoRequest } from './promo.schemas';
 import { locationWithMenu, type MenuRow } from '../organizations/location-drinks';
 import { randomInt } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { createClientSession, type NewClientSession } from '../client/client-session';
+import { createClientSession, keepAccount, type NewClientSession } from '../client/client-session';
 import { AppException, notFound } from '../common/app-exception';
 import { generateToken, hashToken } from '../common/crypto';
 import { RateLimiterService } from '../common/rate-limiter.service';
@@ -600,6 +600,7 @@ export class PublicBookingService {
     const manageToken = generateToken();
 
     const appointment = await this.prisma.$transaction(async (tx) => {
+      await keepAccount(tx, email);
       await tx.appointment.updateMany({
         where: { id: hold.id, status: 'held' },
         data: { locale: input.locale },
@@ -735,39 +736,51 @@ export class PublicBookingService {
   ): Promise<PublicAppointmentResponse> {
     this.assertChangeable(appointment);
     const updated = await this.prisma.$transaction(async (tx) => {
-      const result = await tx.appointment.updateMany({
-        where: { id: appointment.id, status: 'confirmed', version: appointment.version },
-        data: {
-          status: 'cancelled',
-          cancelledAt: new Date(),
-          cancelledBy: 'customer',
-          cancelReason: reason ?? null,
-          version: { increment: 1 },
-        },
-      });
-      if (result.count !== 1) throw tooLate();
-      const version = appointment.version + 1;
-      await this.ledger.settleReservation(tx, appointment, false);
-      const voucherRefundGrosze = await refundVisitVouchers(tx, appointment, null);
-      // The coupons were not used after all: the client gets them back.
-      const couponsReturned = await this.visitCoupons.releaseForVisit(tx, appointment.id);
-      await this.writer.event(tx, appointment.id, 'cancelled', 'customer', null, {
-        reason: reason ?? null,
-        ...(couponsReturned > 0 ? { couponsReturned } : {}),
-        ...(voucherRefundGrosze > 0 ? { voucherRefundGrosze } : {}),
-      });
-      await this.outbox.enqueue(tx, 'client_cancelled', { appointmentId: appointment.id, version });
-      await this.outbox.enqueue(tx, 'salon_client_cancelled', {
-        appointmentId: appointment.id,
-        version,
-        reason: reason ?? null,
-      });
+      await this.cancelIn(tx, appointment, reason);
       return tx.appointment.findUniqueOrThrow({
         where: { id: appointment.id },
         include: { location: locationWithMenu, service: true, staff: true },
       });
     });
     return this.toPublic(updated);
+  }
+
+  /**
+   * The client's cancellation itself, inside the caller's transaction and whatever the salon's
+   * deadline is: a client who deletes their account leaves every visit that has not started.
+   */
+  async cancelIn(
+    tx: Prisma.TransactionClient,
+    appointment: Appointment & { location: Location },
+    reason: string | undefined,
+  ): Promise<void> {
+    const result = await tx.appointment.updateMany({
+      where: { id: appointment.id, status: 'confirmed', version: appointment.version },
+      data: {
+        status: 'cancelled',
+        cancelledAt: new Date(),
+        cancelledBy: 'customer',
+        cancelReason: reason ?? null,
+        version: { increment: 1 },
+      },
+    });
+    if (result.count !== 1) throw tooLate();
+    const version = appointment.version + 1;
+    await this.ledger.settleReservation(tx, appointment, false);
+    const voucherRefundGrosze = await refundVisitVouchers(tx, appointment, null);
+    // The coupons were not used after all: the client gets them back.
+    const couponsReturned = await this.visitCoupons.releaseForVisit(tx, appointment.id);
+    await this.writer.event(tx, appointment.id, 'cancelled', 'customer', null, {
+      reason: reason ?? null,
+      ...(couponsReturned > 0 ? { couponsReturned } : {}),
+      ...(voucherRefundGrosze > 0 ? { voucherRefundGrosze } : {}),
+    });
+    await this.outbox.enqueue(tx, 'client_cancelled', { appointmentId: appointment.id, version });
+    await this.outbox.enqueue(tx, 'salon_client_cancelled', {
+      appointmentId: appointment.id,
+      version,
+      reason: reason ?? null,
+    });
   }
 
   /** Moves to another free time on behalf of the client, until the salon's deadline. */

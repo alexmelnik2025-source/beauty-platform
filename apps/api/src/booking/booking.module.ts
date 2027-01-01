@@ -80,6 +80,7 @@ import { RebookReminderService } from './rebook-reminder.service';
   exports: [
     AppointmentWriter,
     AppointmentsService,
+    CustomerPrivacyService,
     NotificationsService,
     OutboxService,
     PublicBookingService,
