@@ -1327,7 +1327,7 @@ export const en: Dictionary = {
     stockCsvHint:
       'All products: price, in stock, runs low at, what to order, the purchase price and how many were sold in 30 days — for ordering from the supplier.',
     stockCsvFailed: 'Could not save the file.',
-    outOfStock: 'Not enough units in stock — update the stock level in “Services”.',
+    outOfStock: 'Not enough units in stock — update the stock level in “Shop”.',
     reserved: 'Clients have pieces of this product reserved. Cancel its reservations first.',
     removeSaleFor: 'Remove product — {name}',
     toHandTitle: 'To hand to the client',
@@ -2472,7 +2472,7 @@ export const en: Dictionary = {
     open: 'Shop',
     back: '‹ Back',
     title: 'Shop',
-    hint: 'Products clients see on the salon page and pick up at a visit. Prices and stock are changed in “Services” → “Products”. Pictures of the cards are added in the web dashboard.',
+    hint: 'Products clients see on the salon page and pick up at a visit. Prices and stock are changed in “Shop”. Pictures of the cards are added in the web dashboard.',
     pickupOnly:
       'At the start the client picks up and pays at the salon — no online payments, no shipping.',
     summary: 'Shown to clients: {shown} of {all} products.',

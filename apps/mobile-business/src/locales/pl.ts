@@ -1323,7 +1323,7 @@ export const pl = {
     stockCsvHint:
       'Wszystkie produkty: cena, w magazynie, kończy się przy, co zamówić, cena zakupu i ile sprzedano w 30 dni — do zamówienia u dostawcy.',
     stockCsvFailed: 'Nie udało się zapisać pliku.',
-    outOfStock: 'Za mało sztuk w magazynie — popraw stan produktu w „Usługi”.',
+    outOfStock: 'Za mało sztuk w magazynie — popraw stan produktu w „Sklep”.',
     reserved: 'Klienci mają zarezerwowane sztuki. Najpierw anuluj rezerwacje tego produktu.',
     removeSaleFor: 'Usuń produkt — {name}',
     toHandTitle: 'Do wydania klientowi',
@@ -2472,7 +2472,7 @@ export const pl = {
     open: 'Sklep',
     back: '‹ Wróć',
     title: 'Sklep',
-    hint: 'Produkty, które klienci widzą na stronie salonu i mogą odebrać przy wizycie. Ceny i stan magazynu zmieniasz w „Usługi” → „Produkty”. Zdjęcia kart dodasz w panelu na komputerze.',
+    hint: 'Produkty, które klienci widzą na stronie salonu i mogą odebrać przy wizycie. Ceny i stan magazynu zmieniasz w „Sklep”. Zdjęcia kart dodasz w panelu na komputerze.',
     pickupOnly: 'Na start klient odbiera i płaci w salonie — bez płatności online i bez wysyłki.',
     summary: 'Pokazane klientom: {shown} z {all} produktów.',
     summaryOne: 'Pokazane klientom: {shown} z {all} produktu.',
