@@ -11,10 +11,7 @@ export const organizationSchema = responseSchema(
     id: z.string(),
     name: z.string(),
     nip: z.string().nullable().describe('Polish tax number'),
-    address: z
-      .string()
-      .nullable()
-      .describe('Registered address; null without access to settings'),
+    address: z.string().nullable().describe('Registered address; null without access to settings'),
     registryNumber: z.string().nullable().describe('KRS; null for a sole trader'),
     country: z.string(),
     role: membershipRoleSchema.describe('Your role in this organization'),

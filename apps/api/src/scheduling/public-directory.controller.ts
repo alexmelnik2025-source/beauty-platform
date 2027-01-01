@@ -316,9 +316,10 @@ export class PublicDirectoryController {
         },
       ),
       languageCounts,
-      specialtyCounts: Object.fromEntries(
-        KINDS.map((kind, i) => [kind, counts[i] ?? 0]),
-      ) as Record<Kind, number>,
+      specialtyCounts: Object.fromEntries(KINDS.map((kind, i) => [kind, counts[i] ?? 0])) as Record<
+        Kind,
+        number
+      >,
       openNowCount: counts[KINDS.length] ?? 0,
       page: query.page,
       pageSize: query.pageSize,
