@@ -102,6 +102,46 @@ describe('slot calculation', () => {
     expect(t).toEqual(['11:00']);
   });
 
+  it('hours that touch are one stretch of work, each with its own start times', () => {
+    const q = query('2026-10-22', { durationMinutes: 60, stepMinutes: 30 });
+    const t = times(
+      staffSlots(
+        schedule({
+          4: [
+            [h(12), h(14)],
+            [h(9, 10), h(12)],
+          ],
+        }),
+        q,
+      ),
+    );
+    expect(t).toEqual([
+      '09:10',
+      '09:40',
+      '10:10',
+      '10:40',
+      '11:10',
+      '11:40', // runs over 12:00
+      '12:00',
+      '12:30',
+      '13:00',
+    ]);
+    const long = { ...q, durationMinutes: 240 };
+    expect(
+      times(
+        staffSlots(
+          schedule({
+            4: [
+              [h(9), h(12)],
+              [h(12), h(14)],
+            ],
+          }),
+          long,
+        ),
+      ),
+    ).toEqual(['09:00', '09:30', '10:00']);
+  });
+
   it('no working hours → no slots', () => {
     expect(staffSlots(schedule({}), query('2026-10-22'))).toEqual([]);
   });

@@ -185,6 +185,37 @@ it('reloads a visit already paid by a colleague and announces the conflict witho
   expect(changed).not.toHaveBeenCalled();
 });
 
+it('keeps the chosen payment and tip when the changed visit is still unpaid', async () => {
+  const { start, read, checkout } = screen();
+  read.mockResolvedValueOnce(visit).mockResolvedValueOnce({ ...visit, version: 5 });
+  checkout.mockRejectedValueOnce(new ApiError(409, '', 'VERSION_CONFLICT'));
+  checkout.mockResolvedValueOnce({ ...paid, version: 6 });
+  await start();
+  await press('10%');
+  const withTip = visitMoney(11000, 'PLN', 'ru') + ' · ' + settle;
+  await press(withTip);
+  expect(message(t.visit.conflict)).toBeDefined();
+  await press(withTip);
+  const sent = checkout.mock.calls.map((call) => [call[3], call[4]] as const);
+  expect(sent.map(([version]) => version)).toEqual([4, 5]);
+  expect(sent[1]![1]).toEqual(sent[0]![1]);
+  expect(sent[1]![1]).toMatchObject({ method: 'cash', tipGrosze: 1000, totalGrosze: 11000 });
+  expect(find(withTip)).toBeUndefined();
+});
+
+it('shows the new price of a visit changed by a colleague before it can be paid', async () => {
+  const { start, read, checkout } = screen();
+  read
+    .mockResolvedValueOnce(visit)
+    .mockResolvedValueOnce({ ...visit, version: 5, priceGrosze: 12000 });
+  checkout.mockRejectedValueOnce(new ApiError(409, '', 'VERSION_CONFLICT'));
+  await start();
+  await press(pay);
+  expect(find(pay)).toBeUndefined();
+  expect(find(visitMoney(12000, 'PLN', 'ru') + ' · ' + settle)?.disabled).toBeFalsy();
+  expect(checkout).toHaveBeenCalledTimes(1);
+});
+
 function pendingVisit() {
   let resolve!: (detail: AppointmentDetail) => void;
   const promise = new Promise<AppointmentDetail>((done) => {

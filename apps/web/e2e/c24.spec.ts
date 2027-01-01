@@ -83,6 +83,25 @@ test('a late match cannot replace the selected phone for a namesake', async ({ p
   await expect(page.getByRole('dialog')).toContainText('500600700');
 });
 
+test('a failed client search is said at the field until the next search', async ({ page }) => {
+  const dialog = page.getByRole('dialog');
+  const search = dialog.getByRole('searchbox');
+  await page.route('**/customers?*', (r) =>
+    new URL(r.request().url()).searchParams.get('search') === 'Jan'
+      ? r.abort()
+      : r.fulfill({ json: [{ id: 'jan', name: 'Jan', phone: '500600700' }] }),
+  );
+  await search.fill('Jan');
+  const failure = dialog
+    .locator('.field')
+    .filter({ has: page.getByRole('searchbox') })
+    .getByRole('alert');
+  await expect(failure).toBeVisible();
+  await search.fill('Jan K');
+  await expect(failure).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Jan 500600700' })).toBeVisible();
+});
+
 test('lost reply and corrected phone: return to calendar without a second booking', async ({
   page,
 }) => {

@@ -211,3 +211,44 @@ test('fields and errors fit at 320px with double text, including a repeated inva
   expect(keys[1]).toBe(keys[0]);
   for (const selector of ['#booking-code', '#code-error', 'form .btn--block']) await fits(selector);
 });
+
+test('a failed sign-out is said and "not me" can be pressed again', async ({ page }) => {
+  await page.route('**/me/contact', (route) => route.fulfill({ json: contact }));
+  let outs = 0;
+  await page.route('**/v1/client/auth/logout', (route) =>
+    ++outs === 1 ? route.abort() : route.fulfill({ status: 204 }),
+  );
+  await openTimes(page);
+  await button(page, '10:00').click();
+  await expect(page.locator('input[type=email]')).toHaveValue(contact.email);
+  const notMe = page.getByText('To nie ja — wyczyść dane');
+  await notMe.click();
+  const failure = page.locator('#details-action-error');
+  await expect(failure).not.toBeEmpty();
+  await expect(page.locator('#booking-name')).toHaveValue('');
+  await expect(page.locator('input[type=email]')).toHaveValue('');
+  await notMe.click();
+  await expect(notMe).toHaveCount(0);
+  await expect(failure).toHaveCount(0);
+  expect(outs).toBe(2);
+});
+
+test('"not me" without an account clears the saved details and reports no error', async ({
+  page,
+}) => {
+  await page.addInitScript(
+    (saved) => localStorage.setItem('bp_booking_contact', JSON.stringify(saved)),
+    contact,
+  );
+  await page.route('**/me/contact', (route) => route.fulfill({ status: 401, json: {} }));
+  await page.route('**/v1/client/auth/logout', (route) => route.fulfill({ status: 401, json: {} }));
+  await openTimes(page);
+  await button(page, '10:00').click();
+  const out = page.waitForResponse('**/v1/client/auth/logout');
+  const notMe = page.getByText('To nie ja — wyczyść dane');
+  await notMe.click();
+  await (await out).finished();
+  await expect(page.locator('input[type=email]')).toHaveValue('');
+  await expect(notMe).toHaveCount(0);
+  await expect(page.locator('#details-action-error')).toHaveCount(0);
+});

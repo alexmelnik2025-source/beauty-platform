@@ -227,6 +227,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           setVisit(detail);
           setLoadFailure(null);
           if (afterConflict) setNotice(t.visit.conflict);
+          return detail;
         }
       } catch (cause) {
         if (!signal.aborted) setLoadFailure({ cause, afterConflict });
@@ -358,7 +359,6 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     } catch (e) {
       if (signal.aborted) return false;
       if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
-        setCheckout(false);
         setCorrection(null);
         // A confirmation applies only to the version the employee reviewed.
         if (name === 'cancel') setAskCancel(false);
@@ -368,7 +368,16 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           setTimesAttempt((n) => n + 1);
         }
         if (isDraftSave(name) || name === 'status') props.onChanged();
-        await loadDetail(signal, true);
+        const fresh = await loadDetail(signal, true);
+        if (signal.aborted) return false;
+        // Still to be paid (often our own lost answer): keep what was typed, above the new sums.
+        if (
+          checkout &&
+          fresh &&
+          visitPrimaryAction(fresh, props.canChange, Date.now()) === 'payment'
+        )
+          setActionError({ action: 'settle', message: t.visit.conflict });
+        else setCheckout(false);
       } else if (
         name === 'cancel' &&
         e instanceof ApiError &&

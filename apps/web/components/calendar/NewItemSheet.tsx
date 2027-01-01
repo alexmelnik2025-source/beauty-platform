@@ -82,6 +82,7 @@ export function NewItemSheet({
   const [note, setNote] = useState('');
   const [search, setSearch] = useState('');
   const [found, setFound] = useState<Customer[]>([]);
+  const [searchError, setSearchError] = useState('');
   const [customer, setCustomer] = useState<DraftCustomer | null>(draft.customer ?? null);
   const dial = dialForTimeZone(session.location.timezone);
   const [fresh, setFresh] = useState({ name: '', phone: `+${dial} `, email: '' });
@@ -118,6 +119,7 @@ export function NewItemSheet({
   );
   useEffect(() => {
     setFound([]);
+    setSearchError('');
     if (!canSearchClients || search.trim().length < 2) {
       return;
     }
@@ -129,15 +131,15 @@ export function NewItemSheet({
         .then((matches) => {
           if (active) setFound(matches);
         })
-        .catch(() => {
-          if (active) setFound([]);
+        .catch((err: unknown) => {
+          if (active) setSearchError(calendarErrorText(t, err));
         });
     }, 250);
     return () => {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [search, canSearchClients, session.orgId]);
+  }, [search, canSearchClients, session.orgId, t]);
 
   // A time that has passed: a walk-in entered afterwards, saved straight away as "came".
   const startMs = date && time ? zonedToInstant(date, clockToMinutes(time), tz) : NaN;
@@ -386,6 +388,11 @@ export function NewItemSheet({
               <span>{t.appointment.findClient}</span>
               <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
             </label>
+            {searchError ? (
+              <span className="field-error" role="alert">
+                {searchError}
+              </span>
+            ) : null}
             {found.length ? (
               <div className="list-pick">
                 {found.map((c) => (

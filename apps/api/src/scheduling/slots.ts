@@ -65,6 +65,7 @@ function overlaps(a: InstantRange, b: InstantRange): boolean {
  * and touch no busy range. Working intervals are converted to instants first,
  * then stepped in real minutes, so daylight-saving days have no slot in the
  * skipped hour; a wall-clock time that occurs twice (autumn) is offered once.
+ * Hours that touch (09–12 and 12–17) have no break: a visit may run from one into the other.
  */
 export function staffSlots(schedule: StaffSchedule, query: SlotQuery): number[] {
   const occupyMs = (query.durationMinutes + query.bufferMinutes) * MINUTE_MS;
@@ -75,11 +76,19 @@ export function staffSlots(schedule: StaffSchedule, query: SlotQuery): number[] 
     const intervals = schedule.overrides.get(date) ?? schedule.weekly.get(isoWeekday(date)) ?? [];
     const seenLabels = new Set<string>();
 
-    for (const interval of [...intervals].sort((a, b) => a.startMinute - b.startMinute)) {
+    const sorted = [...intervals].sort((a, b) => a.startMinute - b.startMinute);
+    for (const [i, interval] of sorted.entries()) {
+      let endMinute = interval.endMinute;
+      for (const next of sorted.slice(i + 1)) {
+        if (next.startMinute > endMinute) break;
+        endMinute = Math.max(endMinute, next.endMinute);
+      }
       const workStart = zonedToInstant(date, interval.startMinute, query.timeZone);
-      const workEnd = zonedToInstant(date, interval.endMinute, query.timeZone);
+      const ownEnd = zonedToInstant(date, interval.endMinute, query.timeZone);
+      const workEnd = zonedToInstant(date, endMinute, query.timeZone);
 
-      for (let start = workStart; start + occupyMs <= workEnd; start += stepMs) {
+      // Each interval keeps its own grid of starts, so the times offered before stay the same.
+      for (let start = workStart; start < ownEnd && start + occupyMs <= workEnd; start += stepMs) {
         if (start < query.earliestStart || start >= query.latestStart) continue;
         const candidate = { start, end: start + occupyMs };
         if (schedule.busy.some((busy) => overlaps(candidate, busy))) continue;
