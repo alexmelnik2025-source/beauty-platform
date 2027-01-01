@@ -1,21 +1,32 @@
 import type { AccountDeletion } from '@beauty/api-client';
 import type { DeleteAccountWords } from './i18n/deleteAccount';
-import { fill } from './i18n/languages';
+import { fill, type Locale } from './i18n/languages';
 import { formatPrice } from './time';
+import { clockText, salonTag } from './us';
 
 /** What the "Delete account" page says (the client app says the same: src/screens/deleteAccount.ts). */
 
 type Visit = AccountDeletion['visits'][number];
 export type DeletionRow = { key: string; title: string; lines: string[]; code?: string };
 
+/** A salon in the USA writes its visits the American way: "January 22", "2:00 PM". */
+const visitTag = (tag: string, timezone: string) => salonTag(tag.slice(0, 2) as Locale, timezone);
+
 const visitDate = ({ start, timezone }: Pick<Visit, 'start' | 'timezone'>, tag: string) =>
-  new Intl.DateTimeFormat(tag, { timeZone: timezone, day: 'numeric', month: 'long' }).format(
-    new Date(start),
-  );
+  new Intl.DateTimeFormat(visitTag(tag, timezone), {
+    timeZone: timezone,
+    day: 'numeric',
+    month: 'long',
+  }).format(new Date(start));
 
 const visitTime = ({ start, timezone }: Visit, tag: string) =>
-  new Intl.DateTimeFormat(tag, { timeZone: timezone, hour: '2-digit', minute: '2-digit' }).format(
-    new Date(start),
+  clockText(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: timezone,
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(start)),
+    visitTag(tag, timezone),
   );
 
 /** "25,00 zł + $12.00": amounts of different currencies are never added up. */
