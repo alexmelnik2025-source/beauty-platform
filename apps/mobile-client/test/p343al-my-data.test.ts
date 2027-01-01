@@ -72,6 +72,7 @@ async function settings(response: Response) {
         locale: 'pl',
         t: pl,
         onLocale: vi.fn(),
+        onDeleteAccount: () => {},
         onSessionEnded,
         onSignOut: vi.fn(),
         busy: new Set<string>(),

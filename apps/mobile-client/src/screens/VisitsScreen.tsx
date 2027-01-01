@@ -311,6 +311,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   offerEntryId?: string;
   onDetailChange?: (open: boolean) => void;
   onSignOut: () => Promise<void>;
+  onDeleteAccount: () => void;
   /** The server no longer accepts the session (signed out elsewhere, or it ended). */
   onSessionEnded: () => void;
 }) {
@@ -1008,6 +1009,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
             locale={locale}
             onLocale={props.onLocale}
             onSignOut={props.onSignOut}
+            onDeleteAccount={props.onDeleteAccount}
             onSessionEnded={onSessionEnded}
             busy={busy}
             runAction={runAction}

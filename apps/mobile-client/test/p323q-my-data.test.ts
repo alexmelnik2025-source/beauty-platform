@@ -88,6 +88,7 @@ it.each(['missing date', 'network failure'])('shares only the retry after %s', a
           locale: 'pl',
           t: pl,
           onLocale: vi.fn(),
+          onDeleteAccount: () => {},
           onSessionEnded: vi.fn(),
           onSignOut: vi.fn(),
           busy: new Set<string>(),

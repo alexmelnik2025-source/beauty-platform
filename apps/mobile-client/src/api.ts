@@ -113,6 +113,8 @@ export type ClientVoucherAdded = components['schemas']['ClientVoucherAdded'];
 export type ClientVoucher = components['schemas']['ClientVoucherList']['items'][number];
 /** A gift voucher ordered in the app, to be paid for at the salon. */
 export type ClientVoucherOrder = components['schemas']['ClientVoucherOrder'];
+export type AccountDeletion = components['schemas']['ClientAccountDeletion'];
+export type AccountDeleted = components['schemas']['ClientAccountDeleted'];
 export type ShippingOrder = components['schemas']['ShippingOrder'];
 export type ShippingAddress = {
   name: string;
@@ -315,6 +317,32 @@ export class ClientApi {
       // Signed out on this phone in any case; the session ends on the server when it expires.
     }
     await this.forget();
+  }
+
+  /** "Delete account": what it loses, cancels and keeps. */
+  accountDeletion(): Promise<AccountDeletion> {
+    return this.authed('GET', '/v1/client/account/deletion');
+  }
+
+  /**
+   * Deletes the account everywhere. After a lost answer the same call gets the same answer, so the
+   * token is forgotten only when the answer is here.
+   */
+  async deleteAccount(
+    revision: string,
+    code: string | undefined,
+    signal: AbortSignal,
+  ): Promise<AccountDeleted> {
+    const body = { revision, ...(code ? { code } : {}) };
+    const deleted = await this.authed<AccountDeleted>(
+      'POST',
+      '/v1/client/account/delete',
+      body,
+      {},
+      signal,
+    );
+    await this.forget().catch(() => undefined);
+    return deleted;
   }
 
   me(): Promise<ClientPerson> {

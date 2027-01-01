@@ -109,6 +109,7 @@ async function show(items: ClientAppointment[], overrides: Partial<ClientApi> = 
         onBook: jest.fn(),
         onOpenSalon: jest.fn(),
         onLocale: jest.fn(),
+        onDeleteAccount: () => {},
         onSessionEnded: jest.fn(),
         onSignOut: async () => {},
         onVoucherOrder: jest.fn(),

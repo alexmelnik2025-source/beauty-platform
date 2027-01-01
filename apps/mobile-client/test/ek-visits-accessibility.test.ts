@@ -34,6 +34,7 @@ it.each(['pl', 'en', 'uk', 'ru'] as const)(
           favoritesVersion: 0,
           onBook: vi.fn(),
           onLocale: vi.fn(),
+          onDeleteAccount: () => {},
           onOpenSalon: vi.fn(),
           onSessionEnded: vi.fn(),
           onSignOut: vi.fn(),

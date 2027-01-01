@@ -224,3 +224,6 @@ export type SalonReviews = Schemas['SalonReviews'];
 /** Task 50c: the salon's waiting list in the cabinet. */
 export type SalonWaitlist = Schemas['SalonWaitlist'];
 export type SalonWaitlistEntry = Schemas['SalonWaitlistEntry'];
+/** "Delete account" of a client: what it loses, cancels and keeps, and the answer after it. */
+export type AccountDeletion = Schemas['ClientAccountDeletion'];
+export type AccountDeleted = Schemas['ClientAccountDeleted'];
