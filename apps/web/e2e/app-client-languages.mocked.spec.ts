@@ -7,6 +7,7 @@ import type {
 import { DICTIONARIES, LANGUAGE_NAMES, LOCALES } from '../../mobile-client/src/i18n';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { homeWords } from '../../mobile-client/src/screens/homeWords';
+import { visitCardWords } from '../../mobile-client/src/screens/visitCardWords';
 import { walletWords } from '../../mobile-client/src/screens/walletWords';
 import { marketText } from '../../mobile-client/src/shop';
 import { openClientTab } from './client-tabs';
@@ -31,6 +32,20 @@ const phones = {
   es: 'es-ES',
   it: 'it-IT',
   pt: 'pt-PT',
+  lv: 'lv-LV',
+  et: 'et-EE',
+  cs: 'cs-CZ',
+  sk: 'sk-SK',
+  nl: 'nl-NL',
+  ro: 'ro-RO',
+  bg: 'bg-BG',
+  hr: 'hr-HR',
+  sl: 'sl-SI',
+  da: 'da-DK',
+  sv: 'sv-SE',
+  fi: 'fi-FI',
+  el: 'el-GR',
+  hu: 'hu-HU',
 } as const;
 type NewLocale = keyof typeof phones;
 
@@ -275,6 +290,7 @@ const words = (locale: (typeof LOCALES)[number]) =>
     visitCopy[locale],
     homeWords(locale),
     walletWords[locale],
+    visitCardWords[locale],
   ]).map((text) => text.trim());
 
 /** Everything painted on the screen: foreign words, cut labels and words broken in the middle. */
@@ -288,7 +304,13 @@ async function problems(page: Page, locale: NewLocale) {
       const found = new Set<string>();
       const forbidden = new Set(foreign);
       const letters =
-        locale === 'lt' ? /[ćłńśźż]|\p{Script=Cyrillic}/iu : /[ąćęłńśźż]|\p{Script=Cyrillic}/iu;
+        locale === 'bg'
+          ? /[ąćęłńśźżіїєґыэё]/iu
+          : locale === 'lt'
+            ? /[ćłńśźż]|\p{Script=Cyrillic}/iu
+            : locale === 'hr'
+              ? /[ąęłńśźż]|\p{Script=Cyrillic}/iu
+              : /[ąćęłńśźż]|\p{Script=Cyrillic}/iu;
       const check = (original: string) => {
         if (names.some((name) => original.endsWith(name))) return;
         // The złoty is written "zł" in every language.

@@ -262,8 +262,10 @@ async function expectTranslated(page: Page, locale: Locale, name: string) {
     return { texts, clipped, width: document.documentElement.scrollWidth };
   });
   const polish = new Set(polishOnly(locale));
+  // Croatian has its own ć.
+  const letters = locale === 'hr' ? /[łńśźżŁŃŚŹŻ]/ : /[łńśźćżŁŃŚŹĆŻ]/;
   const left = found.texts.filter(
-    (text) => polish.has(text) || /[łńśźćżŁŃŚŹĆŻ]/.test(text.replace(/zł/g, '')),
+    (text) => polish.has(text) || letters.test(text.replace(/zł/g, '')),
   );
   expect.soft(left, name + ': left in Polish').toEqual([]);
   expect.soft(found.texts.join('\n'), name).not.toMatch(/undefined|NaN|\{\w+\}/);

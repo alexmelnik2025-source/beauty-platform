@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { pickupDesk, pickupWords } from '../../mobile-business/src/pickupWords';
 import { orderWords } from '../../mobile-client/src/screens/orderWords';
-import { DICTIONARIES as WEB } from '../lib/i18n/locales';
+import { DICTIONARIES as WEB, LOCALES } from '../lib/i18n/locales';
 import { auditBase, expectAuditTextFits, installAuditSession } from './audit-business';
 
 const pickup = {
@@ -99,7 +99,7 @@ test('the web panel and status page use the words of the apps', () => {
       payment: pickupWords[locale].payment,
     });
   }
-  for (const locale of ['pl', 'en', 'uk', 'ru', 'tr', 'sq'] as const) {
+  for (const locale of LOCALES) {
     const { ready, collected } = WEB[locale].delivery;
     expect({ ready, collected }).toEqual({
       ready: orderWords[locale].ready,

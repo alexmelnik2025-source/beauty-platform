@@ -86,7 +86,14 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           card = { ...card, ...patch, version: card.version + 1 };
           return route.fulfill({ json: card });
         });
-        const guard = { rule: 'salon', flagged: true, enabled: true, reasons: [], history: [] };
+        const guard = {
+          rule: 'salon',
+          flagged: true,
+          enabled: true,
+          reasons: [],
+          history: [],
+          currency: 'PLN',
+        };
         await page.route(protection, (r) => r.fulfill({ json: guard }));
         let rules = 0,
           releases = 0,
