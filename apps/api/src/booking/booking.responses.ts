@@ -9,6 +9,7 @@ import {
   paymentMethodSchema,
 } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
+import { visitTaxFields } from '../reports/sales-tax';
 import { loyaltyRewardKindSchema } from '../loyalty/loyalty.schemas';
 
 const visitCouponFields = {
@@ -169,6 +170,12 @@ export const appointmentDetailSchema = responseSchema(
       .optional(),
     productsGrosze: z.number().int().optional(),
     voucherGrosze: z.number().int().optional(),
+    salesTax: z
+      .strictObject(visitTaxFields)
+      .optional()
+      .describe(
+        'Only for a salon in the USA, on top of every other amount here: left out elsewhere. Of a paid visit what was taken. Before the payment what the bill as it is now would have; with services or a discount added at checkout count it again: (services after discounts and bonuses) × servicePercent and products × productPercent, each rounded once, half up. Vouchers and the tip do not change it',
+      ),
     availableBonusGrosze: z
       .number()
       .int()

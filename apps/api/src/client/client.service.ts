@@ -16,6 +16,7 @@ import type {
   Prisma,
 } from '../generated/prisma/client';
 import { MailService } from '../mail/mail.service';
+import { addsSalesTax, ratePercent, sumTax } from '../reports/sales-tax';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ClientRescheduleInput } from '../booking/booking.schemas';
 import { AppointmentWriter } from '../booking/appointment-writer';
@@ -277,7 +278,12 @@ export class ClientService {
       this.reviews.toRate(items, now),
     ]);
     return {
-      items: items.map((a) => this.toClient(a, coupons.get(a.id) ?? [], toRate.has(a.id))),
+      items: await Promise.all(
+        items.map(async (a) => ({
+          ...this.toClient(a, coupons.get(a.id) ?? [], toRate.has(a.id)),
+          ...(await this.booking.plusTax(a)),
+        })),
+      ),
     };
   }
 
@@ -339,10 +345,55 @@ export class ClientService {
     ]);
     return {
       ...this.toClient(a, coupons.get(a.id) ?? [], toRate.has(a.id)),
+      ...(await this.booking.plusTax(a)),
       ...(a.status === 'confirmed' && !a.reservedBonusGrosze && a.startAt.getTime() > Date.now()
         ? { availableBonusGrosze: await this.ledger.availableForVisit(this.prisma, a) }
         : {}),
       ...(a.status === 'completed' && a.paidAt ? { payment: await this.payment(auth, a) } : {}),
+      ...(a.status === 'completed' && a.paidAt && addsSalesTax(a.location)
+        ? { receipt: await this.receipt(a) }
+        : {}),
+    };
+  }
+
+  /** What was paid for the visit, line by line. Salons in the USA: their prices are without tax. */
+  private async receipt(
+    a: LoadedAppointment,
+  ): Promise<NonNullable<ClientAppointmentResponse['receipt']>> {
+    const products = await this.prisma.productSale.findMany({
+      where: { appointmentId: a.id },
+      select: { name: true, quantity: true, unitPriceGrosze: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    // Services added at checkout are in the price of the visit.
+    const extras = (a.checkoutServices ?? []) as { name: string; priceGrosze: number }[];
+    const ownPrice = extras.reduce((rest, s) => rest - s.priceGrosze, a.priceGrosze);
+    const items = [
+      { name: a.service.name, quantity: 1, amountGrosze: ownPrice },
+      ...extras.map((s) => ({ name: s.name, quantity: 1, amountGrosze: s.priceGrosze })),
+      ...products.map((p) => ({
+        name: p.name,
+        quantity: p.quantity,
+        amountGrosze: p.quantity * p.unitPriceGrosze,
+      })),
+    ];
+    const bonusGrosze = a.bonusServiceGrosze + a.bonusProductGrosze;
+    const subtotalGrosze = items.reduce(
+      (sum, item) => sum + item.amountGrosze,
+      -a.discountGrosze - bonusGrosze,
+    );
+    return {
+      items,
+      discountGrosze: a.discountGrosze,
+      bonusGrosze,
+      subtotalGrosze,
+      servicePercent: ratePercent(a.serviceTaxRate ?? 0),
+      productPercent: ratePercent(a.productTaxRate ?? 0),
+      serviceTaxGrosze: a.serviceTaxGrosze,
+      productTaxGrosze: a.productTaxGrosze,
+      tipGrosze: a.tipGrosze,
+      totalGrosze: subtotalGrosze + sumTax(a) + a.tipGrosze,
+      method: a.checkoutMethod ?? a.paymentMethod,
     };
   }
 

@@ -1107,6 +1107,34 @@ const TEXTS: Record<CsvLocale, CsvTexts> = {
   },
 };
 
+/** US sales tax: the column only salons there have. */
+export const SALES_TAX: Record<CsvLocale, string> = {
+  pl: 'Podatek od sprzedaży',
+  uk: 'Податок з продажу',
+  ru: 'Налог с продаж',
+  en: 'Sales tax',
+  lt: 'Pardavimo mokestis',
+  de: 'Verkaufssteuer',
+  fr: 'Taxe de vente',
+  es: 'Impuesto sobre las ventas',
+  it: 'Imposta sulle vendite',
+  pt: 'Imposto sobre vendas',
+  lv: 'Pārdošanas nodoklis',
+  et: 'Müügimaks',
+  cs: 'Daň z prodeje',
+  sk: 'Daň z predaja',
+  nl: 'Omzetbelasting',
+  ro: 'Taxă pe vânzări',
+  bg: 'Данък върху продажбите',
+  hr: 'Porez na prodaju',
+  sl: 'Davek na prodajo',
+  da: 'Salgsskat',
+  sv: 'Försäljningsskatt',
+  fi: 'Myyntivero',
+  el: 'Φόρος πωλήσεων',
+  hu: 'Forgalmi adó',
+};
+
 export interface CsvVisit {
   date: string;
   time: string;
@@ -1146,6 +1174,8 @@ export interface CsvVisit {
    * task 540), payments undone by "Cofnij płatność" left out; 0 = none.
    */
   voucherGrosze: number;
+  /** Sales tax taken on top of the visit and its products; only for a salon in the USA. */
+  salesTaxGrosze?: number;
 }
 
 /** One cell: quoted when it holds the separator, a quote or a line break; no formula injection. */
@@ -1173,7 +1203,8 @@ const optional = (hundredths: number, locale: CsvLocale): string =>
 
 export function visitsCsv(visits: CsvVisit[], locale: CsvLocale): string {
   const t = TEXTS[locale];
-  const lines = [t.header.map(cell).join(';')];
+  const withTax = visits.some((v) => v.salesTaxGrosze !== undefined);
+  const lines = [[...t.header, ...(withTax ? [SALES_TAX[locale]] : [])].map(cell).join(';')];
   for (const v of visits) {
     const status =
       v.status === 'cancelled' && v.cancelledBy === 'customer'
@@ -1203,6 +1234,7 @@ export function visitsCsv(visits: CsvVisit[], locale: CsvLocale): string {
         v.commissionGrosze === null ? '' : amount(v.commissionGrosze, locale),
         optional(v.productsGrosze, locale),
         optional(v.voucherGrosze, locale),
+        ...(withTax ? [amount(v.salesTaxGrosze ?? 0, locale)] : []),
       ].join(';'),
     );
   }

@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppointmentsService } from '../booking/appointments.service';
-import { checkoutLines } from '../booking/checkout';
+import { checkoutLines, taxForBill } from '../booking/checkout';
 import { AppException, notFound } from '../common/app-exception';
+import { sumTax } from '../reports/sales-tax';
 import type { MembershipContext } from '../common/request-context';
 import type { GiftVoucher, Location, PaymentMethod, Prisma } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
@@ -439,10 +440,8 @@ export class VouchersService {
     const after = await this.prisma.$transaction(async (tx) => {
       let { amountGrosze } = input;
       if (visit) {
-        const [current] = await tx.$queryRaw<
-          { status: string; locked: boolean; netGrosze: number }[]
-        >`
-          SELECT status, price_grosze - discount_grosze AS "netGrosze", (bonus_service_grosze > 0 OR bonus_product_grosze > 0
+        const [current] = await tx.$queryRaw<{ status: string; locked: boolean }[]>`
+          SELECT status, (bonus_service_grosze > 0 OR bonus_product_grosze > 0
             OR reserved_bonus_grosze > 0
             OR checkout_method IS NOT NULL) AS locked
           FROM appointment
@@ -465,7 +464,15 @@ export class VouchersService {
           );
         // What is more than the bill stays on the voucher: the visit could not be settled with it.
         const { productsGrosze, voucherGrosze } = await checkoutLines(tx, visit.id);
-        amountGrosze = Math.min(amountGrosze, current.netGrosze + productsGrosze - voucherGrosze);
+        const bill = await tx.appointment.findUniqueOrThrow({ where: { id: visit.id } });
+        // In the USA the sales tax is a part of the bill: what was taken, or what will be.
+        const taxGrosze = bill.paidAt
+          ? sumTax(bill)
+          : sumTax(await taxForBill(tx, { ...bill, location }, bill, productsGrosze));
+        amountGrosze = Math.min(
+          amountGrosze,
+          bill.priceGrosze - bill.discountGrosze + productsGrosze + taxGrosze - voucherGrosze,
+        );
       }
       // A wait for either lock can cross midnight in the salon.
       const [voucher] = await tx.$queryRaw<

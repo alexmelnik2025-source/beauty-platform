@@ -71,6 +71,13 @@ import { CSV_LOCALES } from './visits-csv';
 import { ReportsService } from './reports.service';
 import { settlementSchema, finishSchema, type Finish } from './settlement';
 import { reminderActionSchema, type ReminderAction } from './shift-reminders';
+import {
+  SalesTaxSettingsService,
+  salesTaxSettingsInput,
+  salesTaxSettingsSchema,
+  type SalesTaxSettingsInput,
+  type SalesTaxSettingsResponse,
+} from './sales-tax-settings.service';
 import { TillCloseService } from './till-close.service';
 import {
   VatSettingsService,
@@ -94,6 +101,7 @@ export class ReportsController {
     private readonly till: TillCloseService,
     private readonly commissions: CommissionsService,
     private readonly vat: VatSettingsService,
+    private readonly salesTax: SalesTaxSettingsService,
   ) {}
 
   @Get()
@@ -224,7 +232,7 @@ export class ReportsController {
   @ApiOperation({
     summary: 'Set VAT and what the percents of specialists are counted from',
     description:
-      "Owners only (403 otherwise). A VAT payer needs both rates; percents have at most one decimal place. A field left out (or a null rate) stays as it was. The change applies from today in the salon's time and the last one of a day wins; the VAT answer of the first day also covers all earlier days, a commission base never does.",
+      "Owners only (403 otherwise). A VAT payer needs both rates; percents have at most one decimal place. A field left out (or a null rate) stays as it was. The change applies from today in the salon's time and the last one of a day wins; the VAT answer of the first day also covers all earlier days, a commission base never does. A salon in the USA has sales tax instead: 409 TAX_NOT_IN_COUNTRY.",
   })
   @ApiZodBody(vatSettingsInput)
   @ApiZodResponse(vatSettingsSchema)
@@ -235,6 +243,38 @@ export class ReportsController {
     @Body(new ZodValidationPipe(vatSettingsInput)) body: VatSettingsInput,
   ): Promise<VatSettingsResponse> {
     return this.vat.set(m, auth.userId, locationId, body);
+  }
+
+  @Get('sales-tax-settings')
+  @ApiOperation({
+    summary: 'Sales tax of a salon in the USA',
+    description:
+      'Owners only (403 otherwise). A salon in another country has VAT instead: 409 TAX_NOT_IN_COUNTRY.',
+  })
+  @ApiZodResponse(salesTaxSettingsSchema)
+  salesTaxSettings(
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+  ): Promise<SalesTaxSettingsResponse> {
+    return this.salesTax.get(m, locationId);
+  }
+
+  @Put('sales-tax-settings')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Set the sales tax of a salon in the USA',
+    description:
+      "Owners only (403 otherwise). Both rates are added on top of the prices when a visit or a sale is paid. The change applies from today in the salon's time and the last one of a day wins; visits of earlier days and everything already paid keep their amounts. Another country: 409 TAX_NOT_IN_COUNTRY.",
+  })
+  @ApiZodBody(salesTaxSettingsInput)
+  @ApiZodResponse(salesTaxSettingsSchema)
+  setSalesTaxSettings(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+    @Body(new ZodValidationPipe(salesTaxSettingsInput)) body: SalesTaxSettingsInput,
+  ): Promise<SalesTaxSettingsResponse> {
+    return this.salesTax.set(m, auth.userId, locationId, body);
   }
 
   @Get('visits-csv')

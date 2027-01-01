@@ -20,6 +20,7 @@ import { AppointmentsService } from './appointments.service';
 import { creditedStaff, saleStaffSelect, saleStaffView } from './sale-staff';
 import { movement, returnStock, takeStock } from './sale-stock';
 import { stockCsv, toOrder } from './stock-csv';
+import { retaxProducts } from '../reports/sales-tax';
 import { finishMarkedShift } from '../reports/settlement';
 import { vatHistory } from '../reports/vat';
 import type { CsvLocale } from '../reports/visits-csv';
@@ -809,8 +810,10 @@ export class ProductsService {
   ): Promise<string> {
     // Task 622: the visit and the product are read again under row locks, so a parallel
     // "did not come" or a stocktake that starts counting the product cannot slip in between.
-    const [current] = await tx.$queryRaw<{ status: string; staff_id: string }[]>`
-      SELECT status::text AS status, staff_id FROM appointment WHERE checkout_method IS NULL AND id = ${appointmentId}::uuid FOR UPDATE`;
+    const [current] = await tx.$queryRaw<
+      { status: string; staff_id: string; product_tax_rate: number | null }[]
+    >`
+      SELECT status::text AS status, staff_id, product_tax_rate FROM appointment WHERE checkout_method IS NULL AND id = ${appointmentId}::uuid FOR UPDATE`;
     if (current?.status !== 'completed') {
       throw new AppException(
         HttpStatus.CONFLICT,
@@ -889,6 +892,7 @@ export class ProductsService {
         where: { id: reservationId },
         data: { saleId: sale.id },
       });
+    await retaxProducts(tx, appointmentId, current.product_tax_rate);
     return sale.id;
   }
 
@@ -902,9 +906,14 @@ export class ProductsService {
     const appointment = await this.appointments.changeable(m, userId, locationId, appointmentId);
     await this.prisma.$transaction(async (tx) => {
       const [visit] = await tx.$queryRaw<
-        { checkout_method: string | null; bonus_product_grosze: number; paid_at: Date | null }[]
+        {
+          checkout_method: string | null;
+          bonus_product_grosze: number;
+          paid_at: Date | null;
+          product_tax_rate: number | null;
+        }[]
       >`
-        SELECT checkout_method,bonus_product_grosze, paid_at FROM appointment WHERE id = ${appointmentId}::uuid FOR UPDATE`;
+        SELECT checkout_method,bonus_product_grosze, paid_at, product_tax_rate FROM appointment WHERE id = ${appointmentId}::uuid FOR UPDATE`;
       if (visit?.checkout_method || visit?.bonus_product_grosze)
         throw new AppException(
           HttpStatus.CONFLICT,
@@ -932,6 +941,7 @@ export class ProductsService {
       });
       if (!sale || result.count !== 1) throw notFound('Product sale');
       await returnStock(tx, sale, userId);
+      await retaxProducts(tx, appointmentId, visit?.product_tax_rate ?? null);
     });
     await finishMarkedShift(this.prisma, m, userId, appointment);
     return this.view(appointmentId, m, userId);

@@ -161,6 +161,18 @@ export const setPaidSchema = z
      */
     method: paymentMethodSchema.nullable().optional(),
     paymentNote: paymentNote.optional(),
+    dueGrosze: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe(
+        'Without `checkout`: what the screen said is left to pay — services and products after discounts, minus vouchers and bonuses, plus the sales tax in the USA; no tip. Another sum on the server → 409 VERSION_CONFLICT and nothing is saved. Ignored on a visit already paid',
+      ),
+  })
+  .refine((v) => v.dueGrosze === undefined || (v.paid && !v.checkout), {
+    path: ['dueGrosze'],
+    message: 'Only for a new payment without checkout',
   })
   .refine((v) => !v.checkout || (v.paid && v.method === undefined && !v.bonusGrosze), {
     path: ['checkout'],

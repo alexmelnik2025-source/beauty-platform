@@ -33,6 +33,12 @@ export const publicLocationSchema = responseSchema(
       phone: z.string().nullable(),
       timezone: z.string(),
       currency: z.string().describe('ISO 4217; prices are in hundredths of it'),
+      plusTax: z
+        .strictObject({ services: z.boolean(), products: z.boolean() })
+        .optional()
+        .describe(
+          'Only for a salon in the USA that adds sales tax on top of its prices: "plus tax" beside them',
+        ),
       defaultLocale: z.string(),
       languages: z
         .array(languageSchema)

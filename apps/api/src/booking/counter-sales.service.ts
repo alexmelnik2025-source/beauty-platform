@@ -9,6 +9,7 @@ import type { Location, Prisma } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { counterSales } from '../reports/counter-sales';
+import { ratePercent, salesTaxHistory, taxOf } from '../reports/sales-tax';
 import { deliveredOrders } from '../reports/shop-orders';
 import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
 import {
@@ -70,7 +71,7 @@ export class CounterSalesService {
 
   /** What can be sold, without the purchase price, for the owner as well. */
   async list(m: MembershipContext, userId: string, locationId: string): Promise<CounterProducts> {
-    await this.seller(m, userId, locationId);
+    const location = await this.seller(m, userId, locationId);
     const [market, found] = await Promise.all([
       salonSaleMarket(this.prisma, locationId),
       this.prisma.product.findMany({
@@ -93,7 +94,9 @@ export class CounterSalesService {
       this.prisma,
       rows.map((p) => p.id),
     );
+    const rate = await productRate(this.prisma, location);
     return {
+      ...(rate === null ? {} : { salesTaxPercent: ratePercent(rate) }),
       products: rows.map((p) => ({
         id: p.id,
         name: p.name,
@@ -263,6 +266,7 @@ export class CounterSalesService {
 
     const saleIds = new Map<string, string>();
     let id: string | null = null;
+    let taxGrosze = 0;
     if (input.paymentMethod === null) {
       for (const { productId, quantity } of wanted)
         saleIds.set(
@@ -274,6 +278,15 @@ export class CounterSalesService {
         );
     } else {
       const createdAt = new Date();
+      const soldGrosze = wanted.reduce(
+        (sum, item) => sum + item.quantity * products.get(item.productId)!.priceGrosze,
+        0,
+      );
+      const rate = await productRate(tx, location);
+      taxGrosze = taxOf(soldGrosze, rate ?? 0);
+      // The sum on the screen: the owner may have changed the tax in the meantime.
+      if (input.totalGrosze !== undefined && input.totalGrosze !== soldGrosze + taxGrosze)
+        throw conflict('PRICE_CHANGED', 'The sum to pay changed');
       const sale = await tx.counterSale.create({
         data: {
           locationId,
@@ -281,6 +294,8 @@ export class CounterSalesService {
           customerId: visit?.customerId ?? input.customerId ?? null,
           createdByUserId: userId,
           createdAt,
+          productTaxGrosze: taxGrosze,
+          productTaxRate: rate,
         },
       });
       id = sale.id;
@@ -317,10 +332,12 @@ export class CounterSalesService {
       totalGrosze: quantity * products.get(productId)!.priceGrosze,
       remaining: available === null ? null : available - quantity,
     }));
-    const totalGrosze = lines.reduce((sum, line) => sum + line.totalGrosze, 0);
+    const totalGrosze = lines.reduce((sum, line) => sum + line.totalGrosze, taxGrosze);
+    const salesTax = taxGrosze ? { salesTaxGrosze: taxGrosze } : {};
     if (id)
       await this.record(tx, m, userId, 'counter_sale.created', id, {
         totalGrosze,
+        ...salesTax,
         paymentMethod: input.paymentMethod,
         saleStaffId: sellerId,
       });
@@ -328,6 +345,7 @@ export class CounterSalesService {
       id,
       appointmentId: id ? null : visit!.id,
       totalGrosze,
+      ...salesTax,
       paymentMethod: input.paymentMethod,
       sellerName: seller?.displayName ?? null,
       lines,
@@ -373,11 +391,15 @@ export class CounterSalesService {
       const at = new Date();
       await tx.counterSale.update({
         where: { id: saleId },
-        data: { cancelledAt: at, cancelledByUserId: userId },
+        data: { cancelledAt: at, cancelledByUserId: userId, productTaxGrosze: 0 },
       });
       // The products leave with the sale, so the log keeps what was cancelled.
       await this.record(tx, m, userId, 'counter_sale.cancelled', saleId, {
-        totalGrosze: sale.lines.reduce((sum, l) => sum + l.quantity * l.unitPriceGrosze, 0),
+        totalGrosze: sale.lines.reduce(
+          (sum, l) => sum + l.quantity * l.unitPriceGrosze,
+          sale.productTaxGrosze,
+        ),
+        ...(sale.productTaxGrosze ? { salesTaxGrosze: sale.productTaxGrosze } : {}),
         paymentMethod: sale.paymentMethod,
         items: sale.lines.map((l) => ({ name: l.name, quantity: l.quantity })),
       });
@@ -417,7 +439,8 @@ export class CounterSalesService {
         kind: 'counter' as const,
         ms: s.createdAt.getTime(),
         items: items(s.lines),
-        totalGrosze: s.totalGrosze,
+        totalGrosze: s.totalGrosze + s.productTaxGrosze,
+        ...(s.productTaxGrosze ? { salesTaxGrosze: s.productTaxGrosze } : {}),
         paymentMethod: s.paymentMethod,
         sellerName: s.lines[0]?.saleStaff?.displayName ?? null,
         recordedByName: names.get(s.createdByUserId) ?? null,
@@ -427,7 +450,8 @@ export class CounterSalesService {
         kind: 'order' as const,
         ms: o.deliveredAt!.getTime(),
         items: items(o.items),
-        totalGrosze: o.totalGrosze,
+        totalGrosze: o.totalGrosze + o.productTaxGrosze,
+        ...(o.productTaxGrosze ? { salesTaxGrosze: o.productTaxGrosze } : {}),
         paymentMethod: 'other' as const,
         sellerName: null,
         recordedByName: null,
@@ -438,10 +462,12 @@ export class CounterSalesService {
       time: instantToLocal(row.ms, location.timezone).time,
     }));
     rows.sort((a, b) => b.ms - a.ms);
+    const salesTaxGrosze = rows.reduce((sum, row) => sum + (row.salesTaxGrosze ?? 0), 0);
     return {
       date,
       currency: location.currency,
       totalGrosze: rows.reduce((sum, row) => sum + row.totalGrosze, 0),
+      ...(salesTaxGrosze ? { salesTaxGrosze } : {}),
       sales: rows.map(({ ms: _, ...row }) => row),
     };
   }
@@ -466,6 +492,12 @@ export class CounterSalesService {
       tx,
     );
   }
+}
+
+/** Today's sales tax on products, in thousandths of a percent; null outside the USA. */
+async function productRate(db: Prisma.TransactionClient, location: Location) {
+  const history = await salesTaxHistory(db, location);
+  return history && history(localToday(Date.now(), location.timezone)).productTaxRate;
 }
 
 /** The pieces that can be sold now; null when the product does not count them. */

@@ -22,6 +22,9 @@ import { heldQuantities, markHeld } from './put-aside';
 import { expiresAt } from './reservations.service';
 import { codeSubject, queueOrderMail } from './shipping-mail';
 import { alertAboutOrder } from '../staff-alerts/order-alerts';
+import type { z } from 'zod';
+import { productTax, salesTaxHistory, taxOf, type productTaxSchema } from '../reports/sales-tax';
+import { localToday } from '../scheduling/time';
 import { pickupTimes } from './pickup-times';
 import type {
   PickupEdit,
@@ -39,6 +42,8 @@ const pictured = {
 export const orderRows = {
   location: {
     select: {
+      id: true,
+      country: true,
       name: true,
       timezone: true,
       slug: true,
@@ -92,6 +97,42 @@ const view = (o: Omit<Order, 'seller'>, contacts = true) => ({
     photoId: product?.variantPhotoId ?? product?.catalogProduct?.photo?.id ?? null,
   })),
 });
+
+type Taxed = Pick<
+  Order,
+  'id' | 'status' | 'pickupAt' | 'totalGrosze' | 'productTaxGrosze' | 'productTaxRate'
+> & { location: { id: string; country: string; timezone: string } };
+
+/**
+ * Adds the sales tax to orders collected at salons in the USA: what was taken, or what it would be
+ * today. The products of such an order are its whole sum, there is no delivery.
+ */
+async function withTax<T extends { id: string }>(
+  db: Prisma.TransactionClient,
+  orders: Taxed[],
+  views: T[],
+): Promise<(T & { salesTax?: z.infer<typeof productTaxSchema> })[]> {
+  const rates = new Map<string, number>();
+  for (const { location } of orders) {
+    if (rates.has(location.id)) continue;
+    const history = await salesTaxHistory(db, location);
+    if (history)
+      rates.set(location.id, history(localToday(Date.now(), location.timezone)).productTaxRate);
+  }
+  if (!rates.size) return views;
+  const byId = new Map(orders.map((o) => [o.id, o]));
+  return views.map((row) => {
+    const o = byId.get(row.id)!;
+    const today = rates.get(o.location.id);
+    if (today === undefined || !o.pickupAt || o.status === 'cancelled') return row;
+    const delivered = o.status === 'delivered';
+    // Handed over before the tax was here.
+    if (delivered && o.productTaxRate === null) return row;
+    const rate = delivered ? o.productTaxRate! : today;
+    const tax = delivered ? o.productTaxGrosze : taxOf(o.totalGrosze, rate);
+    return { ...row, salesTax: productTax(o.totalGrosze, rate, tax) };
+  });
+}
 
 // Read holds only after locking the whole basket in the same order at checkout and handover.
 async function lockProducts(tx: Prisma.TransactionClient, locationId: string, ids: string[]) {
@@ -374,9 +415,10 @@ export class ShippingService {
       await queueOrderMail(tx, created, location, this.url(id));
       return created;
     });
+    const [taxed] = await withTax(this.db, [order], [mobile ? ticket(order) : view(order)]);
     if (mobile)
       return {
-        ...ticket(order),
+        ...taxed!,
         ...('code' in identity
           ? {
               editToken: this.digest('guest-pickup:' + order.id),
@@ -384,7 +426,7 @@ export class ShippingService {
             }
           : {}),
       };
-    return view(order);
+    return taxed!;
   }
   /** Writes one salon's order as checked by the caller, who also queues its e-mails. */
   async insert(
@@ -434,21 +476,25 @@ export class ShippingService {
     });
     if (!order) throw notFound('Order');
     const { salonName, salonAddress } = ticket(order);
+    const [taxed] = await withTax(this.db, [order], [view(order, false)]);
     return {
-      ...view(order, false),
+      ...taxed!,
       salonName,
       ...(order.pickupAt ? { salonAddress } : {}),
     };
   }
   async mine(personId: string, email: string, mobile = false) {
+    const orders = await this.db.shopOrder.findMany({
+      where: owned(personId, email),
+      include: orderRows,
+      orderBy: { createdAt: 'desc' },
+    });
     return {
-      orders: (
-        await this.db.shopOrder.findMany({
-          where: owned(personId, email),
-          include: orderRows,
-          orderBy: { createdAt: 'desc' },
-        })
-      ).map((o) => (mobile ? ticket(o) : view(o))),
+      orders: await withTax(
+        this.db,
+        orders,
+        orders.map((o) => (mobile ? ticket(o) : view(o))),
+      ),
     };
   }
   async editPickup(
@@ -489,7 +535,7 @@ export class ShippingService {
         const number = orderNumber(id);
         await alertAboutOrder(tx, 'shop.order_cancelled', { ...updated, number }, location);
       }
-      return ticket(updated);
+      return (await withTax(tx, [updated], [ticket(updated)]))[0]!;
     });
   }
 
@@ -509,13 +555,17 @@ export class ShippingService {
     });
     const byId = new Map(products.map((p) => [p.id, p]));
     return {
-      orders: orders.map((o) =>
-        view(
-          {
-            ...o,
-            items: o.items.map((i) => ({ ...i, product: byId.get(i.productId ?? '') ?? null })),
-          },
-          m.permissions.viewClientContacts,
+      orders: await withTax(
+        this.db,
+        orders,
+        orders.map((o) =>
+          view(
+            {
+              ...o,
+              items: o.items.map((i) => ({ ...i, product: byId.get(i.productId ?? '') ?? null })),
+            },
+            m.permissions.viewClientContacts,
+          ),
         ),
       ),
     };
@@ -525,8 +575,9 @@ export class ShippingService {
     userId: string,
     locationId: string,
     id: string,
-    action: ShippingAction,
+    input: ShippingAction,
   ) {
+    const { totalGrosze: seen, ...action } = { totalGrosze: undefined, ...input };
     const location = await this.access.writable(m, locationId, 'manageShop');
     return this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM shop_order WHERE id=${id}::uuid AND location_id=${locationId}::uuid FOR UPDATE`;
@@ -555,13 +606,25 @@ export class ShippingService {
         expiresAt(order.pickupAt, location) <= Date.now()
       )
         throw new AppException(409, 'INVALID_ORDER_STATUS', 'Pickup is closed');
+      // Collected and paid at the salon: in the USA with the sales tax of today.
+      const taxes =
+        order.pickupAt && action.status === 'delivered'
+          ? await salesTaxHistory(tx, location)
+          : null;
+      const rate = taxes && taxes(localToday(Date.now(), location.timezone)).productTaxRate;
+      const tax = {
+        productTaxRate: rate,
+        productTaxGrosze: taxOf(order.totalGrosze, rate ?? 0),
+      };
+      if (seen !== undefined && seen !== order.totalGrosze + tax.productTaxGrosze)
+        throw new AppException(409, 'PRICE_CHANGED', 'The sum to pay changed');
       // As at the till, claim the reservation before counting other holds.
       // A failed sale rolls back the status and restores all holds with it.
       const changed = await tx.shopOrder.update({
         where: { id },
         data: {
           ...action,
-          ...(action.status === 'delivered' ? { deliveredAt: new Date() } : {}),
+          ...(action.status === 'delivered' ? { deliveredAt: new Date(), ...tax } : {}),
           ...(action.status === 'cancelled' ? { cancelledAt: new Date() } : {}),
         },
         include: orderRows,
@@ -631,7 +694,8 @@ export class ShippingService {
         }
       }
       await queueOrderMail(tx, changed, location, this.url(changed.id));
-      return view(changed, m.permissions.viewClientContacts);
+      const shown = view(changed, m.permissions.viewClientContacts);
+      return (await withTax(tx, [changed], [shown]))[0]!;
     });
   }
 }

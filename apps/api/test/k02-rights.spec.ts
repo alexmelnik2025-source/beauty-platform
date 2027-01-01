@@ -635,6 +635,7 @@ describe('inside one company', () => {
     `GET ${ORG}/customers/export.csv`,
     `GET ${ORG}/customers/{customerId}/export`,
     `GET ${LOC}/reports/day-net`,
+    `GET ${LOC}/reports/sales-tax-settings`,
     `GET ${LOC}/reports/vat-settings`,
     `PATCH ${ORG}`,
     `PATCH ${LOC}/appointments/{appointmentId}/products/{saleId}`,
@@ -646,6 +647,7 @@ describe('inside one company', () => {
     `POST ${ORG}/staff-categories`,
     `PUT ${LOC}/gift-voucher-settings`,
     `PUT ${LOC}/reports/commissions/{staffId}`,
+    `PUT ${LOC}/reports/sales-tax-settings`,
     `PUT ${LOC}/reports/vat-settings`,
   ];
   /** Refused to everybody while the salon does not settle shifts (settlement.spec.ts). */

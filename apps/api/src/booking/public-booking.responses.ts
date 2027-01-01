@@ -65,6 +65,12 @@ export const publicAppointmentSchema = responseSchema(
         durationMinutes: z.number().int(),
         priceGrosze: z.number().int(),
       }),
+      plusTax: z
+        .literal(true)
+        .optional()
+        .describe(
+          'Of an upcoming visit in the USA: sales tax will be added on top of the price when paying ("plus tax")',
+        ),
       staff: z.strictObject({ id: z.string(), displayName: z.string() }),
       salon: z.strictObject({
         name: z.string(),
