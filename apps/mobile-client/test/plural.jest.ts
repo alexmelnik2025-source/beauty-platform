@@ -53,10 +53,10 @@ it('renders review counts and the market summary without Intl.PluralRules', () =
   expect(() => marketSummary('pl', 4)).not.toThrow();
 });
 
-it.each(['pl', 'uk', 'ru', 'en', 'tr', 'sq'] as const)(
+it.each(['pl', 'uk', 'ru', 'en', 'tr', 'sq', 'lt', 'de', 'fr', 'es', 'it', 'pt'] as const)(
   'matches cardinal forms on the phone for %s',
   (locale) => {
-    const rules = new BrowserPluralRules(locale);
+    const rules = new BrowserPluralRules(locale === 'pt' ? 'pt-PT' : locale);
     for (const count of [0, 1, 2, 4, 5, 11, 12, 14, 21, 22, 25, 100, 101, 111, 112, -1, 1.5]) {
       expect({ count, form: pluralForm(locale, count) }).toEqual({
         count,

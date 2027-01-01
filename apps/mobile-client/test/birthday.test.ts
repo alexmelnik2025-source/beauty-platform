@@ -68,7 +68,8 @@ it('fills the fields from the saved date and shows it in the app’s language', 
 
 it('has its own words in every language of the client app', () => {
   const locales = ['pl', 'uk', 'ru', 'en', 'tr', 'sq'] as const;
-  expect(Object.keys(birthdayWords).sort()).toEqual([...locales].sort());
+  const added = ['lt', 'de', 'fr', 'es', 'it', 'pt'] as const;
+  expect(Object.keys(birthdayWords).sort()).toEqual([...locales, ...added].sort());
   const keys = Object.keys(birthdayWords.pl) as (keyof typeof birthdayWords.pl)[];
   for (const key of keys) {
     const texts = locales.map((locale) => birthdayWords[locale][key]);

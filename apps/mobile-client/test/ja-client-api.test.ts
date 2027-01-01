@@ -4,7 +4,7 @@ import { formFailure } from '../src/errors';
 import { en } from '../src/locales/en';
 
 const store = () => ({ get: async () => null, set: async () => {} });
-const locales = ['pl', 'en', 'uk', 'ru', 'sq', 'tr'] as const;
+const locales = ['pl', 'en', 'uk', 'ru', 'sq', 'tr', 'lt', 'de', 'fr', 'es', 'it', 'pt'] as const;
 
 it('sends the selected language on the next guest or signed-in request', async () => {
   const fetchFn = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({}));

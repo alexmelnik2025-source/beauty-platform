@@ -1,4 +1,4 @@
-import { formatPrice } from './format';
+import { formatPrice, LOCALE_TAGS } from './format';
 import {
   ClientApi,
   type Locale,
@@ -264,6 +264,48 @@ export const marketText = {
     remove: 'Hiq nga shporta',
     empty: 'Shporta është bosh',
   },
+  lt: {
+    title: 'Market',
+    cart: 'Krepšelis',
+    add: 'Įdėti į krepšelį',
+    remove: 'Pašalinti iš krepšelio',
+    empty: 'Krepšelis tuščias',
+  },
+  de: {
+    title: 'Market',
+    cart: 'Warenkorb',
+    add: 'In den Warenkorb',
+    remove: 'Aus dem Warenkorb entfernen',
+    empty: 'Der Warenkorb ist leer',
+  },
+  fr: {
+    title: 'Market',
+    cart: 'Panier',
+    add: 'Ajouter au panier',
+    remove: 'Retirer du panier',
+    empty: 'Le panier est vide',
+  },
+  es: {
+    title: 'Market',
+    cart: 'Cesta',
+    add: 'Añadir a la cesta',
+    remove: 'Quitar de la cesta',
+    empty: 'La cesta está vacía',
+  },
+  it: {
+    title: 'Market',
+    cart: 'Carrello',
+    add: 'Aggiungi al carrello',
+    remove: 'Rimuovi dal carrello',
+    empty: 'Il carrello è vuoto',
+  },
+  pt: {
+    title: 'Market',
+    cart: 'Carrinho',
+    add: 'Adicionar ao carrinho',
+    remove: 'Remover do carrinho',
+    empty: 'O carrinho está vazio',
+  },
 } satisfies Record<Locale, Record<'title' | 'cart' | 'add' | 'remove' | 'empty', string>>;
 
 export type MarketSelection = Record<'brand' | 'salon' | 'price', string>;
@@ -348,7 +390,7 @@ export function marketPrice(
   const key = `${locale}:${minimumFractionDigits}:${precision}`;
   let number = marketNumbers.get(key);
   if (!number) {
-    number = new Intl.NumberFormat(locale, {
+    number = new Intl.NumberFormat(LOCALE_TAGS[locale], {
       minimumFractionDigits,
       maximumFractionDigits: precision,
     });
@@ -481,6 +523,72 @@ export const cartText = {
     close: 'Mbyll shportën',
     increase: 'Rrit sasinë',
     decrease: 'Ul sasinë',
+  },
+  lt: {
+    pickup: 'Atsiėmimas vietoje',
+    address: 'Pristatymo adresas',
+    when: 'Kada atsiimsiu',
+    collection: 'Atsiėmimas',
+    delivery: 'Pristatymas',
+    total: 'Iš viso',
+    close: 'Uždaryti krepšelį',
+    increase: 'Padidinti kiekį',
+    decrease: 'Sumažinti kiekį',
+  },
+  de: {
+    pickup: 'Abholung vor Ort',
+    address: 'Lieferadresse',
+    when: 'Wann ich abhole',
+    collection: 'Abholung',
+    delivery: 'Lieferung',
+    total: 'Gesamt',
+    close: 'Warenkorb schließen',
+    increase: 'Menge erhöhen',
+    decrease: 'Menge verringern',
+  },
+  fr: {
+    pickup: 'Retrait sur place',
+    address: 'Adresse de livraison',
+    when: 'Quand je retire',
+    collection: 'Retrait',
+    delivery: 'Livraison',
+    total: 'Total',
+    close: 'Fermer le panier',
+    increase: 'Augmenter la quantité',
+    decrease: 'Réduire la quantité',
+  },
+  es: {
+    pickup: 'Recogida en el local',
+    address: 'Dirección de envío',
+    when: 'Cuándo recojo',
+    collection: 'Recogida',
+    delivery: 'Envío',
+    total: 'Total',
+    close: 'Cerrar la cesta',
+    increase: 'Aumentar la cantidad',
+    decrease: 'Reducir la cantidad',
+  },
+  it: {
+    pickup: 'Ritiro in sede',
+    address: 'Indirizzo di consegna',
+    when: 'Quando ritiro',
+    collection: 'Ritiro',
+    delivery: 'Consegna',
+    total: 'Totale',
+    close: 'Chiudi carrello',
+    increase: 'Aumenta quantità',
+    decrease: 'Riduci quantità',
+  },
+  pt: {
+    pickup: 'Levantamento no local',
+    address: 'Morada de entrega',
+    when: 'Quando levanto',
+    collection: 'Levantamento',
+    delivery: 'Entrega',
+    total: 'Total',
+    close: 'Fechar o carrinho',
+    increase: 'Aumentar a quantidade',
+    decrease: 'Reduzir a quantidade',
   },
 } satisfies Record<
   Locale,

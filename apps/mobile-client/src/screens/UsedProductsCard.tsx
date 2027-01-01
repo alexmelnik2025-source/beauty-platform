@@ -35,6 +35,30 @@ const usedLabels = {
   ru: { title: 'Использовано во время вашего визита', reserve: 'Отложить' },
   tr: { title: 'Ziyaretinizde kullanılanlar', reserve: 'Ayırt' },
   sq: { title: 'Përdorur gjatë vizitës suaj', reserve: 'Rezervo' },
+  lt: {
+    title: 'Naudota per Jūsų vizitą',
+    reserve: 'Atidėti',
+  },
+  de: {
+    title: 'Bei Ihrem Termin verwendet',
+    reserve: 'Zurücklegen',
+  },
+  fr: {
+    title: 'Utilisé pendant votre rendez-vous',
+    reserve: 'Mettre de côté',
+  },
+  es: {
+    title: 'Usado en su cita',
+    reserve: 'Apartar',
+  },
+  it: {
+    title: 'Usati durante l’appuntamento',
+    reserve: 'Metti da parte',
+  },
+  pt: {
+    title: 'Usado na sua visita',
+    reserve: 'Reservar',
+  },
 };
 
 function hasText(value: unknown): value is string {

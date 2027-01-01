@@ -37,6 +37,42 @@ export const basketWords = {
     soldOut: 'Hiqni produktet e shitura për të bërë porosinë.',
     countryFailed: 'Vendi nuk u kontrollua dot. Produktet mbetën në shportë.',
   },
+  lt: {
+    priceChanged: 'Kaina pasikeitė: buvo {before}, dabar {now}.',
+    totalChanged: 'Suma pasikeitė. Patikrinkite ją ir užsakykite dar kartą.',
+    soldOut: 'Norėdami užsakyti, pašalinkite išparduotas prekes.',
+    countryFailed: 'Šalies patikrinti nepavyko. Prekės liko krepšelyje.',
+  },
+  de: {
+    priceChanged: 'Der Preis hat sich geändert: vorher {before}, jetzt {now}.',
+    totalChanged: 'Die Summe hat sich geändert. Prüfen Sie sie und bestellen Sie erneut.',
+    soldOut: 'Entfernen Sie ausverkaufte Produkte, um zu bestellen.',
+    countryFailed: 'Das Land konnte nicht geprüft werden. Die Produkte sind noch im Warenkorb.',
+  },
+  fr: {
+    priceChanged: 'Le prix a changé : {before} avant, {now} maintenant.',
+    totalChanged: 'Le total a changé. Vérifiez-le et commandez à nouveau.',
+    soldOut: 'Retirez les produits épuisés pour commander.',
+    countryFailed: 'Impossible de vérifier le pays. Les produits sont restés dans le panier.',
+  },
+  es: {
+    priceChanged: 'El precio ha cambiado: antes {before}, ahora {now}.',
+    totalChanged: 'El total ha cambiado. Revíselo y haga el pedido de nuevo.',
+    soldOut: 'Quite los productos agotados para hacer el pedido.',
+    countryFailed: 'No se ha podido comprobar el país. Los productos siguen en la cesta.',
+  },
+  it: {
+    priceChanged: 'Il prezzo è cambiato: prima {before}, ora {now}.',
+    totalChanged: 'Il totale è cambiato. Lo controlli e ordini di nuovo.',
+    soldOut: 'Rimuova i prodotti esauriti per ordinare.',
+    countryFailed: 'Impossibile verificare il Paese. I prodotti sono rimasti nel carrello.',
+  },
+  pt: {
+    priceChanged: 'O preço mudou: antes {before}, agora {now}.',
+    totalChanged: 'O total mudou. Verifique-o e encomende novamente.',
+    soldOut: 'Remova os produtos esgotados para encomendar.',
+    countryFailed: 'Não foi possível verificar o país. Os produtos continuam no carrinho.',
+  },
 } satisfies Record<
   Locale,
   Record<'priceChanged' | 'totalChanged' | 'soldOut' | 'countryFailed', string>

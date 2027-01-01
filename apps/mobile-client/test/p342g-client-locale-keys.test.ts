@@ -38,7 +38,60 @@ const sharedLabels: Partial<Record<(typeof LOCALES)[number], Record<string, stri
     'catalog.viewList': 'Lista',
     'units.min': 'min',
   },
+  lt: { 'navigation.market': 'Market', 'spoken.hi': 'hindi' },
+  de: {
+    'navigation.market': 'Market',
+    'signIn.email': 'E-Mail',
+    'visits.profile': 'Profil',
+    'visit.salon': 'Salon',
+    'bonuses.freeLabel': 'Gratis: {service}',
+    'book.phone': 'Telefon',
+    'book.email': 'E-Mail',
+    'spoken.hi': 'Hindi',
+  },
+  fr: {
+    'navigation.market': 'Market',
+    'signIn.email': 'E-mail',
+    'visits.profile': 'Profil',
+    'visits.minutes': 'min',
+    'visit.salon': 'Salon',
+    'book.email': 'E-mail',
+    'units.min': 'min',
+    'spoken.hi': 'hindi',
+  },
+  es: {
+    'navigation.market': 'Market',
+    'visits.minutes': 'min',
+    'bonuses.freeLabel': 'Gratis: {service}',
+    'catalog.viewMap': 'Mapa',
+    'catalog.viewList': 'Lista',
+    'units.min': 'min',
+    'spoken.hi': 'hindi',
+  },
+  it: {
+    'navigation.market': 'Market',
+    'signIn.email': 'E-mail',
+    'visits.minutes': 'min',
+    'bonuses.freeLabel': 'Gratis: {service}',
+    'book.email': 'E-mail',
+    'units.min': 'min',
+    'spoken.hi': 'hindi',
+  },
+  pt: {
+    'navigation.market': 'Market',
+    'signIn.email': 'E-mail',
+    'visits.minutes': 'min',
+    'book.email': 'E-mail',
+    'catalog.viewMap': 'Mapa',
+    'catalog.viewList': 'Lista',
+    'units.min': 'min',
+    'spoken.hi': 'hindi',
+  },
 };
+
+// Lithuanian has ą and ę of its own.
+const POLISH_LETTERS = /[ąćęłńśźż]/iu;
+const NOT_LITHUANIAN_LETTERS = /[ćłńśźż]/iu;
 
 describe.each(LOCALES)('client dictionary %s', (locale) => {
   const translations = messages(DICTIONARIES[locale]);
@@ -60,7 +113,9 @@ describe.each(LOCALES)('client dictionary %s', (locale) => {
   if (locale !== 'pl') {
     it('does not repeat Polish copy or leave Polish letters in translations', () => {
       for (const [key, value] of translations) {
-        expect.soft(value, key).not.toMatch(/[ąćęłńśźż]/iu);
+        expect
+          .soft(value, key)
+          .not.toMatch(locale === 'lt' ? NOT_LITHUANIAN_LETTERS : POLISH_LETTERS);
         if (value.trim().toLowerCase() === base.get(key)?.trim().toLowerCase()) {
           expect.soft(sharedLabels[locale]?.[key], key).toBe(value);
         }
