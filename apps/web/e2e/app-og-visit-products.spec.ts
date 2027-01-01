@@ -6,6 +6,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { usedRow } from './sale-sheet';
 
 const preview = useAuditPreview();
 for (const width of [320, 390]) {
@@ -88,14 +89,17 @@ for (const width of [320, 390]) {
       await expect(page.getByText('Aktywne kupony (0)')).toHaveCount(0);
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       const section = page.getByTestId('visit-used-products');
-      await expect(section.getByRole('heading', { name: 'Użyte produkty' })).toBeVisible();
-      await expect(
-        section.getByText(
-          'Po wizycie klient dowie się, czego użyto podczas usługi, a aplikacja zaproponuje mu zakup u Was.',
-        ),
-      ).toBeVisible();
-      await expect(section.locator('../preceding-sibling::*[1]')).toContainText('Strzyżenie');
-      await section.getByRole('button', { name: '+ Zaznacz produkty' }).click();
+      const marked = usedRow(page);
+      const hint = section.getByText(
+        'Po wizycie klient dowie się, czego użyto podczas usługi, a aplikacja zaproponuje mu zakup u Was.',
+      );
+      // The explanation takes no room until it is asked for.
+      await expect(hint).toHaveCount(0);
+      await section.getByRole('button', { name: /: Użyte produkty$/ }).click();
+      await expectAuditTextFits(hint);
+      await section.getByRole('button', { name: /: Użyte produkty$/ }).click();
+      await expect(hint).toHaveCount(0);
+      await marked.open();
       const search = page.getByRole('textbox', { name: 'Szukaj lub wpisz kod kreskowy' });
       const cream = page.getByRole('checkbox', { name: 'Krem' });
       await search.fill('987654');
@@ -125,24 +129,22 @@ for (const width of [320, 390]) {
       await submit.click();
       await refresh;
       await expect(search).toHaveCount(0);
-      await expect(section.getByText('1 szt.', { exact: true })).toHaveCount(2);
-      await expect(section.getByRole('button', { name: '+ Dodaj kolejne' })).toBeVisible();
-      const remove = section.getByRole('button', { name: 'Usuń z listy — Krem' });
-      await expect(remove).toHaveText('×');
+      await expect(marked.with('Krem', 'Wosk')).toBeDisabled();
       release();
-      await expect(remove).toBeEnabled();
+      await expect(marked.row).toBeEnabled();
       await page.route(
         catalogue,
         (route) => route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE' } } }),
         { times: 1 },
       );
-      await remove.click();
+      await marked.open();
+      await cream.click();
+      await page.getByRole('button', { name: /^Gotowe/ }).click();
       const t = DICTIONARIES.pl;
       await expect(section.getByText(t.error.generic)).toBeVisible();
       await section.getByRole('button', { name: new RegExp(t.retry) }).click();
       await expect(section.getByText(t.error.generic)).toHaveCount(0);
-      await expect(section.getByText('Krem', { exact: true })).toHaveCount(0);
-      await expect(section.getByText('Wosk', { exact: true })).toBeVisible();
+      await expect(marked.with('Wosk')).toBeVisible();
       expect(writes).toEqual(['+cream', '+wax', '-cream']);
     });
   });

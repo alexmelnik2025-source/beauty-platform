@@ -9,6 +9,7 @@ import {
 } from './audit-business';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { promoWords } from '../../mobile-business/src/promoWords';
+import { settleName } from './visit-checkout';
 
 const url = useAuditPreview();
 const w = promoWords.pl;
@@ -184,7 +185,7 @@ test('the visit and checkout show the saved promo amount even when a bonus is pa
   await page.getByRole('button', { name: /Ewa · Combo/ }).click();
   const line = page.getByText('Kod ZIMA20: −30 zł', { exact: true });
   await expect(line).toBeVisible();
-  await button(page, pl.checkout.settle).click();
+  await page.getByRole('button', { name: settleName() }).click();
   await expect(page.getByRole('heading', { name: pl.checkout.settle })).toBeVisible();
   await expect(page.getByText(/^Cena 150\s*zł · kod ZIMA20: −30 zł$/)).toBeVisible();
   await expect(page.getByRole('button', { name: /100,00.*zł/ })).toBeVisible();

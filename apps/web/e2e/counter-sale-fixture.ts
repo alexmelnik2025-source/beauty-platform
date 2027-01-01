@@ -21,6 +21,8 @@ export async function counterSalon(
     locale = 'pl' as 'pl' | 'ru',
     permissions = {} as Parameters<typeof installAuditSession>[2],
     visitPaid = false,
+    visitStatus = 'completed' as 'confirmed' | 'completed',
+    visitStaff = 'staff' as 'staff' | 'ola',
   } = {},
 ) {
   const names = NAMES[locale];
@@ -43,9 +45,9 @@ export async function counterSalon(
     time: '14:00',
     start: `${date}T13:00:00Z`,
     end: `${date}T13:30:00Z`,
-    status: 'completed',
+    status: visitStatus,
     service: { id: 'cut', name: names.cut },
-    staff: { id: 'staff', displayName: 'Anna' },
+    staff: { id: visitStaff, displayName: visitStaff === 'ola' ? 'Ola' : 'Anna' },
     customer: { id: 'adam', name: 'Adam' },
     durationMinutes: 30,
     paidAt: visitPaid ? `${date}T13:35:00Z` : null,
@@ -83,7 +85,6 @@ export async function counterSalon(
     },
     [visitPath]: visit,
     [`${visitPath}/photos`]: { items: [] },
-    [`${visitPath}/products`]: { sales: [], totalGrosze: 0 },
     [`${visitPath}/reservations`]: { reservations: [], toHandGrosze: 0 },
     [`${visitPath}/coupons`]: { tier: null, applied: [], available: [] },
     [`${visitPath}/gift-voucher-payments`]: { payments: [], totalGrosze: 0 },
@@ -106,6 +107,28 @@ export async function counterSalon(
     ],
   };
   const sales: { key: string | undefined; body: CounterSaleBody }[] = [];
+  /** What went on the bill of the visit, in the order it was sold. */
+  const atVisit: { productId: string; quantity: number }[] = [];
+  const bill: { id: string; productId: string; quantity: number }[] = [];
+  const billed = () => {
+    const rows = bill.map((row) => {
+      const product = products.find((p) => p.id === row.productId)!;
+      return {
+        ...row,
+        name: product.name,
+        unitPriceGrosze: product.priceGrosze,
+        totalGrosze: product.priceGrosze * row.quantity,
+        saleStaffId: visit.staff.id,
+        saleStaffName: visit.staff.displayName,
+        earnsProductCommission: true,
+      };
+    });
+    return {
+      sales: rows,
+      totalGrosze: rows.reduce((sum, row) => sum + row.totalGrosze, 0),
+      usedProductIds: [],
+    };
+  };
   const undone: string[] = [];
   // What the server answers instead of selling, one answer per try.
   const refusals: ('offline' | { code: string; change?: () => void })[] = [];
@@ -120,6 +143,7 @@ export async function counterSalon(
     const path = new URL(request.url()).pathname;
     if (request.method() === 'GET') {
       const card = path.startsWith('/v1/') && products.find((p) => path.endsWith(`/${p.id}`));
+      if (path === `${visitPath}/products`) return route.fulfill({ json: billed() });
       if (path in reads) return route.fulfill({ json: reads[path] });
       if (path.startsWith('/v1/public/photos/')) {
         const colors = { shampoo: '#546b5b', paste: '#54616b', oil: '#725f49' };
@@ -170,6 +194,19 @@ export async function counterSalon(
         },
       });
     }
+    if (request.method() === 'POST' && path === `${visitPath}/status`) {
+      Object.assign(visit, { status: 'completed', version: visit.version + 1 });
+      return route.fulfill({ json: visit });
+    }
+    if (request.method() === 'POST' && path === `${visitPath}/products`) {
+      if (visit.status !== 'completed')
+        return route.fulfill({ status: 409, json: { error: { code: 'NOT_COMPLETED' } } });
+      const body = request.postDataJSON() as (typeof atVisit)[number];
+      products.find((p) => p.id === body.productId)!.available -= body.quantity;
+      bill.push({ id: `visit-${atVisit.length}`, ...body });
+      atVisit.push(body);
+      return route.fulfill({ status: 201, json: billed() });
+    }
     if (request.method() === 'POST' && path === `${counterPath}/sale/cancel`) {
       undone.push('sale');
       giveBack(lines.map((l) => l.saleId));
@@ -179,9 +216,14 @@ export async function counterSalon(
       const id = path.split('/').at(-1)!;
       undone.push(id);
       giveBack([id]);
-      return route.fulfill({ json: { sales: [], totalGrosze: 0 } });
+      const row = bill.findIndex((sale) => sale.id === id);
+      if (row >= 0) {
+        const [sale] = bill.splice(row, 1);
+        products.find((p) => p.id === sale!.productId)!.available += sale!.quantity;
+      }
+      return route.fulfill({ json: billed() });
     }
     return route.fallback();
   });
-  return { products, sales, undone, refusals };
+  return { products, sales, atVisit, undone, refusals };
 }

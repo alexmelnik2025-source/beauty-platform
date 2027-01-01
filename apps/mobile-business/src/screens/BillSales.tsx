@@ -44,7 +44,7 @@ export function BillSales({
     <View testID="visit-bill-sales">
       {sales.map((sale) => {
         const { name, volume } = splitVolume(sale.name.trim());
-        const title = sale.quantity > 1 ? `${name} × ${sale.quantity}` : name;
+        const title = sale.quantity > 1 ? `${name} ×\u00a0${sale.quantity}` : name;
         const seller = sale.saleStaffName
           ? fill(words.by, { name: sale.saleStaffName })
           : sale.saleStaffId === null

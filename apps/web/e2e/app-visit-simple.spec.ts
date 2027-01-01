@@ -6,7 +6,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
-import { visitCheckout } from './visit-checkout';
+import { visitCheckout, settleName } from './visit-checkout';
 
 const url = useAuditPreview();
 const path = auditBase + '/appointments/visit';
@@ -258,7 +258,8 @@ test.describe('390 px', () => {
     await openVisit(page, 'later');
     await expect(button(page, v.move)).toBeInViewport({ ratio: 1 });
     await expect(button(page, v.cancel)).toBeInViewport({ ratio: 1 });
-    for (const name of [t.checkout.settle, v.markCame, v.markNoShow, v.edit])
+    await expect(page.getByRole('button', { name: settleName() })).toHaveCount(0);
+    for (const name of [v.markCame, v.markNoShow, v.edit])
       await expect(button(page, name)).toHaveCount(0);
     await button(page, v.cancel).click();
     await expect(page.getByRole('textbox', { name: v.reason, exact: true })).toBeInViewport();

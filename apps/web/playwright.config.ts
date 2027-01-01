@@ -398,6 +398,7 @@ const mockedApps = [
   'voucher-topup',
   'visit-simple',
   'visit-not-sold',
+  'visit-sale',
   'visit-sale-sheet',
   'visit-sections-speed',
   'wallet',

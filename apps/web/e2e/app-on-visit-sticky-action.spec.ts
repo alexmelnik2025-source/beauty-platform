@@ -90,7 +90,7 @@ for (const width of [320, 390]) {
       expect((await save.boundingBox())!.y).toBe(top);
       await save.click();
       await expect(button(pl.visit.move)).toBeInViewport({ ratio: 1 });
-      const settle = button('Rozlicz');
+      const settle = visitCheckout(page).open;
       await expect(settle).toHaveCount(0);
       await page.clock.fastForward(61000);
       await expect(page.getByText(pl.visit.status.confirmed, { exact: true })).toHaveCSS(

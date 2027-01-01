@@ -465,7 +465,7 @@ it.each(['the visit', 'the checkout'])('sells several products together in %s', 
   await press(addSum(12000));
   expect(data.log).toEqual(['came', 'sell Wax × 2', 'sell Oil × 1']);
   expect(texts()).not.toContain(sale.ask);
-  expect(find(billLine('Wax × 2', 8000))).toBeDefined();
+  expect(find(billLine('Wax ×\u00a02', 8000))).toBeDefined();
   expect(find(billLine('Oil', 4000))).toBeDefined();
   if (place === 'the visit') await press(settle(24000));
   await press(t.visit.paymentMethods.cash);

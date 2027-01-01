@@ -11,6 +11,7 @@ import {
 import { freshAddress } from './addresses';
 import { listTo, textOf, waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { usedRow } from './sale-sheet';
 
 /**
  * Task Q3, screen C: order salon pickup from a completed visit in one tap, then book the
@@ -228,15 +229,13 @@ test('"Czym Cię stylizowaliśmy" in the client app (task Q3, screen C)', async 
       .getByRole('button', { name: /Anna Kowalska/ })
       .first()
       .click();
-    const used = phone.getByTestId('visit-used-products');
-    await used.getByRole('button', { name: '+ Zaznacz produkty', exact: true }).click();
+    const used = usedRow(phone);
+    await used.open();
     for (const name of ['Pomada Reuzel różowa', 'Wosk matowy']) {
       await phone.getByRole('checkbox', { name, exact: true }).click();
     }
     await phone.getByRole('button', { name: 'Gotowe · 2', exact: true }).click();
-    for (const name of ['Pomada Reuzel różowa', 'Wosk matowy']) {
-      await expect(used.getByText(name, { exact: true })).toBeVisible();
-    }
+    await expect(used.with('Pomada Reuzel różowa', 'Wosk matowy')).toBeVisible();
     await phone.close();
   } finally {
     businessApp.server.close();

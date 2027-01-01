@@ -225,7 +225,7 @@ test.describe('Russian, 390 px', () => {
     await openVisit(page);
     const t = DICTIONARIES.ru;
     const picker = saleSheet(page, 'ru');
-    await page.getByRole('button', { name: t.checkout.settle, exact: true }).click();
+    await visitCheckout(page, 'ru').open.click();
     await page.getByRole('button', { name: t.checkout.add, exact: true }).click();
     await picker.open.scrollIntoViewIfNeeded();
     await shot(page, '5-checkout');
