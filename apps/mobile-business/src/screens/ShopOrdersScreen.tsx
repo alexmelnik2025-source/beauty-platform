@@ -34,7 +34,8 @@ import { businessMenuAccess } from '../businessMenu';
 import { shippingDone } from '../shipping';
 import { reservations, OrdersBusy, OrderButton, ShippingOrderRow } from './ShippingOrderRow';
 import { errorText } from '../errors';
-import { calendarDate, DEFAULT_TIME_ZONE, formatPrice, todayIn, timeIn } from '../day';
+import { visitMoney } from '../checkout';
+import { calendarDate, DEFAULT_TIME_ZONE, todayIn, timeIn } from '../day';
 import { PickupSearch } from './PickupSearch';
 import { matchPickup, isPickupCode, normalizeCode } from '../pickupCode';
 import { pickupDesk, pickupWords } from '../pickupWords';
@@ -578,8 +579,9 @@ function Orders({
   const visitTime = (row: VisitOrder, short = false) =>
     orderTime(t, locale, row.visitDate, row.visitTime, zone, short);
   const visitAmount = (row: VisitOrder) =>
-    formatPrice(row.totalGrosze, data?.currency ?? salon.currency, locale);
-  const shopAmount = (row: ShippingOrder) => formatPrice(row.totalGrosze, row.currency, locale);
+    visitMoney(row.totalGrosze, data?.currency ?? salon.currency, locale, true);
+  const shopAmount = (row: ShippingOrder) =>
+    visitMoney(row.totalGrosze, row.currency, locale, true);
   const orderItems = (order: WaitingOrder) =>
     (order.kind === 'visit' ? [order.row] : order.row.items).map((item) => ({
       name: item.name + (item.quantity > 1 ? ' × ' + item.quantity : ''),
@@ -777,10 +779,11 @@ function Orders({
     });
   }
   const total = (orders: WaitingOrder[]) =>
-    formatPrice(
+    visitMoney(
       orders.reduce((sum, order) => sum + order.row.totalGrosze, 0),
       orders[0]?.currency ?? salon.currency,
       locale,
+      true,
     );
   function history() {
     const entries = [

@@ -23,6 +23,7 @@ import type {
   ProductList,
   StockHistory,
 } from '../api';
+import { visitMoney } from '../checkout';
 import { formatPrice } from '../day';
 import { splitVolume } from '../productVolume';
 import { ApiError } from '../api';
@@ -1060,7 +1061,7 @@ const ProductRow = memo(function ProductRow({
   const price = useMemo(
     () =>
       Number.isFinite(product.priceGrosze)
-        ? formatPrice(product.priceGrosze, salon.currency, locale)
+        ? visitMoney(product.priceGrosze, salon.currency, locale, true)
         : '—',
     [product.priceGrosze, salon.currency, locale],
   );
@@ -1231,7 +1232,7 @@ const styles = StyleSheet.create({
     gap: 6,
     alignItems: 'center',
   },
-  productAmounts: { maxWidth: '100%', flexShrink: 1, alignItems: 'flex-end' },
+  productAmounts: { maxWidth: '100%', flexShrink: 1, alignItems: 'flex-end', marginLeft: 'auto' },
   productName: { flexGrow: 1, flexShrink: 1, flexBasis: 90, minWidth: 0 },
   photo: { width: 50, height: 50, borderRadius: 10, backgroundColor: colors.soft },
   placeholder: { alignItems: 'center', justifyContent: 'center' },

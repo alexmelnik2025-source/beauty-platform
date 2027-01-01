@@ -13,6 +13,7 @@ import { StockToolsSection } from './StockToolsSection';
 import { Button, colors, ErrorText, Heading, Pressable } from '../ui';
 import { inventoryCache, invalidateSaleStock } from './ProductSalesSection';
 import { ProductListSection } from './ProductListSection';
+import { ShopBack } from './ShopBack';
 import { ShopSettingsScreen } from './ShopSettingsScreen';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -208,7 +209,11 @@ export function MyShopScreen(props: {
         style={{ backgroundColor: colors.background }}
         contentContainerStyle={{ padding: 16, gap: 12 }}
       >
-        <Back label={words.settings} a11yLabel={s.back} onPress={() => setTab('settings')} />
+        <ShopBack
+          label={'‹ ' + words.settings}
+          a11yLabel={s.back}
+          onPress={() => setTab('settings')}
+        />
         <Heading>{words.stock}</Heading>
         {problem}
         {!error && incomplete ? (
@@ -236,7 +241,7 @@ export function MyShopScreen(props: {
   const header = (
     <View style={styles.header}>
       {productId ? (
-        <Back label={s.title} a11yLabel={s.back} onPress={() => setProductId(null)} />
+        <ShopBack label={'‹ ' + s.title} a11yLabel={s.back} onPress={() => setProductId(null)} />
       ) : (
         <>
           <View style={styles.top}>
@@ -302,36 +307,8 @@ export function MyShopScreen(props: {
   );
 }
 
-function Back({
-  label,
-  a11yLabel,
-  onPress,
-}: {
-  label: string;
-  a11yLabel: string;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={a11yLabel}
-      style={styles.back}
-      onPress={onPress}
-    >
-      <Text style={styles.backText}>‹ {label}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   header: { gap: 12 },
-  back: {
-    minHeight: 44,
-    justifyContent: 'center',
-    alignSelf: 'flex-start',
-    maxWidth: '100%',
-  },
-  backText: { fontWeight: '700', fontSize: 16, color: colors.ink },
   top: {
     flexDirection: 'row',
     flexWrap: 'wrap',

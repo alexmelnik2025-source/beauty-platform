@@ -11,6 +11,7 @@ import { canSeeBase } from '../baseStatus';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { ShopBack } from './ShopBack';
 import { SellerProfileCard } from './SellerProfileCard';
 import { ShippingSettingsCard } from './ShippingSettingsCard';
 import { importWords } from './importWords';
@@ -178,8 +179,7 @@ export function ShopSettingsScreen({
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={{ padding: 16, gap: 12 }}
     >
-      <Button
-        kind="link"
+      <ShopBack
         label={onStock ? '‹ ' + t.shop.title : t.shop.back}
         a11yLabel={t.shop.back}
         onPress={onBack}
