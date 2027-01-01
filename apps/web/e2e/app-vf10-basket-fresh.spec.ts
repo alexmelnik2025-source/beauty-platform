@@ -236,7 +236,6 @@ test('a general Market product follows its own card', async ({ page }) => {
       json: { ...card, offers: [{ ...card.offers[0], priceGrosze: 3000 }] },
     }),
   );
-  await button(page, marketWords.pl.allSalons).click();
   await button(page, 'Dodaj do koszyka: Serum, Studio').click();
   await button(page, 'Koszyk, 1').click();
   await expect(row(page, '30', 'Serum')).toBeVisible();

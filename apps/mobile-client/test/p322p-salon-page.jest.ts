@@ -69,7 +69,7 @@ it.each([null, { id: 'a', name: '  ' }, { name }])('skips an unidentifiable serv
 });
 it.each(tabs)('announces only %s as selected with wrapped labels', (active) => {
   jest.spyOn(React, 'useState').mockImplementationOnce(() => [288, jest.fn()]);
-  const labels = { services: name, team: 'Team', reviews: 'Reviews', about: 'About' };
+  const labels = { services: name, shop: 'Shop', team: 'Team', reviews: 'Reviews', about: 'About' };
   render(h(SalonTabs, { active, labels, onSelect: jest.fn(), onLayout: jest.fn() }));
   expect(mockButtons.filter((b) => b['aria-selected']).map((b) => b.accessibilityLabel)).toEqual([
     labels[active],

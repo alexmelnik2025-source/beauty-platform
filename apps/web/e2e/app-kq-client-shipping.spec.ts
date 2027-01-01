@@ -120,12 +120,7 @@ for (const width of [320, 1280]) {
     await page.getByRole('tab', { name: 'Market', exact: true }).click();
     await page.getByLabel('Szukaj produktu lub marki').fill(product);
     await page.getByRole('button', { name: new RegExp('^' + product) }).click();
-    await openSalonProductFromMarket(
-      page,
-      'Studio KQ ' + suffix,
-      pl.shop.title,
-      new RegExp('^' + product),
-    );
+    await openSalonProductFromMarket(page, 'Studio KQ ' + suffix, new RegExp('^' + product));
     const pickup = page.getByRole('button', { name: 'Odbiór w punkcie', exact: true });
     await expect(pickup).toHaveAttribute('aria-pressed', 'true');
     await page.evaluate(() => {

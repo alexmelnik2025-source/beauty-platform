@@ -74,10 +74,8 @@ for (const width of [320, 1280]) {
         page.getByRole('button', { name, exact: typeof name === 'string' });
       if (entry === 'shop')
         await page.getByRole('tab', { name: pl.navigation.market, exact: true }).click();
-      else await button(pl.shop.title).click();
       await button(/^Serum KY/).click();
-      if (entry === 'shop')
-        await openSalonProductFromMarket(page, salon.name, pl.shop.title, /^Serum KY/);
+      if (entry === 'shop') await openSalonProductFromMarket(page, salon.name, /^Serum KY/);
       const courier = button(/Dostawa kurierem/);
       await expect(courier).toBeVisible();
       const courierText = courier.getByText(/Dostawa kurierem/);

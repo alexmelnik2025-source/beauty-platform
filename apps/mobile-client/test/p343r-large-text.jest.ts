@@ -186,7 +186,6 @@ it('renders two Market results as full-width single-column cards with expanded n
     h(MarketCatalog, {
       t,
       locale: 'ru',
-      channel: 'market',
       items,
       state: { ...initialCatalog, all: true },
       saved: [],

@@ -257,7 +257,6 @@ test('a signed-in delivery does not depend on a broken read-only email', async (
     ],
   });
   await open(page, '/pl/b/' + salon.slug);
-  await button(page, t.shop.title).click();
   await button(page, /^Serum/).click();
   await button(page, /^Dostawa kurierem/).click();
   await expect(page.getByText(missingOrderEmail.pl)).toBeVisible();

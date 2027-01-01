@@ -2,7 +2,6 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 import type { MarketBasket } from '../../mobile-client/src/api';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { basketParts } from '../../mobile-client/src/locales/basketParts';
-import { marketWords } from '../../mobile-client/src/screens/marketWords';
 import { cartText, marketText } from '../../mobile-client/src/shop';
 import { openClientTab } from './client-tabs';
 import { serveApp } from './mobile-app';
@@ -388,7 +387,6 @@ test('a guest with several salons signs in inside the basket and keeps the produ
   const server = await market(page);
   await page.goto(app.url);
   await openClientTab(page, 'market');
-  await button(page, marketWords.ru.allSalons).click();
   for (const { name, salon } of offers)
     await button(page, marketText.ru.add + ': ' + name + ', ' + salons[salon]!.name).click();
   await button(page, marketText.ru.cart + ', 3').click();
@@ -421,7 +419,6 @@ test('a guest with one salon still orders with a code from an e-mail', async ({ 
   await market(page);
   await page.goto(app.url);
   await openClientTab(page, 'market');
-  await button(page, marketWords.ru.allSalons).click();
   await button(page, marketText.ru.add + ': Olejek Przed Golenie, ' + salons[1]!.name).click();
   await button(page, marketText.ru.cart + ', 1').click();
   await pickupRow(page, 1).click();
@@ -436,7 +433,6 @@ test('the catalogue adds to and removes from the basket on the server', async ({
   server.items.clear();
   await page.goto(app.url);
   await openClientTab(page, 'market');
-  await button(page, marketWords.ru.allSalons).click();
   const name = ': Olejek Przed Golenie, ' + salons[1]!.name;
   await button(page, marketText.ru.add + name).click();
   await expect(button(page, marketText.ru.cart + ', 1')).toBeVisible();

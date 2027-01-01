@@ -105,7 +105,7 @@ for (const locale of auditLocales) {
         await expect(tab.getByText(name, { exact: true })).toHaveCSS('white-space', 'nowrap');
       }
       await expect(page.getByRole('button').filter({ hasText: t.salon.call })).toHaveCount(0);
-      for (const label of [t.shop.title, t.salon.voucherTitle, t.salon.share, t.salon.directions]) {
+      for (const label of [t.salon.voucherTitle, t.salon.share, t.salon.directions]) {
         await target(button(label));
         await expectAuditTextFits(button(label));
       }

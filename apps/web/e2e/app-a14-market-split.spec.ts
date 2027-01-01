@@ -41,26 +41,9 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test('salon stock stays separate from a shared Market card, its live sizes, EAN search and favorites', async ({
-  page,
-}) => {
+test('one shared Market card with its live sizes, EAN search and favorites', async ({ page }) => {
   const words = marketWords.pl;
   const button = (name: string) => page.getByRole('button', { name, exact: true });
-  await recentMarketSalons(page, { slug: 'park', name: 'Park' });
-  await page.route('**/v1/public/locations/park/products', (r) =>
-    r.fulfill({
-      json: salonStock([
-        {
-          id: 'private',
-          name: 'Balsam',
-          category: 'hair_care',
-          inMarketplace: false,
-          available: true,
-          priceGrosze: 1500,
-        },
-      ]),
-    }),
-  );
   const searches: string[] = [];
   await page.route('**/v1/public/shop/products?*', (r) => {
     const params = new URL(r.request().url()).searchParams;
@@ -82,14 +65,9 @@ test('salon stock stays separate from a shared Market card, its live sizes, EAN 
   });
   await page.goto(app.url);
   await page.getByRole('tab', { name: pl.navigation.market, exact: true }).click();
-  const privateCard = page.getByRole('button', { name: /^Balsam,/ });
-  await expect(privateCard).toBeVisible();
-  expect(searches).toEqual([]);
-  await button(words.allSalons).click();
   const card = page.getByRole('button', { name: /^Serum,/ });
   await expect(card).toHaveCount(1);
   await expect(card).toContainText('w 2 salonach');
-  await expect(privateCard).toHaveCount(0);
   await page.getByRole('searchbox', { name: pl.shop.search }).fill('12345678');
   await expect.poll(() => searches).toEqual(['', '12345678']);
   await card.click();
@@ -102,9 +80,6 @@ test('salon stock stays separate from a shared Market card, its live sizes, EAN 
   await button(words.saved).click();
   await expect(card).toBeVisible();
   expect(details).toBe(2);
-  await button(words.mySalon).click();
-  await expect(privateCard).toBeVisible();
-  await expect(card).toHaveCount(0);
 });
 
 test('a foreign link cannot change the buyer country or reuse a saved product', async ({
@@ -174,7 +149,6 @@ test('changing country clears every page and blocks the previous basket even for
   const w = addressWords.pl;
   await page.goto(app.url);
   await page.getByRole('tab', { name: pl.navigation.market, exact: true }).click();
-  await button(marketWords.pl.allSalons).click();
   await button(w.choose).click();
   await button('Łotwa').click();
   await button(w.save).click();
@@ -302,7 +276,6 @@ for (const signedIn of [false, true]) {
       const choose = await twoMarkets(page, signedIn);
       await mockMarketSalon(page, salon);
       await page.goto(app.url + '/pl/b/studio');
-      await page.getByRole('button', { name: pl.shop.title, exact: true }).click();
       await choose();
       await expect(page.getByRole('button', { name: /^Krem,/ })).toBeVisible();
     },
@@ -360,7 +333,6 @@ test('typing a search keeps the price limit even when only a more expensive offe
   });
   await page.goto(app.url);
   await openClientTab(page, 'market');
-  await button(words.allSalons).click();
   await button(pl.shop.all).click();
   await button(words.filters).click();
   const high = page.getByRole('slider', { name: words.price + ' ' + words.max });
@@ -423,7 +395,6 @@ for (const [filter, label] of [
     await page.goto(app.url);
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
     await openClientTab(page, 'market');
-    await button(words.allSalons).click();
     await button(pl.shop.all).click();
     await button(words[filter]).click();
     await button(words[filter] + ', ' + label).click();

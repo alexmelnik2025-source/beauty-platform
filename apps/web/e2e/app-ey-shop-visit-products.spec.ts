@@ -123,7 +123,7 @@ test('a late visit list cannot replace pickup at the existing visit after retry'
   await page.clock.install();
   await page.getByRole('button', { name: /^Olejek,/ }).click();
   await mockMarketSalon(page, salon);
-  await openSalonProductFromMarket(page, salon.name, 'Sklep', /^Olejek,/);
+  await openSalonProductFromMarket(page, salon.name, /^Olejek,/);
   await expect.poll(() => reads.length).toBe(1);
   await page.clock.fastForward(30_001);
   await expect(page.getByRole('alert')).toHaveText(pl.error.network);

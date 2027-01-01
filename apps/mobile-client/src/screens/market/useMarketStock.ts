@@ -1,9 +1,8 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import type { ClientApi, ShopCategory, ShopProduct } from '../../api';
-import { recentSalonsStore } from '../../storage';
 import { withNetworkTimeout } from '../../withNetworkTimeout';
-import { offerRows, type Channel, type StockItem } from './catalog';
-import { salonStock, savedStock } from './marketStock';
+import { offerRows, type StockItem } from './catalog';
+import { savedStock } from './marketStock';
 
 type Snapshot = {
   key: string;
@@ -18,8 +17,6 @@ const empty: Snapshot = { key: '', rows: [], page: 1, more: false, busy: true };
 
 export function useMarketStock(
   api: ClientApi,
-  signedIn: boolean,
-  channel: Channel,
   country: string | undefined,
   enabled: boolean,
   query: string,
@@ -28,18 +25,16 @@ export function useMarketStock(
   /** Rows just read from the server, never the ones kept from an earlier page. */
   onRead?: (rows: StockItem[]) => void,
 ) {
-  const general = channel === 'market';
-  const q = general ? query.trim() : '';
-  const filter = general ? (category ?? undefined) : undefined;
-  const hearts = general && !q ? saved : undefined;
-  const key = JSON.stringify([api.sessionId, channel, country, enabled, q, filter, !!hearts]);
+  const q = query.trim();
+  const filter = category ?? undefined;
+  const hearts = q ? undefined : saved;
+  const key = JSON.stringify([api.sessionId, country, enabled, q, filter, !!hearts]);
   const [snapshot, setSnapshot] = useState(empty);
   const [request, setRequest] = useState({ key, page: 1 });
   if (request.key !== key) setRequest({ key, page: 1 });
   const current = snapshot.key === key ? snapshot : empty;
   // A detail read can retire a listed card or change the sellers and variants on it.
   function refreshCard(id: string, card?: ShopProduct) {
-    if (!general) return;
     setSnapshot((old) => {
       if (old.key !== key) return old;
       const index = old.rows.findIndex((row) => row.catalogProductId === id);
@@ -65,15 +60,7 @@ export function useMarketStock(
       return rows;
     };
     async function read() {
-      if (!general) {
-        const recent = await recentSalonsStore.get();
-        if (signal.aborted) return;
-        const rows = await salonStock(api, recent, signedIn, signal, country, (rows) => {
-          received(rows);
-          if (!before.length) publish(rows, false, true);
-        });
-        publish(rows);
-      } else if (hearts) {
+      if (hearts) {
         publish(received(await savedStock(api, hearts, signal, country)));
       } else {
         const result = await api.shop({ q, category: filter, page }, { country, signal });
@@ -99,7 +86,7 @@ export function useMarketStock(
       clearTimeout(timer);
       controller.abort();
     };
-  }, [api, signedIn, key, request, enabled, general, country, q, filter, hearts]);
+  }, [api, key, request, enabled, country, q, filter, hearts]);
   return {
     ...current,
     refreshCard,

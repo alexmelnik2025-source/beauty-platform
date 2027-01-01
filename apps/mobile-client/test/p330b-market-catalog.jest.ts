@@ -80,7 +80,6 @@ function draw(props: Partial<ComponentProps<typeof MarketCatalog>> = {}) {
     h(MarketCatalog, {
       t,
       locale: 'ru',
-      channel: 'market',
       items: [],
       state: initialCatalog,
       saved: [],

@@ -34,7 +34,7 @@ for (const { width, product, fee, total } of [
       const button = (name: RegExp) => page.getByRole('button', { name });
       await page.getByRole('tab', { name: 'Market', exact: true }).click();
       await button(/^Serum PU,/).click();
-      await openSalonProductFromMarket(page, 'Studio', 'Sklep', /^Serum PU,/);
+      await openSalonProductFromMarket(page, 'Studio', /^Serum PU,/);
       await button(/Dostawa kurierem/).click();
       const sum = page.getByText(`Razem z dostawą ${total} zł`, { exact: true });
       await enlargeText(sum, width);

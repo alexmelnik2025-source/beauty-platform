@@ -13,7 +13,7 @@ test.afterAll(() => app?.server.close());
 test.use({ locale: 'ru', isMobile: true });
 
 for (const width of [320, 390]) {
-  test('Market keeps search through a partial failure and retry at ' + width, async ({ page }) => {
+  test('Market keeps search through a failure and retry at ' + width, async ({ page }) => {
     const t = DICTIONARIES.ru,
       words = marketWords.ru;
     const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -24,7 +24,7 @@ for (const width of [320, 390]) {
       { slug: 'second', name: 'Second' },
     );
     await page.route('**/v1/**', (r) => r.fulfill({ status: 404, json: {} }));
-    let offline = true;
+    let offline = false;
     for (const [slug, name] of [
       ['first', 'Oil'],
       ['second', 'Mask'],
@@ -52,6 +52,7 @@ for (const width of [320, 390]) {
     const search = page.getByRole('searchbox', { name: t.shop.search });
     const oil = button(words.save + ': Oil');
     await expect(oil).toBeVisible();
+    offline = true;
     await search.fill('Mask');
     await expect(page.getByRole('alert')).toBeVisible();
     await expect(page.getByText(t.shop.noMatch)).toHaveCount(0);

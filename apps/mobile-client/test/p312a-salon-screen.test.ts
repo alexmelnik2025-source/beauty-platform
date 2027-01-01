@@ -42,7 +42,11 @@ it('numbers only usable photos when the response contains gaps', () => {
 
 function openSalon(salon: ClientApi['salon']) {
   const onViewed = vi.fn();
-  const api = { salon, freeToday: async () => ({ staffIds: [] }) } as unknown as ClientApi;
+  const api = {
+    salon,
+    freeToday: async () => ({ staffIds: [] }),
+    salonProducts: async () => ({ products: [] }),
+  } as unknown as ClientApi;
   renderToStaticMarkup(
     createElement(SalonScreen, {
       api,

@@ -238,7 +238,6 @@ test('"Dodać coś do wizyty?" on the booked screen (task Q3, screen A)', async 
     await openSalonProductFromMarket(
       app,
       `Dodaj Do Wizyty ${run}`,
-      'Sklep',
       new RegExp('^' + balm),
     );
     const reserve = app.getByRole('button', {

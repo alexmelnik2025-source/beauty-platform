@@ -1,4 +1,4 @@
-export const tabs = ['services', 'team', 'reviews', 'about'] as const;
+export const tabs = ['services', 'shop', 'team', 'reviews', 'about'] as const;
 export type Tab = (typeof tabs)[number];
 
 export function visibleTab(

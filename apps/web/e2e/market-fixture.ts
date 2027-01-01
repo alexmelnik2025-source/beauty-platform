@@ -46,6 +46,100 @@ export async function recentMarketSalons(page: Page, ...salons: { slug: string; 
     (list) => localStorage.setItem('beauty.catalog.recent', JSON.stringify(list)),
     salons,
   );
+  await publishSalonStock(page, ...salons);
+}
+
+/**
+ * The Market is one shop for all salons. Where a test mocks only the salons' own lists, answer the
+ * shared shop from them, the way the server does for products the salons publish. A test that mocks
+ * the shared shop itself is left alone.
+ */
+export async function publishSalonStock(page: Page, ...salons: { slug: string; name: string }[]) {
+  await page.addInitScript((list) => {
+    type Row = {
+      id: string;
+      name: string;
+      brand?: string | null;
+      category?: string | null;
+      photoId?: string | null;
+      available?: boolean;
+      priceGrosze?: number;
+      compareAtPriceGrosze?: number | null;
+      catalogProductId?: string | null;
+      marketOfferId?: string;
+      variantLabel?: string | null;
+    };
+    type Card = Omit<Row, 'id'> & { id: string; offers: object[]; [extra: string]: unknown };
+    const send = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+      const match = /^\/v1\/public\/shop\/products(?:\/([^/]+))?$/.exec(url.pathname);
+      if (!match) return send(input, init);
+      const answer = await send(input, init);
+      const unanswered =
+        answer.status === 404 ||
+        answer.status === 502 ||
+        // A catch-all mock for the other requests is not a shop.
+        (answer.ok &&
+          !/"(products|offers)":/.test(
+            await answer
+              .clone()
+              .text()
+              .catch(() => '"offers":'),
+          ));
+      if (!unanswered) return answer;
+      const cards = new Map<string, Card>();
+      for (const salon of list) {
+        const path = url.origin + '/v1/public/locations/' + salon.slug + '/products';
+        const country = url.searchParams.get('country');
+        let shop = await send(path, init);
+        if (shop.status === 404 && country) shop = await send(path + '?country=' + country, init);
+        if (shop.status === 404) continue;
+        if (!shop.ok) return shop;
+        const { products, ...terms } = (await shop.json()) as { products: Row[] };
+        for (const row of products) {
+          const { marketOfferId, variantLabel, compareAtPriceGrosze, catalogProductId } = row;
+          const id = (variantLabel && catalogProductId) || row.id;
+          const card = cards.get(id) ?? {
+            ...row,
+            id,
+            category: row.category ?? 'other',
+            ean: null,
+            fromPriceGrosze: row.priceGrosze,
+            offers: [],
+          };
+          card.offers.push({
+            ...terms,
+            salon: { city: '', addressLine: '', ...salon },
+            productId: row.id,
+            priceGrosze: row.priceGrosze,
+            available: row.available,
+            ...(marketOfferId ? { marketOfferId } : {}),
+            ...(compareAtPriceGrosze ? { compareAtPriceGrosze } : {}),
+            ...(variantLabel ? { variantLabel, variantPhotoId: row.photoId ?? undefined } : {}),
+          });
+          cards.set(id, card);
+        }
+      }
+      const json = (body: unknown, status = 200) =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { 'content-type': 'application/json' },
+        });
+      if (match[1]) {
+        const card = cards.get(decodeURIComponent(match[1]));
+        return card ? json(card) : json({}, 404);
+      }
+      const q = (url.searchParams.get('q') ?? '').toLowerCase();
+      const category = url.searchParams.get('category');
+      const found = [...cards.values()].filter(
+        (card) =>
+          (!category || card.category === category) &&
+          (!q || [card.name, card.brand].some((text) => (text ?? '').toLowerCase().includes(q))),
+      );
+      return json({ products: found, page: 1, pageSize: 1000, total: found.length });
+    };
+  }, salons);
 }
 
 export const salonStock = (products: object[]) => ({
@@ -54,14 +148,8 @@ export const salonStock = (products: object[]) => ({
   products,
 });
 
-export async function openSalonProductFromMarket(
-  page: Page,
-  salon: string,
-  shop: string,
-  product: RegExp,
-) {
+export async function openSalonProductFromMarket(page: Page, salon: string, product: RegExp) {
   await page.getByRole('link', { name: salon, exact: true }).click();
-  await page.getByRole('button', { name: shop, exact: true }).click();
   await page.getByRole('button', { name: product }).click();
 }
 

@@ -21,43 +21,6 @@ export function salonRow(
   };
 }
 
-// The salon channel includes stock that the salon never published to the general catalog.
-// Its checkout uses local product ids even when the item also has a Market offer.
-export async function salonStock(
-  api: ClientApi,
-  recent: { slug: string; name: string }[],
-  signedIn: boolean,
-  signal: AbortSignal,
-  country: string | undefined,
-  publish: (rows: StockItem[]) => void,
-) {
-  const salons = new Map<string, ShopOffer['salon']>();
-  for (const salon of recent) salons.set(salon.slug, { ...salon, city: '', addressLine: '' });
-  if (signedIn) {
-    const [favorites, upcoming, past] = await Promise.all([
-      api.favorites(),
-      api.appointments('upcoming'),
-      api.appointments('past'),
-    ]);
-    for (const salon of favorites.items) salons.set(salon.slug, salon);
-    for (const { salon } of [...upcoming.items, ...past.items]) salons.set(salon.slug, salon);
-  }
-  const rows: StockItem[] = [];
-  let failure: unknown;
-  for (const salon of salons.values()) {
-    if (signal.aborted) break;
-    try {
-      const shop = await api.salonProducts(salon.slug, signal, country);
-      for (const item of shop.products) rows.push(salonRow(salon, shop, item, country));
-      if (!signal.aborted) publish([...rows]);
-    } catch (error) {
-      if (!(error instanceof ApiError && error.status === 404)) failure = error;
-    }
-  }
-  if (failure) throw failure;
-  return rows;
-}
-
 export async function marketCard(
   api: ClientApi,
   id: string,

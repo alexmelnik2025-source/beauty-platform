@@ -52,7 +52,7 @@ import { quantityOf } from './market/sharedBasket';
 import { useSharedBasket } from './market/useSharedBasket';
 import { MarketCatalog, initialCatalog } from './market/MarketCatalog';
 import { MarketProduct } from './market/MarketProduct';
-import { cardId, groupProducts, offerRows, type Channel, type StockItem } from './market/catalog';
+import { cardId, groupProducts, offerRows, type StockItem } from './market/catalog';
 import {
   freshStock,
   updateBasketRows,
@@ -175,7 +175,6 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
       : undefined);
   const pending = !!market && !profile && !market.error;
   const blocked = !!profile && !country && (!!profile.selection || profile.countries.length !== 1);
-  const [channel, setChannel] = useState<Channel>(props.initialCardId ? 'market' : 'salon');
   const [sheet, setSheet] = useState<{ courier?: string } | null>(null);
   const [open, setOpen] = useState<OpenCard | null>(
     props.initialCardId ? { id: props.initialCardId, offerId: '' } : null,
@@ -195,9 +194,7 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
   };
   const stock = useMarketStock(
     api,
-    props.signedIn,
-    channel,
-    channel === 'salon' ? market?.selected?.country : country,
+    country,
     !pending && !blocked,
     catalog.query,
     catalog.category,
@@ -389,13 +386,6 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
               }
               t={t}
               locale={locale}
-              channel={channel}
-              onChannel={(next) => {
-                if (channel === next) return;
-                setOpen(null);
-                setCatalog(initialCatalog);
-                setChannel(next);
-              }}
               onMore={stock.loadMore}
               items={items}
               busy={!blocked && stock.busy}

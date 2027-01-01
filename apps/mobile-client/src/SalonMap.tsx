@@ -11,6 +11,7 @@ import {
 import {
   AccessibilityInfo,
   Image,
+  Keyboard,
   Linking,
   Platform,
   StyleSheet,
@@ -55,6 +56,11 @@ function focusSalonHeading(heading: ComponentRef<typeof View> | null) {
 
 /** Finger movement in pixels that turns a tap into a map drag. */
 const DRAG_START = 6;
+/** A finger rolls a little while it taps: a touch this short and this still is a tap, not a drag. */
+const TAP_MOVE = 14;
+const TAP_MS = 350;
+/** How far from the middle of a pin a tap still chooses it. */
+const TAP_REACH = 34;
 /** The street level the map opens at around the client. */
 const PLACE_ZOOM = 14;
 /** The client's place widens the first view only when the salons stay readable. */
@@ -178,7 +184,9 @@ export const SalonMap = memo(function SalonMap(props: {
     from: NonNullable<ReturnType<typeof fingers>>;
     shift: MapShift | null;
   } | null>(null);
-  const touchedAt = useRef<ReturnType<typeof fingers>>(null);
+  const touchedAt = useRef<(NonNullable<ReturnType<typeof fingers>> & { time: number }) | null>(
+    null,
+  );
   const begin = (event: GestureResponderEvent, from: MapCamera) => {
     const now = fingers(event);
     gesture.current = now && { camera: from, from: now, shift: null };
@@ -221,16 +229,45 @@ export const SalonMap = memo(function SalonMap(props: {
     }
     setShift(current.shift);
   };
+  const release = (event: GestureResponderEvent) => {
+    const start = touchedAt.current;
+    const { pageX, pageY } = event.nativeEvent;
+    const tapped =
+      layout &&
+      start?.count === 1 &&
+      gesture.current?.from.count === 1 &&
+      Date.now() - start.time <= TAP_MS &&
+      Math.hypot(pageX - start.x, pageY - start.y) <= TAP_MOVE;
+    if (!tapped) {
+      settle();
+      return;
+    }
+    gesture.current = null;
+    setShift(null);
+    const x = start.x - middle.current.x + width / 2;
+    const y = start.y - middle.current.y + height / 2;
+    let nearest: { slug: string; distance: number } | null = null;
+    for (const marker of layout.markers) {
+      const distance = Math.hypot(marker.x - x, marker.y - y);
+      if (distance <= TAP_REACH && (!nearest || distance < nearest.distance))
+        nearest = { slug: marker.item.slug, distance };
+    }
+    if (nearest) setSelected(nearest.slug);
+  };
   const dragHandlers = movable &&
     layout && {
-      onTouchStart: () => onHold?.(true),
+      onTouchStart: () => {
+        // The chosen salon's card opens under the map, where the keyboard would cover it.
+        Keyboard.dismiss();
+        onHold?.(true);
+      },
       onTouchEnd: (event: GestureResponderEvent) => {
         if (!event.nativeEvent.touches.length) onHold?.(false);
       },
       onTouchCancel: () => onHold?.(false),
       onStartShouldSetResponderCapture: (event: GestureResponderEvent) => {
         const now = fingers(event);
-        touchedAt.current = now;
+        touchedAt.current = now && { ...now, time: Date.now() };
         area.current?.measureInWindow?.((x, y) => {
           middle.current = { x: x + width / 2, y: y + height / 2 };
         });
@@ -251,7 +288,7 @@ export const SalonMap = memo(function SalonMap(props: {
           gesture.current.from = start;
       },
       onResponderMove: move,
-      onResponderRelease: settle,
+      onResponderRelease: release,
       onResponderTerminate: settle,
       onResponderTerminationRequest: () => false,
     };

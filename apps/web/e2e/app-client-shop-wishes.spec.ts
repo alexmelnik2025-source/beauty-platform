@@ -221,7 +221,7 @@ test('a client books with wishes and photos, then reserves a shop product for th
     await item.click();
     await expectNameFits(page.getByRole('heading', { name: product }));
     await expectNameFits(page.getByText(salonName, { exact: true }).filter({ visible: true }));
-    await openSalonProductFromMarket(page, salonName, 'Sklep', new RegExp('^' + product));
+    await openSalonProductFromMarket(page, salonName, new RegExp('^' + product));
     const reserve = page.getByRole('button', { name: /^Odbiorę przy wizycie · .+,/ });
     await reserve.click();
     await expect(page.getByRole('alert')).toContainText('Odłożone na wizytę');

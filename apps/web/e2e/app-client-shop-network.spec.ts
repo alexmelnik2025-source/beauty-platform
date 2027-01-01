@@ -139,7 +139,7 @@ test('a lost shop confirmation is reconciled without reserving a second piece', 
   await page.getByRole('tab', { name: pl.navigation.market, exact: true }).click();
   await page.getByRole('button', { name: /^Serum,/ }).click();
   await mockMarketSalon(page, salon);
-  await openSalonProductFromMarket(page, salon.name, 'Sklep', /^Serum,/);
+  await openSalonProductFromMarket(page, salon.name, /^Serum,/);
   const reserve = page.getByRole('button', { name: /^Odbiorę przy wizycie/ });
   await doubleTap(reserve, () => writes);
   response.release();

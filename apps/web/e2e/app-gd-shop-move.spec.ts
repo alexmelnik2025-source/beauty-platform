@@ -66,7 +66,7 @@ test('a sellout during pickup updates the offer and the catalog on return', asyn
   await expectFits(row.getByText(/999/));
   await row.click();
   await mockMarketSalon(page, salon);
-  await openSalonProductFromMarket(page, salon.name, 'Sklep', new RegExp('^' + name));
+  await openSalonProductFromMarket(page, salon.name, new RegExp('^' + name));
   const reserve = page.getByRole('button', { name: /^Odbiorę przy wizycie/ });
   await expectFits(reserve);
   await reserve.evaluate((el: HTMLElement) => {

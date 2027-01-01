@@ -204,7 +204,7 @@ it('reserves once and ignores a late sellout after switching salons', async () =
   expect(onSoldOut).not.toHaveBeenCalled();
 });
 
-it('retries an empty salon catalogue only on return', async () => {
+it('retries an empty catalogue only on return', async () => {
   const api = {} as ClientApi;
   const show = async (active: boolean) =>
     act(async () =>
@@ -225,9 +225,7 @@ it('retries an empty salon catalogue only on return', async () => {
       ),
     );
   await show(true);
-  expect(catalog).toHaveBeenCalledWith(
-    expect.objectContaining({ channel: 'salon', items: [], busy: false }),
-  );
+  expect(catalog).toHaveBeenCalledWith(expect.objectContaining({ items: [], busy: false }));
   await show(false);
   expect(retry).not.toHaveBeenCalled();
   await show(true);

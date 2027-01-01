@@ -58,7 +58,7 @@ function mount(shop: ClientApi['shop']) {
   const onRead = jest.fn<(rows: StockItem[]) => void>();
   let stock!: ReturnType<typeof useMarketStock>;
   function Probe({ query }: { query: string }) {
-    stock = useMarketStock(api, false, 'market', 'PL', true, query, null, undefined, onRead);
+    stock = useMarketStock(api, 'PL', true, query, null, undefined, onRead);
     return null;
   }
   function search(query: string) {

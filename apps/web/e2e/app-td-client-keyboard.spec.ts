@@ -124,7 +124,7 @@ for (const width of [320, 390]) {
       await page.goto(app.url);
       await openClientTab(page, 'market');
       await page.getByRole('button', { name: /^Serum TD,/ }).click();
-      await openSalonProductFromMarket(page, salon.name, 'Sklep', /^Serum TD,/);
+      await openSalonProductFromMarket(page, salon.name, /^Serum TD,/);
       await page.getByRole('button', { name: /Dostawa kurierem/ }).click();
       const field = (name: string) => page.getByRole('textbox', { name, exact: true });
       const send = page.getByRole('button', { name: t.signIn.sendCode, exact: true });

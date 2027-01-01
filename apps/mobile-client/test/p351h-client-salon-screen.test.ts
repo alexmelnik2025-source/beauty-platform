@@ -64,7 +64,11 @@ async function openSalon(fields: Record<string, unknown> = {}) {
     ...fields,
   } as unknown as PublicLocation;
   const onViewed = vi.fn();
-  const api = { salon: async () => salon, freeToday } as unknown as ClientApi;
+  const api = {
+    salon: async () => salon,
+    freeToday,
+    salonProducts: async () => ({ products: [] }),
+  } as unknown as ClientApi;
   const screen = createElement(SalonScreen, {
     api,
     t,

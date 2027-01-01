@@ -29,7 +29,6 @@ import {
   catalogResults,
   priceRange,
   priceSelection,
-  type Channel,
   type Filters,
   type StockItem,
 } from './catalog';
@@ -49,8 +48,6 @@ type CatalogState = typeof initialCatalog;
 type CatalogProps = {
   /** The way to the orders, shown on the Market home only. */
   orders?: React.ReactNode;
-  channel?: Channel;
-  onChannel?: (channel: Channel) => void;
   onMore?: () => void;
   blocked?: boolean;
   items: StockItem[];
@@ -114,19 +111,12 @@ export function BagIcon() {
 export function MarketCatalog(props: CatalogProps) {
   const { t, locale, items, state, basket, saved, busy, failure } = props;
   const { category, query, savedOnly } = state;
-  // The server also matches EANs and variant codes that are absent from the card title.
-  const localQuery = props.channel === 'market' ? '' : query;
   // Server search temporarily empties the list and may return just one price.
   // Keep the slider's original limits so even a single out-of-range offer stays excluded.
   const range = useMemo(() => {
     const current = priceRange(items);
     const bounds = state.priceBounds;
-    if (
-      props.channel !== 'market' ||
-      !bounds ||
-      (state.filters.min == null && state.filters.max == null)
-    )
-      return current;
+    if (!bounds || (state.filters.min == null && state.filters.max == null)) return current;
     if (!current)
       return items.every((row) => row.offers.every((offer) => offer.currency === bounds.currency))
         ? bounds
@@ -137,7 +127,7 @@ export function MarketCatalog(props: CatalogProps) {
       min: Math.min(bounds.min, current.min),
       max: Math.max(bounds.max, current.max),
     };
-  }, [items, props.channel, state.priceBounds, state.filters]);
+  }, [items, state.priceBounds, state.filters]);
   const filters = useMemo(() => priceSelection(state.filters, range), [state.filters, range]);
   const words = marketWords[locale],
     labels = marketText[locale];
@@ -167,8 +157,9 @@ export function MarketCatalog(props: CatalogProps) {
   // All offers of a grouped card share the same saved id. Keep the grouped
   // objects stable when a heart removes a card from the saved list.
   const results = useMemo(
-    () => catalogResults(items, filters, category, localQuery, locale),
-    [items, filters, category, localQuery, locale],
+    // The server searches: it also matches EANs and variant codes absent from the card title.
+    () => catalogResults(items, filters, category, '', locale),
+    [items, filters, category, locale],
   );
   const visible = useMemo(
     () => (savedOnly ? results.filter((item) => savedIds.has(item.id)) : results),
@@ -215,7 +206,7 @@ export function MarketCatalog(props: CatalogProps) {
         t={t}
         range={range}
         count={(draft) => {
-          const matches = catalogResults(items, draft, category, localQuery, locale);
+          const matches = catalogResults(items, draft, category, '', locale);
           return savedOnly
             ? matches.filter((item) => savedIds.has(item.id)).length
             : matches.length;
@@ -305,18 +296,6 @@ export function MarketCatalog(props: CatalogProps) {
             </View>
           </View>
           {home && props.orders}
-          {props.onChannel && (
-            <View style={styles.pills}>
-              {(['salon', 'market'] as const).map((channel) => (
-                <Chip
-                  key={channel}
-                  pressed={channel === props.channel}
-                  label={channel === 'salon' ? words.mySalon : words.allSalons}
-                  onPress={() => props.onChannel?.(channel)}
-                />
-              ))}
-            </View>
-          )}
           <MarketAddress locale={locale} t={t} />
           <View style={[styles.search, large && { flexWrap: 'wrap' }]}>
             <View style={styles.lens}>
@@ -329,7 +308,7 @@ export function MarketCatalog(props: CatalogProps) {
               value={query}
               onChangeText={(query) => update({ query })}
               autoCorrect={false}
-              maxLength={props.channel === 'market' ? 120 : undefined}
+              maxLength={120}
               inputMode="search"
               style={[styles.input, large && { flexBasis: '80%' }]}
             />
@@ -608,6 +587,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 3,
   },
-  pills: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   count: { fontSize: 15, color: colors.muted },
 });

@@ -86,7 +86,6 @@ for (const width of [320, 1280]) {
       await page.getByRole('tab', { name: pl.salon.about, exact: true }).click();
       await expect(page.getByTestId('salon-open-status')).toHaveAccessibleName(pl.salon.closedNow);
       await expect(page.getByRole('img')).toHaveCount(0);
-      await page.getByRole('button', { name: pl.shop.title, exact: true }).click();
       await expect(page.getByText(pl.shop.empty)).toBeVisible();
     });
     test('opening minute, galleries and salon delivery terms', async ({ page }) => {
@@ -154,7 +153,6 @@ for (const width of [320, 1280]) {
       await page.getByRole('button', { name: 'Ola, Fale, Stylizacja, 1/1' }).click();
       await expect(page.getByText('Fale · Stylizacja · 1/1')).toBeVisible();
       await page.getByRole('button', { name: pl.salon.closePhoto }).click();
-      await page.getByRole('button', { name: pl.shop.title, exact: true }).click();
       await page.getByRole('button', { name: new RegExp(product.name) }).click();
       await expect(page.getByRole('heading', { name: product.name })).toBeVisible();
       await expect(page.getByRole('button', { name: /Dostawa kurierem/ })).toHaveCount(

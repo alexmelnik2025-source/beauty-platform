@@ -131,21 +131,10 @@ async function start(shop: ClientApi['shop'], initial = initialCatalog) {
   const onRead = jest.fn();
   function Catalog() {
     const [state, onChange] = useState(initial);
-    const stock = useMarketStock(
-      api,
-      false,
-      'market',
-      'PL',
-      true,
-      state.query,
-      null,
-      undefined,
-      onRead,
-    );
+    const stock = useMarketStock(api, 'PL', true, state.query, null, undefined, onRead);
     return h(MarketCatalog, {
       t: pl,
       locale: 'pl',
-      channel: 'market',
       items: stock.rows,
       state,
       onChange,

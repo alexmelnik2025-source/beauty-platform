@@ -3,8 +3,6 @@ import { pluralForm } from '../plural';
 
 const marketWords = {
   pl: {
-    mySalon: 'Mój salon',
-    allSalons: 'Wszystkie salony',
     apply: 'Zastosuj',
     recommended: 'Polecane',
     saved: 'Ulubione produkty',
@@ -42,8 +40,6 @@ const marketWords = {
     other: 'produktów',
   },
   en: {
-    mySalon: 'My salon',
-    allSalons: 'All salons',
     apply: 'Apply',
     recommended: 'Recommended',
     saved: 'Favorite products',
@@ -81,8 +77,6 @@ const marketWords = {
     other: 'products',
   },
   uk: {
-    mySalon: 'Мій салон',
-    allSalons: 'Усі салони',
     apply: 'Застосувати',
     recommended: 'Рекомендуємо',
     saved: 'Обрані товари',
@@ -120,8 +114,6 @@ const marketWords = {
     other: 'товарів',
   },
   ru: {
-    mySalon: 'Мой салон',
-    allSalons: 'Все салоны',
     apply: 'Применить',
     recommended: 'Рекомендуем',
     saved: 'Избранные товары',
@@ -159,8 +151,6 @@ const marketWords = {
     other: 'товаров',
   },
   tr: {
-    mySalon: 'Salonum',
-    allSalons: 'Tüm salonlar',
     apply: 'Uygula',
     recommended: 'Önerilenler',
     saved: 'Favori ürünler',
@@ -198,8 +188,6 @@ const marketWords = {
     other: 'ürün',
   },
   sq: {
-    mySalon: 'Salloni im',
-    allSalons: 'Të gjitha sallonet',
     apply: 'Zbato',
     recommended: 'Të rekomanduara',
     saved: 'Produktet e preferuara',
@@ -239,8 +227,6 @@ const marketWords = {
 } satisfies Record<
   Locale,
   Record<
-    | 'mySalon'
-    | 'allSalons'
     | 'recommended'
     | 'saved'
     | 'save'
