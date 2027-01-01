@@ -33,6 +33,15 @@ export const holdSchema = responseSchema(
 );
 export type HoldResponse = z.infer<typeof holdSchema>;
 
+export const holdExtendedSchema = responseSchema(
+  'HoldExtended',
+  z.strictObject({
+    expiresAt: z.string().describe('The new end of the hold; a code already sent works until then'),
+    extensionsLeft: z.number().int().describe('How many more times this hold can be extended'),
+  }),
+);
+export type HoldExtendedResponse = z.infer<typeof holdExtendedSchema>;
+
 export const codeSentSchema = responseSchema(
   'CodeSent',
   z.strictObject({

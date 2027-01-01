@@ -11,9 +11,17 @@ export const organizationSchema = responseSchema(
   z.strictObject({
     id: z.string(),
     name: z.string(),
-    nip: z.string().nullable().describe('Polish tax number'),
+    nip: z
+      .string()
+      .nullable()
+      .describe(
+        'Tax number of the country of registration: NIP, VAT number or EIN; null without access to settings',
+      ),
     address: z.string().nullable().describe('Registered address; null without access to settings'),
-    registryNumber: z.string().nullable().describe('KRS; null for a sole trader'),
+    registryNumber: z
+      .string()
+      .nullable()
+      .describe('Company register number (KRS in Poland); null without one'),
     country: z.string(),
     role: membershipRoleSchema.describe('Your role in this organization'),
     createdAt: z.string(),

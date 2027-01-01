@@ -1,3 +1,4 @@
+import { intlLocale } from '../american';
 import { useReducedMotion } from '../useReducedMotion';
 import { useCalendarNavigation } from '../calendarNavigation';
 import { useId, useRef, useState, type ComponentRef, type ReactNode } from 'react';
@@ -11,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import type { Locale } from '../api';
-import { addDays, dayTitle, columnWeekday, INTL_LOCALE } from '../day';
+import { addDays, dayTitle, columnWeekday } from '../day';
 import type { Dictionary } from '../i18n';
 import { Button, colors, Pressable } from '../ui';
 import { ClientFiltersSheet } from './ClientFiltersSheet';
@@ -61,7 +62,7 @@ export function CalendarHeader(props: {
     onDate(day);
   };
   const format = (day: string, options: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+    new Intl.DateTimeFormat(intlLocale(locale), {
       timeZone: 'UTC',
       ...options,
     }).format(new Date(day));

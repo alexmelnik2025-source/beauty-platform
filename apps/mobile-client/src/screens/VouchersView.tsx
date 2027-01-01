@@ -20,6 +20,7 @@ import { wrapText } from './profile/text';
 import { useBatchedRows } from './useBatchedRows';
 import { useLargeText } from './useLargeText';
 import { buyWords } from './voucher/buyWords';
+import { usCardWords } from './voucher/usCardWords';
 import { WaitingCard, voucherText } from './voucher/GiftCard';
 import { ShareVoucher } from './voucher/ShareVoucher';
 import { WalletProgress } from './WalletProgress';
@@ -130,7 +131,9 @@ const VoucherCard = memo(function VoucherCard({
           {total} ·{' '}
           {voucher.validUntil
             ? fill(t.voucherCheck.validUntil, { date: voucherDay(voucher.validUntil, locale) })
-            : t.voucherCheck.noEnd}
+            : voucher.neverExpires
+              ? usCardWords[locale].noExpiration
+              : t.voucherCheck.noEnd}
         </Text>
         {voucher.gift ? <GiftLine voucher={voucher} locale={locale} style={quiet} /> : null}
       </View>
@@ -204,7 +207,7 @@ function Uses({ voucher, locale }: { voucher: ClientVoucher; locale: Locale }) {
       .map((use) => ({
         id: use.id,
         date: use.date,
-        name: use.serviceName ?? words.used,
+        name: use.cashOut ? usCardWords[locale].cashOut : (use.serviceName ?? words.used),
         amount: `−${formatPrice(use.amountGrosze, voucher.currency, locale)}`,
       })),
     {
@@ -440,7 +443,7 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 48,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.field,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,

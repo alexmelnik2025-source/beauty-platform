@@ -33,6 +33,7 @@ export const salon: Location = {
   addressLine: 'Rynek 1',
   city: 'Warszawa',
   postalCode: '00-001',
+  state: null,
   latitude: null,
   longitude: null,
   phone: null,

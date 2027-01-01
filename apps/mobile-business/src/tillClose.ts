@@ -109,6 +109,7 @@ export function movementAppeared(rows: TillClose['movements'], pending: PendingM
   return rows.some(
     (row) =>
       !row.tipAppointmentId &&
+      !row.voucherCode &&
       !pending.ids.includes(row.id) &&
       row.kind === pending.kind &&
       row.amountGrosze === pending.amountGrosze &&

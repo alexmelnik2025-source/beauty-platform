@@ -51,6 +51,7 @@ describe('salonForm', () => {
       name: 'Gestalt Barbershop',
       addressLine: 'ul. Józefa Bema 91',
       city: 'Warszawa',
+      state: '',
       postalCode: '01-233',
       phone: '',
       description: '',

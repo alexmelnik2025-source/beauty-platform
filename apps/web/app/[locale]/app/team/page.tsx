@@ -17,6 +17,7 @@ import { ErrorBox, FieldError, initials, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
 import type { Invitation } from '@/lib/types';
+import { formatPhone } from '@/lib/phone';
 
 export default function TeamPage() {
   const { t } = useI18n();
@@ -280,7 +281,7 @@ export default function TeamPage() {
                     >
                       <span>
                         {i.email}
-                        {i.phone ? ` · ${i.phone}` : ''} · {t.team.roles[i.role]}{' '}
+                        {i.phone ? ` · ${formatPhone(i.phone)}` : ''} · {t.team.roles[i.role]}{' '}
                         <span className="chip">{t.team.invitationStatus[i.status]}</span>
                       </span>
                       {i.status === 'pending' ? (

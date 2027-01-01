@@ -5,7 +5,7 @@ import type { VisitWishesInput } from '../booking/visit-wishes';
 import { randomInt } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { loginCodeAttempt } from '../auth/code-login.service';
-import { notFound } from '../common/app-exception';
+import { DeliveryTimeout, notFound } from '../common/app-exception';
 import { hashToken } from '../common/crypto';
 import { RateLimiterService } from '../common/rate-limiter.service';
 import type {
@@ -120,7 +120,9 @@ export class ClientService {
     try {
       await this.mail.sendCode({ to: input.email, subject, text, lang: input.locale });
     } catch (error) {
-      // An undelivered code gives way to the previous one, unless a newer code came meanwhile.
+      // No answer in time: the letter may still come, so its code stays the only valid one.
+      if (error instanceof DeliveryTimeout) throw error;
+      // A refused code gives way to the previous one, unless a newer code came meanwhile.
       await this.prisma
         .$transaction(async (tx) => {
           const { count } = await tx.clientLoginCode.deleteMany({
@@ -140,9 +142,34 @@ export class ClientService {
     input: VerifyClientCodeInput,
     userAgent: string | null,
   ): Promise<ClientSessionIssued> {
-    const stored = await this.prisma.clientLoginCode.findUnique({ where: { email: input.email } });
+    const useCode = await this.checkCode(input.email, input.code);
+    const session = await this.prisma.$transaction(async (tx) => {
+      await useCode(tx);
+      return createClientSession(tx, {
+        email: input.email,
+        locale: input.locale,
+        clientType: input.clientType,
+        userAgent,
+      });
+    });
+    return {
+      person: this.toPerson(session.person),
+      token: session.token,
+      expiresAt: session.expiresAt,
+    };
+  }
+
+  /**
+   * Throws when it is not the last code sent to this address; a wrong guess is counted at once.
+   * The result uses the code up, in the transaction of what it confirms.
+   */
+  async checkCode(
+    email: string,
+    code: string,
+  ): Promise<(tx: Prisma.TransactionClient) => Promise<void>> {
+    const stored = await this.prisma.clientLoginCode.findUnique({ where: { email } });
     const attempt = loginCodeAttempt(stored);
-    if (attempt.issuance.codeHash !== this.codeHash(input.email, input.code)) {
+    if (attempt.issuance.codeHash !== this.codeHash(email, code)) {
       const [updated] = await this.prisma.clientLoginCode.updateManyAndReturn({
         where: attempt.active(),
         data: { attempts: { increment: 1 } },
@@ -155,24 +182,12 @@ export class ClientService {
       }
       throw attempt.wrong(updated.attempts);
     }
-
-    const session = await this.prisma.$transaction(async (tx) => {
+    return async (tx) => {
       // The code is single use, even when two requests race with it.
       const used = await tx.clientLoginCode.deleteMany({ where: attempt.active() });
       if (used.count !== 1) {
         throw attempt.conflict(await tx.clientLoginCode.findUnique({ where: attempt.issuance }));
       }
-      return createClientSession(tx, {
-        email: input.email,
-        locale: input.locale,
-        clientType: input.clientType,
-        userAgent,
-      });
-    });
-    return {
-      person: this.toPerson(session.person),
-      token: session.token,
-      expiresAt: session.expiresAt,
     };
   }
 
@@ -638,6 +653,7 @@ function couponVisit(a: LoadedAppointment) {
   return {
     id: a.id,
     organizationId: a.location.organizationId,
+    currency: a.location.currency,
     serviceId: a.serviceId,
     customerId: a.customerId,
     priceGrosze: a.priceGrosze,

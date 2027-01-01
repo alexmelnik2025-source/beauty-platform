@@ -198,6 +198,7 @@ const FavoriteInfo = memo(function FavoriteInfo({
           addressLine: typeof salon.addressLine === 'string' ? salon.addressLine : '',
           postalCode: typeof salon.postalCode === 'string' ? salon.postalCode : '',
           city: typeof salon.city === 'string' ? salon.city : '',
+          state: salon.state,
         })}
       </Text>
       {salon.bookable && hasSchedule(salon) ? (

@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale } from '../api';
@@ -130,7 +131,7 @@ function MyWaitlist(props: Props) {
                 {dateValid && windowValid ? ' · ' : ''}
                 {windowValid
                   ? client.windowFrom && client.windowTo
-                    ? `${client.windowFrom}–${client.windowTo}`
+                    ? clockText(`${client.windowFrom}–${client.windowTo}`)
                     : words.allDay
                   : ''}
               </Text>
@@ -256,7 +257,7 @@ function TakeClient({
     setAttempt((n) => n + 1);
   };
   const selected = times?.find((slot) => slot.start === start);
-  const time = selected?.label ?? selected?.time;
+  const time = selected && (selected.label ?? clockText(selected.time));
 
   async function book() {
     if (!time || saving.current) return;
@@ -298,14 +299,14 @@ function TakeClient({
             <Pressable
               key={slot.start}
               accessibilityRole="button"
-              accessibilityLabel={slot.label ?? slot.time}
+              accessibilityLabel={slot.label ?? clockText(slot.time)}
               accessibilityState={{ selected: slot.start === start }}
               disabled={busy}
               onPress={() => setStart(slot.start)}
               style={[styles.time, slot.start === start && styles.timeOn]}
             >
               <Text style={[styles.timeText, slot.start === start && styles.timeTextOn]}>
-                {slot.label ?? slot.time}
+                {slot.label ?? clockText(slot.time)}
               </Text>
             </Pressable>
           ))}

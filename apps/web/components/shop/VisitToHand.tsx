@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
 import type { VisitReservations } from '@/lib/types';
 import { FieldError } from '../ui';
+import { useSalonTag } from '../Session';
 
 /**
  * Task Q3 (screen D): "Do wydania klientowi" in the visit card — the products the client put aside
@@ -31,9 +32,9 @@ export function VisitToHand({
   completed: boolean;
   onHanded: () => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const p = t.products;
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
   const [data, setData] = useState<VisitReservations | null>(null);
   const [busy, setBusy] = useState(false);
   /**

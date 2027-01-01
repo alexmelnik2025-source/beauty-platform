@@ -209,6 +209,7 @@ const visit: ClientAppointment = {
     name: 'Studio K07',
     addressLine: 'Prosta 1',
     postalCode: '00-001',
+    state: null,
     city: 'Warszawa',
     phone: null,
   },

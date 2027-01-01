@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 export const newSalonLabels = {
   pl: {
     orgName: 'Jak nazwać firmę?',
@@ -192,3 +193,11 @@ export const newSalonLabels = {
     badCurrency: 'Válasszon pénznemet.',
   },
 } as const;
+
+speakAmerican(newSalonLabels, {
+  en: {
+    orgName: 'What’s your business name?',
+    locationName: 'What’s your salon’s name?',
+    zone: 'Time zone',
+  },
+});

@@ -1,4 +1,5 @@
 import type { Locale } from '../api';
+import { americanWords } from '../us';
 
 /** "Mój dzień urodzin" in "Moje bonusy" (owner 26.12.2026). */
 export const birthdayWords = {
@@ -128,20 +129,23 @@ export const birthdayWords = {
     saved: 'Enregistré.',
     removed: 'Date supprimée.',
   },
-  es: {
-    title: 'Mi cumpleaños',
-    empty: 'Indique el día y el mes; el año no hace falta',
-    set: '{date} · sin el año',
-    hint: 'Los salones que hacen un regalo de cumpleaños se lo enviarán para ese día.',
-    day: 'Día',
-    month: 'Mes (1–12)',
-    badDay: 'Introduzca el día, p. ej. 15.',
-    badMonth: 'Introduzca un mes del 1 al 12.',
-    save: 'Guardar',
-    remove: 'Borrar la fecha',
-    saved: 'Guardado.',
-    removed: 'Fecha borrada.',
-  },
+  es: americanWords(
+    {
+      title: 'Mi cumpleaños',
+      empty: 'Indique el día y el mes; el año no hace falta',
+      set: '{date} · sin el año',
+      hint: 'Los salones que hacen un regalo de cumpleaños se lo enviarán para ese día.',
+      day: 'Día',
+      month: 'Mes (1–12)',
+      badDay: 'Introduzca el día, p. ej. 15.',
+      badMonth: 'Introduzca un mes del 1 al 12.',
+      save: 'Guardar',
+      remove: 'Borrar la fecha',
+      saved: 'Guardado.',
+      removed: 'Fecha borrada.',
+    },
+    { badDay: 'Ingrese el día, p. ej. 15.', badMonth: 'Ingrese un mes del 1 al 12.' },
+  ),
   it: {
     title: 'Il mio compleanno',
     empty: 'Indichi giorno e mese, l’anno non serve',

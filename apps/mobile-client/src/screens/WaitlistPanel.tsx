@@ -28,6 +28,7 @@ import { fill, type Dictionary } from '../i18n';
 import { Button, colors, FieldInput, Pressable, switchTouchTarget } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { savedWaitlistState, type JoinedState } from '../waitlist';
+import { clockText } from '../us';
 
 /** The waiting list's words for the API's refusals (task 50 rules). */
 function waitlistErrorText(error: unknown, t: Dictionary): string {
@@ -51,6 +52,8 @@ const endTimes = times.slice(1);
 const TimeChoice = memo(function TimeChoice(props: {
   label: string;
   value: string;
+  /** How the salon's country writes a time; `change` still gets "HH:MM". */
+  show: (time: string) => string;
   options: string[];
   disabled: boolean;
   error?: string;
@@ -67,7 +70,7 @@ const TimeChoice = memo(function TimeChoice(props: {
         accessibilityRole="button"
         accessibilityLabel={props.label}
         accessibilityHint={props.error}
-        accessibilityValue={{ text: props.value }}
+        accessibilityValue={{ text: props.show(props.value) }}
         accessibilityState={{ expanded: open, disabled: props.disabled }}
         aria-invalid={Boolean(props.error)}
         aria-describedby={props.error ? errorId : undefined}
@@ -79,7 +82,7 @@ const TimeChoice = memo(function TimeChoice(props: {
         }}
       >
         <Text>
-          {props.label} · {props.value}
+          {props.label} · {props.show(props.value)}
         </Text>
       </Pressable>
       {open && (
@@ -92,7 +95,7 @@ const TimeChoice = memo(function TimeChoice(props: {
             <Pressable
               key={time}
               accessibilityRole="button"
-              accessibilityLabel={props.label + ' ' + time}
+              accessibilityLabel={props.label + ' ' + props.show(time)}
               aria-pressed={props.value === time}
               accessibilityState={{ selected: props.value === time, disabled: props.disabled }}
               style={styles.day}
@@ -103,7 +106,7 @@ const TimeChoice = memo(function TimeChoice(props: {
                 setOpen(false);
               }}
             >
-              <Text>{time}</Text>
+              <Text>{props.show(time)}</Text>
             </Pressable>
           ))}
         </ScrollView>
@@ -126,6 +129,10 @@ export function WaitlistPanel(props: {
 }) {
   const { api, t, locale, salon } = props;
   const w = t.waitlist;
+  const clock = useCallback(
+    (time: string) => clockText(time, locale, salon.timezone),
+    [locale, salon.timezone],
+  );
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const words = waitlistWords[locale];
@@ -194,8 +201,12 @@ export function WaitlistPanel(props: {
             )
             .map(([date]) => date)
             .sort()
-            .map((date) => ({ date, chip: dayChip(date, locale), label: formatDay(date, locale) })),
-    [open, props.signedIn, props.days, props.duration, limited, from, to, locale],
+            .map((date) => ({
+              date,
+              chip: dayChip(date, locale),
+              label: formatDay(date, locale, salon.timezone),
+            })),
+    [open, props.signedIn, props.days, props.duration, limited, from, to, locale, salon.timezone],
   );
   const windowKey = limited ? from + '/' + to : 'all';
   const clearWindowFeedback = useCallback(() => {
@@ -378,6 +389,7 @@ export function WaitlistPanel(props: {
           <TimeChoice
             label={words.from}
             value={from}
+            show={clock}
             controlRef={fromInput}
             error={windowError === 'windowFrom' ? words.invalid : undefined}
             disabled={busy !== null}
@@ -388,6 +400,7 @@ export function WaitlistPanel(props: {
           <TimeChoice
             label={words.to}
             value={to}
+            show={clock}
             disabled={busy !== null}
             controlRef={toInput}
             options={endTimes}
@@ -472,7 +485,7 @@ export function WaitlistPanel(props: {
           {joinedDates[lastDate]?.state === 'notified'
             ? w.notified
             : fill(w.joined, {
-                day: formatDay(lastDate, locale),
+                day: formatDay(lastDate, locale, salon.timezone),
               })}
         </Text>
       ) : null}
@@ -510,7 +523,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.field,
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 12,

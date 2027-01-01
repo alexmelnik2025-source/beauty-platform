@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import { useMemo } from 'react';
 import type { Calendar, StaffList, TimeBlockList } from '../api';
 import { blocksOfDay } from '../blocks';
@@ -52,5 +53,5 @@ export function useDayList(
 }
 
 export function dayVisitLabel(visit: DayVisit, walkIn: string) {
-  return `${visit.start} ${visit.waiting ? '⏳ ' : ''}${visit.birthday ? '🎂 ' : ''}${visit.customer ?? walkIn} · ${visit.service}`;
+  return `${clockText(visit.start)} ${visit.waiting ? '⏳ ' : ''}${visit.birthday ? '🎂 ' : ''}${visit.customer ?? walkIn} · ${visit.service}`;
 }

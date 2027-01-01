@@ -221,7 +221,9 @@ test('an unusable gift voucher stays at its field and a corrected payment is sen
     expect(writes).toHaveLength(0);
   }
   await page.route('**' + auditBase + '/gift-vouchers/code/NEW12345', (r) =>
-    r.fulfill({ json: { voucher: { id: 'good', status: 'active' }, uses: [] } }),
+    r.fulfill({
+      json: { voucher: { id: 'good', status: 'active', balanceGrosze: 100 }, uses: [] },
+    }),
   );
   await code.fill('new1-2345');
   await doubleTap(pay);

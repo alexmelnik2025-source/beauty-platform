@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import type { DaySettlement } from '../api';
@@ -156,7 +157,7 @@ export function DayNotes({
         <Card key={n.visitId}>
           <View style={s.row}>
             <Text style={s.who}>
-              {[n.time, n.customer || t.day.walkIn].filter(Boolean).join(' ')}
+              {[n.time && clockText(n.time), n.customer || t.day.walkIn].filter(Boolean).join(' ')}
             </Text>
             {Number.isSafeInteger(n.amountGrosze) && (
               <Text style={s.amount}>{money(n.amountGrosze)}</Text>

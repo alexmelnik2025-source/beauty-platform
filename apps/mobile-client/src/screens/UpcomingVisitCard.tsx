@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ClientAppointment, Locale } from '../api';
-import { formatDay, formatInstant, visitActions } from '../format';
+import { formatDay, formatInstant, visitActions, salonAddress } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { Card, colors, ErrorText, Pressable } from '../ui';
 import { SoftButton } from './booking/SoftButton';
@@ -9,6 +9,7 @@ import { orderWords } from './orderWords';
 import { useLargeText } from './useLargeText';
 import type { useVisitChanges } from './visitChanges';
 import { visitCardWords } from './visitCardWords';
+import { clockText } from '../us';
 
 function displayName(value: unknown) {
   return typeof value === 'string' ? value.trim() : '';
@@ -26,13 +27,12 @@ export function UpcomingVisitCard(props: {
   const v = t.visit;
   const large = useLargeText();
   const actions = visitActions(visit);
-  const address = [visit.salon?.addressLine, visit.salon?.city]
-    .filter((part) => typeof part === 'string' && part.trim())
-    .join(', ');
+  const address = salonAddress(visit.salon);
   const salonName = displayName(visit.salon?.name);
   const time = displayName(visit.time);
-  const day = formatDay(visit.date, locale);
+  const day = formatDay(visit.date, locale, visit.timezone);
   const validTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time);
+  const clock = clockText(time, locale, visit.timezone);
   const duration = visit.service?.durationMinutes;
   const details = [
     displayName(visit.service?.name),
@@ -45,7 +45,7 @@ export function UpcomingVisitCard(props: {
   return (
     <Card>
       <Text role="heading" aria-level={1} style={styles.when}>
-        {validTime ? (day === '—' ? time : `${time} · ${day}`) : day}
+        {validTime ? (day === '—' ? clock : `${clock} · ${day}`) : day}
       </Text>
       {/* A confirmed visit needs no word about it; one the salon still has to accept does. */}
       {visit.awaitingApproval ? <Text style={styles.badge}>⏳ {t.visits.waiting}</Text> : null}

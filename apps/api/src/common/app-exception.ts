@@ -22,6 +22,12 @@ export class AppException extends HttpException {
   }
 }
 
+/**
+ * A letter or an SMS nobody confirmed in time. It may still arrive, so what it carries must stay
+ * valid; only a refusal by the provider takes a code back.
+ */
+export class DeliveryTimeout extends AppException {}
+
 /** Returned instead of 403 for anything outside the caller's organization, so ids cannot be probed. */
 export const notFound = (what = 'Resource'): AppException =>
   new AppException(HttpStatus.NOT_FOUND, 'NOT_FOUND', `${what} not found`);

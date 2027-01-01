@@ -44,6 +44,8 @@ export const ReviewCard = memo(function ReviewCard(props: {
   locale: Locale;
   visitId: string;
   staffName: string;
+  /** The salon's: the date reads the American way in the USA. */
+  timeZone?: string;
   onSessionEnded?: () => void;
 }) {
   const { api, t, locale, visitId, onSessionEnded } = props;
@@ -157,7 +159,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
 
   const until =
     !editing && state.canReview && state.reviewUntil
-      ? formatInstant(state.reviewUntil, locale, { day: 'numeric', month: 'long' })
+      ? formatInstant(state.reviewUntil, locale, { day: 'numeric', month: 'long' }, props.timeZone)
       : null;
 
   return (
@@ -365,7 +367,7 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 80,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.field,
     borderRadius: 10,
     padding: 10,
     fontSize: 15,

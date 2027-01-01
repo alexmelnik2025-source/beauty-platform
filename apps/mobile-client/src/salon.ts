@@ -2,6 +2,7 @@ import type { DirectorySalon, Locale, PublicLocation } from './api';
 import type { Place } from './location';
 import { LOCALE_TAGS } from './format';
 import { fill } from './i18n';
+import { clockText, usAddress, weekDays, type SalonAddress } from './us';
 
 /** Formatting and grouping for the catalogue and the salon page — no React Native here. */
 
@@ -16,7 +17,7 @@ export function filterSalons(items: DirectorySalon[], query: string): DirectoryS
   if (words.length === 0) return items;
   return items.filter((s) => {
     if (!s) return false;
-    const text = plain([s.name, s.city, s.addressLine, s.postalCode].join(' '));
+    const text = plain([s.name, s.city, s.addressLine, s.state, s.postalCode].join(' '));
     return words.every((w) => text.includes(w));
   });
 }
@@ -75,23 +76,29 @@ export function weekdayName(weekday: number, locale: Locale): string {
   );
 }
 
-/** Monday…Sunday: "09:00–18:00", "09:00–13:00, 14:00–18:00" or null when closed. */
+/**
+ * Monday…Sunday: "09:00–18:00", "09:00–13:00, 14:00–18:00" or null when closed. In the USA the
+ * week starts on Sunday: "9:00 AM–6:00 PM".
+ */
 export function openingRows(
-  salon: Pick<PublicLocation, 'openingHours'>,
+  salon: Pick<PublicLocation, 'openingHours'> & { timezone?: string },
   locale: Locale,
 ): { weekday: number; name: string; hours: string | null }[] {
-  return [1, 2, 3, 4, 5, 6, 7].map((weekday) => {
+  const clock = (time: string) => clockText(time, locale, salon.timezone);
+  return weekDays(salon.timezone).map((weekday) => {
     const day = salon.openingHours?.find((d) => d?.weekday === weekday);
     const intervals = completeIntervals(day?.intervals);
-    const hours = intervals.length ? intervals.map((i) => `${i.start}–${i.end}`).join(', ') : null;
+    const hours = intervals.length
+      ? intervals.map((i) => `${clock(i.start)}–${clock(i.end)}`).join(', ')
+      : null;
     return { weekday, name: weekdayName(weekday, locale), hours };
   });
 }
 
-/** "ul. Józefa Bema 91, 01-233 Warszawa" */
-export function addressText(
-  s: Pick<DirectorySalon, 'addressLine' | 'postalCode' | 'city'>,
-): string {
+/** "ul. Józefa Bema 91, 01-233 Warszawa"; "123 Main St, Austin, TX 78701" in the USA. */
+export function addressText(s: SalonAddress): string {
+  const american = usAddress(s);
+  if (american) return american;
   const place = [s.postalCode?.trim(), s.city?.trim()].filter(Boolean).join(' ');
   return [s.addressLine?.trim(), place].filter(Boolean).join(', ');
 }
@@ -102,7 +109,7 @@ export function addressText(
  * browser). The salon's name goes with the address, so the maps find the right door.
  */
 export function directionsUrl(
-  s: Pick<DirectorySalon, 'name' | 'addressLine' | 'postalCode' | 'city'>,
+  s: SalonAddress & { name: string },
   platform: 'ios' | 'android' | 'web' | string,
 ): string {
   const destination = encodeURIComponent(
@@ -230,18 +237,20 @@ export function openStatusText(
     closedNow: string;
   },
   locale: Locale,
+  timeZone?: string | null,
 ): string {
+  const clock = (time: string) => clockText(time, locale, timeZone);
   switch (status.kind) {
     case 'open':
       return status.until === '24:00'
         ? t.openUntilMidnight
-        : fill(t.openUntil, { time: status.until });
+        : fill(t.openUntil, { time: clock(status.until) });
     case 'opensToday':
-      return fill(t.opensToday, { time: status.at });
+      return fill(t.opensToday, { time: clock(status.at) });
     case 'opensLater':
       return fill(t.opensLater, {
         day: status.inDays === 1 ? t.tomorrow : weekdayName(status.weekday, locale),
-        time: status.at,
+        time: clock(status.at),
       });
     case 'closed':
       return t.closedNow;

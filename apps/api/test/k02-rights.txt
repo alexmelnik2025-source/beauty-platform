@@ -5,6 +5,7 @@ DELETE /v1/client/appointments/:id/photos/:photoId
 DELETE /v1/client/appointments/:id/products/:reservationId
 DELETE /v1/client/appointments/:id/products/next/:productId
 DELETE /v1/client/favorites/:slug
+GET /v1/client/account/deletion
 GET /v1/client/appointments
 GET /v1/client/appointments/:id
 GET /v1/client/appointments/:id/coupons
@@ -159,6 +160,7 @@ POST /v1/organizations/:orgId/locations/:locationId/cancellation-guard/clients/:
 POST /v1/organizations/:orgId/locations/:locationId/gift-voucher-orders/:orderId/pay
 POST /v1/organizations/:orgId/locations/:locationId/gift-vouchers
 POST /v1/organizations/:orgId/locations/:locationId/gift-vouchers/:voucherId/cancel
+POST /v1/organizations/:orgId/locations/:locationId/gift-vouchers/:voucherId/cash-out
 POST /v1/organizations/:orgId/locations/:locationId/gift-vouchers/:voucherId/uses/:useId/undo
 POST /v1/organizations/:orgId/locations/:locationId/notification-preview
 POST /v1/organizations/:orgId/locations/:locationId/photos
@@ -388,6 +390,7 @@ POST /v1/auth/register
 POST /v1/auth/resend-verification
 POST /v1/auth/reset-password
 POST /v1/auth/verify-email
+POST /v1/client/account/delete
 POST /v1/client/auth/code
 POST /v1/client/auth/verify
 POST /v1/public/appointments/:token/attendance
@@ -398,6 +401,7 @@ POST /v1/public/appointments/:token/products/pickup
 POST /v1/public/appointments/:token/reschedule
 POST /v1/public/holds/:holdId/code
 POST /v1/public/holds/:holdId/confirm
+POST /v1/public/holds/:holdId/extend
 POST /v1/public/holds/:holdId/photos
 POST /v1/public/holds/:holdId/promo-code
 POST /v1/public/holds/:holdId/release

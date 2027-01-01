@@ -795,7 +795,10 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         customer: true,
       },
     });
-    if (!appointment || appointment.customer?.anonymizedAt) return null;
+    if (!appointment) return null;
+    // The salon still learns which time became free, without a name, when the client cancelled by
+    // deleting their account.
+    if (appointment.customer?.anonymizedAt && kind !== 'salon_client_cancelled') return null;
 
     if (
       (kind === 'client_awaiting_approval' || kind === 'salon_approval_needed') &&
@@ -853,6 +856,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       serviceName: appointment.service.name,
       staffName: appointment.staff.displayName,
       when: formatWhen(appointment.startAt, appointment.location.timezone, locale),
+      timeZone: appointment.location.timezone,
       // What the client pays for the service: after a promo code, coupons or the tier discount.
       price: formatPrice(
         appointment.priceGrosze - appointment.discountGrosze,

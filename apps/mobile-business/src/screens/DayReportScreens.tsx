@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Locale } from '../api';
@@ -420,7 +421,7 @@ function ListRow({
         : '';
   const content = (
     <>
-      <Text style={s.time}>{row.time}</Text>
+      <Text style={s.time}>{row.time && clockText(row.time)}</Text>
       <View style={[s.about, narrow && s.whole]}>
         <Text style={s.name}>{title}</Text>
         <Text style={s.hint}>{hint}</Text>

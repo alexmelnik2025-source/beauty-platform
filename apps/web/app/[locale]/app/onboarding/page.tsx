@@ -1,22 +1,27 @@
 'use client';
 
+import { US_ADDRESS } from '@/lib/i18n/american';
 import { useState, type FormEvent } from 'react';
 import { AuthPage } from '@/components/AuthPage';
 import { FieldError } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import { CountryField, useSalonCountries } from '@/components/SalonCountry';
-import { browserCountry, salonTimeZones } from '@/lib/country';
+import { CountryField, StateField, useSalonCountries, zonesOf } from '@/components/SalonCountry';
+import { stateWords } from '@/components/stateWords';
+import { browserCountry, browserSalonTimeZone } from '@/lib/country';
 import { errorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 
-type Field = 'orgName' | 'locationName' | 'addressLine' | 'city' | 'postalCode';
+type Field = 'orgName' | 'locationName' | 'addressLine' | 'city' | 'state' | 'postalCode';
 const REQUIRED: Field[] = ['orgName', 'addressLine', 'city', 'postalCode'];
+/** Asked only when the salon is in the USA. */
+const REQUIRED_US: Field[] = [...REQUIRED, 'state'];
 /** The order the fields stand in on screen: the cursor goes to the first one with an error. */
-const ORDER: Field[] = ['orgName', 'locationName', 'addressLine', 'city', 'postalCode'];
+const ORDER: Field[] = ['orgName', 'locationName', 'addressLine', 'city', 'state', 'postalCode'];
 /** The server's names of the fields of a new location → the fields of this form. */
 const LOCATION_FIELDS: Record<string, Field> = {
   name: 'locationName',
   addressLine: 'addressLine',
   city: 'city',
+  state: 'state',
   postalCode: 'postalCode',
 };
 
@@ -36,6 +41,7 @@ export default function OnboardingPage() {
     locationName: '',
     addressLine: '',
     city: '',
+    state: '',
     postalCode: '',
   });
   const options = useSalonCountries();
@@ -49,7 +55,13 @@ export default function OnboardingPage() {
     choices.length === 1 ? choices[0] : choices.find((c) => c.country === browserCountry());
   const market = country ? choices.find((c) => c.country === country) : sole;
   const registration = company || sole?.country || '';
-  const timeZone = zone || market?.timezone || '';
+  const american = market?.country === 'US';
+  // The USA has several zones: until a state is chosen, the one of this browser.
+  const own = american ? browserSalonTimeZone() : '';
+  const timeZone =
+    zone ||
+    (own && zonesOf('US', 'en').some((z) => z.timeZone === own) ? own : market?.timezone) ||
+    '';
   const [template, setTemplate] = useState('');
   const tag = LOCALE_TAGS[locale];
   const [error, setError] = useState('');
@@ -83,8 +95,17 @@ export default function OnboardingPage() {
   function show(found: Partial<Record<Field, string>>, form: HTMLFormElement | null) {
     setProblems(found);
     const first = ORDER.find((key) => found[key]);
-    if (first) form?.querySelector<HTMLInputElement>(`input[name="${first}"]`)?.focus();
+    if (first) form?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus();
   }
+
+  const place =
+    american && locale === 'en'
+      ? US_ADDRESS
+      : {
+          address: t.onboarding.address,
+          postalCode: t.onboarding.postalCode,
+          postalCodeInvalid: t.settings.postalCodeInvalid,
+        };
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -93,12 +114,13 @@ export default function OnboardingPage() {
     // Task 689 (owner's rule: errors at the field): no browser checks (they showed a bubble) — an
     // empty field (or only spaces) and a Polish postal code of a wrong shape are said under them.
     const found: Partial<Record<Field, string>> = {};
-    for (const key of REQUIRED) {
-      if (form[key].trim() === '') found[key] = t.onboarding.fieldRequired;
+    for (const key of american ? REQUIRED_US : REQUIRED) {
+      if (form[key].trim() === '')
+        found[key] = key === 'state' ? stateWords[locale].choose : t.onboarding.fieldRequired;
     }
     const postal = form.postalCode.trim();
     if (postal && market && !new RegExp(market.postalCodePattern).test(postal)) {
-      found.postalCode = t.settings.postalCodeInvalid;
+      found.postalCode = place.postalCodeInvalid;
     }
     if (Object.keys(found).length > 0) {
       show(found, formEl);
@@ -134,6 +156,7 @@ export default function OnboardingPage() {
           name: form.locationName.trim() || form.orgName,
           addressLine: form.addressLine,
           city: form.city,
+          ...(american ? { state: form.state } : {}),
           postalCode: form.postalCode,
           timezone: timeZone,
           country: market.country,
@@ -158,7 +181,11 @@ export default function OnboardingPage() {
           Object.fromEntries(
             fields.map((key) => [
               key,
-              key === 'postalCode' ? t.settings.postalCodeInvalid : t.onboarding.fieldRequired,
+              key === 'postalCode'
+                ? place.postalCodeInvalid
+                : key === 'state'
+                  ? stateWords[locale].choose
+                  : t.onboarding.fieldRequired,
             ]),
           ),
           formEl,
@@ -197,9 +224,11 @@ export default function OnboardingPage() {
           value={market?.country ?? ''}
           onChange={(c) => {
             setCountry(c.country);
-            setZone(c.timezone);
+            // American zones follow the browser, then the state.
+            setZone(c.country === 'US' ? '' : c.timezone);
+            setForm({ ...form, state: '' });
             setCountryError(null);
-            setProblems({ ...problems, postalCode: undefined });
+            setProblems({ ...problems, postalCode: undefined, state: undefined });
           }}
           error={countryError === 'location' ? t.salonCountry.invalid : undefined}
         />
@@ -213,7 +242,7 @@ export default function OnboardingPage() {
           {fieldError('locationName')}
         </label>
         <label className="field">
-          <span>{t.onboarding.address}</span>
+          <span>{place.address}</span>
           <input
             required
             value={form.addressLine}
@@ -229,7 +258,7 @@ export default function OnboardingPage() {
             {fieldError('city')}
           </label>
           <label className="field">
-            <span>{t.onboarding.postalCode}</span>
+            <span>{place.postalCode}</span>
             <input
               required
               value={form.postalCode}
@@ -239,13 +268,25 @@ export default function OnboardingPage() {
             {fieldError('postalCode')}
           </label>
         </div>
+        {american ? (
+          <StateField
+            disabled={busy}
+            value={form.state}
+            error={problems.state}
+            onChange={(state, timeZone) => {
+              setForm({ ...form, state });
+              setZone(timeZone);
+              setProblems({ ...problems, state: undefined });
+            }}
+          />
+        ) : null}
         <label className="field">
           <span>{t.salonCountry.zone}</span>
           <select value={timeZone} onChange={(e) => setZone(e.target.value)}>
-            {!salonTimeZones(tag).some((z) => z.timeZone === timeZone) && (
+            {!zonesOf(market?.country ?? '', tag).some((z) => z.timeZone === timeZone) && (
               <option value={timeZone}>{timeZone}</option>
             )}
-            {salonTimeZones(tag).map((z) => (
+            {zonesOf(market?.country ?? '', tag).map((z) => (
               <option key={z.timeZone} value={z.timeZone}>
                 {z.label}
               </option>

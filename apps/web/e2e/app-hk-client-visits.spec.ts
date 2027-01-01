@@ -14,6 +14,7 @@ const visit: ClientAppointment = {
     city: 'Warszawa',
     addressLine: '',
     postalCode: '',
+    state: null,
     phone: null,
   },
   service: { id: 'cut', name: 'Classic', durationMinutes: 45, priceGrosze: 8000 },

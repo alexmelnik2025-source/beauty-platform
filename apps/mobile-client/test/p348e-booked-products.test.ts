@@ -106,7 +106,7 @@ it('wraps long names at 320px and counts only reserved units in a large order', 
   for (const [i, p] of products.entries())
     expect(html).toContain(`>${p.name} × ${i === 0 ? 2 : 1}<`);
   expect(html.match(/ × /g)).toHaveLength(40);
-  expect(html).toContain('$41.00, pay at the salon');
+  expect(html).toContain('$41, pay at the salon');
   expect(html).toContain('aria-label="Change products"');
   expect(html).toContain('flex-wrap:wrap');
   expect(html).toContain('flex-shrink:1');

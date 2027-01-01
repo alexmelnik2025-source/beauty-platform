@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { StoreLinks } from '@/lib/install-banner';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
-import { addDays, formatDay, formatPrice, todayIn, weekdayShort } from '@/lib/time';
+import { errorText, fill, useI18n, useSalonWords } from '@/lib/i18n';
+import { formatPhone } from '@/lib/phone';
+import { addDays, formatDay, formatMoment, formatPrice, todayIn, weekdayShort } from '@/lib/time';
+import { addressText, clockText, salonTag } from '@/lib/us';
 import type { PublicAppointment, Slot, VisitPhotoList } from '@/lib/types';
 import { ErrorBox, FieldError, LanguageSwitch, RetryBox, Spinner } from '../ui';
 import { downloadIcs } from './ics';
@@ -50,7 +52,8 @@ export function ManageAppointment({
 function AttendanceConfirmation({ endpoint, start }: { endpoint: string; start: string }) {
   const { t } = useI18n();
   const [state, setState] = useState<'pending' | 'done' | 'failed'>('pending');
-  const [error, setError] = useState('');
+  // The error itself, not its text: a change of words must not send the answer again.
+  const [error, setError] = useState<unknown>();
   useEffect(() => {
     if (state !== 'pending') return;
     let active = true;
@@ -60,14 +63,14 @@ function AttendanceConfirmation({ endpoint, start }: { endpoint: string; start: 
       })
       .catch((err) => {
         if (active) {
-          setError(errorText(t, err));
+          setError(err);
           setState('failed');
         }
       });
     return () => {
       active = false;
     };
-  }, [endpoint, start, state, t]);
+  }, [endpoint, start, state]);
   if (state === 'pending') return <Spinner />;
   if (state === 'done')
     return (
@@ -77,7 +80,7 @@ function AttendanceConfirmation({ endpoint, start }: { endpoint: string; start: 
     );
   return (
     <div>
-      <ErrorBox>{error}</ErrorBox>
+      <ErrorBox>{errorText(t, error)}</ErrorBox>
       <button type="button" className="btn btn--quiet" onClick={() => setState('pending')}>
         {t.common.retry}
       </button>
@@ -118,8 +121,9 @@ export function AppointmentManager<T extends PublicAppointment>({
   extra?: (appointment: T, update: (changed: T) => void) => ReactNode;
 }) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
   const [a, setA] = useState<T | null>(null);
+  const tag = salonTag(locale, a?.timezone);
+  useSalonWords(a?.timezone);
   const [signedOut, setSignedOut] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [missing, setMissing] = useState(false);
@@ -306,13 +310,10 @@ export function AppointmentManager<T extends PublicAppointment>({
     );
   if (!a) return <Spinner />;
 
-  const until = new Intl.DateTimeFormat(tag, {
-    timeZone: a.timezone,
+  const until = formatMoment(a.changeableUntil, a.timezone, tag, {
     day: 'numeric',
     month: 'long',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(a.changeableUntil));
+  });
   const days = Array.from(new Set((slots ?? []).map((s) => s.date)));
 
   return (
@@ -324,9 +325,7 @@ export function AppointmentManager<T extends PublicAppointment>({
             <LanguageSwitch />
           </div>
           <h1 className="salon-name">{a.salon.name}</h1>
-          <span className="muted small">
-            {a.salon.addressLine}, {a.salon.postalCode} {a.salon.city}
-          </span>
+          <span className="muted small">{addressText(a.salon)}</span>
         </div>
       </header>
       <main className="narrow stack">
@@ -339,7 +338,7 @@ export function AppointmentManager<T extends PublicAppointment>({
         {mode === 'view' ? <ErrorBox>{error}</ErrorBox> : null}
         <div className="summary" ref={summaryRef} tabIndex={-1}>
           <span className="big">
-            {a.time} · {formatDay(a.date, tag, { short: true })}
+            {clockText(a.time, tag)} · {formatDay(a.date, tag, { short: true })}
           </span>
           <span>
             {a.service.name} · {a.staff.displayName} ·{' '}
@@ -408,7 +407,7 @@ export function AppointmentManager<T extends PublicAppointment>({
               </>
             ) : a.salon.phone ? (
               <a className="btn btn--quiet btn--block" href={`tel:${a.salon.phone}`}>
-                {a.salon.phone}
+                {formatPhone(a.salon.phone)}
               </a>
             ) : null}
           </>
@@ -419,6 +418,7 @@ export function AppointmentManager<T extends PublicAppointment>({
             key={`photos-${a.id}`}
             endpoint={endpoint}
             canRemove={a.canChangeWishes}
+            timeZone={a.timezone}
           />
         ) : null}
 
@@ -449,6 +449,7 @@ export function AppointmentManager<T extends PublicAppointment>({
             key={`review-${a.id}`}
             endpoint={`${endpoint}/review`}
             staffName={a.staff.displayName}
+            timeZone={a.timezone}
           />
         ) : null}
 
@@ -459,7 +460,12 @@ export function AppointmentManager<T extends PublicAppointment>({
 
         {/* Task Q3 (screen C): what the specialist used — put aside for the next visit. */}
         {mode === 'view' && usedProducts && a.status === 'completed' ? (
-          <UsedProductsByLink key={`used-${a.id}`} endpoint={endpoint} slug={a.salon.slug} />
+          <UsedProductsByLink
+            key={`used-${a.id}`}
+            endpoint={endpoint}
+            slug={a.salon.slug}
+            timeZone={a.timezone}
+          />
         ) : null}
 
         {mode === 'view' && extra ? extra(a, setA) : null}
@@ -516,7 +522,7 @@ export function AppointmentManager<T extends PublicAppointment>({
               <p className="note">{t.booking.noSlotsAtAll}</p>
             ) : (
               <>
-                <div className="day-strip" role="group">
+                <div className="day-strip" role="group" aria-label={t.booking.stepTime}>
                   {days.map((d) => (
                     <button
                       key={d}
@@ -549,7 +555,7 @@ export function AppointmentManager<T extends PublicAppointment>({
                           setActionError(null);
                         }}
                       >
-                        {s.time}
+                        {clockText(s.time, tag)}
                       </button>
                     ))}
                 </div>
@@ -563,7 +569,7 @@ export function AppointmentManager<T extends PublicAppointment>({
                   >
                     <span>
                       {fill(t.manage.moveConfirm, {
-                        time: pending.time,
+                        time: clockText(pending.time, tag),
                         day: formatDay(pending.date, tag, { short: true }),
                       })}
                     </span>
@@ -673,7 +679,16 @@ function WishesEditor<T extends PublicAppointment>({
  * Task 80b/80f: the example photos the client added when booking ("Pokaż, co chcesz"):
  * seen by the visit link, removable until the visit starts; deleted 90 days after it.
  */
-function VisitPhotosByLink({ endpoint, canRemove }: { endpoint: string; canRemove: boolean }) {
+function VisitPhotosByLink({
+  endpoint,
+  canRemove,
+  timeZone,
+}: {
+  endpoint: string;
+  canRemove: boolean;
+  /** The salon's: dates read the American way in the USA. */
+  timeZone: string;
+}) {
   const { t, locale } = useI18n();
   const w = t.wishStep;
   const [photos, setPhotos] = useState<VisitPhotoList | null>(null);
@@ -738,7 +753,7 @@ function VisitPhotosByLink({ endpoint, canRemove }: { endpoint: string; canRemov
         <p className="small muted">
           {w.photosKeptUntil.replace(
             '{date}',
-            new Intl.DateTimeFormat(LOCALE_TAGS[locale], { dateStyle: 'long' }).format(
+            new Intl.DateTimeFormat(salonTag(locale, timeZone), { dateStyle: 'long' }).format(
               new Date(photos.deleteAfter),
             ),
           )}

@@ -2,7 +2,8 @@ import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'rea
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { ApiError, newRequestKey, parseEmail, type ClientApi, type Locale } from '../api';
 import { errorText, isCodeError } from '../errors';
-import { LOCALE_TAGS } from '../format';
+import { salonTag } from '../format';
+import { clockText } from '../us';
 import { fill, type Dictionary } from '../i18n';
 import { basketParts } from '../locales/basketParts';
 import { invalidateProductLists, cartText } from '../shop';
@@ -328,15 +329,18 @@ export function PickupPicker({
     return () => controller.abort();
   }, [slug, attempt, t, needed]);
 
-  const dateLabel = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+  const dateLabel = new Intl.DateTimeFormat(salonTag(locale, schedule?.timezone), {
     timeZone: 'UTC',
     weekday: 'short',
     day: 'numeric',
     month: 'short',
   });
   const chosen = selected?.slots.find(isSelected);
+  const clock = (time: string) => clockText(time, locale, schedule?.timezone);
   const selection = selected
-    ? [dateLabel.format(new Date(selected.date)), chosen?.time].filter(Boolean).join(' · ')
+    ? [dateLabel.format(new Date(selected.date)), chosen && clock(chosen.time)]
+        .filter(Boolean)
+        .join(' · ')
     : '';
   useAnnounceSelection(row ? '' : selection);
   return (
@@ -418,7 +422,7 @@ export function PickupPicker({
                       key={slot.pickupAt}
                       pressed={isSelected(slot)}
                       disabled={busy}
-                      label={slot.time}
+                      label={clock(slot.time)}
                       onPress={() => {
                         setExpired(false);
                         onChange(slot.pickupAt, selected.date, schedule.timezone);

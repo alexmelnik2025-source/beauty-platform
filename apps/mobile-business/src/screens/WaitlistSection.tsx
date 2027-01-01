@@ -1,3 +1,5 @@
+import { usPhone } from '../phone';
+import { clockText } from '../american';
 import { screenRead } from '../network';
 import { type ReactNode, memo, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
@@ -412,7 +414,7 @@ const WaitlistDetails = memo(function WaitlistDetails({
       <WaitlistContacts phone={entry.phone} email={entry.email} w={w} />
       <Text style={styles.small}>
         {entry.windowFrom && entry.windowTo
-          ? `${entry.windowFrom}–${entry.windowTo}`
+          ? clockText(`${entry.windowFrom}–${entry.windowTo}`)
           : words.allDay}
       </Text>
       <Text style={styles.small}>{waitlistEntryStatus(entry, timeZone, w, words, held)}</Text>
@@ -444,7 +446,9 @@ export function WaitlistContacts({
   return (
     <>
       <View style={styles.row}>
-        {phone ? <Button kind="link" label={phone} onPress={() => open(`tel:${phone}`)} /> : null}
+        {phone ? (
+          <Button kind="link" label={usPhone(phone)} onPress={() => open(`tel:${phone}`)} />
+        ) : null}
         {email ? (
           <Button kind="link" label={email} onPress={() => open(`mailto:${email}`)} />
         ) : null}

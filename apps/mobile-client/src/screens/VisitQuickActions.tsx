@@ -11,6 +11,7 @@ import { withNetworkTimeout } from '../withNetworkTimeout';
 import { SoftButton } from './booking/SoftButton';
 import { useLargeText } from './useLargeText';
 import { missingCalendarLink, visitCardWords } from './visitCardWords';
+import { formatPhone } from '../phone';
 
 /** Opens a link outside the app and says under the buttons how it went. */
 type VisitLink = {
@@ -158,7 +159,7 @@ function Actions(props: QuickActionsProps) {
         key="call"
         outline
         label={words.call}
-        a11yLabel={`${words.call} ${phone}`}
+        a11yLabel={`${words.call} ${formatPhone(phone)}`}
         busy={call.busy}
         onPress={() => {
           route.clear();

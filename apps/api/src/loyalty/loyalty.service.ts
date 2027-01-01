@@ -256,7 +256,7 @@ export class LoyaltyService {
       mode: program?.mode ?? DEFAULTS.mode,
       ...balances[0]!,
       accounts: balances,
-      // A coupon works in every branch, whichever balance it was taken from.
+      // All of them: one bought with bonuses works only at branches of its balance's currency.
       coupons: accounts
         .flatMap((a) => a.coupons)
         .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1))

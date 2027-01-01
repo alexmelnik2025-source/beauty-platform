@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
+import { salonTag } from '@/lib/us';
 import type { PublicReviews } from '@/lib/types';
 import { SalonReply } from './SalonReply';
 import { StarFilter } from './StarFilter';
@@ -14,9 +15,9 @@ import { Stars } from './Stars';
  * newest reviews (no client data). Nothing while the salon does not collect reviews or has none.
  * Task 380: "★ 5 (12)" chips — only the reviews with that many stars.
  */
-export function SalonReviews({ slug }: { slug: string }) {
+export function SalonReviews({ slug, timeZone }: { slug: string; timeZone: string }) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const tag = salonTag(locale, timeZone);
   const [page, setPage] = useState<PublicReviews | null>(null);
   const [staffId, setStaffId] = useState<string | null>(null);
   const [rating, setRating] = useState<number | null>(null);

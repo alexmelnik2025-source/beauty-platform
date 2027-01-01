@@ -83,6 +83,7 @@ function account(api: ClientApi, page: 'visits' | 'profile' | 'wallet') {
     person: { id: 'client', email: 'client@example.test', locale: 'pl', receiveVisitSummary: true },
     favoritesVersion: 0,
     onSessionEnded,
+    onDeleteAccount: () => {},
     onLocale: jest.fn(),
     onBook: jest.fn(),
     onOpenSalon: jest.fn(),

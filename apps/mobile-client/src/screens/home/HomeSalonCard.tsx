@@ -6,7 +6,7 @@ import type { DirectorySalon, Locale } from '../../api';
 import { API_URL } from '../../config';
 import type { Dictionary } from '../../i18n';
 import type { RecentSalon } from '../../recent';
-import { formatKm } from '../../format';
+import { salonAddress, distanceText } from '../../format';
 import { oneDecimal } from '../../salonReviews';
 import { colors, Pressable } from '../../ui';
 import { favoriteLabel } from '../clientAccessibility';
@@ -51,15 +51,12 @@ export function HomeSalonCard(props: {
       : variant === 'ranked' && score
         ? [score, count].join(' · ')
         : '';
-  const address = [details?.addressLine, details?.city]
-    .map((part) => (typeof part === 'string' ? part.trim() : ''))
-    .filter(Boolean)
-    .join(', ');
+  const address = salonAddress(details);
   const location = [
     details?.distanceKm != null &&
       Number.isFinite(details.distanceKm) &&
       details.distanceKm >= 0 &&
-      formatKm(details.distanceKm, locale) + ' km',
+      distanceText('{km} km', details.distanceKm, locale, details.timezone),
     address,
   ]
     .filter(Boolean)

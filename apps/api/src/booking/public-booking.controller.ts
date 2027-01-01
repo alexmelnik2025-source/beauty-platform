@@ -43,10 +43,12 @@ import {
 import {
   bookingConfirmedSchema,
   codeSentSchema,
+  holdExtendedSchema,
   holdSchema,
   publicAppointmentSchema,
   type BookingConfirmedResponse,
   type CodeSentResponse,
+  type HoldExtendedResponse,
   type HoldResponse,
   type PublicAppointmentResponse,
 } from './public-booking.responses';
@@ -74,7 +76,9 @@ export class PublicBookingController {
   @ApiOperation({
     summary: '1. Hold a slot for 10 minutes',
     description:
-      'start = a slot "start" from the availability list. Omit staffId for "any staff member". Send releaseHoldToken to free a previous hold.',
+      'start = a slot "start" from the availability list. Omit staffId for "any staff member". Send releaseHoldToken to free a previous hold. ' +
+      'The same specialist and time again counts as an extension (see …/extend): after 10 of them ' +
+      '409 SLOT_TAKEN with details releaseHoldToken: HOLD_NOT_EXTENDABLE, and the previous hold stays.',
   })
   @ApiZodBody(createHoldSchema)
   @ApiZodResponse(holdSchema, HttpStatus.CREATED)
@@ -159,6 +163,29 @@ export class PublicBookingController {
       accountCreated: clientSession?.created ?? false,
       ...(products ? { products } : {}),
     };
+  }
+
+  @Post('holds/:holdId/extend')
+  @HttpCode(HttpStatus.OK)
+  @Idempotent()
+  @ApiOperation({
+    summary: 'Keep the held slot for 10 more minutes from now (at most 10 times)',
+    description:
+      'Offered 2 minutes before the hold ends. A code already sent stays valid until the new end; ' +
+      'its attempts and sends are not given back. A second tap right after the first changes ' +
+      'nothing. 410 HOLD_EXPIRED when the hold is over, 409 HOLD_NOT_EXTENDABLE after 10 times ' +
+      'or when the visit should have started already; the hold then keeps its end.',
+  })
+  @ApiZodBody(releaseHoldSchema)
+  @ApiZodResponse(holdExtendedSchema)
+  extend(
+    @Req() req: AppRequest,
+    @Param('holdId', holdIdPipe) holdId: string,
+    @Body(new ZodValidationPipe(releaseHoldSchema)) body: { holdToken: string },
+  ): Promise<HoldExtendedResponse> {
+    // A hold needs this once in 10 minutes, so one address keeps about 15 of them extended.
+    this.limiter.hit(`hold:extend:ip:${req.ip}`, 15, 10 * MINUTE);
+    return this.booking.extendHold(holdId, body.holdToken);
   }
 
   @Post('holds/:holdId/release')

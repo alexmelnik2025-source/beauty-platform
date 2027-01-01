@@ -136,6 +136,20 @@ test('a client books in Turkish and reads the visit in Albanian', async ({ brows
     'ES',
     'IT',
     'PT',
+    'LV',
+    'ET',
+    'CS',
+    'SK',
+    'NL',
+    'RO',
+    'BG',
+    'HR',
+    'SL',
+    'DA',
+    'SV',
+    'FI',
+    'EL',
+    'HU',
   ]);
   await shot(client, '71-booking-turkish');
 

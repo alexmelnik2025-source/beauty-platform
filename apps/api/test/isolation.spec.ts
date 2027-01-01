@@ -195,6 +195,7 @@ function validBody(route: Route): object {
     return { productId: currentIds?.productId };
   }
   if (p.endsWith('/gift-vouchers/:voucherId/redeem')) return { amountGrosze: 100 };
+  if (p.endsWith('/gift-vouchers/:voucherId/cash-out')) return { amountGrosze: 100 };
   if (p.endsWith('/gift-vouchers/:voucherId/cancel')) return {};
   if (p.endsWith('/gift-vouchers/:voucherId/uses/:useId/undo')) return {};
   if (p.endsWith('/gift-vouchers/:voucherId')) return { recipient: 'Jan' };

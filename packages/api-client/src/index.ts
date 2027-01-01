@@ -28,6 +28,7 @@ export type Availability = Schemas['Availability'];
 export type Slot = Schemas['Slot'];
 /** A slot kept for 10 minutes while the client confirms. */
 export type Hold = Schemas['Hold'];
+export type HoldExtended = Schemas['HoldExtended'];
 export type CodeSent = Schemas['CodeSent'];
 export type BookingConfirmed = Schemas['BookingConfirmed'];
 /** An appointment as the client sees it (manage link). */
@@ -224,3 +225,6 @@ export type SalonReviews = Schemas['SalonReviews'];
 /** Task 50c: the salon's waiting list in the cabinet. */
 export type SalonWaitlist = Schemas['SalonWaitlist'];
 export type SalonWaitlistEntry = Schemas['SalonWaitlistEntry'];
+/** "Delete account" of a client: what it loses, cancels and keeps, and the answer after it. */
+export type AccountDeletion = Schemas['ClientAccountDeletion'];
+export type AccountDeleted = Schemas['ClientAccountDeleted'];

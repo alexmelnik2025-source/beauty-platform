@@ -1,3 +1,4 @@
+import { clockText } from './american';
 import type { BusinessApi, Locale, NotificationList } from './api';
 import { addDays, calendarDate, DEFAULT_TIME_ZONE, salonFormatter } from './day';
 
@@ -137,7 +138,8 @@ export function newsRows(
     const group = date >= today ? 'today' : date === yesterday ? 'yesterday' : 'earlier';
     groups[group].push({
       notice,
-      arrived: group === 'earlier' ? calendarDate(date, locale) : `${part.hour}:${part.minute}`,
+      arrived:
+        group === 'earlier' ? calendarDate(date, locale) : clockText(`${part.hour}:${part.minute}`),
     });
   }
   return (['today', 'yesterday', 'earlier'] as const).flatMap((group) => {

@@ -294,6 +294,11 @@ export const pl = {
     afternoon: 'Po południu',
     evening: 'Wieczorem',
     heldFor: 'Termin czeka na Ciebie jeszcze {time}',
+    /** 2 minutes before the held time ends, and later when a minute is left. */
+    extendAsk: 'Zostały 2 minuty. Przedłużyć?',
+    extendAskLess: 'Zostało mniej niż minuta. Przedłużyć?',
+    extendHold: 'Przedłuż',
+    extendRefused: 'Nie można już przedłużyć. Dokończ rezerwację w tym czasie.',
     yourDetails: 'Twoje dane',
     name: 'Imię i nazwisko',
     phone: 'Telefon',

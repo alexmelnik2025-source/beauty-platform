@@ -3,15 +3,16 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { PushToggle } from '@/components/PushToggle';
-import { useSession } from '@/components/Session';
+import { useSession, useSalonTag, useClock } from '@/components/Session';
 import { StaffAlertSettings } from '@/components/StaffAlertSettings';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
 import { can } from '@/lib/access';
 import { api } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, plural, useI18n, type Locale } from '@/lib/i18n';
+import { errorText, fill, plural, useI18n, type Locale } from '@/lib/i18n';
 import type { Dict } from '@/lib/i18n/pl';
 import { formatDay, formatPrice } from '@/lib/time';
 import type { Notification as Notice } from '@/lib/types';
+import { isTwelveHour } from '@/lib/us';
 
 // Cabinet links resolve against the active salon, so guard against mismatched snapshots.
 function NoticeLink({
@@ -37,7 +38,8 @@ function NoticeLink({
 }
 
 /** "2026-11" → "11.2026". */
-const monthLabel = (month: string) => `${month.slice(5, 7)}.${month.slice(0, 4)}`;
+const monthLabel = (month: string, tag: string) =>
+  `${month.slice(5, 7)}${isTwelveHour(tag) ? '/' : '.'}${month.slice(0, 4)}`;
 
 /** AU-C4: «Raporty» of one whole month: "from=2026-11-01&to=2026-11-30". */
 function monthQuery(month: string): string {
@@ -53,7 +55,8 @@ function monthQuery(month: string): string {
 function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: Locale }) {
   const w = t.notifications;
   const d = n.data;
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
+  const clock = useClock();
   const day = formatDay(d.date, tag, { short: true });
   const calendar = `/${locale}/app/calendar?date=${d.date}`;
   const moods = t.wishes.mood as Record<string, string>;
@@ -69,7 +72,7 @@ function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: Locale }) {
         </span>
         {s.wishes.map((wish) => (
           <span key={`${wish.time}-${wish.staffName}`} className="small">
-            {wish.time} {wish.customerName ?? ''} ({wish.staffName}):{' '}
+            {clock(wish.time)} {wish.customerName ?? ''} ({wish.staffName}):{' '}
             {[
               wish.mood ? moods[wish.mood] : null,
               wish.drink ? (drinks[wish.drink] ?? wish.drink) : null,
@@ -98,7 +101,7 @@ function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: Locale }) {
             keepText
             href={`${calendar}&visit=${v.appointmentId}`}
           >
-            {v.time} · {v.customerName ?? ''} · {v.serviceName} · {v.staffName}
+            {clock(v.time)} · {v.customerName ?? ''} · {v.serviceName} · {v.staffName}
           </NoticeLink>
         ))}
         <span className="small muted">{w.unclosedHint}</span>
@@ -179,7 +182,7 @@ function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: Locale }) {
         <span>
           {number} ·{' '}
           {pickup
-            ? `${w.orderPickup}: ${formatDay(pickup.date, tag, { short: true })} ${pickup.time}`
+            ? `${w.orderPickup}: ${formatDay(pickup.date, tag, { short: true })} ${clock(pickup.time)}`
             : w.orderShipping}
         </span>
         <NoticeLink notice={n} href={`/${locale}/app/shop/orders`}>
@@ -208,7 +211,7 @@ function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: Locale }) {
   return (
     <>
       <span>
-        {d.time} · {day} · {d.serviceName} · {d.staffName}
+        {d.time ? clock(d.time) : null} · {day} · {d.serviceName} · {d.staffName}
         {d.customerName ? ` · ${d.customerName}` : ''} ·{' '}
         {fill(w.waiting, { hours: String(d.waitingHours ?? 0) })}
       </span>
@@ -247,7 +250,8 @@ function SalonNotifications() {
     orgId: organizationId,
     location: { id: locationId },
   } = session;
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
+  const clock = useClock();
   const [items, setItems] = useState<Notice[] | null>(null);
   const [error, setError] = useState('');
   /**
@@ -355,8 +359,8 @@ function SalonNotifications() {
                         {n.type === 'visits.unclosed' && n.data.visits
                           ? `: ${n.data.visits.length}`
                           : ''}
-                        {n.data.monthly ? ` ${monthLabel(n.data.monthly.month)}` : ''}
-                        {n.data.statement ? ` ${monthLabel(n.data.statement.month)}` : ''}
+                        {n.data.monthly ? ` ${monthLabel(n.data.monthly.month, tag)}` : ''}
+                        {n.data.statement ? ` ${monthLabel(n.data.statement.month, tag)}` : ''}
                       </strong>
                       <AlertBody n={n} t={t} locale={locale} />
                     </>
@@ -369,8 +373,9 @@ function SalonNotifications() {
                         ) : null}
                       </strong>
                       <span>
-                        {n.data.time} · {formatDay(n.data.date, tag, { short: true })} ·{' '}
-                        {n.data.serviceName} · {n.data.staffName}
+                        {n.data.time ? clock(n.data.time) : null} ·{' '}
+                        {formatDay(n.data.date, tag, { short: true })} · {n.data.serviceName} ·{' '}
+                        {n.data.staffName}
                         {n.data.customerName ? ` · ${n.data.customerName}` : ''}
                       </span>
                       <NoticeLink notice={n} href={`/${locale}/app/calendar?date=${n.data.date}`}>

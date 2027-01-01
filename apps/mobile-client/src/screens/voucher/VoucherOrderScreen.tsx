@@ -173,6 +173,7 @@ export function VoucherOrderScreen(props: {
             gift={voucher.gift}
             code={voucher.code}
             validUntil={voucher.validUntil}
+            neverExpires={voucher.neverExpires}
           />
           <ShareVoucher voucher={voucher} locale={locale} />
         </>

@@ -8,6 +8,8 @@
   --ink: #111111;
   --paper: #ffffff;
   --steel: #d0d0d0;
+  /* The frame of an input: at least 3:1 on white (owner 02.01.2027). */
+  --field: #8a8a8a;
   --fog: #f4f4f4;
   --line: #e2e2e2;
   --graphite: #5b5b5b;
@@ -125,7 +127,8 @@ h3 {
   cursor: pointer;
 }
 
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled='true'] {
   opacity: 0.45;
   cursor: default;
 }
@@ -192,6 +195,67 @@ h3 {
   cursor: pointer;
 }
 
+.danger-link {
+  justify-self: center;
+  color: var(--signal);
+  font-weight: 700;
+}
+
+/* "Delete account" (owner 01.01.2027): what is lost, cancelled and kept. */
+.deletion-card {
+  padding: 2px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+}
+
+.deletion-card > div {
+  display: grid;
+  gap: 3px;
+  padding: 13px 0;
+}
+
+.deletion-card > div + div {
+  border-top: 1px solid var(--line);
+}
+
+.deletion-card p {
+  margin: 0;
+  color: var(--graphite);
+}
+
+.deletion-card--money {
+  border-color: #f0cf86;
+  background: #fff7e5;
+}
+
+.deletion-card--money p {
+  color: #7a3e0a;
+}
+
+.deletion-card--blocked {
+  border-color: var(--signal);
+}
+
+.deletion-card--blocked strong {
+  color: var(--signal);
+}
+
+.deletion-done {
+  display: grid;
+  gap: 8px;
+  padding: 20vh 0;
+  text-align: center;
+}
+
+.deletion-done :is(h1, p) {
+  margin: 0;
+}
+
+.deletion-done p {
+  color: var(--graphite);
+}
+
 .field {
   display: grid;
   gap: 6px;
@@ -224,7 +288,7 @@ fieldset.field > legend {
   width: 100%;
   min-height: 44px;
   padding: 10px 12px;
-  border: 1px solid var(--steel);
+  border: 1px solid var(--field);
   border-radius: var(--radius-s);
   background: var(--paper);
 }
@@ -1766,8 +1830,11 @@ fieldset.field > legend {
 
 /* A full day (task 50): still chosen for the waiting list, but looks empty. */
 .day-strip button.full {
-  opacity: 0.45;
   border-style: dashed;
+}
+
+.day-strip button.full b {
+  color: var(--graphite);
 }
 
 .day-strip button[aria-pressed='true'] {
@@ -1812,6 +1879,10 @@ fieldset.field > legend {
   letter-spacing: 0;
 }
 
+.times button:hover .time-deal {
+  color: #ffb3ad;
+}
+
 .summary .time-deal {
   display: inline;
   margin-left: 6px;
@@ -1829,6 +1900,26 @@ fieldset.field > legend {
   font-family: var(--font-display), var(--font-body);
   font-size: 1.25rem;
   letter-spacing: 0.02em;
+}
+
+.hold-extend {
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 10px 10px 16px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-m);
+  background: var(--paper);
+}
+
+/* A field that takes the focus does not hide under the strip. */
+html:has(.hold-extend) {
+  scroll-padding-top: 96px;
 }
 
 .timer {
@@ -2060,7 +2151,7 @@ fieldset.field > legend {
   width: auto;
   min-height: 38px;
   padding: 6px 8px;
-  border: 1px solid var(--steel);
+  border: 1px solid var(--field);
   border-radius: var(--radius-s);
 }
 
@@ -3541,7 +3632,8 @@ ul.wish-photos {
   line-height: 1;
   border: 0;
   background: none;
-  color: var(--line);
+  /* 4.5:1 on white: an empty star is seen before it is chosen. */
+  color: #767676;
   cursor: pointer;
 }
 
@@ -3752,7 +3844,7 @@ ul.wish-photos {
   /* Task 649: the same field as the rest of the site (it looked like a bare browser box). */
   min-height: 44px;
   padding: 10px 12px;
-  border: 1px solid var(--steel);
+  border: 1px solid var(--field);
   border-radius: var(--radius-s);
   background: var(--paper);
   font-size: 1rem;
@@ -3924,7 +4016,7 @@ ul.wish-photos {
   width: 6rem;
   min-height: 40px;
   padding: 8px 10px;
-  border: 1px solid var(--steel);
+  border: 1px solid var(--field);
   border-radius: var(--radius-s);
   background: var(--paper);
   font: inherit;

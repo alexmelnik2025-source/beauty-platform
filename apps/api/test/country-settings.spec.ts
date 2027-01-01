@@ -14,10 +14,12 @@ afterAll(async () => {
 });
 
 describe('country settings', () => {
-  it('lists the EU members and opens the Market only in Poland', async () => {
+  it('lists the EU members and the USA and opens the Market only in Poland', async () => {
     const countries = await ctx.prisma.country.findMany({ orderBy: { iso2: 'asc' } });
     expect(countries.map((country) => country.iso2)).toEqual(
-      'AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK'.split(' '),
+      'AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK US'.split(
+        ' ',
+      ),
     );
     expect(countries).toContainEqual({ iso2: 'PL', name: 'Polska' });
     const now = new Date();
@@ -41,6 +43,10 @@ describe('country settings', () => {
       version: 1,
       marketEnabled: false,
       currency: 'EUR',
+    });
+    expect(await countrySettingsAt(ctx.prisma, 'US', now)).toMatchObject({
+      marketEnabled: false,
+      currency: 'USD',
     });
     expect(await countrySettingsAt(ctx.prisma, 'ZZ', now)).toBeNull();
   });

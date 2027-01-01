@@ -48,6 +48,9 @@ function texts(node: ts.Expression, path = '', out = new Map<string, string>()) 
   if (ts.isStringLiteralLike(node)) out.set(path || '=', node.text);
   else if (ts.isArrayLiteralExpression(node))
     node.elements.forEach((item, i) => texts(item, `${path}[${i}]`, out));
+  // americanWords({…}, {changes for the USA}): the words themselves are the first object.
+  else if (ts.isCallExpression(node) && node.expression.getText() === 'americanWords')
+    texts(node.arguments[0]!, path, out);
   else if (ts.isObjectLiteralExpression(node))
     for (const property of node.properties)
       if (ts.isPropertyAssignment(property))

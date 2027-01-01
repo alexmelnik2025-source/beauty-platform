@@ -1,3 +1,5 @@
+import type { Locale } from '../generated/prisma/client';
+
 /** What is different about a salon in the USA (owner 01.01.2027). Its time zone says it is there. */
 
 /** 50 states and the District of Columbia. */
@@ -62,4 +64,46 @@ export function addressText(a: {
   return a.state
     ? `${a.addressLine}, ${a.city}, ${a.state} ${a.postalCode}`
     : `${a.addressLine}, ${a.postalCode} ${a.city}`;
+}
+
+/** Some entries of a set of words: a renamed or removed key does not compile. */
+export type WordChanges<T> = T extends (...args: never[]) => unknown
+  ? T
+  : T extends readonly unknown[]
+    ? T
+    : T extends object
+      ? { [K in keyof T]?: WordChanges<T[K]> }
+      : string;
+
+/** The words that differ in American English and American Spanish; all others stay. */
+export interface AmericanWords<T> {
+  en?: WordChanges<T>;
+  es?: WordChanges<T>;
+}
+
+function change<T>(words: T, changes: WordChanges<T>): T {
+  if (typeof changes !== 'object' || changes === null || Array.isArray(changes))
+    return changes as T;
+  const result = { ...words };
+  for (const key of Object.keys(changes) as (keyof T)[])
+    result[key] = change(words[key], (changes as Record<keyof T, never>)[key]);
+  return result;
+}
+
+/**
+ * The words of a letter, a push or an SMS in the reader's language. For a salon in the USA the
+ * American entries replace the British and Castilian ones ("canceled", "tarjeta de regalo");
+ * these are variants of `en` and `es`, not languages of their own.
+ */
+export function salonWords<T>(
+  words: Record<Locale, T>,
+  locale: Locale,
+  timeZone: string | undefined,
+  american: AmericanWords<T>,
+): T {
+  const changes =
+    timeZone && isUsTimeZone(timeZone) && (locale === 'en' || locale === 'es')
+      ? american[locale]
+      : undefined;
+  return changes ? change(words[locale], changes) : words[locale];
 }

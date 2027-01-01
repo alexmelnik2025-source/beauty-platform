@@ -3,6 +3,7 @@
  * hours come from the API (special days, vacations and salon-wide blocks included); the next
  * days — from the weekly table. The same logic lives in apps/mobile-client/src/salon.ts.
  */
+import { clockText } from './us';
 import { fill } from './i18n/languages';
 import {
   addDays,
@@ -90,7 +91,10 @@ export function salonNow(timeZone: string, instant = Date.now()) {
   return { timeZone, date: now.date, weekday, minute: now.minute };
 }
 
-/** "Otwarte · do 20:00" and the like, in the reader's language. */
+/**
+ * "Otwarte · do 20:00" and the like, in the reader's language; `localeTag` is the salon's
+ * (salonTag): "Open · until 8:00 PM" in the USA.
+ */
 export function openStatusText(
   s: OpenStatus,
   p: {
@@ -102,16 +106,19 @@ export function openStatusText(
     closedNow: string;
   },
   dayName: (weekday: number) => string,
+  localeTag = '',
 ): string {
   switch (s.kind) {
     case 'open':
-      return s.until === '24:00' ? p.openUntilMidnight : fill(p.openUntil, { time: s.until });
+      return s.until === '24:00'
+        ? p.openUntilMidnight
+        : fill(p.openUntil, { time: clockText(s.until, localeTag) });
     case 'opensToday':
-      return fill(p.opensToday, { time: s.at });
+      return fill(p.opensToday, { time: clockText(s.at, localeTag) });
     case 'opensLater':
       return fill(p.opensLater, {
         day: s.inDays === 1 ? p.tomorrow : dayName(s.weekday),
-        time: s.at,
+        time: clockText(s.at, localeTag),
       });
     case 'closed':
       return p.closedNow;

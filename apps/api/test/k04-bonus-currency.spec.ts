@@ -193,6 +193,9 @@ const card = async (auth: Auth, place: Place) =>
   (await cards(auth)).find(
     (c: { organization: { id: string } }) => c.organization.id === place.orgId,
   );
+const discounts = async (place: Place, id: string) =>
+  (await call('get', `${place.base}/appointments/${id}/coupons`, place.owner.auth).expect(200))
+    .body;
 const money = (text: string) => text.replace(/\s/g, ' ');
 
 it('one client, a salon in Lithuania and one in Poland: two balances, each in its own money', async () => {
@@ -261,9 +264,15 @@ it('one client, a salon in Lithuania and one in Poland: two balances, each in it
       place.owner.auth,
     ).expect(200);
     expect(report.body.bonusPayment).toMatchObject({ paid: 1, serviceGrosze: 2000 });
+    // The visits began an hour ago (see paidVisit): just after midnight that is yesterday's till.
+    const { startAt, location } = await ctx.prisma.appointment.findUniqueOrThrow({
+      where: { id },
+      select: { startAt: true, location: { select: { timezone: true } } },
+    });
+    const tillDay = localToday(+startAt, location.timezone);
     const till = await call(
       'get',
-      `${place.base}/reports/till-close?date=${today}`,
+      `${place.base}/reports/till-close?date=${tillDay}`,
       place.owner.auth,
     ).expect(200);
     // Every visit of the day in cash, less the bonuses.
@@ -573,6 +582,103 @@ it('a tier by spending never adds zloty to euro', async () => {
     currency: 'EUR',
     current: { name: 'Gold' },
   });
+  // The discount itself: Gold where the euro were spent, nothing for 120 zł in Poland.
+  const there = await book(lt, ANNA, anna);
+  expect((await discounts(lt, there.id)).tier).toMatchObject({ name: 'Gold', problem: null });
+  const here = await book(pl, ANNA, anna);
+  expect((await discounts(pl, here.id)).tier).toBeNull();
+  const applyTier = async (place: Place, id: string) =>
+    call('post', `${place.base}/appointments/${id}/tier-discount`, pl.owner.auth, {
+      version: (await row(id)).version,
+    });
+  const refused = await applyTier(pl, here.id);
+  expect([refused.status, refused.body.error.code]).toEqual([409, 'TIER_NO_DISCOUNT']);
+  expect((await applyTier(lt, there.id)).status).toBeLessThan(300);
+  expect(await row(there.id)).toMatchObject({ tierDiscountGrosze: 1200 });
+});
+
+/** A visit for 8000 Ft (about 90 zł) is a big number, and its bonuses are small money. */
+async function hungary() {
+  await publishMarket(ctx, 'HU', 'HUF', 'Europe/Budapest');
+  pl = await company('Warszawa', PL);
+  const hu = await branch(pl.owner, pl.orgId, 'Budapest', { country: 'HU', currency: 'HUF' });
+  await ctx.prisma.service.update({
+    where: { id: hu.serviceId },
+    data: { priceGrosze: 800000 },
+  });
+  return hu;
+}
+
+it('forints do not make a client Gold at the branch in Poland', async () => {
+  const hu = await hungary();
+  const anna = await signIn(ANNA.email);
+  await call('put', `/v1/organizations/${pl.orgId}/loyalty/tiers`, pl.owner.auth, {
+    basis: 'spend',
+    periodDays: 365,
+    tiers: [{ name: 'Gold', threshold: 500000, discountPercent: 10 }],
+  }).expect(200);
+  await paidVisit(hu, ANNA, anna);
+  expect((await discounts(pl, (await book(pl, ANNA, anna)).id)).tier).toBeNull();
+  expect((await discounts(hu, (await book(hu, ANNA, anna)).id)).tier).toMatchObject({
+    name: 'Gold',
+    discountGrosze: 80000,
+  });
+});
+
+it('a coupon bought with forint bonuses works only where the prices are in forints', async () => {
+  const hu = await hungary();
+  const anna = await signIn(ANNA.email);
+  const loyalty = `/v1/organizations/${pl.orgId}/loyalty`;
+  const reward = await call('post', `${loyalty}/rewards`, pl.owner.auth, {
+    name: 'Gratis',
+    kind: 'discount_percent',
+    discountPercent: 100,
+    freeServiceId: null,
+    cost: 200,
+    serviceIds: [],
+    couponValidityDays: null,
+    sortOrder: 0,
+  }).expect(201);
+  const { customerId } = await row(await paidVisit(hu, ANNA, anna));
+  await call('post', `${loyalty}/accounts/${customerId}/redemptions`, pl.owner.auth, {
+    rewardId: reward.body.id,
+  }).expect(201);
+  const coupon = await ctx.prisma.loyaltyCoupon.findFirstOrThrow();
+
+  const here = (await book(pl, ANNA, anna)).id;
+  const there = (await book(hu, ANNA, anna)).id;
+  expect((await discounts(pl, here)).available).toMatchObject([
+    { id: coupon.id, problem: 'NOT_FOR_SERVICE', discountGrosze: null },
+  ]);
+  const bySalon = await call('post', `${pl.base}/appointments/${here}/coupons`, pl.owner.auth, {
+    version: (await row(here)).version,
+    code: coupon.code,
+  });
+  const mine = (id: string) =>
+    call('post', `/v1/client/appointments/${id}/coupons`, anna, { couponId: coupon.id });
+  for (const refused of [bySalon, await mine(here)]) {
+    expect([refused.status, refused.body.error.code]).toEqual([409, 'COUPON_NOT_FOR_SERVICE']);
+  }
+  expect((await discounts(hu, there)).available).toMatchObject([
+    { id: coupon.id, problem: null, discountGrosze: 800000 },
+  ]);
+  expect((await mine(there)).status).toBeLessThan(300);
+  expect(await row(there)).toMatchObject({ discountGrosze: 800000 });
+
+  // A gift cost nobody any bonuses: it works in every branch.
+  await ctx.prisma.loyaltyCoupon.create({
+    data: {
+      accountId: coupon.accountId,
+      code: 'GIFT-GIFT',
+      name: 'Urodziny',
+      kind: 'discount_percent',
+      discountPercent: 10,
+      cost: 0,
+    },
+  });
+  expect((await discounts(pl, here)).available).toMatchObject([
+    { name: 'Urodziny', problem: null, discountGrosze: 1200 },
+  ]);
 });
 
 it('a new currency of the branch leaves the old bonuses where they are', async () => {

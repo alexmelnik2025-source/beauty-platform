@@ -169,7 +169,13 @@ export const LocationPill = memo(function LocationPill(props: Props) {
         </Pressable>
       </View>
       {open && (
-        <Modal transparent visible onRequestClose={close} statusBarTranslucent>
+        <Modal
+          transparent
+          visible
+          onRequestClose={close}
+          statusBarTranslucent
+          aria-label={words.search}
+        >
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             style={styles.overlay}
@@ -311,7 +317,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     borderRadius: 13,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.field,
     padding: 9,
     fontSize: 14,
     color: colors.ink,

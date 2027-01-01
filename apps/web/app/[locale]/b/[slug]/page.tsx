@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { BookingFlow } from '@/components/booking/BookingFlow';
+import { SalonWords } from '@/lib/i18n';
 import { isLocale } from '@/lib/i18n/languages';
 import { smartAppBannerContent, storeLinksFromEnv } from '@/lib/install-banner';
 import {
@@ -46,7 +47,9 @@ export default async function BookingPage({ params }: { params: Params }) {
           dangerouslySetInnerHTML={{ __html: jsonForScript(salonJsonLd(salon, locale, rating)) }}
         />
       ) : null}
-      <BookingFlow slug={slug} stores={storeLinksFromEnv()} />
+      <SalonWords timeZone={salon?.timezone}>
+        <BookingFlow slug={slug} stores={storeLinksFromEnv()} />
+      </SalonWords>
     </>
   );
 }

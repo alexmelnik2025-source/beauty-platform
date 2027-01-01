@@ -4,10 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { parseTip as parseAmount } from '@/components/calendar/TipField';
 import { useVoucherPost } from '@/components/vouchers/VisitVouchers';
 import { WaitingVoucherOrders } from '@/components/vouchers/WaitingVoucherOrders';
-import { useSession } from '@/components/Session';
+import { useSession, useSalonTag, useClock } from '@/components/Session';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
 import { api, ApiError, apiResponse } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import type { Dict } from '@/lib/i18n/pl';
 import { encodeQr, qrSvg } from '@/lib/qr';
 import { formatDay, formatPrice } from '@/lib/time';
@@ -19,6 +19,7 @@ import {
   type PaymentMethod,
 } from '@/lib/types';
 import { useSubmitLock } from '@/lib/submit-lock';
+import { cashOutWords } from '@/lib/us-cash-out';
 
 /**
  * Task 662 (owner's rule: errors at the field): which field of a voucher form the server's answer
@@ -86,8 +87,8 @@ function PaymentSelect({
 
 /** "Zostało 80,00 zł z 200,00 zł · Ważny do … · Dla: Jan". */
 function VoucherSummary({ voucher }: { voucher: GiftVoucher }) {
-  const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const { t } = useI18n();
+  const tag = useSalonTag();
   const { location } = useSession();
   const money = (n: number) => formatPrice(n, location.currency, tag);
   return (
@@ -151,8 +152,8 @@ const printedCode = (code: string) =>
  * (`/b/<salon>?bon=<code>`) — the client sees what is left without asking the salon.
  */
 function VoucherPrint({ voucher }: { voucher: GiftVoucher }) {
-  const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const { t } = useI18n();
+  const tag = useSalonTag();
   const { location } = useSession();
   // The card is on the page only while it is printed (its words would repeat the summary's).
   const [printing, setPrinting] = useState(false);
@@ -306,23 +307,25 @@ function EditVoucher({
       onSubmit={(e) => void save(e)}
     >
       <h3>{t.vouchers.edit}</h3>
-      <p className="small muted">{t.vouchers.editHint}</p>
+      {voucher.neverExpires ? null : <p className="small muted">{t.vouchers.editHint}</p>}
       <div className="row">
-        <label className="field grow">
-          <span>{t.vouchers.validUntilField}</span>
-          <input
-            id={`voucher-edit-date-${voucher.id}`}
-            type="date"
-            autoFocus
-            value={validUntil}
-            {...invalidProps(`voucher-edit-date-error-${voucher.id}`, dateError)}
-            onChange={(e) => {
-              setValidUntil(e.target.value);
-              setDateError('');
-            }}
-          />
-          <FieldError id={`voucher-edit-date-error-${voucher.id}`} text={dateError} />
-        </label>
+        {voucher.neverExpires ? null : (
+          <label className="field grow">
+            <span>{t.vouchers.validUntilField}</span>
+            <input
+              id={`voucher-edit-date-${voucher.id}`}
+              type="date"
+              autoFocus
+              value={validUntil}
+              {...invalidProps(`voucher-edit-date-error-${voucher.id}`, dateError)}
+              onChange={(e) => {
+                setValidUntil(e.target.value);
+                setDateError('');
+              }}
+            />
+            <FieldError id={`voucher-edit-date-error-${voucher.id}`} text={dateError} />
+          </label>
+        )}
         <label className="field grow">
           <span>{t.vouchers.recipient}</span>
           <input maxLength={80} value={recipient} onChange={(e) => setRecipient(e.target.value)} />
@@ -364,7 +367,8 @@ function VoucherDetails({
   onChange: (next: GiftVoucherDetails) => void;
 }) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
+  const clock = useClock();
   const { orgId, location, role } = useSession();
   const base = `/v1/organizations/${orgId}/locations/${location.id}/gift-vouchers`;
   const money = (n: number) => formatPrice(n, location.currency, tag);
@@ -515,9 +519,10 @@ function VoucherDetails({
                   <strong>{money(u.amountGrosze)}</strong>
                 )}
                 <span className="small muted">
-                  {formatDay(u.date, tag, { short: true })}, {u.time}
+                  {formatDay(u.date, tag, { short: true })}, {clock(u.time)}
                   {u.byName ? ` · ${u.byName}` : ''}
                   {u.note ? ` · ${u.note}` : ''}
+                  {u.cashOut ? ` · ${cashOutWords(locale).paidOut}` : ''}
                 </span>
                 {u.undoneDate ? (
                   <span className="small">
@@ -531,10 +536,15 @@ function VoucherDetails({
                   <span
                     className="row"
                     role="group"
-                    aria-label={fill(t.vouchers.undoAsk, { amount: money(u.amountGrosze) })}
+                    aria-label={fill(
+                      u.cashOut ? cashOutWords(locale).undoAsk : t.vouchers.undoAsk,
+                      { amount: money(u.amountGrosze) },
+                    )}
                   >
                     <span className="small">
-                      {fill(t.vouchers.undoAsk, { amount: money(u.amountGrosze) })}
+                      {fill(u.cashOut ? cashOutWords(locale).undoAsk : t.vouchers.undoAsk, {
+                        amount: money(u.amountGrosze),
+                      })}
                     </span>
                     <button
                       type="button"
@@ -755,22 +765,24 @@ function NewVoucher({ onSold }: { onSold: (voucher: GiftVoucher) => void }) {
             />
             <FieldError id="voucher-new-amount-error" text={amountError} />
           </label>
-          <label className="field grow">
-            <span>
-              {t.vouchers.validUntilField} ({t.common.optional})
-            </span>
-            <input
-              id="voucher-new-date"
-              type="date"
-              value={validUntil}
-              {...invalidProps('voucher-new-date-error', dateError)}
-              onChange={(e) => {
-                setValidUntil(e.target.value);
-                setDateError('');
-              }}
-            />
-            <FieldError id="voucher-new-date-error" text={dateError} />
-          </label>
+          {location.country === 'US' ? null : (
+            <label className="field grow">
+              <span>
+                {t.vouchers.validUntilField} ({t.common.optional})
+              </span>
+              <input
+                id="voucher-new-date"
+                type="date"
+                value={validUntil}
+                {...invalidProps('voucher-new-date-error', dateError)}
+                onChange={(e) => {
+                  setValidUntil(e.target.value);
+                  setDateError('');
+                }}
+              />
+              <FieldError id="voucher-new-date-error" text={dateError} />
+            </label>
+          )}
         </div>
         <div className="row">
           <label className="field grow">
@@ -818,7 +830,7 @@ function NewVoucher({ onSold }: { onSold: (voucher: GiftVoucher) => void }) {
  */
 export default function VouchersPage() {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
   const { orgId, location, role } = useSession();
   const manager = role !== 'staff';
   const base = `/v1/organizations/${orgId}/locations/${location.id}/gift-vouchers`;

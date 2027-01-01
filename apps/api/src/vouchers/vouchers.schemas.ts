@@ -49,6 +49,12 @@ export const updateGiftVoucherSchema = z
     message: 'Nothing to change',
   });
 
+/** USA: the whole rest in cash. What the screen showed, so another balance meanwhile pays nothing. */
+export const cashOutGiftVoucherSchema = z.strictObject({
+  amountGrosze: z.number().int().min(1).max(10_000_000),
+});
+export type CashOutGiftVoucherInput = z.infer<typeof cashOutGiftVoucherSchema>;
+
 export const giftVoucherCodeSchema = z
   .string()
   .trim()
@@ -63,6 +69,11 @@ export type UpdateGiftVoucherInput = z.infer<typeof updateGiftVoucherSchema>;
 // ── Responses ────────────────────────────────────────────
 
 export const GIFT_VOUCHER_STATUSES = ['active', 'used', 'expired', 'cancelled'] as const;
+
+export const neverExpiresFlag = z
+  .literal(true)
+  .optional()
+  .describe('A salon in the USA: the voucher has no end and cannot get one; left out elsewhere');
 
 const giftVoucher = z.strictObject({
   id: z.string(),
@@ -88,6 +99,10 @@ const giftVoucher = z.strictObject({
       'Task 547: how the client paid for it (cash goes into the till of the day it was sold); null when not noted',
     ),
   cancelledAt: z.iso.datetime().nullable(),
+  neverExpires: neverExpiresFlag,
+  cashOutGrosze: money(
+    'USA: the whole small rest, which an owner or a manager may give in cash; left out when it may not be given',
+  ).optional(),
 });
 
 export const giftVoucherSchema = responseSchema('GiftVoucher', giftVoucher);
@@ -138,6 +153,10 @@ export const giftVoucherDetailsSchema = responseSchema(
             .string()
             .nullable()
             .describe('Task 540: the visit it paid for; null = taken at the till'),
+          cashOut: z
+            .literal(true)
+            .optional()
+            .describe('Paid for nothing: the rest was given to the client in cash (USA)'),
         }),
       )
       .describe('Payments with the voucher, newest first'),
@@ -198,6 +217,7 @@ const publicGiftVoucher = z.strictObject({
     .describe(
       'active — may be used; used — nothing left; expired — past validUntil; cancelled — by the salon',
     ),
+  neverExpires: neverExpiresFlag,
 });
 export const publicGiftVoucherSchema = responseSchema('PublicGiftVoucher', publicGiftVoucher);
 

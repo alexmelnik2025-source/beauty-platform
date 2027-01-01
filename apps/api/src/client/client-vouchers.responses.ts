@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import { responseSchema } from '../common/openapi';
 import { clientOrderSchema, giftCardSchema } from '../vouchers/voucher-orders.schemas';
-import { GIFT_VOUCHER_STATUSES, giftVoucherCodeSchema } from '../vouchers/vouchers.schemas';
+import {
+  GIFT_VOUCHER_STATUSES,
+  giftVoucherCodeSchema,
+  neverExpiresFlag,
+} from '../vouchers/vouchers.schemas';
 
 /**
  * "Wallet" (owner 26.12.2026): the gift vouchers in the client's account. Never the salon's
@@ -30,6 +34,7 @@ const clientVoucherSchema = z.strictObject({
     .string()
     .nullable()
     .describe('The last day it may be used, YYYY-MM-DD in the salon’s own time; null = no end'),
+  neverExpires: neverExpiresFlag,
   status: z
     .enum(GIFT_VOUCHER_STATUSES)
     .describe('As in "Sprawdź bon": active, used, expired or cancelled by the salon'),
@@ -51,6 +56,10 @@ const clientVoucherSchema = z.strictObject({
           .string()
           .nullable()
           .describe('Only for my own visit; null = paid at the till or for someone else'),
+        cashOut: z
+          .literal(true)
+          .optional()
+          .describe('The salon gave the rest in cash (USA); it paid for nothing'),
       }),
     )
     .describe('Payments with the voucher, newest first; undone ones are left out'),

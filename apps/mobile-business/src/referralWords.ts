@@ -1,3 +1,4 @@
+import { speakAmerican } from './americanWords';
 import type { Locale } from './api';
 
 /** "Refer a friend" in the salon app (Akcje → Poleć znajomego). */
@@ -512,3 +513,17 @@ export const referralWords = {
     changed: 'Valaki módosította ezeket a beállításokat. Ellenőrizze őket, és mentse újra.',
   },
 } satisfies Record<Locale, Record<string, string>>;
+
+speakAmerican(referralWords, {
+  en: {
+    discount: 'Friend’s discount on the first appointment',
+    rewardHint:
+      'As rewards on the client’s account, once the friend’s appointment took place and is paid.',
+    bonusesGiven: 'Rewards given',
+    needsLoyalty: 'Turn on salon rewards first: the reward goes to the client’s rewards balance.',
+  },
+  es: {
+    badPercent: 'Ingrese un número del 1 al 100.',
+    badReward: 'Ingrese un importe mayor que cero.',
+  },
+});

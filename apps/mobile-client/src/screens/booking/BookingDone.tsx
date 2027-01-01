@@ -11,7 +11,7 @@ import { bookedVisitApi, visitPrice } from '../../bookedVisit';
 import { API_URL } from '../../config';
 import { formFailure, isNetworkError } from '../../errors';
 import { FormFeedback } from '../../FormFeedback';
-import { formatDay, formatPrice, visitActions } from '../../format';
+import { formatDay, formatPrice, visitActions, salonAddress } from '../../format';
 import type { Dictionary } from '../../i18n';
 import { directionsUrl } from '../../salon';
 import { shareSalon, visitShareMessage } from '../../share';
@@ -25,7 +25,10 @@ import { BookedProducts } from './BookedProducts';
 import { bookingDoneWords } from './bookingDoneWords';
 import { AppliedPromo, PromoRow, PromoSheet } from './PromoCode';
 import { promoDiscount, promoWords } from './promoWords';
+import { useFocusHeading } from './BookingStepLayout';
 import { SoftButton } from './SoftButton';
+import { formatPhone } from '../../phone';
+import { clockText } from '../../us';
 
 /** The last screen of the booking: the visit can still be changed or cancelled right here. */
 type BookingDoneProps = {
@@ -56,6 +59,7 @@ function hasVisitDetails(visit: BookingConfirmed['appointment']) {
 export function BookingDone(props: BookingDoneProps) {
   const { booked, t, locale } = props;
   const visit = booked?.appointment;
+  const salonZone = props.salon.timezone;
   if (!hasVisitDetails(visit) || !booked.manageToken?.trim()) {
     return (
       <View style={styles.screen}>
@@ -63,7 +67,7 @@ export function BookingDone(props: BookingDoneProps) {
         <ErrorText>{t.error.generic}</ErrorText>
         {visit?.time && visit.date ? (
           <Text style={styles.big}>
-            {visit.time} · {formatDay(visit.date, locale)}
+            {clockText(visit.time, locale, salonZone)} · {formatDay(visit.date, locale, salonZone)}
           </Text>
         ) : null}
         <Button label={t.book.toVisits} onPress={props.onVisits} />
@@ -224,10 +228,13 @@ function VisitDetails(props: BookingDoneProps) {
     return () => sub.remove();
   });
 
+  const salonZone = salon.timezone;
+  // Only when the screen opens: a later change has its own status line.
+  const heading = useFocusHeading('');
   const cancelled = visit.status === 'cancelled';
   const actions = visitActions(visit);
   const waiting = visit.awaitingApproval;
-  const day = formatDay(visit.date, locale);
+  const day = formatDay(visit.date, locale, salonZone);
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
@@ -246,7 +253,7 @@ function VisitDetails(props: BookingDoneProps) {
         </View>
         <View style={styles.titleText}>
           {/* Task 161b: the salon's cancellation guard asks it to accept this visit first. */}
-          <Heading>
+          <Heading ref={heading}>
             {cancelled ? t.visit.cancelled : waiting ? b.doneTitleWaiting : b.doneTitle}
           </Heading>
           {cancelled ? null : <Text style={muted}>{waiting ? b.doneLeadWaiting : b.doneLead}</Text>}
@@ -264,15 +271,13 @@ function VisitDetails(props: BookingDoneProps) {
       ) : null}
       <Card>
         <Text style={[styles.big, cancelled && styles.faded]}>
-          {visit.time} · {day}
+          {clockText(visit.time, locale, salonZone)} · {day}
         </Text>
         <Text style={text}>
           {visit.service.name} · {visit.staff.displayName} ·{' '}
           {formatPrice(visitPrice(visit), visit.currency, locale)}
         </Text>
-        <Text style={muted}>
-          {salon.addressLine}, {salon.city}
-        </Text>
+        <Text style={muted}>{salonAddress(salon)}</Text>
         <FormFeedback failure={changes.error} retryLabel={t.retry} busy={busy} />
         {actions.move && !moving && !asking ? (
           <View style={[styles.actions, large && { flexDirection: 'column' }]}>
@@ -299,7 +304,7 @@ function VisitDetails(props: BookingDoneProps) {
             )}
             {salon.phone ? (
               <SoftButton
-                label={`${t.visit.callSalon} ${salon.phone}`}
+                label={`${t.visit.callSalon} ${formatPhone(salon.phone)}`}
                 onPress={() => void Linking.openURL(`tel:${salon.phone}`)}
               />
             ) : null}
@@ -384,9 +389,9 @@ function VisitDetails(props: BookingDoneProps) {
                     service: visit.service.name,
                     staff: visit.staff.displayName,
                     day,
-                    time: visit.time,
+                    time: clockText(visit.time, locale, salonZone),
                     salon: salon.name,
-                    address: `${salon.addressLine}, ${salon.city}`,
+                    address: salonAddress(salon),
                   },
                   directionsUrl(salon, 'web'),
                 ),

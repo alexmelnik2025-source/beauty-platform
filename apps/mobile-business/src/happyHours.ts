@@ -1,3 +1,4 @@
+import { intlLocale, twelveHours, typedClock } from './american';
 import { columnWeekday } from './day';
 import type { HappyHourRule, HappyHours, Locale } from './api';
 
@@ -14,38 +15,11 @@ export function canAddPromotion(rules: Rule[] | null): boolean {
   return rules !== null && rules.length < 20;
 }
 
-const INTL_LOCALE = {
-  pl: 'pl-PL',
-  uk: 'uk-UA',
-  ru: 'ru-RU',
-  en: 'en-GB',
-  lt: 'lt-LT',
-  de: 'de-DE',
-  fr: 'fr-FR',
-  es: 'es-ES',
-  it: 'it-IT',
-  pt: 'pt-PT',
-  lv: 'lv-LV',
-  et: 'et-EE',
-  cs: 'cs-CZ',
-  sk: 'sk-SK',
-  nl: 'nl-NL',
-  ro: 'ro-RO',
-  bg: 'bg-BG',
-  hr: 'hr-HR',
-  sl: 'sl-SI',
-  da: 'da-DK',
-  sv: 'sv-SE',
-  fi: 'fi-FI',
-  el: 'el-GR',
-  hu: 'hu-HU',
-} as const;
-
 /** Short weekday names, Monday (1) to Sunday (7): "pon.", "wt."… */
 export function shortWeekday(weekday: number, locale: Locale): string {
   // 2026-11-02 is a Monday.
   return columnWeekday(
-    new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: 'UTC', weekday: 'short' }).format(
+    new Intl.DateTimeFormat(intlLocale(locale), { timeZone: 'UTC', weekday: 'short' }).format(
       new Date(Date.UTC(2026, 10, 1 + weekday, 12)),
     ),
     locale,
@@ -74,12 +48,14 @@ export function namesText(
 
 /** "9:00" → "09:00", "24:00" is valid only as an end; null when it is not a time of day on a 5-minute mark. */
 export function parseClock(text: string, endpoint: 'start' | 'end' = 'end'): string | null {
-  const match = /^(\d{1,2})[:.](\d{2})$/.exec(text.trim());
+  const match = /^(\d{1,2})[:.](\d{2})$/.exec(typedClock(text).trim());
   if (!match) return null;
   const h = Number(match[1]);
   const m = Number(match[2]);
   if (h > 24 || m > 59 || (h === 24 && (m !== 0 || endpoint === 'start')) || m % 5 !== 0)
     return null;
+  // "12:00 AM" at the end of the day is its last moment.
+  if (endpoint === 'end' && h === 0 && m === 0 && twelveHours()) return '24:00';
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 

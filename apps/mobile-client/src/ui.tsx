@@ -38,6 +38,8 @@ export const colors = {
   ink: '#111111',
   muted: '#666666',
   line: '#e2e2e2',
+  /** The frame of an input: at least 3:1 on white and on the page (owner 02.01.2027). */
+  field: '#8a8a8a',
   accent: '#111111',
   placeholder: '#9a9a9a',
   soft: '#ececec',
@@ -231,9 +233,20 @@ export function FieldInput({ error, style, ...props }: TextInputProps & { error?
   );
 }
 
-export function Heading({ children, centered }: { children: ReactNode; centered?: boolean }) {
+export function Heading({
+  children,
+  centered,
+  ref,
+}: {
+  children: ReactNode;
+  centered?: boolean;
+  /** For a heading that takes the focus when its screen opens (useFocusHeading). */
+  ref?: Ref<ComponentRef<typeof Text>>;
+}) {
   return (
     <Text
+      ref={ref}
+      {...(ref && { accessible: true, ...(Platform.OS === 'web' && { tabIndex: -1 }) })}
       role="heading"
       aria-level={1}
       style={[styles.heading, centered && { maxWidth: '100%', textAlign: 'center' }]}

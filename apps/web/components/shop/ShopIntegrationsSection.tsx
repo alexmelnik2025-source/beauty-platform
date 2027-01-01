@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
-import { useSession } from '../Session';
+import { useSession, useSalonTag } from '../Session';
 import { ErrorBox, FieldError, Spinner } from '../ui';
 
 interface BaseStatus {
@@ -156,9 +156,9 @@ export function ShopIntegrationsSection({ base }: { base: string }) {
 }
 
 function BaseCard({ base, onError }: { base: string; onError: (text: string) => void }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const s = t.shopIntegrations;
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
   const { location } = useSession();
   const [status, setStatus] = useState<BaseStatus | null>(null);
   const [options, setOptions] = useState<BaseOptions | null>(null);
@@ -845,10 +845,10 @@ function Picker({
   onImport: (items: { key: string; online: boolean }[]) => void;
   onClose: () => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const s = t.shopIntegrations;
   const { location } = useSession();
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
   const [online, setOnline] = useState<Record<string, boolean>>({});
   const [filter, setFilter] = useState('');

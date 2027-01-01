@@ -1,3 +1,4 @@
+import { intlLocale } from '../american';
 import { FormGroup, FormScrollView as ScrollView } from '../FormScrollView';
 import { onReadRetry, OfflineError } from '../network';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
@@ -14,7 +15,6 @@ import {
   View,
 } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type Location } from '../api';
-import { INTL_LOCALE } from '../day';
 import { errorText } from '../errors';
 
 import { fill, type Dictionary } from '../i18n';
@@ -771,7 +771,7 @@ function Letter({
   if ((text && text.length > 500) || (paused && !letter && kind !== 'birthday')) return null;
   const example = kind === 'birthday' ? birthdayExampleDates(form, sendDaysBefore) : null;
   const dayMonth = (date: Date) =>
-    new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+    new Intl.DateTimeFormat(intlLocale(locale), {
       timeZone: 'UTC',
       day: 'numeric',
       month: 'long',

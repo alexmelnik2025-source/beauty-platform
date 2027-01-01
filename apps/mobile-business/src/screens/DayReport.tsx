@@ -1,3 +1,4 @@
+import { intlLocale } from '../american';
 import {
   useContext,
   useEffect,
@@ -8,7 +9,7 @@ import {
 } from 'react';
 import { Text, View, type ScrollViewProps } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
-import { amountDigits, dayTitle, INTL_LOCALE } from '../day';
+import { amountDigits, dayTitle } from '../day';
 import {
   readDayReport,
   reportCounts,
@@ -80,7 +81,7 @@ function DayReportSteps({
     () => (amount: number) =>
       !Number.isFinite(amount)
         ? '—'
-        : new Intl.NumberFormat(moneyLocale(salon.currency, INTL_LOCALE[locale]), {
+        : new Intl.NumberFormat(moneyLocale(salon.currency, intlLocale(locale)), {
             style: 'currency',
             currency: salon.currency,
             ...amountDigits(amount),

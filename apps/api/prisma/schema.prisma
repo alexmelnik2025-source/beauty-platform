@@ -1261,6 +1261,8 @@ model Appointment {
   blockedUntil        DateTime          @map("blocked_until") @db.Timestamptz(3)
   holdExpiresAt       DateTime?         @map("hold_expires_at") @db.Timestamptz(3)
   holdTokenHash       String?           @unique @map("hold_token_hash")
+  /// How many times the client asked for more time to finish booking (at most MAX_HOLD_EXTENSIONS).
+  holdExtensions      Int               @default(0) @map("hold_extensions")
   /// Contact details entered during a hold, before the email is confirmed.
   holdContact         Json?             @map("hold_contact")
   /// Language of the client's emails.
@@ -2225,6 +2227,9 @@ model TillMovement {
   tipAppointmentId String?          @map("tip_appointment_id") @db.Uuid
   tipStaffId       String?          @map("tip_staff_id") @db.Uuid
   tipStaffName     String?          @map("tip_staff_name")
+  /// The rest of a gift voucher given to the client in cash (USA), or that cash put back.
+  voucherUseId     String?          @map("voucher_use_id") @db.Uuid
+  voucherCode      String?          @map("voucher_code")
 
   id              String           @id @default(uuid(7)) @db.Uuid
   locationId      String           @map("location_id") @db.Uuid
@@ -2840,6 +2845,8 @@ model GiftVoucherOrder {
 /// Task 490: one payment with a gift voucher.
 model GiftVoucherUse {
   checkout        Boolean @default(false)
+  /// The rest given to the client in cash from the till (USA): it paid for nothing.
+  cashOut         Boolean @default(false) @map("cash_out")
   id              String    @id @default(uuid(7)) @db.Uuid
   voucherId       String    @map("voucher_id") @db.Uuid
   amountGrosze    Int       @map("amount_grosze")

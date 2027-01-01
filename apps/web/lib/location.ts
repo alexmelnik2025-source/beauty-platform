@@ -3,6 +3,9 @@
  * geolocation; null when there is none, the
  * client refuses or it takes too long (then the client types a city instead).
  */
+import { fill } from './i18n/languages';
+import { isUsTimeZone } from './us';
+
 export type Place = { latitude: number; longitude: number };
 
 type Geolocation = {
@@ -40,6 +43,31 @@ export function formatKm(km: number, localeTag: string): string {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   }).format(km);
+}
+
+/** The short name of a mile where "mi" would be unreadable. */
+const MILES: Record<string, (whole: boolean) => string> = {
+  ru: (whole) => (whole ? 'миль' : 'мили'),
+  uk: (whole) => (whole ? 'миль' : 'милі'),
+  bg: () => 'мили',
+};
+
+/**
+ * "1,2 km od Ciebie" from the language's "{km} km od Ciebie"; near a salon in the USA the same
+ * sentence in miles: "0.4 mi from you".
+ */
+export function distanceText(
+  text: string,
+  km: number,
+  localeTag: string,
+  timeZone: string | null | undefined,
+): string {
+  if (!isUsTimeZone(timeZone)) return fill(text, { km: formatKm(km, localeTag) });
+  const miles = km * 0.621371;
+  const unit = MILES[localeTag.slice(0, 2)]?.(miles >= 10) ?? 'mi';
+  return fill(text.replace(/\{km\}\s*(km|км|χλμ\.)/, `{km} ${unit}`), {
+    km: formatKm(miles, localeTag),
+  });
 }
 
 /** The stars of a salon's card ("4,5"); null without reviews. */

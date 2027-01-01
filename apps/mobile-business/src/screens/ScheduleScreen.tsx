@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
 import { SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
 import { FormScrollView as ScrollView } from '../FormScrollView';
@@ -883,7 +884,7 @@ export function ScheduleScreen(props: {
                     <View style={styles.dayRow}>
                       <Text style={styles.dayName}>{title}</Text>
                       <Text style={o.intervals.length ? styles.value : styles.muted}>
-                        {o.intervals.length ? hoursInput(o.intervals) : s.dayOff}
+                        {o.intervals.length ? clockText(hoursInput(o.intervals)) : s.dayOff}
                       </Text>
                     </View>
                     {/* Task 335: the date gets the usual weekly hours back. */}

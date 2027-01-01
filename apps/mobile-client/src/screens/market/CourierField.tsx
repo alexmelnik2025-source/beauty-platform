@@ -83,7 +83,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
     color: colors.ink,
     borderWidth: 1,
-    borderColor: '#d5d5d2',
+    borderColor: colors.field,
     borderRadius: 12,
     paddingHorizontal: 13,
     paddingVertical: 10,

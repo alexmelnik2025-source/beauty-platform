@@ -11,6 +11,7 @@ const salon = {
   city: 'Warszawa',
   addressLine: 'Bema 1',
   postalCode: '01-233',
+  state: null,
   languages: [],
   todayHours: [],
   timezone: 'Europe/Warsaw',

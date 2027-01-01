@@ -14,6 +14,8 @@ import {
   useVisitProductList,
 } from './VisitProductsCard';
 import { Button, colors } from '../ui';
+import { clockText } from '../us';
+import { americanWords } from '../us';
 
 /** Products marked by the specialist. Pickup orders use the completed visit;
  * only products selected for a future visit accompany a new booking. */
@@ -22,6 +24,8 @@ type Props = {
   t: Dictionary;
   locale: Locale;
   visitId: string;
+  /** The salon's: the next visit reads "3:30 PM" in the USA. */
+  timeZone?: string;
   onBookNext: (preset: BookingPreset) => void;
 };
 export function UsedProductsCard(props: Props) {
@@ -31,7 +35,10 @@ export function UsedProductsCard(props: Props) {
 const usedLabels = {
   pl: { title: 'Użyte podczas Twojej wizyty', reserve: 'Odłóż' },
   uk: { title: 'Використано під час вашого візиту', reserve: 'Відкласти' },
-  en: { title: 'Used during your visit', reserve: 'Put aside' },
+  en: americanWords(
+    { title: 'Used during your visit', reserve: 'Put aside' },
+    { reserve: 'Set aside' },
+  ),
   ru: { title: 'Использовано во время вашего визита', reserve: 'Отложить' },
   tr: { title: 'Ziyaretinizde kullanılanlar', reserve: 'Ayırt' },
   sq: { title: 'Përdorur gjatë vizitës suaj', reserve: 'Rezervo' },
@@ -162,7 +169,7 @@ function UsedProductsContent(props: Props) {
   const next = data.nextVisit;
   const when =
     next && hasText(next.time) && hasText(next.date)
-      ? `${next.time} · ${formatDay(next.date, locale)}`
+      ? `${clockText(next.time, locale, props.timeZone)} · ${formatDay(next.date, locale, props.timeZone)}`
       : '';
   const hasChosenProducts = data.products.some((product) => product.reservedForNext);
 

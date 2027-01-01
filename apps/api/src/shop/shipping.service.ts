@@ -2,7 +2,7 @@ import { checkPicks } from './master-picks';
 import { requireLots, restoreRemainingLots } from './cosmetic-stock';
 import { Inject, Injectable } from '@nestjs/common';
 import { createHmac, randomInt, randomUUID } from 'node:crypto';
-import { AppException, notFound } from '../common/app-exception';
+import { AppException, DeliveryTimeout, notFound } from '../common/app-exception';
 import { hashToken } from '../common/crypto';
 import { RateLimiterService } from '../common/rate-limiter.service';
 import type { MembershipContext } from '../common/request-context';
@@ -239,7 +239,9 @@ export class ShippingService {
         lang: input.locale,
       });
     } catch (error) {
-      // An undelivered code gives way to the previous one, unless a newer code came meanwhile.
+      // No answer in time: the letter may still come, so its code stays the only valid one.
+      if (error instanceof DeliveryTimeout) throw error;
+      // A refused code gives way to the previous one, unless a newer code came meanwhile.
       const where = { ...key, digest };
       await (
         replaced
@@ -525,18 +527,31 @@ export class ShippingService {
           throw notFound('Shop');
         await pickupTimes(tx, location, new Date(edit.pickupAt));
       }
+      if ('status' in edit) return ticket(await this.cancelForClient(tx, id, location));
       const updated = await tx.shopOrder.update({
         where: { id },
-        data: { ...edit, ...('status' in edit ? { cancelledAt: new Date() } : {}) },
+        data: edit,
         include: orderRows,
       });
-      if ('status' in edit) {
-        await queueOrderMail(tx, updated, location, this.url(id));
-        const number = orderNumber(id);
-        await alertAboutOrder(tx, 'shop.order_cancelled', { ...updated, number }, location);
-      }
       return (await withTax(tx, [updated], [ticket(updated)]))[0]!;
     });
+  }
+
+  /** The client gives the order up: its pieces are free and the salon is told. The row is locked. */
+  async cancelForClient(
+    tx: Prisma.TransactionClient,
+    id: string,
+    location: Location,
+  ): Promise<Order> {
+    const updated = await tx.shopOrder.update({
+      where: { id },
+      data: { status: 'cancelled', cancelledAt: new Date() },
+      include: orderRows,
+    });
+    await queueOrderMail(tx, updated, location, this.url(id));
+    const number = orderNumber(id);
+    await alertAboutOrder(tx, 'shop.order_cancelled', { ...updated, number }, location);
+    return updated;
   }
 
   async list(m: MembershipContext, locationId: string) {

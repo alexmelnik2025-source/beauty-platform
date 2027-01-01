@@ -1696,6 +1696,7 @@ function toCouponVisit(a: Loaded, version: number): CouponVisit {
   return {
     id: a.id,
     organizationId: a.location.organizationId,
+    currency: a.location.currency,
     serviceId: a.serviceId,
     customerId: a.customerId,
     priceGrosze: a.priceGrosze,

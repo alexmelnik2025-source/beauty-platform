@@ -1,7 +1,7 @@
 import { memo, useEffect, useId, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, DirectorySalon, Locale } from '../api';
-import { formatKm, formatPrice } from '../format';
+import { distanceText, formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { useOpenNow, salonRatingContent } from '../OpenNow';
 import { withNetworkTimeout } from '../withNetworkTimeout';
@@ -119,10 +119,9 @@ function NearbyLink({
     addressLine: typeof s.addressLine === 'string' ? s.addressLine : '',
     postalCode: typeof s.postalCode === 'string' ? s.postalCode : '',
     city: typeof s.city === 'string' ? s.city : '',
+    state: s.state,
   });
-  const distance = fill(t.salon.nearbyDistance, {
-    km: formatKm(s.distanceKm ?? 0, locale),
-  });
+  const distance = distanceText(t.salon.nearbyDistance, s.distanceKm ?? 0, locale, s.timezone);
   const price =
     s.priceFromGrosze != null &&
     Number.isSafeInteger(s.priceFromGrosze) &&

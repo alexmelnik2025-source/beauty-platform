@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 import type { DaySummary, DayNet, Locale } from '../api';
 import { percentText } from '../commissions';
 import { fill, type Dictionary } from '../i18n';
@@ -974,3 +975,15 @@ export function methodName(method: Method, locale: Locale, t: Dictionary) {
       return t.reports.paymentsUnknown;
   }
 }
+
+speakAmerican(dayNetWords, {
+  en: {
+    cost: 'Product cost',
+    withoutCost: 'not given for {n} units',
+    vouchers: 'Gift cards sold {amount}: not in revenue',
+  },
+  es: {
+    vouchers: 'Tarjetas de regalo vendidas {amount}: fuera de los ingresos',
+    invalid: 'Ingrese un número del 0 al 100, con un decimal como máximo',
+  },
+});

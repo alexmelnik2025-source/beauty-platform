@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { OpenNow } from '@/components/OpenNow';
 import { api } from '@/lib/api';
-import { fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
-import { formatKm, formatRating } from '@/lib/location';
+import { fill, useI18n } from '@/lib/i18n';
+import { distanceText, formatRating } from '@/lib/location';
 import { formatPrice } from '@/lib/time';
+import { addressText, salonTag } from '@/lib/us';
 import type { PublicSalonDirectory } from '@/lib/types';
 
 /** Neighbours farther than this are not "nearby": the section shows only the closer ones. */
@@ -20,7 +21,6 @@ const NEARBY_COUNT = 3;
  */
 export function NearbySalons({ slug }: { slug: string }) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
   const [salons, setSalons] = useState<PublicSalonDirectory['items']>([]);
 
   useEffect(() => {
@@ -52,17 +52,20 @@ export function NearbySalons({ slug }: { slug: string }) {
               <h3>
                 <Link href={`/${locale}/b/${salon.slug}`}>{salon.name}</Link>
               </h3>
-              <span className="muted small">
-                {salon.addressLine}, {salon.city}
-              </span>
+              <span className="muted small">{addressText(salon, { short: true })}</span>
               <span className="small muted">
-                {fill(t.booking.nearbyDistance, { km: formatKm(salon.distanceKm ?? 0, tag) })}
+                {distanceText(
+                  t.booking.nearbyDistance,
+                  salon.distanceKm ?? 0,
+                  salonTag(locale, salon.timezone),
+                  salon.timezone,
+                )}
               </span>
               <OpenNow salon={salon} />
-              {formatRating(salon, tag) ? (
+              {formatRating(salon, salonTag(locale, salon.timezone)) ? (
                 <span className="small directory-rating">
                   {fill(t.directory.rating, {
-                    rating: formatRating(salon, tag)!,
+                    rating: formatRating(salon, salonTag(locale, salon.timezone))!,
                     n: String(salon.reviewCount),
                   })}
                 </span>
@@ -70,7 +73,11 @@ export function NearbySalons({ slug }: { slug: string }) {
               {salon.priceFromGrosze !== null ? (
                 <span className="small directory-price">
                   {fill(t.directory.priceFrom, {
-                    price: formatPrice(salon.priceFromGrosze, salon.currency, tag),
+                    price: formatPrice(
+                      salon.priceFromGrosze,
+                      salon.currency,
+                      salonTag(locale, salon.timezone),
+                    ),
                   })}
                 </span>
               ) : null}

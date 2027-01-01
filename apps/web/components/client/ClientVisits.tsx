@@ -5,8 +5,9 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { api, ApiError } from '@/lib/api';
 import { announceClientSession } from '@/lib/client-session';
 import { bookWithHref, favoriteSpecialists, type FavoriteSpecialist } from '@/lib/favorite';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { formatDay, formatPrice } from '@/lib/time';
+import { clockText, deviceTimeZone, salonTag } from '@/lib/us';
 import type {
   ClientAppointment,
   ClientDataExport,
@@ -53,9 +54,10 @@ export function ClientHeader({ children }: { children?: ReactNode }) {
 }
 
 /** "My visits": sign in with an email code, then all visits in every salon. */
-export function ClientVisits() {
+export function ClientVisits({ deleteLabel }: { deleteLabel: string }) {
   const { t } = useI18n();
   const [person, setPerson] = useState<ClientPerson | null | undefined>(undefined);
+  const title = useRef<HTMLHeadingElement>(null);
   const [scope, setScope] = useState<Scope>('upcoming');
   // Task 416: "Wszystkie ulubione" on the home page opens the "Ulubione" tab.
   useEffect(() => {
@@ -85,7 +87,9 @@ export function ClientVisits() {
   return (
     <div className="booking" style={{ overflowWrap: 'anywhere' }}>
       <ClientHeader>
-        <h1 className="salon-name">{t.visits.title}</h1>
+        <h1 className="salon-name" ref={title} tabIndex={-1}>
+          {t.visits.title}
+        </h1>
       </ClientHeader>
       <main className="narrow stack">
         {/* Task Q2: the installed app continues the booking the client started on a salon's page. */}
@@ -98,11 +102,19 @@ export function ClientVisits() {
           <SignIn
             onSignedIn={(signedIn) => {
               setPerson(signedIn);
+              // The form goes away: the focus moves to the page's title, above the visits.
+              title.current?.focus();
               announceClientSession();
             }}
           />
         ) : (
-          <VisitList scope={scope} setScope={setScope} person={person} onSignedOut={signedOut} />
+          <VisitList
+            scope={scope}
+            setScope={setScope}
+            person={person}
+            onSignedOut={signedOut}
+            deleteLabel={deleteLabel}
+          />
         )}
       </main>
     </div>
@@ -129,9 +141,19 @@ export function SignIn({ onSignedIn }: { onSignedIn: (person: ClientPerson) => v
   const [emailProblem, setEmailProblem] = useState('');
   const [codeProblem, setCodeProblem] = useState('');
   const [busy, setBusy] = useState(false);
+  // The e-mail and the code take each other's place: the focus goes to the field now shown.
+  const field = useRef<HTMLInputElement>(null);
+  const shownFor = useRef(sentTo);
+  useEffect(() => {
+    if (shownFor.current === sentTo) return;
+    shownFor.current = sentTo;
+    field.current?.focus();
+  }, [sentTo]);
 
   async function sendCode(e?: FormEvent<HTMLFormElement>) {
     e?.preventDefault();
+    // The button stays focusable while it waits (aria-disabled), so a second press ends here.
+    if (busy) return;
     setError(null);
     if (!sentTo) {
       const typed = email.trim();
@@ -168,6 +190,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (person: ClientPerson) => v
 
   async function verify(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     // Task 702: fewer than 6 digits — said under the code (the button was silently switched off).
     if (code.length !== 6) {
       setError(null);
@@ -203,6 +226,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (person: ClientPerson) => v
         <label className="field">
           <span>{t.visits.email}</span>
           <input
+            ref={field}
             className="input"
             type="email"
             autoComplete="email"
@@ -220,7 +244,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (person: ClientPerson) => v
         </label>
         <button
           className="btn btn--block"
-          disabled={busy}
+          aria-disabled={busy}
           aria-describedby={error?.on === 'send' ? 'visits-send-error' : undefined}
         >
           {t.visits.sendCode}
@@ -232,8 +256,11 @@ export function SignIn({ onSignedIn }: { onSignedIn: (person: ClientPerson) => v
 
   return (
     <form noValidate className="form" onSubmit={(e) => void verify(e)}>
-      <p className="muted">{fill(t.visits.codeSent, { email: sentTo })}</p>
+      <p id="visits-code-sent" className="muted">
+        {fill(t.visits.codeSent, { email: sentTo })}
+      </p>
       <input
+        ref={field}
         id="visits-code"
         className="code-input"
         inputMode="numeric"
@@ -243,7 +270,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (person: ClientPerson) => v
         required
         aria-label={t.visits.code}
         aria-invalid={codeProblem ? true : undefined}
-        aria-describedby={codeProblem ? 'visits-code-error' : undefined}
+        aria-describedby={codeProblem ? 'visits-code-error' : 'visits-code-sent'}
         value={code}
         onChange={(e) => {
           setCode(e.target.value.replace(/\D/g, ''));
@@ -254,7 +281,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (person: ClientPerson) => v
       <FieldError id="visits-code-error" text={codeProblem || undefined} />
       <button
         className="btn btn--block"
-        disabled={busy}
+        aria-disabled={busy}
         aria-describedby={error?.on === 'verify' ? 'visits-verify-error' : undefined}
       >
         {t.visits.signIn}
@@ -264,7 +291,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (person: ClientPerson) => v
         <button
           type="button"
           className="link-btn small"
-          disabled={busy}
+          aria-disabled={busy}
           aria-describedby={error?.on === 'resend' ? 'visits-resend-error' : undefined}
           onClick={() => void sendCode()}
         >
@@ -292,14 +319,15 @@ function VisitList({
   scope,
   setScope,
   onSignedOut,
+  deleteLabel,
 }: {
+  deleteLabel: string;
   scope: Scope;
   setScope: (scope: Scope) => void;
   person: ClientPerson;
   onSignedOut: () => void;
 }) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
   const [items, setItems] = useState<ClientAppointment[] | null>(null);
   // Task 203: "Twoi specjaliści" above the coming visits, from the client's own history.
   const [mine, setMine] = useState<FavoriteSpecialist[]>([]);
@@ -481,13 +509,14 @@ function VisitList({
       ) : (
         <ul className="list">
           {shown.map((a) => {
+            const tag = salonTag(locale, a.timezone);
             const again = scope === 'past' ? bookAgainHref(locale, a) : null;
             return (
               <li key={a.id}>
                 <Link className="list-row" href={`/${locale}/c/${a.id}`}>
                   <span className="grow">
                     <strong>
-                      {a.time} · {formatDay(a.date, tag, { short: true })}
+                      {clockText(a.time, tag)} · {formatDay(a.date, tag, { short: true })}
                     </strong>
                     <span className="small">
                       {a.service.name} · {a.staff.displayName} ·{' '}
@@ -547,6 +576,9 @@ function VisitList({
         {t.common.signOut}
       </button>
       <FieldError id="visits-sign-out-error" text={signOutError || undefined} />
+      <Link className="link-btn small danger-link" href={`/${locale}/c/delete-account`}>
+        {deleteLabel}
+      </Link>
     </>
   );
 }
@@ -607,7 +639,8 @@ function VisitSummaryToggle({
 /** Task 292: how many visits took place, in how many salons, since when, and what they cost. */
 function VisitSummary({ summary }: { summary: ClientVisitSummary }) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  // Visits in every salon together: the reader's own place decides.
+  const tag = salonTag(locale, deviceTimeZone());
   const since = summary.firstVisitAt
     ? new Intl.DateTimeFormat(tag, { day: 'numeric', month: 'long', year: 'numeric' }).format(
         new Date(summary.firstVisitAt),

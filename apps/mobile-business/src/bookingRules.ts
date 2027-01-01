@@ -1,5 +1,6 @@
+import { clockText, intlLocale } from './american';
 import type { Locale } from './api';
-import { addDays, INTL_LOCALE } from './day';
+import { addDays } from './day';
 import { fill } from './i18n';
 import { pluralForm } from './plural';
 import type { SettingsWords } from './locales/settingsWords';
@@ -177,19 +178,21 @@ function latest(minutes: number, w: Words, locale: Locale): string {
 }
 
 export function leadExample(minutes: number, w: Words, locale: Locale): string {
-  return minutes > 0 ? fill(w.leadExample, { time: latest(minutes, w, locale) }) : w.leadZero;
+  return minutes > 0
+    ? clockText(fill(w.leadExample, { time: latest(minutes, w, locale) }))
+    : w.leadZero;
 }
 
 export function deadlineExample(minutes: number, w: Words, locale: Locale): string {
   return minutes > 0
-    ? fill(w.deadlineExample, { time: latest(minutes, w, locale) })
+    ? clockText(fill(w.deadlineExample, { time: latest(minutes, w, locale) }))
     : w.deadlineZero;
 }
 
 /** Counted from today in the salon: 15 January + 30 days = 14 February. */
 export function horizonExample(days: number, today: string, w: Words, locale: Locale): string {
   const last = addDays(today, days);
-  const date = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+  const date = new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: 'UTC',
     day: 'numeric',
     month: 'long',

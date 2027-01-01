@@ -1276,7 +1276,7 @@ export interface paths {
         put?: never;
         /**
          * 1. Hold a slot for 10 minutes
-         * @description start = a slot "start" from the availability list. Omit staffId for "any staff member". Send releaseHoldToken to free a previous hold.
+         * @description start = a slot "start" from the availability list. Omit staffId for "any staff member". Send releaseHoldToken to free a previous hold. The same specialist and time again counts as an extension (see …/extend): after 10 of them 409 SLOT_TAKEN with details releaseHoldToken: HOLD_NOT_EXTENDABLE, and the previous hold stays.
          */
         post: operations["PublicBookingController_createHold"];
         delete?: never;
@@ -1335,6 +1335,26 @@ export interface paths {
          * @description Returns manageToken for the "manage my appointment" link (also sent by email). signIn=true (web): also signs the client in to "My visits" on this device — the session cookie is set and signedIn is true; accountCreated says the email had no account before. "Dodaj produkt do wizyty": products (optional, up to 10) are put aside for the visit; the response lists what happened to each, and the booking succeeds even if some could not be.
          */
         post: operations["PublicBookingController_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/holds/{holdId}/extend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep the held slot for 10 more minutes from now (at most 10 times)
+         * @description Offered 2 minutes before the hold ends. A code already sent stays valid until the new end; its attempts and sends are not given back. A second tap right after the first changes nothing. 410 HOLD_EXPIRED when the hold is over, 409 HOLD_NOT_EXTENDABLE after 10 times or when the visit should have started already; the hold then keeps its end.
+         */
+        post: operations["PublicBookingController_extend"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2833,6 +2853,43 @@ export interface paths {
          */
         put: operations["CancellationGuardController_setRule"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/account/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What deleting the account loses, cancels and keeps */
+        get: operations["AccountDeletionController_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/account/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete the account of the signed-in client, in every salon
+         * @description All or nothing. 403 CONFIRMATION_REQUIRED: the sign-in is not recent, send `code`. 409 ACCOUNT_DELETION_BLOCKED: something must be finished first (see the preview). 409 ACCOUNT_CHANGED: show the preview again. Repeating it after success returns the same answer for a day.
+         */
+        post: operations["AccountDeletionController_remove"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5091,6 +5148,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/cash-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * USA: give the small rest of a voucher to the client in cash
+         * @description Owners and managers. Always the whole rest (`cashOutGrosze` of the voucher), which then is used up; the cash leaves the till of today. Another balance than `amountGrosze` → 409 VOUCHER_BALANCE_CHANGED; not a small rest, or not a salon in the USA → 409 VOUCHER_CASH_OUT_LIMIT; cancelled → 409 VOUCHER_CANCELLED. A mistake is undone like a payment: the rest goes back to the voucher and the cash to the till.
+         */
+        post: operations["VouchersController_cashOut"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/uses/{useId}/undo": {
         parameters: {
             query?: never;
@@ -6895,6 +6972,86 @@ export interface components {
                 offeredHere: string | null;
             }[];
         };
+        ClientAccountDeleted: {
+            /** @description The cancelled visits; the salons were told */
+            visits: {
+                id: string;
+                salonName: string;
+                serviceName: string;
+                start: string;
+                timezone: string;
+            }[];
+        };
+        ClientAccountDeletion: {
+            email: string;
+            /** @description The sign-in is not recent: ask for a code from POST /client/auth/code */
+            codeRequired: boolean;
+            /** @description Send it back, so that nothing is deleted that was not shown */
+            revision: string;
+            /** @description Must be finished first; the account cannot be deleted until this is empty */
+            blockers: {
+                /** @enum {string} */
+                kind: "order_shipped" | "visit_in_progress";
+                salonName: string;
+                /** @description The number of the order or the name of the service */
+                name: string;
+            }[];
+            /** @description Lost */
+            bonuses: {
+                salonName: string;
+                amountGrosze: number;
+                /** @description ISO 4217 */
+                currency: string;
+            }[];
+            /** @description Lost */
+            coupons: {
+                salonName: string;
+                name: string;
+            }[];
+            /** @description Stay valid by their code */
+            vouchers: {
+                id: string;
+                salonName: string;
+                code: string;
+                balanceGrosze: number;
+                /** @description ISO 4217 */
+                currency: string;
+                validUntil: string | null;
+            }[];
+            /** @description Cancelled, soonest first */
+            visits: {
+                id: string;
+                salonName: string;
+                serviceName: string;
+                start: string;
+                timezone: string;
+            }[];
+            /** @description Not paid and not handed over yet: cancelled */
+            orders: {
+                id: string;
+                salonName: string;
+                number: string;
+            }[];
+            /** @description Put aside after a visit: released */
+            products: {
+                salonName: string;
+                name: string;
+                quantity: number;
+            }[];
+            /** @description Not paid: cancelled */
+            voucherOrders: {
+                salonName: string;
+                amountGrosze: number;
+                /** @description ISO 4217 */
+                currency: string;
+            }[];
+            /** @description Places on waiting lists: closed */
+            waitlist: {
+                salonName: string;
+                serviceName: string;
+                date: string;
+            }[];
+        };
         ClientAppointment: {
             id: string;
             /** @enum {string} */
@@ -7793,54 +7950,10 @@ export interface components {
                 /** @description The last day it may be used, YYYY-MM-DD in the salon’s own time; null = no end */
                 validUntil: string | null;
                 /**
-                 * @description As in "Sprawdź bon": active, used, expired or cancelled by the salon
-                 * @enum {string}
+                 * @description A salon in the USA: the voucher has no end and cannot get one; left out elsewhere
+                 * @enum {boolean}
                  */
-                status: "active" | "used" | "expired" | "cancelled";
-                /** @description YYYY-MM-DD in the salon’s own time */
-                soldDate: string;
-                /** @description My order it was made from; null = not ordered by me */
-                orderId: string | null;
-                /** @description The card of a voucher ordered as a gift, for the buyer and whoever added it */
-                gift: {
-                    to: string;
-                    message: string | null;
-                    from: string | null;
-                } | null;
-                /** @description I bought it as a gift and nobody else has added it: send the code */
-                canGive: boolean;
-                /** @description Payments with the voucher, newest first; undone ones are left out */
-                uses: {
-                    id: string;
-                    /** @description YYYY-MM-DD in the salon’s own time */
-                    date: string;
-                    /** @description Paid with the voucher, in hundredths of the salon currency */
-                    amountGrosze: number;
-                    /** @description Only for my own visit; null = paid at the till or for someone else */
-                    serviceName: string | null;
-                }[];
-            } | null;
-            /** @description Several salons have this code: ask which one and send its locationId; else empty */
-            chooseSalon: {
-                locationId: string;
-                name: string;
-            }[];
-        };
-        ClientVoucherList: {
-            /** @description Those that may be used first, then newest */
-            items: {
-                id: string;
-                salonName: string;
-                /** @description Shown at the till: 8 letters and digits */
-                code: string;
-                /** @description What it was worth when sold, in hundredths of the salon currency */
-                amountGrosze: number;
-                /** @description What is left to use, in hundredths of the salon currency */
-                balanceGrosze: number;
-                /** @description ISO 4217 */
-                currency: string;
-                /** @description The last day it may be used, YYYY-MM-DD in the salon’s own time; null = no end */
-                validUntil: string | null;
+                neverExpires?: true;
                 /**
                  * @description As in "Sprawdź bon": active, used, expired or cancelled by the salon
                  * @enum {string}
@@ -7867,6 +7980,70 @@ export interface components {
                     amountGrosze: number;
                     /** @description Only for my own visit; null = paid at the till or for someone else */
                     serviceName: string | null;
+                    /**
+                     * @description The salon gave the rest in cash (USA); it paid for nothing
+                     * @enum {boolean}
+                     */
+                    cashOut?: true;
+                }[];
+            } | null;
+            /** @description Several salons have this code: ask which one and send its locationId; else empty */
+            chooseSalon: {
+                locationId: string;
+                name: string;
+            }[];
+        };
+        ClientVoucherList: {
+            /** @description Those that may be used first, then newest */
+            items: {
+                id: string;
+                salonName: string;
+                /** @description Shown at the till: 8 letters and digits */
+                code: string;
+                /** @description What it was worth when sold, in hundredths of the salon currency */
+                amountGrosze: number;
+                /** @description What is left to use, in hundredths of the salon currency */
+                balanceGrosze: number;
+                /** @description ISO 4217 */
+                currency: string;
+                /** @description The last day it may be used, YYYY-MM-DD in the salon’s own time; null = no end */
+                validUntil: string | null;
+                /**
+                 * @description A salon in the USA: the voucher has no end and cannot get one; left out elsewhere
+                 * @enum {boolean}
+                 */
+                neverExpires?: true;
+                /**
+                 * @description As in "Sprawdź bon": active, used, expired or cancelled by the salon
+                 * @enum {string}
+                 */
+                status: "active" | "used" | "expired" | "cancelled";
+                /** @description YYYY-MM-DD in the salon’s own time */
+                soldDate: string;
+                /** @description My order it was made from; null = not ordered by me */
+                orderId: string | null;
+                /** @description The card of a voucher ordered as a gift, for the buyer and whoever added it */
+                gift: {
+                    to: string;
+                    message: string | null;
+                    from: string | null;
+                } | null;
+                /** @description I bought it as a gift and nobody else has added it: send the code */
+                canGive: boolean;
+                /** @description Payments with the voucher, newest first; undone ones are left out */
+                uses: {
+                    id: string;
+                    /** @description YYYY-MM-DD in the salon’s own time */
+                    date: string;
+                    /** @description Paid with the voucher, in hundredths of the salon currency */
+                    amountGrosze: number;
+                    /** @description Only for my own visit; null = paid at the till or for someone else */
+                    serviceName: string | null;
+                    /**
+                     * @description The salon gave the rest in cash (USA); it paid for nothing
+                     * @enum {boolean}
+                     */
+                    cashOut?: true;
                 }[];
             }[];
             /** @description My orders waiting for payment, newest first */
@@ -7933,8 +8110,8 @@ export interface components {
                     minGrosze: number;
                     /** @description The largest amount to type, in hundredths of the salon currency */
                     maxGrosze: number;
-                    /** @description How long the voucher may be used, from the payment */
-                    validMonths: number;
+                    /** @description How long the voucher may be used, from the payment; null = no end (USA) */
+                    validMonths: number | null;
                 };
             }[];
         };
@@ -9046,6 +9223,13 @@ export interface components {
             paymentMethod: "cash" | "card" | "blik" | "transfer" | "other" | null;
             /** Format: date-time */
             cancelledAt: string | null;
+            /**
+             * @description A salon in the USA: the voucher has no end and cannot get one; left out elsewhere
+             * @enum {boolean}
+             */
+            neverExpires?: true;
+            /** @description USA: the whole small rest, which an owner or a manager may give in cash; left out when it may not be given, in hundredths of the salon currency */
+            cashOutGrosze?: number;
         };
         GiftVoucherDetails: {
             voucher: {
@@ -9076,6 +9260,13 @@ export interface components {
                 paymentMethod: "cash" | "card" | "blik" | "transfer" | "other" | null;
                 /** Format: date-time */
                 cancelledAt: string | null;
+                /**
+                 * @description A salon in the USA: the voucher has no end and cannot get one; left out elsewhere
+                 * @enum {boolean}
+                 */
+                neverExpires?: true;
+                /** @description USA: the whole small rest, which an owner or a manager may give in cash; left out when it may not be given, in hundredths of the salon currency */
+                cashOutGrosze?: number;
             };
             /** @description Payments with the voucher, newest first */
             uses: {
@@ -9095,6 +9286,11 @@ export interface components {
                 undoneByName: string | null;
                 /** @description Task 540: the visit it paid for; null = taken at the till */
                 appointmentId: string | null;
+                /**
+                 * @description Paid for nothing: the rest was given to the client in cash (USA)
+                 * @enum {boolean}
+                 */
+                cashOut?: true;
             }[];
         };
         GiftVoucherList: {
@@ -9127,6 +9323,13 @@ export interface components {
                 paymentMethod: "cash" | "card" | "blik" | "transfer" | "other" | null;
                 /** Format: date-time */
                 cancelledAt: string | null;
+                /**
+                 * @description A salon in the USA: the voucher has no end and cannot get one; left out elsewhere
+                 * @enum {boolean}
+                 */
+                neverExpires?: true;
+                /** @description USA: the whole small rest, which an owner or a manager may give in cash; left out when it may not be given, in hundredths of the salon currency */
+                cashOutGrosze?: number;
             }[];
             /** @description What is left on all the vouchers that may still be used, in hundredths of the salon currency */
             activeBalanceGrosze: number;
@@ -9306,6 +9509,12 @@ export interface components {
             happyHourPercent: number | null;
             /** @description ISO 4217; prices are in hundredths of it */
             currency: string;
+        };
+        HoldExtended: {
+            /** @description The new end of the hold; a code already sent works until then */
+            expiresAt: string;
+            /** @description How many more times this hold can be extended */
+            extensionsLeft: number;
         };
         Invitation: {
             id: string;
@@ -10714,11 +10923,11 @@ export interface components {
         Organization: {
             id: string;
             name: string;
-            /** @description Polish tax number */
+            /** @description Tax number of the country of registration: NIP, VAT number or EIN; null without access to settings */
             nip: string | null;
             /** @description Registered address; null without access to settings */
             address: string | null;
-            /** @description KRS; null for a sole trader */
+            /** @description Company register number (KRS in Poland); null without one */
             registryNumber: string | null;
             country: string;
             /**
@@ -10731,11 +10940,11 @@ export interface components {
         OrganizationList: {
             id: string;
             name: string;
-            /** @description Polish tax number */
+            /** @description Tax number of the country of registration: NIP, VAT number or EIN; null without access to settings */
             nip: string | null;
             /** @description Registered address; null without access to settings */
             address: string | null;
-            /** @description KRS; null for a sole trader */
+            /** @description Company register number (KRS in Poland); null without one */
             registryNumber: string | null;
             country: string;
             /**
@@ -11239,11 +11448,18 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "used" | "expired" | "cancelled";
+            /**
+             * @description A salon in the USA: the voucher has no end and cannot get one; left out elsewhere
+             * @enum {boolean}
+             */
+            neverExpires?: true;
         };
         /** @description The texts a client accepts when booking, as written by the salon */
         PublicLegalTexts: {
             /** @description Salon name */
             name: string;
+            /** @description IANA time zone of the salon */
+            timezone: string;
             /** @description Booking terms (regulamin), Markdown; null when the salon has not written them */
             bookingTerms: string | null;
             /** @description Privacy policy, Markdown; null when the salon has not written it */
@@ -11281,8 +11497,8 @@ export interface components {
                 minGrosze: number;
                 /** @description The largest amount to type, in hundredths of the salon currency */
                 maxGrosze: number;
-                /** @description How long the voucher may be used, from the payment */
-                validMonths: number;
+                /** @description How long the voucher may be used, from the payment; null = no end (USA) */
+                validMonths: number | null;
             } | null;
             /** @description Monday to Sunday, from the team’s regular weekly hours */
             openingHours: {
@@ -11595,6 +11811,7 @@ export interface components {
             salon: {
                 name: string;
                 slug: string;
+                timezone: string;
             };
             serviceId: string;
             serviceName: string;
@@ -11964,7 +12181,7 @@ export interface components {
                 sold: number;
                 /** @description What they were worth, in hundredths of the salon currency */
                 soldGrosze: number;
-                /** @description Payments taken with vouchers in the period */
+                /** @description Payments taken with vouchers in the period, without a rest given in cash */
                 payments: number;
                 /** @description What was paid with vouchers in the period, in hundredths of the salon currency */
                 paidGrosze: number;
@@ -13223,6 +13440,8 @@ export interface components {
                 id: string;
                 tipAppointmentId?: string;
                 tipStaffName?: string;
+                /** @description USA: the rest of this gift voucher given in cash ("out") or put back ("in"); it is undone at the voucher, not here */
+                voucherCode?: string;
                 /** @enum {string} */
                 kind: "in" | "out";
                 /** @description The amount put in or taken out, in hundredths of the salon currency */
@@ -13649,6 +13868,7 @@ export interface components {
             salon: {
                 name: string;
                 slug: string;
+                timezone: string;
             };
             serviceId: string;
             serviceName: string;
@@ -16432,6 +16652,33 @@ export interface operations {
             };
         };
     };
+    PublicBookingController_extend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                holdId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    holdToken: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldExtended"];
+                };
+            };
+        };
+    };
     PublicBookingController_release: {
         parameters: {
             query?: never;
@@ -19097,6 +19344,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GuardedClient"];
+                };
+            };
+        };
+    };
+    AccountDeletionController_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAccountDeletion"];
+                };
+            };
+        };
+    };
+    AccountDeletionController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    revision: string;
+                    code?: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAccountDeleted"];
                 };
             };
         };
@@ -22940,6 +23232,34 @@ export interface operations {
                     note?: string;
                     /** Format: uuid */
                     appointmentId?: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftVoucherDetails"];
+                };
+            };
+        };
+    };
+    VouchersController_cashOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                voucherId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    amountGrosze: number;
                 };
             };
         };

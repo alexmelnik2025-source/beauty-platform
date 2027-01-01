@@ -22,6 +22,7 @@ import { Button, Pressable, ErrorText, colors, switchTouchTarget } from '../ui';
 
 import { ProfileIcon } from './profile/ProfileIcon';
 import { profileWords } from './profile/words';
+import { deleteAccountWords } from './deleteAccountWords';
 
 function sessionEnded(api: ClientApi, cause: unknown) {
   return !api.signedIn || (cause instanceof ApiError && cause.status === 401);
@@ -80,6 +81,7 @@ type SettingsProps = {
   onLocale: (locale: Locale) => void | Promise<void>;
   onSignOut: () => Promise<void>;
   onSessionEnded: () => void;
+  onDeleteAccount: () => void;
   busy: ReadonlySet<string>;
   runAction: (key: string, action: () => Promise<void>) => Promise<void>;
 };
@@ -221,7 +223,7 @@ export const ProfileSettings = memo(function ProfileSettings(props: SettingsProp
           disabled={leaving}
           accessibilityState={{ busy: leaving, disabled: leaving }}
           aria-busy={leaving}
-          style={[styles.card, styles.logout]}
+          style={[styles.card, styles.logout, { marginTop: 12 }]}
           onPress={() => runAction('signOut', signOut)}
         >
           {leaving ? (
@@ -231,6 +233,17 @@ export const ProfileSettings = memo(function ProfileSettings(props: SettingsProp
           )}
         </Pressable>
         {signOutError ? <ErrorText>{errorText(signOutError.cause, t)}</ErrorText> : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={deleteAccountWords[locale].link}
+          disabled={leaving}
+          onPress={props.onDeleteAccount}
+          style={[styles.logout, { marginTop: 6 }]}
+        >
+          <Text style={[styles.danger, { textAlign: 'center' }]}>
+            {deleteAccountWords[locale].link}
+          </Text>
+        </Pressable>
       </View>
     </>
   );

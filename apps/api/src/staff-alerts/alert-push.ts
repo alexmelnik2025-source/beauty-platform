@@ -1,5 +1,5 @@
 import { LOCALE_TAGS } from '../booking/booking-templates';
-import { clockText, shortDate } from '../common/usa';
+import { clockText, salonWords, shortDate } from '../common/usa';
 import type { Locale } from '../generated/prisma/client';
 import type { NotificationData } from '../common/system.responses';
 import { firstName, personField, pushBody, pushTitle, serviceField } from '../push/push-fit';
@@ -53,7 +53,9 @@ export function alertPushMessage(
   const tag = `${notification.type}:${data.locationId ?? ''}:${data.date ?? ''}`;
   switch (notification.type) {
     case 'settlement.reminder': {
-      const words = SETTLEMENT_WORDS[locale];
+      const words = salonWords(SETTLEMENT_WORDS, locale, timeZone, {
+        en: { cover: 'The cash drawer for {date} can’t be closed. Settle for them?' },
+      });
       const shift = data.shift;
       const manager = shift?.kind === 'manager';
       const end = shift?.kind === 'end';
@@ -127,7 +129,9 @@ export function alertPushMessage(
       };
     case 'shop.order_new':
     case 'shop.order_cancelled': {
-      const words = ORDER_WORDS[locale];
+      const words = salonWords(ORDER_WORDS, locale, timeZone, {
+        en: { cancelled: 'The client canceled an order' },
+      });
       const order = data.order;
       const pickup = order?.pickup;
       return {
@@ -144,7 +148,10 @@ export function alertPushMessage(
       };
     }
     case 'voucher.order_new': {
-      const words = VOUCHER_ORDER_WORDS[locale];
+      const words = salonWords(VOUCHER_ORDER_WORDS, locale, timeZone, {
+        en: { title: 'New gift card' },
+        es: { title: 'Nueva tarjeta de regalo' },
+      });
       const order = data.voucherOrder;
       return {
         title: words.title,

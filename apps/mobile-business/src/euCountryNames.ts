@@ -1,6 +1,6 @@
 import type { Locale } from './api';
 
-/** The phone's JavaScript (Hermes) cannot name countries, so the EU is named here. */
+/** The phone's JavaScript (Hermes) cannot name countries, so the EU and the USA are named here. */
 export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
   pl: {
     AT: 'Austria',
@@ -30,6 +30,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Szwecja',
     SI: 'Słowenia',
     SK: 'Słowacja',
+    US: 'Stany Zjednoczone',
   },
   uk: {
     AT: 'Австрія',
@@ -59,6 +60,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Швеція',
     SI: 'Словенія',
     SK: 'Словаччина',
+    US: 'Сполучені Штати',
   },
   ru: {
     AT: 'Австрия',
@@ -88,6 +90,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Швеция',
     SI: 'Словения',
     SK: 'Словакия',
+    US: 'Соединённые Штаты',
   },
   en: {
     AT: 'Austria',
@@ -117,6 +120,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Sweden',
     SI: 'Slovenia',
     SK: 'Slovakia',
+    US: 'United States',
   },
   lt: {
     AT: 'Austrija',
@@ -146,6 +150,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Švedija',
     SI: 'Slovėnija',
     SK: 'Slovakija',
+    US: 'Jungtinės Valstijos',
   },
   de: {
     AT: 'Österreich',
@@ -175,6 +180,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Schweden',
     SI: 'Slowenien',
     SK: 'Slowakei',
+    US: 'Vereinigte Staaten',
   },
   fr: {
     AT: 'Autriche',
@@ -204,6 +210,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Suède',
     SI: 'Slovénie',
     SK: 'Slovaquie',
+    US: 'États-Unis',
   },
   es: {
     AT: 'Austria',
@@ -233,6 +240,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Suecia',
     SI: 'Eslovenia',
     SK: 'Eslovaquia',
+    US: 'Estados Unidos',
   },
   it: {
     AT: 'Austria',
@@ -262,6 +270,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Svezia',
     SI: 'Slovenia',
     SK: 'Slovacchia',
+    US: 'Stati Uniti',
   },
   pt: {
     AT: 'Áustria',
@@ -291,6 +300,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Suécia',
     SI: 'Eslovénia',
     SK: 'Eslováquia',
+    US: 'Estados Unidos',
   },
   lv: {
     AT: 'Austrija',
@@ -320,6 +330,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Zviedrija',
     SI: 'Slovēnija',
     SK: 'Slovākija',
+    US: 'Amerikas Savienotās Valstis',
   },
   et: {
     AT: 'Austria',
@@ -349,6 +360,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Rootsi',
     SI: 'Sloveenia',
     SK: 'Slovakkia',
+    US: 'Ameerika Ühendriigid',
   },
   cs: {
     AT: 'Rakousko',
@@ -378,6 +390,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Švédsko',
     SI: 'Slovinsko',
     SK: 'Slovensko',
+    US: 'Spojené státy',
   },
   sk: {
     AT: 'Rakúsko',
@@ -407,6 +420,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Švédsko',
     SI: 'Slovinsko',
     SK: 'Slovensko',
+    US: 'Spojené štáty',
   },
   nl: {
     AT: 'Oostenrijk',
@@ -436,6 +450,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Zweden',
     SI: 'Slovenië',
     SK: 'Slowakije',
+    US: 'Verenigde Staten',
   },
   ro: {
     AT: 'Austria',
@@ -465,6 +480,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Suedia',
     SI: 'Slovenia',
     SK: 'Slovacia',
+    US: 'Statele Unite ale Americii',
   },
   bg: {
     AT: 'Австрия',
@@ -494,6 +510,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Швеция',
     SI: 'Словения',
     SK: 'Словакия',
+    US: 'Съединени щати',
   },
   hr: {
     AT: 'Austrija',
@@ -523,6 +540,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Švedska',
     SI: 'Slovenija',
     SK: 'Slovačka',
+    US: 'Sjedinjene Američke Države',
   },
   sl: {
     AT: 'Avstrija',
@@ -552,6 +570,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Švedska',
     SI: 'Slovenija',
     SK: 'Slovaška',
+    US: 'Združene države Amerike',
   },
   da: {
     AT: 'Østrig',
@@ -581,6 +600,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Sverige',
     SI: 'Slovenien',
     SK: 'Slovakiet',
+    US: 'USA',
   },
   sv: {
     AT: 'Österrike',
@@ -610,6 +630,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Sverige',
     SI: 'Slovenien',
     SK: 'Slovakien',
+    US: 'USA',
   },
   fi: {
     AT: 'Itävalta',
@@ -639,6 +660,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Ruotsi',
     SI: 'Slovenia',
     SK: 'Slovakia',
+    US: 'Yhdysvallat',
   },
   el: {
     AT: 'Αυστρία',
@@ -668,6 +690,7 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Σουηδία',
     SI: 'Σλοβενία',
     SK: 'Σλοβακία',
+    US: 'Ηνωμένες Πολιτείες',
   },
   hu: {
     AT: 'Ausztria',
@@ -697,5 +720,6 @@ export const EU_COUNTRY_NAMES: Record<Locale, Record<string, string>> = {
     SE: 'Svédország',
     SI: 'Szlovénia',
     SK: 'Szlovákia',
+    US: 'Egyesült Államok',
   },
 };

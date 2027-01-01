@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import { serverNow } from '../serverClock';
 import { PaymentNote } from './PaymentNote';
 import { VisitCheckout } from './VisitCheckout';
@@ -844,7 +845,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         {visit.autoCompletedAt ? (
           <View style={{ gap: 4 }}>
             <Text style={styles.muted}>
-              {t.checkout.auto} · {timeIn(visit.autoCompletedAt, props.timeZone)}
+              {t.checkout.auto} · {clockText(timeIn(visit.autoCompletedAt, props.timeZone))}
             </Text>
             {mayCorrect &&
               visit.history?.map(({ actorName, at, data }, index) => {
@@ -864,7 +865,8 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
                   return null;
                 return (
                   <Text key={index} style={styles.muted}>
-                    {actorName} · {timeIn(at, props.timeZone)} · {v.status[from]} → {v.status[to]}
+                    {actorName} · {clockText(timeIn(at, props.timeZone))} · {v.status[from]} →{' '}
+                    {v.status[to]}
                   </Text>
                 );
               })}
@@ -1012,7 +1014,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
             <PaymentNote
               t={t}
               note={visit.paymentNote ?? ''}
-              about={visit.time + ' ' + (visit.customer?.name ?? t.day.walkIn)}
+              about={clockText(visit.time) + ' ' + (visit.customer?.name ?? t.day.walkIn)}
               save={
                 props.canChange && (mayCorrect || !paid)
                   ? async (note) => {
@@ -1262,7 +1264,9 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
               {ask ? (
                 <>
                   <Text accessibilityLiveRegion="polite" style={styles.value}>
-                    {fill(v.moveAsk, { when: `${dayTitle(moveDate, props.locale)} ${ask.time}` })}
+                    {fill(v.moveAsk, {
+                      when: `${dayTitle(moveDate, props.locale)} ${clockText(ask.time)}`,
+                    })}
                   </Text>
                   {inlineError('move')}
                   <View style={styles.row}>
@@ -1313,7 +1317,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
                 <View style={styles.times}>
                   {times.map((s) => (
                     <Pressable
-                      accessibilityLabel={s.time}
+                      accessibilityLabel={clockText(s.time)}
                       key={s.start}
                       accessibilityRole="button"
                       onPress={() => {
@@ -1322,7 +1326,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
                       }}
                       style={styles.time}
                     >
-                      <Text style={styles.timeText}>{s.time}</Text>
+                      <Text style={styles.timeText}>{clockText(s.time)}</Text>
                     </Pressable>
                   ))}
                 </View>
@@ -1480,7 +1484,7 @@ const VisitHeader = memo(function VisitHeader({
   return (
     <View style={styles.summary}>
       <Heading>
-        {visit.time}–{timeIn(visit.end, timeZone)}
+        {clockText(visit.time)}–{clockText(timeIn(visit.end, timeZone))}
       </Heading>
       <Text style={styles.muted}>{dayTitle(visit.date, locale)}</Text>
 

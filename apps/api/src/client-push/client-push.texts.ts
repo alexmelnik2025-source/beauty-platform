@@ -1,4 +1,4 @@
-import { clockParts, clockText, plainSpaces, salonTag } from '../common/usa';
+import { clockParts, clockText, plainSpaces, salonTag, salonWords } from '../common/usa';
 import { formatWholeMoney } from '../common/currency';
 import { clientSubject, formatPrice, LOCALE_TAGS } from '../booking/booking-templates';
 import type { Locale } from '../generated/prisma/client';
@@ -12,6 +12,7 @@ import {
 } from '../push/push-fit';
 import { pushLocale } from '../push/push-texts';
 import { visitChangeTitle } from '../mail/visit-change';
+import { US_GIFT_CARD_WORDS } from '../vouchers/us-gift-card-words';
 
 /** What a push shows on the lock screen: the visit, never contacts or prices. */
 export interface PushText {
@@ -112,13 +113,17 @@ export function isAppointmentPushType(type: string): type is AppointmentPushType
   );
 }
 
-function appointmentTitle(type: AppointmentPushType, locale: Locale): string {
+function appointmentTitle(type: AppointmentPushType, locale: Locale, timeZone: string): string {
   if (!CLIENT_PUSH_TYPES.includes(type)) return VISIT_TITLE[locale];
   if (type === 'client_changed') return visitChangeTitle(locale);
   if (type === 'client_awaiting_approval' && locale === 'en') {
     return 'Booking awaiting salon confirmation';
   }
-  return clientSubject(type === 'client_reminder_days' ? 'client_reminder' : type, locale);
+  return clientSubject(
+    type === 'client_reminder_days' ? 'client_reminder' : type,
+    locale,
+    timeZone,
+  );
 }
 
 /** The push sent with a client email about a visit, in the email's words (its subject is the title). */
@@ -129,7 +134,7 @@ export function appointmentPushText(
 ): PushText {
   locale = pushLocale(locale);
   return {
-    title: appointmentTitle(type, locale),
+    title: appointmentTitle(type, locale, visit.timeZone),
     body: pushBody([
       shortWhen(visit.startAt, visit.timeZone, locale),
       serviceField(visit.serviceName),
@@ -203,7 +208,7 @@ export const VISIT_SUMMARY_WORDS: Record<Locale, SummaryWords> = {
     title: 'Damit haben wir Sie gestylt',
     intro: (salon, service, staff) =>
       `Produkte von Ihrem Termin bei ${salon} (${service}, ${staff}):`,
-    pickup: 'Sie können sie zurücklegen lassen und im Salon abholen — Zahlung vor Ort.',
+    pickup: 'Sie können sie zurücklegen lassen und im Salon abholen – Zahlung vor Ort.',
     action: 'Im Salon abholen',
   },
   fr: {
@@ -397,7 +402,7 @@ const WAITLIST_OFFER_WORDS: Record<
   de: {
     title: 'Ein Termin wartet auf Sie',
     body: (day, time, m) =>
-      `Termin frei: ${day}, ${time} — bitte innerhalb von ${m} Min. bestätigen`,
+      `Termin frei: ${day}, ${time} – bitte innerhalb von ${m} Min. bestätigen`,
   },
   fr: {
     title: 'Un créneau vous attend',
@@ -759,9 +764,9 @@ const VOUCHER_PAID_WORDS: Record<
     gift: 'Galite ją padovanoti!',
   },
   de: {
-    paid: (a) => `Der Gutschein über ${a} ist bezahlt.`,
-    mine: 'Sie können ihn einlösen!',
-    gift: 'Sie können ihn verschenken!',
+    paid: (a) => `Die Geschenkkarte über ${a} ist bezahlt.`,
+    mine: 'Sie können sie einlösen!',
+    gift: 'Sie können sie verschenken!',
   },
   fr: {
     paid: (a) => `La carte cadeau de ${a} est payée.`,
@@ -858,9 +863,20 @@ const VOUCHER_PAID_WORDS: Record<
 /** The push of a paid order: the salon and the amount; never the code, the names or the wish. */
 export function voucherPaidPushText(
   locale: Locale,
-  order: { salonName: string; amountGrosze: number; currency: string; gift: boolean },
+  order: {
+    salonName: string;
+    amountGrosze: number;
+    currency: string;
+    gift: boolean;
+    timeZone?: string;
+    /** A salon in the USA. */
+    neverExpires?: boolean;
+  },
 ): PushText {
-  const words = VOUCHER_PAID_WORDS[pushLocale(locale)];
+  const words = salonWords(VOUCHER_PAID_WORDS, pushLocale(locale), order.timeZone, {
+    en: { paid: (a) => `The ${a} gift card is paid.` },
+    es: { paid: (a) => `La tarjeta de regalo de ${a} está pagada.` },
+  });
   const amount = formatWholeMoney(
     order.amountGrosze,
     order.currency,
@@ -868,6 +884,10 @@ export function voucherPaidPushText(
   );
   return {
     title: shorten(order.salonName, PUSH_TITLE_MAX),
-    body: `${words.paid(amount)} ${order.gift ? words.gift : words.mine}`,
+    body: [
+      words.paid(amount),
+      order.gift ? words.gift : words.mine,
+      ...(order.neverExpires ? [`${US_GIFT_CARD_WORDS[pushLocale(locale)].noExpiration}.`] : []),
+    ].join(' '),
   };
 }

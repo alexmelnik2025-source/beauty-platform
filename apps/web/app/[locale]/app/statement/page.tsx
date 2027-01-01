@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useSession } from '@/components/Session';
+import { useSession, useSalonTag } from '@/components/Session';
 import { ErrorBox, Spinner } from '@/components/ui';
 import { can } from '@/lib/access';
 import { api } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { addDays, formatPrice, todayIn } from '@/lib/time';
 import type { Staff, StaffStatement } from '@/lib/types';
 
@@ -33,10 +33,10 @@ export default function StatementPage() {
 }
 
 function Statement() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const session = useSession();
   const w = t.statement;
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
   const base = `/v1/organizations/${session.orgId}/locations/${session.location.id}`;
   const seesAll = can(session, 'viewReports');
   const [month, setMonth] = useState(() => {

@@ -176,7 +176,7 @@ export class PublicLocationsController {
         listed.map((s) => s.languages),
       ),
       description: location.description,
-      voucherOffer: voucherOffer(vouchers),
+      voucherOffer: voucherOffer(vouchers, location),
       openingHours: openingHours(listed.flatMap((s) => s.workingHours)),
       todayHours,
       photos: photos.map((p) => ({ id: p.id, url: photoUrl(p.id) })),
@@ -259,6 +259,7 @@ export class PublicLocationsController {
     const changed = Math.max(+location.updatedAt, base ? +org.updatedAt : 0);
     return {
       name: location.name,
+      timezone: location.timezone,
       ...texts,
       updatedAt: new Date(changed).toISOString(),
     };

@@ -1,4 +1,4 @@
-import { formatPrice, LOCALE_TAGS } from './format';
+import { dollarTag, formatPrice, LOCALE_TAGS } from './format';
 import {
   ClientApi,
   type Locale,
@@ -13,6 +13,7 @@ import {
   type UsedProducts,
 } from './api';
 import { withNetworkTimeout } from './withNetworkTimeout';
+import { americanWords } from './us';
 
 /**
  * Task Q3 (screen 2): the "Sklep" tab of the client app. Plain helpers without React Native, so
@@ -229,13 +230,16 @@ export const marketText = {
     remove: 'Usuń z koszyka',
     empty: 'Koszyk jest pusty',
   },
-  en: {
-    title: 'Market',
-    cart: 'Basket',
-    add: 'Add to basket',
-    remove: 'Remove from basket',
-    empty: 'Your basket is empty',
-  },
+  en: americanWords(
+    {
+      title: 'Market',
+      cart: 'Basket',
+      add: 'Add to basket',
+      remove: 'Remove from basket',
+      empty: 'Your basket is empty',
+    },
+    { cart: 'Cart', add: 'Add to cart', remove: 'Remove from cart', empty: 'Your cart is empty' },
+  ),
   uk: {
     title: 'Market',
     cart: 'Кошик',
@@ -285,13 +289,21 @@ export const marketText = {
     remove: 'Retirer du panier',
     empty: 'Le panier est vide',
   },
-  es: {
-    title: 'Market',
-    cart: 'Cesta',
-    add: 'Añadir a la cesta',
-    remove: 'Quitar de la cesta',
-    empty: 'La cesta está vacía',
-  },
+  es: americanWords(
+    {
+      title: 'Market',
+      cart: 'Cesta',
+      add: 'Añadir a la cesta',
+      remove: 'Quitar de la cesta',
+      empty: 'La cesta está vacía',
+    },
+    {
+      cart: 'Carrito',
+      add: 'Agregar al carrito',
+      remove: 'Quitar del carrito',
+      empty: 'El carrito está vacío',
+    },
+  ),
   it: {
     title: 'Market',
     cart: 'Carrello',
@@ -478,7 +490,9 @@ export function marketPrice(
   if (
     !Number.isFinite(amount) ||
     (settings && settings.currency !== currency) ||
-    !/^[A-Z]{3}$/.test(currency)
+    !/^[A-Z]{3}$/.test(currency) ||
+    // The shop of a US salon: "$12.34", like its services.
+    (!settings && dollarTag(currency, locale))
   )
     return formatPrice(amount, currency, locale);
   // Unconfigured legacy offers are denominated in hundredths by the shop API.
@@ -567,17 +581,20 @@ export const cartText = {
     increase: 'Zwiększ ilość',
     decrease: 'Zmniejsz ilość',
   },
-  en: {
-    pickup: 'Pickup at a collection point',
-    address: 'Delivery address',
-    when: 'When to pick up',
-    collection: 'Pickup',
-    delivery: 'Delivery',
-    total: 'Total',
-    close: 'Close basket',
-    increase: 'Increase quantity',
-    decrease: 'Decrease quantity',
-  },
+  en: americanWords(
+    {
+      pickup: 'Pickup at a collection point',
+      address: 'Delivery address',
+      when: 'When to pick up',
+      collection: 'Pickup',
+      delivery: 'Delivery',
+      total: 'Total',
+      close: 'Close basket',
+      increase: 'Increase quantity',
+      decrease: 'Decrease quantity',
+    },
+    { close: 'Close cart' },
+  ),
   uk: {
     pickup: 'Забрати в пункті',
     address: 'Адреса доставки',
@@ -655,17 +672,20 @@ export const cartText = {
     increase: 'Augmenter la quantité',
     decrease: 'Réduire la quantité',
   },
-  es: {
-    pickup: 'Recogida en el local',
-    address: 'Dirección de envío',
-    when: 'Cuándo recojo',
-    collection: 'Recogida',
-    delivery: 'Envío',
-    total: 'Total',
-    close: 'Cerrar la cesta',
-    increase: 'Aumentar la cantidad',
-    decrease: 'Reducir la cantidad',
-  },
+  es: americanWords(
+    {
+      pickup: 'Recogida en el local',
+      address: 'Dirección de envío',
+      when: 'Cuándo recojo',
+      collection: 'Recogida',
+      delivery: 'Envío',
+      total: 'Total',
+      close: 'Cerrar la cesta',
+      increase: 'Aumentar la cantidad',
+      decrease: 'Reducir la cantidad',
+    },
+    { close: 'Cerrar el carrito' },
+  ),
   it: {
     pickup: 'Ritiro in sede',
     address: 'Indirizzo di consegna',

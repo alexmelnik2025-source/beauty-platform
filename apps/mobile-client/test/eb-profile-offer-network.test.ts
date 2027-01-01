@@ -104,6 +104,7 @@ async function profile(api: ClientApi) {
         ...props,
         api,
         onLocale: () => {},
+        onDeleteAccount: () => {},
         onSignOut: async () => {},
         busy: new Set<string>(),
         runAction: async (_, action) => action(),

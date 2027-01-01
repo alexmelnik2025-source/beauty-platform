@@ -1,3 +1,4 @@
+import { clockText, weekOrder } from '../american';
 import { PromoCodesScreen } from './PromoCodesScreen';
 import { promoWords } from '../promoWords';
 import { ReferralScreen } from './ReferralScreen';
@@ -439,7 +440,7 @@ export function HappyHoursScreen(props: {
                   keyboardShouldPersistTaps="handled"
                   contentContainerStyle={[styles.daysRow, largeText && styles.wrapDays]}
                 >
-                  {WEEK.map((d) => {
+                  {weekOrder().map((d) => {
                     const on = form.weekdays.includes(d);
                     return (
                       <Chip
@@ -461,16 +462,16 @@ export function HappyHoursScreen(props: {
                 <ErrorText nativeID={daysErrorId}>! {h.problem.days}</ErrorText>
               ) : null}
               <View style={largeText ? { gap: 8 } : styles.row}>
-                {largeText ? <Text style={styles.label}>{h.start}</Text> : null}
+                {largeText ? <Text style={styles.label}>{clockText(h.start)}</Text> : null}
                 <FormField
                   containerStyle={!largeText && styles.timeField}
                   error={
                     problem === 'clock' && !parseClock(form.start, 'start')
-                      ? h.problem.clock
+                      ? clockText(h.problem.clock)
                       : undefined
                   }
-                  accessibilityLabel={h.start}
-                  placeholder={largeText ? undefined : h.start}
+                  accessibilityLabel={clockText(h.start)}
+                  placeholder={largeText ? undefined : clockText(h.start)}
                   placeholderTextColor={colors.placeholder}
                   value={form.start}
                   onChangeText={(start) => {
@@ -480,18 +481,18 @@ export function HappyHoursScreen(props: {
                   keyboardType="numbers-and-punctuation"
                   style={styles.input}
                 />
-                {largeText ? <Text style={styles.label}>{h.end}</Text> : null}
+                {largeText ? <Text style={styles.label}>{clockText(h.end)}</Text> : null}
                 <FormField
                   containerStyle={!largeText && styles.timeField}
                   error={
                     problem === 'clock' && !parseClock(form.end)
-                      ? h.problem.clock
+                      ? clockText(h.problem.clock)
                       : problem === 'hours'
                         ? h.problem.hours
                         : undefined
                   }
-                  accessibilityLabel={h.end}
-                  placeholder={largeText ? undefined : h.end}
+                  accessibilityLabel={clockText(h.end)}
+                  placeholder={largeText ? undefined : clockText(h.end)}
                   placeholderTextColor={colors.placeholder}
                   value={form.end}
                   onChangeText={(end) => {
@@ -673,7 +674,7 @@ const PromotionRow = memo(
     const summary =
       rule.kind === 'lastMinute' && rule.lastMinuteHours !== null
         ? fill(h.lastMinuteSummary, { hours: String(rule.lastMinuteHours) })
-        : `${daysText(rule.weekdays, locale, h.everyDay)} · ${rule.start}–${rule.end}`;
+        : `${daysText(rule.weekdays, locale, h.everyDay)} · ${clockText(`${rule.start}–${rule.end}`)}`;
     return (
       <Card>
         <Text style={styles.discount}>{`−${rule.discountPercent}%`}</Text>

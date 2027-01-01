@@ -1,3 +1,5 @@
+import { AccountDeletionController } from './account-deletion.controller';
+import { AccountDeletionService } from './account-deletion.service';
 import { ClientBasketController } from './client-basket.controller';
 import { ClientOrdersController } from './client-orders.controller';
 import { ClientMarketController } from './client-market.controller';
@@ -36,6 +38,7 @@ import { ClientVouchersService } from './client-vouchers.service';
     VouchersModule,
   ],
   controllers: [
+    AccountDeletionController,
     ClientBasketController,
     ClientOrdersController,
     ClientMarketController,
@@ -51,6 +54,7 @@ import { ClientVouchersService } from './client-vouchers.service';
     ClientVoucherOrdersController,
   ],
   providers: [
+    AccountDeletionService,
     ClientService,
     ClientLoyaltyService,
     ClientExportService,

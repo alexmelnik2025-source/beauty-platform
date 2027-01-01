@@ -149,7 +149,7 @@ export function useOpenNow(props: OpenNowProps) {
     if (firstDate && firstDate !== now.date) return null;
     if (!firstDate) dates.set(timezone, now.date);
     const status = cardStatus(todayHours, now);
-    const text = openStatusText(status, t.salon, locale);
+    const text = openStatusText(status, t.salon, locale, timezone);
     return {
       text,
       element: (
