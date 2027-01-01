@@ -1,7 +1,7 @@
 {
   "id": "/c",
   "name": "GESTALT · Mine tider",
-  "short_name": "Mine tider",
+  "short_name": "Tider",
   "description": "Dine tider i alle saloner",
   "lang": "da",
   "start_url": "/da/c",

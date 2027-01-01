@@ -1,7 +1,7 @@
 {
   "id": "/c",
   "name": "GESTALT · Foglalásaim",
-  "short_name": "Foglalásaim",
+  "short_name": "Időpontok",
   "description": "Foglalásai minden szalonban",
   "lang": "hu",
   "start_url": "/hu/c",

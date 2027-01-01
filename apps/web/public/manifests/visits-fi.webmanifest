@@ -1,7 +1,7 @@
 {
   "id": "/c",
   "name": "GESTALT · Omat varaukset",
-  "short_name": "Omat varaukset",
+  "short_name": "Varaukset",
   "description": "Varauksesi kaikissa kampaamoissa",
   "lang": "fi",
   "start_url": "/fi/c",

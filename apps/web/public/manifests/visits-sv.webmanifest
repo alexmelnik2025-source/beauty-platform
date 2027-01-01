@@ -1,7 +1,7 @@
 {
   "id": "/c",
   "name": "GESTALT · Mina bokningar",
-  "short_name": "Mina bokningar",
+  "short_name": "Bokningar",
   "description": "Dina bokningar hos alla salonger",
   "lang": "sv",
   "start_url": "/sv/c",

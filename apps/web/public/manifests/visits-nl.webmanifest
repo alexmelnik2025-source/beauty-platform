@@ -1,7 +1,7 @@
 {
   "id": "/c",
   "name": "GESTALT · Mijn afspraken",
-  "short_name": "Mijn afspraken",
+  "short_name": "Afspraken",
   "description": "Je afspraken bij alle salons",
   "lang": "nl",
   "start_url": "/nl/c",

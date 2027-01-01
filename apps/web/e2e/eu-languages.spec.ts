@@ -233,7 +233,7 @@ test.describe('in the browser', () => {
       );
       await page.goto(`/${locale}/m/eu`);
       await expect(page.getByText(t.manage.title, { exact: true })).toBeVisible();
-      await expect(page.getByText(/20(,00)?\s*€/).first()).toBeVisible();
+      await expect(page.getByText(/20(,00)?\s*(€|EUR)|€\s*20/).first()).toBeVisible();
       await page.getByRole('button', { name: t.manage.cancel }).click();
       await expect(page.getByRole('button', { name: t.manage.confirmCancel })).toBeVisible();
       expect(await layoutProblems(page)).toEqual([]);

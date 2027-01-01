@@ -1,7 +1,7 @@
 {
   "id": "/c",
   "name": "GESTALT · Moje návštevy",
-  "short_name": "Moje návštevy",
+  "short_name": "Návštevy",
   "description": "Vaše návštevy vo všetkých salónoch",
   "lang": "sk",
   "start_url": "/sk/c",

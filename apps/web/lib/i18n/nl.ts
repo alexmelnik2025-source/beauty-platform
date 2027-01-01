@@ -189,7 +189,7 @@ export const nl: Dict = {
     locationFailed:
       'Je locatie bepalen is niet gelukt. Sta dit toe in je browser of typ een plaats.',
     distance: 'op {km} km',
-    rating: '★ {rating} · reviews: {n}',
+    rating: '★ {rating} · {n} reviews',
     mapEmpty: 'Geen enkele salon op deze pagina staat al op de kaart. Kies uit de lijst.',
     mapOffline:
       'De kaart (OpenStreetMap) laden is niet gelukt. Controleer je internet. De salons staan in de lijst.',
@@ -434,7 +434,7 @@ export const nl: Dict = {
     thanks: 'Bedankt voor je review!',
     change: 'Review wijzigen',
     changeUntil: 'Je kunt je review wijzigen tot en met {date}.',
-    summary: '{avg} · reviews: {count}',
+    summary: '{avg} · {count} reviews',
     bySpecialist: 'Reviews per specialist',
     everyone: 'Iedereen',
     byService: 'Reviews per behandeling',
@@ -702,7 +702,7 @@ export const nl: Dict = {
       hairdresser: 'Kapper',
       barber: 'Barbier',
       nails: 'Manicure en pedicure',
-      cosmetologist: 'Schoonheidsspecialist',
+      cosmetologist: 'Beautyspecialist',
       brows_lashes: 'Wenkbrauwen en wimpers',
       makeup: 'Make-up',
       massage: 'Massage',

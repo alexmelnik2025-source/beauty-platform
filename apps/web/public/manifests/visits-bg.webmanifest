@@ -1,7 +1,7 @@
 {
   "id": "/c",
   "name": "GESTALT · Моите часове",
-  "short_name": "Моите часове",
+  "short_name": "Посещения",
   "description": "Вашите часове във всички салони",
   "lang": "bg",
   "start_url": "/bg/c",
