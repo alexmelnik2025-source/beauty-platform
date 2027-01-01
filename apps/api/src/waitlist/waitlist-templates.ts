@@ -179,7 +179,7 @@ const WORDS: Record<Locale, Words> = {
   de: {
     joinedSubject: 'Sie stehen auf der Warteliste',
     joinedHold: (m) =>
-      `Sobald ein Termin frei wird, halten wir ihn ${m} ${minuteUnit('de', m, 'Minute', 'Minuten')} für Sie frei — bestätigen Sie ihn einfach in der App oder in der E-Mail.`,
+      `Sobald ein Termin frei wird, halten wir ihn ${m} ${minuteUnit('de', m, 'Minute', 'Minuten')} für Sie frei – bestätigen Sie ihn einfach in der App oder in der E-Mail.`,
     joined: (what, day) =>
       `Sie stehen auf der Warteliste: ${what}, ${day}. Sobald ein Termin frei wird, schreiben wir Ihnen.`,
     freeSubject: 'Ein Termin ist frei geworden',

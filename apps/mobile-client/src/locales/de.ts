@@ -322,7 +322,7 @@ export const de: Dictionary = {
     doneTitle: 'Bis bald!',
     doneLead: 'Die Details haben wir Ihnen per E-Mail geschickt',
     manage: 'Termin ändern oder absagen',
-    salonClosed: 'Dieser Salon nimmt gerade keine Online-Buchungen an.',
+    salonClosed: 'Dieser Salon nimmt gerade keine Onlinebuchungen an.',
     changeTime: 'Ändern',
     stepService: 'Leistung',
     otherServices: 'Weitere',
@@ -525,7 +525,7 @@ export const de: Dictionary = {
     saved: '♥ In Favoriten',
     remove: 'Aus Favoriten entfernen',
     open: 'Salon ansehen',
-    notBookable: 'Der Salon nimmt gerade keine Online-Buchungen an.',
+    notBookable: 'Der Salon nimmt gerade keine Onlinebuchungen an.',
     tooMany:
       'Sie haben schon 100 Lieblingssalons. Entfernen Sie einen, um einen neuen hinzuzufügen.',
   },
@@ -655,7 +655,7 @@ export const de: Dictionary = {
   error: {
     bookByPhone: 'Dieser Salon bittet Sie, telefonisch zu buchen. Bitte rufen Sie an.',
     payFirst:
-      'Vor der nächsten Online-Buchung bittet der Salon um Zahlung früherer versäumter Termine. Zahlen Sie im Salon oder nehmen Sie Kontakt mit dem Salon auf.',
+      'Vor der nächsten Onlinebuchung bittet der Salon um Zahlung früherer versäumter Termine. Zahlen Sie im Salon oder nehmen Sie Kontakt mit dem Salon auf.',
     network: 'Keine Verbindung zum Server. Prüfen Sie das Internet und versuchen Sie es erneut.',
     generic: 'Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.',
     tooMany: 'Zu viele Versuche. Bitte warten Sie einen Moment.',

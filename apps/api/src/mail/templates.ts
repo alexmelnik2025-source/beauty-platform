@@ -179,7 +179,7 @@ const resetPassword: Record<Locale, Template> = {
   de: {
     subject: 'Passwort zurücksetzen',
     text: (name, link, token) =>
-      `Guten Tag ${name},\n\num ein neues Passwort festzulegen, öffnen Sie diesen Link (1 Stunde gültig):\n${link}\n\nCode: ${token}\n\nFalls Sie das nicht angefordert haben, ignorieren Sie diese E-Mail — Ihr Passwort bleibt unverändert.`,
+      `Guten Tag ${name},\n\num ein neues Passwort festzulegen, öffnen Sie diesen Link (1 Stunde gültig):\n${link}\n\nCode: ${token}\n\nFalls Sie das nicht angefordert haben, ignorieren Sie diese E-Mail – Ihr Passwort bleibt unverändert.`,
   },
   fr: {
     subject: 'Réinitialisation du mot de passe',

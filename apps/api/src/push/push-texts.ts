@@ -55,10 +55,10 @@ const TITLES: Record<Locale, Record<string, string>> = {
     'appointment.product_added': 'Klientas pridėjo produktą prie vizito',
   },
   de: {
-    'appointment.booked': 'Neue Online-Buchung',
+    'appointment.booked': 'Neue Onlinebuchung',
     'appointment.created': 'Neuer Termin',
     'appointment.rescheduled': 'Termin verschoben',
-    'appointment.cancelled': 'Termin abgesagt',
+    'appointment.cancelled': 'Termin storniert',
     'appointment.product_added': 'Kunde hat ein Produkt hinzugefügt',
   },
   fr: {

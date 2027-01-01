@@ -177,7 +177,7 @@ const TEXTS: Record<CsvLocale, VoucherCsvTexts> = {
       'Notiz',
       'Zahlungsart',
     ],
-    status: { active: 'Gültig', used: 'Eingelöst', expired: 'Abgelaufen', cancelled: 'Storniert' },
+    status: { active: 'Gültig', used: 'Aufgebraucht', expired: 'Abgelaufen', cancelled: 'Storniert' },
     payment: { cash: 'Bar', card: 'Karte', blik: 'BLIK', transfer: 'Überweisung', other: 'Andere' },
   },
   fr: {
@@ -727,7 +727,7 @@ const USE_HEADERS: Record<CsvLocale, string[]> = {
   de: [
     'Datum',
     'Uhrzeit',
-    'Gutscheincode',
+    'Code der Geschenkkarte',
     'Für',
     'Betrag',
     'Wofür',

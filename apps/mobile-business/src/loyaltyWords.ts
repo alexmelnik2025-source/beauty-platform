@@ -35,7 +35,7 @@ export const groupHintWithoutRate = {
   uk: 'Послуга може бути лише в одній групі. Зніміть позначку, щоб повернути її до групи «Усі інші послуги».',
   ru: 'Услуга может быть только в одной группе. Снимите отметку, чтобы вернуть её в группу «Все остальные услуги».',
   lt: 'Paslauga gali būti tik vienoje grupėje. Nužymėta ji grįžta į grupę „Visos kitos paslaugos“.',
-  de: 'Eine Leistung kann nur in einer Gruppe sein. Wird sie abgewählt, kehrt sie in die Gruppe „Alle anderen Leistungen“ zurück.',
+  de: 'Eine Leistung kann nur in einer Gruppe sein. Wird sie abgewählt, kehrt sie in die Gruppe „Alle übrigen Leistungen“ zurück.',
   fr: 'Une prestation ne peut être que dans un seul groupe. Décochée, elle revient dans « Toutes les autres prestations ».',
   es: 'Cada servicio puede estar solo en un grupo. Al desmarcarlo, vuelve al grupo «Todos los demás servicios».',
   it: 'Un servizio può stare in un solo gruppo. Se lo deseleziona, torna nel gruppo «Tutti gli altri servizi».',

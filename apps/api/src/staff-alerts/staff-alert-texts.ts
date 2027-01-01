@@ -160,9 +160,9 @@ export const ALERT_WORDS: Record<Locale, AlertWords> = {
     lowStockBody: 'Noch {stock} Stk. (Grenze {threshold})',
     approvalTitle: 'Eine Buchung wartet auf Bestätigung',
     approvalBody: 'Wartet seit {hours} Std.',
-    syncMailSubject: 'Base: Produktsynchronisierung funktioniert nicht — {salon}',
+    syncMailSubject: 'Base: Produktsynchronisierung funktioniert nicht – {salon}',
     syncMailText:
-      'Guten Tag,\n\ndie Aktualisierung von Preisen und Beständen aus Base ist {failures}-mal in Folge fehlgeschlagen (letzter Fehler: {code}). Preise und Bestände in der App sind möglicherweise nicht aktuell.\n\nPrüfen Sie die Verbindung: {link}\n\nDiese E-Mail kommt einmal pro Fehlerserie. Sie können sie in der App ausschalten: Mitteilungen → Einstellungen der Mitteilungen.',
+      'Guten Tag,\n\ndie Aktualisierung von Preisen und Beständen aus Base ist {failures}-mal in Folge fehlgeschlagen (letzter Fehler: {code}). Preise und Bestände in der App sind möglicherweise nicht aktuell.\n\nPrüfen Sie die Verbindung: {link}\n\nDiese E-Mail kommt einmal pro Fehlerserie. Sie können sie in der App ausschalten: Mitteilungen → „Mitteilungen einstellen“.',
   },
   fr: {
     morningTitle: 'Programme du jour',
@@ -644,7 +644,7 @@ export const MONTHLY_WORDS: Record<Locale, MonthlyWords> = {
   de: {
     summaryTitle: 'Monatsübersicht {month}',
     statementTitle: 'Ihre Abrechnung für {month}',
-    summarySubject: 'Monatsübersicht {month} — {salon}',
+    summarySubject: 'Monatsübersicht {month} – {salon}',
     summaryLead: 'Guten Tag,\n\nhier ist die Monatsübersicht {month} für den Salon {salon}:',
     revenue: 'Umsatz',
     ownerEarnings: 'Verdienst des Inhabers',
@@ -653,14 +653,14 @@ export const MONTHLY_WORDS: Record<Locale, MonthlyWords> = {
     payouts: 'Auszahlungen ans Team',
     topServices: 'Beliebteste Leistungen',
     open: 'Details in den Berichten',
-    statementSubject: 'Ihre Abrechnung für {month} — {salon}',
+    statementSubject: 'Ihre Abrechnung für {month} – {salon}',
     statementLead: 'Guten Tag {name},\n\nhier ist Ihre Abrechnung für {month} im Salon {salon}:',
     services: 'Leistungen',
     products: 'Produkte',
     tips: 'Trinkgeld',
     payout: 'Auszuzahlen',
     footer:
-      'Sie können diese Mitteilung in der App ausschalten: Mitteilungen → Einstellungen der Mitteilungen.',
+      'Sie können diese Mitteilung in der App ausschalten: Mitteilungen → „Mitteilungen einstellen“.',
   },
   fr: {
     summaryTitle: 'Bilan du mois {month}',
@@ -1093,7 +1093,7 @@ export const SETTLEMENT_WORDS: Record<
   },
   de: {
     end: 'Ihre Schicht ist zu Ende',
-    review: 'Rechnen Sie den {date} ab — Bargeld, Karte und Trinkgeld.',
+    review: 'Rechnen Sie den {date} ab – Bargeld, Karte und Trinkgeld.',
     remind: 'Tag abrechnen, {name}',
     missing: '{date} · Termine ohne Zahlungsart: {n}. Zum Abrechnen tippen.',
     manager: '{name} hat den Tag nicht abgerechnet',
@@ -1417,7 +1417,7 @@ export const VOUCHER_ORDER_WORDS: Record<Locale, { title: string; waiting: strin
   tr: { title: 'Yeni hediye çeki', waiting: 'ödeme bekliyor' },
   sq: { title: 'Kupon i ri dhuratë', waiting: 'pret pagesën' },
   lt: { title: 'Nauja dovanų kortelė', waiting: 'laukia apmokėjimo' },
-  de: { title: 'Neuer Gutschein', waiting: 'wartet auf Zahlung' },
+  de: { title: 'Neue Geschenkkarte', waiting: 'wartet auf Zahlung' },
   fr: { title: 'Nouvelle carte cadeau', waiting: 'en attente de paiement' },
   es: { title: 'Nueva tarjeta regalo', waiting: 'pendiente de pago' },
   it: { title: 'Nuova carta regalo', waiting: 'in attesa di pagamento' },

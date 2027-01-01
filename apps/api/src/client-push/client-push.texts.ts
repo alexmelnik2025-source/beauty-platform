@@ -200,7 +200,7 @@ export const VISIT_SUMMARY_WORDS: Record<Locale, SummaryWords> = {
     title: 'Damit haben wir Sie gestylt',
     intro: (salon, service, staff) =>
       `Produkte von Ihrem Termin bei ${salon} (${service}, ${staff}):`,
-    pickup: 'Sie können sie zurücklegen lassen und im Salon abholen — Zahlung vor Ort.',
+    pickup: 'Sie können sie zurücklegen lassen und im Salon abholen – Zahlung vor Ort.',
     action: 'Im Salon abholen',
   },
   fr: {
@@ -394,7 +394,7 @@ const WAITLIST_OFFER_WORDS: Record<
   de: {
     title: 'Ein Termin wartet auf Sie',
     body: (day, time, m) =>
-      `Termin frei: ${day}, ${time} — bitte innerhalb von ${m} Min. bestätigen`,
+      `Termin frei: ${day}, ${time} – bitte innerhalb von ${m} Min. bestätigen`,
   },
   fr: {
     title: 'Un créneau vous attend',
@@ -743,9 +743,9 @@ const VOUCHER_PAID_WORDS: Record<
     gift: 'Galite ją padovanoti!',
   },
   de: {
-    paid: (a) => `Der Gutschein über ${a} ist bezahlt.`,
-    mine: 'Sie können ihn einlösen!',
-    gift: 'Sie können ihn verschenken!',
+    paid: (a) => `Die Geschenkkarte über ${a} ist bezahlt.`,
+    mine: 'Sie können sie einlösen!',
+    gift: 'Sie können sie verschenken!',
   },
   fr: {
     paid: (a) => `La carte cadeau de ${a} est payée.`,
