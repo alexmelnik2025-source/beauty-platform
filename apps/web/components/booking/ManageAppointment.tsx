@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { StoreLinks } from '@/lib/install-banner';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
-import { errorText, fill, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n, useSalonWords } from '@/lib/i18n';
 import { formatPhone } from '@/lib/phone';
 import { addDays, formatDay, formatMoment, formatPrice, todayIn, weekdayShort } from '@/lib/time';
 import { addressText, clockText, salonTag } from '@/lib/us';
@@ -52,7 +52,8 @@ export function ManageAppointment({
 function AttendanceConfirmation({ endpoint, start }: { endpoint: string; start: string }) {
   const { t } = useI18n();
   const [state, setState] = useState<'pending' | 'done' | 'failed'>('pending');
-  const [error, setError] = useState('');
+  // The error itself, not its text: a change of words must not send the answer again.
+  const [error, setError] = useState<unknown>();
   useEffect(() => {
     if (state !== 'pending') return;
     let active = true;
@@ -62,14 +63,14 @@ function AttendanceConfirmation({ endpoint, start }: { endpoint: string; start: 
       })
       .catch((err) => {
         if (active) {
-          setError(errorText(t, err));
+          setError(err);
           setState('failed');
         }
       });
     return () => {
       active = false;
     };
-  }, [endpoint, start, state, t]);
+  }, [endpoint, start, state]);
   if (state === 'pending') return <Spinner />;
   if (state === 'done')
     return (
@@ -79,7 +80,7 @@ function AttendanceConfirmation({ endpoint, start }: { endpoint: string; start: 
     );
   return (
     <div>
-      <ErrorBox>{error}</ErrorBox>
+      <ErrorBox>{errorText(t, error)}</ErrorBox>
       <button type="button" className="btn btn--quiet" onClick={() => setState('pending')}>
         {t.common.retry}
       </button>
@@ -122,6 +123,7 @@ export function AppointmentManager<T extends PublicAppointment>({
   const { t, locale } = useI18n();
   const [a, setA] = useState<T | null>(null);
   const tag = salonTag(locale, a?.timezone);
+  useSalonWords(a?.timezone);
   const [signedOut, setSignedOut] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [missing, setMissing] = useState(false);

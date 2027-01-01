@@ -1,4 +1,4 @@
-import { clockParts, clockText, plainSpaces, salonTag } from '../common/usa';
+import { clockParts, clockText, plainSpaces, salonTag, salonWords } from '../common/usa';
 import { formatWholeMoney } from '../common/currency';
 import { clientSubject, formatPrice, LOCALE_TAGS } from '../booking/booking-templates';
 import type { Locale } from '../generated/prisma/client';
@@ -112,13 +112,17 @@ export function isAppointmentPushType(type: string): type is AppointmentPushType
   );
 }
 
-function appointmentTitle(type: AppointmentPushType, locale: Locale): string {
+function appointmentTitle(type: AppointmentPushType, locale: Locale, timeZone: string): string {
   if (!CLIENT_PUSH_TYPES.includes(type)) return VISIT_TITLE[locale];
   if (type === 'client_changed') return visitChangeTitle(locale);
   if (type === 'client_awaiting_approval' && locale === 'en') {
     return 'Booking awaiting salon confirmation';
   }
-  return clientSubject(type === 'client_reminder_days' ? 'client_reminder' : type, locale);
+  return clientSubject(
+    type === 'client_reminder_days' ? 'client_reminder' : type,
+    locale,
+    timeZone,
+  );
 }
 
 /** The push sent with a client email about a visit, in the email's words (its subject is the title). */
@@ -129,7 +133,7 @@ export function appointmentPushText(
 ): PushText {
   locale = pushLocale(locale);
   return {
-    title: appointmentTitle(type, locale),
+    title: appointmentTitle(type, locale, visit.timeZone),
     body: pushBody([
       shortWhen(visit.startAt, visit.timeZone, locale),
       serviceField(visit.serviceName),
@@ -858,9 +862,18 @@ const VOUCHER_PAID_WORDS: Record<
 /** The push of a paid order: the salon and the amount; never the code, the names or the wish. */
 export function voucherPaidPushText(
   locale: Locale,
-  order: { salonName: string; amountGrosze: number; currency: string; gift: boolean },
+  order: {
+    salonName: string;
+    amountGrosze: number;
+    currency: string;
+    gift: boolean;
+    timeZone?: string;
+  },
 ): PushText {
-  const words = VOUCHER_PAID_WORDS[pushLocale(locale)];
+  const words = salonWords(VOUCHER_PAID_WORDS, pushLocale(locale), order.timeZone, {
+    en: { paid: (a) => `The ${a} gift card is paid.` },
+    es: { paid: (a) => `La tarjeta de regalo de ${a} está pagada.` },
+  });
   const amount = formatWholeMoney(
     order.amountGrosze,
     order.currency,

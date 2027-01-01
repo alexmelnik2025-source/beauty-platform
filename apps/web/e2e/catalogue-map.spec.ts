@@ -236,6 +236,7 @@ test('both salons at the same address can be selected on the 320px app map', asy
     addressLine: 'ul. Mapowa 1',
     city: 'Aleksandrów Kujawski',
     postalCode: '87-700',
+    state: null,
     latitude: 52.8669,
     longitude: 18.6958,
     languages: ['pl'],

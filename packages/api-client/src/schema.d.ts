@@ -11093,6 +11093,8 @@ export interface components {
         PublicLegalTexts: {
             /** @description Salon name */
             name: string;
+            /** @description IANA time zone of the salon */
+            timezone: string;
             /** @description Booking terms (regulamin), Markdown; null when the salon has not written them */
             bookingTerms: string | null;
             /** @description Privacy policy, Markdown; null when the salon has not written it */
@@ -11439,6 +11441,7 @@ export interface components {
             salon: {
                 name: string;
                 slug: string;
+                timezone: string;
             };
             serviceId: string;
             serviceName: string;
@@ -13454,6 +13457,7 @@ export interface components {
             salon: {
                 name: string;
                 slug: string;
+                timezone: string;
             };
             serviceId: string;
             serviceName: string;

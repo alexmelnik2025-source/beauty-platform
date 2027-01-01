@@ -11,7 +11,6 @@ import type { Dictionary } from '../i18n';
 import { OpenNow } from '../OpenNow';
 import { addressText } from '../salon';
 import { Button, Card, colors, Disclosure } from '../ui';
-import type { SalonAddress } from '../us';
 
 // The signed-in visits tab stays mounted while discovery screens are open.
 // Share its session reset with both hearts, scoped to this app's API instance.
@@ -199,7 +198,7 @@ const FavoriteInfo = memo(function FavoriteInfo({
           addressLine: typeof salon.addressLine === 'string' ? salon.addressLine : '',
           postalCode: typeof salon.postalCode === 'string' ? salon.postalCode : '',
           city: typeof salon.city === 'string' ? salon.city : '',
-          state: (salon as SalonAddress).state,
+          state: salon.state,
         })}
       </Text>
       {salon.bookable && hasSchedule(salon) ? (

@@ -1,3 +1,5 @@
+import type { PublicLocation } from './types';
+
 /**
  * Salons in the USA (owner's "yes" of 01.01.2027). One rule for the whole website: American
  * formatting follows the SALON's time zone, never the language alone. English becomes en-US and
@@ -152,16 +154,9 @@ export const US_STATES: readonly { code: string; name: string; timeZone: UsTimeZ
   { code: 'WY', name: 'Wyoming', timeZone: 'America/Denver' },
 ];
 
-/**
- * A salon's address. `state` is optional until the generated API types carry it (then it is
- * `state: string | null` of PublicLocation and the others, and this "?" can go).
- */
-export interface SalonAddress {
-  addressLine: string;
-  postalCode?: string;
-  city: string;
-  state?: string | null;
-}
+/** A salon's address in the public answers of the API; the shop's orders carry no `state`. */
+export type SalonAddress = Pick<PublicLocation, 'addressLine' | 'city'> &
+  Partial<Pick<PublicLocation, 'postalCode' | 'state'>>;
 
 /**
  * "ul. Prosta 1, 00-001 Warszawa", without the postal code when `short`; a US address (the one

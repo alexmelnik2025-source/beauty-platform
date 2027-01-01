@@ -5,7 +5,7 @@ import { directionsLink } from '@/components/booking/SalonProfile';
 import styles from '@/components/booking/VisitProducts.module.css';
 import { ErrorBox, LanguageSwitch, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import { errorText, useI18n } from '@/lib/i18n';
+import { errorText, useI18n, useSalonWords } from '@/lib/i18n';
 import { encodeQr, qrSvg } from '@/lib/qr';
 import { formatDay, formatPrice, toLocal } from '@/lib/time';
 import { clockText, deviceTimeZone, salonTag } from '@/lib/us';
@@ -30,6 +30,7 @@ export default function OrderPage({ params }: { params: Promise<{ token: string 
   const { token } = use(params);
   const { t } = useI18n();
   const [order, setOrder] = useState<Order | null>(null);
+  useSalonWords(order?.pickupTimezone ?? undefined);
   const [failure, setFailure] = useState('');
   const [attempt, retry] = useState(0);
   // A quiet re-read on return to the page keeps the code on the screen: only a first read or the

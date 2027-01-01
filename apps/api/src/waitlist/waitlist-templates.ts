@@ -1,4 +1,4 @@
-import { clockText, salonTag } from '../common/usa';
+import { clockText, salonTag, salonWords } from '../common/usa';
 import { LOCALE_TAGS } from '../booking/booking-templates';
 import type { Locale } from '../generated/prisma/client';
 
@@ -569,6 +569,16 @@ function whenText(d: WaitlistDetails, locale: Locale): string {
     : day;
 }
 
+/** In the USA it is a "waitlist". */
+const wordsFor = (locale: Locale, timeZone: string) =>
+  salonWords(WORDS, locale, timeZone, {
+    en: {
+      joinedSubject: 'You are on the waitlist',
+      joined: (what, day) =>
+        `You are on the waitlist: ${what}, ${day}. We will write to you when a time becomes free.`,
+    },
+  });
+
 /** `holdMinutes` > 0: a freed time will be held for the client to confirm (owner 08.12.2026). */
 export function renderWaitlistJoinedEmail(
   locale: Locale,
@@ -576,7 +586,7 @@ export function renderWaitlistJoinedEmail(
   leaveLink: string,
   holdMinutes = 0,
 ): { subject: string; text: string } {
-  const words = WORDS[locale];
+  const words = wordsFor(locale, d.timeZone);
   const joined = words.joined(what(words, d), whenText(d, locale));
   // The first sentence stays; "we will write" becomes "we will hold it for you to confirm".
   const lead =
@@ -596,7 +606,7 @@ export function renderWaitlistFreeEmail(
   times: string[],
   bookLink: string,
 ): { subject: string; text: string } {
-  const words = WORDS[locale];
+  const words = wordsFor(locale, d.timeZone);
   return {
     subject: `${words.freeSubject}: ${d.salonName}`,
     text:
@@ -613,7 +623,7 @@ export function renderWaitlistOfferEmail(
   minutes: number,
   offerLink: string,
 ): { subject: string; text: string } {
-  const words = WORDS[locale];
+  const words = wordsFor(locale, d.timeZone);
   return {
     subject: `${words.offerSubject}: ${d.salonName}`,
     text:

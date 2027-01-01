@@ -240,6 +240,7 @@ describe('legal texts of a salon', () => {
     const res = await ctx.http().get(`/v1/public/locations/${slug}/legal`).expect(200);
     expect(res.body).toEqual({
       name: 'GESTALT Centrum',
+      timezone: 'Europe/Warsaw',
       ...LEGAL_TEXTS,
       updatedAt: expect.any(String),
     });

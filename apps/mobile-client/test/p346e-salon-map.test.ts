@@ -45,6 +45,7 @@ const salon: DirectorySalon = {
   addressLine: 'Jasna 1',
   city: 'Warszawa',
   postalCode: '00-001',
+  state: null,
   timezone: 'Europe/Warsaw',
   currency: 'PLN',
   languages: [],

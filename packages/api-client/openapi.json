@@ -45910,6 +45910,10 @@
             "type": "string",
             "description": "Salon name"
           },
+          "timezone": {
+            "type": "string",
+            "description": "IANA time zone of the salon"
+          },
           "bookingTerms": {
             "nullable": true,
             "description": "Booking terms (regulamin), Markdown; null when the salon has not written them",
@@ -45927,6 +45931,7 @@
         },
         "required": [
           "name",
+          "timezone",
           "bookingTerms",
           "privacyPolicy",
           "updatedAt"
@@ -47502,11 +47507,15 @@
               },
               "slug": {
                 "type": "string"
+              },
+              "timezone": {
+                "type": "string"
               }
             },
             "required": [
               "name",
-              "slug"
+              "slug",
+              "timezone"
             ],
             "additionalProperties": false
           },
@@ -55202,11 +55211,15 @@
               },
               "slug": {
                 "type": "string"
+              },
+              "timezone": {
+                "type": "string"
               }
             },
             "required": [
               "name",
-              "slug"
+              "slug",
+              "timezone"
             ],
             "additionalProperties": false
           },

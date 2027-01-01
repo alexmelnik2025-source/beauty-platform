@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { errorText, fill, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n, useSalonWords } from '@/lib/i18n';
 import { dialForTimeZone, normalizePhone } from '@/lib/phone';
 import { formatDay, formatPrice } from '@/lib/time';
 import type { WaitlistOffer } from '@/lib/types';
@@ -28,7 +28,8 @@ export function WaitlistOfferView({ token }: { token: string }) {
   const [phoneProblem, setPhoneProblem] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const [zone, setZone] = useState<string>();
+  const zone = offer?.salon.timezone;
+  useSalonWords(zone);
   const tag = salonTag(locale, zone);
   const request = useRef(0);
   const [loadError, setLoadError] = useState('');
@@ -64,20 +65,6 @@ export function WaitlistOfferView({ token }: { token: string }) {
       request.current++;
     };
   }, [refresh]);
-
-  const slug = offer?.salon.slug;
-  useEffect(() => {
-    if (!slug) return;
-    let live = true;
-    api<{ timezone: string }>(`/v1/public/locations/${encodeURIComponent(slug)}`, { auth: false })
-      .then((location) => {
-        if (live) setZone(location.timezone);
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [slug]);
 
   const deadline = offer?.expiresAt ? Date.parse(offer.expiresAt) : Infinity;
   useEffect(() => {

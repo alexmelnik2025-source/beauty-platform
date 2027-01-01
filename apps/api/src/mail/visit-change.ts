@@ -119,6 +119,6 @@ export function renderVisitChange(
         ...actions.map((a) => `${a.label}:\n${a.url}`),
       ].join('\n\n') +
       '\n' +
-      visitLinks(locale, details, true).join('\n'),
+      visitLinks(locale, { ...details, timeZone: timezone }, true).join('\n'),
   };
 }

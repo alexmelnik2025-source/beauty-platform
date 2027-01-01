@@ -24,6 +24,7 @@ const salon = {
   slug: 'studio-i038',
   addressLine: 'Polna 2',
   postalCode: '00-001',
+  state: null,
   city: 'Warszawa',
   phone: null,
 };

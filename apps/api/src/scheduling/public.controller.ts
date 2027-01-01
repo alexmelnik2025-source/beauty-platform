@@ -256,6 +256,7 @@ export class PublicLocationsController {
     const changed = Math.max(+location.updatedAt, base ? +org.updatedAt : 0);
     return {
       name: location.name,
+      timezone: location.timezone,
       ...texts,
       updatedAt: new Date(changed).toISOString(),
     };

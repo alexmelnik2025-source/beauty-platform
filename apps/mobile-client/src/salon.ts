@@ -17,9 +17,7 @@ export function filterSalons(items: DirectorySalon[], query: string): DirectoryS
   if (words.length === 0) return items;
   return items.filter((s) => {
     if (!s) return false;
-    const text = plain(
-      [s.name, s.city, s.addressLine, (s as SalonAddress).state, s.postalCode].join(' '),
-    );
+    const text = plain([s.name, s.city, s.addressLine, s.state, s.postalCode].join(' '));
     return words.every((w) => text.includes(w));
   });
 }

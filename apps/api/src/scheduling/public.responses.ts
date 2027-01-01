@@ -143,6 +143,7 @@ export const publicLegalTextsSchema = responseSchema(
   z
     .strictObject({
       name: z.string().describe('Salon name'),
+      timezone: z.string().describe('IANA time zone of the salon'),
       bookingTerms: z
         .string()
         .nullable()

@@ -1,4 +1,4 @@
-import { clockParts, plainSpaces, salonTag } from '../common/usa';
+import { clockParts, plainSpaces, salonTag, salonWords, type AmericanWords } from '../common/usa';
 import type { Locale } from '../generated/prisma/client';
 import { formatMoney } from '../common/currency';
 
@@ -23,6 +23,8 @@ export interface AppointmentDetails {
   /** Task 20: the visit as a calendar file (.ics) to add to the phone's calendar. */
   calendarLink?: string;
   reason?: string | null;
+  /** The salon's: a US salon writes in American English and Spanish. */
+  timeZone?: string;
 }
 
 type Kind =
@@ -1237,6 +1239,25 @@ const WORDS: Record<Locale, Words> = {
   },
 };
 
+/** What an American reads differently (owner 01.01.2027); everything else as in WORDS. */
+const AMERICAN: AmericanWords<Words> = {
+  en: {
+    salonProducts: (l) => `The client wants to buy: ${l} — set it aside for them.`,
+    subjects: {
+      client_cancelled: 'Appointment canceled',
+      salon_client_cancelled: 'Client canceled an appointment',
+    },
+    intro: {
+      client_cancelled: 'Your appointment has been canceled.',
+      salon_client_cancelled: 'A client canceled their appointment.',
+    },
+  },
+  es: { addToCalendar: 'Agregar al calendario' },
+};
+
+const wordsFor = (locale: Locale, timeZone?: string): Words =>
+  salonWords(WORDS, locale, timeZone, AMERICAN);
+
 export const LOCALE_TAGS: Record<Locale, string> = {
   pl: 'pl-PL',
   uk: 'uk-UA',
@@ -1299,7 +1320,7 @@ export function renderAppointmentEmail(
   locale: Locale,
   d: AppointmentDetails,
 ): { subject: string; text: string; actions: { label: string; url: string }[] } {
-  const w = WORDS[locale];
+  const w = wordsFor(locale, d.timeZone);
   const actions: { label: string; url: string }[] = [];
   const forSalon = kind.startsWith('salon_');
   const lines = [
@@ -1337,10 +1358,10 @@ export function renderAppointmentEmail(
 
 export function visitLinks(
   locale: Locale,
-  d: Pick<AppointmentDetails, 'calendarLink' | 'salonName' | 'address'>,
+  d: Pick<AppointmentDetails, 'calendarLink' | 'salonName' | 'address' | 'timeZone'>,
   includeDirections: boolean,
 ): string[] {
-  const w = WORDS[locale];
+  const w = wordsFor(locale, d.timeZone);
   const lines: string[] = [];
   if (d.calendarLink) lines.push('', `${w.addToCalendar}:`, d.calendarLink);
   // Task 361: the way to the salon — in the client's emails about a visit that is still on.
@@ -1378,8 +1399,8 @@ export function renderCodeSms(locale: Locale, code: string, salonName: string): 
 export type NotificationKind = Kind;
 
 /** The subject of a client email without the salon's name — also the title of its push message. */
-export function clientSubject(kind: NotificationKind, locale: Locale): string {
-  return (WORDS[locale] ?? WORDS.pl).subjects[kind];
+export function clientSubject(kind: NotificationKind, locale: Locale, timeZone?: string): string {
+  return (wordsFor(locale, timeZone) ?? WORDS.pl).subjects[kind];
 }
 
 /** Task 10f: "your points expire soon" — sent once for each date, a week before. */
@@ -1468,7 +1489,9 @@ export function renderPointsExpiringEmail(
     timeZone: string;
   },
 ): { subject: string; text: string } {
-  const [subject, body] = BONUS_EXPIRING[locale];
+  const [subject, body] = salonWords(BONUS_EXPIRING, locale, input.timeZone, {
+    es: ['Sus bonus vencen pronto', (a, d, s) => `En ${s}, ${a} de sus bonus vencen el ${d}.`],
+  });
   const amount = formatPrice(input.points, input.currency, locale);
   const date = new Intl.DateTimeFormat(salonTag(LOCALE_TAGS[locale], input.timeZone), {
     timeZone: input.timeZone,

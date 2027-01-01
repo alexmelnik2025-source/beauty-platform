@@ -84,8 +84,7 @@ export function weekDays(timeZone: string | null | undefined): number[] {
 }
 
 /**
- * The parts of a salon's address. `state` is optional until the generated API types carry it
- * (then it is `state: string | null` there, and this "?" can go).
+ * The parts of a salon's address; the shop's answers carry no `state`.
  */
 export interface SalonAddress {
   addressLine?: string;
@@ -102,4 +101,36 @@ export function usAddress(salon: SalonAddress): string | null {
   if (!state) return null;
   const region = [state, trimmed(salon.postalCode)].filter(Boolean).join(' ');
   return [trimmed(salon.addressLine), trimmed(salon.city), region].filter(Boolean).join(', ');
+}
+
+/** Some entries of a set of words: a renamed or removed key does not compile. */
+export type WordChanges<T> = T extends (...args: never[]) => unknown
+  ? T
+  : T extends readonly unknown[]
+    ? T
+    : T extends object
+      ? { [K in keyof T]?: WordChanges<T[K]> }
+      : T;
+
+/**
+ * American English and Spanish ("canceled", "tarjeta de regalo") are variants of `en` and `es`,
+ * not languages of their own. The app takes them on a phone in the USA, for every screen: one
+ * screen often shows several salons. The words are chosen once, when the app starts.
+ */
+export function americanWords<T>(
+  words: T,
+  changes: NoInfer<WordChanges<T>>,
+  timeZone: string | null = deviceTimeZone(),
+): T {
+  if (!isUsTimeZone(timeZone)) return words;
+  if (typeof changes !== 'object' || changes === null || Array.isArray(changes))
+    return changes as T;
+  const result = { ...words };
+  for (const key of Object.keys(changes) as (keyof T)[])
+    result[key] = americanWords(
+      words[key],
+      (changes as { [K in keyof T]: WordChanges<T[K]> })[key],
+      timeZone,
+    );
+  return result;
 }

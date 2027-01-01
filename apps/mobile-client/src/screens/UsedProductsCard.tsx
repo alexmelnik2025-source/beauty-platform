@@ -15,6 +15,7 @@ import {
 } from './VisitProductsCard';
 import { Button, colors } from '../ui';
 import { clockText } from '../us';
+import { americanWords } from '../us';
 
 /** Products marked by the specialist. Pickup orders use the completed visit;
  * only products selected for a future visit accompany a new booking. */
@@ -34,7 +35,10 @@ export function UsedProductsCard(props: Props) {
 const usedLabels = {
   pl: { title: 'Użyte podczas Twojej wizyty', reserve: 'Odłóż' },
   uk: { title: 'Використано під час вашого візиту', reserve: 'Відкласти' },
-  en: { title: 'Used during your visit', reserve: 'Put aside' },
+  en: americanWords(
+    { title: 'Used during your visit', reserve: 'Put aside' },
+    { reserve: 'Set aside' },
+  ),
   ru: { title: 'Использовано во время вашего визита', reserve: 'Отложить' },
   tr: { title: 'Ziyaretinizde kullanılanlar', reserve: 'Ayırt' },
   sq: { title: 'Përdorur gjatë vizitës suaj', reserve: 'Rezervo' },

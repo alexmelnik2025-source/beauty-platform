@@ -142,6 +142,12 @@ function toSalon(
   };
 }
 
+const salonOf = ({ name, slug, timezone }: Pick<Location, 'name' | 'slug' | 'timezone'>) => ({
+  name,
+  slug,
+  timezone,
+});
+
 /**
  * Task 50: the waiting list. A client asks to be told when a time becomes free on a day
  * that is full; every minute (on the server that runs the background workers) waiting
@@ -903,7 +909,7 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
       : null;
     const local = visit ? instantToLocal(visit.startAt.getTime(), entry.location.timezone) : null;
     return {
-      salon: { name: entry.location.name, slug: entry.location.slug },
+      salon: salonOf(entry.location),
       serviceId: entry.serviceId,
       serviceName: entry.service.name,
       staffName: visit?.staff.displayName ?? entry.staff?.displayName ?? null,
@@ -948,7 +954,7 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
     const entry = await this.prisma.waitlistEntry.findUnique({
       where: { tokenHash: hashToken(token) },
       include: {
-        location: { select: { name: true, slug: true } },
+        location: { select: { name: true, slug: true, timezone: true } },
         service: { select: { name: true } },
         staff: { select: { displayName: true } },
       },
@@ -959,7 +965,7 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
 
   private toPublic(entry: Awaited<ReturnType<WaitlistService['byToken']>>) {
     return {
-      salon: { name: entry.location.name, slug: entry.location.slug },
+      salon: salonOf(entry.location),
       serviceId: entry.serviceId,
       serviceName: entry.service.name,
       staffId: entry.staffId,

@@ -124,6 +124,7 @@ export function notificationPreview(
     }[locale],
     address: addressText(location),
     when: formatWhen(start, location.timezone, locale),
+    timeZone: location.timezone,
     price: formatPrice(8000, location.currency, locale),
     customerName: '',
     customerPhone: '',

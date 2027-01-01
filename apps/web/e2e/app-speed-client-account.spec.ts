@@ -11,6 +11,7 @@ const salon: FavoriteSalon = {
   name: 'Studio EB',
   addressLine: 'Jasna 1',
   postalCode: '00-001',
+  state: null,
   city: 'Warszawa',
   addedAt: '2026-11-25T10:00:00Z',
   timezone: 'Europe/Warsaw',

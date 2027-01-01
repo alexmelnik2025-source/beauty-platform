@@ -1,5 +1,5 @@
 import { LOCALE_TAGS } from '../booking/booking-templates';
-import { clockText, shortDate } from '../common/usa';
+import { clockText, salonWords, shortDate } from '../common/usa';
 import type { Locale } from '../generated/prisma/client';
 import { alertPushMessage, isAlertType } from '../staff-alerts/alert-push';
 import type { NotificationData } from '../common/system.responses';
@@ -276,7 +276,10 @@ export function pushMessage(
     message.body ||= message.title;
     return message;
   }
-  const titles = TITLES[locale];
+  const titles = salonWords(TITLES, locale, timeZone, {
+    en: { 'appointment.cancelled': 'Appointment canceled' },
+    es: { 'appointment.product_added': 'Un cliente ha agregado un producto a su cita' },
+  });
   const title = Object.hasOwn(titles, notification.type)
     ? titles[notification.type]!
     : UPDATES[locale];
@@ -289,7 +292,10 @@ export function pushMessage(
     firstName(data.customerName),
     serviceField(data.serviceName),
     personField(data.staffName),
-    { label: PUT_ASIDE[locale], items: data.products ?? [] },
+    {
+      label: salonWords(PUT_ASIDE, locale, timeZone, { en: 'Set aside' }),
+      items: data.products ?? [],
+    },
   ]);
   const query = data.date ? `?date=${data.date}` : '';
   return {

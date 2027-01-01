@@ -15,7 +15,7 @@ test('code of the browser does not import the texts of the languages', () => {
   const files = execFileSync('git', ['ls-files', 'app', 'components', 'lib'], { cwd: web })
     .toString()
     .split('\n')
-    .filter((f) => /\.tsx?$/.test(f) && !/^lib\/i18n\/(locales|[a-z]{2})\.ts$/.test(f));
+    .filter((f) => /\.tsx?$/.test(f) && !/^lib\/i18n\/(locales|[a-z]{2}(US)?)\.ts$/.test(f));
   expect(files.length).toBeGreaterThan(50);
   const dictionary = new RegExp(
     `^(?:import|export)\\s+(?!type\\b)[^;]*?from\\s+'(?:@/lib|\\.{1,2}(?:/[\\w.]+)*)/(?:i18n/)?(?:locales|${LOCALES.join('|')})'`,

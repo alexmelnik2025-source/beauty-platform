@@ -221,6 +221,7 @@ export class VoucherOrdersService implements OnModuleInit, OnModuleDestroy {
             amountGrosze: paid.amountGrosze,
             currency: location.currency,
             gift: paid.gift,
+            timeZone: location.timezone,
           }),
       });
     }

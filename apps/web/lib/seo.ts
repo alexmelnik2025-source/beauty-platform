@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { DICTIONARIES, fill, LOCALE_TAGS, LOCALES, type Locale } from './i18n/locales';
 import type { PublicLocation, PublicReviews } from './types';
-import type { SalonAddress } from './us';
 
 /**
  * Search engines (task 130). Public pages (the salon catalogue and each salon's booking page)
@@ -94,7 +93,7 @@ export async function publicSalonSlugs(): Promise<string[]> {
 
 export function salonMetadata(salon: PublicLocation, locale: Locale): Metadata {
   const t = DICTIONARIES[locale].seo;
-  const { state }: SalonAddress = salon;
+  const { state } = salon;
   // "Austin, TX" in the USA.
   const city = state ? `${salon.city}, ${state}` : salon.city;
   const values = { name: salon.name, city, address: salon.addressLine };
@@ -138,7 +137,7 @@ export function salonJsonLd(
   rating: { average: number; count: number } | null = null,
 ): Record<string, unknown> {
   const url = `${siteUrl()}/${locale}/b/${salon.slug}`;
-  const { state }: SalonAddress = salon;
+  const { state } = salon;
   const price = (hundredths: number) => (hundredths / 100).toFixed(2);
   return {
     '@context': 'https://schema.org',

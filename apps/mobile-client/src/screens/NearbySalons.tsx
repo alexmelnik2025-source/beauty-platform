@@ -10,7 +10,6 @@ import { nearestSalons } from '../location';
 import { addressText } from '../salon';
 import { errorText } from '../errors';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
-import type { SalonAddress } from '../us';
 
 const NEARBY_COUNT = 3;
 
@@ -120,7 +119,7 @@ function NearbyLink({
     addressLine: typeof s.addressLine === 'string' ? s.addressLine : '',
     postalCode: typeof s.postalCode === 'string' ? s.postalCode : '',
     city: typeof s.city === 'string' ? s.city : '',
-    state: (s as SalonAddress).state,
+    state: s.state,
   });
   const distance = distanceText(t.salon.nearbyDistance, s.distanceKm ?? 0, locale, s.timezone);
   const price =

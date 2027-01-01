@@ -235,7 +235,13 @@ async function messages(locale: Locale): Promise<Record<string, string>> {
       },
     },
   } as unknown as Prisma.TransactionClient;
-  const salon = { email: 'x@example.com', defaultLocale: locale, name: SALON, organizationId: 'o' };
+  const salon = {
+    email: 'x@example.com',
+    defaultLocale: locale,
+    name: SALON,
+    organizationId: 'o',
+    timezone: 'Europe/Warsaw',
+  };
   const order = { id: 'o', email: 'c@example.com', locale, carrier: 'inpost', trackingNumber: '1' };
   for (const status of ['new', 'accepted', 'shipped', 'cancelled'] as const)
     for (const pickupAt of [null, AT])
