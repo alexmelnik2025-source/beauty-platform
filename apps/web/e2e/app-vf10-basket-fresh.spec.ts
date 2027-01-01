@@ -42,7 +42,12 @@ type Item = { id: string; name: string; available: boolean; priceGrosze: number 
 type Shop = { items: Item[]; status: number; shippingPriceGrosze?: number };
 
 /** A signed-in client and one salon whose stock the test can change at any moment. */
-async function open(page: Page, more: Partial<Shop> = {}) {
+async function open(
+  page: Page,
+  more: Partial<Shop> = {},
+  /** Answers of the shared shop: the Market asks for it as soon as it opens. */
+  market = async () => {},
+) {
   const shop: Shop = {
     status: 200,
     items: [{ id: 'cream', name: 'Krem', available: true, priceGrosze: 2500 }],
@@ -90,6 +95,7 @@ async function open(page: Page, more: Partial<Shop> = {}) {
       },
     });
   });
+  await market();
   await page.goto(app.url);
   await openClientTab(page, 'market');
   for (const item of shop.items)
@@ -225,17 +231,18 @@ test('a general Market product follows its own card', async ({ page }) => {
       },
     ],
   };
-  await open(page, { items: [] });
-  await page.route('**/v1/public/shop/products?*', (r) =>
-    r.fulfill({ json: { products: [card], page: 1, pageSize: 24, total: 1 } }),
-  );
   let status = 200;
-  await page.route('**/v1/public/shop/products/' + id + '?country=PL', (r) =>
-    r.fulfill({
-      status,
-      json: { ...card, offers: [{ ...card.offers[0], priceGrosze: 3000 }] },
-    }),
-  );
+  await open(page, { items: [] }, async () => {
+    await page.route('**/v1/public/shop/products?*', (r) =>
+      r.fulfill({ json: { products: [card], page: 1, pageSize: 24, total: 1 } }),
+    );
+    await page.route('**/v1/public/shop/products/' + id + '?country=PL', (r) =>
+      r.fulfill({
+        status,
+        json: { ...card, offers: [{ ...card.offers[0], priceGrosze: 3000 }] },
+      }),
+    );
+  });
   await button(page, 'Dodaj do koszyka: Serum, Studio').click();
   await button(page, 'Koszyk, 1').click();
   await expect(row(page, '30', 'Serum')).toBeVisible();
