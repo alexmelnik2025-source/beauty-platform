@@ -152,6 +152,11 @@ export function LegalScreen(props: {
             {notice}
           </Text>
         ) : null}
+        {!base ? (
+          <Text role="note" style={styles.note}>
+            {t.salonCountry.polishText}
+          </Text>
+        ) : null}
         {props.error && page.kind !== 'edit' ? <ErrorText>{props.error}</ErrorText> : null}
         {props.info ? (
           <Text role="status" style={styles.info}>

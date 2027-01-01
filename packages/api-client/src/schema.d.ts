@@ -9236,6 +9236,8 @@ export interface components {
             winbackText?: string | null;
             onlineBookingEnabled: boolean;
             marketVerified?: boolean;
+            /** @description false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do */
+            clientShop?: boolean;
             /** @description Task Q3: how a client gets a product bought from the salon; pickup and optional courier delivery */
             shopFulfillment: ("pickup_at_salon" | "shipping")[];
             shippingPriceGrosze?: number;
@@ -9339,6 +9341,8 @@ export interface components {
             winbackText?: string | null;
             onlineBookingEnabled: boolean;
             marketVerified?: boolean;
+            /** @description false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do */
+            clientShop?: boolean;
             /** @description Task Q3: how a client gets a product bought from the salon; pickup and optional courier delivery */
             shopFulfillment: ("pickup_at_salon" | "shipping")[];
             shippingPriceGrosze?: number;
@@ -10759,6 +10763,8 @@ export interface components {
             inMarketplace: boolean;
         };
         ProductFormSettings: {
+            /** @description false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do */
+            clientShop?: boolean;
             marketVerified: boolean;
             shipping: boolean;
             drafts: {
@@ -10810,6 +10816,8 @@ export interface components {
             }[];
         };
         ProductList: {
+            /** @description false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do */
+            clientShop?: boolean;
             /** @description The salon’s products, sold ones first, then by name */
             products: {
                 /** @enum {string} */

@@ -49,6 +49,7 @@ export function ShopPolicyRows({
   t,
   location,
   canEdit,
+  closed = false,
   onSaved,
   onRefresh,
 }: {
@@ -58,6 +59,8 @@ export function ShopPolicyRows({
   t: Dictionary;
   location: Location;
   canEdit: boolean;
+  /** No shop for clients in this country: only the stock warning is left. */
+  closed?: boolean;
   onSaved: (saved: Location) => void;
   onRefresh: () => void;
 }) {
@@ -140,19 +143,21 @@ export function ShopPolicyRows({
   const presets = [...new Set([3, 7, 14, 30, confirmedDays, days])];
   return (
     <>
-      <View style={[styles.row, { flexWrap: 'wrap' }]}>
-        {label(w.pause, w.reason)}
-        <Switch
-          trackColor={{ true: colors.accent, false: colors.line }}
-          ios_backgroundColor={colors.line}
-          thumbColor={colors.card}
-          style={switchTouchTarget}
-          accessibilityLabel={w.pause}
-          disabled={disabled}
-          value={location.shopPaused ?? false}
-          onValueChange={(shopPaused) => void save({ shopPaused })}
-        />
-      </View>
+      {!closed && (
+        <View style={[styles.row, { flexWrap: 'wrap' }]}>
+          {label(w.pause, w.reason)}
+          <Switch
+            trackColor={{ true: colors.accent, false: colors.line }}
+            ios_backgroundColor={colors.line}
+            thumbColor={colors.card}
+            style={switchTouchTarget}
+            accessibilityLabel={w.pause}
+            disabled={disabled}
+            value={location.shopPaused ?? false}
+            onValueChange={(shopPaused) => void save({ shopPaused })}
+          />
+        </View>
+      )}
       {(
         [
           ['days', w.hold, w.missed, holdLabel(locale, confirmedDays)],
@@ -163,28 +168,30 @@ export function ShopPolicyRows({
             location.shopLowStockAt == null ? '—' : location.shopLowStockAt + ' ' + w.unit,
           ],
         ] as const
-      ).map(([id, title, hint, value]) => (
-        <Pressable
-          key={id}
-          style={[styles.row, { flexWrap: 'wrap' }]}
-          accessibilityRole="button"
-          accessibilityLabel={[
-            title,
-            hint,
-            id === 'stock' && location.shopLowStockAt == null ? w.off : value,
-          ].join(', ')}
-          disabled={disabled}
-          onPress={() => {
-            setDays(confirmedDays);
-            setStock(String(location.shopLowStockAt ?? ''));
-            setError({});
-            setSheet(id);
-          }}
-        >
-          {label(title, hint)}
-          <Text style={{ ...styles.muted, fontSize: 16, maxWidth: '100%' }}>{value} ›</Text>
-        </Pressable>
-      ))}
+      )
+        .filter(([id]) => !closed || id === 'stock')
+        .map(([id, title, hint, value]) => (
+          <Pressable
+            key={id}
+            style={[styles.row, { flexWrap: 'wrap' }]}
+            accessibilityRole="button"
+            accessibilityLabel={[
+              title,
+              hint,
+              id === 'stock' && location.shopLowStockAt == null ? w.off : value,
+            ].join(', ')}
+            disabled={disabled}
+            onPress={() => {
+              setDays(confirmedDays);
+              setStock(String(location.shopLowStockAt ?? ''));
+              setError({});
+              setSheet(id);
+            }}
+          >
+            {label(title, hint)}
+            <Text style={{ ...styles.muted, fontSize: 16, maxWidth: '100%' }}>{value} ›</Text>
+          </Pressable>
+        ))}
       {!sheet && <FieldError message={error.message} />}
       {sheet && (
         <Modal transparent animationType="slide" onRequestClose={close}>

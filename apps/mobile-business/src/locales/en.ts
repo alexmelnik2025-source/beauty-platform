@@ -57,6 +57,11 @@ export const en: Dictionary = {
     unavailable: 'No countries available.',
     hint: 'The salon country determines the currency.',
     zone: 'Time zone',
+    currencyLocked:
+      'The salon already has prices, visits or other amounts in {currency}. Choose a country with the same currency. Another currency needs a separate salon.',
+    shopClosed:
+      'The shop for clients and the Market do not work in this salon’s country yet. Selling at the salon works as usual.',
+    polishText: 'The ready text follows Polish law. Show it to a local lawyer before you use it.',
   },
   reminder: {
     title: 'Settle your day',
@@ -1774,8 +1779,7 @@ export const en: Dictionary = {
     timeZone: 'Country and time zone',
     timeZoneHint: 'Working hours, visits and emails use the time of this zone.',
     currency: 'Price currency',
-    currencyHint:
-      'Service prices and loyalty program amounts are in this currency. Changing it does not convert prices — correct them in “Services”.',
+    currencyHint: 'Service prices and loyalty program amounts are in this currency.',
     choiceChange: 'Change',
     choiceClose: 'Close',
     choiceSearch: 'Search: {what}',

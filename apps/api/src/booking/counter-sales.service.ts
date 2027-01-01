@@ -13,9 +13,9 @@ import { deliveredOrders } from '../reports/shop-orders';
 import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
 import {
   matchesMarket,
-  purchaseMarket,
   requireMatchingMarket,
-  requirePurchaseMarket,
+  requireSalonSaleMarket,
+  salonSaleMarket,
 } from '../shop/country-settings';
 import { heldQuantities } from '../shop/put-aside';
 import type {
@@ -72,7 +72,7 @@ export class CounterSalesService {
   async list(m: MembershipContext, userId: string, locationId: string): Promise<CounterProducts> {
     await this.seller(m, userId, locationId);
     const [market, found] = await Promise.all([
-      purchaseMarket(this.prisma, locationId),
+      salonSaleMarket(this.prisma, locationId),
       this.prisma.product.findMany({
         where: { locationId, status: 'active', active: true },
         select: {
@@ -231,7 +231,7 @@ export class CounterSalesService {
       ORDER BY id FOR UPDATE`;
     const [found, market, held] = await Promise.all([
       tx.product.findMany({ where: { id: { in: ids }, locationId, status: 'active' } }),
-      requirePurchaseMarket(tx, locationId),
+      requireSalonSaleMarket(tx, locationId),
       heldQuantities(tx, ids),
     ]);
     const products = new Map(found.map((p) => [p.id, p]));

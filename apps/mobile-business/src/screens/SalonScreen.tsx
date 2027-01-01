@@ -275,9 +275,9 @@ export function SalonScreen(props: {
     locale,
     section === 'country' || section === 'details',
   );
-  const [countryError, setCountryError] = useState(false);
+  const [countryError, setCountryError] = useState<'invalid' | 'locked' | null>(null);
   const invalidCountry =
-    countryError ||
+    countryError === 'invalid' ||
     (!!form &&
       draft?.countryOrCurrencyChanged &&
       countries.length > 0 &&
@@ -530,7 +530,7 @@ export function SalonScreen(props: {
       setError('');
       setFieldProblem(null);
       setDrinkErrors({});
-      setCountryError(false);
+      setCountryError(null);
     },
   });
   function goBack() {
@@ -556,7 +556,7 @@ export function SalonScreen(props: {
     uncertainDrinks.current.clear();
     setDrinkErrors({});
     if (!location) return;
-    setCountryError(false);
+    setCountryError(null);
     setDraft(new SalonDraft(settingsForm(location)));
     setError('');
     setInfo('');
@@ -807,8 +807,9 @@ export function SalonScreen(props: {
         e.details.some((d) => d.path === 'country' || d.path === 'currency')
       ) {
         sendTo('country');
-        setCountryError(true);
-        reload();
+        const locked = e.code === 'CURRENCY_LOCKED';
+        setCountryError(locked ? 'locked' : 'invalid');
+        if (!locked) reload();
       } else if (problem === 'legalTexts' && location.onlineBookingEnabled && changes.country) {
         sendTo('country');
         setLegalLoss('country');
@@ -1263,7 +1264,7 @@ export function SalonScreen(props: {
                   <ChoiceList
                     t={t}
                     label={t.salonCountry.location}
-                    invalid={invalidCountry}
+                    invalid={invalidCountry || countryError === 'locked'}
                     hint={t.salonCountry.hint}
                     value={form.country}
                     disabled={busy || loading || !countries.length}
@@ -1282,12 +1283,17 @@ export function SalonScreen(props: {
                         'currency',
                         country === location?.country ? location.currency : choice.currency,
                       );
-                      setCountryError(false);
+                      setCountryError(null);
                       setLegalLoss(null);
                     }}
                   />
                   {countryNotice}
                   {invalidCountry && <ErrorText>! {t.salonCountry.invalid}</ErrorText>}
+                  {countryError === 'locked' && location && (
+                    <ErrorText>
+                      ! {fill(t.salonCountry.currencyLocked, { currency: location.currency })}
+                    </ErrorText>
+                  )}
                   {legalLoss === 'country' && (
                     <ErrorText>! {t.settings.legal.keepCountry}</ErrorText>
                   )}

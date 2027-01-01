@@ -22,7 +22,7 @@ export function useAuditPreview() {
 const organization = '/v1/organizations/org';
 export const auditBase = `${organization}/locations/loc`;
 const createdAt = '2026-11-01T08:00:00Z';
-const salon: Location = {
+export const salon: Location = {
   id: 'loc',
   organizationId: 'org',
   name: 'Studio DR',

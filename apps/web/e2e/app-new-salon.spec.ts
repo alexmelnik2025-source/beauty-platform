@@ -1,4 +1,3 @@
-import { enableTestMarket, clearTestMarkets } from './location-countries';
 import {
   expect,
   test,
@@ -56,10 +55,7 @@ async function verifiedUser(api: APIRequestContext, email: string, name: string)
   return { Authorization: `Bearer ${login.accessToken}` };
 }
 
-test.afterEach(clearTestMarkets);
-
 test('business app: a person without a salon sets one up', async ({ browser, request }) => {
-  enableTestMarket('CZ');
   const owner = await verifiedUser(request, OWNER, 'Aleksander Owner');
 
   const businessApp = await serveApp('mobile-business');
@@ -84,12 +80,12 @@ test('business app: a person without a salon sets one up', async ({ browser, req
     await phone.getByRole('button', { name: 'Załóż salon' }).click();
     await phone.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
     await phone.getByRole('button', { name: 'Zmień: Kraj rejestracji firmy' }).click();
-    await phone.getByRole('radio', { name: 'Česko' }).click();
+    await phone.getByRole('radio', { name: 'Czechy' }).click();
     const choose = phone.getByRole('button', { name: 'Zmień: Kraj salonu' });
     await choose.click();
-    await expect(phone.getByRole('radio')).toHaveCount(2);
-    await phone.getByLabel('Szukaj: Kraj salonu').fill('esko');
-    await phone.getByRole('radio', { name: 'Česko' }).click();
+    await expect(phone.getByRole('radio')).toHaveCount(27);
+    await phone.getByLabel('Szukaj: Kraj salonu').fill('czech');
+    await phone.getByRole('radio', { name: 'Czechy' }).click();
     await expect(phone.getByLabel('Strefa czasowa: CZ (Prague)')).toBeVisible();
     await expect(phone.getByLabel(/^Waluta cen: CZK/)).toBeVisible();
     await choose.click();
@@ -97,7 +93,7 @@ test('business app: a person without a salon sets one up', async ({ browser, req
     await phone.getByRole('radio', { name: 'Polska' }).click();
     await expect(phone.getByLabel('Strefa czasowa: PL (Warsaw)')).toBeVisible();
     await expect(phone.getByLabel(/^Waluta cen: PLN/)).toBeVisible();
-    await expect(phone.getByLabel('Kraj rejestracji firmy: Česko')).toBeVisible();
+    await expect(phone.getByLabel('Kraj rejestracji firmy: Czechy')).toBeVisible();
 
     const create = phone.getByRole('button', { name: 'Załóż salon' });
     const fields = [

@@ -58,6 +58,12 @@ export const it: Dictionary = {
     unavailable: 'Nessun Paese disponibile.',
     hint: 'Il Paese del salone determina la valuta.',
     zone: 'Fuso orario',
+    currencyLocked:
+      'Il salone ha già prezzi, appuntamenti o altri importi in {currency}. Scelga un Paese con la stessa valuta. Per un’altra valuta serve un salone separato.',
+    shopClosed:
+      'Il negozio per i clienti e il Market non funzionano ancora nel Paese di questo salone. In salone si vende normalmente.',
+    polishText:
+      'Il testo pronto segue la legge polacca. Lo mostri a un avvocato locale prima di usarlo.',
   },
   reminder: {
     title: 'Chiudi la giornata',
@@ -1786,8 +1792,7 @@ export const it: Dictionary = {
     timeZone: 'Paese e fuso orario',
     timeZoneHint: 'Orari di lavoro, appuntamenti ed email seguono questo fuso orario.',
     currency: 'Valuta dei prezzi',
-    currencyHint:
-      'Valuta dei servizi e del programma fedeltà. Cambiarla non converte i prezzi. Li aggiorni in «Servizi».',
+    currencyHint: 'Valuta dei servizi e del programma fedeltà.',
     choiceChange: 'Cambia',
     choiceClose: 'Chiudi',
     choiceSearch: 'Cerca: {what}',

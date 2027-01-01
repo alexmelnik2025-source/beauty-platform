@@ -155,6 +155,14 @@ export type AddProductSaleInput = z.infer<typeof addProductSaleSchema>;
 
 // ── Responses ────────────────────────────────────────────
 
+/** Shared by every answer that shows the salon's products or its shop settings. */
+export const clientShopFlag = z
+  .boolean()
+  .optional()
+  .describe(
+    'false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do',
+  );
+
 const product = z.strictObject({
   status: z.enum(['draft', 'active']).optional(),
   canPublishToMarket: z.boolean().optional(),
@@ -227,6 +235,7 @@ const product = z.strictObject({
 export const productListSchema = responseSchema(
   'ProductList',
   z.strictObject({
+    clientShop: clientShopFlag,
     products: z.array(product).describe('The salon’s products, sold ones first, then by name'),
     productVatPercent: z
       .number()

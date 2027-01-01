@@ -7,7 +7,7 @@ import { LocationAccessService } from '../organizations/location-access.service'
 import { PrismaService } from '../prisma/prisma.service';
 import { conflictReason, eanCards, requestReview, validGtin } from './catalog-ean';
 import type { CatalogSearchResponse } from './shop.schemas';
-import { productMarket } from './country-settings';
+import { clientShopOpened, productMarket, requireMarketCountry } from './country-settings';
 import { readImageBody } from '../scheduling/photos.service';
 import { squarePhoto } from './catalog-media';
 import { productFormSchema, type ProductFormInput } from './product-form.schemas';
@@ -62,8 +62,10 @@ export class ProductFormService {
             select: { id: true, draftData: true, updatedAt: true },
             orderBy: { updatedAt: 'desc' },
           });
+    const clientShop = await clientShopOpened(this.db, location.country);
     return {
-      marketVerified: location.marketVerified,
+      ...(clientShop ? {} : { clientShop }),
+      marketVerified: location.marketVerified && clientShop,
       shipping: location.shopFulfillment.includes('shipping'),
       drafts: rows.map((row) => ({
         ...productFormSchema.parse(row.draftData),
@@ -132,6 +134,7 @@ export class ProductFormService {
             throw new AppException(409, 'DRAFT_CHANGED', 'Reload the changed draft');
         }
         const market = await productMarket(tx, locationId, previousDraft);
+        if (form.inMarketplace) await requireMarketCountry(tx, market.country);
         const existing = form.catalogProductId
           ? await this.shop.get(m, locationId, form.catalogProductId, tx)
           : null;

@@ -123,16 +123,19 @@ it('uses the published address order, phone, postal code and currency of another
 
 it('accepts earlier country publications without guessing address rules for them', async () => {
   await ctx.prisma.$transaction(async (tx) => {
+    // Every EU country has settings of its own now.
+    await tx.country.create({ data: { iso2: 'NO', name: 'Norge' } });
     await tx.$executeRaw`INSERT INTO country_settings
       (country_code,version,valid_from,market_enabled,currency,currency_precision,languages,default_language,timezone,phone_prefix,postal_code_pattern)
-      VALUES ('CZ',20261220,now(),true,'CZK',2,ARRAY['en'],'en','Europe/Prague','+420','^.+$')`;
+      VALUES ('NO',20261220,now(),true,'NOK',2,ARRAY['en'],'en','Europe/Oslo','+47','^.+$')`;
     const settings = await tx.countrySettings.findUniqueOrThrow({
-      where: { countryCode_version: { countryCode: 'CZ', version: 20261220 } },
+      where: { countryCode_version: { countryCode: 'NO', version: 20261220 } },
     });
     expect(settings.addressFields).toEqual([]);
     expect(settings.localPhonePattern).toBeNull();
     await tx.countrySettings.delete({
-      where: { countryCode_version: { countryCode: 'CZ', version: 20261220 } },
+      where: { countryCode_version: { countryCode: 'NO', version: 20261220 } },
     });
+    await tx.country.delete({ where: { iso2: 'NO' } });
   });
 });
