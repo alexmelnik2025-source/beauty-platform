@@ -3680,7 +3680,7 @@
    - B — салон: `referral.ts`, `screens/useCounterProducts.ts` — нет ссылки, повтор кода, пустой список товаров, поздний ответ, сбой и повтор. «Среднее». Ветка `codex/p361b-referral-counter`.
    - C — салон: `outsideHours.ts`, `PagerSurface.native.tsx` — запись вне часов работы, выходной, закрытие после полуночи, быстрые свайпы. «Среднее». Ветка `codex/p361c-outside-hours`.
    - D — клиент: `screens/market/useSavedProducts.ts`, `screens/market/useSharedBasket.ts` — пустой список, удалённый товар, сбой хранилища, смена салона. «Среднее». Ветка `codex/p361d-saved-products`.
-   - E — клиент: `staffLanguageCodes.ts`, `PagerSurface.native.tsx` — неизвестный код языка, пустой список, быстрые свайпы. «Низкое». Ветка `codex/p361e-client-lang-codes`.
+   - E — клиент: `staffLanguageCodes.ts`, `PagerSurface.native.tsx` — неизвестный код языка, пустой список, быстрые свайпы. «Среднее». Ветка `codex/p361e-client-lang-codes`.
    - F — салон: `salonPhotos.ts` — нет фото, очень много фото, сбой загрузки и повтор, неверный тип файла. «Среднее». Ветка `codex/p361f-salon-photos-logic`.
 
 
