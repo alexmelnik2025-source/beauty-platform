@@ -158,6 +158,8 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
   function renderCode(p: Promo) {
     const ended = p.status !== 'active';
     const stopped = p.status === 'stopped';
+    // The conflict preview must never reopen the editor and discard local changes.
+    const disabled = stopped || busy || conflict;
     const summary =
       '−' + value(p) + ' ' + w.on + ' ' + (p.serviceIds.length ? names(p.serviceIds) : w.allLabel);
     const usage = validity(p) + ' · ' + promoUses(p, locale);
@@ -171,8 +173,8 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
     return (
       <Pressable
         accessibilityRole="button"
-        disabled={stopped || busy}
-        accessibilityState={{ disabled: stopped || busy }}
+        disabled={disabled}
+        accessibilityState={{ disabled }}
         accessibilityLabel={p.code + ', ' + summary + ', ' + usage + (limits ? ', ' + limits : '')}
         key={p.id}
         style={ended && { opacity: 0.6 }}
@@ -186,7 +188,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
               <Text style={s.muted}>{usage}</Text>
               {limits ? <Text style={s.muted}>{limits}</Text> : null}
             </View>
-            {!stopped && (
+            {!stopped && !conflict && (
               <Text aria-hidden style={s.muted}>
                 ›
               </Text>
