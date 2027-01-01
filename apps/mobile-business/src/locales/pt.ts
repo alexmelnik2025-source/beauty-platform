@@ -1590,8 +1590,6 @@ export const pt: Dictionary = {
     commissionsView: 'Ver comissões',
     commissionsSet: 'Definir comissões',
     commissionsHide: 'Ocultar comissões',
-    bonusCurrencyInUse:
-      'Os clientes têm bónus na moeda atual e esta alteração transformá-los-ia 1:1 noutra. Primeiro acerte os bónus dos clientes.',
     commissionStepsSet:
       'A percentagem deste profissional depende da receita. Altere-a em «Equipa e horários».',
     commissionsSetHint:
@@ -2062,6 +2060,8 @@ export const pt: Dictionary = {
     payBonus: 'Pagar com bónus (disponível: {amount})',
     moreSettings: 'Mais definições',
     months: 'Validade (meses)',
+    sameNumber: 'O número é igual em todas as moedas, sem conversão.',
+    otherBalance: 'Saldo noutra moeda: {amount}',
     minBalance: 'Saldo mínimo ({currency})',
     spendCap: 'Percentagem máxima da visita paga com bónus (%)',
     selectedOnly: 'Só artigos selecionados (em branco, todos)',

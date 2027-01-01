@@ -1,73 +1,82 @@
 import { HttpStatus } from '@nestjs/common';
 import { AppException } from '../common/app-exception';
 import { DEFAULT_CURRENCY } from '../common/currency';
-import type { Prisma } from '../generated/prisma/client';
+import type { LoyaltyAccount, LoyaltyTransaction, Prisma } from '../generated/prisma/client';
 
 type Db = Prisma.TransactionClient;
 
 /**
- * The one currency of a company's salon bonuses (owner 01.01.2027): 1 bonus = 1 unit of it. The
- * program and a client's balance are shared by all branches, so they never mix currencies: zloty
- * when any branch works in zloty, otherwise the currency of the oldest branch. Bonuses are earned
- * and spent only in branches of this currency.
+ * Owner 01.01.2027: bonuses are in the currency of the branch the client visits, 1 bonus = 1 unit
+ * of it. A client has one account per currency; they are never added up or converted. These are
+ * the currencies a company works in: zloty first, then by the age of the branch.
  */
-export async function bonusCurrency(db: Db, organizationId: string): Promise<string> {
-  return pick(await branches(db, organizationId)) ?? DEFAULT_CURRENCY;
-}
-
-const branches = (db: Db, organizationId: string) =>
-  db.location.findMany({
+export async function bonusCurrencies(db: Db, organizationId: string): Promise<string[]> {
+  const branches = await db.location.findMany({
     where: { organizationId },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    select: { id: true, currency: true },
+    select: { currency: true },
   });
+  const all = [...new Set(branches.map((l) => l.currency))];
+  all.sort((a, b) => Number(b === 'PLN') - Number(a === 'PLN'));
+  return all.length ? all : [DEFAULT_CURRENCY];
+}
 
-const pick = (locations: { currency: string }[]): string | undefined =>
-  (locations.find((l) => l.currency === 'PLN') ?? locations[0])?.currency;
+/** The branch (oldest first) that speaks for an account: of its currency, otherwise the oldest. */
+export const bonusBranch = <L extends { currency: string }>(
+  branches: L[],
+  currency: string,
+): L | undefined => branches.find((l) => l.currency === currency) ?? branches[0];
 
-/** Whether visits of this place earn and take the company's bonuses. */
-export async function usesBonuses(
-  db: Db,
-  place: { organizationId: string; currency: string },
-): Promise<boolean> {
-  return place.currency === (await bonusCurrency(db, place.organizationId));
+type Used = Pick<LoyaltyAccount, 'currency' | 'balance'> & {
+  transactions: Pick<LoyaltyTransaction, 'id'>[];
+};
+
+/**
+ * A client's accounts to show, the main one first: zloty, then the company's own currencies, then
+ * those it no longer works in. The main one also fills the fields that older apps read. Without
+ * any use of bonuses yet it is the company's first currency, with no account.
+ */
+export function shownAccounts<A extends Used>(
+  accounts: A[],
+  currencies: string[],
+): { currency: string; account?: A }[] {
+  const used = accounts.filter((a) => a.balance > 0 || a.transactions.length > 0);
+  const place = (currency: string) => {
+    if (currency === 'PLN') return -1;
+    const at = currencies.indexOf(currency);
+    return at < 0 ? currencies.length : at;
+  };
+  used.sort((a, b) => place(a.currency) - place(b.currency));
+  return used.length
+    ? used.map((account) => ({ currency: account.currency, account }))
+    : [{ currency: currencies[0]! }];
 }
 
 /**
- * Called once a branch is added (`from` null) or has another currency, before the commit. A balance of 20 zł must not silently
- * become 20 €: while clients hold bonuses, or a friend's booking promises some, a change that would
- * give the bonuses another currency is refused. The rows are locked in the order the ledger takes
- * them, so a payment at the same moment is either seen here or sees the new currency.
+ * The account a manual correction or an exchange works with: the currency the person chose, or,
+ * for an app that does not say it, the one its card shows.
  */
-export async function assertBonusCurrencyKept(
-  tx: Db,
-  organizationId: string,
-  changed: { locationId: string; from: string | null },
-): Promise<void> {
-  const [program] = await tx.$queryRaw<{ id: string }[]>`
-    SELECT id FROM loyalty_program WHERE organization_id = ${organizationId}::uuid FOR UPDATE`;
-  if (!program) return;
-  const now = await branches(tx, organizationId);
-  const before = pick(
-    now.flatMap((l) =>
-      l.id !== changed.locationId ? [l] : changed.from ? [{ currency: changed.from }] : [],
-    ),
-  );
-  if (!before || before === pick(now)) return;
-  const accounts = await tx.$queryRaw<{ balance: number }[]>`
-    SELECT balance FROM loyalty_account WHERE program_id = ${program.id}::uuid ORDER BY id FOR UPDATE`;
-  const promised = await tx.appointment.count({
-    where: {
-      location: { organizationId },
-      status: { in: ['confirmed', 'completed'] },
-      paidAt: null,
-      referralRewardGrosze: { gt: 0 },
-    },
-  });
-  if (!promised && accounts.every((a) => a.balance === 0)) return;
-  throw new AppException(
-    HttpStatus.CONFLICT,
-    'BONUS_CURRENCY_IN_USE',
-    `Clients hold salon bonuses in ${before}: this change would turn them into ${pick(now)}`,
-  );
+export async function chosenCurrency(
+  db: Db,
+  program: { id: string; organizationId: string },
+  customerId: string,
+  asked: string | undefined,
+): Promise<string> {
+  const [currencies, accounts] = await Promise.all([
+    bonusCurrencies(db, program.organizationId),
+    db.loyaltyAccount.findMany({
+      where: { programId: program.id, customerId },
+      select: {
+        currency: true,
+        balance: true,
+        transactions: { take: 1, select: { id: true } },
+      },
+    }),
+  ]);
+  if (!asked) return shownAccounts(accounts, currencies)[0]!.currency;
+  if (currencies.includes(asked) || accounts.some((a) => a.currency === asked)) return asked;
+  const message = 'No branch of the company works in this currency';
+  throw new AppException(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', message, [
+    { path: 'currency', message },
+  ]);
 }

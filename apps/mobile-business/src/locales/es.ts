@@ -1578,8 +1578,6 @@ export const es: Dictionary = {
     commissionsView: 'Ver comisiones',
     commissionsSet: 'Configurar comisiones',
     commissionsHide: 'Ocultar comisiones',
-    bonusCurrencyInUse:
-      'Los clientes tienen bonos en la moneda actual y este cambio los convertiría 1:1 en otra. Primero liquide los bonos de los clientes.',
     commissionStepsSet:
       'Este profesional tiene un porcentaje según los ingresos. Cámbielo en «Equipo y horarios».',
     commissionsSetHint:
@@ -2026,6 +2024,8 @@ export const es: Dictionary = {
     payBonus: 'Pagar con bonificaciones (disponible: {amount})',
     moreSettings: 'Más ajustes',
     months: 'Validez (meses)',
+    sameNumber: 'El número es el mismo en todas las monedas, sin conversión.',
+    otherBalance: 'Saldo en otra moneda: {amount}',
     minBalance: 'Saldo mínimo ({currency})',
     spendCap: 'Porcentaje máximo de la visita que se paga con bonificaciones (%)',
     selectedOnly: 'Solo elementos seleccionados (vacío = todos)',

@@ -77,8 +77,11 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
     );
   }
 
-  // The bonuses of a company have one currency, maybe not that of this branch.
-  const currency = account.currency ?? salonCurrency;
+  // The balance in the currency of this branch (owner 01.01.2027); the others are only shown.
+  const currency = salonCurrency;
+  const accounts = account.accounts ?? [{ ...account, currency: account.currency ?? currency }];
+  const own = accounts.find((a) => a.currency === currency);
+  const others = accounts.filter((a) => a.currency !== currency && a.balance > 0);
   const money = (amount: number) => formatPrice(Math.round(amount * 100), currency, tag);
   const symbol = currencySymbol(currency, tag);
   const date = (iso: string) =>
@@ -112,7 +115,7 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
     }
     void run('adjust', async () => {
       const path = `${org}/loyalty/accounts/${customerId}/adjustments`;
-      const body = { points: points / 100, reason: adjust.reason.trim() };
+      const body = { points: points / 100, reason: adjust.reason.trim(), currency };
       const request = JSON.stringify([path, body]);
       if (retry.current?.request !== request) retry.current = { request, key: newIdempotencyKey() };
       await api(path, { method: 'POST', body, idempotencyKey: retry.current.key });
@@ -137,9 +140,16 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
         </p>
       ) : null}
       <div>
-        <strong>{money(account.balance)}</strong>
+        <strong>{money(own?.balance ?? 0)}</strong>
+        {others.map((a) => (
+          <div key={a.currency}>
+            {fill(t.loyalty.otherBalance, {
+              amount: formatPrice(Math.round(a.balance * 100), a.currency, tag),
+            })}
+          </div>
+        ))}
         <div className="small muted">
-          {fill(t.loyalty.lifetime, { count: money(account.lifetimeEarned) })}
+          {fill(t.loyalty.lifetime, { count: money(own?.lifetimeEarned ?? 0) })}
         </div>
       </div>
       {account.tier ? (
@@ -161,7 +171,11 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
                   })
                 : fill(t.loyalty.tierNextSpend, {
                     name: account.tier.next.name,
-                    amount: formatPrice(account.tier.next.missing, currency, tag),
+                    amount: formatPrice(
+                      account.tier.next.missing,
+                      account.tier.currency ?? currency,
+                      tag,
+                    ),
                   })
               : t.loyalty.tierTop}
           </span>

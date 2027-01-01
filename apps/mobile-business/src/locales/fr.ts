@@ -1567,8 +1567,6 @@ export const fr: Dictionary = {
     commissionsView: 'Voir les commissions',
     commissionsSet: 'Définir les commissions',
     commissionsHide: 'Masquer les commissions',
-    bonusCurrencyInUse:
-      'Des clients ont des bonus dans la devise actuelle ; ce changement les convertirait 1:1 dans une autre. Réglez d’abord les bonus des clients.',
     commissionStepsSet:
       'Le taux de ce spécialiste dépend des recettes. Modifiez-le dans « Équipe et horaires ».',
     commissionsSetHint:
@@ -2010,6 +2008,8 @@ export const fr: Dictionary = {
     payBonus: 'Payer en bonus (disponible : {amount})',
     moreSettings: 'Autres paramètres',
     months: 'Validité (mois)',
+    sameNumber: 'Le nombre est le même dans chaque devise, sans conversion.',
+    otherBalance: 'Solde dans une autre devise : {amount}',
     minBalance: 'Solde minimal ({currency})',
     spendCap: 'Part maximale du rendez-vous payable en bonus (%)',
     selectedOnly: 'Sélection uniquement (vide = tout)',

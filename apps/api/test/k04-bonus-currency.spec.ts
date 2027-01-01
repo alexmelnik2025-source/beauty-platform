@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, expect, it, onTestFinished } from 'vitest';
 import { OutboxService, POINTS_EXPIRING } from '../src/booking/outbox.service';
 import { RateLimiterService } from '../src/common/rate-limiter.service';
@@ -5,7 +7,6 @@ import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import { publishMarket } from './country-fixture';
 import {
   createTestApp,
-  expectError,
   LEGAL_TEXTS,
   LOCATION,
   resetState,
@@ -17,7 +18,7 @@ import {
 /**
  * Owner 01.01.2027: bonuses are in the currency of the salon. A client who goes to a salon in
  * Lithuania and to one in Poland has two balances, one in euro and one in zloty, never added up
- * or converted. A company has one balance per client, so all its bonuses have one currency.
+ * or converted, also when both salons are branches of one company.
  */
 
 type Auth = { Authorization: string };
@@ -377,79 +378,311 @@ it('a friend’s code, the push, the receipt and the warning name the money of t
   }
 });
 
-it('a company in both countries: its bonuses stay in zloty and only the Polish branch uses them', async () => {
-  // The euro branch is the older one: zloty still wins, as before.
+/** One owner: a Polish branch and a Lithuanian one, with the same program. */
+async function twoBranches() {
   pl = await company('Warszawa', PL);
   lt = await branch(pl.owner, pl.orgId, 'Vilnius', LT);
-  await ctx.prisma.location.update({
-    where: { id: lt.locationId },
-    data: { createdAt: new Date(0) },
+}
+const balances = async (auth: Auth) =>
+  Object.fromEntries(
+    (await card(auth, pl)).accounts.map((a: { currency: string; balance: number }) => [
+      a.currency,
+      a.balance,
+    ]),
+  );
+const change = async (place: Place, data: object) =>
+  call('patch', place.base, place.owner.auth, {
+    version: (await ctx.prisma.location.findUniqueOrThrow({ where: { id: place.locationId } }))
+      .version,
+    ...data,
   });
+const accounts = () =>
+  ctx.prisma.loyaltyAccount.findMany({
+    orderBy: { currency: 'asc' },
+    select: { currency: true, balance: true, reservedGrosze: true },
+  });
+
+it('one company in both countries: the whole round in euro there and in zloty here', async () => {
+  await twoBranches();
   const [anna, marta] = [await signIn(ANNA.email), await signIn(MARTA.email)];
+  // Before the first bonus the card speaks the money of the branch Anna goes to.
+  const first = await book(lt, ANNA, anna);
+  expect(await card(anna, pl)).toMatchObject({ currency: 'EUR', balance: 0 });
+  await pay(lt, first.id);
+  expect(await balances(anna)).toEqual({ EUR: 12 });
+  await paidVisit(pl, ANNA, anna);
+  // 12 zł + 12 € are not 24 of anything: neither has reached the minimum of 20.
+  expect(await balances(anna)).toEqual({ PLN: 12, EUR: 12 });
+  expect((await book(pl, ANNA, anna)).available).toBe(0);
+  expect((await book(lt, ANNA, anna)).available).toBe(0);
   await paidVisit(lt, ANNA, anna);
-  expect(await card(anna, pl)).toMatchObject({ currency: 'PLN', balance: 0 });
+  expect((await book(pl, ANNA, anna)).available).toBe(0);
   await paidVisit(pl, ANNA, anna);
   await paidVisit(pl, ANNA, anna);
-  expect(await card(anna, pl)).toMatchObject({ currency: 'PLN', balance: 24 });
-  const abroad = await book(lt, ANNA, anna);
-  expect(abroad.available).toBe(0);
-  const taken = await pay(lt, abroad.id, { paid: true, method: 'cash', bonusGrosze: 2000 });
-  expect(taken.status).toBe(409);
-  const { code } = (await card(anna, pl)).referral;
-  expectError((await book(lt, MARTA, marta, code)).res.body, 'PROMO_NOT_FOUND');
-  expect((await card(anna, pl)).balance).toBe(24);
+  // An app without `accounts` reads the zloty ones.
+  expect(await card(anna, pl)).toMatchObject({
+    currency: 'PLN',
+    balance: 36,
+    lifetimeEarned: 36,
+    accounts: [
+      { currency: 'PLN', balance: 36, missing: 0 },
+      { currency: 'EUR', balance: 24, missing: 0 },
+    ],
+  });
+  expect((await card(anna, pl)).history).toHaveLength(3);
+
+  for (const [place, mine, other] of [
+    [lt, 'EUR', 'PLN'],
+    [pl, 'PLN', 'EUR'],
+  ] as const) {
+    const before = await balances(anna);
+    const { id, available } = await book(place, ANNA, anna);
+    expect(available).toBe(before[mine]! * 100);
+    await call('put', `/v1/client/appointments/${id}/bonus`, anna, {
+      amountGrosze: available,
+    }).expect(200);
+    expect(await balances(anna)).toEqual({ ...before, [mine]: 0 });
+    await call('put', `/v1/client/appointments/${id}/bonus`, anna, { amountGrosze: 0 }).expect(200);
+    expect(await balances(anna)).toEqual(before);
+
+    expect((await pay(place, id, { paid: true, method: 'cash', bonusGrosze: 2000 })).status).toBe(
+      200,
+    );
+    expect(await balances(anna)).toEqual({ ...before, [mine]: before[mine]! - 20 + 10 });
+    await pay(place, id, { paid: false });
+    expect(await balances(anna)).toEqual(before);
+
+    // The friend's branch decides the currency of the reward.
+    const { code, currencies } = (await card(anna, pl)).referral;
+    expect(currencies).toEqual(['PLN', 'EUR']);
+    const friend =
+      place === lt
+        ? MARTA
+        : { ...MARTA, name: 'Ola', phone: '+48600100203', email: 'ola.k04@example.invalid' };
+    const auth = place === lt ? marta : await signIn(friend.email);
+    const visit = await paidVisit(place, friend, auth, code);
+    expect(await balances(anna)).toEqual({ ...before, [mine]: before[mine]! + 20 });
+    expect((await card(anna, pl)).referral.friends[0]).toMatchObject({
+      currency: mine,
+      rewardGrosze: 2000,
+      status: 'rewarded',
+    });
+    await pay(place, visit, { paid: false });
+    expect(await balances(anna)).toEqual(before);
+    await pay(place, visit);
+    expect((await balances(anna))[other]).toBe(before[other]);
+  }
+  const settings = await call(
+    'get',
+    `/v1/organizations/${pl.orgId}/loyalty/referral`,
+    pl.owner.auth,
+  );
+  expect(settings.body).toMatchObject({
+    currency: 'PLN',
+    currencies: ['PLN', 'EUR'],
+    friendsCame: 2,
+    bonusesGivenGrosze: 2000,
+    bonusesGiven: [
+      { currency: 'PLN', amountGrosze: 2000 },
+      { currency: 'EUR', amountGrosze: 2000 },
+    ],
+  });
 });
 
-it('bonuses clients already have never change their currency', async () => {
-  lt = await company('Vilnius', LT);
+it('the salon sees, corrects and exchanges the balance of the branch it works in', async () => {
+  await twoBranches();
   const anna = await signIn(ANNA.email);
-  const change = async (data: object) =>
-    call('patch', lt.base, lt.owner.auth, {
-      version: (await ctx.prisma.location.findUniqueOrThrow({ where: { id: lt.locationId } }))
-        .version,
+  const { customerId } = await row(await paidVisit(lt, ANNA, anna));
+  const loyalty = `/v1/organizations/${pl.orgId}/loyalty`;
+  const get = async () =>
+    (await call('get', `${loyalty}/accounts/${customerId}`, pl.owner.auth).expect(200)).body;
+  // No zloty account yet: an older app shows and corrects the only one there is.
+  expect(await get()).toMatchObject({ currency: 'EUR', balance: 12 });
+  const correct = (data: object) =>
+    call('post', `${loyalty}/accounts/${customerId}/adjustments`, pl.owner.auth, {
+      reason: 'Korekta',
       ...data,
     });
-  const add = (market: object) =>
-    call('post', `/v1/organizations/${lt.orgId}/locations`, lt.owner.auth, {
-      ...LOCATION,
-      name: 'Nowy',
-      ...market,
+  expect((await correct({ points: 1 })).body).toMatchObject({ currency: 'EUR', balance: 13 });
+  const both = (await correct({ points: 5, currency: 'PLN' }).expect(201)).body;
+  expect(both).toMatchObject({
+    currency: 'PLN',
+    balance: 5,
+    accounts: [
+      { currency: 'PLN', balance: 5, transactions: [{ currency: 'PLN', points: 5 }] },
+      { currency: 'EUR', balance: 13 },
+    ],
+  });
+  // 13 € do not cover a debit of 6 zł, and no branch works in crowns.
+  expect((await correct({ points: -6, currency: 'PLN' })).status).toBe(409);
+  expect((await correct({ points: 1, currency: 'CZK' })).status).toBe(400);
+  const reward = await call('post', `${loyalty}/rewards`, pl.owner.auth, {
+    name: 'Prezent',
+    kind: 'discount_percent',
+    discountPercent: 10,
+    freeServiceId: null,
+    cost: 10,
+    serviceIds: [],
+    couponValidityDays: null,
+    sortOrder: 0,
+  }).expect(201);
+  const exchange = (currency: string) =>
+    call('post', `${loyalty}/accounts/${customerId}/redemptions`, pl.owner.auth, {
+      rewardId: reward.body.id,
+      currency,
     });
-  // Nobody has bonuses: the currency may change.
-  expect((await change(PL)).status).toBe(200);
-  expect((await change(LT)).status).toBe(200);
+  expect((await exchange('PLN')).status).toBe(409);
+  const coupon = await exchange('EUR').expect(201);
+  expect(await balances(anna)).toEqual({ PLN: 5, EUR: 3 });
+  // The coupon is on both apps' lists whichever account paid for it, and its price goes back there.
+  expect((await get()).coupons).toHaveLength(1);
+  expect((await card(anna, pl)).coupons).toHaveLength(1);
+  await call('post', `${loyalty}/coupons/${coupon.body.id}/cancel`, pl.owner.auth, {
+    version: coupon.body.version,
+  });
+  expect(await balances(anna)).toEqual({ PLN: 5, EUR: 13 });
 
-  await paidVisit(lt, ANNA, anna);
-  const refused = await change(PL);
-  expect(refused.status).toBe(409);
-  expectError(refused.body, 'BONUS_CURRENCY_IN_USE');
-  // A Polish branch would turn 12 € into 12 zł in the same way.
-  const opened = await add(PL);
-  expect(opened.status).toBe(409);
-  expectError(opened.body, 'BONUS_CURRENCY_IN_USE');
-  expect(await ctx.prisma.location.count()).toBe(1);
-  expect(await card(anna, lt)).toMatchObject({ currency: 'EUR', balance: 12 });
-  // What does not touch the bonuses is free: other settings, another country with the euro.
-  expect((await change({ city: 'Kaunas' })).status).toBe(200);
-  expect((await add({ country: 'LV', currency: 'EUR' })).status).toBe(201);
+  const list = (query: string) =>
+    call('get', `${loyalty}/transactions?limit=50${query}`, pl.owner.auth).expect(200);
+  const old = (await list('')).body as { currency: string }[];
+  expect(new Set(old.map((e) => e.currency))).toEqual(new Set(['PLN']));
+  const all = (await list('&currencies=all')).body as { currency: string }[];
+  expect(new Set(all.map((e) => e.currency))).toEqual(new Set(['PLN', 'EUR']));
+  const program = await call('get', `${loyalty}/program`, pl.owner.auth);
+  expect(program.body).toMatchObject({ currency: 'PLN', currencies: ['PLN', 'EUR'] });
 });
 
-it('a payment and a change of the currency at the same moment: one of them, never 12 zł for 12 €', async () => {
-  lt = await company('Vilnius', LT);
+it('a tier by spending never adds zloty to euro', async () => {
+  await twoBranches();
   const anna = await signIn(ANNA.email);
-  const { id } = await book(lt, ANNA, anna);
-  const { version } = await ctx.prisma.location.findUniqueOrThrow({
-    where: { id: lt.locationId },
+  await call('put', `/v1/organizations/${pl.orgId}/loyalty/tiers`, pl.owner.auth, {
+    basis: 'spend',
+    periodDays: 365,
+    tiers: [{ name: 'Gold', threshold: 20000, discountPercent: 10 }],
+  }).expect(200);
+  await paidVisit(pl, ANNA, anna);
+  await paidVisit(lt, ANNA, anna);
+  // 120 zł and 120 €, not 240.
+  expect((await card(anna, pl)).tier).toMatchObject({ value: 12000, current: null });
+  await paidVisit(lt, ANNA, anna);
+  expect((await card(anna, pl)).tier).toMatchObject({
+    value: 24000,
+    currency: 'EUR',
+    current: { name: 'Gold' },
   });
-  const [, changed] = await Promise.all([
-    pay(lt, id),
-    call('patch', lt.base, lt.owner.auth, { version, ...PL }),
+});
+
+it('a new currency of the branch leaves the old bonuses where they are', async () => {
+  pl = await company('Warszawa', PL);
+  const anna = await signIn(ANNA.email);
+  const marta = await signIn(MARTA.email);
+  await paidVisit(pl, ANNA, anna);
+  await paidVisit(pl, ANNA, anna);
+  const spent = await book(pl, ANNA, anna);
+  await pay(pl, spent.id, { paid: true, method: 'cash', bonusGrosze: 2000 });
+  const { code } = (await card(anna, pl)).referral;
+  const friend = await paidVisit(pl, MARTA, marta, code);
+  // 12 + 12 − 20 + 10 + 20 for the friend.
+  expect(await balances(anna)).toEqual({ PLN: 34 });
+  const promised = await book(pl, ANNA, anna);
+  await call('put', `/v1/client/appointments/${promised.id}/bonus`, anna, {
+    amountGrosze: 3400,
+  }).expect(200);
+
+  expect((await change(pl, LT)).status).toBe(200);
+  // Zloty cannot pay for a visit in euro: the promised ones are back, whole.
+  expect(await row(promised.id)).toMatchObject({ reservedBonusGrosze: 0 });
+  expect(await card(anna, pl)).toMatchObject({ currency: 'PLN', balance: 34 });
+  expect((await book(pl, ANNA, anna)).available).toBe(0);
+  await pay(pl, promised.id);
+  expect(await balances(anna)).toEqual({ PLN: 34, EUR: 12 });
+
+  // Payments made in zloty are undone in zloty; paid again, they count in euro, once.
+  await pay(pl, spent.id, { paid: false });
+  expect(await balances(anna)).toEqual({ PLN: 44, EUR: 12 });
+  await pay(pl, friend, { paid: false });
+  expect(await balances(anna)).toEqual({ PLN: 24, EUR: 12 });
+  expect((await pay(pl, friend)).status).toBe(200);
+  expect(await balances(anna)).toEqual({ PLN: 24, EUR: 32 });
+  await pay(pl, spent.id);
+  expect(await balances(anna)).toEqual({ PLN: 24, EUR: 44 });
+  // A branch in zloty again: nobody is refused, and the old bonuses work there.
+  await branch(pl.owner, pl.orgId, 'Nowy', PL);
+  expect(await balances(anna)).toEqual({ PLN: 24, EUR: 44 });
+});
+
+it('payments in both currencies at the same moment, and with a change of the currency', async () => {
+  await twoBranches();
+  const anna = await signIn(ANNA.email);
+  const visits: [Place, string][] = [];
+  for (const place of [pl, lt, pl, lt]) visits.push([place, (await book(place, ANNA, anna)).id]);
+  const paid = await Promise.all(visits.map(([place, id]) => pay(place, id)));
+  expect(paid.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+  expect(await accounts()).toEqual([
+    { currency: 'EUR', balance: 2400, reservedGrosze: 0 },
+    { currency: 'PLN', balance: 2400, reservedGrosze: 0 },
   ]);
-  const mine = await card(anna, lt);
-  const { currency } = await ctx.prisma.location.findUniqueOrThrow({
-    where: { id: lt.locationId },
+
+  const { id } = await book(lt, ANNA, anna);
+  const [reserved, changed] = await Promise.all([
+    call('put', `/v1/client/appointments/${id}/bonus`, anna, { amountGrosze: 2400 }),
+    change(lt, PL),
+  ]);
+  expect(changed.status).toBe(200);
+  const visit = await row(id);
+  const after = await accounts();
+  // Whoever was first, euro are never held for a visit in zloty and nothing is lost.
+  expect(after.map((a) => a.balance)).toEqual([2400, 2400]);
+  expect(after[0]!.reservedGrosze).toBe(0);
+  expect(after[1]!.reservedGrosze).toBe(visit.reservedBonusGrosze);
+  expect([200, 409]).toContain(reserved.status);
+});
+
+it('export and erasure of a client cover both accounts', async () => {
+  await twoBranches();
+  const anna = await signIn(ANNA.email);
+  const { customerId } = await row(await paidVisit(lt, ANNA, anna));
+  await paidVisit(pl, ANNA, anna);
+  const mine = await call('get', '/v1/client/export', anna).expect(200);
+  const pairs = (rows: { currency: string; balance: number }[]) =>
+    Object.fromEntries(rows.map((r) => [r.currency, r.balance]));
+  expect(pairs(mine.body.salons[0].loyalty)).toEqual({ EUR: 12, PLN: 12 });
+  const url = `/v1/organizations/${pl.orgId}/customers/${customerId}`;
+  const salon = await call('get', `${url}/export`, pl.owner.auth).expect(200);
+  expect(pairs(salon.body.loyalty)).toEqual({ EUR: 1200, PLN: 1200 });
+  const { version } = await ctx.prisma.customer.findUniqueOrThrow({ where: { id: customerId! } });
+  await call('post', `${url}/anonymize`, pl.owner.auth, { version }).expect(200);
+  // The amounts stay in the ledger without a name; the client has no card any more.
+  expect(await accounts()).toHaveLength(2);
+  expect(await cards(anna)).toEqual([]);
+});
+
+it('the migration gives every existing account the currency its bonuses had', async () => {
+  const migration = readFileSync(
+    resolve(__dirname, '../prisma/migrations/20270101160000_bonus_account_currency/migration.sql'),
+    'utf8',
+  );
+  await ctx.prisma.$transaction(async (tx) => {
+    for (const statement of [
+      `CREATE TEMP TABLE location(id int, organization_id int, currency char(3), created_at int) ON COMMIT DROP`,
+      `CREATE TEMP TABLE loyalty_program(id int, organization_id int) ON COMMIT DROP`,
+      `CREATE TEMP TABLE loyalty_account(program_id int, customer_id int, balance int) ON COMMIT DROP`,
+      `CREATE UNIQUE INDEX "loyalty_account_program_id_customer_id_key" ON loyalty_account(program_id, customer_id)`,
+      `INSERT INTO location VALUES (1,1,'PLN',1),(2,2,'EUR',1),(3,3,'EUR',1),(4,3,'PLN',2),(5,4,'CZK',1),(6,4,'EUR',2)`,
+      `INSERT INTO loyalty_program VALUES (1,1),(2,2),(3,3),(4,4),(5,5)`,
+      `INSERT INTO loyalty_account SELECT id, c, 1000 + c FROM loyalty_program, generate_series(1,2) c`,
+      ...migration
+        .replace(/^--.*$/gm, '')
+        .split(';')
+        .filter((s) => s.trim()),
+    ])
+      await tx.$executeRawUnsafe(statement);
+    expect(
+      await tx.$queryRaw`SELECT program_id AS p, currency, sum(balance)::int AS sum
+        FROM loyalty_account GROUP BY 1, 2 ORDER BY 1`,
+    ).toEqual(
+      ['PLN', 'EUR', 'PLN', 'CZK', 'PLN'].map((currency, i) => ({ p: i + 1, currency, sum: 2003 })),
+    );
+    await tx.$executeRaw`INSERT INTO loyalty_account VALUES (1, 1, 5, 'EUR')`;
   });
-  expect(mine.currency).toBe(currency);
-  if (currency === 'EUR') expect([changed.status, mine.balance]).toEqual([409, 12]);
-  else expect(changed.status).toBe(200);
 });

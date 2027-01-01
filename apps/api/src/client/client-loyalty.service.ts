@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { bonusCurrency } from '../loyalty/bonus-currency';
+import { bonusCurrencies, shownAccounts } from '../loyalty/bonus-currency';
 import type { LoyaltyCoupon, LoyaltyReward } from '../generated/prisma/client';
 import { availableBalance } from '../loyalty/loyalty-expiry.service';
 import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
@@ -101,15 +101,48 @@ export class ClientLoyaltyService {
     for (const p of programs) {
       // The account of this salon's card for the person (an organization has one card per email).
       const customerId = customerByOrg.get(p.organizationId);
-      const account = p.accounts.find((a) => a.customerId === customerId);
-      const coupons = (account?.coupons ?? [])
+      const own = p.accounts.filter((a) => a.customerId === customerId);
+      const coupons = own
+        .flatMap((a) => a.coupons)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
         .map((c) => toCoupon(c, now, names, serviceName))
         .sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active'))
         .slice(0, COUPON_LIMIT);
       // Keep the salon visible while it holds the client's money or an active coupon.
-      if (!p.enabled && !account?.balance && !coupons.some((c) => c.status === 'active')) continue;
+      if (!p.enabled && !own.some((a) => a.balance) && !coupons.some((c) => c.status === 'active'))
+        continue;
 
-      const balance = await availableBalance(this.prisma, this.ledger, account, now);
+      const currencies = await bonusCurrencies(this.prisma, p.organizationId);
+      // Before the first bonus: the currency of the branch the client goes to.
+      const last =
+        currencies.length > 1 && customerId
+          ? await this.prisma.appointment.findFirst({
+              where: { customerId, status: { in: ['confirmed', 'completed'] } },
+              orderBy: { startAt: 'desc' },
+              select: { location: { select: { currency: true } } },
+            })
+          : null;
+      const shown = shownAccounts(own, last ? [last.location.currency, ...currencies] : currencies);
+      const available = await Promise.all(
+        shown.map(({ account }) => availableBalance(this.prisma, this.ledger, account, now)),
+      );
+      const accounts = shown.map(({ currency, account }, i) => ({
+        currency,
+        balance: available[i]! / 100,
+        lifetimeEarned: (account?.lifetimeEarned ?? 0) / 100,
+        missing: p.enabled ? Math.max(0, p.minimumBalanceGrosze - available[i]!) / 100 : 0,
+        history: (account?.transactions ?? []).map((t) => ({
+          id: t.id,
+          type: t.type,
+          points: t.points / 100,
+          balanceAfter: t.balanceAfter / 100,
+          serviceName: t.appointment?.service.name ?? null,
+          expiresAt: t.expiresAt?.toISOString() ?? null,
+          createdAt: t.createdAt.toISOString(),
+        })),
+      }));
+      const main = accounts[0]!;
+      const balance = available[0]!;
       const rewards = p.rewards.map((r) => ({
         id: r.id,
         name: r.name,
@@ -129,18 +162,18 @@ export class ClientLoyaltyService {
       items.push({
         organization: { id: p.organization.id, name: shownAs?.name ?? p.organization.name },
         bookingSlug: online?.slug ?? null,
-        currency: await bonusCurrency(this.prisma, p.organizationId),
+        currency: main.currency,
         enabled: p.enabled,
         mode: p.mode,
-        balance: balance / 100,
+        balance: main.balance,
         tier,
-        lifetimeEarned: (account?.lifetimeEarned ?? 0) / 100,
+        lifetimeEarned: main.lifetimeEarned,
         // The same rules as when a visit is paid (bonusAllocation).
         spending: p.enabled
           ? {
               percent: p.spendServices || p.spendProducts ? p.spendPercent : 0,
               minimumBalance: p.minimumBalanceGrosze / 100,
-              missing: Math.max(0, p.minimumBalanceGrosze - balance) / 100,
+              missing: main.missing,
               partly:
                 !p.spendServices ||
                 !p.spendProducts ||
@@ -186,22 +219,17 @@ export class ClientLoyaltyService {
               .filter((b, i) => p.bonusRules[i]!.staffIds.length === 0 || b.staffNames.length > 0)
           : [],
         referral: customerId
-          ? await clientReferral(this.prisma, p.organizationId, customerId, account?.id)
+          ? await clientReferral(this.prisma, p.organizationId, customerId, p.id)
           : null,
-        history: (account?.transactions ?? []).map((t) => ({
-          id: t.id,
-          type: t.type,
-          points: t.points / 100,
-          balanceAfter: t.balanceAfter / 100,
-          serviceName: t.appointment?.service.name ?? null,
-          expiresAt: t.expiresAt?.toISOString() ?? null,
-          createdAt: t.createdAt.toISOString(),
-        })),
+        history: main.history,
+        accounts,
       });
     }
     // Salons where something is collected or waiting come first.
     const weight = (c: ClientLoyaltyCard): number =>
-      c.coupons.some((x) => x.status === 'active') || c.balance > 0 ? 0 : 1;
+      c.coupons.some((x) => x.status === 'active') || c.accounts?.some((a) => a.balance > 0)
+        ? 0
+        : 1;
     items.sort(
       (a, b) =>
         weight(a) - weight(b) || a.organization.name.localeCompare(b.organization.name, 'pl'),

@@ -100,6 +100,21 @@ export const clientLoyaltyCardSchema = z.strictObject({
   rewards: z.array(clientLoyaltyRewardSchema).describe('Cheapest first'),
   coupons: z.array(clientLoyaltyCouponSchema).describe('Active first, then newest; at most 20'),
   history: z.array(clientLoyaltyHistorySchema).describe('Newest first, at most 30'),
+  accounts: z
+    .array(
+      z.strictObject({
+        currency: z.string().describe('ISO 4217'),
+        balance: z.number(),
+        lifetimeEarned: z.number(),
+        missing: z.number().describe('Still to collect before these may be used; 0 = enough'),
+        history: z.array(clientLoyaltyHistorySchema).describe('Newest first, at most 30'),
+      }),
+    )
+    .optional()
+    .describe(
+      'A balance per currency of the salon’s branches, never added up or converted; the first ' +
+        'one is also in the fields of the card itself',
+    ),
   tier: loyaltyTierStatusSchema.nullable().describe('My tier in this salon; null = no tiers'),
   bonuses: z
     .array(

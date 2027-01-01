@@ -1562,8 +1562,6 @@ export const it: Dictionary = {
     commissionsView: 'Mostra provvigioni',
     commissionsSet: 'Imposta provvigioni',
     commissionsHide: 'Nascondi provvigioni',
-    bonusCurrencyInUse:
-      'I clienti hanno bonus nella valuta attuale e questa modifica li trasformerebbe 1:1 in un’altra. Prima salda i bonus dei clienti.',
     commissionStepsSet:
       'Questo professionista ha una percentuale in base ai ricavi. La modifichi in «Team e orari».',
     commissionsSetHint:
@@ -2005,6 +2003,8 @@ export const it: Dictionary = {
     payBonus: 'Paga con bonus (disponibili: {amount})',
     moreSettings: 'Altre impostazioni',
     months: 'Validità (mesi)',
+    sameNumber: 'Il numero è lo stesso in ogni valuta, senza conversione.',
+    otherBalance: 'Saldo in un’altra valuta: {amount}',
     minBalance: 'Saldo minimo ({currency})',
     spendCap: 'Quota massima del conto pagabile con bonus (%)',
     selectedOnly: 'Solo voci selezionate (vuoto = tutte)',

@@ -26,7 +26,7 @@ import {
   REFERRAL_REWARD,
   type ReferralRewardPayload,
 } from '../loyalty/loyalty-ledger';
-import { bonusCurrency } from '../loyalty/bonus-currency';
+import { bonusBranch } from '../loyalty/bonus-currency';
 import { referralRewardPush } from '../loyalty/referral';
 import { holdMinutesFor, timeOfDay } from '../waitlist/waitlist-rules';
 import {
@@ -551,7 +551,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         program: {
           include: {
             organization: {
-              include: { locations: { orderBy: { createdAt: 'asc' }, take: 1 } },
+              include: { locations: { orderBy: { createdAt: 'asc' } } },
             },
           },
         },
@@ -562,7 +562,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       return null;
     if (await optedOut(this.prisma, account.customer.id)) return null;
     const organization = account.program.organization;
-    const location = organization.locations[0];
+    const location = bonusBranch(organization.locations, account.currency);
     const salonName = location?.name ?? organization.name;
     const locale = account.customer.locale;
     const timeZone = location?.timezone ?? 'Europe/Warsaw';
@@ -582,7 +582,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     const { subject, text } = renderPointsExpiringEmail(locale, {
       salonName,
       points,
-      currency: await bonusCurrency(this.prisma, organization.id),
+      currency: account.currency,
       expiresAt,
       timeZone,
     });

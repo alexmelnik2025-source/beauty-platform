@@ -18,6 +18,7 @@ import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { currencySign } from '../money';
 import {
+  inCurrencies,
   loyaltyMoney,
   cashbackForm,
   cashbackToSave,
@@ -110,8 +111,10 @@ function LoyaltyContent(props: LoyaltyProps) {
     return () => sub.remove();
   }, [main, onBack]);
 
-  // The bonuses of a company have one currency, maybe not that of this branch.
-  const currency = program?.currency ?? salon.currency;
+  // Branches in two currencies share the numbers of the program: both are named.
+  const currencies = program?.currencies?.length
+    ? program.currencies
+    : [program?.currency ?? salon.currency];
   const form = program && { ...cashbackForm(program), ...changes };
   function edit(patch: Partial<CashbackForm>) {
     // On return, apply the draft over the latest version of the untouched fields.
@@ -177,7 +180,7 @@ function LoyaltyContent(props: LoyaltyProps) {
     return (
       <Field
         disabled={busy}
-        label={fill(l[key], { currency: currencySign(currency) })}
+        label={fill(l[key], { currency: inCurrencies(currencies, currencySign) })}
         value={form[key]}
         decimal={key === 'minBalance'}
         error={problem === key ? message : undefined}
@@ -364,7 +367,9 @@ function LoyaltyContent(props: LoyaltyProps) {
                     />
                     <Setting
                       label={w.balance}
-                      value={loyaltyMoney(Number(form.minBalance), currency, props.locale)}
+                      value={inCurrencies(currencies, (currency) =>
+                        loyaltyMoney(Number(form.minBalance), currency, props.locale),
+                      )}
                       onPress={() => setEditing(true)}
                     />
                     <Setting
@@ -374,6 +379,7 @@ function LoyaltyContent(props: LoyaltyProps) {
                     />
                   </>
                 )}
+                {currencies.length > 1 && <Text style={styles.muted}>{l.sameNumber}</Text>}
               </Card>
               {expanded && (
                 <>
@@ -428,7 +434,7 @@ function LoyaltyContent(props: LoyaltyProps) {
               t={t}
               locale={props.locale}
               salon={salon}
-              currency={currency}
+              currencies={currencies}
               open={section === 'tiers'}
               onOpen={() => open('tiers')}
             />
@@ -443,7 +449,7 @@ function LoyaltyContent(props: LoyaltyProps) {
               t={t}
               locale={props.locale}
               salon={salon}
-              currency={currency}
+              currencies={currencies}
               open={section === 'promos'}
               onOpen={() => open('promos')}
               general={program?.cashbackPercent ?? 5}
@@ -465,7 +471,13 @@ function LoyaltyContent(props: LoyaltyProps) {
               <Card key={entry.id}>
                 <Text style={styles.text}>{operationTitle(entry, t)}</Text>
                 <Text style={styles.muted}>
-                  {operationLine(entry, t, props.locale, props.timeZone, currency)}
+                  {operationLine(
+                    entry,
+                    t,
+                    props.locale,
+                    props.timeZone,
+                    entry.currency ?? currencies[0],
+                  )}
                 </Text>
                 {entry.note ? <Text style={styles.muted}>{entry.note}</Text> : null}
               </Card>

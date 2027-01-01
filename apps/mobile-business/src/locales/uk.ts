@@ -1556,8 +1556,6 @@ export const uk: Dictionary = {
     commissionsView: 'Переглянути відсотки',
     commissionsSet: 'Задати відсотки',
     commissionsHide: 'Згорнути відсотки',
-    bonusCurrencyInUse:
-      'У клієнтів є бонуси в поточній валюті, а ця зміна перетворила б їх 1:1 на іншу. Спочатку розрахуйтеся з клієнтами за бонусами.',
     commissionStepsSet:
       'Цей майстер має відсоток за виторгом. Змінити його можна в «Команда і графік».',
     commissionsSetHint:
@@ -1995,6 +1993,8 @@ export const uk: Dictionary = {
     payBonus: 'Оплатити бонусами (доступно: {amount})',
     moreSettings: 'Додаткові налаштування',
     months: 'Термін дії (міс.)',
+    sameNumber: 'Число однакове в кожній валюті, без перерахунку.',
+    otherBalance: 'Баланс в іншій валюті: {amount}',
     minBalance: 'Мінімальний баланс ({currency})',
     spendCap: 'Максимальна частка візиту бонусами (%)',
     selectedOnly: 'Лише вибрані (порожньо — усі)',

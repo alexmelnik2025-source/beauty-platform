@@ -1556,8 +1556,6 @@ export const en: Dictionary = {
     commissionsView: 'View commissions',
     commissionsSet: 'Set commissions',
     commissionsHide: 'Hide commissions',
-    bonusCurrencyInUse:
-      'Clients have bonuses in the current currency, and this change would turn them 1:1 into another one. Settle the clients’ bonuses first.',
     commissionStepsSet: 'This specialist has a percentage by revenue. Change it in “Team & hours”.',
     commissionsSetHint:
       'From 0 to 100, e.g. 40 or 42.5. Empty — no commission. Only the owner and managers see this; a specialist who can see their own results sees only theirs.',
@@ -1993,6 +1991,8 @@ export const en: Dictionary = {
     payBonus: 'Pay with bonuses (available: {amount})',
     moreSettings: 'More settings',
     months: 'Validity (months)',
+    sameNumber: 'The number is the same in every currency, without conversion.',
+    otherBalance: 'Balance in another currency: {amount}',
     minBalance: 'Minimum balance ({currency})',
     spendCap: 'Maximum visit share paid with bonuses (%)',
     selectedOnly: 'Selected items only (empty = all)',

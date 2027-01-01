@@ -1,4 +1,4 @@
-import { loyaltyMoney } from '../loyalty';
+import { inCurrencies, loyaltyMoney } from '../loyalty';
 import { loyaltyCount, loyaltyWords } from '../loyaltyWords';
 import { LoyaltySaveError, AddButton, Setting, styles as layout, Choice } from './LoyaltyControls';
 import { chipStyles } from './chipStyles';
@@ -90,8 +90,8 @@ export function editableRuleRows<Row extends object>(
 }
 
 export function BonusRulesSection(props: {
-  /** The currency of the company's bonuses, when it is known. */
-  currency?: string;
+  /** The currencies of the company's branches, when they are known. */
+  currencies?: readonly string[];
   open: boolean;
   onOpen: () => void;
   general: number;
@@ -101,11 +101,11 @@ export function BonusRulesSection(props: {
   salon: SalonChoice;
 }) {
   const { api, t, salon, locale } = props;
-  const currency = props.currency ?? salon.currency;
+  const currencies = props.currencies ?? [salon.currency];
   const l = t.loyalty;
   const w = loyaltyWords[locale];
   const [chooseStaff, setChooseStaff] = useState(false);
-  const money = (value: number) => loyaltyMoney(value, currency, locale);
+  const money = (value: number) => loyaltyMoney(value, salon.currency, locale);
   const sections = loyaltySections(api, salon);
   const { data, commit, notice, refresh, blocked } = useLoyaltyLoad(sections.promos, t, w.promos);
   const team = useLoyaltyLoad(sections.team, t, w.specialist);
@@ -417,7 +417,10 @@ export function BonusRulesSection(props: {
               <Labeled
                 editable={!busy}
                 error={errorAt('extra', i)}
-                label={fill(l.bonusExtra, { ...n, currency: currencySign(currency) })}
+                label={fill(l.bonusExtra, {
+                  ...n,
+                  currency: inCurrencies(currencies, currencySign),
+                })}
                 value={row.extraPoints}
                 onChange={(extraPoints) => editor.change(key, { extraPoints })}
               />

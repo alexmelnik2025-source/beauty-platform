@@ -12463,6 +12463,39 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "enum": [
+                      "PLN",
+                      "EUR",
+                      "CZK",
+                      "HUF",
+                      "RON",
+                      "SEK",
+                      "DKK",
+                      "NOK",
+                      "CHF",
+                      "GBP",
+                      "ALL",
+                      "TRY",
+                      "MKD",
+                      "RSD",
+                      "BAM",
+                      "MDL",
+                      "UAH",
+                      "GEL",
+                      "AMD",
+                      "AZN",
+                      "KZT",
+                      "KGS",
+                      "UZS",
+                      "TJS",
+                      "TMT",
+                      "BYN",
+                      "RUB",
+                      "USD"
+                    ]
                   }
                 },
                 "required": [
@@ -12526,6 +12559,39 @@
                     "type": "string",
                     "minLength": 3,
                     "maxLength": 500
+                  },
+                  "currency": {
+                    "type": "string",
+                    "enum": [
+                      "PLN",
+                      "EUR",
+                      "CZK",
+                      "HUF",
+                      "RON",
+                      "SEK",
+                      "DKK",
+                      "NOK",
+                      "CHF",
+                      "GBP",
+                      "ALL",
+                      "TRY",
+                      "MKD",
+                      "RSD",
+                      "BAM",
+                      "MDL",
+                      "UAH",
+                      "GEL",
+                      "AMD",
+                      "AZN",
+                      "KZT",
+                      "KGS",
+                      "UZS",
+                      "TJS",
+                      "TMT",
+                      "BYN",
+                      "RUB",
+                      "USD"
+                    ]
                   }
                 },
                 "required": [
@@ -30494,6 +30560,88 @@
                   },
                   "description": "Newest first, at most 30"
                 },
+                "accounts": {
+                  "description": "A balance per currency of the salon’s branches, never added up or converted; the first one is also in the fields of the card itself",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "currency": {
+                        "type": "string",
+                        "description": "ISO 4217"
+                      },
+                      "balance": {
+                        "type": "number"
+                      },
+                      "lifetimeEarned": {
+                        "type": "number"
+                      },
+                      "missing": {
+                        "type": "number",
+                        "description": "Still to collect before these may be used; 0 = enough"
+                      },
+                      "history": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "type": {
+                              "type": "string",
+                              "enum": [
+                                "earn",
+                                "reverse",
+                                "redeem",
+                                "adjust",
+                                "expire"
+                              ]
+                            },
+                            "points": {
+                              "type": "number",
+                              "description": "Signed, in `currency`: + earned, − taken back or spent"
+                            },
+                            "balanceAfter": {
+                              "type": "number"
+                            },
+                            "serviceName": {
+                              "nullable": true,
+                              "description": "The visit it was for, if any",
+                              "type": "string"
+                            },
+                            "expiresAt": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "createdAt": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "type",
+                            "points",
+                            "balanceAfter",
+                            "serviceName",
+                            "expiresAt",
+                            "createdAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "description": "Newest first, at most 30"
+                      }
+                    },
+                    "required": [
+                      "currency",
+                      "balance",
+                      "lifetimeEarned",
+                      "missing",
+                      "history"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
                 "tier": {
                   "nullable": true,
                   "description": "My tier in this salon; null = no tiers",
@@ -30516,6 +30664,10 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991,
                       "description": "Paid visits or what was paid (hundredths) in the period"
+                    },
+                    "currency": {
+                      "description": "basis spend: ISO 4217 of value, threshold and missing",
+                      "type": "string"
                     },
                     "current": {
                       "nullable": true,
@@ -30637,6 +30789,13 @@
                       "type": "string",
                       "description": "My personal code in this salon"
                     },
+                    "currencies": {
+                      "description": "Of the salon’s branches: the reward is in that of the branch the friend visits",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "friendPercent": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -30673,6 +30832,10 @@
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
+                          },
+                          "currency": {
+                            "description": "ISO 4217 of the reward: of the friend’s branch",
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -33307,6 +33470,9 @@
             "items": {
               "type": "object",
               "properties": {
+                "currency": {
+                  "type": "string"
+                },
                 "balance": {
                   "type": "integer",
                   "minimum": -9007199254740991,
@@ -38288,7 +38454,7 @@
             "description": "Salon bonus balance in `currency`"
           },
           "currency": {
-            "description": "ISO 4217 of the salon bonuses of the whole company: 1 bonus = 1 unit of it",
+            "description": "ISO 4217 of these salon bonuses: 1 bonus = 1 unit of it",
             "type": "string"
           },
           "lifetimeEarned": {
@@ -38330,7 +38496,11 @@
                 },
                 "points": {
                   "type": "number",
-                  "description": "Signed salon bonuses in the program’s currency, including fractional bonuses"
+                  "description": "Signed salon bonuses in `currency`, including fractional bonuses"
+                },
+                "currency": {
+                  "description": "ISO 4217 of these salon bonuses: 1 bonus = 1 unit of it",
+                  "type": "string"
                 },
                 "balanceAfter": {
                   "type": "number"
@@ -38376,6 +38546,118 @@
               "additionalProperties": false
             },
             "description": "Newest first, at most 100"
+          },
+          "accounts": {
+            "description": "A balance per currency, never added up; the first one is also in the fields above. A currency without any bonuses yet is not here",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "type": "string"
+                },
+                "balance": {
+                  "type": "number"
+                },
+                "lifetimeEarned": {
+                  "type": "number"
+                },
+                "transactions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "customer": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "earn",
+                          "reverse",
+                          "redeem",
+                          "adjust",
+                          "expire"
+                        ]
+                      },
+                      "points": {
+                        "type": "number",
+                        "description": "Signed salon bonuses in `currency`, including fractional bonuses"
+                      },
+                      "currency": {
+                        "description": "ISO 4217 of these salon bonuses: 1 bonus = 1 unit of it",
+                        "type": "string"
+                      },
+                      "balanceAfter": {
+                        "type": "number"
+                      },
+                      "appointmentId": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "reversesId": {
+                        "nullable": true,
+                        "description": "reverse: the entry it takes back",
+                        "type": "string"
+                      },
+                      "expiresAt": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "actorUserId": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "note": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "createdAt": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "customer",
+                      "type",
+                      "points",
+                      "balanceAfter",
+                      "appointmentId",
+                      "reversesId",
+                      "expiresAt",
+                      "actorUserId",
+                      "note",
+                      "createdAt"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Newest first, at most 100"
+                }
+              },
+              "required": [
+                "currency",
+                "balance",
+                "lifetimeEarned",
+                "transactions"
+              ],
+              "additionalProperties": false
+            }
           },
           "coupons": {
             "type": "array",
@@ -38505,6 +38787,10 @@
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991,
                 "description": "Paid visits or what was paid (hundredths) in the period"
+              },
+              "currency": {
+                "description": "basis spend: ISO 4217 of value, threshold and missing",
+                "type": "string"
               },
               "current": {
                 "nullable": true,
@@ -38892,8 +39178,15 @@
             "description": "0 = never saved, these are the defaults"
           },
           "currency": {
-            "description": "ISO 4217 of the salon bonuses of the whole company: 1 bonus = 1 unit of it",
+            "description": "ISO 4217 of these salon bonuses: 1 bonus = 1 unit of it",
             "type": "string"
+          },
+          "currencies": {
+            "description": "ISO 4217 of every branch of the company; `currency` is the first",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -39094,6 +39387,10 @@
             "maximum": 9007199254740991,
             "description": "Paid visits or what was paid (hundredths) in the period"
           },
+          "currency": {
+            "description": "basis spend: ISO 4217 of value, threshold and missing",
+            "type": "string"
+          },
           "current": {
             "nullable": true,
             "description": "null = below the lowest tier",
@@ -39244,7 +39541,11 @@
           },
           "points": {
             "type": "number",
-            "description": "Signed salon bonuses in the program’s currency, including fractional bonuses"
+            "description": "Signed salon bonuses in `currency`, including fractional bonuses"
+          },
+          "currency": {
+            "description": "ISO 4217 of these salon bonuses: 1 bonus = 1 unit of it",
+            "type": "string"
           },
           "balanceAfter": {
             "type": "number"
@@ -39325,7 +39626,11 @@
             },
             "points": {
               "type": "number",
-              "description": "Signed salon bonuses in the program’s currency, including fractional bonuses"
+              "description": "Signed salon bonuses in `currency`, including fractional bonuses"
+            },
+            "currency": {
+              "description": "ISO 4217 of these salon bonuses: 1 bonus = 1 unit of it",
+              "type": "string"
             },
             "balanceAfter": {
               "type": "number"
@@ -46213,7 +46518,14 @@
           },
           "currency": {
             "type": "string",
-            "description": "ISO 4217 of the reward and of bonusesGivenGrosze"
+            "description": "ISO 4217 of bonusesGivenGrosze: the first of `currencies`"
+          },
+          "currencies": {
+            "description": "Of the branches: the reward is the same number of any of them",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "friendsCame": {
             "type": "integer",
@@ -46226,6 +46538,28 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
             "description": "Rewards credited and not taken back"
+          },
+          "bonusesGiven": {
+            "description": "The same for every currency: they are never added up",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "type": "string"
+                },
+                "amountGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "currency",
+                "amountGrosze"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [

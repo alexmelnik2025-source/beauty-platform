@@ -2259,9 +2259,11 @@ export class BusinessApi {
     points: number,
     reason: string,
     idempotencyKey?: string,
+    /** The branch's: which of the client's balances; only for a server that lists them. */
+    currency?: string,
   ): Promise<LoyaltyAccount> {
     return this.withSession(() => {
-      const init = this.requestInit('POST', { points, reason }, true);
+      const init = this.requestInit('POST', { points, reason, currency }, true);
       if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
       return this.receive(
         `${loyaltyPath(orgId)}/accounts/${enc(customerId)}/adjustments`,
@@ -2364,7 +2366,7 @@ export class BusinessApi {
   ): Promise<LoyaltyTransaction[]> {
     return this.authed<LoyaltyTransaction[]>(
       'GET',
-      `${loyaltyPath(orgId)}/transactions?${new URLSearchParams({ limit: String(limit) }).toString()}`,
+      `${loyaltyPath(orgId)}/transactions?${new URLSearchParams({ limit: String(limit), currencies: 'all' }).toString()}`,
       undefined,
       signal,
     );

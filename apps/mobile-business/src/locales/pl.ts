@@ -1554,8 +1554,6 @@ export const pl = {
     commissionsView: 'Zobacz prowizje',
     commissionsSet: 'Ustaw prowizje',
     commissionsHide: 'Zwiń prowizje',
-    bonusCurrencyInUse:
-      'Klienci mają bonusy w obecnej walucie, a ta zmiana przeliczyłaby je 1:1 na inną. Najpierw rozlicz bonusy klientów.',
     commissionStepsSet:
       'Ten specjalista ma procent według obrotu. Zmienisz go w „Zespół i grafik”.',
     commissionsSetHint:
@@ -1993,6 +1991,8 @@ export const pl = {
     payBonus: 'Zapłać bonusami (dostępne: {amount})',
     moreSettings: 'Więcej ustawień',
     months: 'Ważność (mies.)',
+    sameNumber: 'Liczba jest taka sama w każdej walucie, bez przeliczania.',
+    otherBalance: 'Saldo w innej walucie: {amount}',
     minBalance: 'Od salda ({currency})',
     spendCap: 'Maksymalnie % wizyty bonusami',
     selectedOnly: 'Tylko wybrane (puste = wszystkie)',

@@ -392,18 +392,6 @@ it('changes the time zone with the country before normalizing a local phone', as
   });
 });
 
-it('says why the currency cannot change while clients hold bonuses, and keeps the choice', async () => {
-  const { api, t, open } = setup('en');
-  await open();
-  await press(t.salon.country);
-  await press(t.salon.choiceChange + ': ' + t.salonCountry.location);
-  await press(prague.name);
-  api.updateLocation.mockRejectedValueOnce(new ApiError(409, 'no', 'BONUS_CURRENCY_IN_USE'));
-  await press(t.salon.save);
-  expect(alerts()).toEqual([t.reports.bonusCurrencyInUse]);
-  expect(control(t.salon.currency + ': CZK')).toBeDefined();
-});
-
 it.each([
   { bookingTerms: 'Updated terms', privacyPolicy: null, enable: false },
   { bookingTerms: null, privacyPolicy: 'Updated policy', enable: false },

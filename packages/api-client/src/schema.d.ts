@@ -7447,6 +7447,28 @@ export interface components {
                     expiresAt: string | null;
                     createdAt: string;
                 }[];
+                /** @description A balance per currency of the salon’s branches, never added up or converted; the first one is also in the fields of the card itself */
+                accounts?: {
+                    /** @description ISO 4217 */
+                    currency: string;
+                    balance: number;
+                    lifetimeEarned: number;
+                    /** @description Still to collect before these may be used; 0 = enough */
+                    missing: number;
+                    /** @description Newest first, at most 30 */
+                    history: {
+                        id: string;
+                        /** @enum {string} */
+                        type: "earn" | "reverse" | "redeem" | "adjust" | "expire";
+                        /** @description Signed, in `currency`: + earned, − taken back or spent */
+                        points: number;
+                        balanceAfter: number;
+                        /** @description The visit it was for, if any */
+                        serviceName: string | null;
+                        expiresAt: string | null;
+                        createdAt: string;
+                    }[];
+                }[];
                 /** @description My tier in this salon; null = no tiers */
                 tier: {
                     /** @enum {string} */
@@ -7454,6 +7476,8 @@ export interface components {
                     periodDays: number;
                     /** @description Paid visits or what was paid (hundredths) in the period */
                     value: number;
+                    /** @description basis spend: ISO 4217 of value, threshold and missing */
+                    currency?: string;
                     /** @description null = below the lowest tier */
                     current: {
                         name: string;
@@ -7483,6 +7507,8 @@ export interface components {
                 referral?: {
                     /** @description My personal code in this salon */
                     code: string;
+                    /** @description Of the salon’s branches: the reward is in that of the branch the friend visits */
+                    currencies?: string[];
                     friendPercent: number;
                     rewardGrosze: number;
                     /** @description Who booked with my code, newest first, at most 50; cancelled visits are not here */
@@ -7497,6 +7523,8 @@ export interface components {
                          */
                         status: "waiting" | "rewarded";
                         rewardGrosze: number;
+                        /** @description ISO 4217 of the reward: of the friend’s branch */
+                        currency?: string;
                     }[];
                 } | null;
             }[];
@@ -8161,6 +8189,7 @@ export interface components {
                 cancelReason: string | null;
             }[];
             loyalty: {
+                currency?: string;
                 balance: number;
                 history: {
                     type: string;
@@ -9395,7 +9424,7 @@ export interface components {
             mode: "stamps" | "points";
             /** @description Salon bonus balance in `currency` */
             balance: number;
-            /** @description ISO 4217 of the salon bonuses of the whole company: 1 bonus = 1 unit of it */
+            /** @description ISO 4217 of these salon bonuses: 1 bonus = 1 unit of it */
             currency?: string;
             lifetimeEarned: number;
             /** @description Newest first, at most 100 */
@@ -9407,8 +9436,10 @@ export interface components {
                 };
                 /** @enum {string} */
                 type: "earn" | "reverse" | "redeem" | "adjust" | "expire";
-                /** @description Signed salon bonuses in the program’s currency, including fractional bonuses */
+                /** @description Signed salon bonuses in `currency`, including fractional bonuses */
                 points: number;
+                /** @description ISO 4217 of these salon bonuses: 1 bonus = 1 unit of it */
+                currency?: string;
                 balanceAfter: number;
                 appointmentId: string | null;
                 /** @description reverse: the entry it takes back */
@@ -9417,6 +9448,34 @@ export interface components {
                 actorUserId: string | null;
                 note: string | null;
                 createdAt: string;
+            }[];
+            /** @description A balance per currency, never added up; the first one is also in the fields above. A currency without any bonuses yet is not here */
+            accounts?: {
+                currency: string;
+                balance: number;
+                lifetimeEarned: number;
+                /** @description Newest first, at most 100 */
+                transactions: {
+                    id: string;
+                    customer: {
+                        id: string;
+                        name: string;
+                    };
+                    /** @enum {string} */
+                    type: "earn" | "reverse" | "redeem" | "adjust" | "expire";
+                    /** @description Signed salon bonuses in `currency`, including fractional bonuses */
+                    points: number;
+                    /** @description ISO 4217 of these salon bonuses: 1 bonus = 1 unit of it */
+                    currency?: string;
+                    balanceAfter: number;
+                    appointmentId: string | null;
+                    /** @description reverse: the entry it takes back */
+                    reversesId: string | null;
+                    expiresAt: string | null;
+                    actorUserId: string | null;
+                    note: string | null;
+                    createdAt: string;
+                }[];
             }[];
             /** @description Newest first, at most 100 */
             coupons: {
@@ -9452,6 +9511,8 @@ export interface components {
                 periodDays: number;
                 /** @description Paid visits or what was paid (hundredths) in the period */
                 value: number;
+                /** @description basis spend: ISO 4217 of value, threshold and missing */
+                currency?: string;
                 /** @description null = below the lowest tier */
                 current: {
                     name: string;
@@ -9550,8 +9611,10 @@ export interface components {
             }[];
             /** @description 0 = never saved, these are the defaults */
             version: number;
-            /** @description ISO 4217 of the salon bonuses of the whole company: 1 bonus = 1 unit of it */
+            /** @description ISO 4217 of these salon bonuses: 1 bonus = 1 unit of it */
             currency?: string;
+            /** @description ISO 4217 of every branch of the company; `currency` is the first */
+            currencies?: string[];
         };
         LoyaltyReward: {
             id: string;
@@ -9600,6 +9663,8 @@ export interface components {
             periodDays: number;
             /** @description Paid visits or what was paid (hundredths) in the period */
             value: number;
+            /** @description basis spend: ISO 4217 of value, threshold and missing */
+            currency?: string;
             /** @description null = below the lowest tier */
             current: {
                 name: string;
@@ -9638,8 +9703,10 @@ export interface components {
             };
             /** @enum {string} */
             type: "earn" | "reverse" | "redeem" | "adjust" | "expire";
-            /** @description Signed salon bonuses in the program’s currency, including fractional bonuses */
+            /** @description Signed salon bonuses in `currency`, including fractional bonuses */
             points: number;
+            /** @description ISO 4217 of these salon bonuses: 1 bonus = 1 unit of it */
+            currency?: string;
             balanceAfter: number;
             appointmentId: string | null;
             /** @description reverse: the entry it takes back */
@@ -9657,8 +9724,10 @@ export interface components {
             };
             /** @enum {string} */
             type: "earn" | "reverse" | "redeem" | "adjust" | "expire";
-            /** @description Signed salon bonuses in the program’s currency, including fractional bonuses */
+            /** @description Signed salon bonuses in `currency`, including fractional bonuses */
             points: number;
+            /** @description ISO 4217 of these salon bonuses: 1 bonus = 1 unit of it */
+            currency?: string;
             balanceAfter: number;
             appointmentId: string | null;
             /** @description reverse: the entry it takes back */
@@ -11384,12 +11453,19 @@ export interface components {
             rewardGrosze: number;
             /** @description false: salon bonuses are off, so nothing works until they are switched on */
             loyaltyEnabled: boolean;
-            /** @description ISO 4217 of the reward and of bonusesGivenGrosze */
+            /** @description ISO 4217 of bonusesGivenGrosze: the first of `currencies` */
             currency: string;
+            /** @description Of the branches: the reward is the same number of any of them */
+            currencies?: string[];
             /** @description Paid visits booked with a client’s personal code */
             friendsCame: number;
             /** @description Rewards credited and not taken back */
             bonusesGivenGrosze: number;
+            /** @description The same for every currency: they are never added up */
+            bonusesGiven?: {
+                currency: string;
+                amountGrosze: number;
+            }[];
         };
         ReviewSettings: {
             enabled: boolean;
@@ -18516,6 +18592,8 @@ export interface operations {
                 "application/json": {
                     /** Format: uuid */
                     rewardId: string;
+                    /** @enum {string} */
+                    currency?: "PLN" | "EUR" | "CZK" | "HUF" | "RON" | "SEK" | "DKK" | "NOK" | "CHF" | "GBP" | "ALL" | "TRY" | "MKD" | "RSD" | "BAM" | "MDL" | "UAH" | "GEL" | "AMD" | "AZN" | "KZT" | "KGS" | "UZS" | "TJS" | "TMT" | "BYN" | "RUB" | "USD";
                 };
             };
         };
@@ -18544,6 +18622,8 @@ export interface operations {
                 "application/json": {
                     points: number;
                     reason: string;
+                    /** @enum {string} */
+                    currency?: "PLN" | "EUR" | "CZK" | "HUF" | "RON" | "SEK" | "DKK" | "NOK" | "CHF" | "GBP" | "ALL" | "TRY" | "MKD" | "RSD" | "BAM" | "MDL" | "UAH" | "GEL" | "AMD" | "AZN" | "KZT" | "KGS" | "UZS" | "TJS" | "TMT" | "BYN" | "RUB" | "USD";
                 };
             };
         };

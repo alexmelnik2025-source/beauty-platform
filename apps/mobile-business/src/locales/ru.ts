@@ -1555,8 +1555,6 @@ export const ru: Dictionary = {
     commissionsView: 'Посмотреть проценты',
     commissionsSet: 'Задать проценты',
     commissionsHide: 'Свернуть проценты',
-    bonusCurrencyInUse:
-      'У клиентов есть бонусы в текущей валюте, а это изменение превратило бы их 1:1 в другую. Сначала рассчитайтесь с клиентами по бонусам.',
     commissionStepsSet:
       'У этого мастера процент по выручке. Изменить его можно в «Команда и график».',
     commissionsSetHint:
@@ -1993,6 +1991,8 @@ export const ru: Dictionary = {
     payBonus: 'Оплатить бонусами (доступно: {amount})',
     moreSettings: 'Другие настройки',
     months: 'Срок действия (мес.)',
+    sameNumber: 'Число одинаковое в каждой валюте, без пересчёта.',
+    otherBalance: 'Баланс в другой валюте: {amount}',
     minBalance: 'Минимальный баланс ({currency})',
     spendCap: 'Максимальная доля визита бонусами (%)',
     selectedOnly: 'Только выбранные (пусто — все)',

@@ -1606,8 +1606,6 @@ export const de: Dictionary = {
     commissionsView: 'Provisionen anzeigen',
     commissionsSet: 'Provisionen festlegen',
     commissionsHide: 'Provisionen ausblenden',
-    bonusCurrencyInUse:
-      'Kunden haben Boni in der aktuellen Währung; diese Änderung würde sie 1:1 in eine andere umwandeln. Bitte zuerst die Boni der Kunden abrechnen.',
     commissionStepsSet:
       'Diese Fachkraft hat einen umsatzabhängigen Prozentsatz. Ändern Sie ihn unter „Team und Zeiten“.',
     commissionsSetHint:
@@ -2079,6 +2077,8 @@ export const de: Dictionary = {
     payBonus: 'Mit Bonusguthaben zahlen (verfügbar: {amount})',
     moreSettings: 'Weitere Einstellungen',
     months: 'Gültigkeit (Monate)',
+    sameNumber: 'Die Zahl ist in jeder Währung gleich, ohne Umrechnung.',
+    otherBalance: 'Guthaben in einer anderen Währung: {amount}',
     minBalance: 'Mindestguthaben ({currency})',
     spendCap: 'Maximaler Bonusanteil am Terminpreis (%)',
     selectedOnly: 'Nur ausgewählte Positionen (leer = alle)',

@@ -265,8 +265,6 @@ export const pl = {
       'Ten specjalista ma procent według obrotu. Zmienisz go w aplikacji salonu: „Zespół i grafik”.',
     CATEGORY_NAME_TAKEN: 'Taka nazwa już istnieje.',
     INVITATION_EXPIRED: 'To zaproszenie jest nieaktualne.',
-    BONUS_CURRENCY_IN_USE:
-      'Klienci mają bonusy w obecnej walucie, a ta zmiana przeliczyłaby je 1:1 na inną. Najpierw rozlicz bonusy klientów.',
     EMAIL_MISMATCH: 'Zaloguj się na adres, na który przyszło zaproszenie.',
     ALREADY_MEMBER: 'Ta osoba jest już w zespole.',
     STAFF_ALREADY_LINKED: 'Ten profil ma już konto.',
@@ -2061,6 +2059,8 @@ export const pl = {
     bonusTender: 'Bonusy',
     moreSettings: 'Więcej ustawień',
     months: 'Ważność (mies.)',
+    sameNumber: 'Liczba jest taka sama w każdej walucie, bez przeliczania.',
+    otherBalance: 'Saldo w innej walucie: {amount}',
     minBalance: 'Od salda ({currency})',
     spendCap: 'Maksymalnie % wizyty bonusami',
     selectedOnly: 'Tylko wybrane (puste = wszystkie)',

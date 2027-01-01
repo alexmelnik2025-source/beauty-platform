@@ -266,8 +266,6 @@ export const en: Dict = {
       'This specialist has a percentage by revenue. Change it in the salon app: “Team & hours”.',
     CATEGORY_NAME_TAKEN: 'This name is already taken.',
     INVITATION_EXPIRED: 'This invitation is no longer valid.',
-    BONUS_CURRENCY_IN_USE:
-      'Clients have bonuses in the current currency, and this change would turn them 1:1 into another one. Settle the clients’ bonuses first.',
     EMAIL_MISMATCH: 'Sign in with the address the invitation was sent to.',
     ALREADY_MEMBER: 'This person is already in the team.',
     STAFF_ALREADY_LINKED: 'This profile already has an account.',
@@ -2067,6 +2065,8 @@ export const en: Dict = {
     bonusTender: 'Bonuses',
     moreSettings: 'More settings',
     months: 'Validity (months)',
+    sameNumber: 'The number is the same in every currency, without conversion.',
+    otherBalance: 'Balance in another currency: {amount}',
     minBalance: 'Minimum balance ({currency})',
     spendCap: 'Maximum visit share paid with bonuses (%)',
     selectedOnly: 'Selected items only (empty = all)',

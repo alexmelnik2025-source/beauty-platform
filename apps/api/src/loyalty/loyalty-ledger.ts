@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException } from '../common/app-exception';
 import { daysBetween, instantToLocal, isoWeekday } from '../scheduling/time';
-import { usesBonuses } from './bonus-currency';
 import { bonusAllocation, bonusExpiry, couponExpiry, type BonusVisit } from './salon-bonuses';
 import { withBonus } from './loyalty-bonus';
 import type {
@@ -207,7 +206,7 @@ export async function creditDueBy(
 @Injectable()
 export class LoyaltyLedger {
   /**
-   * Cashback in hundredths of the bonus currency for a visit just marked as paid. Returns what was earned (0 = nothing,
+   * Cashback in hundredths of the branch's currency for a visit just marked as paid. Returns what was earned (0 = nothing,
    * also for every visit not booked in the client app — see `earnsLoyalty`).
    */
   async earnForVisit(
@@ -220,12 +219,12 @@ export class LoyaltyLedger {
       where: { id: visit.id, customerId: visit.customerId },
       select: {
         bookedInApp: true,
-        location: { select: { organizationId: true, currency: true } },
+        location: { select: { currency: true } },
         customer: { select: { anonymizedAt: true } },
       },
     });
     if (!booked?.customer || booked.customer.anonymizedAt) return 0;
-    if (!earnsLoyalty(booked) || !(await usesBonuses(tx, booked.location))) return 0;
+    if (!earnsLoyalty(booked)) return 0;
     const program = await tx.loyaltyProgram.findUnique({
       where: { organizationId: visit.organizationId },
       include: { earnRules: { where: { serviceId: visit.serviceId } }, bonusRules: true },
@@ -282,9 +281,8 @@ export class LoyaltyLedger {
     }
     if (points <= 0) return 0;
 
-    const account = await this.lockedAccount(tx, program.id, visit.customerId);
-    // The salon may have got another currency while this payment waited for the account.
-    if (!(await usesBonuses(tx, booked.location))) return 0;
+    const { currency } = booked.location;
+    const account = await this.lockedAccount(tx, program.id, visit.customerId, currency);
     // Earned again after a refund: a new key, but never two earns for one payment.
     const earlier = await tx.loyaltyTransaction.count({
       where: { appointmentId: visit.id, type: 'earn' },
@@ -321,6 +319,7 @@ export class LoyaltyLedger {
     const account = await db.loyaltyAccount.findFirst({
       where: {
         customerId: visit.customerId,
+        currency: visit.location.currency,
         program: { organizationId: visit.location.organizationId, enabled: true },
       },
       include: { program: true },
@@ -337,14 +336,24 @@ export class LoyaltyLedger {
     visit: BonusVisit & { reservedBonusGrosze: number },
     request: number | 'reprice',
   ) {
-    const previous = visit.reservedBonusGrosze;
+    let previous = visit.reservedBonusGrosze;
     if (previous === request) return;
+    // The branch keeps this currency until the reservation is saved (see releaseReservations).
+    const [place] = await tx.$queryRaw<{ currency: string }[]>`
+      SELECT currency FROM location
+      WHERE id = (SELECT location_id FROM appointment WHERE id = ${visit.id}::uuid) FOR SHARE`;
+    const currency = place!.currency;
+    if (previous > 0 && (await this.reservedOn(tx, visit)).currency !== currency) {
+      await this.settleReservation(tx, visit, false);
+      if (request === 'reprice' || request === 0) return;
+      previous = 0;
+    }
     let amount = request === 'reprice' ? previous : request;
     const program = await tx.loyaltyProgram.findUnique({
       where: { organizationId: visit.location.organizationId },
     });
     if (!program || !visit.customerId) throw notEnough();
-    const account = await this.lockedAccount(tx, program.id, visit.customerId);
+    const account = await this.lockedAccount(tx, program.id, visit.customerId, currency);
     if (amount > 0) {
       const expired = await this.expireDue(tx, account.id);
       const allocation = await bonusAllocation(
@@ -376,20 +385,69 @@ export class LoyaltyLedger {
     await this.reserve(tx, { ...visit, ...price }, 'reprice');
   }
 
+  /**
+   * The account that holds a visit's reservation: in the branch's currency, or in the one the
+   * branch had before. Bonuses in another currency cannot pay for the visit any more.
+   */
+  private async reservedOn(
+    tx: Prisma.TransactionClient,
+    visit: BonusVisit & { reservedBonusGrosze: number },
+  ) {
+    const accounts = await tx.loyaltyAccount.findMany({
+      where: {
+        customerId: visit.customerId!,
+        program: { organizationId: visit.location.organizationId },
+        reservedGrosze: { gte: visit.reservedBonusGrosze },
+      },
+      select: { id: true, currency: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    const own = accounts.find((a) => a.currency === visit.location.currency) ?? accounts[0];
+    if (!own) throw new Error('No account holds the reserved bonuses');
+    return own;
+  }
+
+  /**
+   * A branch got another currency: bonuses reserved for its visits are in the old one and cannot
+   * pay for them, so they go back to the clients' accounts, whole. The caller has already saved
+   * the new currency, so a reservation made meanwhile is either seen here or is in the new one.
+   * The visits get a new version: whoever still sees the reservation must read them again.
+   */
+  async releaseReservations(
+    tx: Prisma.TransactionClient,
+    locationId: string,
+    oldCurrency: string,
+  ): Promise<number> {
+    const ids = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id::text AS id FROM appointment
+      WHERE location_id = ${locationId}::uuid AND reserved_bonus_grosze > 0
+      ORDER BY id FOR UPDATE`;
+    const visits = await tx.appointment.findMany({
+      where: { id: { in: ids.map((v) => v.id) }, reservedBonusGrosze: { gt: 0 } },
+      include: { location: true },
+      orderBy: { id: 'asc' },
+    });
+    for (const visit of visits) {
+      const location = { ...visit.location, currency: oldCurrency };
+      await this.settleReservation(tx, { ...visit, location }, false);
+      await tx.appointment.update({
+        where: { id: visit.id },
+        data: { version: { increment: 1 } },
+      });
+    }
+    return visits.length;
+  }
+
   /** A reservation is a promise at booking time, even if the program changes before the visit. */
   async settleReservation(
     tx: Prisma.TransactionClient,
     visit: BonusVisit & { reservedBonusGrosze: number },
-    spend: boolean,
+    came: boolean,
   ) {
     const amount = visit.reservedBonusGrosze;
     if (!amount) return;
-    const account = await tx.loyaltyAccount.findFirstOrThrow({
-      where: {
-        customerId: visit.customerId!,
-        program: { organizationId: visit.location.organizationId },
-      },
-    });
+    const account = await this.reservedOn(tx, visit);
+    const spend = came && account.currency === visit.location.currency;
     const updated = await tx.loyaltyAccount.update({
       where: { id: account.id, reservedGrosze: { gte: amount } },
       data: {
@@ -428,7 +486,8 @@ export class LoyaltyLedger {
       where: { organizationId: visit.location.organizationId },
     });
     if (!program?.enabled || !visit.customerId) throw notEnough();
-    const account = await this.lockedAccount(tx, program.id, visit.customerId);
+    const { currency } = visit.location;
+    const account = await this.lockedAccount(tx, program.id, visit.customerId, currency);
     const expired = await this.expireDue(tx, account.id);
     const available = await bonusAllocation(tx, visit, program, account.balance - expired);
     if (requested > available.service + available.products) throw notEnough();
@@ -558,24 +617,27 @@ export class LoyaltyLedger {
         referralRewardGrosze: true,
         referralCode: { select: { customerId: true, organizationId: true } },
         locationId: true,
-        location: { select: { organizationId: true, currency: true } },
+        location: { select: { currency: true } },
       },
     });
     const points = visit?.referralRewardGrosze ?? 0;
     const code = visit?.referralCode;
     if (!visit || !code || points <= 0) return 0;
     if (visit.status !== 'completed' || !visit.paidAt) return 0;
-    if (!(await usesBonuses(tx, visit.location))) return 0;
     if (code.customerId === visit.customerId) return 0;
     const program = await tx.loyaltyProgram.findUnique({
       where: { organizationId: code.organizationId },
     });
     if (!program?.enabled) return 0;
-    const account = await this.lockedAccount(tx, program.id, code.customerId);
-    if (!(await usesBonuses(tx, visit.location))) return 0;
+    const { currency } = visit.location;
+    const account = await this.lockedAccount(tx, program.id, code.customerId, currency);
     const key = referralKey(appointmentId);
     const earlier = await tx.loyaltyTransaction.findMany({
-      where: { accountId: account.id, dedupeKey: { startsWith: key } },
+      // In any currency: the branch may have had another one when this was paid before.
+      where: {
+        account: { programId: program.id, customerId: code.customerId },
+        dedupeKey: { startsWith: key },
+      },
       select: { reversedBy: { select: { id: true } } },
     });
     // Paid again after a refund: a new key, but never two rewards for one payment.
@@ -664,10 +726,11 @@ export class LoyaltyLedger {
     tx: Prisma.TransactionClient,
     program: RedeemProgram,
     customerId: string,
+    currency: string,
     reward: LoyaltyReward,
     actorUserId: string | null,
   ): Promise<LoyaltyCoupon> {
-    const account = await this.lockedAccount(tx, program.id, customerId);
+    const account = await this.lockedAccount(tx, program.id, customerId, currency);
     const expired = await this.expireDue(tx, account.id);
     if (account.balance - expired < reward.cost) throw notEnough();
     const taken = reward.cost;
@@ -758,11 +821,12 @@ export class LoyaltyLedger {
     tx: Prisma.TransactionClient,
     program: Pick<LoyaltyProgram, 'id' | 'validityMonths'>,
     customerId: string,
+    currency: string,
     points: number,
     reason: string,
     actorUserId: string,
   ): Promise<void> {
-    const account = await this.lockedAccount(tx, program.id, customerId);
+    const account = await this.lockedAccount(tx, program.id, customerId, currency);
     if (account.balance + points < 0) throw notEnough();
     const updated = await tx.loyaltyAccount.update({
       where: { id: account.id },
@@ -820,21 +884,23 @@ export class LoyaltyLedger {
     return creditDueBy(db, accountId, balance, at);
   }
 
-  /** The client's account in the program, created on first use, with its row locked. */
+  /** The client's account in this currency, created on first use, with its row locked. */
   private async lockedAccount(
     tx: Prisma.TransactionClient,
     programId: string,
     customerId: string,
+    currency: string,
   ): Promise<{ id: string; balance: number }> {
     // ON CONFLICT: two first visits of a client at the same moment create one account
     // (an error would abort the whole transaction, so it cannot be caught and retried).
     await tx.$executeRaw`
-      INSERT INTO loyalty_account (id, program_id, customer_id, updated_at)
-      VALUES (${uuidV7()}::uuid, ${programId}::uuid, ${customerId}::uuid, now())
-      ON CONFLICT (program_id, customer_id) DO NOTHING`;
+      INSERT INTO loyalty_account (id, program_id, customer_id, currency, updated_at)
+      VALUES (${uuidV7()}::uuid, ${programId}::uuid, ${customerId}::uuid, ${currency}, now())
+      ON CONFLICT (program_id, customer_id, currency) DO NOTHING`;
     const [row] = await tx.$queryRaw<{ id: string; balance: number }[]>`
       SELECT id::text AS id, balance - reserved_grosze AS balance FROM loyalty_account
       WHERE program_id = ${programId}::uuid AND customer_id = ${customerId}::uuid
+        AND currency = ${currency}
       FOR UPDATE`;
     if (!row) throw new Error('Loyalty account was not created');
     return row;

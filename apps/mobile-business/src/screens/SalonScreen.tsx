@@ -693,11 +693,7 @@ export function SalonScreen(props: {
           if (signal.aborted) return false;
           if (cause instanceof OfflineError || cause instanceof TypeError)
             uncertain.current = { changes, submitted: form };
-          if (
-            !(cause instanceof ApiError && cause.status === 409) ||
-            cause.code === 'BONUS_CURRENCY_IN_USE'
-          )
-            throw cause;
+          if (!(cause instanceof ApiError && cause.status === 409)) throw cause;
           locationCache.clear(salon);
           saved = await api.location(salon.orgId, salon.locationId, signal);
           checkLocation(saved, salon);
@@ -813,9 +809,6 @@ export function SalonScreen(props: {
         sendTo('country');
         setCountryError(true);
         reload();
-      } else if (e instanceof ApiError && e.code === 'BONUS_CURRENCY_IN_USE') {
-        sendTo('country');
-        setError(errorText(e, t));
       } else if (problem === 'legalTexts' && location.onlineBookingEnabled && changes.country) {
         sendTo('country');
         setLegalLoss('country');

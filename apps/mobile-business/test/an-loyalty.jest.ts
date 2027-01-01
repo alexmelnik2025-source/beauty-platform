@@ -1,8 +1,7 @@
 import { afterEach, expect, it, jest } from '@jest/globals';
 import React, { createElement, type ReactNode } from 'react';
-import { ApiError, BusinessApi, type LoyaltyProgram } from '../src/api';
+import { BusinessApi, type LoyaltyProgram } from '../src/api';
 import { formatPrice } from '../src/day';
-import { errorText } from '../src/errors';
 import { currencySign } from '../src/money';
 import { DICTIONARIES, fill } from '../src/i18n';
 import { cashbackForm } from '../src/loyalty';
@@ -166,9 +165,6 @@ it.each(Object.keys(DICTIONARIES) as (keyof typeof DICTIONARIES)[])(
       expect(fill(text, { currency: 'EUR', n: '1' })).toContain('EUR');
       expect(fill(text, { currency: 'EUR', n: '1' })).not.toMatch(/zł|\{/);
     }
-    expect(errorText(new ApiError(409, '', 'BONUS_CURRENCY_IN_USE'), t)).toBe(
-      t.reports.bonusCurrencyInUse,
-    );
   },
 );
 

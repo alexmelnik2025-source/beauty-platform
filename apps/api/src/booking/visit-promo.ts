@@ -9,7 +9,6 @@ import {
 import type { HappyHoursService } from '../scheduling/happy-hours';
 import type { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import type { BonusVisit } from '../loyalty/salon-bonuses';
-import { usesBonuses } from '../loyalty/bonus-currency';
 import { activeReferral } from '../loyalty/referral';
 import { versionConflict } from './appointment-writer';
 
@@ -144,11 +143,7 @@ async function resolveReferral(
     where: { organizationId_code: { organizationId, code } },
     select: { id: true, customerId: true, customer: { select: { phone: true } } },
   });
-  // A branch outside the currency of the bonuses (bonusCurrency) gives no reward, so no code.
-  const terms =
-    referral && (await usesBonuses(db, visit.location))
-      ? await activeReferral(db, organizationId)
-      : null;
+  const terms = referral ? await activeReferral(db, organizationId) : null;
   if (!referral || !terms) throw promoError('NOT_FOUND');
   const priceGrosze = visit.listPriceGrosze ?? visit.priceGrosze;
   const discountGrosze = Math.floor((priceGrosze * terms.friendPercent) / 100);

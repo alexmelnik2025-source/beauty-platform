@@ -5,7 +5,7 @@ import { loyaltySections, useLoyaltyLoad } from './useLoyaltyLoad';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type LoyaltyTiers } from '../api';
-import { loyaltyMoney } from '../loyalty';
+import { inCurrencies, loyaltyMoney } from '../loyalty';
 import { loyaltyCount, loyaltyWords } from '../loyaltyWords';
 import {
   LoyaltySaveError,
@@ -37,8 +37,8 @@ function completeTiers(data: LoyaltyTiers) {
 }
 
 type TiersProps = {
-  /** The currency of the company's bonuses, when it is known. */
-  currency?: string;
+  /** The currencies of the company's branches, when they are known. */
+  currencies?: readonly string[];
   open: boolean;
   onOpen: () => void;
   api: BusinessApi;
@@ -54,7 +54,7 @@ export function TiersSection(props: TiersProps) {
 
 function TiersEditor(props: TiersProps) {
   const { api, t, salon } = props;
-  const currency = props.currency ?? salon.currency;
+  const currencies = props.currencies ?? [salon.currency];
   const l = t.loyalty;
   const w = loyaltyWords[props.locale];
   const [editing, setEditing] = useState<string[]>([]);
@@ -108,7 +108,7 @@ function TiersEditor(props: TiersProps) {
         onPress={props.onOpen}
       />
     );
-  const money = (value: number) => loyaltyMoney(value, currency, props.locale);
+  const money = (value: number) => loyaltyMoney(value, salon.currency, props.locale);
 
   const message = note ? (
     note.bad ? (
@@ -177,7 +177,11 @@ function TiersEditor(props: TiersProps) {
     : undefined;
   const threshold = (value: number) =>
     basis === 'spend'
-      ? fill(l.tierFromSpend, { amount: money(value / 100) })
+      ? fill(l.tierFromSpend, {
+          amount: inCurrencies(currencies, (currency) =>
+            loyaltyMoney(value / 100, currency, props.locale),
+          ),
+        })
       : fill(l.tierFromVisits, { count: String(value) });
   return (
     <View style={{ gap: 12 }}>
@@ -259,7 +263,10 @@ function TiersEditor(props: TiersProps) {
               );
             const thresholdLabel =
               basis === 'spend'
-                ? fill(l.tierThresholdSpend, { ...n, currency: currencySign(currency) })
+                ? fill(l.tierThresholdSpend, {
+                    ...n,
+                    currency: inCurrencies(currencies, currencySign),
+                  })
                 : fill(l.tierThresholdVisits, n);
             return (
               <View key={key} style={styles.tier}>
