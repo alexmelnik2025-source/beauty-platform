@@ -277,7 +277,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             t.salon.country,
             t.salon.rules,
             t.salon.questions,
-            t.salon.legal,
+            t.settings.legal.title,
             t.salon.photos,
           ]) {
             await button(section).click();
@@ -290,8 +290,9 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await input(t.salon.name).fill('Studio DR 2');
           await checkOfflineSave(page, button(t.salon.save), auditBase, t.offline.title);
           await expect(input(t.salon.name)).toHaveValue('Studio DR 2');
-          await button(t.navigation.discard).click();
           await button('‹ ' + t.navigation.settings).click();
+          await expectAuditTextFits(text(t.settings.changed.details));
+          await button(t.settings.dontSave).click();
           await button(t.salon.back).click();
 
           await tab(t.shop.open).click();

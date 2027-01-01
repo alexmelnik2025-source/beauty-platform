@@ -65,23 +65,20 @@ test('the owner can edit a specialist but cannot remove their own rights', async
   const deny = page.getByRole('radio', { name: r.names.createOwnAppointments + ': ' + r.deny });
   await deny.check();
   await expect(deny).toBeChecked();
-  await expectAuditTextFits(page.getByRole('status').filter({ hasText: pl.navigation.unsaved }));
-  // "Ustaw osobno" → the person → the list → the team.
-  for (let step = 0; step < 3; step++) await button(page, r.back).click();
-  await button(page, pl.navigation.more).click();
-  await button(page, r.open).click();
-  await button(page, r.change + ': staff').click();
-  await button(page, r.tune).click();
-  await expect(deny).toBeChecked();
-  await button(page, r.cancel).click();
+  await expectAuditTextFits(button(page, r.save));
+  // "Ustaw osobno" → the person → the question → the list.
+  for (let step = 0; step < 2; step++) await button(page, r.back).click();
+  await expectAuditTextFits(page.getByText(pl.settings.changed.rights, { exact: true }));
+  await button(page, pl.settings.dontSave).click();
   await button(page, r.change + ': staff').click();
   await button(page, r.tune).click();
   await expect(deny).not.toBeChecked();
-  await expect(button(page, r.cancel)).toHaveCount(0);
+  await expect(button(page, r.save)).toHaveCount(0);
   for (let step = 0; step < 2; step++) await button(page, r.back).click();
   await button(page, r.addCategory).click();
-  await button(page, r.save).click();
   const name = page.getByRole('textbox', { name: r.categoryName });
+  await name.fill(' ');
+  await button(page, r.save).click();
   await expect(name).toBeFocused();
   await expect(name).toHaveAttribute('aria-invalid', 'true');
   await expect(name).toHaveAccessibleDescription('! ' + r.noName);
@@ -107,7 +104,7 @@ for (const selectedRole of ['manager', 'owner'] as const) {
   });
 }
 
-test('a specialist keeps language edits on exit and retries with the current profile', async ({
+test('a specialist is asked about language edits on exit and retries with the current profile', async ({
   page,
 }) => {
   await installAuditSession(page, 'staff');
@@ -128,11 +125,10 @@ test('a specialist keeps language edits on exit and retries with the current pro
   await polish.uncheck();
   await english.check();
   await button(page, pl.profile.back).click();
-  await openBusinessMenu(page, pl.profile.open);
-  await button(page, pl.newVisit.change).click();
+  await expectAuditTextFits(page.getByText(pl.settings.changed.languages, { exact: true }));
+  await page.keyboard.press('Escape');
   await expect(english).toBeChecked();
   await expect(polish).not.toBeChecked();
-  await expect(page.getByRole('status')).toHaveText(pl.navigation.unsaved);
   const staff = {
     id: 'staff',
     userId: 'user',
@@ -155,15 +151,12 @@ test('a specialist keeps language edits on exit and retries with the current pro
     pl.offline.title,
   );
   await expectAuditTextFits(page.getByRole('alert'));
-  await button(page, pl.profile.back).click();
-  await openBusinessMenu(page, pl.profile.open);
-  await button(page, pl.newVisit.change).click();
   await expect(ukrainian).toBeChecked();
   await expect(english).toBeChecked();
   await expect(polish).not.toBeChecked();
   await save.click();
   await expect(page.getByRole('status')).toHaveText(pl.profile.saved);
-  await expect(save).toBeDisabled();
+  await expect(save).toHaveCount(0);
   expect(writes).toEqual([{ languages: ['en'] }, { languages: ['uk', 'en'] }]);
 });
 

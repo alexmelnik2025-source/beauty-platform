@@ -43,28 +43,22 @@ test('drink name and removal at 200%', async ({ page }) => {
   const s = t.salon;
   await button(page, t.navigation.settings).click();
   await button(page, s.questions).click();
-  const toggle = page.getByLabel(s.askDrink, { exact: true });
-  await toggle.click();
+  const q = t.settings.questions;
+  await page.getByRole('switch', { name: q.drinks, exact: true }).click();
   const add = button(page, s.addDrink);
   await target(add);
   await add.click();
   const name = 'Cappuccino z mlekiem owsianym';
-  const input = page.getByRole('textbox', { name: s.drinkName + ' 1', exact: true });
+  const input = page.getByRole('textbox', { name: s.drinkName, exact: true });
   await target(input);
   await input.fill(name);
-  await expect
-    .poll(() =>
-      input.evaluate((el) =>
-        Math.max(el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight),
-      ),
-    )
-    .toBeLessThanOrEqual(1);
-  await target(button(page, s.photoAdd + ' · ' + name));
-  await button(page, s.photoRemove + ' · ' + name).click();
-  await expectAuditTextFits(page.getByRole('alert').filter({ hasText: name }));
-  await target(button(page, s.photoRemoveYes));
-  await button(page, s.photoRemoveYes).click();
-  await expect(input).toHaveCount(0);
+  for (const label of [q.addPhoto, t.settings.done, q.remove]) await target(button(page, label));
+  await button(page, t.settings.done).click();
+  const tile = button(page, q.drink + ': ' + name);
+  await target(tile);
+  await tile.click();
+  await button(page, q.remove).click();
+  await expect(tile).toHaveCount(0);
 });
 
 test('waitlist contacts and actions at 200%', async ({ page }) => {

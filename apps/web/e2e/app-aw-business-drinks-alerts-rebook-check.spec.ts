@@ -39,35 +39,37 @@ for (const locale of LOCALES)
         const s = t.salon;
         await button(page, t.navigation.settings).click();
         await button(page, s.questions).click();
-        await page.getByLabel(s.askDrink, { exact: true }).click();
+        const q = t.settings.questions;
+        await page.getByRole('switch', { name: q.drinks, exact: true }).click();
         const add = button(page, s.addDrink);
         await target(add);
-        const name = page.getByRole('textbox', { name: s.drinkName + ' 1', exact: true });
+        const name = page.getByRole('textbox', { name: s.drinkName, exact: true });
         await expect(name).toHaveCount(0);
         await add.click();
-        await button(page, s.save).click();
-        await expect(name).toHaveAccessibleDescription('! ' + s.drinkNameError);
-        const error = page.getByText('! ' + s.drinkNameError, { exact: true });
-        await expectAuditTextFits(error);
+        // Closing an empty new drink leaves nothing behind.
+        await target(button(page, t.settings.close));
+        await button(page, t.settings.close).click();
+        await expect(name).toHaveCount(0);
+        await expect(button(page, s.save)).toHaveCount(0);
+        await add.click();
         await name.focus();
         await page.setViewportSize({ width, height: 400 });
         await expect(name).toBeFocused();
         await expect(name).toBeInViewport({ ratio: 1 });
-        await expect(error).toBeInViewport({ ratio: 1 });
         await name.fill('Matcha');
-        await expect(error).toHaveCount(0);
         await expect(name).toHaveAttribute('aria-invalid', 'false');
         await page.setViewportSize({ width, height: 844 });
         for (const label of [
-          s.photoAdd + ' · Matcha',
-          s.photoRemove + ' · Matcha',
+          q.addPhoto,
           fill(t.services.up, { name: 'Matcha' }),
           fill(t.services.down, { name: 'Matcha' }),
+          t.settings.done,
+          q.remove,
         ])
           await target(button(page, label));
-        await button(page, s.photoRemove + ' · Matcha').click();
-        await button(page, s.photoRemoveYes).click();
+        await button(page, q.remove).click();
         await expect(name).toHaveCount(0);
+        await expect(button(page, q.drink + ': Matcha')).toHaveCount(0);
       });
       test('owner corrects a switch error and retries without losing edits', async ({ page }) => {
         await installAuditSession(page, 'owner');

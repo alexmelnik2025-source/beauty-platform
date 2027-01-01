@@ -93,12 +93,12 @@ for (const width of [320, 1280]) {
       await page.getByTestId('day-summary-back').click();
       await openBusinessMenu(page, pl.navigation.settings);
       await button(pl.salon.questions).click();
-      await page.getByLabel(pl.salon.askDrink, { exact: true }).click();
+      await page.getByRole('switch', { name: pl.settings.questions.drinks, exact: true }).click();
       await button(pl.salon.addDrink).click();
-      const field = page.getByRole('textbox', { name: 'Nazwa 1' });
+      const field = page.getByRole('textbox', { name: pl.salon.drinkName, exact: true });
       await field.fill('Matcha');
       const chooser = page.waitForEvent('filechooser');
-      await button(pl.salon.photoAdd + ' · Matcha').click();
+      await button(pl.settings.questions.addPhoto).click();
       const image = await page.evaluate(
         () => document.createElement('canvas').toDataURL('image/jpeg').split(',')[1]!,
       );
@@ -109,7 +109,9 @@ for (const width of [320, 1280]) {
         mimeType: 'image/jpeg',
         buffer: Buffer.from(image, 'base64'),
       });
-      await expect(button(pl.salon.changeDrinkPhoto + ' · Matcha')).toBeVisible();
+      await expect(button(pl.salon.changeDrinkPhoto)).toBeVisible();
+      await button(pl.settings.done).click();
+      const tile = button(pl.settings.questions.drink + ': Matcha');
       let uploads = 0;
       await page.route('**' + auditBase + '/photos/drinks/matcha', (route) => {
         expect(route.request().method()).toBe('PUT');
@@ -135,14 +137,13 @@ for (const width of [320, 1280]) {
       await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
         pl.offline.title,
       );
-      await expect(field).not.toHaveAttribute('aria-invalid', 'true');
-      await expect(field).toHaveValue('Matcha');
+      await expect(tile).toBeVisible();
       await button(pl.salon.save).click();
       await expect.poll(() => uploads).toBe(1);
       await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
         pl.offline.title,
       );
-      await expect(field).not.toHaveAttribute('aria-invalid', 'true');
+      await expect(tile).toBeVisible();
       await button(pl.salon.save).click();
       await expect(page.getByText(pl.salon.saved, { exact: true })).toBeVisible();
       expect(writes).toBe(2);

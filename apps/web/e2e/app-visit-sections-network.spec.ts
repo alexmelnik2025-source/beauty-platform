@@ -257,7 +257,7 @@ test('visit actions keep drafts and send one write on a slow or broken connectio
       await interruptWrite(page, `${path}/payment`, cash);
       await expect(cash).toBeChecked();
       const save = button(page, pl.day.tillSave);
-      await expect(page.getByText(pl.navigation.unsaved, { exact: true })).toBeVisible();
+      await expect(save).toBeVisible();
       await interruptWrite(page, `${path}/payment`, save, cash);
       // Taps closer than a double tap count as one; a person retries after reading the error.
       await page.waitForTimeout(400);

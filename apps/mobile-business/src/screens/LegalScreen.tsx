@@ -18,7 +18,8 @@ type Page = { kind: 'list' } | { kind: 'company' } | { kind: 'text' | 'edit'; ke
 /**
  * «Правила и данные клиентов» (owner 01.01.2027): a Polish salon starts with ready texts that
  * follow its details and booking rules; it writes its own only when it wants to. An empty own
- * text means the base one. Elsewhere there is no ready text, so the salon writes both.
+ * text means the base one. Elsewhere there is no ready text: the salon writes both, and may start
+ * from the template.
  */
 export function LegalScreen(props: {
   api: BusinessApi;
@@ -63,11 +64,11 @@ export function LegalScreen(props: {
   // The base text follows the booking rules, so it is read again after every save.
   useEffect(() => {
     active.current = true;
-    if (base) void load();
+    void load();
     return () => {
       active.current = false;
     };
-  }, [base, load, location.version]);
+  }, [load, location.version]);
 
   const key = page.kind === 'text' || page.kind === 'edit' ? page.key : null;
   const dirty = draft.changedIn(LEGAL_KEYS);
@@ -206,8 +207,14 @@ export function LegalScreen(props: {
               draft.change(key, same ? '' : text);
             }}
             gaps={w.gaps}
-            restore={base && templates ? { label: w.restore, text: templates[key] } : undefined}
-            onRestore={() => draft.change(key, '')}
+            restore={
+              templates
+                ? { label: base ? w.restore : t.salon.useTemplate, text: templates[key] }
+                : undefined
+            }
+            // A template outside Poland never replaces what the salon has already written.
+            onlyEmpty={!base}
+            onRestore={() => draft.change(key, base ? '' : (templates?.[key] ?? ''))}
           />
         ) : shown ? (
           <Card>
@@ -280,6 +287,7 @@ function LegalEditor(props: {
   busy: boolean;
   gaps: string;
   restore?: { label: string; text: string };
+  onlyEmpty: boolean;
   onChange: (text: string) => void;
   onRestore: () => void;
 }) {
@@ -307,7 +315,7 @@ function LegalEditor(props: {
           {fill(props.gaps, { list: gaps })}
         </Text>
       ) : null}
-      {restore && text !== restore.text ? (
+      {restore && text !== restore.text && !(props.onlyEmpty && text.trim()) ? (
         <Button
           kind="link"
           label={restore.label}

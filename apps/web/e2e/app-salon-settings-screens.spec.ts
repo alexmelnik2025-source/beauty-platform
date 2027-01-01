@@ -373,6 +373,10 @@ test.describe('outside Poland', () => {
     await expect(button(page, new RegExp('^' + w.legal.company))).toHaveCount(0);
     await button(page, `${w.legal.privacy}: ${w.legal.write}`).click();
     await button(page, w.legal.write).click();
+    // The template is only a start, and it never replaces a written text.
+    await button(page, t.salon.useTemplate).click();
+    await expect(page.getByRole('textbox')).toHaveValue(policy);
+    await expect(button(page, t.salon.useTemplate)).toHaveCount(0);
     await page.getByRole('textbox').fill('Wir speichern Namen und Telefon.');
     await button(page, w.save).click();
     await expect(page.getByText('Wir speichern Namen und Telefon.')).toBeVisible();
