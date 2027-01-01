@@ -366,7 +366,7 @@ function VoucherDetails({
   details: GiftVoucherDetails;
   onChange: (next: GiftVoucherDetails) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const tag = useSalonTag();
   const clock = useClock();
   const { orgId, location, role } = useSession();

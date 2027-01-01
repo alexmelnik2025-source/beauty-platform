@@ -107,6 +107,7 @@ describe('client app: favourite salons', () => {
       'name',
       'postalCode',
       'slug',
+      'state',
       'timezone',
       'todayHours',
     ]);

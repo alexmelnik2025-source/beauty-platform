@@ -82,6 +82,8 @@ export function renderVisitChange(
     timeZone: timezone,
     dateStyle: 'long',
     timeStyle: 'short',
+    // Albanian would otherwise get a 12-hour clock, unlike in every other letter.
+    ...(!tag.endsWith('-US') && { hourCycle: 'h23' as const }),
   });
   // During a clock change, different instants can have the same local time.
   const offsets = [before.start, before.end, after.start, after.end].map((time) =>
