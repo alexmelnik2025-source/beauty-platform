@@ -33,7 +33,7 @@ const markets = [
 ];
 
 test.use({ viewport: { width: 320, height: 800 } });
-async function open(page: Page, section: string) {
+async function open(page: Page, section: string, changes: Record<string, unknown> = {}) {
   const onboarding = section === 'onboarding';
   const routes: Record<string, unknown> = {
     '/v1/auth/refresh': { accessToken: 'test' },
@@ -41,13 +41,30 @@ async function open(page: Page, section: string) {
       user: { id: 'owner', name: 'Owner', email: 'owner@example.com' },
       organizations: onboarding ? [] : [{ id: 'org', role: 'owner' }],
     },
+    '/v1/organizations/org': {
+      id: 'org',
+      name: 'GESTALT',
+      address: 'Firmowa 2, 00-002 Warszawa',
+      nip: '5223285019',
+      registryNumber: null,
+    },
+    [base + '/legal-templates']: {
+      bookingTerms: '# Base terms',
+      privacyPolicy: '# Base policy',
+      missing: [],
+    },
     '/v1/organizations/org/permissions': {
       me: { role: 'owner', access: 'owner', permissions: {} },
     },
     '/v1/organizations/org/locations': [salon],
     '/v1/organizations/location-countries': markets,
     '/v1/me/push-subscriptions/public-key': { publicKey: 'test' },
-    [base]: { ...salon, askDrink: true, drinkMenu: [{ id: 'tea', name: 'Tea', photoUrl: null }] },
+    [base]: {
+      ...salon,
+      ...changes,
+      askDrink: true,
+      drinkMenu: [{ id: 'tea', name: 'Tea', photoUrl: null }],
+    },
     [base + '/photos']: [
       { id: 'a', url: '/a.jpg' },
       { id: 'b', url: '/b.jpg' },
@@ -101,7 +118,8 @@ test('typing during save keeps later edits pending', async ({ page }) => {
 });
 
 test('loading terms preserves the privacy text typed in the meantime', async ({ page }) => {
-  await open(page, 'legal');
+  // Outside Poland: the salon writes its own texts, with the template to start from.
+  await open(page, 'legal', { country: 'TR' });
   const pending = gate();
   await page.route('**/legal-templates', async (route) => {
     await pending.promise;
@@ -115,6 +133,106 @@ test('loading terms preserves the privacy text typed in the meantime', async ({ 
   pending.resolve();
   await expect(texts.first()).toHaveValue('Terms');
   await expect(texts.last()).toHaveValue('My policy', { timeout: 2000 });
+});
+
+test('a Polish salon uses the base texts until it writes its own, and can go back', async ({
+  page,
+}) => {
+  await open(page, 'legal', { legalReady: true });
+  const terms = page.getByRole('group', { name: 'Regulamin rezerwacji', exact: true });
+  const save = page.locator('.unsaved-bar .btn').last();
+  await expect(terms.getByText('✓ Tekst podstawowy')).toBeVisible();
+  await terms.getByText('Przeczytaj').click();
+  await expect(terms.getByRole('heading', { name: 'Base terms' })).toBeVisible();
+  // Opened and saved unchanged: still the base text, which follows the salon's rules.
+  await terms.getByRole('button', { name: 'Zmień tekst' }).click();
+  await expect(terms.getByRole('textbox')).toHaveValue('# Base terms');
+  let patch = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith(base));
+  await save.click();
+  expect((await patch).postDataJSON()).not.toHaveProperty('bookingTerms');
+  await expect(page.locator('.unsaved-bar')).toBeHidden();
+  // Its own text, emptied while writing, stays a field.
+  await page.reload();
+  await terms.getByRole('button', { name: 'Zmień tekst' }).click();
+  await terms.getByRole('textbox').fill('');
+  await expect(terms.getByRole('textbox')).toBeVisible();
+  await terms.getByRole('textbox').fill('My terms');
+  page.once('dialog', (dialog) => void dialog.dismiss());
+  await terms.getByRole('button', { name: 'Przywróć tekst podstawowy' }).click();
+  await expect(terms.getByRole('textbox')).toHaveValue('My terms');
+  patch = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith(base));
+  await save.click();
+  const sent = (await patch).postDataJSON();
+  expect(sent).toMatchObject({ bookingTerms: 'My terms' });
+  // The salon's own old list of languages is left alone.
+  expect(sent).not.toHaveProperty('languages');
+  expect(sent).not.toHaveProperty('privacyPolicy');
+});
+
+test('going back to the base text removes the own one; company details are checked and saved first', async ({
+  page,
+}) => {
+  await open(page, 'legal', { bookingTerms: 'Own terms', privacyPolicy: 'Own policy' });
+  const terms = page.getByRole('group', { name: 'Regulamin rezerwacji', exact: true });
+  page.once('dialog', (dialog) => void dialog.accept());
+  await terms.getByRole('button', { name: 'Przywróć tekst podstawowy' }).click();
+  await expect(terms.getByText('✓ Tekst podstawowy')).toBeVisible();
+  await page.getByLabel(/^KRS/).fill('12');
+  const save = page.locator('.unsaved-bar .btn').last();
+  await save.click();
+  await expect(page.getByLabel(/^KRS/)).toBeFocused();
+  await expect(page.getByText('Wpisz 10 cyfr.')).toBeVisible();
+  await page.getByLabel(/^KRS/).fill('0001081890');
+  const sent: [string, unknown][] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'PATCH') sent.push([new URL(r.url()).pathname, r.postDataJSON()]);
+  });
+  await save.click();
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent[0]).toEqual(['/v1/organizations/org', { registryNumber: '0001081890' }]);
+  expect(sent[1]).toEqual([base, expect.objectContaining({ bookingTerms: '' })]);
+});
+
+test('the salon languages are those of its bookable specialists', async ({ page }) => {
+  await open(page, 'salon');
+  await page.route('**' + base + '/staff', (route) =>
+    route.fulfill({
+      json: [
+        { id: '1', displayName: 'Ola', active: true, serviceIds: ['s'], languages: ['pl', 'vi'] },
+        { id: '2', displayName: 'Jan', active: true, serviceIds: ['s'], languages: ['pl'] },
+        { id: '3', displayName: 'Recepcja', active: true, serviceIds: [], languages: ['de'] },
+        { id: '4', displayName: 'Była', active: false, serviceIds: ['s'], languages: ['fr'] },
+      ],
+    }),
+  );
+  await page.reload();
+  await expect(page.getByTestId('salon-languages').getByRole('listitem')).toHaveText([
+    'polski Ola, Jan',
+    'wietnamski Ola',
+  ]);
+});
+
+test('a rare language of a specialist is found by typing, without letter marks', async ({
+  page,
+}) => {
+  await open(page, 'salon');
+  await page.goto('/pl/app/team');
+  await page.getByRole('button', { name: '+ Dodaj specjalistę' }).click();
+  const chosen = page.getByRole('group', { name: 'Języki', exact: true }).last();
+  await expect(chosen.getByRole('button')).toHaveCount(6);
+  await chosen.getByRole('button', { name: '+ Dodaj język' }).click();
+  const search = page.getByLabel('Szukaj języka');
+  await search.fill('qqq');
+  await expect(page.getByText('Nie ma takiego języka.')).toBeVisible();
+  await search.fill('WLO');
+  await page.getByRole('button', { name: 'IT włoski' }).click();
+  await expect(chosen.getByRole('button', { name: 'IT włoski' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  // Taken off, it goes back to the search.
+  await chosen.getByRole('button', { name: 'IT włoski' }).click();
+  await expect(chosen.getByRole('button')).toHaveCount(6);
 });
 
 function gate() {

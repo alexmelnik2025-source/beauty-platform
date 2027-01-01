@@ -257,12 +257,14 @@ describe('legal texts of a salon', () => {
   it('complete company details are enough: clients read the base texts, which follow the rules', async () => {
     const { owner, orgId, slug, base } = await salon();
     const get = async () => (await ctx.http().get(base).set(owner.auth).expect(200)).body;
-    const patch = async (body: object) =>
-      ctx
+    const patch = async (body: object) => {
+      const { version } = await get();
+      return ctx
         .http()
         .patch(base)
         .set(owner.auth)
-        .send({ version: (await get()).version, ...body });
+        .send({ version, ...body });
+    };
     const texts = async () =>
       (await ctx.http().get(`/v1/public/locations/${slug}/legal`).expect(200)).body;
     await patch({ phone: '+48123456789' });
@@ -299,6 +301,33 @@ describe('legal texts of a salon', () => {
     expect(read.privacyPolicy).toContain('KRS 0000000001');
     expect((await patch({ bookingTerms: '' })).status).toBe(200);
     expect((await texts()).bookingTerms).toContain('# Regulamin rezerwacji online');
+
+    // While clients read a base text, the only contact in it cannot be taken away.
+    const refused = await patch({ phone: null });
+    expect(refused.status).toBe(422);
+    expectError(refused.body, 'LEGAL_TEXTS_REQUIRED');
+    expect((await patch({ phone: null, email: 'salon@example.com' })).status).toBe(200);
+    expect((await texts()).bookingTerms).toContain('Kontakt: e-mail salon@example.com.');
+    // With booking off nobody reads them, so it can.
+    expect((await patch({ onlineBookingEnabled: false, email: null })).status).toBe(200);
+    expect((await get()).legalReady).toBe(false);
+  });
+
+  it('a new location with complete company details can start with online booking on', async () => {
+    const owner = await signUp(ctx, 'owner@example.com');
+    const org = await ctx
+      .http()
+      .post('/v1/organizations')
+      .set(owner.auth)
+      .send({ name: 'GESTALT', nip: '5250000000', address: 'ul. Firmowa 5, 00-001 Warszawa' })
+      .expect(201);
+    const created = await ctx
+      .http()
+      .post(`/v1/organizations/${org.body.id}/locations`)
+      .set(owner.auth)
+      .send({ ...LOCATION, phone: '+48123456789', onlineBookingEnabled: true })
+      .expect(201);
+    expect(created.body).toMatchObject({ legalReady: true, bookingTerms: null });
   });
 
   it('a salon outside Poland still writes its own texts', async () => {

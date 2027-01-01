@@ -340,7 +340,10 @@ export function PublicDirectory() {
                 <button type="button" aria-pressed={chosen.length === 0} onClick={() => choose([])}>
                   {t.directory.allLanguages}
                 </button>
-                {SPOKEN.map((code) => (
+                {/* Only languages somebody speaks; a chosen one stays, so it can be taken off. */}
+                {SPOKEN.filter(
+                  (code) => chosen.includes(code) || (result?.languageCounts[code] ?? 0) > 0,
+                ).map((code) => (
                   <button
                     key={code}
                     type="button"

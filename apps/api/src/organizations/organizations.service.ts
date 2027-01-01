@@ -64,24 +64,27 @@ const legalTextsRequired = (): AppException =>
   new AppException(
     HttpStatus.UNPROCESSABLE_ENTITY,
     'LEGAL_TEXTS_REQUIRED',
-    'Write the booking terms and the privacy policy before switching online booking on',
+    'Write the booking terms and the privacy policy, or complete the company details',
   );
 
 /**
  * Online booking needs the salon's booking terms and privacy policy: they cannot be missing when
  * booking is being switched on, nor be removed while it is on. An empty text counts as written when
- * the base text is complete (owner 01.01.2027). Salons that were already taking
- * bookings before the texts existed keep working until they change either of these.
+ * the base text is complete (owner 01.01.2027), so a detail the base text needs (the last contact,
+ * the country) cannot be taken away either. Salons that were already taking bookings before the
+ * texts existed keep working until they change either of these. Both rows come with the texts
+ * clients read (withLegalTexts).
  */
 function assertLegalTexts(
-  before: Pick<Location, 'onlineBookingEnabled'> | null,
+  before: Pick<Location, 'onlineBookingEnabled' | 'bookingTerms' | 'privacyPolicy'> | null,
   after: Pick<Location, 'onlineBookingEnabled' | 'bookingTerms' | 'privacyPolicy'>,
   fields: { bookingTerms?: string | null; privacyPolicy?: string | null },
 ): void {
   if (!after.onlineBookingEnabled || (after.bookingTerms && after.privacyPolicy)) return;
   const switchingOn = !before?.onlineBookingEnabled;
   const removingText = fields.bookingTerms === null || fields.privacyPolicy === null;
-  if (switchingOn || removingText) throw legalTextsRequired();
+  const losingText = !!before?.bookingTerms && !!before.privacyPolicy;
+  if (switchingOn || removingText || losingText) throw legalTextsRequired();
 }
 
 function toOrganization(
@@ -318,19 +321,8 @@ export class OrganizationsService {
     assertCoordinatePair(fields);
     try {
       const location = await this.prisma.$transaction(async (tx) => {
-        const before = await tx.location.findUnique({
-          where: { id: locationId },
-          select: {
-            country: true,
-            currency: true,
-            onlineBookingEnabled: true,
-            slug: true,
-            reminderDaysBefore: true,
-            reminderHoursBefore: true,
-            settlementMode: true,
-            countCash: true,
-          },
-        });
+        const before = await tx.location.findUnique({ where: { id: locationId } });
+        const readBefore = before && (await this.withLegalTexts(tx, before));
         // Never rewrite a legacy currency when saving unrelated settings. Moving to a
         // different currency requires an explicit matching pair from the owner.
         if (before && (fields.country !== undefined || fields.currency !== undefined)) {
@@ -383,7 +375,7 @@ export class OrganizationsService {
           where: { id: locationId },
           include: { drinkMenu: menuQuery },
         });
-        assertLegalTexts(before, await this.withLegalTexts(tx, after), fields);
+        assertLegalTexts(readBefore, await this.withLegalTexts(tx, after), fields);
         for (const [field, stage] of [
           ['reminderDaysBefore', 'client_reminder_days'],
           ['reminderHoursBefore', 'client_reminder'],
