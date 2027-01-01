@@ -19,6 +19,7 @@ import {
   type PaymentMethod,
 } from '@/lib/types';
 import { useSubmitLock } from '@/lib/submit-lock';
+import { cashOutWords } from '@/lib/us-cash-out';
 
 /**
  * Task 662 (owner's rule: errors at the field): which field of a voucher form the server's answer
@@ -520,6 +521,7 @@ function VoucherDetails({
                   {formatDay(u.date, tag, { short: true })}, {u.time}
                   {u.byName ? ` · ${u.byName}` : ''}
                   {u.note ? ` · ${u.note}` : ''}
+                  {u.cashOut ? ` · ${cashOutWords(locale).paidOut}` : ''}
                 </span>
                 {u.undoneDate ? (
                   <span className="small">
@@ -533,10 +535,15 @@ function VoucherDetails({
                   <span
                     className="row"
                     role="group"
-                    aria-label={fill(t.vouchers.undoAsk, { amount: money(u.amountGrosze) })}
+                    aria-label={fill(
+                      u.cashOut ? cashOutWords(locale).undoAsk : t.vouchers.undoAsk,
+                      { amount: money(u.amountGrosze) },
+                    )}
                   >
                     <span className="small">
-                      {fill(t.vouchers.undoAsk, { amount: money(u.amountGrosze) })}
+                      {fill(u.cashOut ? cashOutWords(locale).undoAsk : t.vouchers.undoAsk, {
+                        amount: money(u.amountGrosze),
+                      })}
                     </span>
                     <button
                       type="button"
