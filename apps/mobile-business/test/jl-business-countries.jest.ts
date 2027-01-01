@@ -67,18 +67,43 @@ it('loads only when enabled and relabels countries without fetching again', asyn
   expect(state.countries).toEqual([prague, warsaw]);
   expect(state.loading).toBe(false);
   expect(state.options).toEqual([
-    { value: 'CZ', label: 'en-CZ' },
-    { value: 'PL', label: 'en-PL' },
+    { value: 'PL', label: 'en-GB-PL' },
+    { value: 'CZ', label: 'en-GB-CZ' },
   ]);
   await render('pl');
-  expect(state.options[1]).toEqual({ value: 'PL', label: 'pl-PL' });
+  expect(state.options[0]).toEqual({ value: 'PL', label: 'pl-PL-PL' });
   expect(requests).toHaveLength(1);
 });
 
 it('uses the supplied name when region localization fails', async () => {
   await render();
-  await act(async () => requests[0]!.resolve([warsaw]));
-  expect(state.options).toEqual([{ value: 'PL', label: warsaw.name }]);
+  await act(async () => requests[0]!.resolve([{ ...warsaw, country: 'XK', name: 'Kosovo' }]));
+  expect(state.options).toEqual([{ value: 'XK', label: 'Kosovo' }]);
+});
+
+it('names the EU on a phone that cannot, Poland first and then in the order of the language', async () => {
+  const eu = ['AT', 'CZ', 'HU', 'LT', 'LV', 'PL'];
+  await render('pl');
+  await act(async () =>
+    requests[0]!.resolve(eu.map((country) => ({ ...warsaw, country, name: 'x' + country }))),
+  );
+  expect(state.options.map((o) => o.label)).toEqual([
+    'Polska',
+    'Austria',
+    'Czechy',
+    'Litwa',
+    'Łotwa',
+    'Węgry',
+  ]);
+  await render('ru');
+  expect(state.options.map((o) => o.label)).toEqual([
+    'Польша',
+    'Австрия',
+    'Венгрия',
+    'Латвия',
+    'Литва',
+    'Чехия',
+  ]);
 });
 
 it('clears a load error on retry and accepts an empty list', async () => {

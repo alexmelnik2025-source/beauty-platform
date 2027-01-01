@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type Organization } from '../api';
-import { currencyName, matching, salonTimeZones } from '../country';
+import { currencyName, matching, phoneCountry, salonTimeZones } from '../country';
 import { useSalonCountries } from '../useSalonCountries';
 import { errorText } from '../errors';
 import { useBackButton, useLeaveCheck } from './SaveBar';
@@ -204,7 +204,9 @@ function NewSalonFormScreen(props: NewSalonProps) {
   }));
   const [draft, setForm] = useFormDraft('newSalon.form', initial);
   const { countries, options, loading, failed, reload } = useSalonCountries(props.api, locale);
-  const sole = countries.length === 1 ? countries[0] : undefined;
+  // A salon is usually where its owner's phone is; both countries can still be changed below.
+  const [here] = useState(() => phoneCountry(Intl.DateTimeFormat().resolvedOptions().timeZone));
+  const sole = countries.length === 1 ? countries[0] : countries.find((c) => c.country === here);
   const market = draft.country ? countries.find((c) => c.country === draft.country) : sole;
   const form = {
     ...draft,

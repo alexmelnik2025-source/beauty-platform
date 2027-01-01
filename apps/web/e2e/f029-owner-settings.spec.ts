@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse } from '@playwright/test';
 import { freshAddress } from './addresses';
-import { clearTestMarkets, enableTestMarket } from './location-countries';
+import { clearTestMarkets, enableTestMarket, placeSalon } from './location-countries';
 import { waitForEmail } from './mailpit';
 import { openSettingsCard } from './settings';
 
@@ -80,7 +80,10 @@ test('F029: changing salon country keeps local hours and disabling booking close
       await page.locator('form.page').getByRole('button', { name: 'Zapisz' }).click();
       await expect(page.getByText('Zapisano')).toBeVisible();
     }
-    await save();
+    // The salon has prices in złoty: they never become lira by themselves.
+    await page.locator('form.page').getByRole('button', { name: 'Zapisz' }).click();
+    await expect(page.locator('#salon-country-error')).toContainText('kwoty w PLN');
+    placeSalon(salon.id, 'TR', 'TRY', 'Europe/Istanbul');
     await page.reload();
     await openSettingsCard(page, 'Salon');
     await expect(country).toHaveValue('TR');

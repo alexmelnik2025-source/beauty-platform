@@ -40,6 +40,12 @@ export const tr: Dict = {
     expected: 'Ülkenin para birimi',
     empty: 'Uyuşmazlık yok.',
     zone: 'Saat dilimi',
+    currencyLocked:
+      'Salonda zaten {currency} cinsinden fiyatlar, randevular veya başka tutarlar var. Aynı para birimini kullanan bir ülke seçin. Başka bir para birimi için ayrı bir salon gerekir.',
+    shopClosed:
+      'Müşteri mağazası ve Market bu salonun ülkesinde henüz çalışmıyor. Salonda her zamanki gibi satış yapabilirsiniz.',
+    polishText:
+      'Hazır metin Polonya hukukuna göre yazıldı. Kullanmadan önce yerel bir avukata gösterin.',
   },
   wishes: { ...en.wishes, drinkPhotoLimit: 'JPEG veya WebP, en fazla 2 MB.' },
   delivery: {

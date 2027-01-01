@@ -1,5 +1,6 @@
 import { createContext, useEffect, useRef, useState } from 'react';
 import type { BusinessApi, LocationCountry, Locale } from './api';
+import { byCountryName, countryName } from './country';
 
 export const SalonCurrencyContext = createContext<
   ((locationId: string, currency: string) => void) | null
@@ -43,16 +44,9 @@ export function useSalonCountries(api: BusinessApi, locale: Locale, enabled = tr
     };
   }, [api, enabled, attempt]);
   const countries = Array.isArray(rows) ? rows : [];
-  const options = countries.map((c) => {
-    let label = c.name;
-    try {
-      const localized = new Intl.DisplayNames([locale], { type: 'region' }).of(c.country);
-      if (localized?.trim() && localized !== c.country) label = localized;
-    } catch {
-      // Some Hermes versions do not provide localized region names.
-    }
-    return { value: c.country, label };
-  });
+  const options = countries
+    .map((c) => ({ value: c.country, label: countryName(c.country, locale, c.name) }))
+    .sort(byCountryName(locale));
   return {
     countries,
     options,

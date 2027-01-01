@@ -58,6 +58,12 @@ export const de: Dictionary = {
     unavailable: 'Keine Länder verfügbar.',
     hint: 'Das Land des Salons bestimmt die Währung.',
     zone: 'Zeitzone',
+    currencyLocked:
+      'Der Salon hat bereits Preise, Termine oder andere Beträge in {currency}. Wählen Sie ein Land mit derselben Währung. Für eine andere Währung ist ein eigener Salon nötig.',
+    shopClosed:
+      'Der Shop für Kunden und der Market funktionieren im Land dieses Salons noch nicht. Im Salon verkaufen Sie wie gewohnt.',
+    polishText:
+      'Der fertige Text folgt polnischem Recht. Zeigen Sie ihn vor der Verwendung einem örtlichen Anwalt.',
   },
   reminder: {
     title: 'Tag abrechnen',
@@ -1834,8 +1840,7 @@ export const de: Dictionary = {
     timeZone: 'Land und Zeitzone',
     timeZoneHint: 'Für Arbeitszeiten, Termine und E-Mails gilt diese Zeitzone.',
     currency: 'Preiswährung',
-    currencyHint:
-      'Leistungspreise und Beträge im Treueprogramm gelten in dieser Währung. Bei einem Wechsel werden die Preise nicht umgerechnet. Passen Sie sie unter „Leistungen“ an.',
+    currencyHint: 'Leistungspreise und Beträge im Treueprogramm gelten in dieser Währung.',
     choiceChange: 'Ändern',
     choiceClose: 'Schließen',
     choiceSearch: 'Suche: {what}',

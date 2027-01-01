@@ -40,11 +40,24 @@ const slicePage = <T>(rows: T[], page: Page | null): T[] =>
 function customerSearch(search?: string): Prisma.CustomerWhereInput {
   if (!search) return {};
   const phone = customerPhone(search);
+  // Nine digits alone become a Polish number, but a salon abroad means its own ("601 234 567" in
+  // Prague), which may also be written with the national 0 ("0151 234 5678" in Berlin).
+  const national = search
+    .replace(/[\s()-]/g, '')
+    .match(/^(?:0(?=[1-9]\d{6})|(?=\d{9}$))(\d+)$/)?.[1];
   return {
     OR: [
       { name: hasText(search) },
       // A separator alone would otherwise match every phone number.
       ...(phone ? [{ phone: { contains: likeText(phone) } }] : []),
+      ...(national
+        ? [
+            {
+              phone: { endsWith: national },
+              organization: { locations: { some: { country: { not: 'PL' } } } },
+            },
+          ]
+        : []),
       { email: { contains: likeText(search.toLowerCase()) } },
       { tags: { has: search } },
     ],

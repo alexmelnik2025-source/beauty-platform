@@ -41,6 +41,12 @@ export const sq: Dict = {
     expected: 'Monedha e shtetit',
     empty: 'Nuk ka mospërputhje.',
     zone: 'Zona kohore',
+    currencyLocked:
+      'Salloni ka tashmë çmime, vizita ose shuma të tjera në {currency}. Zgjidhni një shtet me të njëjtën monedhë. Për një monedhë tjetër duhet një sallon i veçantë.',
+    shopClosed:
+      'Dyqani për klientët dhe Market nuk funksionojnë ende në shtetin e këtij salloni. Në sallon shisni si zakonisht.',
+    polishText:
+      'Teksti i gatshëm ndjek ligjin polak. Tregojani një juristi vendor para se ta përdorni.',
   },
   wishes: { ...en.wishes, drinkPhotoLimit: 'JPEG ose WebP, deri në 2 MB.' },
   delivery: {

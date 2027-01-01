@@ -104,11 +104,21 @@ type Props = {
   salon: SalonChoice;
   t: Dictionary;
   locale: Locale;
+  /** The shop for clients does not work in the salon's country yet. */
+  closed?: boolean;
   onClose: () => void;
   onSynced?: () => void;
 };
 
-export default function ProductImportScreen({ api, salon, t, locale, onClose, onSynced }: Props) {
+export default function ProductImportScreen({
+  api,
+  salon,
+  t,
+  locale,
+  closed,
+  onClose,
+  onSynced,
+}: Props) {
   const w = importWords[locale];
   const shop = simpleShopWords[locale];
   const network = useContext(BusinessNetworkContext)!;
@@ -380,16 +390,22 @@ export default function ProductImportScreen({ api, salon, t, locale, onClose, on
               {enabled && !!error && (
                 <Button kind="secondary" label={t.retry} onPress={() => retry((n) => n + 1)} />
               )}
-              <Text style={styles.name}>{w.where}</Text>
-              <Card>
-                <Channel label={shop.salon} value={inSalonShop} change={changed(showInSalon)} />
-                <Channel
-                  label={shop.market}
-                  value={online}
-                  change={changed(showInMarket)}
-                  divider
-                />
-              </Card>
+              {closed ? (
+                <Text style={styles.hint}>{t.salonCountry.shopClosed}</Text>
+              ) : (
+                <>
+                  <Text style={styles.name}>{w.where}</Text>
+                  <Card>
+                    <Channel label={shop.salon} value={inSalonShop} change={changed(showInSalon)} />
+                    <Channel
+                      label={shop.market}
+                      value={online}
+                      change={changed(showInMarket)}
+                      divider
+                    />
+                  </Card>
+                </>
+              )}
               {loading ? (
                 <Text role="status" style={styles.hint}>
                   {t.loading}
