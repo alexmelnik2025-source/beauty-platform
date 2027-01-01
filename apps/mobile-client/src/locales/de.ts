@@ -301,7 +301,7 @@ export const de: Dictionary = {
     morning: 'Vormittags',
     afternoon: 'Nachmittags',
     evening: 'Abends',
-    heldFor: 'Der Termin ist noch {time} für Sie reserviert',
+    heldFor: 'Der Termin ist noch {time} Min. für Sie reserviert',
     yourDetails: 'Ihre Angaben',
     name: 'Vor- und Nachname',
     phone: 'Telefon',

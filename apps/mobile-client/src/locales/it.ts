@@ -252,7 +252,7 @@ export const it: Dictionary = {
     agreementLead: 'Confermando, accetta le',
     rulesInline: 'condizioni del salone',
     and: 'e la',
-    privacyInline: 'politica sulla privacy',
+    privacyInline: 'informativa sulla privacy',
     holdingTime: 'Riserviamo le {time}…',
     doneTitleWaiting: 'Prenotazione inviata',
     doneLeadWaiting:
@@ -300,7 +300,7 @@ export const it: Dictionary = {
     phone: 'Telefono',
     email: 'E-mail',
     emailHint: 'Qui invieremo il codice di conferma e i dettagli dell’appuntamento.',
-    acceptTerms: 'Accetto le condizioni di prenotazione e la politica sulla privacy del salone.',
+    acceptTerms: 'Accetto le condizioni di prenotazione e la informativa sulla privacy del salone.',
     termsLink: 'Condizioni di prenotazione',
     privacyLink: 'Politica sulla privacy',
     marketing: 'Desidero ricevere le novità del salone.',
