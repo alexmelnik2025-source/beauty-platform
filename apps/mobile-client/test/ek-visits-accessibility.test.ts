@@ -6,6 +6,7 @@ import { DICTIONARIES } from '../src/i18n';
 import { VisitsScreen } from '../src/screens/VisitsScreen';
 import { Pressable } from '../src/ui';
 
+vi.mock('../src/storage', () => ({ tokenStore: { get: vi.fn() } }));
 vi.mock('react-native', () => vi.importActual('react-native-web'));
 vi.mock('../src/screens/VisitScreen', () => ({ VisitScreen: () => null }));
 vi.mock('../src/ui', async (importOriginal) => {

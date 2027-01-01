@@ -9,6 +9,7 @@ import {
 } from '../src/screens/FavoritesView';
 import { readTab } from '../src/screens/VisitsScreen';
 
+vi.mock('../src/storage', () => ({ tokenStore: { get: vi.fn() } }));
 vi.mock('react-native', () => vi.importActual('react-native-web'));
 vi.mock('../src/screens/VisitScreen', () => ({ VisitScreen: () => null }));
 

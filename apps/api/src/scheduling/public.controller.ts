@@ -1,6 +1,6 @@
 import { locationWithMenu } from '../organizations/location-drinks';
 import { wishQuestions } from '../booking/visit-wishes';
-import { Controller, Get, Param, Query, Req } from '@nestjs/common';
+import { Controller, Get, Inject, Param, Query, Req } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { ApiZodResponse } from '../common/openapi';
 import { Public } from '../auth/decorators';
@@ -9,7 +9,10 @@ import { RateLimiterService } from '../common/rate-limiter.service';
 import type { AppRequest } from '../common/request-context';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import type { Location } from '../generated/prisma/client';
+import { APP_CONFIG, type AppConfig } from '../config/config';
+import { effectiveLegalTexts } from '../organizations/legal-texts';
 import { PrismaService } from '../prisma/prisma.service';
+import { salonLanguages } from './salon-languages';
 import { durationRange, priceRange } from './staff-prices';
 import { SmsService } from '../sms/sms.service';
 import { AvailabilityService } from './availability.service';
@@ -73,6 +76,7 @@ export class PublicLocationsController {
     private readonly availability: AvailabilityService,
     private readonly limiter: RateLimiterService,
     private readonly sms: SmsService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   @Get()
@@ -163,7 +167,10 @@ export class PublicLocationsController {
       timezone: location.timezone,
       currency: location.currency,
       defaultLocale: location.defaultLocale,
-      languages: location.languages,
+      languages: salonLanguages(
+        location.languages,
+        listed.map((s) => s.languages),
+      ),
       description: location.description,
       voucherOffer: voucherOffer(vouchers),
       openingHours: openingHours(listed.flatMap((s) => s.workingHours)),
@@ -237,10 +244,12 @@ export class PublicLocationsController {
   ): Promise<PublicLegalTextsResponse> {
     this.limiter.hit(`public:ip:${req.ip}`, 300, 60_000);
     const location = await this.findBookable(slug);
+    const org = await this.prisma.organization.findUniqueOrThrow({
+      where: { id: location.organizationId },
+    });
     return {
       name: location.name,
-      bookingTerms: location.bookingTerms,
-      privacyPolicy: location.privacyPolicy,
+      ...effectiveLegalTexts(org, location, this.config.APP_WEB_URL),
       updatedAt: location.updatedAt.toISOString(),
     };
   }

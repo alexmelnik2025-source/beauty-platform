@@ -4,12 +4,10 @@ import { z } from 'zod';
 import { LOCALES } from '../auth/auth.schemas';
 import { SETTLEMENT_MODES } from '../reports/settlement-mode';
 import { CURRENCIES } from '../common/currency';
+import { LANGUAGES } from '../common/enums.schemas';
 
 const country = z.string().regex(/^[A-Z]{2}$/);
 const TIMEZONES = new Set(Intl.supportedValuesOf('timeZone'));
-
-/** Languages spoken with clients (be = Belarusian). Separate from interface locales. */
-export const LANGUAGES = ['pl', 'uk', 'ru', 'be', 'en'] as const;
 
 /** A list of spoken languages; repeats are dropped, the order is kept. */
 export const languagesSchema = z
@@ -25,6 +23,15 @@ export const createOrganizationSchema = z.object({
     .string()
     .transform((value) => value.replace(/[\s-]/g, ''))
     .pipe(z.string().regex(/^\d{10}$/, 'must be 10 digits'))
+    .optional(),
+  /** Registered address of the company, for the base legal texts. */
+  address: z.string().trim().min(1).max(200).optional(),
+  /** KRS of a registered company; empty = a sole trader without one. */
+  registryNumber: z
+    .string()
+    .transform((value) => value.replace(/[\s-]/g, ''))
+    .pipe(z.string().regex(/^(\d{10})?$/, 'must be 10 digits'))
+    .transform((value) => value || null)
     .optional(),
 });
 

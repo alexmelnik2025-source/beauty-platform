@@ -245,42 +245,44 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     return () => controller.abort();
   }, [loadDetail]);
 
+  /** Only the bonuses the client may use; the rest of the open card stays as it is. */
+  const refreshQuote = useCallback(async () => {
+    try {
+      const detail = await api.appointment(orgId, locationId, id);
+      if (usableVisit(detail, id, locationId))
+        setVisit((current) =>
+          current?.version === detail.version &&
+          current.id === detail.id &&
+          current.availableBonusGrosze !== detail.availableBonusGrosze
+            ? { ...current, availableBonusGrosze: detail.availableBonusGrosze }
+            : current,
+        );
+    } catch {
+      // The server checks availability again before taking payment.
+    }
+  }, [api, orgId, locationId, id]);
+
   // The account balance and eligible products may change while this visit is open.
   const quoteOpen =
     props.canChange && visit?.status === 'completed' && !visit.paidAt && !!visit.customer;
   useEffect(() => {
     if (!quoteOpen) return;
-    let active = true;
     let reading = false;
     async function refresh() {
       if (reading || locked.current || AppState.currentState === 'background') return;
       reading = true;
-      try {
-        const detail = await api.appointment(orgId, locationId, id);
-        if (active && usableVisit(detail, id, locationId))
-          setVisit((current) =>
-            current?.version === detail.version &&
-            current.id === detail.id &&
-            current.availableBonusGrosze !== detail.availableBonusGrosze
-              ? { ...current, availableBonusGrosze: detail.availableBonusGrosze }
-              : current,
-          );
-      } catch {
-        // The server checks availability again before taking payment.
-      } finally {
-        reading = false;
-      }
+      await refreshQuote();
+      reading = false;
     }
     const timer = setInterval(refresh, 15000);
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') void refresh();
     });
     return () => {
-      active = false;
       clearInterval(timer);
       subscription.remove();
     };
-  }, [quoteOpen, api, orgId, locationId, id]);
+  }, [quoteOpen, refreshQuote]);
 
   useEffect(() => {
     if (lookOnly) return;
@@ -542,7 +544,12 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         sumsKey={salesKey}
         onProducts={setSoldTotal}
         onVouchers={setVoucherTotal}
-        onCame={() => void setStatus('completed')}
+        onCame={() => setStatus('completed')}
+        timeZone={props.timeZone}
+        onHanded={() => {
+          setSalesKey((key) => key + 1);
+          void refreshQuote();
+        }}
         busy={busy}
         error={actionError?.voucher ? undefined : checkoutError}
         refusedVoucher={actionError?.voucher ? checkoutError : undefined}

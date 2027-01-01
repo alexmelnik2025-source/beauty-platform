@@ -11,6 +11,11 @@ export const organizationSchema = responseSchema(
     id: z.string(),
     name: z.string(),
     nip: z.string().nullable().describe('Polish tax number'),
+    address: z
+      .string()
+      .nullable()
+      .describe('Registered address; null without access to settings'),
+    registryNumber: z.string().nullable().describe('KRS; null for a sole trader'),
     country: z.string(),
     role: membershipRoleSchema.describe('Your role in this organization'),
     createdAt: z.string(),
@@ -144,11 +149,17 @@ export const locationSchema = responseSchema(
     bookingTerms: z
       .string()
       .nullable()
-      .describe('Booking terms (regulamin), Markdown; needed to switch online booking on'),
+      .describe('The salon’s own booking terms (regulamin), Markdown; null = the base text'),
     privacyPolicy: z
       .string()
       .nullable()
-      .describe('Privacy policy, Markdown; needed to switch online booking on'),
+      .describe('The salon’s own privacy policy, Markdown; null = the base text'),
+    legalReady: z
+      .boolean()
+      .optional()
+      .describe(
+        'Single location only: clients have both texts to read — the salon’s own, or the base ones with complete company details',
+      ),
     version: z.number().int().describe('Send it back when updating (optimistic locking)'),
     createdAt: z.string(),
     updatedAt: z.string(),
@@ -166,10 +177,10 @@ export const legalTemplatesSchema = responseSchema(
       privacyPolicy: z.string().describe('Privacy policy, Markdown'),
       missing: z
         .array(z.string())
-        .describe('Placeholders like {KRS} still to be filled in by the salon, in order'),
+        .describe('Company or contact details still needed for a complete text, like {NIP}'),
     })
     .describe(
-      'Polish templates with the salon’s own details already filled in. A starting point: the salon checks and completes them before saving',
+      'Base Polish texts with the salon’s own details filled in; clients read them while the salon has no text of its own',
     ),
 );
 export type LegalTemplatesResponse = z.infer<typeof legalTemplatesSchema>;

@@ -124,7 +124,6 @@ export function SalonScreen(props: {
     null,
   );
   const [productId, setProductId] = useState<string | null>(null);
-  const [shopError, setShopError] = useState('');
   const [shopAttempt, setShopAttempt] = useState(0);
   const visitReads = useMemo(() => recentReads<ClientAppointmentList>(), [api, signedIn]);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -224,7 +223,6 @@ export function SalonScreen(props: {
   useEffect(() => {
     if (!ready) return;
     const controller = new AbortController();
-    setShopError('');
     setProducts(null);
     void withNetworkTimeout(api.salonProducts(props.slug, controller.signal, country))
       .then((list) => {
@@ -232,15 +230,12 @@ export function SalonScreen(props: {
         if (!Array.isArray(list?.products)) throw new TypeError('Incomplete salon products');
         setProducts(list);
       })
-      .catch((e) => {
-        if (controller.signal.aborted) return;
-        // A salon without a shop has nothing to report.
-        if (!(e instanceof ApiError && e.status === 404)) setShopError(errorText(e, tRef.current));
-      });
+      // The shop is an extra on this page: without an answer it is simply not shown.
+      .catch(() => {});
     return () => controller.abort();
   }, [api, props.slug, shopAttempt, ready, country]);
 
-  const hasShop = choose || !!shopError || !!products?.products.length;
+  const hasShop = choose || !!products?.products.length;
 
   const [favoriteAttempt, setFavoriteAttempt] = useState(0);
   useEffect(() => {
@@ -615,11 +610,6 @@ export function SalonScreen(props: {
             <Section title={t.salon.shopTitle}>
               {choose ? (
                 <MarketAddress t={t} locale={locale} />
-              ) : shopError ? (
-                <View>
-                  <ErrorText>{shopError}</ErrorText>
-                  <Button label={t.retry} onPress={() => setShopAttempt((n) => n + 1)} />
-                </View>
               ) : products ? (
                 <SalonShop shop={products} t={t} locale={locale} onOpen={setProductId} />
               ) : null}

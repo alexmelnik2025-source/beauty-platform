@@ -252,6 +252,7 @@ async function openVisit(status: 'confirmed' | 'completed') {
   const api = {
     appointment: async () => visit,
     visitPhotos: async () => ({ items: [] }),
+    visitReservations: async () => ({ reservations: [], toHandGrosze: 0 }),
     [status === 'confirmed' ? 'setStatus' : 'checkout']: write.request,
   } as unknown as BusinessApi;
   await render(

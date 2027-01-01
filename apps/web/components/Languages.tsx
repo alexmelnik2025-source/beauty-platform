@@ -7,7 +7,9 @@ export type { Spoken };
 export { SPOKEN };
 
 /** Short labels as clients know them: flags of the countries, not ISO language codes. */
-const SHORT: Record<Spoken, string> = { pl: 'PL', uk: 'UA', ru: 'RU', be: 'BY', en: 'EN' };
+const SHORT = Object.fromEntries(
+  SPOKEN.map((code) => [code, code === 'uk' ? 'UA' : code === 'be' ? 'BY' : code.toUpperCase()]),
+) as Record<Spoken, string>;
 export const SPOKEN_SHORT = SHORT;
 
 /** Toggle buttons for the spoken languages; keeps the order in which they were chosen. */

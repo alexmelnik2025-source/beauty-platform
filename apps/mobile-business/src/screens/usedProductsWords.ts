@@ -8,6 +8,10 @@ export const usedProductsWords = {
     more: '+ Dodaj kolejne',
     search: 'Szukaj lub wpisz kod kreskowy',
     done: 'Gotowe · {n}',
+    info: 'Informacja',
+    aside: 'Klient odłożył produkt',
+    asideMany: 'Klient odłożył produkty',
+    handed: 'Wydany',
   },
   en: {
     title: 'Products used',
@@ -16,6 +20,10 @@ export const usedProductsWords = {
     more: '+ Add more',
     search: 'Search or enter a barcode',
     done: 'Done · {n}',
+    info: 'Information',
+    aside: 'The client put a product aside',
+    asideMany: 'The client put products aside',
+    handed: 'Handed over',
   },
   uk: {
     title: 'Що використовували',
@@ -24,6 +32,10 @@ export const usedProductsWords = {
     more: '+ Додати ще',
     search: 'Пошук або штрихкод',
     done: 'Готово · {n}',
+    info: 'Пояснення',
+    aside: 'Клієнт відклав товар',
+    asideMany: 'Клієнт відклав товари',
+    handed: 'Видано',
   },
   ru: {
     title: 'Что использовали',
@@ -32,5 +44,9 @@ export const usedProductsWords = {
     more: '+ Добавить ещё',
     search: 'Поиск или штрихкод',
     done: 'Готово · {n}',
+    info: 'Пояснение',
+    aside: 'Клиент отложил товар',
+    asideMany: 'Клиент отложил товары',
+    handed: 'Выдан',
   },
 } satisfies Record<Locale, Record<string, string>>;

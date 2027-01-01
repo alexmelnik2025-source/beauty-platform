@@ -41,6 +41,7 @@ export function ProductPickerSheet({
   t,
   products: source,
   usedIds = NONE,
+  editable = false,
   sale,
   busy,
   error,
@@ -54,16 +55,18 @@ export function ProductPickerSheet({
   t: Dictionary;
   products: VisitSaleProduct[];
   usedIds?: string[];
+  /** The products marked before can be taken off here too. */
+  editable?: boolean;
   sale?: ProductSale;
   busy: boolean;
   error: string;
   money: (price: number) => string;
   onClose: () => void;
-  onAdd?: (ids: string[]) => void;
+  onAdd?: (ids: string[], removed?: string[]) => void;
 }) {
   const products = useMemo(() => selectableProducts(source), [source]);
   const [query, setQuery] = useState('');
-  const [selection, setSelection] = useState<string[]>([]);
+  const [selection, setSelection] = useState<string[]>(editable ? usedIds : NONE);
   const toggle = useCallback((id: string) => {
     setSelection((current) =>
       current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
@@ -135,6 +138,9 @@ export function ProductPickerSheet({
   const selected = useMemo(() => new Set(selection), [selection]);
   const available = useMemo(() => new Set(products.map((product) => product.id)), [products]);
   const pending = selection.filter((id) => available.has(id) && !used.has(id));
+  const removed = editable ? usedIds.filter((id) => available.has(id) && !selected.has(id)) : NONE;
+  const chosen = editable ? selection.filter((id) => available.has(id)) : pending;
+  const unchanged = pending.length + removed.length === 0;
   const fontScale = PixelRatio.getFontScale();
   const [largeInput, setLargeInput] = useState(false);
   const showLabel = fontScale >= 1.5 || largeInput;
@@ -152,7 +158,7 @@ export function ProductPickerSheet({
     setSubmitted(false);
     sale.onSell(found.id, () => setQuery((current) => (current === query ? '' : current)));
   };
-  const done = fill(words.done, { n: String(pending.length) });
+  const done = fill(words.done, { n: String(chosen.length) });
   return (
     <Modal
       visible
@@ -243,7 +249,7 @@ export function ProductPickerSheet({
                     onSell={sale.onSell}
                   />
                 );
-              const saved = used.has(item.id);
+              const saved = !editable && used.has(item.id);
               return (
                 <UsedProductRow
                   api={api}
@@ -264,11 +270,11 @@ export function ProductPickerSheet({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={done}
-                accessibilityState={{ busy, disabled: busy || !pending.length }}
-                aria-disabled={busy || !pending.length}
-                disabled={busy || !pending.length}
-                style={[styles.submit, (busy || !pending.length) && styles.disabled]}
-                onPress={() => onAdd?.(pending)}
+                accessibilityState={{ busy, disabled: busy || unchanged }}
+                aria-disabled={busy || unchanged}
+                disabled={busy || unchanged}
+                style={[styles.submit, (busy || unchanged) && styles.disabled]}
+                onPress={() => (editable ? onAdd?.(pending, removed) : onAdd?.(pending))}
               >
                 <Text style={styles.submitLabel}>{done}</Text>
               </Pressable>

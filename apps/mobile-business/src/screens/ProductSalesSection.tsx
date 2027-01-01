@@ -20,6 +20,7 @@ import { reservations } from './ShippingOrderRow';
 import { saleProductsWords } from './saleProductsWords';
 import { usedProductsWords } from './usedProductsWords';
 import { ProductPickerSheet } from './ProductPickerSheet';
+import { UsedProductsRow } from './UsedProductsRow';
 import { PendingVisitWrites, VisitReadError } from './VisitCouponsSection';
 
 // Validate before caching or publishing a total. A malformed write response
@@ -117,6 +118,9 @@ type ProductSalesProps = {
   /** The visit shows only the total; the list with its buttons is elsewhere. */
   totalOnly?: boolean;
   onTotal?: (value: number) => void;
+  /** Checkout: the used products are one row with their pictures. */
+  compactUsed?: boolean;
+  onSales?: (sales: VisitProductSales) => void;
 };
 
 /**
@@ -138,10 +142,12 @@ function VisitSales(props: ProductSalesProps) {
   const words = usedProductsWords[props.locale];
   const [products, setProducts] = useState<VisitSaleProduct[]>([]);
   const [sales, setSales] = useState<VisitProductSales | null>(null);
-  const { onTotal } = props;
+  const { onTotal, onSales } = props;
   useEffect(() => {
-    if (sales) onTotal?.(sales.totalGrosze);
-  }, [sales, onTotal]);
+    if (!sales) return;
+    onTotal?.(sales.totalGrosze);
+    onSales?.(sales);
+  }, [sales, onTotal, onSales]);
   const [readAttempt, setReadAttempt] = useState(0);
   const [readFailure, setReadFailure] = useState<{ cause: unknown; attempt: number } | null>(null);
   const [catalogueAttempt, setCatalogueAttempt] = useState(0);
@@ -318,6 +324,11 @@ function VisitSales(props: ProductSalesProps) {
     }
   };
 
+  const openPicker = () => {
+    setUsedError('');
+    setPickerOpen(true);
+  };
+
   if (readFailure) {
     return (
       <View style={{ gap: 6 }} testID="visit-products">
@@ -355,46 +366,56 @@ function VisitSales(props: ProductSalesProps) {
       )}
       {canChange && products.length > 0 && (usedProducts.length > 0 || !props.hideEmptyUsed) && (
         <UsedProductsCard place={props.placeUsedProducts}>
-          <Text role="heading" style={styles.usedTitle}>
-            {words.title}
-          </Text>
-          <Text style={styles.muted}>{words.hint}</Text>
-          {usedProducts.map((product) => (
-            <View key={product.id} style={styles.row}>
-              <Text style={styles.name}>{product.name}</Text>
-              <Text style={styles.muted}>{fill(t.shop.pieces, { n: '1' })}</Text>
+          {props.compactUsed ? (
+            <UsedProductsRow
+              api={api}
+              salon={salon}
+              words={words}
+              products={usedProducts}
+              disabled={busy}
+              onOpen={openPicker}
+            />
+          ) : (
+            <>
+              <Text role="heading" style={styles.usedTitle}>
+                {words.title}
+              </Text>
+              <Text style={styles.muted}>{words.hint}</Text>
+              {usedProducts.map((product) => (
+                <View key={product.id} style={styles.row}>
+                  <Text style={styles.name}>{product.name}</Text>
+                  <Text style={styles.muted}>{fill(t.shop.pieces, { n: '1' })}</Text>
+                  <Button
+                    kind="link"
+                    label="×"
+                    a11yLabel={fill(p.removeFor, { name: product.name })}
+                    disabled={busy}
+                    onPress={() => {
+                      setUsedError('');
+                      void run(
+                        () =>
+                          api.setUsedProduct(
+                            salon.orgId,
+                            salon.locationId,
+                            appointmentId,
+                            product.id,
+                            false,
+                          ),
+                        undefined,
+                        'used',
+                      );
+                    }}
+                  />
+                </View>
+              ))}
               <Button
-                kind="link"
-                label="×"
-                a11yLabel={fill(p.removeFor, { name: product.name })}
+                kind="secondary"
+                label={usedProducts.length ? words.more : words.mark}
                 disabled={busy}
-                onPress={() => {
-                  setUsedError('');
-                  void run(
-                    () =>
-                      api.setUsedProduct(
-                        salon.orgId,
-                        salon.locationId,
-                        appointmentId,
-                        product.id,
-                        false,
-                      ),
-                    undefined,
-                    'used',
-                  );
-                }}
+                onPress={openPicker}
               />
-            </View>
-          ))}
-          <Button
-            kind="secondary"
-            label={usedProducts.length ? words.more : words.mark}
-            disabled={busy}
-            onPress={() => {
-              setUsedError('');
-              setPickerOpen(true);
-            }}
-          />
+            </>
+          )}
           {pickerOpen && (
             <ProductPickerSheet
               locale={props.locale}
@@ -403,6 +424,7 @@ function VisitSales(props: ProductSalesProps) {
               t={t}
               products={products}
               usedIds={sales.usedProductIds ?? []}
+              editable={props.compactUsed}
               busy={busy}
               error={usedError}
               money={money}
@@ -410,7 +432,7 @@ function VisitSales(props: ProductSalesProps) {
                 setPickerOpen(false);
                 setUsedError('');
               }}
-              onAdd={(ids) => {
+              onAdd={(ids, removed = []) => {
                 const signal = lifetime.current?.signal;
                 setUsedError('');
                 void run(
@@ -425,12 +447,13 @@ function VisitSales(props: ProductSalesProps) {
                       setSales(latest);
                       checkUsed.current = false;
                     }
-                    for (const id of ids) {
+                    for (const id of [...ids, ...removed]) {
                       if (signal?.aborted) break;
-                      if (latest.usedProductIds?.includes(id)) continue;
+                      const used = ids.includes(id);
+                      if (!!latest.usedProductIds?.includes(id) === used) continue;
                       checkUsed.current = true;
                       latest = await api
-                        .setUsedProduct(salon.orgId, salon.locationId, appointmentId, id, true)
+                        .setUsedProduct(salon.orgId, salon.locationId, appointmentId, id, used)
                         .then(checkedSales);
                       checkUsed.current = false;
                       if (!signal?.aborted) setSales(latest);

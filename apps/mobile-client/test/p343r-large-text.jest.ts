@@ -32,6 +32,7 @@ function style(node: Props): Record<string, unknown> {
   return Object.assign({}, ...[node.style].flat(Infinity).filter(Boolean));
 }
 
+jest.mock('../src/storage', () => ({ tokenStore: { get: jest.fn() } }));
 jest.mock('../src/screens/useLargeText', () =>
   jest.requireActual('../src/screens/useLargeText.native'),
 );

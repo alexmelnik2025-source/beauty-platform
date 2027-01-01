@@ -34,6 +34,46 @@ enum Language {
   ru
   be
   en
+  sq
+  ar
+  hy
+  az
+  bn
+  bg
+  zh
+  hr
+  cs
+  da
+  nl
+  et
+  fi
+  fr
+  ka
+  de
+  el
+  he
+  hi
+  hu
+  it
+  ja
+  kk
+  ko
+  lv
+  lt
+  mk
+  no
+  fa
+  pt
+  ro
+  sr
+  sk
+  sl
+  es
+  sv
+  th
+  tr
+  uz
+  vi
 
   @@map("language")
 }
@@ -361,6 +401,9 @@ model Organization {
   id        String   @id @default(uuid(7)) @db.Uuid
   name      String
   nip       String?
+  address   String?
+  /// KRS; a sole trader has none.
+  registryNumber String? @map("registry_number")
   country   String   @default("PL") @db.Char(2)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)

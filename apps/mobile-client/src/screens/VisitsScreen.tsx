@@ -3,8 +3,10 @@ import { wrapText } from './profile/text';
 import { useLargeText } from './useLargeText';
 import { visitRows } from './visitRows';
 import { visitCopy } from '../locales/visitCopy';
-import { statusText } from './orderWords';
-import { carrierName, TrackingAction } from './ShippingOrders';
+import { CurrentOrder, orderGroups, PastOrder } from './OrderCards';
+import { OrderTicket } from './MarketOrders';
+import { orderWords } from './orderWords';
+import { invalidateOrders } from './pickupOrder';
 import {
   Activity,
   memo,
@@ -45,12 +47,12 @@ import {
 } from '../api';
 import type { BookingPreset } from '../booking';
 import { errorText } from '../errors';
-import { formatDay, formatPrice, LOCALE_TAGS, salonsOf, visitSummaryLines } from '../format';
+import { formatDay, LOCALE_TAGS, salonsOf, visitSummaryLines } from '../format';
 import { recentSpecialists } from '../favorite';
 import { fill, type Dictionary } from '../i18n';
 import { ProfileIcon } from './profile/ProfileIcon';
 import { ProfileSettings } from './ProfileSettings';
-import { trackingLink, visitProductLists } from '../shop';
+import { visitProductLists } from '../shop';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { Button, Card, colors, ErrorText, Heading, LoadingCards, Pressable } from '../ui';
 import { BonusesView } from './BonusesView';
@@ -334,6 +336,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   } | null>(null);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState<ClientAppointment | null>(null);
+  const [openOrder, setOpenOrder] = useState<string | null>(null);
   const changed = useRef<{ visit?: ClientAppointment } | null>(null);
   const readHistory = useMemo(() => historyReader(api), [api]);
   const cache = useRef(new Map<Tab, { data: TabData; until: number; version: number }>());
@@ -362,6 +365,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     setTab(profile ? 'bonuses' : 'upcoming');
     setError(null);
     setOpen(null);
+    setOpenOrder(null);
     setLeaveId(null);
     setSalon(null);
     setVisitLimit(visitsPerPage);
@@ -527,6 +531,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   function selectTab(next: Tab) {
     if (tab === next && !profileOverview) return;
     setProfileOverview(false);
+    setOpenOrder(null);
     setLeaveId(null);
     setSalon(null);
     setVisitLimit(visitsPerPage);
@@ -538,9 +543,32 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   const tabs = profile ? profileTabs : visitTabs;
   const { onDetailChange } = props;
   useLayoutEffect(() => {
-    onDetailChange?.(Boolean(open));
+    onDetailChange?.(Boolean(open || openOrder));
     return () => onDetailChange?.(false);
-  }, [onDetailChange, open]);
+  }, [onDetailChange, open, openOrder]);
+  const showOrder = useCallback((order: ShippingOrder) => setOpenOrder(order.id), []);
+  const closeOrder = useCallback(() => setOpenOrder(null), []);
+  useEffect(() => {
+    if (!openOrder || !visible || Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeOrder();
+      return true;
+    });
+    return () => sub.remove();
+  }, [openOrder, visible, closeOrder]);
+  const orderChanged = useCallback((order: ShippingOrder) => {
+    // An answer still on its way was read before the change.
+    latestLoad.current++;
+    setLoading(false);
+    reading.current.delete('orders');
+    cache.current.delete('orders');
+    invalidateOrders();
+    setData((current) =>
+      current?.tab === 'orders'
+        ? { ...current, items: current.items.map((o) => (o.id === order.id ? order : o)) }
+        : current,
+    );
+  }, []);
 
   const remove = useCallback(
     (removal: Removal) => {
@@ -987,37 +1015,77 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
 
   // Keep the touch target mounted if orders arrive during a horizontal swipe.
   if (tab === 'orders') {
-    const orders = panel?.tab === 'orders' ? panel.items : undefined;
+    const orders = panel?.tab === 'orders' ? orderGroups(panel.items) : undefined;
+    const shown = orders?.rows.find((order) => order.id === openOrder);
     return (
-      <FlatList
-        refreshControl={refreshControl}
-        contentContainerStyle={{ padding: 20 }}
-        ListHeaderComponent={<View style={styles.stack}>{heading}</View>}
-        data={orders}
-        keyExtractor={(order) => order.id}
-        windowSize={7}
-        ListEmptyComponent={
-          orders && !error ? (
-            <Text role="status" style={[styles.empty, { marginTop: 16 }]}>
-              {t.shipping.empty}
-            </Text>
-          ) : undefined
-        }
-        renderItem={({ item, index }) => (
-          <View style={{ marginTop: index ? 8 : 16 }}>
-            <OrderCard order={item} t={t} locale={locale} />
-          </View>
-        )}
-        ListFooterComponent={
-          error || !orders ? (
-            <View style={{ marginTop: 16 }}>{content}</View>
-          ) : (
-            <View style={{ marginTop: 8 }}>
-              <Button kind="link" label={t.visits.refresh} onPress={() => void load(true)} />
+      <>
+        {shown && (
+          <ScrollView
+            automaticallyAdjustKeyboardInsets
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.screen}
+          >
+            <View style={{ alignItems: 'flex-start', marginLeft: -8 }}>
+              <Button
+                kind="link"
+                label={`‹ ${visitCopy[locale].ordersTab}`}
+                a11yLabel={visitCopy[locale].ordersTab}
+                onPress={closeOrder}
+              />
             </View>
-          )
-        }
-      />
+            {error && <ErrorText>{errorText(error.cause, t)}</ErrorText>}
+            <OrderTicket
+              signedIn
+              order={shown}
+              t={t}
+              locale={locale}
+              onChange={orderChanged}
+              onRefresh={() => void load(true)}
+            />
+          </ScrollView>
+        )}
+        <Activity mode={shown ? 'hidden' : 'visible'}>
+          <FlatList
+            refreshControl={refreshControl}
+            contentContainerStyle={{ padding: 20 }}
+            ListHeaderComponent={<View style={styles.stack}>{heading}</View>}
+            data={orders?.rows}
+            keyExtractor={(order) => order.id}
+            windowSize={7}
+            ListEmptyComponent={
+              orders && !error ? (
+                <Text role="status" style={[styles.empty, { marginTop: 16 }]}>
+                  {t.shipping.empty}
+                </Text>
+              ) : undefined
+            }
+            renderItem={({ item, index }) => {
+              const current = index < orders!.current;
+              const first = index === 0 || index === orders!.current;
+              const OrderCard = current ? CurrentOrder : PastOrder;
+              return (
+                <View style={{ marginTop: first ? 18 : 10, gap: 8 }}>
+                  {first && (
+                    <Text role="heading" style={styles.orderGroup}>
+                      {orderWords[locale][current ? 'now' : 'history']}
+                    </Text>
+                  )}
+                  <OrderCard order={item} t={t} locale={locale} onOpen={showOrder} />
+                </View>
+              );
+            }}
+            ListFooterComponent={
+              error || !orders ? (
+                <View style={{ marginTop: 16 }}>{content}</View>
+              ) : (
+                <View style={{ marginTop: 8 }}>
+                  <Button kind="link" label={t.visits.refresh} onPress={() => void load(true)} />
+                </View>
+              )
+            }
+          />
+        </Activity>
+      </>
     );
   }
 
@@ -1058,39 +1126,6 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         </ScrollView>
       </Activity>
     </>
-  );
-});
-
-const OrderCard = memo(function OrderCard({
-  order,
-  t,
-  locale,
-}: {
-  order: ShippingOrder;
-  t: Dictionary;
-  locale: Locale;
-}) {
-  const large = useLargeText();
-  const tracking = trackingLink(order.carrier, order.trackingNumber);
-  return (
-    <Card>
-      <Text style={[styles.service, large && wrapText]}>
-        {order.items.map((item) => item.name + ' × ' + item.quantity).join(', ')}
-      </Text>
-      <Text>
-        {statusText(order, locale, t)} · {formatPrice(order.totalGrosze, order.currency, locale)}
-      </Text>
-      {order.status === 'shipped' && (
-        <>
-          <Text>
-            {carrierName(order.carrier, t)} {order.trackingNumber}
-          </Text>
-          {tracking && order.trackingNumber && (
-            <TrackingAction url={tracking} number={order.trackingNumber} t={t} />
-          )}
-        </>
-      )}
-    </Card>
   );
 });
 
@@ -1270,6 +1305,7 @@ export const VisitCard = memo(function VisitCard({
 });
 
 const styles = StyleSheet.create({
+  orderGroup: { ...wrapText, fontSize: 15, fontWeight: '600', color: colors.muted, paddingLeft: 2 },
   profileHeader: { gap: 16 },
   identity: {
     flexDirection: 'row',
