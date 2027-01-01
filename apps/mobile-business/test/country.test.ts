@@ -23,10 +23,10 @@ describe('salonTimeZones (task 323)', () => {
   });
 
   it('keeps a zone the salon already has even when it is not on the list', () => {
-    expect(salonTimeZones('en', 'America/New_York').map((z) => z.timeZone)).toContain(
-      'America/New_York',
+    expect(salonTimeZones('en', 'America/Toronto').map((z) => z.timeZone)).toContain(
+      'America/Toronto',
     );
-    expect(timeZoneLabel('America/New_York', 'en')).toBe('America/New_York');
+    expect(timeZoneLabel('America/Toronto', 'en')).toBe('America/New_York');
   });
 });
 
