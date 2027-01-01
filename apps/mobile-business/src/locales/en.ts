@@ -1762,7 +1762,7 @@ export const en: Dictionary = {
     badPostalCode: 'Enter the postal code.',
     badPhone: 'Enter a phone number, e.g. 600 100 200.',
     rules: 'Booking rules',
-    lead: 'At the earliest: minutes before the visit',
+    lead: 'Minimum notice: minutes before the visit',
     step: 'Times every',
     badLead: 'Enter a number of minutes from 0 to 10080 (a week).',
     badHorizon: 'Enter a number of days from 1 to 365.',
