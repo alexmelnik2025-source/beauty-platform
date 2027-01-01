@@ -517,13 +517,13 @@ const WORDS: Record<Locale, Words> = {
   it: {
     confirmVisit: 'Conferma l’appuntamento',
     moveVisit: 'Sposta',
-    cancelVisit: 'Annulla',
+    cancelVisit: 'Disdici',
     reservedProducts: 'La aspetta in salone',
     salonProducts: (l) => `Il cliente vuole acquistare: ${l} — da mettere da parte.`,
     subjects: {
       client_confirmation: 'Appuntamento confermato',
       client_rescheduled: 'Appuntamento spostato',
-      client_cancelled: 'Appuntamento annullato',
+      client_cancelled: 'Appuntamento disdetto',
       client_reminder: 'Promemoria: il Suo appuntamento',
       salon_new_booking: 'Nuova prenotazione online',
       salon_client_cancelled: 'Un cliente ha annullato l’appuntamento',
@@ -534,7 +534,7 @@ const WORDS: Record<Locale, Words> = {
     intro: {
       client_confirmation: 'Il Suo appuntamento è confermato.',
       client_rescheduled: 'Il Suo appuntamento è stato spostato.',
-      client_cancelled: 'Il Suo appuntamento è stato annullato.',
+      client_cancelled: 'Il Suo appuntamento è stato disdetto.',
       client_reminder: 'Le ricordiamo il Suo appuntamento.',
       salon_new_booking: 'Una nuova prenotazione online.',
       salon_client_cancelled: 'Un cliente ha annullato l’appuntamento.',
@@ -542,7 +542,7 @@ const WORDS: Record<Locale, Words> = {
       client_awaiting_approval:
         'Il salone confermerà la prenotazione: l’orario è già riservato per Lei. Le scriveremo quando il salone la accetterà.',
       salon_approval_needed:
-        'Un cliente ha prenotato online. Secondo le regole di protezione dalle cancellazioni, questo appuntamento attende conferma: lo accetti o lo annulli nel calendario.',
+        'Un cliente ha prenotato online. Secondo le regole di protezione contro le disdette, questo appuntamento attende conferma: lo accetti o lo annulli nel calendario.',
     },
     service: 'Servizio',
     staff: 'Specialista',
@@ -550,7 +550,7 @@ const WORDS: Record<Locale, Words> = {
     where: 'Indirizzo',
     price: 'Prezzo',
     client: 'Cliente',
-    manage: 'Modifica o annulla l’appuntamento',
+    manage: 'Modifica o disdici l’appuntamento',
     directions: 'Indicazioni stradali',
     addToCalendar: 'Aggiungi al calendario',
     reason: 'Motivo',
