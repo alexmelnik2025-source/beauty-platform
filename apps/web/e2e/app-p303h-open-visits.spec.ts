@@ -62,26 +62,33 @@ test('a failed refresh still has a retry after opening the cached list', async (
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test('more retries the failed page without advancing twice', async ({ page }) => {
+test('the rest of a long list is read once and retried after a failure', async ({ page }) => {
   const limits = await inbox(page);
-  await page.getByRole('button', { name: n.openVisits.title, exact: true }).click();
-  const more = page.getByRole('button', { name: t.history.more, exact: true });
   await page.route(path, (r) => r.fulfill({ status: 500, json: {} }), { times: 1 });
-  await more.click();
+  await page.getByRole('button', { name: n.openVisits.title, exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText(n.openVisits.loadError);
-  await more.evaluate((button: HTMLButtonElement) => {
-    button.click();
-    button.click();
-  });
-  await expect(page.getByRole('listitem')).toHaveCount(200);
+  // Meanwhile the day is there with its whole number, without a name that may be wrong.
+  const day = page.getByRole('listitem').getByRole('button');
+  await expect(day).toHaveAccessibleName('14 декабря, Понедельник, Не закрыто 250 визитов');
+  await page
+    .getByRole('button', { name: t.retry + ': ' + n.openVisits.title })
+    .evaluate((button: HTMLButtonElement) => {
+      button.click();
+      button.click();
+    });
+  await expect(day).toHaveAccessibleName('14 декабря, Понедельник · Ilian, Не закрыто 250 визитов');
   await expect(page.getByRole('alert')).toHaveCount(0);
-  expect(limits).toEqual([100, 200]);
+  expect(limits).toEqual([100, 1000]);
+  await day.click();
+  await expect(page.getByRole('listitem')).toHaveCount(250);
 });
 
 test('a blank name has a visible and spoken fallback at large text', async ({ page }) => {
   await inbox(page);
   await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
   await page.getByRole('button', { name: n.openVisits.title, exact: true }).click();
+  await page.getByRole('listitem').getByRole('button').click();
+  await expect(page.getByRole('listitem')).toHaveCount(250);
   const row = page.getByRole('listitem').first().getByRole('button');
   await expect(row).toHaveAccessibleName('10:00, ' + t.day.walkIn + ', Strzyżenie krótkie, Ilian');
   await expect(row).toContainText(t.day.walkIn);

@@ -919,7 +919,7 @@ export const fr: Dictionary = {
     groups: { today: 'Aujourd’hui', yesterday: 'Hier', earlier: 'Plus tôt' },
     openVisits: {
       title: 'Clôturer les rendez-vous',
-      hint: 'Touchez un rendez-vous et indiquez si le client est venu et comment il a payé.',
+      hint: 'Choisissez un jour.',
       empty: 'Tous les rendez-vous sont clôturés.',
       loadError: 'Impossible de charger les rendez-vous non clôturés.',
       count: {

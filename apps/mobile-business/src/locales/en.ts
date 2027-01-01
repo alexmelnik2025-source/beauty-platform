@@ -918,7 +918,7 @@ export const en: Dictionary = {
     },
     openVisits: {
       title: 'Close visits',
-      hint: 'Tap a visit and mark whether the client came and how they paid.',
+      hint: 'Choose a day.',
       empty: 'All visits are closed.',
       loadError: 'Could not load the visits that are not closed.',
       count: {

@@ -6,6 +6,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { openReportCalendar, pickReportDays } from './report-period';
 
 const preview = useAuditPreview();
 const date = '2026-12-08';
@@ -195,19 +196,20 @@ for (const [locale, width, role, currency, cash] of [
         await expect(totals).not.toContainText(await money(987654321));
       } else await expect(totals).toContainText(r.ownerEarnings);
       await button('‹ ' + r.title).click();
-      await button(r.custom).click();
-      const from = page.getByLabel(t.schedule.from, { exact: true });
-      const to = page.getByLabel(t.schedule.to, { exact: true });
+      const sheet = await openReportCalendar(page);
       const show = button(r.showReport);
-      for (const input of [from, to, show]) await target(input);
-      await from.fill('2027-01-01x');
-      await to.fill('2026-12-31');
-      await show.click();
-      await expect(from).toHaveAccessibleDescription('! ' + r.badDate);
-      await from.fill('2027-01-01');
-      await expect(to).toHaveAccessibleDescription('! ' + r.badRange);
+      for (const control of [
+        sheet.getByTestId('report-from'),
+        sheet.getByTestId('report-to'),
+        show,
+      ])
+        await target(control);
+      await pickReportDays(page, '2027-01-01', '2026-12-31');
+      await expect(show).toHaveCount(0);
       expect(attempts).toBe(0);
-      await to.fill('2027-01-02');
+      // The earlier day became the first one: start over from «from».
+      await sheet.getByTestId('report-from').click();
+      await pickReportDays(page, '2027-01-01', '2027-01-02');
       await show.dblclick();
       const retry = page
         .getByTestId('offline-banner')

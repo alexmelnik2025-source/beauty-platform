@@ -8,6 +8,7 @@ import {
   useAuditPreview,
   expectAuditTextFits,
 } from './audit-business';
+import { openReportCalendar, pickReportDays } from './report-period';
 
 const preview = useAuditPreview();
 const name = 'Aleksandra Konstantynopolska-Kowalczyk';
@@ -199,9 +200,8 @@ for (const locale of ['pl', 'ru'] as const)
         await checkLayout(page);
         await aboveCapsule(page, list.getByText(r.commissionsSetHint));
         await button('‹ ' + r.title).click();
-        await button(r.custom).click();
-        await page.getByLabel(t.schedule.from, { exact: true }).fill('2026-03-05');
-        await page.getByLabel(t.schedule.to, { exact: true }).fill('2026-03-12');
+        await openReportCalendar(page);
+        await pickReportDays(page, '2026-03-05', '2026-03-12');
         await checkLayout(page);
         const [request] = await Promise.all([
           page.waitForRequest('**' + auditBase + '/reports?*'),

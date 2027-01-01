@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { chooseReportPreset } from './report-period';
 
 /**
  * Task 232: "Zamknij kasę". A visit paid in cash (90 zł) yesterday; in "Kasa dnia" the owner
@@ -308,8 +309,7 @@ test('the owner closes the till: counted cash beside the cash visits of the day'
     // Task 235: "Zamknięcia kasy" in the business app's report.
     await app.getByTestId('day-summary-back').click();
     await openBusinessMenu(app, 'Raporty');
-    await app.getByRole('button', { name: 'Własny', exact: true }).click();
-    await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+    await chooseReportPreset(app, 'last30');
     await app.getByTestId('report-open-payments').click();
     const appCloses = app.getByTestId('report-till-closes');
     await appCloses.scrollIntoViewIfNeeded();

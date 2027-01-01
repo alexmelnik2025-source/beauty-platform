@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { chooseReportPreset } from './report-period';
 
 /**
  * Task 256: "Kategorie usług" in the report — the visits and revenue of the period by price-list
@@ -176,8 +177,7 @@ test('the report groups the visits by price-list category', async ({ browser, re
     await app.getByRole('button', { name: 'Zaloguj się' }).click();
     await expect(app.getByRole('button', { name: 'Dziś' })).toBeVisible();
     await openBusinessMenu(app, 'Raporty');
-    await app.getByRole('button', { name: 'Własny', exact: true }).click();
-    await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+    await chooseReportPreset(app, 'last30');
     await app.getByTestId('report-open-services').click();
     const heading = app.getByText('Kategorie usług', { exact: true });
     await heading.scrollIntoViewIfNeeded();

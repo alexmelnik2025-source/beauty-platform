@@ -87,7 +87,7 @@ it('announces zero visits only after retry confirms an incomplete first response
       locale: 'ru',
       showStaff: true,
       offset: { current: 0 },
-      onVisit: jest.fn(),
+      onDay: jest.fn(),
       onBack: jest.fn(),
     });
   }

@@ -2,6 +2,12 @@ import { expect, test } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { auditBase, installAuditSession } from './audit-business';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import {
+  chooseReportRange,
+  chooseReportYear,
+  openReportCalendar,
+  pickReportDays,
+} from './report-period';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -135,21 +141,22 @@ for (const width of [320, 390]) {
       for (const [label, request] of [
         [r.today, '2026-12-08/2026-12-08/day'],
         [r.month, '2026-12-01/2026-12-08/day'],
-        [r.year, '2026-01-01/2026-12-08/month'],
       ] as const) {
         await button(label).click();
         await expect.poll(() => requests.at(-1)).toBe(request);
         await expect(summary).toBeVisible();
       }
-      await button(r.custom).click();
-      await page.getByLabel('Od', { exact: true }).fill('2026-01-15');
-      await page.getByLabel('Do', { exact: true }).fill('2026-01-14');
+      await chooseReportYear(page, 2026);
+      await expect.poll(() => requests.at(-1)).toBe('2026-01-01/2026-12-08/month');
+      await expect(summary).toBeVisible();
       const count = requests.length;
-      await button(r.showReport).click();
-      await expect(page.getByRole('alert')).toHaveText('! ' + r.badRange);
+      await openReportCalendar(page);
+      await pickReportDays(page, '2025-01-15', '2026-01-16');
+      await expect(page.getByRole('alert')).toHaveText(r.badRange);
+      await expect(button(r.showReport)).toHaveCount(0);
       expect(requests).toHaveLength(count);
-      await page.getByLabel('Do', { exact: true }).fill('2026-04-04');
-      await button(r.showReport).click();
+      await page.keyboard.press('Escape');
+      await chooseReportRange(page, '2026-01-15', '2026-04-04', r.showReport);
       await expect.poll(() => requests.at(-1)).toBe('2026-01-15/2026-04-04/month');
       await expect(page.getByRole('group', { name: r.chartMonths })).toBeVisible();
       await page.getByTestId('report-open-team').click();

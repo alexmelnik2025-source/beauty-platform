@@ -308,6 +308,8 @@ const mockedApps = [
   'np-client-salon-page',
   'nq-business-language',
   'ntf-open-visits',
+  'open-visits-queue',
+  'report-calendar',
   'nu-business-shop-design',
   'nv-business-more-menu',
   'ny-client-tab-bar',

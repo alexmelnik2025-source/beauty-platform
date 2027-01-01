@@ -956,7 +956,7 @@ export const de: Dictionary = {
     },
     openVisits: {
       title: 'Termine abschließen',
-      hint: 'Tippen Sie auf einen Termin und geben Sie an, ob der Kunde erschienen ist und wie er bezahlt hat.',
+      hint: 'Wählen Sie einen Tag.',
       empty: 'Alle Termine sind abgeschlossen.',
       loadError: 'Offene Termine konnten nicht geladen werden.',
       count: {

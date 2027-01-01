@@ -913,7 +913,7 @@ export const pl = {
     },
     openVisits: {
       title: 'Zamknij wizyty',
-      hint: 'Kliknij wizytę i zaznacz, czy klient przyszedł i jak zapłacił.',
+      hint: 'Wybierz dzień.',
       empty: 'Wszystkie wizyty są zamknięte.',
       loadError: 'Nie udało się wczytać niezamkniętych wizyt.',
       count: {

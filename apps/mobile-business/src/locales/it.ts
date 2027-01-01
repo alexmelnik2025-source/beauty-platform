@@ -918,7 +918,7 @@ export const it: Dictionary = {
     groups: { today: 'Oggi', yesterday: 'Ieri', earlier: 'In precedenza' },
     openVisits: {
       title: 'Chiudi appuntamenti',
-      hint: 'Tocchi un appuntamento e indichi se il cliente si è presentato e come ha pagato.',
+      hint: 'Scelga un giorno.',
       empty: 'Tutti gli appuntamenti sono chiusi.',
       loadError: 'Impossibile caricare gli appuntamenti ancora aperti.',
       count: {

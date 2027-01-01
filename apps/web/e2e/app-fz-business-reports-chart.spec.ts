@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
+import { chooseReportYear } from './report-period';
 
 const preview = useAuditPreview();
 const t = DICTIONARIES.ru;
@@ -110,7 +111,7 @@ for (const width of [320, 390]) {
       expect(requests.at(-1)).toBe('2026-12-17/2026-12-17/day');
       await expect(page.getByTestId('report-open-services')).toContainText('480,00');
       await expect(open).toHaveCount(0);
-      await button(t.reports.year).tap();
+      await chooseReportYear(page, 2026);
       const months = summary
         .getByRole('group', { name: t.reports.chartMonths })
         .getByRole('button');

@@ -6,6 +6,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { openReportCalendar } from './report-period';
 
 const preview = useAuditPreview();
 const t = DICTIONARIES.ru;
@@ -96,13 +97,10 @@ test('report periods, revenue chart and team fit at 200%', async ({ page }) => {
   await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
   expect(await size()).toBeCloseTo(normal * 2, 1);
   await expectAuditTextFits(summary);
-  await button(t.reports.custom).tap();
+  const sheet = await openReportCalendar(page);
   for (const name of [t.reports.lastMonth, t.reports.last30])
     await expectAuditTextFits(button(name));
-  for (const name of [t.schedule.from, t.schedule.to]) {
-    const field = page.getByLabel(name, { exact: true });
-    expect(await field.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-  }
+  await expectAuditTextFits(sheet);
   await expectAuditTextFits(button(t.reports.showReport));
   await button(t.reports.showReport).tap();
   const chart = summary.getByRole('group', { name: t.reports.chartDays });

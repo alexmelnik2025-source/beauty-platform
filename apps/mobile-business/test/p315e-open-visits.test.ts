@@ -139,7 +139,7 @@ it('switches salons without showing the previous page or carrying its limit over
   open();
   await settle();
   const loadingMore = open().more!();
-  expect(visits.mock.calls[1]?.[1]).toBe(200);
+  expect(visits.mock.calls[1]?.[1]).toBe(1000);
   expect(open(other).list).toBeNull();
   expect(visits.mock.calls[2]?.slice(0, 2)).toEqual(['b', 100]);
   pending.resolve(page);

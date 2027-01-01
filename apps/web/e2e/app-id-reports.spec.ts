@@ -7,6 +7,7 @@ import {
   scaleAuditText,
 } from './audit-business';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { chooseReportPreset, openReportCalendar } from './report-period';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -97,14 +98,14 @@ test('one read per selection and one retry after losing the network', async ({ p
   const empty = page.getByText(t.reports.empty, { exact: true });
   await scaleAuditText(page, page.getByRole('heading', { name: t.reports.title, exact: true }));
   await expectAuditTextFits(empty);
-  await button(t.reports.custom).click();
+  await openReportCalendar(page);
   await button(t.reports.lastMonth).dblclick();
   await expect.poll(() => !!previous).toBe(true);
   const cancelled = page.waitForEvent(
     'requestfailed',
     (request) => request === previous!.request(),
   );
-  await button(t.reports.custom).click();
+  await openReportCalendar(page);
   await button(t.reports.last30).dblclick();
   expect((await cancelled).failure()?.errorText).toContain('ABORTED');
   await expectAuditTextFits(page.getByRole('alert'));
@@ -112,12 +113,11 @@ test('one read per selection and one retry after losing the network', async ({ p
   await expect(empty).toHaveCount(0);
   await page.getByRole('button', { name: t.offline.retry, exact: true }).click();
   await expect.poll(() => !!retry).toBe(true);
-  await button(t.reports.custom).click();
-  await button(t.reports.last30).click();
+  await chooseReportPreset(page, 'last30');
   const url = new URL(retry!.request().url());
   await retry!.fulfill({ json: emptyReport(url) });
   await expectAuditTextFits(empty);
-  await button(t.reports.custom).click();
+  await openReportCalendar(page);
   await expect(button(t.reports.last30)).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(starts).toEqual(['2026-11-01', '2026-10-01', '2026-10-20', '2026-10-20']);

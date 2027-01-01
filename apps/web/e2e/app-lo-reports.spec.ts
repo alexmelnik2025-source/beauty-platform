@@ -2,6 +2,7 @@ import { expect, test, type Route } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { auditBase, expectAuditTextFits, installAuditSession } from './audit-business';
 import { serveApp } from './mobile-app';
+import { chooseReportPreset } from './report-period';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -109,8 +110,7 @@ for (const [locale, width, role] of [
       }
       await expect(page.getByText(t.reports.empty, { exact: true })).toBeVisible();
       await expect(page.getByTestId('report-products')).toHaveCount(0);
-      await button(t.reports.custom).click();
-      await button(t.reports.lastMonth).click();
+      await chooseReportPreset(page, 'lastMonth');
       await page.getByTestId('report-open-products').click();
       const products = page.getByTestId('report-products');
       await expectAuditTextFits(products.getByText('Próbka', { exact: true }));

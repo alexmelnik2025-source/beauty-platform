@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { expandBusinessRow, openBusinessMenu, serveApp } from './mobile-app';
+import { chooseReportPreset } from './report-period';
 
 /**
  * Task 395: "Produkty". The owner keeps the salon's list of products in "Usługi" (screenshot
@@ -911,8 +912,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await appCheckout.close.click();
     await app.getByRole('button', { name: '‹ Wróć' }).first().click();
     await openBusinessMenu(app, 'Raporty');
-    await app.getByRole('button', { name: 'Własny', exact: true }).click();
-    await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+    await chooseReportPreset(app, 'last30');
     await app.getByTestId('report-open-products').click();
     const appReport = app.getByTestId('report-products');
     await appReport.scrollIntoViewIfNeeded();
@@ -1003,8 +1003,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     // Task 447: "Odpisy z magazynu" in the app's report — the set and the pomade.
     await expect(app.getByRole('button', { name: '‹ Wróć' })).toHaveCount(0);
     await openBusinessMenu(app, 'Raporty');
-    await app.getByRole('button', { name: 'Własny', exact: true }).click();
-    await app.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
+    await chooseReportPreset(app, 'last30');
     await app.getByTestId('report-open-products').click();
     // Task 472: the sales by supplier in the app — the pomades from Hairgum, the shampoo from nobody.
     const appSalesBySupplier = app.getByTestId('report-products-suppliers');
