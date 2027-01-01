@@ -50,7 +50,11 @@ export function analysisView(data: MyAnalysis, w: Words, locale: Locale, voice: 
     // One of them without pay for services: the two sums do not mean the same.
     if ((current.servicesGrosze === null) !== (before.servicesGrosze === null)) return null;
     const difference = current.totalGrosze - before.totalGrosze;
-    const date = `${Number(before.to.slice(8))} ${monthWord(w.months.ofMonth, before.to)}`;
+    const date = monthDay(
+      Number(before.to.slice(8)),
+      monthWord(w.months.ofMonth, before.to),
+      locale,
+    );
     return fill(difference > 0 ? w.more : difference < 0 ? w.less : w.same, {
       amount: money(Math.abs(difference)),
       date,
@@ -77,6 +81,12 @@ export function analysisView(data: MyAnalysis, w: Words, locale: Locale, voice: 
       },
     ],
   };
+}
+
+/** "12 stycznia", "12. Januar", "sausio 12 d.": the words of the month come from the dictionary. */
+function monthDay(day: number, month: string, locale: Locale): string {
+  if (locale === 'lt') return `${month} ${day} d.`;
+  return `${day}${locale === 'de' ? '.' : ''} ${month}`;
 }
 
 /** "В среднем 74 из 100 клиентов снова приходят к вам в течение 3 месяцев". */

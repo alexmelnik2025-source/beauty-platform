@@ -87,6 +87,12 @@ const labels = {
   uk: ['вільно', 'мало', 'багато', 'усе зайнято', 'зачинено'],
   ru: ['свободно', 'мало', 'много', 'всё занято', 'закрыто'],
   en: ['free', 'low', 'high', 'full', 'closed'],
+  lt: ['laisva', 'mažai', 'daug', 'pilna', 'uždaryta'],
+  de: ['frei', 'gering', 'hoch', 'ausgebucht', 'geschlossen'],
+  fr: ['libre', 'faible', 'élevée', 'complet', 'fermé'],
+  es: ['libre', 'baja', 'alta', 'completo', 'cerrado'],
+  it: ['libero', 'bassa', 'alta', 'completo', 'chiuso'],
+  pt: ['livre', 'baixa', 'alta', 'completa', 'encerrado'],
 };
 const levels = [
   [0, 'empty'],

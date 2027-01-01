@@ -15,6 +15,12 @@ const messages = {
   en: ['Change cancelled', 'Change this setting and save again.'],
   uk: ['Зміну скасовано', 'Змініть це налаштування та збережіть ще раз.'],
   ru: ['Изменение отменено', 'Измените эту настройку и сохраните ещё раз.'],
+  lt: ['Pakeitimas atšauktas', 'Pakeiskite šį nustatymą ir išsaugokite dar kartą.'],
+  de: ['Änderung abgebrochen', 'Ändern Sie diese Einstellung und speichern Sie erneut.'],
+  fr: ['Modification annulée', 'Modifiez ce réglage et enregistrez à nouveau.'],
+  es: ['Cambio anulado', 'Cambie este ajuste y guarde de nuevo.'],
+  it: ['Modifica annullata', 'Modifichi questa impostazione e salvi di nuovo.'],
+  pt: ['Alteração cancelada', 'Altere esta definição e guarde novamente.'],
 } as const;
 
 it('covers every salon language and setup key', () => {

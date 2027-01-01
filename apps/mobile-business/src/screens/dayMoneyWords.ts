@@ -24,4 +24,28 @@ export const dayMoneyWords = {
     services: 'Hizmetler',
     products: 'Kozmetik',
   },
+  lt: {
+    services: 'Paslaugos',
+    products: 'Kosmetika',
+  },
+  de: {
+    services: 'Leistungen',
+    products: 'Kosmetik',
+  },
+  fr: {
+    services: 'Prestations',
+    products: 'Cosmétiques',
+  },
+  es: {
+    services: 'Servicios',
+    products: 'Cosmética',
+  },
+  it: {
+    services: 'Servizi',
+    products: 'Cosmetici',
+  },
+  pt: {
+    services: 'Serviços',
+    products: 'Cosmética',
+  },
 };

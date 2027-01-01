@@ -7,6 +7,12 @@ const messages = {
   en: 'Change cancelled. The original time and specialist are unchanged.',
   ru: 'Изменение отменено. Время и мастер остались прежними.',
   uk: 'Зміну скасовано. Час і майстер залишилися без змін.',
+  lt: 'Pakeitimas atšauktas. Ankstesnis laikas lieka.',
+  de: 'Änderung abgebrochen. Der bisherige Termin bleibt unverändert.',
+  fr: 'Modification annulée. Le rendez-vous reste inchangé.',
+  es: 'Cambio anulado. La cita sigue como estaba.',
+  it: 'Modifica annullata. L’appuntamento resta invariato.',
+  pt: 'Alteração cancelada. A marcação mantém-se como estava.',
 };
 
 it.each(LOCALES)('confirms the original appointment is unchanged in %s', (locale) => {

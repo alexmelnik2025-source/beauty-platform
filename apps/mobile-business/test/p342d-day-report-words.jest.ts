@@ -34,6 +34,42 @@ const expected = {
     products: ['products', 'product', 'products', 'products', 'products'],
     street: 'Walk-in customer',
   },
+  lt: {
+    clients: ['klientų', 'klientas', 'klientai', 'klientai', 'klientai'],
+    services: ['paslaugų', 'paslauga', 'paslaugos', 'paslaugos', 'paslaugos'],
+    products: ['prekių', 'prekė', 'prekės', 'prekės', 'prekės'],
+    street: 'Klientas iš gatvės',
+  },
+  de: {
+    clients: ['Kunden', 'Kunde', 'Kunden', 'Kunden', 'Kunden'],
+    services: ['Leistungen', 'Leistung', 'Leistungen', 'Leistungen', 'Leistungen'],
+    products: ['Produkte', 'Produkt', 'Produkte', 'Produkte', 'Produkte'],
+    street: 'Laufkunde',
+  },
+  fr: {
+    clients: ['client', 'client', 'clients', 'clients', 'clients'],
+    services: ['prestation', 'prestation', 'prestations', 'prestations', 'prestations'],
+    products: ['produit', 'produit', 'produits', 'produits', 'produits'],
+    street: 'Client de passage',
+  },
+  es: {
+    clients: ['clientes', 'cliente', 'clientes', 'clientes', 'clientes'],
+    services: ['servicios', 'servicio', 'servicios', 'servicios', 'servicios'],
+    products: ['productos', 'producto', 'productos', 'productos', 'productos'],
+    street: 'Cliente de paso',
+  },
+  it: {
+    clients: ['clienti', 'cliente', 'clienti', 'clienti', 'clienti'],
+    services: ['servizi', 'servizio', 'servizi', 'servizi', 'servizi'],
+    products: ['prodotti', 'prodotto', 'prodotti', 'prodotti', 'prodotti'],
+    street: 'Cliente di passaggio',
+  },
+  pt: {
+    clients: ['clientes', 'cliente', 'clientes', 'clientes', 'clientes'],
+    services: ['serviços', 'serviço', 'serviços', 'serviços', 'serviços'],
+    products: ['produtos', 'produto', 'produtos', 'produtos', 'produtos'],
+    street: 'Cliente de passagem',
+  },
 };
 
 it.each(LOCALES)('keeps counts attached to the correct report words in %s', (locale) => {
@@ -128,6 +164,12 @@ it.each(LOCALES)('labels both commissions for an unnamed specialist in %s', (loc
     uk: ['З послуг, 50%', 'З товарів, 10%'],
     ru: ['С услуг, 50%', 'С товаров, 10%'],
     en: ['From services, 50%', 'From products, 10%'],
+    lt: ['Iš paslaugų, 50%', 'Iš prekių, 10%'],
+    de: ['Aus Leistungen, 50%', 'Aus Produkten, 10%'],
+    fr: ['Des prestations, 50%', 'Des produits, 10%'],
+    es: ['De servicios, 50%', 'De productos, 10%'],
+    it: ['Dai servizi, 50%', 'Dai prodotti, 10%'],
+    pt: ['De serviços, 50%', 'De produtos, 10%'],
   };
   expect(percent).toBeNull();
   expect(parts.map((part) => withPercent(part.label, part.percent))).toEqual(labels[locale]);

@@ -5,7 +5,18 @@ import type { Locale } from '../api';
 import { LANGUAGE_NAMES, LOCALES, pickLocale, type Dictionary } from '../i18n';
 import { Button, colors, ErrorText, Pressable } from '../ui';
 
-const codes: Record<Locale, string> = { pl: 'PL', uk: 'UA', ru: 'RU', en: 'EN' };
+const codes: Record<Locale, string> = {
+  pl: 'PL',
+  uk: 'UA',
+  ru: 'RU',
+  en: 'EN',
+  lt: 'LT',
+  de: 'DE',
+  fr: 'FR',
+  es: 'ES',
+  it: 'IT',
+  pt: 'PT',
+};
 
 export const LanguagePicker = memo(function LanguagePicker({
   t,

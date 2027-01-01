@@ -109,6 +109,16 @@ const translations = {
   en: ['Change this setting and save again.', '+ Add step', 'Remove step'],
   uk: ['Змініть це налаштування та збережіть ще раз.', '+ Додати щабель', 'Прибрати щабель'],
   ru: ['Измените эту настройку и сохраните ещё раз.', '+ Добавить ступень', 'Убрать ступень'],
+  lt: ['Pakeiskite šį nustatymą ir išsaugokite dar kartą.', '+ Pridėti ribą', 'Pašalinti ribą'],
+  de: [
+    'Ändern Sie diese Einstellung und speichern Sie erneut.',
+    '+ Stufe hinzufügen',
+    'Stufe entfernen',
+  ],
+  fr: ['Modifiez ce réglage et enregistrez à nouveau.', '+ Ajouter un seuil', 'Supprimer le seuil'],
+  es: ['Cambie este ajuste y guarde de nuevo.', '+ Añadir tramo', 'Quitar tramo'],
+  it: ['Modifichi questa impostazione e salvi di nuovo.', '+ Aggiungi soglia', 'Rimuovi soglia'],
+  pt: ['Altere esta definição e guarde novamente.', '+ Adicionar escalão', 'Remover escalão'],
 } as const;
 
 it.each(LOCALES)(

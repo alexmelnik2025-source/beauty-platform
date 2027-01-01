@@ -1,4 +1,5 @@
 import { ApiError, type CustomerDetail, type Locale } from './api';
+import { apiLocale, LOCALES } from './i18n';
 import { checkNewClient, type ClientProblem } from './newVisit';
 import { normalizePhone } from './phone';
 
@@ -9,7 +10,7 @@ import { normalizePhone } from './phone';
  */
 
 /** Languages a client's messages can be in, as the card offers them. */
-export const CLIENT_LANGUAGES: Locale[] = ['pl', 'uk', 'ru', 'en'];
+export const CLIENT_LANGUAGES = LOCALES.map(apiLocale);
 
 export interface ContactsForm {
   name: string;
@@ -34,7 +35,7 @@ export interface ContactsChange {
 }
 
 export function emptyContacts(locale: Locale): ContactsForm {
-  return { name: '', phone: '', email: '', locale };
+  return { name: '', phone: '', email: '', locale: apiLocale(locale) };
 }
 
 export function contactsForm(client: CustomerDetail): ContactsForm {

@@ -1,3 +1,5 @@
+import { pluralForm } from '../plural';
+
 export const calendarHeaderWords = {
   pl: {
     missingServiceName: 'Brak nazwy usługi',
@@ -65,16 +67,77 @@ export const calendarHeaderWords = {
     tillClosed: 'kasa kapalı',
     visits: { one: 'randevu', few: 'randevu', other: 'randevu' },
   },
+  lt: {
+    missingServiceName: 'Nėra paslaugos pavadinimo',
+    byStaff: 'Pagal specialistus',
+    title: 'Dienos suvestinė',
+    open: 'Atidaryti',
+    back: 'Kalendorius',
+    all: 'Visi',
+    tillOpen: 'kasa atidaryta',
+    tillClosed: 'kasa uždaryta',
+    visits: { one: 'vizitas', few: 'vizitai', other: 'vizitų' },
+  },
+  de: {
+    missingServiceName: 'Name der Leistung fehlt',
+    byStaff: 'Nach Fachkraft',
+    title: 'Tagesübersicht',
+    open: 'Öffnen',
+    back: 'Kalender',
+    all: 'Alle',
+    tillOpen: 'Kasse offen',
+    tillClosed: 'Kasse geschlossen',
+    visits: { one: 'Termin', few: 'Termine', other: 'Termine' },
+  },
+  fr: {
+    missingServiceName: 'Nom de la prestation manquant',
+    byStaff: 'Par spécialiste',
+    title: 'Bilan du jour',
+    open: 'Ouvrir',
+    back: 'Calendrier',
+    all: 'Tous',
+    tillOpen: 'caisse ouverte',
+    tillClosed: 'caisse clôturée',
+    visits: { one: 'rendez-vous', few: 'rendez-vous', other: 'rendez-vous' },
+  },
+  es: {
+    missingServiceName: 'Falta el nombre del servicio',
+    byStaff: 'Por especialista',
+    title: 'Resumen del día',
+    open: 'Abrir',
+    back: 'Calendario',
+    all: 'Todos',
+    tillOpen: 'caja abierta',
+    tillClosed: 'caja cerrada',
+    visits: { one: 'cita', few: 'citas', other: 'citas' },
+  },
+  it: {
+    missingServiceName: 'Manca il nome del servizio',
+    byStaff: 'Per specialista',
+    title: 'Riepilogo del giorno',
+    open: 'Apri',
+    back: 'Calendario',
+    all: 'Tutti',
+    tillOpen: 'cassa aperta',
+    tillClosed: 'cassa chiusa',
+    visits: { one: 'appuntamento', few: 'appuntamenti', other: 'appuntamenti' },
+  },
+  pt: {
+    missingServiceName: 'Falta o nome do serviço',
+    byStaff: 'Por especialista',
+    title: 'Resumo do dia',
+    open: 'Abrir',
+    back: 'Calendário',
+    all: 'Todos',
+    tillOpen: 'caixa aberta',
+    tillClosed: 'caixa fechada',
+    visits: { one: 'marcação', few: 'marcações', other: 'marcações' },
+  },
 };
 
 export function visitCount(count: number, locale: keyof typeof calendarHeaderWords) {
-  // Hermes versions without Intl.PluralRules still need the integer forms.
-  const last = count % 10;
-  const lastTwo = count % 100;
-  const eastSlavic = locale === 'ru' || locale === 'uk';
-  const one = eastSlavic ? last === 1 && lastTwo !== 11 : count === 1;
-  const few =
-    (eastSlavic || locale === 'pl') && last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14);
+  const form =
+    locale === 'sq' || locale === 'tr' ? count === 1 && 'one' : pluralForm(locale, count);
   const words = calendarHeaderWords[locale].visits;
-  return count + ' ' + (one ? words.one : few ? words.few : words.other);
+  return count + ' ' + (form === 'one' ? words.one : form === 'few' ? words.few : words.other);
 }

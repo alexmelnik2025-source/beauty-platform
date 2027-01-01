@@ -94,7 +94,18 @@ export const CURRENCIES = [
   'RUB',
 ] as const satisfies readonly Currency[];
 
-const INTL_LOCALE: Record<Locale, string> = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' };
+const INTL_LOCALE: Record<Locale, string> = {
+  pl: 'pl-PL',
+  uk: 'uk-UA',
+  ru: 'ru-RU',
+  en: 'en-GB',
+  lt: 'lt-LT',
+  de: 'de-DE',
+  fr: 'fr-FR',
+  es: 'es-ES',
+  it: 'it-IT',
+  pt: 'pt-PT',
+};
 
 /** Intl.DisplayNames when the phone's JavaScript has it (Hermes may not), otherwise null. */
 function displayName(locale: Locale, type: 'region' | 'currency', code: string): string | null {

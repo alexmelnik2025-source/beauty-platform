@@ -202,7 +202,18 @@ describe('the menu row', () => {
   });
   it('is named by the switch in every language', () => {
     // Polish puts the name in the accusative there: „Moją analizę”.
-    const names = { pl: 'Moją analizę', en: 'My analysis', uk: 'Мій аналіз', ru: 'Мой анализ' };
+    const names = {
+      pl: 'Moją analizę',
+      en: 'My analysis',
+      uk: 'Мій аналіз',
+      ru: 'Мой анализ',
+      lt: 'Mano analizę',
+      de: 'Meine Auswertung',
+      fr: 'Mes statistiques',
+      es: 'Mi análisis',
+      it: 'Le mie statistiche',
+      pt: 'A minha análise',
+    };
     for (const locale of LOCALES)
       expect(JSON.stringify(DICTIONARIES[locale])).toMatch(
         new RegExp(`"viewOwnEarnings":"[^"]*${names[locale]}`),

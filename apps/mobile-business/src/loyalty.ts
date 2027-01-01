@@ -17,7 +17,18 @@ import { fill, type Dictionary } from './i18n';
  * cabinet. No React Native here — tested in Vitest (test/loyalty.test.ts).
  */
 
-const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
+const INTL_LOCALE = {
+  pl: 'pl-PL',
+  uk: 'uk-UA',
+  ru: 'ru-RU',
+  en: 'en-GB',
+  lt: 'lt-LT',
+  de: 'de-DE',
+  fr: 'fr-FR',
+  es: 'es-ES',
+  it: 'it-IT',
+  pt: 'pt-PT',
+} as const;
 
 /** Owners and managers only (the API says the same: staff never create stamps or points). */
 export function mayManageLoyalty(role: 'owner' | 'manager' | 'staff'): boolean {

@@ -132,6 +132,12 @@ export const waitlistChanged = {
   en: 'The waitlist has changed. Go back to the list and check the client’s status.',
   uk: 'Список очікування змінився. Поверніться до списку й перевірте статус клієнта.',
   ru: 'Лист ожидания изменился. Вернитесь к списку и проверьте статус клиента.',
+  lt: 'Laukimo sąrašas pasikeitė. Grįžkite į sąrašą ir patikrinkite kliento būseną.',
+  de: 'Die Warteliste hat sich geändert. Gehen Sie zurück zur Liste und prüfen Sie den Status des Kunden.',
+  fr: 'La liste d’attente a changé. Revenez à la liste et vérifiez le statut du client.',
+  es: 'La lista de espera ha cambiado. Vuelva a la lista y compruebe el estado del cliente.',
+  it: 'La lista d’attesa è cambiata. Torni all’elenco e controlli lo stato del cliente.',
+  pt: 'A lista de espera mudou. Volte à lista e verifique o estado do cliente.',
 } satisfies Record<Locale, string>;
 
 export function canBookEntry(entry: WaitlistEntry) {

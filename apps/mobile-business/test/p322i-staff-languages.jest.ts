@@ -95,6 +95,12 @@ it.each(LOCALES)(
       uk: 'Розмовляє: українською, білоруською',
       ru: 'Говорит: по-украински, по-белорусски',
       en: 'Speaks: Ukrainian, Belarusian',
+      lt: 'Kalba: ukrainiečių, baltarusių',
+      de: 'Spricht: Ukrainisch, Belarussisch',
+      fr: 'Parle: ukrainien, biélorusse',
+      es: 'Habla: ucraniano, bielorruso',
+      it: 'Parla: ucraino, bielorusso',
+      pt: 'Fala: ucraniano, bielorrusso',
     };
     expect(staffLanguageCodes(['be', 'uk', 'xx', 'uk'], locale)).toEqual({
       text: 'UA BY',

@@ -78,7 +78,7 @@ export function activeServices(services: ServiceList): ServiceList {
 
 /** Zloty prices read "120 zł" in every language, as in the client app. */
 export function priceLocale(currency: string, locale: Locale): Locale {
-  return moneyLocale(currency, locale) === locale ? locale : 'pl';
+  return moneyLocale(currency, 'en') === 'en' ? locale : 'pl';
 }
 
 /** "120 zł" in the list of services: whole amounts without the cents. */

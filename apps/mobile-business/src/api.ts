@@ -64,7 +64,7 @@ export type CounterSale = components['schemas']['CounterSale'];
 export type CounterSaleBody =
   paths['/v1/organizations/{orgId}/locations/{locationId}/counter-sales']['post']['requestBody']['content']['application/json'];
 export type ShopOrders = components['schemas']['ShopOrders'];
-export type Locale = 'pl' | 'uk' | 'ru' | 'en';
+export type Locale = 'pl' | 'uk' | 'ru' | 'en' | 'lt' | 'de' | 'fr' | 'es' | 'it' | 'pt';
 export type LocationList = components['schemas']['LocationList'];
 export type LocationCountry = components['schemas']['LocationCountries'][number];
 export type { LegalTemplates };

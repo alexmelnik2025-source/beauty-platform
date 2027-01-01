@@ -91,4 +91,156 @@ export const alertSettingsWords = {
     save: 'Сохранить',
     saved: 'Сохранено.',
   },
+  lt: {
+    conflict: 'Kažkas pakeitė nustatymus. Prieš išsaugodami patikrinkite naujausias reikšmes.',
+    title: 'Pranešimų nustatymai',
+    morningSummary:
+      'Dienos planas 8:30 – vizitai, nauji klientai, gėrimai, paruošiamos prekės (kiekvienas specialistas gauna savo dieną)',
+    unclosedVisits: '22:00 – šiandienos vizitai, kurie neužbaigti',
+    awaitingApproval: 'Internetinė rezervacija laukia patvirtinimo',
+    after: 'Priminti po',
+    hours: '{n} val.',
+    lowStock: 'Baigiasi prekė (riba nustatoma prie prekės)',
+    shopOrders: 'Naujas parduotuvės užsakymas ir kliento atšauktas užsakymas',
+    syncFailure:
+      'Sinchronizavimas su Base nepavyksta 2 kartus iš eilės (savininkui, taip pat el. paštu)',
+    monthlySummary:
+      'Mėnesio suvestinė 1 dieną 9:00 – pajamos, išmokos, neatvykimai (savininkui, taip pat el. paštu)',
+    masterStatement:
+      'Atsiskaitymas kiekvienam specialistui 1 dieną 9:00 – tik jo vizitai ir išmoka (taip pat el. paštu)',
+    noShowRebookOffer: 'Mygtukas „Siųsti naujo laiko pasiūlymą“ prie vizito „Neatvyko“',
+    noShowRebookOfferHint:
+      'Klientas gaus el. laišką su rezervacijos nuoroda tik vieną kartą už vizitą.',
+    tillDifference: '„Uždaryti kasą“: įspėti, kai grynųjų ar kortelių skirtumas viršija',
+    tillDifferenceValue: '{amount} zł',
+    save: 'Išsaugoti',
+    saved: 'Išsaugota.',
+  },
+  de: {
+    conflict:
+      'Jemand hat die Einstellungen geändert. Prüfen Sie die aktuellen Werte, bevor Sie speichern.',
+    title: 'Benachrichtigungen einstellen',
+    morningSummary:
+      'Tagesplan um 8:30 Uhr – Termine, neue Kunden, Getränke, vorzubereitende Produkte (jede Fachkraft erhält ihren Tag)',
+    unclosedVisits: 'Um 22:00 Uhr – heutige Termine, die nicht abgeschlossen sind',
+    awaitingApproval: 'Onlinebuchung wartet auf Annahme',
+    after: 'Erinnern nach',
+    hours: '{n} Std.',
+    lowStock: 'Produkt geht zur Neige (Grenzwert beim Produkt einstellen)',
+    shopOrders: 'Neue Shop-Bestellung und vom Kunden stornierte Bestellung',
+    syncFailure:
+      'Synchronisierung mit Base schlägt zweimal in Folge fehl (Inhaber, auch per E-Mail)',
+    monthlySummary:
+      'Monatsübersicht am 1. um 9:00 Uhr – Umsatz, Auszahlungen, versäumte Termine (Inhaber, auch per E-Mail)',
+    masterStatement:
+      'Abrechnung für jede Fachkraft am 1. um 9:00 Uhr – nur eigene Termine und Auszahlung (auch per E-Mail)',
+    noShowRebookOffer: 'Schaltfläche „Neuen Termin vorschlagen“ bei „Nicht erschienen“',
+    noShowRebookOfferHint: 'Der Kunde erhält pro Termin nur eine E-Mail mit Buchungslink.',
+    tillDifference:
+      '„Kasse abschließen“: warnen, wenn die Differenz bei Bargeld oder Karte größer ist als',
+    tillDifferenceValue: '{amount} zł',
+    save: 'Speichern',
+    saved: 'Gespeichert.',
+  },
+  fr: {
+    conflict:
+      'Quelqu’un a modifié les réglages. Vérifiez les dernières valeurs avant d’enregistrer.',
+    title: 'Réglages des notifications',
+    morningSummary:
+      'Plan du jour à 8:30 – rendez-vous, nouveaux clients, boissons, produits à préparer (chaque spécialiste reçoit sa journée)',
+    unclosedVisits: 'À 22:00 – les rendez-vous du jour non clôturés',
+    awaitingApproval: 'Une réservation en ligne attend votre accord',
+    after: 'Rappeler après',
+    hours: '{n} h',
+    lowStock: 'Un produit s’épuise (seuil à régler sur le produit)',
+    shopOrders: 'Nouvelle commande en boutique et commande annulée par le client',
+    syncFailure:
+      'La synchronisation avec Base échoue 2 fois de suite (propriétaire, aussi par e-mail)',
+    monthlySummary:
+      'Bilan du mois le 1er à 9:00 – recettes, versements, absences (propriétaire, aussi par e-mail)',
+    masterStatement:
+      'Relevé pour chaque spécialiste le 1er à 9:00 – seulement ses rendez-vous et son versement (aussi par e-mail)',
+    noShowRebookOffer: 'Bouton « Proposer une nouvelle date » pour un rendez-vous « Absence »',
+    noShowRebookOfferHint:
+      'Le client reçoit un seul e-mail avec le lien de réservation par rendez-vous.',
+    tillDifference: '« Clôturer la caisse » : avertir si l’écart en espèces ou carte dépasse',
+    tillDifferenceValue: '{amount} zł',
+    save: 'Enregistrer',
+    saved: 'Enregistré.',
+  },
+  es: {
+    conflict: 'Alguien cambió los ajustes. Compruebe los valores más recientes antes de guardar.',
+    title: 'Ajustes de notificaciones',
+    morningSummary:
+      'Plan del día a las 8:30: citas, clientes nuevos, bebidas, productos por preparar (cada especialista recibe su día)',
+    unclosedVisits: 'A las 22:00: citas de hoy sin cerrar',
+    awaitingApproval: 'Una reserva en línea espera aprobación',
+    after: 'Recordar tras',
+    hours: '{n} h',
+    lowStock: 'Se acaba un producto (el límite se ajusta en el producto)',
+    shopOrders: 'Nuevo pedido en la tienda y pedido anulado por el cliente',
+    syncFailure:
+      'La sincronización con Base falla 2 veces seguidas (propietario, también por correo)',
+    monthlySummary:
+      'Resumen del mes el día 1 a las 9:00: ingresos, pagos, inasistencias (propietario, también por correo)',
+    masterStatement:
+      'Liquidación para cada especialista el día 1 a las 9:00: solo sus citas y su pago (también por correo)',
+    noShowRebookOffer: 'Botón «Proponer otra fecha» en una cita «No asistió»',
+    noShowRebookOfferHint: 'El cliente recibe un solo correo con el enlace de reserva por cita.',
+    tillDifference: '«Cerrar caja»: avisar si la diferencia de efectivo o tarjeta supera',
+    tillDifferenceValue: '{amount} zł',
+    save: 'Guardar',
+    saved: 'Guardado.',
+  },
+  it: {
+    conflict:
+      'Qualcuno ha modificato le impostazioni. Controlli i valori aggiornati prima di salvare.',
+    title: 'Impostazioni delle notifiche',
+    morningSummary:
+      'Piano del giorno alle 8:30: appuntamenti, nuovi clienti, bevande, prodotti da preparare (ogni specialista riceve la propria giornata)',
+    unclosedVisits: 'Alle 22:00: appuntamenti di oggi non chiusi',
+    awaitingApproval: 'Una prenotazione online attende l’approvazione',
+    after: 'Ricorda dopo',
+    hours: '{n} h',
+    lowStock: 'Un prodotto sta finendo (la soglia si imposta sul prodotto)',
+    shopOrders: 'Nuovo ordine nel negozio e ordine annullato dal cliente',
+    syncFailure:
+      'La sincronizzazione con Base fallisce 2 volte di seguito (titolare, anche via email)',
+    monthlySummary:
+      'Riepilogo del mese il giorno 1 alle 9:00: ricavi, pagamenti, assenze (titolare, anche via email)',
+    masterStatement:
+      'Rendiconto per ogni specialista il giorno 1 alle 9:00: solo i suoi appuntamenti e il pagamento (anche via email)',
+    noShowRebookOffer: 'Pulsante «Proponi una nuova data» su un appuntamento «Assente»',
+    noShowRebookOfferHint:
+      'Il cliente riceve una sola email con il link di prenotazione per appuntamento.',
+    tillDifference: '«Chiudi cassa»: avvisa se la differenza in contanti o carta supera',
+    tillDifferenceValue: '{amount} zł',
+    save: 'Salva',
+    saved: 'Salvato.',
+  },
+  pt: {
+    conflict: 'Alguém alterou as definições. Verifique os valores mais recentes antes de guardar.',
+    title: 'Definições de notificações',
+    morningSummary:
+      'Plano do dia às 8:30: marcações, clientes novos, bebidas, produtos a preparar (cada especialista recebe o seu dia)',
+    unclosedVisits: 'Às 22:00: marcações de hoje por fechar',
+    awaitingApproval: 'Uma marcação online aguarda aprovação',
+    after: 'Lembrar após',
+    hours: '{n} h',
+    lowStock: 'Um produto está a acabar (o limite define-se no produto)',
+    shopOrders: 'Nova encomenda na loja e encomenda cancelada pelo cliente',
+    syncFailure:
+      'A sincronização com o Base falha 2 vezes seguidas (proprietário, também por email)',
+    monthlySummary:
+      'Resumo do mês no dia 1 às 9:00: receita, pagamentos, faltas (proprietário, também por email)',
+    masterStatement:
+      'Extrato de cada especialista no dia 1 às 9:00: só as suas marcações e pagamento (também por email)',
+    noShowRebookOffer: 'Botão «Propor nova data» numa marcação «Falta»',
+    noShowRebookOfferHint:
+      'O cliente recebe um só email com a ligação para marcar por cada marcação.',
+    tillDifference: '«Fechar caixa»: avisar se a diferença em dinheiro ou cartão ultrapassar',
+    tillDifferenceValue: '{amount} zł',
+    save: 'Guardar',
+    saved: 'Guardado.',
+  },
 } as const;

@@ -20,7 +20,18 @@ export function replyProblem(text: string) {
   return null;
 }
 
-const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
+const INTL_LOCALE = {
+  pl: 'pl-PL',
+  uk: 'uk-UA',
+  ru: 'ru-RU',
+  en: 'en-GB',
+  lt: 'lt-LT',
+  de: 'de-DE',
+  fr: 'fr-FR',
+  es: 'es-ES',
+  it: 'it-IT',
+  pt: 'pt-PT',
+} as const;
 
 /** An older page is added below; a review already shown is not repeated. */
 export function appendReviews(shown: Review[], page: Review[] | null | undefined): Review[] {

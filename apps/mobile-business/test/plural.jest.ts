@@ -12,7 +12,7 @@ import { quantity } from '../src/settlement';
 
 jest.mock('react-native', () => jest.requireActual('react-native-web'));
 it.each(LOCALES)('matches browser plural forms for integer counts in %s', (locale) => {
-  const rules = new BrowserPluralRules(locale);
+  const rules = new BrowserPluralRules(locale === 'pt' ? 'pt-PT' : locale);
   for (let n = 0; n <= 130; n += 1) {
     expect(pluralForm(locale, n)).toBe(rules.select(n));
   }

@@ -35,6 +35,36 @@ const units: Record<Locale, Record<RuleUnit, { one: string; few?: string; many: 
     hour: { one: 'hour', many: 'hours' },
     day: { one: 'day', many: 'days' },
   },
+  lt: {
+    minute: { one: 'minutę', few: 'minutes', many: 'minučių' },
+    hour: { one: 'valandą', few: 'valandas', many: 'valandų' },
+    day: { one: 'dieną', few: 'dienas', many: 'dienų' },
+  },
+  de: {
+    minute: { one: 'Minute', few: 'Minuten', many: 'Minuten' },
+    hour: { one: 'Stunde', few: 'Stunden', many: 'Stunden' },
+    day: { one: 'Tag', few: 'Tage', many: 'Tage' },
+  },
+  fr: {
+    minute: { one: 'minute', few: 'minutes', many: 'minutes' },
+    hour: { one: 'heure', few: 'heures', many: 'heures' },
+    day: { one: 'jour', few: 'jours', many: 'jours' },
+  },
+  es: {
+    minute: { one: 'minuto', few: 'minutos', many: 'minutos' },
+    hour: { one: 'hora', few: 'horas', many: 'horas' },
+    day: { one: 'día', few: 'días', many: 'días' },
+  },
+  it: {
+    minute: { one: 'minuto', few: 'minuti', many: 'minuti' },
+    hour: { one: 'ora', few: 'ore', many: 'ore' },
+    day: { one: 'giorno', few: 'giorni', many: 'giorni' },
+  },
+  pt: {
+    minute: { one: 'minuto', few: 'minutos', many: 'minutos' },
+    hour: { one: 'hora', few: 'horas', many: 'horas' },
+    day: { one: 'dia', few: 'dias', many: 'dias' },
+  },
 };
 
 /** The largest unit that gives a whole number: 120 → 2 hours, 90 → 90 minutes. */

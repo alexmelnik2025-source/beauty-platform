@@ -45,6 +45,60 @@ export const placeWords = {
     noAddress: 'Сначала впишите улицу с номером и город.',
     show: 'Показать на карте',
   },
+  lt: {
+    find: 'Rasti pagal adresą',
+    found: 'Rasta. Patikrinkite vietą žemėlapyje ir išsaugokite.',
+    unknown:
+      'Žemėlapis nežino šio adreso. Patikrinkite gatvę, numerį ir miestą arba žemiau įveskite koordinates.',
+    failed: 'Nepavyko patikrinti adreso. Bandykite dar kartą.',
+    noAddress: 'Pirmiausia įveskite gatvę su numeriu ir miestą.',
+    show: 'Rodyti žemėlapyje',
+  },
+  de: {
+    find: 'Nach Adresse suchen',
+    found: 'Gefunden. Prüfen Sie den Ort auf der Karte und speichern Sie.',
+    unknown:
+      'Die Karte kennt diese Adresse nicht. Prüfen Sie Straße, Hausnummer und Ort oder geben Sie unten die Koordinaten ein.',
+    failed: 'Die Adresse konnte nicht geprüft werden. Versuchen Sie es erneut.',
+    noAddress: 'Geben Sie zuerst Straße, Hausnummer und Ort ein.',
+    show: 'Auf der Karte zeigen',
+  },
+  fr: {
+    find: 'Trouver par adresse',
+    found: 'Trouvé. Vérifiez l’emplacement sur la carte et enregistrez.',
+    unknown:
+      'La carte ne connaît pas cette adresse. Vérifiez la rue, le numéro et la ville ou saisissez les coordonnées plus bas.',
+    failed: 'Impossible de vérifier l’adresse. Réessayez.',
+    noAddress: 'Saisissez d’abord la rue, le numéro et la ville.',
+    show: 'Voir sur la carte',
+  },
+  es: {
+    find: 'Buscar por dirección',
+    found: 'Encontrado. Compruebe el lugar en el mapa y guarde.',
+    unknown:
+      'El mapa no reconoce esta dirección. Compruebe la calle, el número y la ciudad o introduzca las coordenadas abajo.',
+    failed: 'No se pudo comprobar la dirección. Inténtelo de nuevo.',
+    noAddress: 'Introduzca primero la calle con el número y la ciudad.',
+    show: 'Ver en el mapa',
+  },
+  it: {
+    find: 'Trova per indirizzo',
+    found: 'Trovato. Controlli il punto sulla mappa e salvi.',
+    unknown:
+      'La mappa non riconosce questo indirizzo. Controlli via, numero e città o inserisca le coordinate qui sotto.',
+    failed: 'Impossibile verificare l’indirizzo. Riprovi.',
+    noAddress: 'Inserisca prima via, numero e città.',
+    show: 'Mostra sulla mappa',
+  },
+  pt: {
+    find: 'Pesquisar por morada',
+    found: 'Encontrado. Verifique o local no mapa e guarde.',
+    unknown:
+      'O mapa não reconhece esta morada. Verifique a rua, o número e a cidade ou introduza as coordenadas abaixo.',
+    failed: 'Não foi possível verificar a morada. Tente novamente.',
+    noAddress: 'Introduza primeiro a rua, o número e a cidade.',
+    show: 'Ver no mapa',
+  },
 } satisfies Record<Locale, Record<string, string>>;
 
 /** The salon's place for the clients' map, from the address it has already typed (28.12.2026). */

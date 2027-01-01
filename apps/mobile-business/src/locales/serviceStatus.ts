@@ -5,4 +5,10 @@ export const disabledServiceLabel = {
   en: 'Disabled',
   uk: 'Вимкнена',
   ru: 'Выключена',
+  lt: 'Išjungta',
+  de: 'Deaktiviert',
+  fr: 'Désactivée',
+  es: 'Desactivado',
+  it: 'Disattivato',
+  pt: 'Desativado',
 } satisfies Record<Locale, string>;

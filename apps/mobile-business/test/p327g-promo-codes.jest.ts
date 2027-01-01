@@ -101,6 +101,12 @@ const labels = {
   en: ['Code', 'YYYY-MM-DD', 'Uses: 0 of 1'],
   uk: ['Код', 'РРРР-ММ-ДД', 'Використань: 0 з 1'],
   ru: ['Код', 'ГГГГ-ММ-ДД', 'Использований: 0 из 1'],
+  lt: ['Kodas', 'MMMM-MM-DD', 'Panaudota: 0 iš 1'],
+  de: ['Code', 'JJJJ-MM-TT', 'Nutzungen: 0 von 1'],
+  fr: ['Code', 'AAAA-MM-JJ', 'Utilisations: 0 sur 1'],
+  es: ['Código', 'AAAA-MM-DD', 'Usos: 0 de 1'],
+  it: ['Codice', 'AAAA-MM-GG', 'Utilizzi: 0 di 1'],
+  pt: ['Código', 'AAAA-MM-DD', 'Utilizações: 0 de 1'],
 } as const;
 
 it.each(LOCALES)('provides nonblank copy and matching field guidance in %s', (locale) => {

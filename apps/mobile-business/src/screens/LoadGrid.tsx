@@ -6,7 +6,7 @@ import { Image, Platform, StyleSheet, Text, useWindowDimensions, View } from 're
 import type { Locale } from '../api';
 import { bestWindows, loadHours, type LoadDay } from '../calendarLoad';
 import { clock, minutes } from '../calendarTouch';
-import { dayTitle, timeIn } from '../day';
+import { dayTitle, INTL_LOCALE, timeIn } from '../day';
 import { fill, type Dictionary } from '../i18n';
 import { Pressable } from '../ui';
 import { weekDayDescription } from '../week';
@@ -85,7 +85,7 @@ export const LoadGrid = memo(function LoadGrid({
   const ink = { color: theme.ink };
   const muted = { color: theme.muted };
   const format = (weekday: 'short' | 'long') =>
-    new Intl.DateTimeFormat(locale, { weekday, timeZone: 'UTC' });
+    new Intl.DateTimeFormat(INTL_LOCALE[locale], { weekday, timeZone: 'UTC' });
   const short = format('short');
   const long = format('long');
   const names = days.slice(0, 7).map((d) => long.format(new Date(d.date)));

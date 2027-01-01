@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import type { Locale } from '../api';
-import { addDays, dayTitle } from '../day';
+import { addDays, dayTitle, INTL_LOCALE } from '../day';
 import type { Dictionary } from '../i18n';
 import { Button, colors, Pressable } from '../ui';
 import { ClientFiltersSheet } from './ClientFiltersSheet';
@@ -61,7 +61,7 @@ export function CalendarHeader(props: {
     onDate(day);
   };
   const format = (day: string, options: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, {
+    new Intl.DateTimeFormat(INTL_LOCALE[locale], {
       timeZone: 'UTC',
       ...options,
     }).format(new Date(day));

@@ -6,6 +6,7 @@ import { todayIn } from '../src/day';
 import { olderReport, type DayReport as Report } from '../src/dayReport';
 import { DICTIONARIES, LOCALES } from '../src/i18n';
 import { DayReport } from '../src/screens/DayReport';
+import { pluralForm } from '../src/plural';
 import { dayReportWords } from '../src/screens/dayReportWords';
 
 const mockFullRows = new Set<ReactNode>();
@@ -127,7 +128,9 @@ afterEach(async () => {
 it.each(LOCALES)('shows zero totals and an empty team at 320px and 200%% in %s', async (locale) => {
   read.mockResolvedValue(empty);
   await render({ locale, t: DICTIONARIES[locale] });
-  expect(mockLabels.get('day-top')).toContain('0\u00a0' + dayReportWords[locale].serviceForms[2]);
+  expect(mockLabels.get('day-top')).toContain(
+    '0\u00a0' + dayReportWords[locale].serviceForms[locale === 'fr' ? 0 : 2],
+  );
   await press('day-top');
   expect(visible()).toContain(DICTIONARIES[locale].accounting.empty);
   expect(visible()).not.toMatch(/NaN|undefined/);
@@ -243,7 +246,8 @@ it.each(LOCALES)('reads both counts on the team button in %s', async (locale) =>
   for (const n of [0, 1, 2, 5, 11, 12, 13, 14, 22]) {
     read.mockResolvedValueOnce({ ...empty, clients: n, services: n });
     await render({ locale, t: DICTIONARIES[locale], refresh: n });
-    const form = n === 1 ? 0 : locale !== 'en' && (n === 2 || n === 22) ? 1 : 2;
+    const plural = pluralForm(locale, n);
+    const form = plural === 'one' ? 0 : plural === 'few' ? 1 : 2;
     expect(mockLabels.get('day-top')).toContain(
       `${n}\u00a0${words.clientForms[form]} · ${n}\u00a0${words.serviceForms[form]}`,
     );

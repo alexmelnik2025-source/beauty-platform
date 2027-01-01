@@ -32,6 +32,48 @@ const expected = {
     page: 'На странице салона',
     shop: 'В магазине',
   },
+  lt: {
+    everyone: 'Specialistai: visi',
+    selected: (n: number) => `Specialistai: pasirinkta ${n}`,
+    hidden: 'Paslėpta',
+    page: 'Salono puslapyje',
+    shop: 'Parduotuvėje',
+  },
+  de: {
+    everyone: 'Fachkräfte: alle',
+    selected: (n: number) => `Fachkräfte: ${n} ausgewählt`,
+    hidden: 'Ausgeblendet',
+    page: 'Auf der Salonseite',
+    shop: 'Im Shop',
+  },
+  fr: {
+    everyone: 'Spécialistes : tous',
+    selected: (n: number) => `Spécialistes : ${n} sélectionnés`,
+    hidden: 'Masqué',
+    page: 'Sur la page du salon',
+    shop: 'Dans la boutique',
+  },
+  es: {
+    everyone: 'Especialistas: todos',
+    selected: (n: number) => `Especialistas: ${n} seleccionados`,
+    hidden: 'Oculto',
+    page: 'En la página del salón',
+    shop: 'En la tienda',
+  },
+  it: {
+    everyone: 'Specialisti: tutti',
+    selected: (n: number) => `Specialisti: ${n} selezionati`,
+    hidden: 'Nascosto',
+    page: 'Sulla pagina del salone',
+    shop: 'Nel negozio',
+  },
+  pt: {
+    everyone: 'Especialistas: todos',
+    selected: (n: number) => `Especialistas: ${n} selecionados`,
+    hidden: 'Oculto',
+    page: 'Na página do salão',
+    shop: 'Na loja',
+  },
 };
 
 describe.each(LOCALES)('salon labels in %s', (locale) => {

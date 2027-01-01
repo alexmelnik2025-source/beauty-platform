@@ -43,7 +43,18 @@ export function change(now: number, before: number): string | null {
   return `${now > before ? '+' : '−'}${percent}%`;
 }
 
-const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
+const INTL_LOCALE = {
+  pl: 'pl-PL',
+  uk: 'uk-UA',
+  ru: 'ru-RU',
+  en: 'en-GB',
+  lt: 'lt-LT',
+  de: 'de-DE',
+  fr: 'fr-FR',
+  es: 'es-ES',
+  it: 'it-IT',
+  pt: 'pt-PT',
+} as const;
 
 /** Reuse the currency formatter for every amount in a report. */
 export function reportMoney(currency: string, locale: keyof typeof INTL_LOCALE) {

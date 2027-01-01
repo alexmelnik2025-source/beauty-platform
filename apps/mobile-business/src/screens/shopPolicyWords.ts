@@ -1,4 +1,5 @@
 import type { Locale } from '../api';
+import { pluralForm } from '../plural';
 
 export const shopPolicyWords = {
   ru: {
@@ -65,21 +66,107 @@ export const shopPolicyWords = {
     info: 'Clients can see products but can’t order them.',
     done: 'Done',
   },
+  lt: {
+    off: 'Išjungta',
+    hold: 'Laikyti užsakymą',
+    missed: 'jei klientas neatėjo',
+    release: 'Jei klientas neatsiims užsakymo, prekė vėl bus parduodama.',
+    days: ['diena', 'dienos', 'dienų'],
+    warn: 'Pranešti',
+    low: 'kai prekė baigiasi',
+    unit: 'vnt.',
+    hint: 'Prekėms be savo ribos. Norėdami išjungti, palikite lauką tuščią.',
+    pause: 'Pristabdyti parduotuvę',
+    reason: 'Klientai laikinai negali užsakyti',
+    paused: 'Parduotuvė pristabdyta',
+    info: 'Klientai mato prekes, bet negali jų užsakyti.',
+    done: 'Atlikta',
+  },
+  de: {
+    off: 'Aus',
+    hold: 'Bestellung aufbewahren',
+    missed: 'falls der Kunde nicht kommt',
+    release: 'Holt der Kunde die Bestellung nicht ab, kommt das Produkt wieder in den Verkauf.',
+    days: ['Tag', 'Tage', 'Tage'],
+    warn: 'Benachrichtigen',
+    low: 'wenn ein Produkt zur Neige geht',
+    unit: 'Stk.',
+    hint: 'Für Produkte ohne eigenen Grenzwert. Zum Ausschalten leer lassen.',
+    pause: 'Shop pausieren',
+    reason: 'Kunden können vorübergehend nicht bestellen',
+    paused: 'Shop pausiert',
+    info: 'Kunden sehen die Produkte, können sie aber nicht bestellen.',
+    done: 'Fertig',
+  },
+  fr: {
+    off: 'Désactivé',
+    hold: 'Garder la commande',
+    missed: 'si le client n’est pas venu',
+    release: 'Si le client ne retire pas la commande, le produit est remis en vente.',
+    days: ['jour', 'jours', 'jours'],
+    warn: 'M’avertir',
+    low: 'quand un produit s’épuise',
+    unit: 'u.',
+    hint: 'Pour les produits sans seuil propre. Laissez vide pour désactiver.',
+    pause: 'Suspendre la boutique',
+    reason: 'Les clients ne peuvent pas commander pour le moment',
+    paused: 'Boutique suspendue',
+    info: 'Les clients voient les produits, mais ne peuvent pas les commander.',
+    done: 'Terminé',
+  },
+  es: {
+    off: 'Desactivado',
+    hold: 'Guardar el pedido',
+    missed: 'si el cliente no vino',
+    release: 'Si el cliente no recoge el pedido, el producto vuelve a la venta.',
+    days: ['día', 'días', 'días'],
+    warn: 'Avisar',
+    low: 'cuando un producto se acaba',
+    unit: 'uds.',
+    hint: 'Para productos sin límite propio. Déjelo vacío para desactivarlo.',
+    pause: 'Pausar la tienda',
+    reason: 'Los clientes no pueden pedir por ahora',
+    paused: 'Tienda en pausa',
+    info: 'Los clientes ven los productos, pero no pueden pedirlos.',
+    done: 'Listo',
+  },
+  it: {
+    off: 'Disattivato',
+    hold: 'Conserva l’ordine',
+    missed: 'se il cliente non è venuto',
+    release: 'Se il cliente non ritira l’ordine, il prodotto torna in vendita.',
+    days: ['giorno', 'giorni', 'giorni'],
+    warn: 'Avvisami',
+    low: 'quando un prodotto sta finendo',
+    unit: 'pz',
+    hint: 'Per i prodotti senza soglia propria. Lasci vuoto per disattivare.',
+    pause: 'Sospendi il negozio',
+    reason: 'Per ora i clienti non possono ordinare',
+    paused: 'Negozio sospeso',
+    info: 'I clienti vedono i prodotti, ma non possono ordinarli.',
+    done: 'Fatto',
+  },
+  pt: {
+    off: 'Desativado',
+    hold: 'Guardar a encomenda',
+    missed: 'se o cliente não veio',
+    release: 'Se o cliente não levantar a encomenda, o produto volta à venda.',
+    days: ['dia', 'dias', 'dias'],
+    warn: 'Avisar',
+    low: 'quando um produto está a acabar',
+    unit: 'un.',
+    hint: 'Para produtos sem limite próprio. Deixe vazio para desativar.',
+    pause: 'Suspender a loja',
+    reason: 'Por agora os clientes não podem encomendar',
+    paused: 'Loja suspensa',
+    info: 'Os clientes veem os produtos, mas não os podem encomendar.',
+    done: 'Concluído',
+  },
 } as const;
 
 export function holdLabel(locale: Locale, n: number) {
-  const last = n % 10;
-  const form =
-    locale === 'en' || locale === 'pl'
-      ? n === 1
-        ? 0
-        : 2
-      : n % 100 >= 11 && n % 100 <= 14
-        ? 2
-        : last === 1
-          ? 0
-          : last >= 2 && last <= 4
-            ? 1
-            : 2;
+  const plural = pluralForm(locale, n);
+  // Polish and English use the same word for every count but one.
+  const form = plural === 'one' ? 0 : plural === 'few' ? 1 : 2;
   return n + ' ' + shopPolicyWords[locale].days[form];
 }

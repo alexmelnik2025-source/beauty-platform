@@ -39,7 +39,10 @@ it.each([...LOCALES])('formats both specialist counts in %s', (locale) => {
     expect(forms).toHaveLength(2);
     expect(forms[0]).not.toBe(forms[1]);
     for (const n of [0, 1, 2, 5, 21, 22]) {
-      const singular = n === 1 || (n === 21 && (locale === 'ru' || locale === 'uk'));
+      const singular =
+        n === 1 ||
+        (n === 21 && ['ru', 'uk', 'lt'].includes(locale)) ||
+        (n === 0 && locale === 'fr');
       const template = forms[singular ? 0 : 1]!;
       expect(template.match(/\{n\}/g)).toHaveLength(1);
       expect(forPeople(forms, n, locale)).toBe(template.replace('{n}', String(n)));

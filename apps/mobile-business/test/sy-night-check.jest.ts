@@ -104,6 +104,12 @@ it.each(LOCALES)('has localized visit, day and shop labels in %s', (locale) => {
       en: 'Client wants to buy:',
       uk: 'Клієнт хоче купити:',
       ru: 'Клиент хочет купить:',
+      lt: 'Klientas nori pirkti:',
+      de: 'Kaufwunsch:',
+      fr: 'Le client souhaite acheter :',
+      es: 'El cliente quiere comprar:',
+      it: 'Il cliente vuole acquistare:',
+      pt: 'O cliente quer comprar:',
     }[locale],
   );
 });

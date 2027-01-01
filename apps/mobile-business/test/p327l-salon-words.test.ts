@@ -34,6 +34,48 @@ const expected = {
     pickup: 'Самовывоз',
     code: 'Код заказа',
   },
+  lt: {
+    hour: 'val.',
+    reward: 'Dovana (EUR)',
+    slot: 'Laikas 14:30 laikomas iki 12:00',
+    pickup: 'Atsiėmimas',
+    code: 'Užsakymo kodas',
+  },
+  de: {
+    hour: 'Std.',
+    reward: 'Prämie (EUR)',
+    slot: 'Termin 14:30 reserviert bis 12:00',
+    pickup: 'Abholung',
+    code: 'Bestellcode',
+  },
+  fr: {
+    hour: 'h',
+    reward: 'Récompense (EUR)',
+    slot: 'Créneau 14:30 réservé jusqu’à 12:00',
+    pickup: 'Retrait',
+    code: 'Code de commande',
+  },
+  es: {
+    hour: 'h',
+    reward: 'Recompensa (EUR)',
+    slot: 'Hora 14:30 reservada hasta 12:00',
+    pickup: 'Recogida',
+    code: 'Código del pedido',
+  },
+  it: {
+    hour: 'h',
+    reward: 'Premio (EUR)',
+    slot: 'Orario 14:30 riservato fino a 12:00',
+    pickup: 'Ritiro',
+    code: 'Codice ordine',
+  },
+  pt: {
+    hour: 'h',
+    reward: 'Recompensa (EUR)',
+    slot: 'Horário 14:30 reservado até 12:00',
+    pickup: 'Levantamento',
+    code: 'Código da encomenda',
+  },
 };
 
 describe.each(LOCALES)('salon words in %s', (locale) => {

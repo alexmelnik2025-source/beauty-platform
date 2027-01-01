@@ -6,7 +6,18 @@ import type { DayLocale } from './day';
 
 /** Client list and client card of the business app — plain functions, tested with Vitest. */
 
-const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
+const INTL_LOCALE = {
+  pl: 'pl-PL',
+  uk: 'uk-UA',
+  ru: 'ru-RU',
+  en: 'en-GB',
+  lt: 'lt-LT',
+  de: 'de-DE',
+  fr: 'fr-FR',
+  es: 'es-ES',
+  it: 'it-IT',
+  pt: 'pt-PT',
+} as const;
 
 export function clientInitials(name: string | null | undefined): string {
   if (typeof name !== 'string') return '';

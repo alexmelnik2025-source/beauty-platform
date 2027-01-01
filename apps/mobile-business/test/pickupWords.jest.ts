@@ -9,6 +9,12 @@ const labels = {
   ru: 'Самовывоз',
   tr: 'Teslim alma',
   sq: 'Tërheqja',
+  lt: 'Atsiėmimas',
+  de: 'Abholung',
+  fr: 'Retrait',
+  es: 'Recogida',
+  it: 'Ritiro',
+  pt: 'Levantamento',
 };
 
 it.each([...LOCALES, 'tr' as const, 'sq' as const])(

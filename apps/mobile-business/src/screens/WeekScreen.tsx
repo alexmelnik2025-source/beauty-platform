@@ -14,7 +14,7 @@ import { onlyColumn } from '../calendarColumns';
 import { useCalendarNavigation } from '../calendarNavigation';
 import type { BusinessApi, Locale, Calendar } from '../api';
 import { monthWeeks, weekLoad, type LoadDay } from '../calendarLoad';
-import { addDays, dayTitle } from '../day';
+import { addDays, dayTitle, INTL_LOCALE } from '../day';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { Pressable } from '../ui';
@@ -169,7 +169,7 @@ export function WeekScreen({
     }));
   function range(first: string, detail: 'short' | 'full' | 'year') {
     const format = (date: string, options: Intl.DateTimeFormatOptions) =>
-      new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : locale, {
+      new Intl.DateTimeFormat(INTL_LOCALE[locale], {
         ...options,
         timeZone: 'UTC',
       }).format(new Date(date));

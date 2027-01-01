@@ -133,6 +133,12 @@ const dates = {
   uk: ['31 грудня', 'четвер'],
   ru: ['31 декабря', 'четверг'],
   en: ['31 December', 'Thursday'],
+  lt: ['gruodžio 31 d.', 'ketvirtadienis'],
+  de: ['31. Dezember', 'Donnerstag'],
+  fr: ['31 décembre', 'jeudi'],
+  es: ['31 de diciembre', 'jueves'],
+  it: ['31 dicembre', 'giovedì'],
+  pt: ['31 de dezembro', 'quinta-feira'],
 } as const;
 
 describe.each(LOCALES)('CalendarHeader (%s)', (locale) => {

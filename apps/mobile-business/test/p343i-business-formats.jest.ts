@@ -34,16 +34,30 @@ it.each<[(typeof LOCALES)[number], string, string]>([
   ['en', 'Thu 31 Dec', '-€1,000,000.01'],
   ['uk', 'чт, 31 груд.', '-1 000 000,01 EUR'],
   ['ru', 'чт, 31 дек.', '-1 000 000,01 €'],
+  ['lt', '12-31, kt', '−1 000 000,01 €'],
+  ['de', 'Do., 31. Dez.', '-1.000.000,01 €'],
+  ['fr', 'jeu. 31 déc.', '-1 000 000,01 €'],
+  ['es', 'jue, 31 dic', '-1.000.000,01 €'],
+  ['it', 'gio 31 dic', '-1.000.000,01 €'],
+  ['pt', 'quinta, 31/12', '-1 000 000,01 €'],
 ])('uses the reader’s date and foreign currency separators in %s', (locale, date, refund) => {
   expect(shortDay('2026-12-31', locale)).toBe(date);
   expect(spaces(reportMoney('EUR', locale)(-100_000_001))).toBe(refund);
 });
 
 it.each(LOCALES)('truncates fractional counts before selecting the form in %s', (locale) => {
-  const many = locale === 'en' ? 'other' : 'many';
+  // French counts 0 as one; Lithuanian has "few" and "other", the western languages only "other".
+  const slavic = ['pl', 'uk', 'ru'].includes(locale);
+  const many = slavic ? 'many' : 'other';
   expect(
     [0.01, -1.99, -1_000_002.01, 1_000_012.99, 1_000_000].map((n) => pluralForm(locale, n)),
-  ).toEqual([many, 'one', locale === 'en' ? 'other' : 'few', many, many]);
+  ).toEqual([
+    locale === 'fr' ? 'one' : many,
+    'one',
+    slavic || locale === 'lt' ? 'few' : 'other',
+    many,
+    many,
+  ]);
 });
 
 const mockLines = new Set<string>();

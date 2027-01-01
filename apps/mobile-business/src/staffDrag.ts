@@ -22,6 +22,36 @@ export const dragWords = {
     up: 'Переместить выше',
     down: 'Переместить ниже',
   },
+  lt: {
+    hint: 'Palaikykite ir vilkite, kad pakeistumėte tvarką – tokia tvarka klientai mato specialistus.',
+    up: 'Perkelti aukščiau',
+    down: 'Perkelti žemiau',
+  },
+  de: {
+    hint: 'Halten und ziehen, um die Reihenfolge zu ändern – so sehen Kunden die Fachkräfte.',
+    up: 'Nach oben',
+    down: 'Nach unten',
+  },
+  fr: {
+    hint: 'Maintenez et faites glisser pour changer l’ordre – les clients voient les spécialistes ainsi.',
+    up: 'Monter',
+    down: 'Descendre',
+  },
+  es: {
+    hint: 'Mantenga pulsado y arrastre para cambiar el orden: así ven los clientes a los especialistas.',
+    up: 'Subir',
+    down: 'Bajar',
+  },
+  it: {
+    hint: 'Tenga premuto e trascini per cambiare l’ordine: i clienti vedono gli specialisti così.',
+    up: 'Sposta su',
+    down: 'Sposta giù',
+  },
+  pt: {
+    hint: 'Mantenha premido e arraste para mudar a ordem: é assim que os clientes veem os especialistas.',
+    up: 'Subir',
+    down: 'Descer',
+  },
 };
 
 type ShowTeam = (rows: StaffList) => void;

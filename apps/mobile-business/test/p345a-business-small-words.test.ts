@@ -6,7 +6,7 @@ import { preferenceWords } from '../src/locales/preferenceWords';
 import { allProfileSteps } from '../src/locales/salonProfileSteps';
 import { disabledServiceLabel } from '../src/locales/serviceStatus';
 
-const languages = ['en', 'pl', 'ru', 'uk'] as const;
+const languages = ['de', 'en', 'es', 'fr', 'it', 'lt', 'pl', 'pt', 'ru', 'uk'] as const;
 
 describe('salon dictionaries', () => {
   it.each([
