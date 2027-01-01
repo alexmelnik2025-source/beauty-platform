@@ -716,7 +716,8 @@
                     "maxLength": 120
                   },
                   "nip": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 40
                   },
                   "address": {
                     "type": "string",
@@ -724,7 +725,8 @@
                     "maxLength": 200
                   },
                   "registryNumber": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 100
                   }
                 },
                 "required": [
@@ -855,7 +857,8 @@
                     "maxLength": 120
                   },
                   "nip": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 40
                   },
                   "address": {
                     "type": "string",
@@ -863,7 +866,8 @@
                     "maxLength": 200
                   },
                   "registryNumber": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 100
                   }
                 }
               }
@@ -44497,7 +44501,7 @@
           },
           "nip": {
             "nullable": true,
-            "description": "Polish tax number",
+            "description": "Tax number of the country of registration: NIP, VAT number or EIN; null without access to settings",
             "type": "string"
           },
           "address": {
@@ -44507,7 +44511,7 @@
           },
           "registryNumber": {
             "nullable": true,
-            "description": "KRS; null for a sole trader",
+            "description": "Company register number (KRS in Poland); null without one",
             "type": "string"
           },
           "country": {
@@ -44551,7 +44555,7 @@
             },
             "nip": {
               "nullable": true,
-              "description": "Polish tax number",
+              "description": "Tax number of the country of registration: NIP, VAT number or EIN; null without access to settings",
               "type": "string"
             },
             "address": {
@@ -44561,7 +44565,7 @@
             },
             "registryNumber": {
               "nullable": true,
-              "description": "KRS; null for a sole trader",
+              "description": "Company register number (KRS in Poland); null without one",
               "type": "string"
             },
             "country": {

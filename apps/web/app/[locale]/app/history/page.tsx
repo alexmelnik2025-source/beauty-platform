@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { AuditLog } from '@beauty/api-client';
-import { useSession } from '@/components/Session';
+import { useSession, useSalonTag } from '@/components/Session';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
 import { api } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { formatDay } from '@/lib/time';
+import { isTwelveHour } from '@/lib/us';
 
 type Entry = AuditLog['items'][number];
 
@@ -15,8 +16,8 @@ type Entry = AuditLog['items'][number];
  * permissions, clients, loyalty and settings, and when. Newest first, 50 at a time.
  */
 export default function HistoryPage() {
-  const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const { t } = useI18n();
+  const tag = useSalonTag();
   const { orgId, location } = useSession();
   const [items, setItems] = useState<Entry[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
@@ -59,7 +60,7 @@ export default function HistoryPage() {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
-    hour: '2-digit',
+    hour: isTwelveHour(tag) ? 'numeric' : '2-digit',
     minute: '2-digit',
   });
   const actions = t.history.actions;

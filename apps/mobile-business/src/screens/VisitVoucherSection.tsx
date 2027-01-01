@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import { memo, useCallback, useEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { Platform, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type VisitVoucherPayments } from '../api';
@@ -499,7 +500,7 @@ const PaymentHistory = memo(function PaymentHistory({
           <Text style={[styles.name, p.undoneDate ? styles.undone : null]}>
             {printedCode(p.code)}
             <Text style={styles.muted}>
-              {p.time ? ` · ${p.time}` : ''}
+              {p.time ? ` · ${clockText(p.time)}` : ''}
               {p.byName ? ` · ${p.byName}` : ''}
               {p.undoneDate ? ` · ${fill(v.undoneMark, { date: p.undoneDate })}` : ''}
             </Text>

@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 import type { Locale } from '../api';
 
 type Words = {
@@ -281,3 +282,10 @@ export const reportPeriodWords: Record<Locale, Words> = {
     weekdays: ['H', 'K', 'Sze', 'Cs', 'P', 'Szo', 'V'],
   },
 };
+
+speakAmerican(reportPeriodWords, {
+  en: {
+    currentYear: 'This year: January 1 – today',
+    wholeYear: 'Whole year: January 1 – December 31',
+  },
+});

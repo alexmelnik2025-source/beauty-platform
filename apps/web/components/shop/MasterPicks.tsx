@@ -3,10 +3,12 @@
 import type { components } from '@beauty/api-client';
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
 import { FieldError } from '../ui';
 import { masterPicksWords } from './masterPicksWords';
+import { clockText, salonTag } from '@/lib/us';
+import { useSalonTag } from '../Session';
 
 type Options = components['schemas']['MasterPickOptions'];
 type Picks = components['schemas']['MasterPicks'];
@@ -51,6 +53,7 @@ function toggle(ids: string[], id: string) {
 
 export function ShareMasterPicks({ url, currency }: { url: string; currency: string }) {
   const { t, locale } = useI18n();
+  const tag = useSalonTag();
   const w = masterPicksWords[locale];
   const { data, setData, fallback } = usePicks<Options>(url, true);
   const [selected, select] = useState<string[]>([]);
@@ -88,7 +91,7 @@ export function ShareMasterPicks({ url, currency }: { url: string; currency: str
               onChange={() => select(toggle(selected, p.marketOfferId))}
             />
             <span>
-              {[p.name, p.variantLabel, formatPrice(p.priceGrosze, currency, LOCALE_TAGS[locale])]
+              {[p.name, p.variantLabel, formatPrice(p.priceGrosze, currency, tag)]
                 .filter(Boolean)
                 .join(' · ')}
             </span>
@@ -125,9 +128,10 @@ function PickOrder({ selection }: { selection: NonNullable<Picks['selection']> }
   const [done, setDone] = useState(false);
   const [error, setError] = useState('');
   const retryKey = useRef<{ body: string; key: string } | null>(null);
-  const money = (n: number) => formatPrice(n, selection.currency, LOCALE_TAGS[locale]);
+  const money = (n: number) => formatPrice(n, selection.currency, tag);
   const path = '/locations/' + encodeURIComponent(selection.slug) + '/shop/pickups';
   const { data: schedule, fallback } = usePicks<Schedule>('/v1/public' + path, false);
+  const tag = salonTag(locale, schedule?.timezone);
   const chosen = selection.items.filter((p) => selected.includes(p.marketOfferId));
   const total = money(chosen.reduce((sum, p) => sum + p.priceGrosze, 0));
   const slot = schedule?.days
@@ -214,7 +218,7 @@ function PickOrder({ selection }: { selection: NonNullable<Picks['selection']> }
       {chosen.length > 0 && <strong>{fill(t.visitProducts.total, { amount: total })}</strong>}
       {done ? (
         <p role="status">
-          {w.done} · {slot?.date} · {slot?.time}
+          {w.done} · {slot?.date} · {slot ? clockText(slot.time, tag) : null}
         </p>
       ) : chosen.length > 0 ? (
         <>
@@ -237,7 +241,7 @@ function PickOrder({ selection }: { selection: NonNullable<Picks['selection']> }
                     <optgroup key={day.date} label={day.date}>
                       {day.slots.map((s) => (
                         <option key={s.pickupAt} value={s.pickupAt}>
-                          {day.date} · {s.time}
+                          {day.date} · {clockText(s.time, tag)}
                         </option>
                       ))}
                     </optgroup>

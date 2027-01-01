@@ -71,6 +71,7 @@ async function salon(
         addressLine: 'ul. Mapowa 1',
         city: 'Aleksandrów Kujawski',
         postalCode: '87-700',
+        state: null,
         ...place,
         onlineBookingEnabled: true,
         bookingTerms: '# Regulamin\n\nWizyta jest bezpłatna do odwołania.',

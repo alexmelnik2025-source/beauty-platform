@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import { memo, useMemo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { moneyLocale } from '../money';
 import { BackHandler, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
@@ -353,7 +354,7 @@ function VisitPayment({
   const selected = v.method ?? method;
   return (
     <Card>
-      <Line label={v.time + ' ' + v.customer} value={money(v.amountGrosze)} />
+      <Line label={clockText(v.time) + ' ' + v.customer} value={money(v.amountGrosze)} />
       {v.bonusGrosze > 0 && (
         <Line label={'🔒 ' + t.visit.paymentMethods.bonusy} value={money(v.bonusGrosze)} />
       )}
@@ -415,7 +416,7 @@ function VisitPayment({
         <PaymentNote
           t={t}
           note={note}
-          about={v.time + ' ' + v.customer}
+          about={clockText(v.time) + ' ' + v.customer}
           save={v.noteLocked ? undefined : saveNote}
         />
       )}
@@ -424,7 +425,7 @@ function VisitPayment({
           kind="link"
           compact
           label={t.accounting.cameNot}
-          a11yLabel={t.accounting.cameNot + ': ' + v.time + ' ' + v.customer}
+          a11yLabel={t.accounting.cameNot + ': ' + clockText(v.time) + ' ' + v.customer}
           disabled={busy}
           onPress={noShow}
         />

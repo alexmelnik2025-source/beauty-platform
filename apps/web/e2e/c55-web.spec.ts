@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { companyNumberWords } from '../components/settings/companyNumberWords';
 
 const salon = {
   id: 'loc',
@@ -33,7 +34,12 @@ const markets = [
 ];
 
 test.use({ viewport: { width: 320, height: 800 } });
-async function open(page: Page, section: string, changes: Record<string, unknown> = {}) {
+async function open(
+  page: Page,
+  section: string,
+  changes: Record<string, unknown> = {},
+  company: Record<string, unknown> = {},
+) {
   const onboarding = section === 'onboarding';
   const routes: Record<string, unknown> = {
     '/v1/auth/refresh': { accessToken: 'test' },
@@ -47,6 +53,8 @@ async function open(page: Page, section: string, changes: Record<string, unknown
       address: 'Firmowa 2, 00-002 Warszawa',
       nip: '5223285019',
       registryNumber: null,
+      country: 'PL',
+      ...company,
     },
     [base + '/legal-templates']: {
       bookingTerms: '# Base terms',
@@ -417,4 +425,48 @@ test('a refused drink deletion can be discarded to restore the saved menu', asyn
   await expect(page.locator('#settings-save-error')).toBeVisible();
   await page.locator('.unsaved-bar .btn').first().click();
   await expect(page.locator('fieldset input[required]')).toHaveValue('Tea');
+});
+
+test('a company in the USA has one optional EIN and no Social Security number', async ({
+  page,
+}) => {
+  await open(
+    page,
+    'legal',
+    { country: 'US', state: 'TX', postalCode: '78701' },
+    { country: 'US', nip: null },
+  );
+  const w = companyNumberWords.pl;
+  const ein = page.getByLabel(w.ein);
+  await expect(page.getByText(w.einHint)).toBeVisible();
+  await expect(page.getByLabel(/KRS|NIP/)).toHaveCount(0);
+  await ein.fill('123-45-6789');
+  await page.locator('.unsaved-bar .btn').last().click();
+  await expect(ein).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('#company-nip-error')).toContainText(w.einHint);
+  await ein.fill('123456789');
+  const sent = page.waitForRequest(
+    (r) => r.method() === 'PATCH' && r.url().endsWith('/v1/organizations/org'),
+  );
+  await page.locator('.unsaved-bar .btn').last().click();
+  expect((await sent).postDataJSON()).toEqual({ nip: '123456789' });
+});
+
+test('an EU company has a VAT number with its own prefix and a free register number', async ({
+  page,
+}) => {
+  await open(page, 'legal', { country: 'DE' }, { country: 'DE', nip: 'DE123456789' });
+  const w = companyNumberWords.pl;
+  await page.getByLabel(w.vat).fill('FR123456789');
+  await page.locator('.unsaved-bar .btn').last().click();
+  await expect(page.locator('#company-nip-error')).toContainText(
+    w.badVat.replace('{prefix}', 'DE'),
+  );
+  await page.getByLabel(w.vat).fill('');
+  await page.getByLabel(w.register).fill('HRB 12345 B');
+  const sent = page.waitForRequest(
+    (r) => r.method() === 'PATCH' && r.url().endsWith('/v1/organizations/org'),
+  );
+  await page.locator('.unsaved-bar .btn').last().click();
+  expect((await sent).postDataJSON()).toEqual({ nip: '', registryNumber: 'HRB 12345 B' });
 });

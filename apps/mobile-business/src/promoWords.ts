@@ -1,3 +1,4 @@
+import { speakAmerican } from './americanWords';
 export const promoWords = {
   pl: {
     title: 'Kody promocyjne',
@@ -267,7 +268,7 @@ export const promoWords = {
     invalid: 'Inserisca 4–20 lettere o cifre.',
     duplicate: 'Questo codice esiste già.',
     badPercent: 'Inserisca un numero intero da 1 a 100.',
-    badAmount: 'Inserisca un importo: 0,01–100.000 (fino a 2 decimali).',
+    badAmount: 'Inserisca un importo: 0,01–100 000 (fino a 2 decimali).',
     badDate: 'Inserisca la data come AAAA-MM-GG.',
     date: 'AAAA-MM-GG',
     on: 'su',
@@ -744,3 +745,18 @@ export const promoWords = {
     of: '/',
   },
 } as const;
+
+speakAmerican(promoWords, {
+  en: {
+    badAmount: 'Enter 0.01–100,000 (up to 2 decimal places).',
+    firstVisitOnly: 'Only for the first appointment',
+  },
+  es: {
+    expired: 'Vencido',
+    invalid: 'Ingrese 4–20 letras o cifras.',
+    badPercent: 'Ingrese un número entero del 1 al 100.',
+    badAmount: 'Ingrese un importe: 0.01–100,000 (hasta 2 decimales).',
+    badDate: 'Ingrese la fecha como AAAA-MM-DD.',
+    badLimit: 'Ingrese un número desde 1 o déjelo vacío.',
+  },
+});

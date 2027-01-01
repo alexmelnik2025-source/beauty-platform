@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import { simpleShopWords } from './simpleShopWords';
 import { currencySign } from '../money';
 import { formWords } from './productFormWords';
@@ -904,13 +905,16 @@ export function ProductListSection(props: {
                     ) : (
                       history.rows.map((r) => (
                         <Text key={r.id} style={styles.muted}>
-                          {`${r.date} ${r.time} · ${p.historyKinds[r.kind]} · ${fill(p.historyRow, {
-                            change: r.change > 0 ? `+${r.change}` : String(r.change),
-                            after:
-                              r.quantityAfter === null
-                                ? p.historyNotCounted
-                                : String(r.quantityAfter),
-                          })}${r.byName ? ` · ${r.byName}` : ''}${r.note ? ` · ${r.note}` : ''}`}
+                          {`${r.date} ${clockText(r.time)} · ${p.historyKinds[r.kind]} · ${fill(
+                            p.historyRow,
+                            {
+                              change: r.change > 0 ? `+${r.change}` : String(r.change),
+                              after:
+                                r.quantityAfter === null
+                                  ? p.historyNotCounted
+                                  : String(r.quantityAfter),
+                            },
+                          )}${r.byName ? ` · ${r.byName}` : ''}${r.note ? ` · ${r.note}` : ''}`}
                         </Text>
                       ))
                     )}

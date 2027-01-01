@@ -1,3 +1,4 @@
+import { dayAndMonth } from './american';
 import { serverNow } from './serverClock';
 import type { BusinessApi, TimeBlock, PermissionCatalog, StaffList, TimeBlockList } from './api';
 import { addDays, forLastTimeZone, isScheduleDate, salonFormatter, timeIn, todayIn } from './day';
@@ -179,7 +180,7 @@ export function seriesDoneText(
       count: String(count),
     });
   }
-  const dates = made.skippedDates.map((d) => `${d.slice(8, 10)}.${d.slice(5, 7)}`).join(', ');
+  const dates = made.skippedDates.map(dayAndMonth).join(', ');
   return fill(t.blocks.seriesSkipped, { count: String(made.items.length), dates });
 }
 

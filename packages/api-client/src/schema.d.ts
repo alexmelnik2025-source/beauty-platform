@@ -10786,11 +10786,11 @@ export interface components {
         Organization: {
             id: string;
             name: string;
-            /** @description Polish tax number */
+            /** @description Tax number of the country of registration: NIP, VAT number or EIN; null without access to settings */
             nip: string | null;
             /** @description Registered address; null without access to settings */
             address: string | null;
-            /** @description KRS; null for a sole trader */
+            /** @description Company register number (KRS in Poland); null without one */
             registryNumber: string | null;
             country: string;
             /**
@@ -10803,11 +10803,11 @@ export interface components {
         OrganizationList: {
             id: string;
             name: string;
-            /** @description Polish tax number */
+            /** @description Tax number of the country of registration: NIP, VAT number or EIN; null without access to settings */
             nip: string | null;
             /** @description Registered address; null without access to settings */
             address: string | null;
-            /** @description KRS; null for a sole trader */
+            /** @description Company register number (KRS in Poland); null without one */
             registryNumber: string | null;
             country: string;
             /**

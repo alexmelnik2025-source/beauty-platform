@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 export const simpleShopWords = {
   pl: {
     add: '+ Produkt',
@@ -816,3 +817,13 @@ export const simpleShopWords = {
     partial: 'Átadva: {done} / {all}. Nincs átadva: {names}. {reason}',
   },
 };
+
+speakAmerican(simpleShopWords, {
+  en: {
+    courier: 'Delivery',
+    pieces: 'Units in stock',
+    cost: 'Cost',
+    fewer: 'Fewer units',
+    moreStock: 'More units',
+  },
+});

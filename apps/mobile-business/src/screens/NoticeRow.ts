@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import { createElement, memo, useMemo } from 'react';
 import { baseErrorText } from '../baseStatus';
 import { NoticeCard } from './NoticeCard';
@@ -15,7 +16,9 @@ import {
 } from '../notifications';
 
 function localWhen(day: string, time: string) {
-  return [day, /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : ''].filter(Boolean).join(', ');
+  return [day, /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time) ? clockText(time) : '']
+    .filter(Boolean)
+    .join(', ');
 }
 
 function hasMoney(amount: number, currency: string) {

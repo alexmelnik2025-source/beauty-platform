@@ -1,3 +1,4 @@
+import { intlLocale } from './american';
 import type { ReviewSettings, SalonReviews } from './api';
 import { isScheduleDate, type DayLocale } from './day';
 import { fill, type Dictionary } from './i18n';
@@ -19,33 +20,6 @@ export function replyProblem(text: string) {
   if (length > REPLY_LIMIT) return 'tooLong';
   return null;
 }
-
-const INTL_LOCALE = {
-  pl: 'pl-PL',
-  uk: 'uk-UA',
-  ru: 'ru-RU',
-  en: 'en-GB',
-  lt: 'lt-LT',
-  de: 'de-DE',
-  fr: 'fr-FR',
-  es: 'es-ES',
-  it: 'it-IT',
-  pt: 'pt-PT',
-  lv: 'lv-LV',
-  et: 'et-EE',
-  cs: 'cs-CZ',
-  sk: 'sk-SK',
-  nl: 'nl-NL',
-  ro: 'ro-RO',
-  bg: 'bg-BG',
-  hr: 'hr-HR',
-  sl: 'sl-SI',
-  da: 'da-DK',
-  sv: 'sv-SE',
-  fi: 'fi-FI',
-  el: 'el-GR',
-  hu: 'hu-HU',
-} as const;
 
 /** An older page is added below; a review already shown is not repeated. */
 export function appendReviews(shown: Review[], page: Review[] | null | undefined): Review[] {
@@ -88,7 +62,7 @@ function formatAverage(
     !(average >= 1 && average <= 5)
   )
     return null;
-  return new Intl.NumberFormat(INTL_LOCALE[locale], {
+  return new Intl.NumberFormat(intlLocale(locale), {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   }).format(average);
@@ -132,7 +106,7 @@ export function reviewLine(
   if (Number.isFinite(instant) && timeZone) {
     try {
       parts.push(
-        new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+        new Intl.DateTimeFormat(intlLocale(locale), {
           timeZone,
           day: 'numeric',
           month: 'short',

@@ -1,16 +1,21 @@
+import { speakAmerican } from './americanWords';
+import { en } from './locales/en';
+import { enUS } from './locales/enUS';
+import { es } from './locales/es';
+import { esUS } from './locales/esUS';
 import type { Locale } from './api';
 import { DICTIONARIES, type Dictionary } from './i18n';
 import { pluralForm } from './plural';
 
 export const loyaltyWords = {
   pl: DICTIONARIES.pl.loyalty.editor,
-  en: DICTIONARIES.en.loyalty.editor,
+  en: en.loyalty.editor,
   uk: DICTIONARIES.uk.loyalty.editor,
   ru: DICTIONARIES.ru.loyalty.editor,
   lt: DICTIONARIES.lt.loyalty.editor,
   de: DICTIONARIES.de.loyalty.editor,
   fr: DICTIONARIES.fr.loyalty.editor,
-  es: DICTIONARIES.es.loyalty.editor,
+  es: es.loyalty.editor,
   it: DICTIONARIES.it.loyalty.editor,
   pt: DICTIONARIES.pt.loyalty.editor,
   lv: DICTIONARIES.lv.loyalty.editor,
@@ -28,6 +33,8 @@ export const loyaltyWords = {
   el: DICTIONARIES.el.loyalty.editor,
   hu: DICTIONARIES.hu.loyalty.editor,
 } satisfies Record<Locale, Dictionary['loyalty']['editor']>;
+
+speakAmerican(loyaltyWords, { en: enUS.loyalty?.editor, es: esUS.loyalty?.editor });
 
 export const groupHintWithoutRate = {
   pl: 'Usługa może być tylko w jednej grupie. Po odznaczeniu wraca do grupy „Wszystkie pozostałe usługi”.',

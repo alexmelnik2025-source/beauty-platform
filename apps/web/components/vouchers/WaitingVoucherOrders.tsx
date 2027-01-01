@@ -1,9 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useSession } from '@/components/Session';
+import { useSession, useSalonTag, useClock } from '@/components/Session';
 import { api, ApiError } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { useSubmitLock } from '@/lib/submit-lock';
 import { formatDay, formatPrice } from '@/lib/time';
 import type { GiftVoucherOrder, GiftVoucherOrderList } from '@/lib/types';
@@ -17,9 +17,10 @@ const METHODS = ['cash', 'card', 'blik'] as const;
  * people the owner lets sell vouchers. Nobody else sees anything here (the server answers 403).
  */
 export function WaitingVoucherOrders({ onPaid }: { onPaid: () => void }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const w = t.voucherOrders;
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
+  const clock = useClock();
   const { orgId, location } = useSession();
   const base = `/v1/organizations/${orgId}/locations/${location.id}/gift-voucher-orders`;
   const [orders, setOrders] = useState<GiftVoucherOrder[]>([]);
@@ -96,8 +97,8 @@ export function WaitingVoucherOrders({ onPaid }: { onPaid: () => void }) {
                 </strong>
                 <span>{order.clientName}</span>
                 <span className="small muted">
-                  № {order.number} · {formatDay(order.date, tag, { short: true })}, {order.time} ·{' '}
-                  {order.gift ? w.gift : w.self}
+                  № {order.number} · {formatDay(order.date, tag, { short: true })},{' '}
+                  {clock(order.time)} · {order.gift ? w.gift : w.self}
                 </span>
               </span>
               {open === order.id ? (

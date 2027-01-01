@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import { useId, useState } from 'react';
 import { Platform, StyleSheet, Switch, Text, View } from 'react-native';
 import { TimeWheels } from '../CalendarTimePicker';
@@ -31,7 +32,7 @@ export function HoursRow(props: {
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${label}: ${key === 'start' ? s.timeFrom : s.timeTo} ${value[key]}`}
+        accessibilityLabel={`${label}: ${key === 'start' ? s.timeFrom : s.timeTo} ${clockText(value[key])}`}
         accessibilityState={{ expanded, disabled }}
         aria-expanded={expanded}
         aria-invalid={!!props.error}
@@ -41,7 +42,7 @@ export function HoursRow(props: {
         onPress={() => setOpen(expanded ? null : key)}
         style={[styles.time, expanded && styles.timeOpen, !!props.error && styles.timeBad]}
       >
-        <Text style={styles.timeText}>{value[key]}</Text>
+        <Text style={styles.timeText}>{clockText(value[key])}</Text>
       </Pressable>
     );
   };
@@ -101,14 +102,14 @@ export function HoursRow(props: {
         pause.start === pause.end ? null : (
           <View key={index} style={styles.breakRow}>
             <Text style={styles.breakText}>
-              {s.break} {pause.start}–{pause.end}
+              {s.break} {clockText(pause.start)}–{clockText(pause.end)}
             </Text>
             {props.onRemoveBreak ? (
               <Button
                 kind="link"
                 compact
                 label="×"
-                a11yLabel={`${s.breakRemove}: ${label} ${pause.start}–${pause.end}`}
+                a11yLabel={`${s.breakRemove}: ${label} ${clockText(`${pause.start}–${pause.end}`)}`}
                 disabled={disabled}
                 onPress={() => props.onRemoveBreak!(index)}
               />

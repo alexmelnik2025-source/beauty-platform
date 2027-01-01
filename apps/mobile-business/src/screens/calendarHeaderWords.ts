@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 import { pluralForm } from '../plural';
 
 export const calendarHeaderWords = {
@@ -295,3 +296,15 @@ export function visitCount(count: number, locale: keyof typeof calendarHeaderWor
   const words = calendarHeaderWords[locale].visits;
   return count + ' ' + (form === 'one' ? words.one : form === 'few' ? words.few : words.other);
 }
+
+speakAmerican(calendarHeaderWords, {
+  en: {
+    tillOpen: 'register open',
+    tillClosed: 'register closed',
+    visits: {
+      one: 'appointment',
+      few: 'appointments',
+      other: 'appointments',
+    },
+  },
+});

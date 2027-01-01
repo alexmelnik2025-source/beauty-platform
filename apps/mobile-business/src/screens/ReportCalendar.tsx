@@ -1,7 +1,8 @@
+import { intlLocale, weekOrder } from '../american';
 import { useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Locale } from '../api';
-import { addDays, INTL_LOCALE, isScheduleDate, monthTitle } from '../day';
+import { addDays, isScheduleDate, monthTitle } from '../day';
 import type { Dictionary } from '../i18n';
 import { monthWeeks, type DraftRange } from '../reportCalendar';
 import { Button, colors, Pressable } from '../ui';
@@ -32,7 +33,7 @@ export function ReportCalendar({
   const week = [styles.week, width < 345 && styles.wideWeek];
   const previous = monthStart(month, -1);
   const next = monthStart(month, 1);
-  const dayLabel = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+  const dayLabel = new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: 'UTC',
     weekday: 'long',
     day: 'numeric',
@@ -127,11 +128,13 @@ export function ReportCalendar({
         />
       </View>
       <View aria-hidden style={week}>
-        {w.weekdays.map((name) => (
-          <Text key={name} maxFontSizeMultiplier={1.5} style={styles.weekday}>
-            {name}
-          </Text>
-        ))}
+        {weekOrder()
+          .map((weekday) => w.weekdays[weekday - 1]!)
+          .map((name) => (
+            <Text key={name} maxFontSizeMultiplier={1.5} style={styles.weekday}>
+              {name}
+            </Text>
+          ))}
       </View>
       {monthWeeks(month).map((monday) => (
         <View key={monday} style={week}>

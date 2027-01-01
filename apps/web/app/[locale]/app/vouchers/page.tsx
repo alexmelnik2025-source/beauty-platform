@@ -4,10 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { parseTip as parseAmount } from '@/components/calendar/TipField';
 import { useVoucherPost } from '@/components/vouchers/VisitVouchers';
 import { WaitingVoucherOrders } from '@/components/vouchers/WaitingVoucherOrders';
-import { useSession } from '@/components/Session';
+import { useSession, useSalonTag, useClock } from '@/components/Session';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
 import { api, ApiError, apiResponse } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import type { Dict } from '@/lib/i18n/pl';
 import { encodeQr, qrSvg } from '@/lib/qr';
 import { formatDay, formatPrice } from '@/lib/time';
@@ -87,8 +87,8 @@ function PaymentSelect({
 
 /** "Zostało 80,00 zł z 200,00 zł · Ważny do … · Dla: Jan". */
 function VoucherSummary({ voucher }: { voucher: GiftVoucher }) {
-  const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const { t } = useI18n();
+  const tag = useSalonTag();
   const { location } = useSession();
   const money = (n: number) => formatPrice(n, location.currency, tag);
   return (
@@ -152,8 +152,8 @@ const printedCode = (code: string) =>
  * (`/b/<salon>?bon=<code>`) — the client sees what is left without asking the salon.
  */
 function VoucherPrint({ voucher }: { voucher: GiftVoucher }) {
-  const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const { t } = useI18n();
+  const tag = useSalonTag();
   const { location } = useSession();
   // The card is on the page only while it is printed (its words would repeat the summary's).
   const [printing, setPrinting] = useState(false);
@@ -366,8 +366,9 @@ function VoucherDetails({
   details: GiftVoucherDetails;
   onChange: (next: GiftVoucherDetails) => void;
 }) {
-  const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const { t } = useI18n();
+  const tag = useSalonTag();
+  const clock = useClock();
   const { orgId, location, role } = useSession();
   const base = `/v1/organizations/${orgId}/locations/${location.id}/gift-vouchers`;
   const money = (n: number) => formatPrice(n, location.currency, tag);
@@ -518,7 +519,7 @@ function VoucherDetails({
                   <strong>{money(u.amountGrosze)}</strong>
                 )}
                 <span className="small muted">
-                  {formatDay(u.date, tag, { short: true })}, {u.time}
+                  {formatDay(u.date, tag, { short: true })}, {clock(u.time)}
                   {u.byName ? ` · ${u.byName}` : ''}
                   {u.note ? ` · ${u.note}` : ''}
                   {u.cashOut ? ` · ${cashOutWords(locale).paidOut}` : ''}
@@ -829,7 +830,7 @@ function NewVoucher({ onSold }: { onSold: (voucher: GiftVoucher) => void }) {
  */
 export default function VouchersPage() {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
   const { orgId, location, role } = useSession();
   const manager = role !== 'staff';
   const base = `/v1/organizations/${orgId}/locations/${location.id}/gift-vouchers`;

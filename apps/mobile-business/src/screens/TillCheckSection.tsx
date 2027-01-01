@@ -1,3 +1,4 @@
+import { dayAndMonth } from '../american';
 import { Text, View } from 'react-native';
 import type { Locale, TillCheck } from '../api';
 import { formatPrice } from '../day';
@@ -33,7 +34,6 @@ export function TillCheckSection({
     isGrosze(week.cardDifferenceGrosze) &&
     (warnings.length > 0 || week.cashDifferenceGrosze !== 0 || week.cardDifferenceGrosze !== 0);
   if (!showWeek && !showCard && !warnings.length) return null;
-  const day = (date: string) => `${date.slice(8, 10)}.${date.slice(5, 7)}`;
   return (
     <View style={{ gap: 4, minWidth: 0, maxWidth: '100%' }} testID="till-check">
       {showCard && (
@@ -52,8 +52,8 @@ export function TillCheckSection({
       {showWeek && (
         <Text style={{ color: colors.muted }}>
           {fill(t.tillCheck.week, {
-            from: day(week.from),
-            to: day(week.to),
+            from: dayAndMonth(week.from),
+            to: dayAndMonth(week.to),
             cash: signed(week.cashDifferenceGrosze, money),
             card: signed(week.cardDifferenceGrosze, money),
           })}

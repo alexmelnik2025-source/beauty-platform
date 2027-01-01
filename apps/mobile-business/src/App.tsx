@@ -1,3 +1,4 @@
+import { showFor } from './american';
 import { preferenceWords } from './locales/preferenceWords';
 import { SalonCurrencyContext } from './useSalonCountries';
 import { OfflineBanner } from './OfflineBanner';
@@ -102,6 +103,8 @@ export default function App() {
       ),
     [network],
   );
+  // Before any word, time or price is read: a salon in the USA has its own way.
+  showFor(stage.kind === 'day' ? (stage.salon.timeZone ?? null) : null, locale);
   const t = DICTIONARIES[locale];
 
   const applyLocale = useCallback(

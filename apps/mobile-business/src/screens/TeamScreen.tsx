@@ -1,3 +1,4 @@
+import { phoneExample } from '../american';
 import { readRates } from '../rateStepsApi';
 import { TeamRates } from './TeamRates';
 import { forPeople, rateSummary } from '../commissions';
@@ -12,7 +13,7 @@ import { BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Invitation, type Locale } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
-import { dialForTimeZone } from '../phone';
+import { dialForTimeZone, usPhone } from '../phone';
 import {
   inviteBody,
   inviteError,
@@ -424,7 +425,7 @@ export function TeamScreen(props: {
           style={styles.input}
         />
         <FormField
-          error={inviteProblem === 'phone' ? z.problem.phone : undefined}
+          error={inviteProblem === 'phone' ? phoneExample(z.problem.phone) : undefined}
           accessibilityLabel={z.phone}
           placeholder={`${z.phone} (+${dialForTimeZone(props.timeZone)})`}
           placeholderTextColor={colors.placeholder}
@@ -602,7 +603,11 @@ export function TeamScreen(props: {
                 ) : row.state === 'invited' ? (
                   <>
                     <Text style={styles.waiting}>
-                      {[z.invited, row.invitation.email, row.invitation.phone]
+                      {[
+                        z.invited,
+                        row.invitation.email,
+                        row.invitation.phone && usPhone(row.invitation.phone),
+                      ]
                         .filter(Boolean)
                         .join(' · ')}
                     </Text>
@@ -743,7 +748,9 @@ export function TeamScreen(props: {
                       <View key={i.id} style={[styles.tableRow, index > 0 && styles.tableDivider]}>
                         <Text style={styles.name}>{i.email}</Text>
                         <Text style={styles.waiting}>
-                          {[roleName(i.role), i.phone].filter(Boolean).join(' · ')}
+                          {[roleName(i.role), i.phone && usPhone(i.phone)]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </Text>
                         <Button
                           kind="link"

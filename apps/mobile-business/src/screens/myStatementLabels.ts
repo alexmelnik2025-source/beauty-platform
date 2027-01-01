@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 export const statementLabels = {
   pl: {
     title: 'Moje rozliczenie',
@@ -312,3 +313,11 @@ export const statementLabels = {
     denied: 'Nincs hozzáférése az elszámoláshoz.',
   },
 };
+
+speakAmerican(statementLabels, {
+  en: {
+    visits: 'Appointments',
+    payout: 'Payout',
+    empty: 'No appointments this month.',
+  },
+});

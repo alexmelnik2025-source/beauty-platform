@@ -2,30 +2,18 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { PageTitleHelp } from '@/components/PageTitleHelp';
-import { useSession } from '@/components/Session';
+import { useSession, useSalonTag } from '@/components/Session';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
-import { formatDay } from '@/lib/time';
+import { errorText, fill, useI18n } from '@/lib/i18n';
+import { formatDay, formatMoment } from '@/lib/time';
 import type { SalonWaitlistEntry, SalonWaitlist } from '@/lib/types';
 import { useSubmitLock } from '@/lib/submit-lock';
+import { formatPhone } from '@/lib/phone';
 
 /** "4 lis, 14:05" in the salon's time zone. */
 function when(iso: string, tag: string, timeZone: string): string {
-  return new Intl.DateTimeFormat(tag, {
-    timeZone,
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(iso));
-}
-
-/** "14:05" in the salon's time zone. */
-function clock(iso: string, tag: string, timeZone: string): string {
-  return new Intl.DateTimeFormat(tag, { timeZone, hour: '2-digit', minute: '2-digit' }).format(
-    new Date(iso),
-  );
+  return formatMoment(iso, timeZone, tag, { day: 'numeric', month: 'short' });
 }
 
 /**
@@ -41,8 +29,8 @@ export default function WaitingListPage() {
 }
 
 function WaitingList() {
-  const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const { t } = useI18n();
+  const tag = useSalonTag();
   const { orgId, location } = useSession();
   const base = `/v1/organizations/${orgId}/locations/${location.id}`;
   const [items, setItems] = useState<SalonWaitlistEntry[] | null>(null);
@@ -127,7 +115,7 @@ function WaitingList() {
                         {e.phone ? (
                           <>
                             {' · '}
-                            <a href={`tel:${e.phone}`}>{e.phone}</a>
+                            <a href={`tel:${e.phone}`}>{formatPhone(e.phone)}</a>
                           </>
                         ) : null}
                       </span>
@@ -138,7 +126,7 @@ function WaitingList() {
                           <strong>
                             {fill(t.waitingList.offeredUntil, {
                               time: e.offerTime,
-                              until: clock(e.offerExpiresAt, tag, location.timezone),
+                              until: formatMoment(e.offerExpiresAt, location.timezone, tag),
                             })}
                           </strong>
                         ) : (e.status === 'notified' || e.status === 'offered') && e.notifiedAt ? (

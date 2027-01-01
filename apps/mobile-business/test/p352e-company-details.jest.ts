@@ -11,6 +11,7 @@ import { StyleSheet, type ViewStyle } from 'react-native';
 import { ApiError, type BusinessApi, type Organization } from '../src/api';
 import { pl } from '../src/locales/pl';
 import { CompanyDetailsScreen } from '../src/screens/CompanyDetailsScreen';
+import { companyNumberWords } from '../src/screens/companyNumberWords';
 
 type Control = {
   children?: ReactNode;
@@ -119,6 +120,7 @@ function open(details: Partial<Organization> = {}, owner = true) {
         owner,
         orgId: company.id,
         t: pl,
+        locale: 'pl',
         noContact: true,
         api: { updateOrganization } as unknown as BusinessApi,
         onSaved,
@@ -305,3 +307,41 @@ it.each([false, true])(
     expect(onBack).toHaveBeenCalledTimes(unmount ? 0 : 1);
   },
 );
+
+it('a company in the USA has one optional EIN and never takes a Social Security number', async () => {
+  const words = companyNumberWords.pl;
+  const { company, updateOrganization } = open({ country: 'US', nip: '5250000000' });
+  expect(controls().some((c) => c.accessibilityLabel === w.krs)).toBe(false);
+  expect(controls().map((c) => c.children)).toContain(words.einHint);
+  // A number saved before the country changed does not stop other changes.
+  updateOrganization.mockResolvedValue({ ...company, name: 'New' });
+  change(w.name, 'New');
+  await press(s.save);
+  expect(updateOrganization).toHaveBeenLastCalledWith('org', { name: 'New' });
+  change(words.ein, '123-45-6789');
+  await press(s.save);
+  expectProblem(words.ein, words.einHint);
+  change(words.ein, '1234');
+  await press(s.save);
+  expectProblem(words.ein, words.badEin);
+  expect(updateOrganization).toHaveBeenCalledTimes(1);
+  change(words.ein, '123456789');
+  await press(s.save);
+  expect(updateOrganization).toHaveBeenLastCalledWith('org', { nip: '12-3456789' });
+});
+
+it('an EU company can clear its VAT number and enter a register number as it is', async () => {
+  const words = companyNumberWords.pl;
+  const { company, updateOrganization } = open({ country: 'DE', nip: 'DE123456789' });
+  updateOrganization.mockResolvedValue(company);
+  change(words.vat, 'FR123456789');
+  await press(s.save);
+  expectProblem(words.vat, words.badVat.replace('{prefix}', 'DE'));
+  change(words.vat, '');
+  change(words.register, ' HRB 12345 B ');
+  await press(s.save);
+  expect(updateOrganization).toHaveBeenLastCalledWith('org', {
+    nip: '',
+    registryNumber: 'HRB 12345 B',
+  });
+});

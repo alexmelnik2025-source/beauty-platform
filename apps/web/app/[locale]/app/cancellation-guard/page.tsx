@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { PageTitleHelp } from '@/components/PageTitleHelp';
-import { useSession } from '@/components/Session';
+import { useSession, useSalonTag } from '@/components/Session';
 import { ErrorBox, FieldError, Sheet, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { useSubmitLock } from '@/lib/submit-lock';
 import { currencySymbol, formatPrice } from '@/lib/time';
 import type { CancellationGuard, GuardedClients } from '@/lib/types';
+import { formatPhone } from '@/lib/phone';
 
 type Action = CancellationGuard['action'];
 type Marked = GuardedClients['items'][number];
@@ -84,8 +85,8 @@ function guardFieldsOf(err: unknown): GuardField[] {
  * only (the server checks it too). Counting happens on the server from the visit history.
  */
 export default function CancellationGuardPage() {
-  const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const { t } = useI18n();
+  const tag = useSalonTag();
   const { orgId, location } = useSession();
   const url = `/v1/organizations/${orgId}/locations/${location.id}/cancellation-guard`;
   const [guard, setGuard] = useState<CancellationGuard | null>(null);
@@ -395,7 +396,7 @@ export default function CancellationGuardPage() {
                     })}
                   </span>
                 ) : null}
-                <span className="small muted">{c.phone}</span>
+                <span className="small muted">{c.phone ? formatPhone(c.phone) : null}</span>
               </span>
               {c.reasons.length === 0 ? null : (
                 <button
@@ -444,7 +445,8 @@ function ReleaseSheet({
   onClose: () => void;
   onRelease: (note: string) => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
+  const tag = useSalonTag();
   const { currency } = useSession().location;
   const [note, setNote] = useState('');
   return (
@@ -458,9 +460,7 @@ function ReleaseSheet({
       >
         <p>{t.guard.releaseAsk}</p>
         <label className="field">
-          <span>
-            {fill(t.guard.note, { currency: currencySymbol(currency, LOCALE_TAGS[locale]) })}
-          </span>
+          <span>{fill(t.guard.note, { currency: currencySymbol(currency, tag) })}</span>
           <input maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
         <div className="row">
