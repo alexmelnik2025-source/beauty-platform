@@ -213,6 +213,36 @@ test('the client pays a part of the visit with a gift voucher in the visit card'
       appointmentId: booked.id,
     }),
   ]);
+
+  // Owner 27.12: 100 zł typed for the 40 zł left — 40 is taken, 60 stays on the voucher.
+  const large = await json<{ id: string; code: string }>(
+    await request.post(`${base}/gift-vouchers`, { headers: owner, data: { amountGrosze: 10000 } }),
+  );
+  await card.getByRole('button', { name: 'Klient płaci kartą podarunkową?' }).click();
+  await card.getByTestId('visit-voucher-code').fill(large.code);
+  await card.getByTestId('visit-voucher-amount').fill('100');
+  await payButton.click();
+  await expect(card.getByRole('status')).toHaveText(
+    /Zapłacono kartą podarunkową 40,00\s?zł\. Zostało 60,00\s?zł\./,
+  );
+  await expect(card.getByTestId('visit-voucher-left')).toHaveText(
+    'Karta podarunkowa pokryła całą wizytę.',
+  );
+  // Nothing is left to pay: the next voucher is not touched.
+  await card.getByRole('button', { name: 'Klient płaci kartą podarunkową?' }).click();
+  await card.getByTestId('visit-voucher-code').fill(large.code);
+  await card.getByTestId('visit-voucher-amount').fill('10');
+  await payButton.click();
+  await expect(payButton).toHaveAccessibleDescription(/Za tę wizytę nie ma już nic do zapłaty\.$/);
+  const extra = await json<{ voucher: { balanceGrosze: number }; uses: { id: string }[] }>(
+    await request.get(`${base}/gift-vouchers/${large.id}`, { headers: owner }),
+  );
+  expect(extra.voucher.balanceGrosze).toBe(6000);
+  await json(
+    await request.post(`${base}/gift-vouchers/${large.id}/uses/${extra.uses[0]!.id}/undo`, {
+      headers: owner,
+    }),
+  );
   await context.close();
 
   // Task 542: the business app — the 40 zł left are paid with a second voucher.

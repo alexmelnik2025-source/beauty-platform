@@ -14,13 +14,15 @@ export function checkoutAmounts(
   discount: string,
   prepaid: number,
   tip: 0 | 5 | 10 | string,
+  /** Vouchers used before pay for the products of the visit too. */
+  vouchers = 0,
 ) {
-  if (![service, products, prepaid].every(isGrosze)) {
+  if (![service, products, prepaid, vouchers].every(isGrosze)) {
     return { net: 0, due: 0, discount: null, tip: null, total: 0, validDiscount: false };
   }
   const rebate = parseTip(discount);
   const net = service - (rebate ?? 0);
-  const due = net - prepaid + products;
+  const due = net - prepaid + products - vouchers;
   const gratuity =
     typeof tip === 'number' ? Math.round((Math.max(0, net) * tip) / 100) : parseTip(tip);
   return {
@@ -29,7 +31,7 @@ export function checkoutAmounts(
     discount: rebate,
     tip: gratuity,
     total: due + (gratuity ?? 0),
-    validDiscount: rebate !== null && net >= prepaid && isGrosze(due + (gratuity ?? 0)),
+    validDiscount: rebate !== null && net >= prepaid && due >= 0 && isGrosze(due + (gratuity ?? 0)),
   };
 }
 

@@ -5082,7 +5082,7 @@ export interface paths {
         put?: never;
         /**
          * "Zapłać bonem": take a payment from what is left
-         * @description Task 490. Everyone in the salon. In one step, so two payments at the same moment never use more than is left. Cancelled → 409 VOUCHER_CANCELLED; past its last day → 409 VOUCHER_EXPIRED; more than is left → 409 VOUCHER_BALANCE. Task 540: with `appointmentId` the payment belongs to that visit (one the member may see, else 404).
+         * @description Task 490. Everyone in the salon. In one step, so two payments at the same moment never use more than is left. Cancelled → 409 VOUCHER_CANCELLED; past its last day → 409 VOUCHER_EXPIRED; more than is left → 409 VOUCHER_BALANCE. Task 540: with `appointmentId` the payment belongs to that visit (one the member may see, else 404) and takes at most what is left to pay for it with its products (`uses` says how much); nothing left → 409 VISIT_COVERED.
          */
         post: operations["VouchersController_redeem"];
         delete?: never;

@@ -1537,10 +1537,10 @@ describe('"Zapłać kartą podarunkową" in the visit card (task 540)', () => {
       .http()
       .post(`${base}/${voucher.id}/redeem`)
       .set(staffUser.auth)
-      .send({ amountGrosze: 8000, appointmentId: kasiaVisit })
+      .send({ amountGrosze: 6000, appointmentId: kasiaVisit })
       .expect(200);
-    expect(paid.body.voucher.balanceGrosze).toBe(12000);
-    expect(paid.body.uses).toMatchObject([{ amountGrosze: 8000, appointmentId: kasiaVisit }]);
+    expect(paid.body.voucher.balanceGrosze).toBe(14000);
+    expect(paid.body.uses).toMatchObject([{ amountGrosze: 6000, appointmentId: kasiaVisit }]);
     // A payment at the till belongs to no visit.
     const till = await ctx
       .http()
@@ -1560,17 +1560,17 @@ describe('"Zapłać kartą podarunkową" in the visit card (task 540)', () => {
     expectShape('VisitVoucherPayments', listed.body);
     expect(listed.body).toMatchObject({
       payments: [
-        { voucherId: voucher.id, code: voucher.code, amountGrosze: 8000, byName: 'Kasia' },
+        { voucherId: voucher.id, code: voucher.code, amountGrosze: 6000, byName: 'Kasia' },
         { amountGrosze: 2000, byName: 'Anna Owner', undoneDate: null },
       ],
-      totalGrosze: 10000,
+      totalGrosze: 8000,
     });
 
     // An undone payment stays in the list, marked, and leaves the total.
     const undoId = (listed.body.payments as { id: string }[])[1]!.id;
     await ctx.http().post(`${base}/${voucher.id}/uses/${undoId}/undo`).set(owner.auth).expect(200);
     const after = await payments(kasiaVisit, owner.auth).expect(200);
-    expect(after.body.totalGrosze).toBe(8000);
+    expect(after.body.totalGrosze).toBe(6000);
     expect(after.body.payments[1].undoneDate).toBe(localToday(Date.now(), 'Europe/Warsaw'));
     expect((await payments(olaVisit, owner.auth).expect(200)).body.payments).toEqual([]);
 
@@ -1595,7 +1595,7 @@ describe('"Zapłać kartą podarunkową" in the visit card (task 540)', () => {
     const visitAt = `${addDays(localToday(Date.now(), 'Europe/Warsaw'), 2)} 10:00`;
     expect(csvLines.map((l) => [l[4], l[8], l[9]])).toEqual([
       ['Kwota', 'Wizyta', 'Specjalista wizyty'],
-      ['80,00', visitAt, 'Kasia'],
+      ['60,00', visitAt, 'Kasia'],
       ['10,00', '', ''],
       ['20,00', visitAt, 'Kasia'],
     ]);
