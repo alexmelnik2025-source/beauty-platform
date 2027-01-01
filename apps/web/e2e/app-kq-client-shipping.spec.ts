@@ -190,7 +190,7 @@ for (const width of [320, 1280]) {
       await page.getByRole('button', { name: '‹ Wróć', exact: true }).first().click();
       await openClientTab(page, 'visits');
       await page.getByRole('tab', { name: 'Zamówienia' }).click();
-      await expect(page.getByText(/Wysłane ·/)).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Wysłane, / })).toBeVisible();
       await expect(page.getByText('DPD KQ123')).toBeVisible();
     } else {
       const confirmation = await waitForEmail(email, /Nowe zamówienie/);

@@ -44,7 +44,13 @@ test('F018: client cancels a salon pickup and releases the last piece', async ({
   const product = await read(
     await request.post(base + '/products', {
       headers,
-      data: { name: 'Wosk F018', priceGrosze: 3500, stockQuantity: 1, inSalonShop: true },
+      data: {
+        name: 'Wosk F018',
+        priceGrosze: 3500,
+        stockQuantity: 1,
+        inSalonShop: true,
+        inMarketplace: true,
+      },
     }),
   );
   const shop = '/v1/public/locations/' + location.slug;

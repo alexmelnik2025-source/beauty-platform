@@ -80,12 +80,14 @@ test('visit history and orders keep the last row reachable', async ({ page }) =>
   await reach(page.getByText('Wizyta 300', { exact: true }));
   await expect(more).toHaveCount(0);
   await page.getByRole('tab', { name: visitCopy.pl.ordersTab, exact: true }).click();
-  await expect(page.getByText('Produkt 1 × 1')).toBeVisible();
-  const last = page.getByText('Produkt 100 × 1');
+  const order = (number: string) =>
+    page.getByRole('button', { name: new RegExp(', Produkt ' + number + ' × 1, ') });
+  await expect(order('1')).toBeVisible();
+  const last = order('100');
   await expect(last).toHaveCount(0);
   // FlatList mounts orders in batches. Advance to the last mounted order on each
   // attempt, but only finish when the actual 100th order is in the viewport.
-  await reach(last, page.getByText(/^Produkt \d+ × 1$/).last());
+  await reach(last, order('\\d+').last());
 });
 
 async function session(page: Page) {

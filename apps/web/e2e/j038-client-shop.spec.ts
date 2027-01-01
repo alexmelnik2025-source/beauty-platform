@@ -111,7 +111,7 @@ test('favorite salon, mixed-price basket, courier checkout and order history at 
   async function product(name: string, priceGrosze: number) {
     const res = await request.post(base + '/products', {
       headers,
-      data: { name, priceGrosze, stockQuantity: 3, inSalonShop: true },
+      data: { name, priceGrosze, stockQuantity: 3, inSalonShop: true, inMarketplace: true },
     });
     await expect(res).toBeOK();
     return (await res.json()).id as string;
@@ -167,9 +167,12 @@ test('favorite salon, mixed-price basket, courier checkout and order history at 
   await button('Zamknij koszyk').click();
   await openClientTab(page, 'visits');
   await page.getByRole('tab', { name: 'Zamówienia' }).click();
-  await expect(page.getByText(sample + ' × 1')).toContainText('Serum × 1');
-  await expect(page.getByText(pl.shipping.shipped + ' · 60 zł')).toBeVisible();
+  const order = (status: string) =>
+    page.getByRole('button', { name: new RegExp('(^|, )' + status + ', .*60\\szł$') });
+  await expect(order(pl.shipping.shipped)).toBeVisible();
   await expect(page.getByText('DPD J038123')).toBeVisible();
+  await order(pl.shipping.shipped).click();
+  await expect(page.getByText(sample + ' × 1')).toContainText('Serum × 1');
 
   await expect(await request.post(statusPath, { headers, data: { status: 'delivered' } })).toBeOK();
   await expect(await request.delete(base + '/products/' + sampleId, { headers })).toBeOK();
@@ -185,6 +188,6 @@ test('favorite salon, mixed-price basket, courier checkout and order history at 
   await button(pl.salon.back).click();
   await openClientTab(page, 'visits');
   await page.getByRole('tab', { name: 'Zamówienia' }).click();
-  await expect(page.getByText(pl.shipping.delivered + ' · 60 zł')).toBeVisible();
+  await order(pl.shipping.delivered).click();
   await expect(page.getByText(sample + ' × 1')).toContainText('Serum × 1');
 });

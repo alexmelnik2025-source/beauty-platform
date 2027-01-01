@@ -17,11 +17,8 @@ for (const width of [320, 390]) {
       { slug: 'nm-two', name: 'Salon B' },
     ];
     await recentMarketSalons(page, ...salons);
+    // The one shop of all salons answers from their lists.
     const reads: string[] = [];
-    const globalReads: string[] = [];
-    page.on('request', (req) => {
-      if (req.url().includes('/public/shop/products')) globalReads.push(req.url());
-    });
     for (const [i, salon] of salons.entries()) {
       await page.route('**/v1/public/locations/' + salon.slug + '/products', (r) => {
         reads.push(salon.slug);
@@ -45,12 +42,9 @@ for (const width of [320, 390]) {
         body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32"/></svg>',
       }),
     );
-    await page.route('**/v1/public/shop/products?*', (route) =>
-      route.fulfill({ json: { products: [] } }),
-    );
     await page.goto(app.url);
     await expect(page.getByRole('tab', { name: pl.navigation.market })).toBeVisible();
-    expect(globalReads).toEqual([]);
+    expect(reads).toEqual([]);
     await page.getByRole('tab', { name: pl.navigation.market, exact: true }).click();
     const heading = page.getByRole('heading', { name: 'Market', exact: true });
     await expect(heading).toBeVisible();
@@ -77,6 +71,9 @@ for (const width of [320, 390]) {
     await page.getByRole('button', { name: 'Usuń z koszyka: Serum, Salon A' }).click();
     await expect(page.getByRole('status')).toHaveText('Koszyk jest pusty');
     await page.getByRole('button', { name: 'Zamknij koszyk' }).click();
+    // The product page and each of the two basket openings read the product once.
+    expect(reads.filter((slug) => slug === 'nm-one')).toHaveLength(3);
+    expect(reads).toHaveLength(6);
     await page.getByRole('button', { name: pl.shop.backToShop }).click();
     await page.getByRole('button', { name: pl.shop.categories.skin_care }).click();
     await expect(serum).toBeVisible();
@@ -85,8 +82,5 @@ for (const width of [320, 390]) {
     await expect(page.getByRole('status')).toHaveText(pl.shop.noMatch);
     await page.getByRole('button', { name: pl.catalog.clearLanguages }).click();
     await expect(shampoo).toBeVisible();
-    // Browsing never reads a salon again; each of the two basket openings reads its own salon once.
-    expect(reads).toEqual(['nm-one', 'nm-one']);
-    expect(globalReads).toEqual([]);
   });
 }

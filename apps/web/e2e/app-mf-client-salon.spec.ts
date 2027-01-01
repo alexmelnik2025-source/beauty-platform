@@ -86,7 +86,8 @@ for (const width of [320, 1280]) {
       await page.getByRole('tab', { name: pl.salon.about, exact: true }).click();
       await expect(page.getByTestId('salon-open-status')).toHaveAccessibleName(pl.salon.closedNow);
       await expect(page.getByRole('img')).toHaveCount(0);
-      await expect(page.getByText(pl.shop.empty)).toBeVisible();
+      await expect(page.getByRole('tab', { name: pl.shop.title, exact: true })).toHaveCount(0);
+      await expect(page.getByText(pl.shop.empty)).toHaveCount(0);
     });
     test('opening minute, galleries and salon delivery terms', async ({ page }) => {
       await page.clock.install({ time: new Date('2026-12-05T08:59:50Z') });

@@ -1,4 +1,5 @@
 import { openClientTab } from './client-tabs';
+import { orderWords } from '../../mobile-client/src/screens/orderWords';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Page, type Locator } from '@playwright/test';
@@ -58,9 +59,10 @@ for (const width of [320, 1280]) {
     });
     await recentMarketSalons(page, salon);
     let readsOfStock = 0;
+    let offline = false;
     await page.route('**/v1/public/locations/mh/products', (r) => {
       readsOfStock++;
-      if (readsOfStock === 2) return r.abort('connectionreset');
+      if (offline) return r.abort('connectionreset');
       return r.fulfill({
         json: salonStock(
           readsOfStock === 1
@@ -85,7 +87,11 @@ for (const width of [320, 1280]) {
     await expect(page.getByRole('status').filter({ hasText: t.shipping.empty })).toBeVisible();
     await button(page, t.visits.refresh).click();
     for (const status of statuses)
-      await expect(page.getByText(t.shipping[status] + ' ·', { exact: false })).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: new RegExp('(^|, )' + t.shipping[status] + ', ') }),
+      ).toHaveCount(1);
+    await expect(page.getByRole('heading', { name: orderWords.pl.now, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: orderWords.pl.history })).toBeVisible();
     const track = button(page, t.shipping.tracking + ': MH/25');
     await target(track);
     const urls: string[] = [];
@@ -115,8 +121,11 @@ for (const width of [320, 1280]) {
     await openClientTab(page, 'home');
     await openClientTab(page, 'market');
     const field = page.getByLabel(t.shop.search, { exact: true });
+    offline = true;
     await field.fill('serum');
     await expect(page.getByRole('alert')).toHaveText(t.error.network);
+    offline = false;
+    const before = readsOfStock;
     await button(page, t.retry).evaluate((el: HTMLElement) => {
       el.click();
       el.click();
@@ -124,7 +133,7 @@ for (const width of [320, 1280]) {
     const sold = page.getByRole('button', { name: /^Serum Zero, .*Chwilowo brak$/ });
     await expect(sold).toBeVisible();
     await expect(field).toHaveValue('serum');
-    expect(readsOfStock).toBe(3);
+    expect(readsOfStock).toBe(before + 1);
     await sold.click();
     await expect(page.getByRole('status')).toHaveText(t.shop.soldOut);
     await button(page, t.shop.backToShop).click();
@@ -143,6 +152,9 @@ for (const locale of ['en', 'uk', 'ru'] as const) {
     await openClientTab(page, 'visits');
     await page.getByRole('tab', { name: visitCopy[locale].ordersTab, exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: t.shipping.empty })).toBeVisible();
+    await page.route('**/v1/public/shop/products*', (r) =>
+      r.fulfill({ json: { products: [], page: 1, pageSize: 24, total: 0 } }),
+    );
     await openClientTab(page, 'market');
     await expect(page.getByRole('status')).toHaveText(t.shop.empty);
   });

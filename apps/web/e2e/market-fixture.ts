@@ -3,28 +3,32 @@ import { basketParts } from '../../mobile-client/src/locales/basketParts';
 import { expect, type Page } from '@playwright/test';
 import type { MarketBasket, MarketProfile } from '../../mobile-client/src/api';
 
+const poland: MarketProfile['countries'][number] = {
+  country: 'PL',
+  name: 'Polska',
+  currency: 'PLN',
+  currencyPrecision: 2,
+  defaultLanguage: 'pl',
+  phonePrefix: '+48',
+  localPhonePattern: '^[1-9][0-9]{8}$',
+  postalCodePattern: '^[0-9]{2}-[0-9]{3}$',
+  addressFields: ['street', 'postalCode', 'city'],
+};
+
 export function mockClientMarket(page: Page, token: string) {
   return page.route('**/v1/client/market', (route) => {
     expect(route.request().method()).toBe('GET');
     expect(route.request().headers().authorization).toBe('Bearer ' + token);
-    const json: MarketProfile = {
-      selection: null,
-      countries: [
-        {
-          country: 'PL',
-          name: 'Polska',
-          currency: 'PLN',
-          currencyPrecision: 2,
-          defaultLanguage: 'pl',
-          phonePrefix: '+48',
-          localPhonePattern: '^[1-9][0-9]{8}$',
-          postalCodePattern: '^[0-9]{2}-[0-9]{3}$',
-          addressFields: ['street', 'postalCode', 'city'],
-        },
-      ],
-    };
+    const json: MarketProfile = { selection: null, countries: [poland] };
     return route.fulfill({ json });
   });
+}
+
+/** The countries of the Market as a visitor without an account reads them. */
+export function mockMarketCountries(page: Page) {
+  return page.route('**/v1/client/market/countries', (route) =>
+    route.fulfill({ json: { selection: null, countries: [poland] } }),
+  );
 }
 
 /** Task A20L: the signed-in client's basket on the server, with nothing in it. */
@@ -99,10 +103,11 @@ export async function publishSalonStock(page: Page, ...salons: { slug: string; n
         const { products, ...terms } = (await shop.json()) as { products: Row[] };
         for (const row of products) {
           const { marketOfferId, variantLabel, compareAtPriceGrosze, catalogProductId } = row;
-          const id = (variantLabel && catalogProductId) || row.id;
+          const id = catalogProductId || row.id;
           const card = cards.get(id) ?? {
             ...row,
             id,
+            name: variantLabel ? row.name.replace(' · ' + variantLabel, '') : row.name,
             category: row.category ?? 'other',
             ean: null,
             fromPriceGrosze: row.priceGrosze,

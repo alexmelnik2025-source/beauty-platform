@@ -80,10 +80,16 @@ for (const locale of ['pl', 'ru'] as const) {
         await expect(category).toHaveAttribute('aria-pressed', 'true');
         await expect(serum).toHaveCount(0);
         await expect(oil).toBeVisible();
+        // The server answers a category with its own products only: one brand is no choice.
+        await expect(button(words.brand)).toHaveCount(0);
+        await category.click();
+        await expect(serum).toBeVisible();
         await button(words.brand).click();
         await expect(button(words.brand)).toHaveAttribute('aria-expanded', 'true');
         await button(words.brand + ', B').click();
         await expect(button(words.brand + ', B')).toHaveAttribute('aria-expanded', 'false');
+        await expect(oil).toHaveCount(0);
+        await category.click();
         await expect(page.getByRole('status')).toHaveText(t.shop.noMatch);
         await expectFits(button(t.catalog.clearLanguages), width);
         await button(t.catalog.clearLanguages).click();

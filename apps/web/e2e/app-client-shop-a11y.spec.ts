@@ -4,6 +4,7 @@ import {
   openSalonProductFromMarket,
   mockMarketSalon,
   salonStock,
+  publishSalonStock,
 } from './market-fixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { serveApp } from './mobile-app';
@@ -191,6 +192,7 @@ test('photos, wishes and reservation actions stay readable and tappable at 130% 
   await page.route('**/v1/client/favorites', (r) => r.fulfill({ json: { items: [] } }));
   await visits(page);
   await page.route(shopUrl, (r) => r.fulfill({ json: list }));
+  await publishSalonStock(page, salon);
   let reserved = false;
   await page.route('**/v1/client/appointments/upcoming/products', (r) => {
     if (r.request().method() === 'POST') {

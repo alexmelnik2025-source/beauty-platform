@@ -48,52 +48,56 @@ async function doublePress(button: Locator) {
 }
 
 test('a stalled catalog search retries the same filters once', async ({ page }) => {
-  const salon = { slug: 'ey', name: 'Studio EY' };
-  await recentMarketSalons(page, { slug: 'ey-first', name: 'Salon A' }, salon);
-  await page.route('**/v1/public/locations/ey-first/products', (r) =>
-    r.fulfill({
-      json: salonStock([
-        { id: 'first', name: 'Pomada', category: 'styling', available: true, priceGrosze: 500 },
-      ]),
-    }),
-  );
   const requests: string[] = [];
   await page.clock.install();
-  await page.route('**/v1/public/locations/ey/products', (r) => {
+  await page.route('**/v1/public/shop/products?*', (r) => {
     requests.push(r.request().url());
-    if (requests.length === 1) return;
-    return r.fulfill({
-      json: salonStock(
-        ['Serum', 'Maska'].map((name) => ({
-          id: name,
-          name,
-          category: 'styling',
-          available: true,
-          priceGrosze: 0,
-        })),
-      ),
-    });
+    if (requests.length === 3) return;
+    const url = new URL(r.request().url());
+    const products = ['Serum', 'Maska']
+      .filter((name) => name.toLowerCase().includes(url.searchParams.get('q') ?? ''))
+      .map((name) => ({
+        id: name,
+        name,
+        brand: null,
+        photoId: null,
+        ean: null,
+        category: 'styling',
+        fromPriceGrosze: 1000,
+        offers: [
+          {
+            salon: { slug: 'ey', name: 'Studio EY', city: '', addressLine: '' },
+            productId: name,
+            priceGrosze: 1000,
+            available: true,
+            currency: 'PLN',
+            fulfillment: ['pickup_at_salon'],
+          },
+        ],
+      }));
+    return r.fulfill({ json: { products, page: 1, pageSize: 24, total: products.length } });
   });
   await page.goto(app.url);
   await page.getByRole('tab', { name: pl.navigation.market, exact: true }).click();
   await enlargeText(page.getByRole('heading', { name: 'Market', exact: true }));
   await page.getByRole('button', { name: pl.shop.categories.styling, exact: true }).click();
   const previous = page.getByRole('button', { name: /^Maska,/ });
-  await expect(previous).toHaveCount(0);
+  await expect(previous).toBeVisible();
+  await expect.poll(() => requests.length).toBe(2);
   const field = page.getByLabel(pl.shop.search, { exact: true });
   await field.fill('serum');
-  await expect.poll(() => requests.length).toBe(1);
+  await page.clock.runFor(300);
+  await expect.poll(() => requests.length).toBe(3);
   await page.clock.fastForward(30_001);
   await expect(page.getByRole('alert')).toHaveText(pl.error.network);
-  await expect(previous).toHaveCount(0);
   const retry = page.getByRole('button', { name: pl.retry, exact: true });
   await expectFits(retry);
   await doublePress(retry);
   await expectFits(page.getByRole('button', { name: /^Serum,/ }));
   await expect(field).toHaveValue('serum');
   await expect(page.getByRole('alert')).toHaveCount(0);
-  expect(requests).toHaveLength(2);
-  expect(requests[1]).toBe(requests[0]);
+  expect(requests).toHaveLength(4);
+  expect(requests[3]).toBe(requests[2]);
   await expect(
     page.getByRole('button', { name: pl.shop.categories.styling, exact: true }),
   ).toHaveAttribute('aria-pressed', 'true');

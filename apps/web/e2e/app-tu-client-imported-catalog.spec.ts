@@ -69,8 +69,11 @@ for (const width of [320, 390]) {
       }).toPass({ timeout: 15000 });
       await last.click();
       await page.getByRole('link', { name: salon.name, exact: true }).click();
-      await page.getByRole('button', { name: 'Sklep', exact: true }).click();
+      await page.getByRole('tab', { name: 'Sklep', exact: true }).click();
       await checkCard(card(0), 0, width);
+      // What is sold out comes last, in the full list only.
+      await expect(card(1)).toHaveCount(0);
+      await page.getByRole('button', { name: /^Sklep: Wszystko/ }).click();
       await checkCard(card(1), 1, width);
       await card(1).click();
       await expect(page.getByRole('heading', { name: products[1]!.name })).toBeVisible();

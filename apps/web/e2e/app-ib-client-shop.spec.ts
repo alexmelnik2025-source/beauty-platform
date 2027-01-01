@@ -4,6 +4,7 @@ import {
   openSalonProductFromMarket,
   mockMarketSalon,
   salonStock,
+  publishSalonStock,
 } from './market-fixture';
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
@@ -102,6 +103,7 @@ test('reserving the last piece updates the catalog until cancellation on the vis
 }) => {
   await page.route('**/v1/client/favorites', (r) => r.fulfill({ json: { items: [] } }));
   await signedIn(page, 'confirmed');
+  await publishSalonStock(page, salon);
   let reserved = false;
   const writes: string[] = [];
   const visitProducts = () => ({

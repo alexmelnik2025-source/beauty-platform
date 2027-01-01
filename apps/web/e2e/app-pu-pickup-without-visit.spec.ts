@@ -167,7 +167,16 @@ for (const width of [320, 390]) {
         await button('Zamknij koszyk').click();
         await openClientTab(page, 'visits');
         await page.getByRole('tab', { name: 'Zamówienia', exact: true }).click();
+        // The card shows the photo and the code; the product's name is inside the order.
+        const waiting = page.getByRole('button', {
+          name: /Maska PU × 1, Kod zamówienia ABC1 ?2345/,
+        });
+        await expectAuditTextFits(waiting.getByText(/^ABC1 ?2345$/));
+        await expect(page.getByText('Maska PU × 1')).toHaveCount(0);
+        await waiting.click();
         await expectAuditTextFits(page.getByText('Maska PU × 1'));
+        await button('Zamówienia').click();
+        await expect(waiting).toBeVisible();
 
         const desk = await context.newPage();
         await desk.clock.setFixedTime(new Date(date + 'T08:00:00+01:00'));
@@ -264,7 +273,9 @@ for (const width of [320, 390]) {
         await button('‹ Zamówienia').click();
         await expect(tab(0)).toBeVisible();
         await expect(page.getByText('Zakończone', { exact: true })).toBeVisible();
-        await expect(page.getByText('Odebrane', { exact: true })).toBeVisible();
+        await expect(
+          page.getByText('Odebrane', { exact: true }).filter({ visible: true }),
+        ).toHaveCount(1);
         orders.push({ ...orders[0]!, id: 'd50a9402', status: 'new' });
         await button('Odśwież').click();
         await expect(tab(1)).toBeVisible();
@@ -272,9 +283,11 @@ for (const width of [320, 390]) {
         await button('Anuluj').click();
         expect(orders[1]!.status).toBe('new');
         await button('Tak, anuluj').click();
-        await expect(page.getByText('Anulowane', { exact: true })).toBeVisible();
-        await expect(page.getByText('D50A 9402')).toHaveCount(0);
-        await expect(page.getByText('Gotowe do odbioru')).toHaveCount(0);
+        await expect(
+          page.getByText('Anulowane', { exact: true }).filter({ visible: true }),
+        ).toHaveCount(1);
+        await expect(page.getByText(/^D50A ?9402$/).filter({ visible: true })).toHaveCount(0);
+        await expect(page.getByText('Gotowe do odbioru').filter({ visible: true })).toHaveCount(0);
         expect(orders[1]!.status).toBe('cancelled');
       } finally {
         client.server.close();

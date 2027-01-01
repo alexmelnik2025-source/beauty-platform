@@ -9,6 +9,7 @@ import {
   openSalonProductFromMarket,
   mockMarketSalon,
   salonStock,
+  publishSalonStock,
 } from './market-fixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
@@ -101,7 +102,7 @@ async function doubleTap(button: Locator, calls: () => number) {
 }
 const retryName = /^Spróbuj ponownie/;
 
-test('a failed second salon retains the first salon and a retry loads both', async ({ page }) => {
+test('a failed shared shop shows nothing and a retry loads both salons', async ({ page }) => {
   await recentMarketSalons(page, salon, { slug: 'second', name: 'Second' });
   await page.route(shopUrl, (r) => r.fulfill({ json: salonStock([product]) }));
   let reads = 0;
@@ -113,10 +114,11 @@ test('a failed second salon retains the first salon and a retry loads both', asy
   await page.goto(app.url);
   await page.getByRole('tab', { name: pl.navigation.market, exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText(pl.error.network);
-  await expect(page.getByRole('button', { name: /^Serum,/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Serum,/ })).toHaveCount(0);
   await page.getByRole('button', { name: pl.retry }).click();
   await expect(page.getByRole('button', { name: /^Maska,/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Serum,/ })).toHaveCount(1);
+  await expect(page.getByRole('alert')).toHaveCount(0);
   expect(reads).toBe(2);
 });
 
@@ -126,6 +128,7 @@ test('a lost shop confirmation is reconciled without reserving a second piece', 
   await signedIn(page, 'upcoming');
   await page.route('**/v1/client/favorites', (r) => r.fulfill({ json: { items: [] } }));
   const response = delayedResponse();
+  await publishSalonStock(page, salon);
   let writes = 0;
   await page.route(shopUrl, (r) => r.fulfill({ json: salonStock([product]) }));
   await page.route(pickupUrl, async (r) => {

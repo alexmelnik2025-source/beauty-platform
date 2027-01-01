@@ -107,6 +107,33 @@ test('one finger moves the map with its pins, even from a pin, and a tap still o
   await expect(page.getByRole('region', { name: 'Studio Iris', exact: true })).toBeVisible();
 });
 
+for (const [what, dx, dy, roll] of [
+  ['rolls a little', 22, 22, 11],
+  ['lands beside the pin', 48, 22, 0],
+] as const)
+  test('a quick tap that ' + what + ' still opens the salon', async ({ page }) => {
+    await openMap(page);
+    const start = await box(page, 'Studio Iris');
+    const at = { x: start.x + dx, y: start.y + dy };
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+    if (roll)
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: at.x + roll, y: at.y }],
+      });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(page.getByRole('region', { name: 'Studio Iris', exact: true })).toBeVisible();
+  });
+
+test('a tap away from every pin opens nothing', async ({ page }) => {
+  await openMap(page);
+  const start = await box(page, 'Studio Iris');
+  await page.touchscreen.tap(start.x + 22, start.y - 60);
+  await page.waitForTimeout(300);
+  await expect(page.getByRole('region', { name: 'Studio Iris', exact: true })).toHaveCount(0);
+});
+
 test('two fingers and the buttons zoom the map', async ({ page }) => {
   const middle = await openMap(page);
   const gap = async () =>

@@ -111,7 +111,13 @@ for (const { scenario, courier, priceGrosze, quantity, subtotal, due } of [
     const sku = await json<{ id: string }>(
       await request.post(salon.base + '/products', {
         headers,
-        data: { name: product, priceGrosze, inSalonShop: true, stockQuantity: quantity },
+        data: {
+          name: product,
+          priceGrosze,
+          inSalonShop: true,
+          inMarketplace: true,
+          stockQuantity: quantity,
+        },
       }),
     );
     if (!courier) {
