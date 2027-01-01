@@ -22,6 +22,7 @@ import { FormField, FieldError } from '../formFields';
 import type { Dictionary } from '../i18n';
 import { parseStock } from '../stock';
 import { Button, colors, Pressable, switchTouchTarget } from '../ui';
+import { locationCache } from '../salonReadCache';
 import { useScreenLifetime } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
 import { holdLabel, shopPolicyWords } from './shopPolicyWords';
@@ -118,6 +119,7 @@ export function ShopPolicyRows({
         setError({ stock: true });
       } else setError({ message: errorText(cause, t) || t.offline.title });
     } finally {
+      locationCache.clear(salon);
       lock.current = false;
       if (!signal.aborted) setBusy(false);
     }

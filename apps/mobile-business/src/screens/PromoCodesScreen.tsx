@@ -158,6 +158,8 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
   function renderCode(p: Promo) {
     const ended = p.status !== 'active';
     const stopped = p.status === 'stopped';
+    // Next to an unsaved form the other version is only for reading: a tap would wipe the form.
+    const locked = stopped || busy || (conflict && !!draft);
     const summary =
       '−' + value(p) + ' ' + w.on + ' ' + (p.serviceIds.length ? names(p.serviceIds) : w.allLabel);
     const usage = validity(p) + ' · ' + promoUses(p, locale);
@@ -171,8 +173,8 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
     return (
       <Pressable
         accessibilityRole="button"
-        disabled={stopped || busy}
-        accessibilityState={{ disabled: stopped || busy }}
+        disabled={locked}
+        accessibilityState={{ disabled: locked }}
         accessibilityLabel={p.code + ', ' + summary + ', ' + usage + (limits ? ', ' + limits : '')}
         key={p.id}
         style={ended && { opacity: 0.6 }}
@@ -186,7 +188,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
               <Text style={s.muted}>{usage}</Text>
               {limits ? <Text style={s.muted}>{limits}</Text> : null}
             </View>
-            {!stopped && (
+            {!stopped && !(conflict && draft) && (
               <Text aria-hidden style={s.muted}>
                 ›
               </Text>

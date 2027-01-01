@@ -1,3 +1,4 @@
+import { listGap } from '../listGap';
 import { FormView, FormCard, FormButton, FormGroup, renderFormScroll } from '../FormScrollView';
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -414,6 +415,8 @@ function SalonGuard(props: GuardProps) {
       contentContainerStyle={styles.screen}
       keyboardShouldPersistTaps="handled"
       data={marked?.items ?? []}
+      ListHeaderComponentStyle={marked ? gaps.header : undefined}
+      ItemSeparatorComponent={gaps.row}
       keyExtractor={(client) => client.customerId}
       ListHeaderComponent={
         <View style={styles.header}>
@@ -832,6 +835,8 @@ function Field(props: {
   );
 }
 
+const gaps = listGap(12);
+
 const styles = StyleSheet.create({
   pair: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   field: { gap: 4, minWidth: 0 },
@@ -868,7 +873,7 @@ const styles = StyleSheet.create({
   },
   choiceOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   header: { gap: 12 },
-  screen: { padding: 20, gap: 12 },
+  screen: { padding: 20 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   name: { fontSize: 17, fontWeight: '600', color: colors.ink },
   section: { fontSize: 20, fontWeight: '700', color: colors.ink, marginTop: 12 },

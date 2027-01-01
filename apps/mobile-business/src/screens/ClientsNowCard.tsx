@@ -1,5 +1,6 @@
 import { memo, useEffect, useId, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
+import { serverNow } from '../serverClock';
 import type { BusinessApi } from '../api';
 import type { DayLocale } from '../day';
 import { errorText } from '../errors';
@@ -29,7 +30,7 @@ export const ClientsNowCard = memo(function ClientsNowCard(props: {
   const summaryId = useId();
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => serverNow());
 
   // The first calendar response completes the initial load, without requesting hours again.
   const calendarRevision = Math.max(1, reloads);
@@ -67,7 +68,7 @@ export const ClientsNowCard = memo(function ClientsNowCard(props: {
             !Array.isArray(day.intervals),
         ) ||
         !Array.isArray(schedule.todayHours?.intervals) ||
-        openStatus(schedule, salonNow(Date.now(), schedule.timezone)).kind === 'unknown'
+        openStatus(schedule, salonNow(serverNow(), schedule.timezone)).kind === 'unknown'
       )
         throw new Error('Incomplete opening hours');
       return schedule;
@@ -75,7 +76,7 @@ export const ClientsNowCard = memo(function ClientsNowCard(props: {
       (next) => {
         if (!signal.aborted) {
           setHours(next);
-          setNow(Date.now());
+          setNow(serverNow());
         }
       },
       (e: unknown) => {
@@ -87,7 +88,7 @@ export const ClientsNowCard = memo(function ClientsNowCard(props: {
 
   useEffect(() => {
     if (!hours) return;
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    const timer = setInterval(() => setNow(serverNow()), 60_000);
     return () => clearInterval(timer);
   }, [hours]);
 

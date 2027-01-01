@@ -1,3 +1,4 @@
+import { listGap } from '../listGap';
 import { OfflineError } from '../network';
 import { FormGroup, FormScrollView as ScrollView } from '../FormScrollView';
 import { checkedPhotoType, Thumbnail } from './ProfilePhotos';
@@ -1457,7 +1458,7 @@ export function ChoiceList<T extends string>(props: {
                 keyExtractor={(option) => option.value}
                 accessibilityRole="radiogroup"
                 accessibilityLabel={props.label}
-                contentContainerStyle={{ gap: 2 }}
+                ItemSeparatorComponent={choiceGaps.row}
                 keyboardShouldPersistTaps="handled"
                 ListEmptyComponent={<Text style={styles.small}>{s.choiceNone}</Text>}
                 renderItem={({ item: option }) => {
@@ -1492,6 +1493,8 @@ export function ChoiceList<T extends string>(props: {
     </View>
   );
 }
+
+const choiceGaps = listGap(2);
 
 const styles = StyleSheet.create({
   invalid: { borderColor: colors.danger },

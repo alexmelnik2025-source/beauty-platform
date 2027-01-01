@@ -110,11 +110,18 @@ export function ProductListSection(props: {
   const { inventory, onProductsChanged, onReload } = props;
   const products = inventory?.products;
   const vat = inventory ? (inventory.productVatPercent ?? null) : undefined;
-  // A fresh inventory can change linked card details. Searches and row remounts reuse its reads.
-  const loadCard = useMemo(
-    () => createCatalogCardLoader((id) => api.catalogCard(salon.orgId, salon.locationId, id)),
-    [api, salon.orgId, salon.locationId, products],
-  );
+  const cards = useMemo<CardReads>(() => new Map(), [api, salon.orgId, salon.locationId]);
+  // A fresh inventory can change linked card details: the open product reads its card again at
+  // once, the others after a minute. Searches and row remounts reuse the reads.
+  const loadCard = useMemo(() => {
+    const open = products?.find((x) => x.id === expandedId)?.catalogProductId;
+    for (const [id, { at }] of cards)
+      if (id === open || Date.now() - at >= CARD_MS) cards.delete(id);
+    return createCatalogCardLoader(
+      (id) => api.catalogCard(salon.orgId, salon.locationId, id),
+      cards,
+    );
+  }, [cards, products]);
 
   /** Task 461: pieces sold at the visits of the last 30 days, by product. */
   const sold30 = useMemo(
@@ -926,18 +933,26 @@ const productKey = (product: Product) => product.id;
 // Keep the taller detail view out of the list row measurement cache.
 const detailKey = (product: Product) => 'detail-' + product.id;
 
+const CARD_MS = 60_000;
+type CardReads = Map<string, { read: Promise<CatalogProduct>; at: number }>;
+
 /** Share both pending and completed reads. A failed card can be requested again. */
-export function createCatalogCardLoader(fetchCard: (id: string) => Promise<CatalogProduct>) {
-  const reads = new Map<string, Promise<CatalogProduct>>();
+export function createCatalogCardLoader(
+  fetchCard: (id: string) => Promise<CatalogProduct>,
+  reads: CardReads = new Map(),
+) {
   return (id: string) => {
     const cached = reads.get(id);
-    if (cached) return cached;
-    const read = fetchCard(id).catch((cause: unknown) => {
-      reads.delete(id);
-      throw cause;
-    });
-    reads.set(id, read);
-    return read;
+    if (cached) return cached.read;
+    const entry = {
+      read: fetchCard(id).catch((cause: unknown) => {
+        if (reads.get(id) === entry) reads.delete(id);
+        throw cause;
+      }),
+      at: Date.now(),
+    };
+    reads.set(id, entry);
+    return entry.read;
   };
 }
 
