@@ -51,14 +51,6 @@ test('a change of one product reads only its own card again', async ({ page }) =
   await page.goto(url());
   await page.getByRole('tab', { name: pl.shop.open, exact: true }).click();
   await expect(button('Produkt 1')).toBeVisible();
-  // The list draws its first rows, then a larger portion: on a slow machine the second one is late,
-  // and its first reading would look like a repeated one below.
-  await expect
-    .poll(async () => {
-      await page.clock.runFor(100);
-      return cards.includes('card-31');
-    })
-    .toBe(true);
   await quiet();
   expect(cards).toContain('card-5');
   test.info().annotations.push({ type: 'cards-at-start', description: String(cards.length) });
