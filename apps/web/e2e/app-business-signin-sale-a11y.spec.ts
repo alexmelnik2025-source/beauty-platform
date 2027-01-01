@@ -9,6 +9,7 @@ import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
 import { visitCheckout } from './visit-checkout';
+import { openStock } from './shop-screens';
 
 const salon = 'Studio Fryzjerskie i Pracownia Stylizacji Włosów przy Starym Rynku';
 const product = 'Profesjonalna odżywka odbudowująca do włosów farbowanych z olejem arganowym';
@@ -248,6 +249,7 @@ for (const locale of LOCALES) {
 
     await button(t.visit.back).click();
     await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
+    await openStock(page);
     await button(p.delivery).click();
     const delivery = page.getByTestId('delivery');
     const filter = delivery.getByRole('button', { name: supplier, exact: true });

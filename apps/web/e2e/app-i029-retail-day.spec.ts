@@ -144,7 +144,7 @@ test('I029: returning the specialist sale restores stock and leaves only the wal
 
     await client.goto(shop.url + '/pl/b/' + location.slug);
     await client.addStyleTag(largeText);
-    await button(client, 'Sklep').click();
+    await client.getByRole('tab', { name: 'Sklep', exact: true }).click();
     const item = button(client, /^Wosk I029/);
     await expect(item).toBeVisible();
     if (quantity === 3) await expect(item).toHaveAccessibleName(/Chwilowo brak/);

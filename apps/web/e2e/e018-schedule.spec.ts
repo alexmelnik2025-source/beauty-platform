@@ -117,7 +117,8 @@ for (const [start, end] of [
       (form as HTMLFormElement).requestSubmit();
     });
     await expect(section).toContainText('Liczba wizyt w czasie nieobecności: 5');
-    await section.getByRole('alert').scrollIntoViewIfNeeded();
+    // In the middle: at 200% its edge can lie on a fraction of a pixel.
+    await section.getByRole('alert').evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await expect(section.getByRole('alert')).toBeInViewport({ ratio: 1 });
     expect(calls).toEqual([{ start, end, checkAppointments: true }]);
     await expect(from).toHaveValue(start);

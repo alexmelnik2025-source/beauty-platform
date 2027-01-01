@@ -127,7 +127,7 @@ export function SalonLanguages({ base, own }: { base: string; own: Spoken[] }) {
       <h3 id="salon-languages">{t.languages.salonTitle}</h3>
       <FieldError id="salon-languages-error" text={error} />
       {staff ? (
-        <ul className="list" data-testid="salon-languages">
+        <ul className="list salon-languages" data-testid="salon-languages">
           {(spoken.length > 0 ? spoken : own).map((code) => (
             <li key={code}>
               <strong>{t.languages.names[code]}</strong>{' '}

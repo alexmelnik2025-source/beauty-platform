@@ -12,6 +12,7 @@ import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
 import { visitCheckout } from './visit-checkout';
+import { openStock } from './shop-screens';
 
 const PASSWORD = randomUUID();
 const ADDRESS = freshAddress();
@@ -176,6 +177,7 @@ test('business app records a visit sale, payment and stock delivery at 320 px', 
 
     await page.getByRole('button', { name: '‹ Wróć', exact: true }).click();
     await page.getByRole('tab', { name: 'Sklep', exact: true }).click();
+    await openStock(page);
     await page.getByRole('button', { name: 'Przyjmij dostawę', exact: true }).click();
     const delivery = page.getByTestId('delivery');
     const quantity = delivery.getByLabel(`Przyszło — ${productName}`);

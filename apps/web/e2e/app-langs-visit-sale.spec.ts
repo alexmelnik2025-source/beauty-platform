@@ -18,6 +18,7 @@ import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
 import { visitCheckout } from './visit-checkout';
+import { openStock } from './shop-screens';
 
 const productName = 'Professional UltraRestorativeColourProtectionConditioner for long hair';
 const supplier = 'Laboratorium Profesjonalnej Pielęgnacji Włosów i Skóry Głowy';
@@ -240,6 +241,7 @@ for (const [locale, t] of [
 
         await button(t.visit.back).click();
         await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
+        await openStock(page);
         await button(p.delivery).click();
         const delivery = page.getByTestId('delivery');
         await delivery.getByRole('button', { name: supplier }).click();

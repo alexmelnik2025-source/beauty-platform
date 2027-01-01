@@ -2554,6 +2554,12 @@ fieldset.field > legend {
 }
 
 /* ── Spoken languages ────────────────────────────────── */
+/* A very long name of a specialist wraps instead of widening the page. */
+.salon-languages,
+.salon-languages li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 
 .specialty-picker .field {
   margin-top: 12px;

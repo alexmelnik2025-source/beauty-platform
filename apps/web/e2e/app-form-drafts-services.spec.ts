@@ -2,7 +2,13 @@ import { expect, test, type Page } from '@playwright/test';
 import type { GiftVoucher, StaffList } from '../../mobile-business/src/api';
 import { fill } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
-import { expandBusinessRow, openBusinessMenu, openBusinessTeamHours, serveApp } from './mobile-app';
+import {
+  expandBusinessRow,
+  openBusinessMenu,
+  openBusinessTeamHours,
+  serveApp,
+  stayWithEdits,
+} from './mobile-app';
 import { expectHours, setHours } from './schedule-form';
 
 test.use({ viewport: { width: 320, height: 844 }, isMobile: true, locale: 'pl-PL' });
@@ -242,7 +248,7 @@ test('a voucher lookup refreshes on return and the next salon starts without dra
   await expect(field(page, v.payAmount)).toHaveCount(0);
 });
 
-test('a weekly schedule draft preserves edited days and saves fresh hours for untouched days', async ({
+test('leaving a weekly schedule asks about edited days and never restores dropped ones', async ({
   page,
 }) => {
   const s = pl.schedule;
@@ -259,10 +265,15 @@ test('a weekly schedule draft preserves edited days and saves fresh hours for un
   });
   await openBusinessTeamHours(page);
   await button(page, 'Anna').click();
-  await setHours(page, monday, '08:00', '17:00');
+  await setHours(page, monday, '06:00', '17:00');
   await button(page, s.back).click();
+  await button(page, pl.settings.dontSave).click();
   weekly[1] = day(2, '10:00');
   await button(page, 'Anna').click();
+  await expectHours(page, monday, '09:00', '17:00');
+  await setHours(page, monday, '08:00', '17:00');
+  await button(page, s.back).click();
+  await stayWithEdits(page, pl.settings.changed.hours);
   await expectHours(page, monday, '08:00', '17:00');
   await expectHours(page, 'wtorek', '10:00', '17:00');
   await button(page, s.saveWeek).click();

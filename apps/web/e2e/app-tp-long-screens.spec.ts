@@ -2,6 +2,7 @@ import { expect, test, type Page, type Locator } from '@playwright/test';
 import { pl as t } from '../../mobile-business/src/locales/pl';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
 import { openBusinessMenu } from './mobile-app';
+import { chooseReportYear } from './report-period';
 
 const url = useAuditPreview();
 const base = '**' + auditBase;
@@ -210,7 +211,7 @@ test('yearly report scrolls to the last specialist, service and day', async ({ p
   });
   await page.goto(url());
   await openBusinessMenu(page, r.open);
-  await page.getByRole('button', { name: r.year, exact: true }).click();
+  await chooseReportYear(page, 2026);
   await page.getByTestId('report-open-team').click();
   await expect(page.getByText('Mistrz 1', { exact: true })).toBeVisible();
   const all = page.getByRole('button', { name: 'Pokaż wszystkie', exact: true });

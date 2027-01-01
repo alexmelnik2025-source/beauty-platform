@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { openMessageRow } from './message-row';
 import { pl } from '../../mobile-business/src/locales/pl';
-import { openBusinessMenu, serveApp } from './mobile-app';
+import { openBusinessMenu, serveApp, stayWithEdits } from './mobile-app';
 
 test.use({ viewport: { width: 320, height: 844 }, isMobile: true, locale: 'pl-PL' });
 
@@ -184,7 +184,7 @@ test('message edits survive a failed save while untouched settings follow the se
   ]);
 });
 
-test('permission drafts restore a category and keep member exceptions separate', async ({
+test('leaving permissions asks about a category, and member exceptions stay separate', async ({
   page,
 }) => {
   const r = pl.rights;
@@ -230,7 +230,7 @@ test('permission drafts restore a category and keep member exceptions separate',
   await field.fill(name);
   await contacts.click();
   await button(page, r.back).click();
-  await openRights();
+  await stayWithEdits(page, pl.settings.changed.rights);
   await expect(field).toHaveValue(name);
   await expect(contacts).toBeChecked();
   await button(page, r.save).click();
@@ -254,17 +254,14 @@ test('permission drafts restore a category and keep member exceptions separate',
   await openTuning('Anna');
   await allow.click();
   await backToList();
-  await button(page, r.back).click();
-  await openRights();
-  await openTuning('Anna');
+  await stayWithEdits(page, pl.settings.changed.rights);
+  await button(page, r.tune).click();
   await expect(allow).toBeChecked();
   await backToList();
+  await button(page, pl.settings.dontSave).click();
   await openTuning('Ola');
   await expect(allow).not.toBeChecked();
   await backToList();
-  await openTuning('Anna');
-  await expect(allow).toBeChecked();
-  await button(page, r.cancel).click();
   await openTuning('Anna');
   await expect(allow).not.toBeChecked();
 });

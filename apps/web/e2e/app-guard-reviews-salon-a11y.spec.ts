@@ -207,6 +207,7 @@ test('guard, reviews and salon controls stay accessible at 320 px and 130% text'
     await expect(button(g.rulesSave)).toBeEnabled();
     await expectLayout(page);
     await button(g.back).click();
+    await button(pl.settings.dontSave).click();
 
     await button(r.open).click();
     await button(r.options).click();

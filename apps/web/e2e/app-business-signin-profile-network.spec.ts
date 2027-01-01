@@ -203,7 +203,7 @@ test('the profile retries a failed load and keeps the selected languages after a
   expect(saveRequest.calls()).toBe(1);
   await save.click();
   await expect(page.getByRole('status')).toContainText('Języki zapisane');
-  await expect(save).toBeDisabled();
+  await expect(save).toHaveCount(0);
   await expect(page.getByText('Centrum', { exact: true })).toBeVisible();
   await expect(page.getByText('PL EN', { exact: true })).toBeVisible();
   expect(saveRequest.calls()).toBe(2);

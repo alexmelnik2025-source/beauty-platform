@@ -107,6 +107,10 @@ test('guest confirms a market change and sees incompatible basket items without 
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   try {
     await recentMarketSalons(page, { slug: 'test-a12', name: 'Studio' });
+    // The shared shop has only this salon's product.
+    await page.route('**/v1/public/shop/products*', (route) =>
+      route.fulfill({ status: 404, json: {} }),
+    );
     await page.route('**/v1/public/locations/test-a12/products?country=PL', (route) =>
       route.fulfill({
         json: salonStock([

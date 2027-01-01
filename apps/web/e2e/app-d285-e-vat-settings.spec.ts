@@ -1,10 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
+import { ru } from '../../mobile-business/src/locales/ru';
 import {
   auditBase,
   expectAuditTextFits,
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { stayWithEdits } from './mobile-app';
 
 const preview = useAuditPreview();
 test.use({ viewport: { width: 320, height: 844 }, isMobile: true });
@@ -71,17 +73,18 @@ test('a reverted rate does not override a newer rate on reopening', async ({ pag
   await expect(save).toHaveCount(0);
 });
 
-test('keep a changed product rate while dropping an equivalent service rate', async ({ page }) => {
-  const { rate, screen, open, settings, save, writes } = await openSettings(page);
+test('leaving asks about a changed product rate, an equivalent service rate is not a change', async ({
+  page,
+}) => {
+  const { rate, screen, save, writes } = await openSettings(page);
   await rate.fill('8,0');
+  await expect(save).toHaveCount(0);
   const products = screen.getByLabel('VAT на косметику %');
   await products.fill('12');
   await screen.getByRole('button', { name: 'Настройки' }).click();
-  settings.serviceVatPercent = 5;
-  await open.click();
-  await expect(rate).toHaveValue('5');
+  await stayWithEdits(page, ru.settings.changed.vat);
   await expect(products).toHaveValue('12');
   await save.click();
   await expect(screen.getByRole('status')).toBeVisible();
-  expect(writes).toEqual([{ vatPayer: true, serviceVatPercent: 5, productVatPercent: 12 }]);
+  expect(writes).toEqual([{ vatPayer: true, serviceVatPercent: 8, productVatPercent: 12 }]);
 });

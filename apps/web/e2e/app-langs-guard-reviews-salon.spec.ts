@@ -146,6 +146,7 @@ for (const [locale, t] of [
         await limit.fill('3');
         await expect(page.getByRole('alert')).toHaveCount(0);
         await button(t.guard.back).click();
+        await button(t.settings.dontSave).click();
 
         const reviewText = 'Alexandra'.repeat(20);
         await page.route('**/locations/*/reviews', (route) =>

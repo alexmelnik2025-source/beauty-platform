@@ -10,6 +10,7 @@ import { createServer, type Server } from 'node:http';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { openShopSettings } from './shop-screens';
 
 /**
  * Task Q4: Base on the phone — the "Base" card of "Mój sklep" in the business app (web preview of
@@ -192,7 +193,7 @@ test('"Base" in "Mój sklep" of the business app: status and "Synchronizuj teraz
       },
       { times: 1 },
     );
-    await app.getByRole('tab', { name: 'Ustawienia', exact: true }).click();
+    await openShopSettings(app);
     await openImport(app, 'pl');
     await expect(app.getByRole('alert').filter({ hasText: 'Coś poszło nie tak' })).toBeVisible();
     await app.getByRole('button', { name: 'Odśwież: Base', exact: true }).click();
@@ -229,7 +230,7 @@ test('"Base" in "Mój sklep" of the business app: status and "Synchronizuj teraz
 
     await app.getByRole('tab', { name: 'Sklep', exact: true }).click();
     await expect(app.getByText('Reuzel Pink Pomade 113 g', { exact: true })).toBeVisible();
-    await app.getByRole('tab', { name: 'Ustawienia', exact: true }).click();
+    await openShopSettings(app);
     await openImport(app, 'pl');
     await expect(app.getByText('połączono', { exact: true })).toBeVisible();
     const details = app.getByRole('button', { name: 'Więcej: Base' });
