@@ -83,3 +83,30 @@ for (const width of [320, 390]) {
     }
   });
 }
+
+test('the Market draws only the products near the screen at any height', async ({ page }) => {
+  const app = await serveApp('mobile-client');
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route('**/v1/**', (r) => r.fulfill({ json: {} }));
+    await recentMarketSalons(page, salon);
+    await mockMarketSalon(page, salon);
+    await page.route('**/v1/public/locations/studio-tu/products', (r) =>
+      r.fulfill({ json: salonStock(products) }),
+    );
+    await page.goto(app.url);
+    await page.getByRole('tab', { name: 'Market', exact: true }).click();
+    const cards = page.getByRole('button', { name: /^No\. \d+ / });
+    await expect(cards.first()).toBeVisible();
+    const drawn: number[] = [];
+    // The end of the drawn area passes a whole row and the space after it.
+    for (let height = 800; height < 920; height += 4) {
+      await page.setViewportSize({ width: 390, height });
+      await page.waitForTimeout(350);
+      drawn.push(await cards.count());
+    }
+    expect(Math.max(...drawn), drawn.join(' ')).toBeLessThanOrEqual(24);
+  } finally {
+    app.server.close();
+  }
+});
