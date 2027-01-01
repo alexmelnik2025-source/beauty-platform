@@ -555,7 +555,8 @@ it.each([
 
 it('tells once that the visit was paid', async () => {
   const onSettled = vi.fn();
-  await open(server('completed', []), { onSettled });
+  // Whoever settles visits one after another lands straight at the checkout.
+  await open(server('completed', []), { checkout: false, onSettled });
   await press(t.visit.paymentMethods.cash);
   expect(onSettled).not.toHaveBeenCalled();
   await act(async () => pay(12000)!.onPress!());
