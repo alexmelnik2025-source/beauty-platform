@@ -90,6 +90,7 @@ it('keeps removal available for an unavailable favorite and omits booking and op
           name,
           addressLine: 'Długa 1',
           postalCode: '00-001',
+          state: null,
           city: 'Warszawa',
           timezone: 'Europe/Warsaw',
           todayHours: [],

@@ -16,6 +16,7 @@ const salons = Array.from({ length: 2000 }, (_, i): DirectorySalon & MapPoint =>
   city: 'Łódź',
   addressLine: `Prosta ${i}`,
   postalCode: '90-001',
+  state: null,
   latitude: 51.75 + Math.floor(i / 50) * 0.001,
   longitude: 19.45 + (i % 50) * 0.001,
   languages: ['pl'],

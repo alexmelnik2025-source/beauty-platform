@@ -17,6 +17,7 @@ const entry: DirectorySalon = {
   name: 'Łąka & ' + 'Źdźbło '.repeat(32).trimEnd(),
   addressLine: 'Aleja ' + 'Długa '.repeat(40) + '12/3 #4 & 5 + 6?',
   postalCode: '90-001',
+  state: null,
   city: 'Łódź',
   languages: ['pl'],
   latitude: null,
