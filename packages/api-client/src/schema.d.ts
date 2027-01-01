@@ -5429,9 +5429,33 @@ export interface paths {
         get: operations["ReportsController_vatSettings"];
         /**
          * Set VAT and what the percents of specialists are counted from
-         * @description Owners only (403 otherwise). A VAT payer needs both rates; percents have at most one decimal place. A field left out (or a null rate) stays as it was. The change applies from today in the salon's time and the last one of a day wins; the VAT answer of the first day also covers all earlier days, a commission base never does.
+         * @description Owners only (403 otherwise). A VAT payer needs both rates; percents have at most one decimal place. A field left out (or a null rate) stays as it was. The change applies from today in the salon's time and the last one of a day wins; the VAT answer of the first day also covers all earlier days, a commission base never does. A salon in the USA has sales tax instead: 409 TAX_NOT_IN_COUNTRY.
          */
         put: operations["ReportsController_setVatSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/sales-tax-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sales tax of a salon in the USA
+         * @description Owners only (403 otherwise). A salon in another country has VAT instead: 409 TAX_NOT_IN_COUNTRY.
+         */
+        get: operations["ReportsController_salesTaxSettings"];
+        /**
+         * Set the sales tax of a salon in the USA
+         * @description Owners only (403 otherwise). Both rates are added on top of the prices when a visit or a sale is paid. The change applies from today in the salon's time and the last one of a day wins; visits of earlier days and everything already paid keep their amounts. Another country: 409 TAX_NOT_IN_COUNTRY.
+         */
+        put: operations["ReportsController_setSalesTaxSettings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6163,6 +6187,17 @@ export interface components {
             }[];
             productsGrosze?: number;
             voucherGrosze?: number;
+            /** @description Only for a salon in the USA, on top of every other amount here: left out elsewhere. Of a paid visit what was taken. Before the payment what the bill as it is now would have; with services or a discount added at checkout count it again: (services after discounts and bonuses) × servicePercent and products × productPercent, each rounded once, half up. Vouchers and the tip do not change it */
+            salesTax?: {
+                /** @description The rate on services in percent, up to three decimals (8.875); 0 = not taxed */
+                servicePercent: number;
+                /** @description The rate on products in percent, up to three decimals (8.875); 0 = not taxed */
+                productPercent: number;
+                /** @description Tax on the services, in hundredths of the salon currency */
+                serviceTaxGrosze: number;
+                /** @description Tax on the products, in hundredths of the salon currency */
+                productTaxGrosze: number;
+            };
             /** @description Amount this visit can pay now from the client’s balance in this salon, in hundredths of its currency */
             availableBonusGrosze?: number;
             history: {
@@ -6510,6 +6545,11 @@ export interface components {
                     durationMinutes: number;
                     priceGrosze: number;
                 };
+                /**
+                 * @description Of an upcoming visit in the USA: sales tax will be added on top of the price when paying ("plus tax")
+                 * @enum {boolean}
+                 */
+                plusTax?: true;
                 staff: {
                     id: string;
                     displayName: string;
@@ -6885,6 +6925,11 @@ export interface components {
                 durationMinutes: number;
                 priceGrosze: number;
             };
+            /**
+             * @description Of an upcoming visit in the USA: sales tax will be added on top of the price when paying ("plus tax")
+             * @enum {boolean}
+             */
+            plusTax?: true;
             staff: {
                 id: string;
                 displayName: string;
@@ -6966,6 +7011,35 @@ export interface components {
                 /** @description Paid with vouchers that are not in my account; left out when nothing was */
                 otherVouchersGrosze?: number;
             };
+            /** @description Only from a salon in the USA, of a completed and paid visit (not in lists) */
+            receipt?: {
+                /** @description Services, then products */
+                items: {
+                    name: string;
+                    quantity: number;
+                    /** @description Quantity × price, before discounts */
+                    amountGrosze: number;
+                }[];
+                /** @description Discounts; 0 = none */
+                discountGrosze: number;
+                /** @description Paid with salon bonuses; 0 = none */
+                bonusGrosze: number;
+                /** @description Items − discounts − bonuses, without tax */
+                subtotalGrosze: number;
+                /** @description The rate on services in percent, up to three decimals (8.875); 0 = not taxed */
+                servicePercent: number;
+                /** @description The rate on products in percent, up to three decimals (8.875); 0 = not taxed */
+                productPercent: number;
+                /** @description Tax on the services, in hundredths of the salon currency */
+                serviceTaxGrosze: number;
+                /** @description Tax on the products, in hundredths of the salon currency */
+                productTaxGrosze: number;
+                tipGrosze: number;
+                /** @description Subtotal + sales tax + tip, also with vouchers */
+                totalGrosze: number;
+                /** @description cash, card, blik, transfer, other, mixed or voucher; null = not said */
+                method: string | null;
+            };
             /** @description «Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet */
             canRate: boolean;
         };
@@ -7000,6 +7074,11 @@ export interface components {
                     durationMinutes: number;
                     priceGrosze: number;
                 };
+                /**
+                 * @description Of an upcoming visit in the USA: sales tax will be added on top of the price when paying ("plus tax")
+                 * @enum {boolean}
+                 */
+                plusTax?: true;
                 staff: {
                     id: string;
                     displayName: string;
@@ -7080,6 +7159,35 @@ export interface components {
                     }[];
                     /** @description Paid with vouchers that are not in my account; left out when nothing was */
                     otherVouchersGrosze?: number;
+                };
+                /** @description Only from a salon in the USA, of a completed and paid visit (not in lists) */
+                receipt?: {
+                    /** @description Services, then products */
+                    items: {
+                        name: string;
+                        quantity: number;
+                        /** @description Quantity × price, before discounts */
+                        amountGrosze: number;
+                    }[];
+                    /** @description Discounts; 0 = none */
+                    discountGrosze: number;
+                    /** @description Paid with salon bonuses; 0 = none */
+                    bonusGrosze: number;
+                    /** @description Items − discounts − bonuses, without tax */
+                    subtotalGrosze: number;
+                    /** @description The rate on services in percent, up to three decimals (8.875); 0 = not taxed */
+                    servicePercent: number;
+                    /** @description The rate on products in percent, up to three decimals (8.875); 0 = not taxed */
+                    productPercent: number;
+                    /** @description Tax on the services, in hundredths of the salon currency */
+                    serviceTaxGrosze: number;
+                    /** @description Tax on the products, in hundredths of the salon currency */
+                    productTaxGrosze: number;
+                    tipGrosze: number;
+                    /** @description Subtotal + sales tax + tip, also with vouchers */
+                    totalGrosze: number;
+                    /** @description cash, card, blik, transfer, other, mixed or voucher; null = not said */
+                    method: string | null;
                 };
                 /** @description «Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet */
                 canRate: boolean;
@@ -7613,6 +7721,15 @@ export interface components {
                         photoId?: string | null;
                         brand: string | null;
                     }[];
+                    /** @description Only for an order collected at a salon in the USA: the tax taken when it was handed over, before that what it would be today. `totalGrosze` of the order is without it */
+                    salesTax?: {
+                        /** @description The rate on products in percent, up to three decimals (8.875); 0 = not taxed */
+                        percent: number;
+                        /** @description Sales tax, added on top, in hundredths of the salon currency */
+                        taxGrosze: number;
+                        /** @description What the client pays: the products with the tax, in hundredths of the salon currency */
+                        totalGrosze: number;
+                    };
                     /** @description null = unknown, or several sellers in an older order */
                     seller: string | null;
                     salonSlug: string;
@@ -7984,6 +8101,8 @@ export interface components {
             }[];
         };
         CounterProducts: {
+            /** @description Only in the USA: added on top of the whole sale and rounded once, half up, to a cent. 0 = not taxed */
+            salesTaxPercent?: number;
             products: {
                 id: string;
                 name: string;
@@ -8001,8 +8120,10 @@ export interface components {
             id: string | null;
             /** @description The visit whose bill has the products */
             appointmentId: string | null;
-            /** @description Total, in grosze */
+            /** @description What the client pays, with the sales tax in the USA, in grosze */
             totalGrosze: number;
+            /** @description Sales tax in totalGrosze; left out when there is none, in grosze */
+            salesTaxGrosze?: number;
             /** @enum {string|null} */
             paymentMethod: "cash" | "card" | "blik" | null;
             /** @description Who is credited; null = the salon */
@@ -8440,6 +8561,8 @@ export interface components {
             vouchersSoldGrosze: number;
             /** @description Courier delivery collected with orders, outside revenue, in hundredths of the salon currency */
             deliveryFeesGrosze: number;
+            /** @description Only for the whole salon in the USA: sales tax collected that day, in no other sum here, in hundredths of the salon currency */
+            salesTaxGrosze?: number;
         };
         DayReport: {
             date: string;
@@ -8464,6 +8587,8 @@ export interface components {
             servicesGrosze: number;
             /** @description Products in the revenue, in hundredths of the salon currency */
             productsGrosze: number;
+            /** @description Only for the whole salon in the USA: sales tax collected that day, in no other sum here, in hundredths of the salon currency */
+            salesTaxGrosze?: number;
             /** @description The specialists' part, with the month's top-ups, in hundredths of the salon currency */
             commissionGrosze: number;
             staff: {
@@ -8530,7 +8655,7 @@ export interface components {
                         name: string;
                         quantity: number;
                     }[];
-                    /** @description What it brought here; of an unpaid visit what is still due, in hundredths of the salon currency */
+                    /** @description What it brought here; of an unpaid visit what is still due, with the sales tax in the USA, in hundredths of the salon currency */
                     amountGrosze: number;
                     methods: (("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus"))[];
                     /** @description What the staff noted about the payment of their visit */
@@ -8572,7 +8697,7 @@ export interface components {
                         name: string;
                         quantity: number;
                     }[];
-                    /** @description What it brought here; of an unpaid visit what is still due, in hundredths of the salon currency */
+                    /** @description What it brought here; of an unpaid visit what is still due, with the sales tax in the USA, in hundredths of the salon currency */
                     amountGrosze: number;
                     methods: (("cash" | "card" | "blik" | "transfer" | "other") | ("unknown" | "voucher" | "bonus"))[];
                     /** @description What the staff noted about the payment of their visit */
@@ -8715,6 +8840,8 @@ export interface components {
                 vouchersSoldGrosze: number;
                 /** @description Courier delivery collected with orders, outside revenue, in hundredths of the salon currency */
                 deliveryFeesGrosze: number;
+                /** @description Only for the whole salon in the USA: sales tax collected that day, in no other sum here, in hundredths of the salon currency */
+                salesTaxGrosze?: number;
             } | null;
         };
         DaySales: {
@@ -8722,6 +8849,8 @@ export interface components {
             currency: string;
             /** @description All the sales below, in grosze */
             totalGrosze: number;
+            /** @description Sales tax (USA) in totalGrosze; left out when there is none, in grosze */
+            salesTaxGrosze?: number;
             /** @description Newest first */
             sales: {
                 id: string;
@@ -8738,6 +8867,8 @@ export interface components {
                 }[];
                 /** @description Total; an order includes its delivery, in grosze */
                 totalGrosze: number;
+                /** @description Sales tax in totalGrosze; left out when there is none, in grosze */
+                salesTaxGrosze?: number;
                 /**
                  * @description Orders count as "other", as in the till
                  * @enum {string}
@@ -8759,6 +8890,8 @@ export interface components {
             scope: "own" | "location";
             servicesGrosze: number;
             productsGrosze: number;
+            /** @description Sales tax (USA) received with servicesGrosze and productsGrosze, not in them; left out when there was none */
+            salesTaxGrosze?: number;
             /** @description Tips the clients left; not a part of the revenue */
             tipsGrosze?: number;
             /** @description What the staff noted about the payments of the day; outside the snapshots */
@@ -8799,6 +8932,8 @@ export interface components {
                     dueGrosze: number;
                     bonusGrosze: number;
                     voucherGrosze: number;
+                    /** @description Sales tax of the bill (USA), on top of amountGrosze; of an unpaid visit what it will be. The part left to pay is in dueGrosze. Left out when there is none */
+                    taxGrosze?: number;
                     tipGrosze: number;
                     tipPaidOut: boolean;
                 }[];
@@ -8852,6 +8987,8 @@ export interface components {
             totalGrosze: number;
             /** @description Products without commission attribution, with the shop orders handed over that day; location summary only, in hundredths of the salon currency */
             unassignedProductsGrosze?: number;
+            /** @description Only for the whole salon in the USA: sales tax collected that day, in no other sum here, in hundredths of the salon currency */
+            salesTaxGrosze?: number;
             /** @description null in a specialist’s own summary */
             ownerShareGrosze: number | null;
             payments: {
@@ -10738,6 +10875,15 @@ export interface components {
                         photoId?: string | null;
                         brand: string | null;
                     }[];
+                    /** @description Only for an order collected at a salon in the USA: the tax taken when it was handed over, before that what it would be today. `totalGrosze` of the order is without it */
+                    salesTax?: {
+                        /** @description The rate on products in percent, up to three decimals (8.875); 0 = not taxed */
+                        percent: number;
+                        /** @description Sales tax, added on top, in hundredths of the salon currency */
+                        taxGrosze: number;
+                        /** @description What the client pays: the products with the tax, in hundredths of the salon currency */
+                        totalGrosze: number;
+                    };
                     /** @description null = unknown, or several sellers in an older order */
                     seller: string | null;
                     salonSlug: string;
@@ -11017,6 +11163,11 @@ export interface components {
                 durationMinutes: number;
                 priceGrosze: number;
             };
+            /**
+             * @description Of an upcoming visit in the USA: sales tax will be added on top of the price when paying ("plus tax")
+             * @enum {boolean}
+             */
+            plusTax?: true;
             staff: {
                 id: string;
                 displayName: string;
@@ -11113,6 +11264,11 @@ export interface components {
             timezone: string;
             /** @description ISO 4217; prices are in hundredths of it */
             currency: string;
+            /** @description Only for a salon in the USA that adds sales tax on top of its prices: "plus tax" beside them */
+            plusTax?: {
+                services: boolean;
+                products: boolean;
+            };
             defaultLocale: string;
             /** @description Languages the salon speaks with clients, in the salon’s order */
             languages: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
@@ -11499,6 +11655,14 @@ export interface components {
             /** @description 0 = never saved (defaults: off) */
             version: number;
         };
+        SalesTaxSettings: {
+            /** @description false until the owner has saved the rates once */
+            configured: boolean;
+            /** @description Added on top of services; 0 until set */
+            servicePercent: number;
+            /** @description Added on top of products; 0 until set */
+            productPercent: number;
+        };
         SalonProfileSteps: {
             cover: boolean;
             salon: boolean;
@@ -11623,6 +11787,15 @@ export interface components {
             };
             /** @description Courier collections for delivered orders, including shipping, in hundredths of the salon currency */
             cashOnDeliveryGrosze?: number;
+            /** @description Only for a salon in the USA: sales tax collected, also with gift vouchers. The state’s money: in no revenue, average, commission or bonus */
+            salesTax?: {
+                /** @description On services, in hundredths of the salon currency */
+                servicesGrosze: number;
+                /** @description On products, in hundredths of the salon currency */
+                productsGrosze: number;
+                /** @description Together, in hundredths of the salon currency */
+                totalGrosze: number;
+            };
             /** @description Products sold without a visit or an order; left out when there were none */
             counterSales?: {
                 sales: number;
@@ -12474,6 +12647,15 @@ export interface components {
                 /** @description /v1/public/photos/<id>; null = none */
                 photoId?: string | null;
             }[];
+            /** @description Only for an order collected at a salon in the USA: the tax taken when it was handed over, before that what it would be today. `totalGrosze` of the order is without it */
+            salesTax?: {
+                /** @description The rate on products in percent, up to three decimals (8.875); 0 = not taxed */
+                percent: number;
+                /** @description Sales tax, added on top, in hundredths of the salon currency */
+                taxGrosze: number;
+                /** @description What the client pays: the products with the tax, in hundredths of the salon currency */
+                totalGrosze: number;
+            };
         };
         ShippingOrders: {
             orders: {
@@ -12519,6 +12701,15 @@ export interface components {
                     /** @description /v1/public/photos/<id>; null = none */
                     photoId?: string | null;
                 }[];
+                /** @description Only for an order collected at a salon in the USA: the tax taken when it was handed over, before that what it would be today. `totalGrosze` of the order is without it */
+                salesTax?: {
+                    /** @description The rate on products in percent, up to three decimals (8.875); 0 = not taxed */
+                    percent: number;
+                    /** @description Sales tax, added on top, in hundredths of the salon currency */
+                    taxGrosze: number;
+                    /** @description What the client pays: the products with the tax, in hundredths of the salon currency */
+                    totalGrosze: number;
+                };
             }[];
         };
         ShopFeedImportResult: {
@@ -12988,6 +13179,8 @@ export interface components {
             expectedCashGrosze: number;
             /** @description What the visits of the day paid in cash brought in cash (task 546: without what was paid with gift vouchers; task 615: with the products sold at them), plus counter sales paid in cash, in hundredths of the salon currency */
             visitsCashGrosze: number;
+            /** @description Sales tax (USA) taken in cash: the part of visitsCashGrosze that is neither services nor products, in hundredths of the salon currency */
+            salesTaxCashGrosze?: number;
             /** @description The part of visitsCashGrosze and visitsProductsGrosze sold over the counter, in hundredths of the salon currency */
             counterSalesCashGrosze?: number;
             /** @description Task 546: the part of the cash visits paid with gift vouchers — not in the till (the salon took that money when it sold the voucher), in hundredths of the salon currency */
@@ -13012,6 +13205,8 @@ export interface components {
                 counterSalesGrosze?: number;
                 /** @description Collected by couriers, including shipping, in hundredths of the salon currency */
                 cashOnDeliveryGrosze?: number;
+                /** @description Sales tax (USA) paid this way; in totalGrosze, and in visitsGrosze what came from the visits, in hundredths of the salon currency */
+                salesTaxGrosze?: number;
                 /** @description Gift vouchers sold that day paid this way */
                 vouchers: number;
                 /** @description What those vouchers brought (not cancelled), in hundredths of the salon currency */
@@ -16464,6 +16659,7 @@ export interface operations {
                     paid?: boolean;
                     /** @enum {string} */
                     paymentMethod?: "cash" | "card" | "blik" | "transfer" | "other";
+                    dueGrosze?: number;
                 };
             };
         };
@@ -16656,11 +16852,14 @@ export interface operations {
                         discountGrosze?: number;
                         tipGrosze: number;
                         payTipNow?: boolean;
+                        /** @description Everything the client pays now, with the tip and, in the USA, the sales tax. Another sum on the server → 409 VERSION_CONFLICT and nothing is taken */
                         totalGrosze: number;
                     };
                     bonusGrosze?: number;
                     method?: ("cash" | "card" | "blik" | "transfer" | "other") | null;
                     paymentNote?: string | null;
+                    /** @description Without `checkout`: what the screen said is left to pay — services and products after discounts, minus vouchers and bonuses, plus the sales tax in the USA; no tip. Another sum on the server → 409 VERSION_CONFLICT and nothing is saved. Ignored on a visit already paid */
+                    dueGrosze?: number;
                 };
             };
         };
@@ -18184,6 +18383,8 @@ export interface operations {
                      * @description Sold to another client; only for those who see the client list
                      */
                     customerId?: string;
+                    /** @description What the screen said the client pays, with the sales tax in the USA. Another sum on the server → 409 PRICE_CHANGED and nothing is sold. Not for products put on the bill of a visit */
+                    totalGrosze?: number;
                 };
             };
         };
@@ -21311,6 +21512,8 @@ export interface operations {
                 } | {
                     /** @constant */
                     status: "delivered";
+                    /** @description Of an order collected at the salon: what the screen said the client pays, with the sales tax in the USA. Another sum on the server → 409 PRICE_CHANGED and nothing is handed over */
+                    totalGrosze?: number;
                 } | {
                     /** @constant */
                     status: "cancelled";
@@ -23262,6 +23465,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VatSettings"];
+                };
+            };
+        };
+    };
+    ReportsController_salesTaxSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesTaxSettings"];
+                };
+            };
+        };
+    };
+    ReportsController_setSalesTaxSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 0–20, at most three decimal places; 0 = services not taxed */
+                    servicePercent: number;
+                    /** @description The same for products */
+                    productPercent: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesTaxSettings"];
                 };
             };
         };
