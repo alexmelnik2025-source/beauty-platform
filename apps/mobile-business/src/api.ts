@@ -1,3 +1,4 @@
+import { inUsa } from './american';
 import { readServerClock } from './serverClock';
 import type { ShopStock, StockChange } from '../../shared/shopStock';
 import type { BusinessNetwork } from './network';
@@ -313,7 +314,8 @@ export type Contact = { email: string } | { phone: string };
 
 /**
  * What the person typed on the sign-in screen: an email, or a phone number.
- * Nine digits without a country code are a Polish number (+48).
+ * Nine digits without a country code are a Polish number (+48); on a phone or in a salon in the
+ * USA the number has ten digits instead (+1).
  */
 export function parseContact(input: string): Contact | null {
   const value = input.trim();
@@ -321,7 +323,10 @@ export function parseContact(input: string): Contact | null {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? { email: value.toLowerCase() } : null;
   }
   const phone = value.replace(/[\s()-]/g, '');
-  if (/^\d{9}$/.test(phone)) return { phone: `+48${phone}` };
+  if (inUsa()) {
+    const digits = phone.replace(/\./g, '');
+    if (/^1?[2-9]\d{9}$/.test(digits)) return { phone: `+1${digits.slice(-10)}` };
+  } else if (/^\d{9}$/.test(phone)) return { phone: `+48${phone}` };
   if (/^00[1-9]\d{6,14}$/.test(phone)) return { phone: `+${phone.slice(2)}` };
   return /^\+[1-9]\d{6,14}$/.test(phone) ? { phone } : null;
 }
@@ -1633,6 +1638,25 @@ export class BusinessApi {
     );
   }
 
+  /** USA: the whole small rest in cash, out of today's till; owners and managers. */
+  cashOutGiftVoucher(
+    orgId: string,
+    locationId: string,
+    voucherId: string,
+    amountGrosze: number,
+    idempotencyKey: string,
+  ): Promise<GiftVoucherDetails> {
+    return this.withSession(() => {
+      const init = this.requestInit('POST', { amountGrosze }, true);
+      init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `${voucherPath(orgId, locationId)}/${enc(voucherId)}/cash-out`,
+        init,
+        readJson<GiftVoucherDetails>,
+      );
+    });
+  }
+
   /** Gift vouchers ordered in the client app that wait for payment, newest first. */
   voucherOrders(orgId: string, locationId: string): Promise<GiftVoucherOrderList> {
     return this.authed<GiftVoucherOrderList>('GET', voucherOrdersPath(orgId, locationId));
@@ -1679,7 +1703,8 @@ export class BusinessApi {
     locationId: string,
     voucherId: string,
     body: {
-      validUntil: string | null;
+      /** Left out in the USA, where a voucher has no end. */
+      validUntil?: string | null;
       recipient: string | null;
       note: string | null;
       /** Task 550: how the client paid for it; null — not given. */

@@ -19,21 +19,15 @@ export const languagesSchema = z
 export const createOrganizationSchema = z.object({
   country: country.optional(),
   name: z.string().trim().min(1).max(120),
-  /** Polish tax id; spaces and dashes are removed. */
-  nip: z
-    .string()
-    .transform((value) => value.replace(/[\s-]/g, ''))
-    .pipe(z.string().regex(/^\d{10}$/, 'must be 10 digits'))
-    .optional(),
+  /**
+   * The tax number of the country the company is registered in: NIP in Poland, VAT number in the
+   * EU, EIN in the USA. Checked by that country in the service.
+   */
+  nip: z.string().max(40).optional(),
   /** Registered address of the company, for the base legal texts. */
   address: z.string().trim().min(1).max(200).optional(),
-  /** KRS of a registered company; empty = a sole trader without one. */
-  registryNumber: z
-    .string()
-    .transform((value) => value.replace(/[\s-]/g, ''))
-    .pipe(z.string().regex(/^(\d{10})?$/, 'must be 10 digits'))
-    .transform((value) => value || null)
-    .optional(),
+  /** KRS in Poland, a free register number in other countries; empty = none. */
+  registryNumber: z.string().max(100).optional(),
 });
 
 export const updateOrganizationSchema = createOrganizationSchema.partial();

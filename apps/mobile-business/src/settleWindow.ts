@@ -1,5 +1,6 @@
+import { dayAndMonth, intlLocale } from './american';
 import type { Calendar, Location } from './api';
-import { INTL_LOCALE, isScheduleDate, type DayLocale } from './day';
+import { isScheduleDate, type DayLocale } from './day';
 
 /** The shift the server says this specialist still has to settle. */
 export type Settle = NonNullable<Calendar['settle']>;
@@ -53,11 +54,10 @@ export function countsCash(location: SettlementRules) {
 /** "26 grudnia" */
 export function monthDay(date: string, locale: DayLocale) {
   if (!isScheduleDate(date)) return '';
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+  return new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: 'UTC',
     day: 'numeric',
     month: 'long',
   }).format(new Date(date));
 }
-export const shortDate = (date: string) =>
-  isScheduleDate(date) ? date.slice(8) + '.' + date.slice(5, 7) : '';
+export const shortDate = (date: string) => (isScheduleDate(date) ? dayAndMonth(date) : '');

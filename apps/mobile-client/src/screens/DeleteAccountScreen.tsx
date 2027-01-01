@@ -316,7 +316,7 @@ const styles = StyleSheet.create({
   code: {
     backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.field,
     borderRadius: 12,
     paddingVertical: 12,
     fontSize: 26,

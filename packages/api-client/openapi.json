@@ -716,7 +716,8 @@
                     "maxLength": 120
                   },
                   "nip": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 40
                   },
                   "address": {
                     "type": "string",
@@ -724,7 +725,8 @@
                     "maxLength": 200
                   },
                   "registryNumber": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 100
                   }
                 },
                 "required": [
@@ -855,7 +857,8 @@
                     "maxLength": 120
                   },
                   "nip": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 40
                   },
                   "address": {
                     "type": "string",
@@ -863,7 +866,8 @@
                     "maxLength": 200
                   },
                   "registryNumber": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 100
                   }
                 }
               }
@@ -6730,7 +6734,7 @@
     },
     "/v1/public/locations/{slug}/holds": {
       "post": {
-        "description": "start = a slot \"start\" from the availability list. Omit staffId for \"any staff member\". Send releaseHoldToken to free a previous hold.",
+        "description": "start = a slot \"start\" from the availability list. Omit staffId for \"any staff member\". Send releaseHoldToken to free a previous hold. The same specialist and time again counts as an extension (see …/extend): after 10 of them 409 SLOT_TAKEN with details releaseHoldToken: HOLD_NOT_EXTENDABLE, and the previous hold stays.",
         "operationId": "PublicBookingController_createHold",
         "parameters": [
           {
@@ -22491,6 +22495,72 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/cash-out": {
+      "post": {
+        "description": "Owners and managers. Always the whole rest (`cashOutGrosze` of the voucher), which then is used up; the cash leaves the till of today. Another balance than `amountGrosze` → 409 VOUCHER_BALANCE_CHANGED; not a small rest, or not a salon in the USA → 409 VOUCHER_CASH_OUT_LIMIT; cancelled → 409 VOUCHER_CANCELLED. A mistake is undone like a payment: the rest goes back to the voucher and the cash to the till.",
+        "operationId": "VouchersController_cashOut",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "voucherId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amountGrosze": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000000
+                  }
+                },
+                "required": [
+                  "amountGrosze"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GiftVoucherDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "USA: give the small rest of a voucher to the client in cash",
+        "tags": [
+          "gift-vouchers"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/gift-vouchers/{voucherId}/uses/{useId}/undo": {
       "post": {
         "description": "Task 530. Owners and managers. What the payment took goes back to the voucher; the payment stays in the list, marked as undone. Undoing it again changes nothing. A cancelled voucher → 409 VOUCHER_CANCELLED.",
@@ -32826,6 +32896,13 @@
                 "description": "The last day it may be used, YYYY-MM-DD in the salon’s own time; null = no end",
                 "type": "string"
               },
+              "neverExpires": {
+                "description": "A salon in the USA: the voucher has no end and cannot get one; left out elsewhere",
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              },
               "status": {
                 "type": "string",
                 "enum": [
@@ -32895,6 +32972,13 @@
                       "nullable": true,
                       "description": "Only for my own visit; null = paid at the till or for someone else",
                       "type": "string"
+                    },
+                    "cashOut": {
+                      "description": "The salon gave the rest in cash (USA); it paid for nothing",
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
                     }
                   },
                   "required": [
@@ -32991,6 +33075,13 @@
                   "description": "The last day it may be used, YYYY-MM-DD in the salon’s own time; null = no end",
                   "type": "string"
                 },
+                "neverExpires": {
+                  "description": "A salon in the USA: the voucher has no end and cannot get one; left out elsewhere",
+                  "type": "boolean",
+                  "enum": [
+                    true
+                  ]
+                },
                 "status": {
                   "type": "string",
                   "enum": [
@@ -33060,6 +33151,13 @@
                         "nullable": true,
                         "description": "Only for my own visit; null = paid at the till or for someone else",
                         "type": "string"
+                      },
+                      "cashOut": {
+                        "description": "The salon gave the rest in cash (USA); it paid for nothing",
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
                       }
                     },
                     "required": [
@@ -33318,10 +33416,11 @@
                       "description": "The largest amount to type, in hundredths of the salon currency"
                     },
                     "validMonths": {
+                      "nullable": true,
+                      "description": "How long the voucher may be used, from the payment; null = no end (USA)",
                       "type": "integer",
                       "minimum": -9007199254740991,
-                      "maximum": 9007199254740991,
-                      "description": "How long the voucher may be used, from the payment"
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -37880,6 +37979,19 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "neverExpires": {
+            "description": "A salon in the USA: the voucher has no end and cannot get one; left out elsewhere",
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "cashOutGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "USA: the whole small rest, which an owner or a manager may give in cash; left out when it may not be given, in hundredths of the salon currency"
           }
         },
         "required": [
@@ -37972,6 +38084,19 @@
                 "type": "string",
                 "format": "date-time",
                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "neverExpires": {
+                "description": "A salon in the USA: the voucher has no end and cannot get one; left out elsewhere",
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              },
+              "cashOutGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "USA: the whole small rest, which an owner or a manager may give in cash; left out when it may not be given, in hundredths of the salon currency"
               }
             },
             "required": [
@@ -38035,6 +38160,13 @@
                   "nullable": true,
                   "description": "Task 540: the visit it paid for; null = taken at the till",
                   "type": "string"
+                },
+                "cashOut": {
+                  "description": "Paid for nothing: the rest was given to the client in cash (USA)",
+                  "type": "boolean",
+                  "enum": [
+                    true
+                  ]
                 }
               },
               "required": [
@@ -38135,6 +38267,19 @@
                   "type": "string",
                   "format": "date-time",
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "neverExpires": {
+                  "description": "A salon in the USA: the voucher has no end and cannot get one; left out elsewhere",
+                  "type": "boolean",
+                  "enum": [
+                    true
+                  ]
+                },
+                "cashOutGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "USA: the whole small rest, which an owner or a manager may give in cash; left out when it may not be given, in hundredths of the salon currency"
                 }
               },
               "required": [
@@ -44362,7 +44507,7 @@
           },
           "nip": {
             "nullable": true,
-            "description": "Polish tax number",
+            "description": "Tax number of the country of registration: NIP, VAT number or EIN; null without access to settings",
             "type": "string"
           },
           "address": {
@@ -44372,7 +44517,7 @@
           },
           "registryNumber": {
             "nullable": true,
-            "description": "KRS; null for a sole trader",
+            "description": "Company register number (KRS in Poland); null without one",
             "type": "string"
           },
           "country": {
@@ -44416,7 +44561,7 @@
             },
             "nip": {
               "nullable": true,
-              "description": "Polish tax number",
+              "description": "Tax number of the country of registration: NIP, VAT number or EIN; null without access to settings",
               "type": "string"
             },
             "address": {
@@ -44426,7 +44571,7 @@
             },
             "registryNumber": {
               "nullable": true,
-              "description": "KRS; null for a sole trader",
+              "description": "Company register number (KRS in Poland); null without one",
               "type": "string"
             },
             "country": {
@@ -46370,6 +46515,13 @@
               "cancelled"
             ],
             "description": "active — may be used; used — nothing left; expired — past validUntil; cancelled — by the salon"
+          },
+          "neverExpires": {
+            "description": "A salon in the USA: the voucher has no end and cannot get one; left out elsewhere",
+            "type": "boolean",
+            "enum": [
+              true
+            ]
           }
         },
         "required": [
@@ -46541,10 +46693,11 @@
                 "description": "The largest amount to type, in hundredths of the salon currency"
               },
               "validMonths": {
+                "nullable": true,
+                "description": "How long the voucher may be used, from the payment; null = no end (USA)",
                 "type": "integer",
                 "minimum": -9007199254740991,
-                "maximum": 9007199254740991,
-                "description": "How long the voucher may be used, from the payment"
+                "maximum": 9007199254740991
               }
             },
             "required": [
@@ -49285,7 +49438,7 @@
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991,
-                "description": "Payments taken with vouchers in the period"
+                "description": "Payments taken with vouchers in the period, without a rest given in cash"
               },
               "paidGrosze": {
                 "type": "integer",
@@ -54112,6 +54265,10 @@
                   "type": "string"
                 },
                 "tipStaffName": {
+                  "type": "string"
+                },
+                "voucherCode": {
+                  "description": "USA: the rest of this gift voucher given in cash (\"out\") or put back (\"in\"); it is undone at the voucher, not here",
                   "type": "string"
                 },
                 "kind": {

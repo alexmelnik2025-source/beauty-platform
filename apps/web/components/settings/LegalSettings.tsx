@@ -3,8 +3,10 @@
 import { useState } from 'react';
 import { Markdown } from '@/components/Markdown';
 import { FieldError, RetryBox } from '@/components/ui';
+import { checkRegisterNumber, checkTaxNumber } from '@/lib/companyNumbers';
 import { fill, useI18n } from '@/lib/i18n';
 import type { LegalTemplates, Organization } from '@/lib/types';
+import { companyNumberFields, type NumberField } from './companyNumberFields';
 
 export type LegalKey = 'bookingTerms' | 'privacyPolicy';
 export const LEGAL_KEYS: LegalKey[] = ['bookingTerms', 'privacyPolicy'];
@@ -20,14 +22,20 @@ export const companyOf = (org: Organization): Company => ({
   registryNumber: org.registryNumber ?? '',
 });
 
-const digits = (text: string) => text.replace(/[\s-]/g, '');
-
 /** The first field the server would refuse; an empty detail is only refused once it was given. */
-export function companyProblem(company: Company, saved: Company): CompanyField | null {
+export function companyProblem(
+  company: Company,
+  saved: Company,
+  country: string,
+): CompanyField | null {
   if (!company.name.trim()) return 'name';
   if (saved.address && !company.address.trim()) return 'address';
-  if ((company.nip.trim() || saved.nip) && !/^\d{10}$/.test(digits(company.nip))) return 'nip';
-  if (!/^(\d{10})?$/.test(digits(company.registryNumber))) return 'registryNumber';
+  // A number saved before the country changed is not checked again.
+  const nip = company.nip.trim();
+  if (nip !== saved.nip && 'problem' in checkTaxNumber(country, nip)) return 'nip';
+  const register = company.registryNumber.trim();
+  if (register !== saved.registryNumber && 'problem' in checkRegisterNumber(country, register))
+    return 'registryNumber';
   return null;
 }
 
@@ -51,6 +59,7 @@ export function LegalSettings({
   company,
   onCompany,
   companyError,
+  country,
   owner,
   link,
 }: {
@@ -63,6 +72,7 @@ export function LegalSettings({
   company: Company | null;
   onCompany: (key: CompanyField, text: string) => void;
   companyError: CompanyField | null;
+  country: string;
   owner: boolean;
   /** The public page of a text, once clients can read it. */
   link: (key: LegalKey) => string | null;
@@ -156,33 +166,78 @@ export function LegalSettings({
           {fill(t.legal.missing, { list: missing.join(', ') })}
         </p>
       ) : null}
-      {!owner ? (
-        <p className="small muted">{t.legal.ownerOnly}</p>
-      ) : company ? (
-        COMPANY_FIELDS.map((key) => (
-          <label className="field" key={key}>
-            <span>{t.legal.companyFields[key]}</span>
-            <input
-              value={company[key]}
-              inputMode={key === 'nip' || key === 'registryNumber' ? 'numeric' : undefined}
-              maxLength={key === 'name' ? 120 : 200}
-              aria-invalid={companyError === key || undefined}
-              aria-describedby={companyError === key ? `company-${key}-error` : undefined}
-              onChange={(e) => onCompany(key, e.target.value)}
-            />
-            <FieldError
-              id={`company-${key}-error`}
-              text={
-                companyError !== key
-                  ? undefined
-                  : key === 'nip' || key === 'registryNumber'
-                    ? t.legal.tenDigits
-                    : t.onboarding.fieldRequired
-              }
-            />
-          </label>
-        ))
-      ) : null}
+      <CompanyDetails
+        company={company}
+        onCompany={onCompany}
+        companyError={companyError}
+        country={country}
+        owner={owner}
+      />
     </section>
   );
+}
+
+/** The fields of the company; its numbers follow the country it is registered in. */
+export function CompanyDetails({
+  company,
+  onCompany,
+  companyError,
+  country,
+  owner,
+}: {
+  company: Company | null;
+  onCompany: (key: CompanyField, text: string) => void;
+  companyError: CompanyField | null;
+  country: string;
+  owner: boolean;
+}) {
+  const { t, locale } = useI18n();
+  if (!owner) return <p className="small muted">{t.legal.ownerOnly}</p>;
+  if (!company) return null;
+  const words = t.legal.companyFields;
+  const numbers = companyNumberFields(country, locale, {
+    nip: words.nip,
+    krs: words.registryNumber,
+    badNip: t.legal.tenDigits,
+    badKrs: t.legal.tenDigits,
+  });
+  return COMPANY_FIELDS.map((key) => {
+    const isNumber = key === 'nip' || key === 'registryNumber';
+    const number: NumberField | undefined = isNumber ? numbers[key] : undefined;
+    if (isNumber && !number) return null;
+    const check = number?.check(company[key]);
+    // A Social Security number is refused with the hint itself.
+    const ssn = !!check && 'problem' in check && check.problem === 'ssn';
+    const wrong = companyError === key;
+    const hint = number?.hint && !(wrong && ssn) ? number.hint : null;
+    const described = [hint && `company-${key}-hint`, wrong && `company-${key}-error`];
+    return (
+      <label className="field" key={key}>
+        <span>{number?.label ?? words[key]}</span>
+        <input
+          value={company[key]}
+          inputMode={isNumber && (country === 'PL' || country === 'US') ? 'numeric' : undefined}
+          maxLength={key === 'name' ? 120 : key === 'registryNumber' && country !== 'PL' ? 30 : 200}
+          aria-invalid={wrong || undefined}
+          aria-describedby={described.filter(Boolean).join(' ') || undefined}
+          onChange={(e) => onCompany(key, e.target.value)}
+        />
+        {hint ? (
+          <span className="small muted" id={`company-${key}-hint`}>
+            {hint}
+          </span>
+        ) : null}
+        <FieldError
+          id={`company-${key}-error`}
+          text={
+            !wrong
+              ? undefined
+              : number
+                ? (ssn && number.hint) || number.problem
+                : t.onboarding.fieldRequired
+          }
+        />
+      </label>
+    );
+  });
 }

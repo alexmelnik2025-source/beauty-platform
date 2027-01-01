@@ -17,6 +17,7 @@ import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduli
 import type { TillCloseResponse } from './reports.responses';
 import type { CloseTillInput, TillMovementInput, VisitsCsvQuery } from './reports.schemas';
 import { tillCsv, type TillCsvLine } from './till-csv';
+import { US_GIFT_CARD_WORDS } from '../vouchers/us-gift-card-words';
 
 /** Task 239: how far back "Kasa nie została zamknięta" looks for a day with cash. */
 const UNCLOSED_LOOKBACK_DAYS = 14;
@@ -301,7 +302,8 @@ export class TillCloseService {
     movementId: string,
   ): Promise<TillCloseResponse> {
     const location = await this.access.writable(m, locationId);
-    const where = { id: movementId, locationId, tipAppointmentId: null };
+    // What belongs to a visit or to a gift voucher is undone there, with its other half.
+    const where = { id: movementId, locationId, tipAppointmentId: null, voucherUseId: null };
     const row = await this.prisma.tillMovement.findFirst({ where, select: { date: true } });
     if (!row || !(await this.prisma.tillMovement.deleteMany({ where })).count)
       throw notFound('Till movement');
@@ -346,7 +348,9 @@ export class TillCloseService {
         kind: mv.kind,
         amountGrosze: mv.amountGrosze,
         expectedGrosze: null,
-        note: mv.note,
+        note: mv.voucherCode
+          ? `${US_GIFT_CARD_WORDS[query.locale].cashOut}: ${mv.voucherCode}`
+          : mv.note,
         by: mv.createdByName,
         nonCashGrosze: null,
       })),
@@ -424,6 +428,7 @@ export class TillCloseService {
         ...(mv.tipAppointmentId
           ? { tipAppointmentId: mv.tipAppointmentId, tipStaffName: mv.tipStaffName ?? '' }
           : {}),
+        ...(mv.voucherCode ? { voucherCode: mv.voucherCode } : {}),
         kind: mv.kind,
         amountGrosze: mv.amountGrosze,
         note: mv.note,

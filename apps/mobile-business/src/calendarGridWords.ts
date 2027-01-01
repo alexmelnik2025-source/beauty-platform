@@ -1,3 +1,4 @@
+import { speakAmerican } from './americanWords';
 import { DICTIONARIES, LOCALES, type Dictionary } from './i18n';
 
 const cancelled = {
@@ -30,3 +31,7 @@ const cancelled = {
 export function gridEditCancelled(t: Dictionary) {
   return cancelled[LOCALES.find((locale) => DICTIONARIES[locale] === t) ?? 'pl'];
 }
+
+speakAmerican(cancelled, {
+  en: 'Change canceled. The original time and specialist are unchanged.',
+});

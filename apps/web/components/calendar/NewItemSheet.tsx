@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { calendarErrorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { calendarErrorText, useI18n } from '@/lib/i18n';
 import { useCalendarRetry, useSubmitLock } from '@/lib/submit-lock';
 import {
   clockToMinutes,
@@ -12,10 +12,10 @@ import {
   zonedToInstant,
 } from '@/lib/time';
 import type { Customer, PaymentMethod, Service, Staff } from '@/lib/types';
-import { dialForTimeZone, normalizePhone } from '@/lib/phone';
+import { dialForTimeZone, normalizePhone, formatPhone } from '@/lib/phone';
 import { EMAIL_SHAPE, PHONE_SHAPE } from '@/lib/contact-check';
 import { PhoneField } from '../PhoneField';
-import { useSession } from '../Session';
+import { useSession, useSalonTag } from '../Session';
 import { FieldError, Sheet } from '../ui';
 import { ReservationSheet } from './BlockSheet';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
@@ -64,7 +64,7 @@ export function NewItemSheet({
   onCreated: (date: string, reserved?: boolean) => void;
 }) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
   const session = useSession();
   const tz = session.location.timezone;
   const manager = session.role !== 'staff';
@@ -398,7 +398,10 @@ export function NewItemSheet({
                 {found.map((c) => (
                   <button key={c.id} type="button" onClick={() => setCustomer(c)}>
                     <strong>{c.name}</strong>
-                    <span className="muted small"> {c.phone ?? c.email ?? ''}</span>
+                    <span className="muted small">
+                      {' '}
+                      {c.phone ? formatPhone(c.phone) : (c.email ?? '')}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -409,7 +412,8 @@ export function NewItemSheet({
         {customer ? (
           <div className="note row" style={{ alignItems: 'center' }}>
             <span>
-              <strong>{customer.name}</strong> <span className="muted">{customer.phone ?? ''}</span>
+              <strong>{customer.name}</strong>{' '}
+              <span className="muted">{formatPhone(customer.phone ?? '')}</span>
             </span>
             <button type="button" className="link-btn" onClick={() => setCustomer(null)}>
               {t.common.cancel}

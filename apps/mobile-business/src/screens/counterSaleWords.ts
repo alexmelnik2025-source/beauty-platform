@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 import type { Locale } from '../api';
 import type { PluralForm } from '../plural';
 
@@ -1433,3 +1434,28 @@ export const productCount = {
   el: { one: '{n} προϊόν', few: '{n} προϊόντα', many: '{n} προϊόντα', other: '{n} προϊόντα' },
   hu: { one: '{n} termék', few: '{n} termék', many: '{n} termék', other: '{n} termék' },
 } satisfies Record<Locale, Record<PluralForm, string>>;
+
+speakAmerican(counterSaleWords, {
+  en: {
+    next: 'Next · {n} units · {amount}',
+    street: 'Walk-in',
+    onBill: 'With the appointment',
+    onBillHint: 'The products go on the bill of the appointment. You note the payment at checkout.',
+    addToBill: 'Add to the appointment · {amount}',
+    visitPaid: 'The appointment is already paid. Choose how the products were paid.',
+    added: 'Added to the appointment: {amount}',
+    withVisit: 'with the appointment',
+    cancelText: 'The products go back to stock and the money leaves the register.',
+    cancelBillText: 'The products go back to stock and leave the bill of the appointment.',
+    cancelled: 'Sale canceled',
+    dayClosed: 'The register for that day is already closed out. This sale cannot be canceled.',
+    reportTitle: 'Sold without an appointment',
+  },
+  es: {
+    more: 'Agregar: {name}',
+    changed: 'Ha cambiado un precio o las existencias. Verifique la selección y continúe.',
+    addToBill: 'Agregar a la cita · {amount}',
+    unconfirmed: 'No sabemos si la venta se guardó. Toque «Repetir»: no se guardará dos veces.',
+    added: 'Agregado a la cita: {amount}',
+  },
+});

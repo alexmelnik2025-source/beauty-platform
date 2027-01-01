@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { fill, useI18n } from '@/lib/i18n';
 import { openStatus, openStatusText, salonNow } from '@/lib/open-status';
 import type { Location, PublicLocation } from '@/lib/types';
+import { clockText } from '@/lib/us';
+import { useSalonTag } from '../Session';
 
 /**
  * Task 368, "Klienci widzą teraz" — the cabinet's twin of the business app's line (task 366):
@@ -16,8 +18,8 @@ import type { Location, PublicLocation } from '@/lib/types';
  * while loading or when reading fails: it is a hint.
  */
 export function ClientsNow({ base, refresh }: { base: string; refresh: unknown }) {
-  const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const { t } = useI18n();
+  const tag = useSalonTag();
   const c = t.calendar;
   const [salon, setSalon] = useState<PublicLocation | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -55,14 +57,14 @@ export function ClientsNow({ base, refresh }: { base: string; refresh: unknown }
     new Intl.DateTimeFormat(tag, { timeZone: 'UTC', weekday: 'long' }).format(
       new Date(Date.UTC(2024, 0, weekday)),
     );
-  const line = openStatusText(status, t.profile, dayName);
+  const line = openStatusText(status, t.profile, dayName, tag);
   const intervals =
     salon.todayHours && salon.todayHours.date === at.date
       ? salon.todayHours.intervals
       : (weekly.find((d) => d.weekday === at.weekday)?.intervals ?? []);
   const today = [...intervals]
     .sort((a, b) => a.start.localeCompare(b.start))
-    .map((i) => `${i.start}–${i.end}`)
+    .map((i) => `${clockText(i.start, tag)}–${clockText(i.end, tag)}`)
     .join(', ');
   return (
     <div

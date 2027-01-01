@@ -1,3 +1,4 @@
+import { usState } from './american';
 import { countsCash, settlementMode, type SettlementMode } from './settleWindow';
 import { ApiError, type Location } from './api';
 import { normalizePostalCode } from './newSalon';
@@ -29,6 +30,8 @@ export interface SalonForm {
   name: string;
   addressLine: string;
   city: string;
+  /** Two letters in the USA, otherwise empty. */
+  state: string;
   postalCode: string;
   phone: string;
   description: string;
@@ -106,6 +109,7 @@ export function salonForm(location: Location): SalonForm {
     name: textValue(location.name),
     addressLine: textValue(location.addressLine),
     city: textValue(location.city),
+    state: textValue(location.state),
     postalCode: textValue(location.postalCode),
     phone: textValue(location.phone),
     description: textValue(location.description),
@@ -139,6 +143,7 @@ export type SalonProblem =
   | 'name'
   | 'address'
   | 'city'
+  | 'state'
   | 'postalCode'
   | 'phone'
   | 'lead'
@@ -151,6 +156,7 @@ export interface SalonChanges {
   name?: string;
   addressLine?: string;
   city?: string;
+  state?: string | null;
   postalCode?: string;
   phone?: string | null;
   description?: string;
@@ -237,6 +243,9 @@ export function salonChanges(
   if (!name || name.length > 100) return { problem: 'name' };
   if (!addressLine || addressLine.length > 200) return { problem: 'address' };
   if (!city || city.length > 100) return { problem: 'city' };
+  // The server asks for a state in the USA and refuses it anywhere else.
+  const state = form.country === 'US' ? form.state : '';
+  if (form.country === 'US' && !usState(state)) return { problem: 'state' };
   if (postalCode === null) return { problem: 'postalCode' };
   const changes: SalonChanges = {};
   const typed = form.phone.trim();
@@ -264,6 +273,7 @@ export function salonChanges(
   if (name !== location.name) changes.name = name;
   if (addressLine !== location.addressLine) changes.addressLine = addressLine;
   if (city !== location.city) changes.city = city;
+  if (state !== saved.state) changes.state = state || null;
   if (postalCode !== location.postalCode) changes.postalCode = postalCode;
   if (description !== saved.description) changes.description = description;
   if (form.settlementMode !== saved.settlementMode) changes.settlementMode = form.settlementMode;

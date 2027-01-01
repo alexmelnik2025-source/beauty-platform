@@ -1,3 +1,4 @@
+import { clockText, plainLocale } from '../american';
 import { listGap } from '../listGap';
 import { renderFormScroll } from '../FormScrollView';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
@@ -394,7 +395,7 @@ export function ReportsScreen(props: {
     if (!shown || !totals || !page) return items;
     if (page === 'services') {
       /** Task 141: minutes as hours, "12,5". */
-      const hourFormat = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+      const hourFormat = new Intl.NumberFormat(plainLocale(locale), { maximumFractionDigits: 1 });
       const hours = (minutes: number) => hourFormat.format(minutes / 60);
       const maxWeekday = Math.max(1, ...shown.weekdays.map((d) => d.completed));
       if (shown.unbookedServices.length > 0) {
@@ -503,7 +504,8 @@ export function ReportsScreen(props: {
               {peakHours(shown.busyHours).map((c) => (
                 <View key={`${c.weekday}-${c.hour}`} style={styles.cardTop}>
                   <Text style={styles.name}>
-                    {weekdayLong(c.weekday, locale)}, {String(c.hour).padStart(2, '0')}:00
+                    {weekdayLong(c.weekday, locale)},{' '}
+                    {clockText(String(c.hour).padStart(2, '0') + ':00')}
                   </Text>
                   <Text style={styles.muted}>{fill(r.weekdayVisits, { n: String(c.visits) })}</Text>
                 </View>

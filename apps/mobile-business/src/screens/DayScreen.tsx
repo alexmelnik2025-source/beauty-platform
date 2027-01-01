@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import { preferenceWords } from '../locales/preferenceWords';
 import { FormScrollView } from '../FormScrollView';
 import type { ComponentRef, ReactNode } from 'react';
@@ -1404,7 +1405,7 @@ function SalonDay(props: DayScreenProps) {
           >
             <View style={[styles.visit, style]}>
               <Text style={[styles.time, ink]}>
-                {v.start}–{v.end}
+                {clockText(v.start)}–{clockText(v.end)}
               </Text>
               <Text style={[styles.customer, ink]}>{v.customer ?? t.day.walkIn}</Text>
               <Text style={[styles.muted, ink]}>{v.service}</Text>
@@ -1436,7 +1437,7 @@ function SalonDay(props: DayScreenProps) {
       if (interval.end > last.end) last.end = interval.end;
     } else open.push({ ...interval });
   }
-  const hours = open.map((i) => i.start + '–' + i.end).join(', ');
+  const hours = clockText(open.map((i) => i.start + '–' + i.end).join(', '));
   // Until the new day arrives, keep the height of the last one, so the page does not jump. The
   // error of the last day is cleared together with the start of the new read.
   const pending = calendar?.from !== date && (!error || activeDate.current !== date);
@@ -1495,7 +1496,7 @@ function SalonDay(props: DayScreenProps) {
           }}
         >
           <Text>
-            {clock(slot.selection.start)}–{clock(slot.selection.end)} ·{' '}
+            {clockText(clock(slot.selection.start))}–{clockText(clock(slot.selection.end))} ·{' '}
             {staffList.find((p) => p.id === slot.edit?.staffId)?.displayName ?? t.blocks.wholeSalon}
           </Text>
           {!!slot.edit.reason && <Text>{slot.edit.reason}</Text>}

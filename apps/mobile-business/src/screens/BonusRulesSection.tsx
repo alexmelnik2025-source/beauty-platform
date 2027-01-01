@@ -1,3 +1,4 @@
+import { weekOrder } from '../american';
 import { inCurrencies, loyaltyMoney } from '../loyalty';
 import { loyaltyCount, loyaltyWords } from '../loyaltyWords';
 import { LoyaltySaveError, AddButton, Setting, styles as layout, Choice } from './LoyaltyControls';
@@ -375,7 +376,7 @@ export function BonusRulesSection(props: {
     setDraft({ ...draft, rows }),
   );
 
-  const days = WEEKDAYS.map((d) => ({ d, label: shortWeekday(d, locale) }));
+  const days = weekOrder().map((d) => ({ d, label: shortWeekday(d, locale) }));
   const validate = () => bonusToSave(editor.rows.map(({ value }) => value));
   const checked = showProblems ? validate() : null;
   const invalid = checked && !checked.ok ? checked : null;

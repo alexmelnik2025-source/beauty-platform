@@ -1,3 +1,5 @@
+import { speakAmerican } from './americanWords';
+import { clockText, dayAndMonth, twelveHours } from './american';
 import { ApiError, type GiftVoucherOrder, type GiftVoucherSettings, type Locale } from './api';
 import { formatPrice } from './day';
 import { fill, type Dictionary } from './i18n';
@@ -933,9 +935,13 @@ export function orderLine(
       : order.date === yesterday
         ? w.yesterday
         : typeof order.date === 'string'
-          ? order.date.split('-').reverse().join('.')
+          ? twelveHours()
+            ? `${dayAndMonth(order.date)}/${order.date.slice(0, 4)}`
+            : order.date.split('-').reverse().join('.')
           : '';
-  const when = [day, typeof order.time === 'string' && order.time].filter(Boolean).join(', ');
+  const when = [day, typeof order.time === 'string' && clockText(order.time)]
+    .filter(Boolean)
+    .join(', ');
   const recipient = typeof order.gift === 'boolean' ? (order.gift ? w.gift : w.self) : '';
   return [order.number && `№ ${order.number}`, when, recipient].filter(Boolean).join(' · ');
 }
@@ -1010,3 +1016,43 @@ export const orderDone = (
     amount: voucherMoney(order.amountGrosze, currency, locale),
     name: orderClient(order, w),
   });
+
+speakAmerican(orderWords, {
+  en: {
+    waiting: 'Gift cards waiting for payment · {n}',
+    item: 'Gift card',
+    ordersFailed: 'Ordered gift cards did not load.',
+    list: 'Gift cards',
+    payTitle: 'Gift card payment',
+    payNote: 'Take {amount} by card reader or cash as usual. Then press the button.',
+    done: '{amount} paid. {name} already has the gift card in the app.',
+    saleNotConfirmed: 'Not confirmed. Press again — the gift card will not be sold twice.',
+    alreadyPaid: 'This gift card is already paid.',
+    wasCancelled: 'The client canceled this order. Do not take the money.',
+    wasExpired: 'This order has expired. The client can order a gift card again.',
+    sellInApp: 'Sell gift cards in the app',
+    sellInAppHint:
+      'The client orders a gift card in their app and pays at the salon. The gift card works only once paid.',
+    newOrder: 'New gift card',
+  },
+  es: {
+    waiting: 'Tarjetas de regalo pendientes de pago · {n}',
+    item: 'Tarjeta de regalo',
+    ordersFailed: 'No se cargaron las tarjetas de regalo pedidas.',
+    list: 'Tarjetas de regalo',
+    payTitle: 'Pago de la tarjeta de regalo',
+    payNote: 'Cobre {amount} con el terminal o en caja, como siempre. Después toque el botón.',
+    done: 'Pagado {amount}. {name} ya tiene la tarjeta de regalo en la aplicación.',
+    notConfirmed: 'Sin confirmación. Toque otra vez: el pago no se guardará dos veces.',
+    saleNotConfirmed:
+      'Sin confirmación. Toque otra vez: la tarjeta de regalo no se venderá dos veces.',
+    alreadyPaid: 'Esta tarjeta de regalo ya está pagada.',
+    wasExpired: 'Este pedido ha vencido. El cliente puede pedir la tarjeta de regalo de nuevo.',
+    sellInApp: 'Vender tarjetas de regalo en la aplicación',
+    sellInAppHint:
+      'El cliente pide la tarjeta de regalo en su aplicación y paga en el salón. Solo funciona después del pago.',
+    amountsWrong: 'Ingrese de 1 a 4 importes enteros distintos, p. ej. 100, 200, 300.',
+    limitsWrong: 'Ingrese un importe entero. El máximo no puede ser menor que el mínimo.',
+    newOrder: 'Nueva tarjeta de regalo',
+  },
+});

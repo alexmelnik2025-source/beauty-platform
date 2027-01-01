@@ -11,7 +11,7 @@ export const SITE_NOW = `${DAY}T07:00:00Z`;
 /** `extend`: how the salon answers "Extend"; `extended` counts the requests. */
 export async function mockSiteBooking(
   page: Page,
-  hold: { seconds?: number; extend?: 'ok' | 'refused' | 'last' } = {},
+  hold: { seconds?: number; extend?: 'ok' | 'refused' | 'last'; again?: 'refused' } = {},
 ) {
   const state = { extended: 0 };
   const serviceId = 'aaaaaaaa-aaaa-4444-8888-aaaaaaaaaaaa';
@@ -101,6 +101,21 @@ export async function mockSiteBooking(
     if (path.endsWith('/availability'))
       return json({ timezone: salon.timezone, serviceId, durationMinutes: 30, slots });
     if (path.endsWith('/free-today')) return json({ date: DAY, staffIds: [] });
+    if (
+      path.endsWith('/holds') &&
+      hold.again === 'refused' &&
+      route.request().postDataJSON().releaseHoldToken
+    )
+      return json(
+        {
+          error: {
+            code: 'SLOT_TAKEN',
+            message: 'no longer',
+            details: [{ path: 'releaseHoldToken', message: 'HOLD_NOT_EXTENDABLE' }],
+          },
+        },
+        409,
+      );
     if (path.endsWith('/holds'))
       return json(
         {

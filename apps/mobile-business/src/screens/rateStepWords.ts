@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 export const rateStepWords = {
   ru: {
     title: 'Процент с услуг: {name}',
@@ -888,3 +889,20 @@ export const rateStepWords = {
     team: 'Nem sikerült menteni: a csapat összetétele megváltozott. Ellenőrizze, ki van kijelölve, és próbálja újra.',
   },
 };
+
+speakAmerican(rateStepWords, {
+  en: {
+    productsTitle: 'Products commission: {name}',
+    productsStay: 'The products rate will not change.',
+  },
+  es: {
+    add: '+ Agregar tramo',
+    invalid: 'Ingrese un importe mayor que el anterior',
+    higher: 'Ingrese un porcentaje mayor que el anterior',
+    productsTitle: 'Porcentaje de productos: {name}',
+    productsStay: 'El porcentaje de productos no cambia.',
+    changed:
+      'El porcentaje de un especialista acaba de cambiar. No se ha guardado nada. Verifique los nuevos valores y guarde de nuevo.',
+    team: 'No se pudo guardar: el equipo ha cambiado. Verifique quién está marcado e inténtelo de nuevo.',
+  },
+});

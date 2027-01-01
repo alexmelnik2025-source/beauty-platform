@@ -245,7 +245,7 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 76,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.field,
     borderRadius: 10,
     padding: 10,
     fontSize: 15,

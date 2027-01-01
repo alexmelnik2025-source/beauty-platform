@@ -1,3 +1,5 @@
+import { usPhone } from '../phone';
+import { clockText } from '../american';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   BackHandler,
@@ -627,7 +629,7 @@ function BuyerStep(props: {
               mark={clientInitials(visit.name)}
               title={visit.name}
               hint={[
-                timeIn(visit.start, props.timeZone),
+                clockText(timeIn(visit.start, props.timeZone)),
                 visit.serviceName,
                 ...(props.manages ? [visit.staffName] : []),
               ].join(' · ')}
@@ -670,7 +672,7 @@ function BuyerStep(props: {
               key={client.id}
               mark={clientInitials(client.name)}
               title={client.name}
-              hint={client.phone ?? ''}
+              hint={usPhone(client.phone ?? '')}
               onPress={() => onChoose(foundBuyer(client, visits ?? []))}
             />
           ))}

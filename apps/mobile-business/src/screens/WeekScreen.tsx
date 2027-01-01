@@ -1,3 +1,4 @@
+import { intlLocale } from '../american';
 import { calendarLoadWords } from '../locales/calendarLoadWords';
 import { useEffect, useId, useMemo, useState } from 'react';
 import {
@@ -14,7 +15,7 @@ import { onlyColumn } from '../calendarColumns';
 import { useCalendarNavigation } from '../calendarNavigation';
 import type { BusinessApi, Locale, Calendar } from '../api';
 import { monthWeeks, weekLoad, type LoadDay } from '../calendarLoad';
-import { addDays, dayTitle, INTL_LOCALE } from '../day';
+import { addDays, dayTitle } from '../day';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { Pressable } from '../ui';
@@ -169,7 +170,7 @@ export function WeekScreen({
     }));
   function range(first: string, detail: 'short' | 'full' | 'year') {
     const format = (date: string, options: Intl.DateTimeFormatOptions) =>
-      new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+      new Intl.DateTimeFormat(intlLocale(locale), {
         ...options,
         timeZone: 'UTC',
       }).format(new Date(date));
@@ -185,11 +186,11 @@ export function WeekScreen({
     }
     if (detail === 'full') return dayTitle(first, locale) + ' – ' + dayTitle(last, locale);
     const day = (date: string) => format(date, { day: 'numeric', month: 'long' });
-    return (
-      (monthStart(first) === monthStart(last) ? Number(first.slice(-2)) : day(first)) +
-      '–' +
-      day(last)
-    );
+    const sameMonth = monthStart(first) === monthStart(last);
+    // "January 10–16" in the USA, "10–16 stycznia" elsewhere.
+    if (sameMonth && intlLocale(locale) === 'en-US')
+      return day(first) + '–' + Number(last.slice(-2));
+    return (sameMonth ? Number(first.slice(-2)) : day(first)) + '–' + day(last);
   }
   const visible = shown?.from ?? from;
   const rangeId = useId();

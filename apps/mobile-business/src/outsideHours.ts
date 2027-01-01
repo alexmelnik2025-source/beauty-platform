@@ -2,7 +2,7 @@ import type { Calendar } from './api';
 import { localToIso } from './blocks';
 import { freeRanges } from './calendarTouch';
 import { isScheduleDate, salonFormatter, timeIn, todayIn } from './day';
-import { parseTime } from './newVisit';
+import { parseTime, readTime } from './newVisit';
 
 const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
@@ -64,7 +64,7 @@ export function outsideHours(
     before: shifts.length ? shortcut(Math.min(...shifts.map((s) => s.start)) - duration) : null,
     after: shifts.length ? shortcut(Math.max(...shifts.map((s) => s.end))) : null,
     start(input: string) {
-      const time = parseTime(input);
+      const time = readTime(input);
       if (!time) return null;
       const start = instant(time);
       const iso = new Date(start).toISOString();

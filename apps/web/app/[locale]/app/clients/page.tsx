@@ -4,15 +4,16 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { ClientGuard } from '@/components/guard/ClientGuard';
 import { ClientLoyalty } from '@/components/loyalty/ClientLoyalty';
 import { can } from '@/lib/access';
-import { useSession } from '@/components/Session';
+import { useSession, useSalonTag } from '@/components/Session';
 import { PhoneField } from '@/components/PhoneField';
-import { dialForTimeZone, normalizePhone } from '@/lib/phone';
+import { dialForTimeZone, normalizePhone, formatPhone } from '@/lib/phone';
 import { ErrorBox, FieldError, Sheet, Spinner } from '@/components/ui';
 import { api, ApiError, apiResponse, newIdempotencyKey } from '@/lib/api';
 import { EMAIL_SHAPE, PHONE_SHAPE } from '@/lib/contact-check';
-import { errorText, fill, LOCALE_TAGS, LOCALES, localeCode, useI18n } from '@/lib/i18n';
+import { errorText, fill, LOCALES, localeCode, useI18n } from '@/lib/i18n';
 import { formatPrice, todayIn } from '@/lib/time';
 import type { Customer, CustomerDetail, CustomerSegments, CustomerTags } from '@/lib/types';
+import { salonTag } from '@/lib/us';
 
 /** Task 659: the client card's fields that can show an error under them. */
 type ClientField = 'name' | 'phone' | 'email';
@@ -49,6 +50,7 @@ type ClientDetail = CustomerDetail;
 
 export default function ClientsPage() {
   const { t, locale } = useI18n();
+  const salonTagNow = useSalonTag();
   const { orgId, role, permissions, locations, location } = useSession();
   // The birthday filter uses the first accessible salon's day.
   const today = todayIn(locations[0]?.timezone ?? location.timezone).slice(5);
@@ -461,11 +463,13 @@ export default function ClientsPage() {
                   <span className="grow">
                     <strong>{c.name}</strong>
                     <span className="small muted">
-                      {[c.phone, c.email].filter(Boolean).join(' · ')}
+                      {[c.phone && formatPhone(c.phone), c.email].filter(Boolean).join(' · ')}
                     </span>
                   </span>
                   {c.birthday && birthdays ? (
-                    <span className="chip">🎂 {birthdayText(c.birthday, today, locale, t)}</span>
+                    <span className="chip">
+                      🎂 {birthdayText(c.birthday, today, salonTagNow, t)}
+                    </span>
                   ) : null}
                   {c.tags?.length ? (
                     <span className="chips">
@@ -535,12 +539,12 @@ function SegmentCount({ value }: { value: number | null | undefined }) {
 function birthdayText(
   birthday: string,
   today: string,
-  locale: string,
+  tag: string,
   t: ReturnType<typeof useI18n>['t'],
 ): string {
   if (birthday === today) return t.clients.birthdayToday;
   const [month, day] = birthday.split('-').map(Number) as [number, number];
-  return new Intl.DateTimeFormat(LOCALE_TAGS[locale as keyof typeof LOCALE_TAGS] ?? 'pl-PL', {
+  return new Intl.DateTimeFormat(tag, {
     day: 'numeric',
     month: 'long',
     timeZone: 'UTC',
@@ -551,10 +555,11 @@ const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 /** Task 240: day and month of the birthday, no year; '' while either is not chosen. */
 function BirthdayField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
+  const tag = useSalonTag();
   const [month, setMonth] = useState(value ? Number(value.slice(0, 2)) : 0);
   const [day, setDay] = useState(value ? Number(value.slice(3, 5)) : 0);
-  const monthName = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+  const monthName = new Intl.DateTimeFormat(tag, {
     month: 'long',
     timeZone: 'UTC',
   });
@@ -630,7 +635,7 @@ function ClientSheet({
   onSaved: (erased?: boolean) => void;
 }) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
   const session = useSession();
   const dial = dialForTimeZone(session.location.timezone);
   const [client, setClient] = useState<ClientDetail | null>(null);
@@ -782,13 +787,15 @@ function ClientSheet({
   }
 
   const visitZones = new Map(session.locations.map((l) => [l.id, l.timezone]));
-  const visitDate = (iso: string, locationId?: string) =>
-    new Intl.DateTimeFormat(tag, {
+  const visitDate = (iso: string, locationId?: string) => {
+    const timeZone = (locationId && visitZones.get(locationId)) || session.location.timezone;
+    return new Intl.DateTimeFormat(salonTag(locale, timeZone), {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
-      timeZone: (locationId && visitZones.get(locationId)) || session.location.timezone,
+      timeZone,
     }).format(new Date(iso));
+  };
   const day = (iso: string, appointmentId?: string | null) =>
     visitDate(
       iso,

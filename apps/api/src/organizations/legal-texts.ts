@@ -8,7 +8,7 @@ import { BOOKING_TERMS_TEMPLATE_PL, PRIVACY_POLICY_TEMPLATE_PL } from './legal-t
  * and rules, so a changed deadline changes the text too. A text the salon wrote is never touched.
  */
 
-type Company = Pick<Organization, 'name' | 'nip' | 'address' | 'registryNumber'>;
+type Company = Pick<Organization, 'name' | 'nip' | 'address' | 'registryNumber' | 'country'>;
 type Salon = Pick<
   Location,
   | 'name'
@@ -60,13 +60,16 @@ export function baseLegalTexts(company: Company, salon: Salon, webUrl: string) {
     salon.phone && `telefon ${salon.phone}`,
     salon.email && `e-mail ${salon.email}`,
   ].filter(Boolean);
+  // Clients read this: only Polish numbers belong here, never the EIN of an American company.
+  const nip = company.nip && /^\d{10}$/.test(company.nip) ? company.nip : null;
+  const krs = company.country === 'PL' || nip ? company.registryNumber : null;
   const values: Record<string, string | null> = {
     NAZWA_SALONU: salon.name,
     ADRES_SALONU: addressText(salon),
     NAZWA_FIRMY: company.name,
     ADRES_FIRMY: company.address,
-    NIP: company.nip,
-    REJESTR: company.registryNumber ? `, KRS ${company.registryNumber}` : '',
+    NIP: nip,
+    REJESTR: krs ? `, KRS ${krs}` : '',
     KONTAKT: contact.length ? contact.join(', ') : null,
     TERMIN_ZMIANY: changeDeadlinePl(salon.clientCancelDeadlineMinutes),
     LINK_POLITYKA: `${webUrl}/pl/b/${salon.slug}/privacy`,

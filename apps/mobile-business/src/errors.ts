@@ -1,3 +1,4 @@
+import { phoneExample } from './american';
 import { OfflineError } from './network';
 import { ApiError } from './api';
 import type { Dictionary } from './i18n';
@@ -30,7 +31,8 @@ export function errorText(error: unknown, t: Dictionary): string {
       case 'VALIDATION_ERROR': {
         for (const { path } of error.details) {
           if (path === 'email' || path === 'customer.email') return t.newVisit.badEmail;
-          if (path === 'phone' || path === 'customer.phone') return t.newVisit.badPhone;
+          if (path === 'phone' || path === 'customer.phone')
+            return phoneExample(t.newVisit.badPhone);
           if (path === 'customer.name') return t.newVisit.badName;
         }
         break;

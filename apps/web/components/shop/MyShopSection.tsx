@@ -4,13 +4,13 @@ import Link from 'next/link';
 import { ShopStockPanel } from './ShopStockPanel';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { PHOTO_ACCEPT, shrinkPhoto, STAFF_PHOTO_SIDE } from '@/lib/photos';
 import { formatPrice } from '@/lib/time';
 import type { CatalogProduct, CatalogSearch, Product, ShopOrders } from '@/lib/types';
 import { useShopInventory } from '../products/ProductsSection';
 import { matchesProductSearch } from '@/lib/barcode';
-import { useSession } from '../Session';
+import { useSession, useSalonTag } from '../Session';
 import { ErrorBox, FieldError, Spinner } from '../ui';
 import { isOpenOrder, type ShippingOrder } from './ShippingOrderRow';
 
@@ -50,7 +50,7 @@ export function MyShopSection({ base }: { base: string }) {
   const { t, locale } = useI18n();
   const s = t.shop;
   const { location } = useSession();
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
   const inventory = useShopInventory(base);
   const { products, setProducts, load, adding, setAdding } = inventory;
   /** The cards of the products that have one, by card id. */

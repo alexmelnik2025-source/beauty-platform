@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 import type { Locale } from '../api';
 import type { ReportPerson } from '../dayReport';
 import { pluralForm } from '../plural';
@@ -623,3 +624,9 @@ export function payParts(person: ReportPerson, topUpLabel: string, locale: Local
 }
 export const withPercent = (label: string, percent: string | null) =>
   percent ? label + ', ' + percent : label;
+
+speakAmerican(dayReportWords, {
+  en: {
+    courier: 'Order delivered',
+  },
+});

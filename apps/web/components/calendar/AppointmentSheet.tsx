@@ -3,8 +3,15 @@
 import { DRINK_ICON, hasWishes, MOOD_ICON, visitDrinkLabel } from '@/components/wishes/wishes';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
-import { calendarErrorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
-import { clockToMinutes, formatDay, formatPrice, minutesToClock, zonedToInstant } from '@/lib/time';
+import { calendarErrorText, fill, useI18n } from '@/lib/i18n';
+import {
+  clockToMinutes,
+  formatDay,
+  formatPrice,
+  minutesToClock,
+  zonedToInstant,
+  formatMoment,
+} from '@/lib/time';
 import type {
   AppointmentDetail,
   PaymentMethod,
@@ -12,7 +19,7 @@ import type {
   VisitCoupons,
   VisitPhotoList,
 } from '@/lib/types';
-import { useSession } from '../Session';
+import { useSession, useSalonTag, useClock } from '../Session';
 import { ErrorBox, FieldError, Sheet, Spinner } from '../ui';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
 import { RebookOffer } from './RebookOffer';
@@ -21,6 +28,7 @@ import { TipField } from './TipField';
 import { VisitVouchers } from '../vouchers/VisitVouchers';
 import { ShareMasterPicks } from '../shop/MasterPicks';
 import { VisitToHand } from '../shop/VisitToHand';
+import { formatPhone } from '@/lib/phone';
 
 type Mode = 'view' | 'move' | 'cancel';
 
@@ -48,8 +56,9 @@ export function AppointmentSheet({
   /** Task 223: a new visit for the same client, service and specialist. */
   onBookAgain?: (visit: AppointmentDetail) => void;
 }) {
-  const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const { t } = useI18n();
+  const tag = useSalonTag();
+  const clock = useClock();
   const session = useSession();
   const tz = session.location.timezone;
   const manager = session.role !== 'staff';
@@ -442,7 +451,7 @@ export function AppointmentSheet({
 
       <div>
         <div className="display" style={{ fontSize: '1.6rem' }}>
-          {a.time}–{end}
+          {clock(a.time)}–{clock(end)}
         </div>
         <div className="muted">{formatDay(a.date, tag)}</div>
       </div>
@@ -619,7 +628,7 @@ export function AppointmentSheet({
               {a.customer?.phone ? (
                 <div className="row" style={{ marginTop: 8 }}>
                   <a className="btn btn--quiet btn--small" href={`tel:${a.customer.phone}`}>
-                    {t.appointment.call} {a.customer.phone}
+                    {t.appointment.call} {formatPhone(a.customer.phone)}
                   </a>
                   <a className="btn btn--quiet btn--small" href={`sms:${a.customer.phone}`}>
                     {t.appointment.sms}
@@ -712,13 +721,7 @@ export function AppointmentSheet({
                       {(t.appointment.events as Record<string, string>)[h.type] ?? h.type}
                     </span>
                     <span className="muted">
-                      {new Intl.DateTimeFormat(tag, {
-                        timeZone: tz,
-                        day: 'numeric',
-                        month: 'short',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      }).format(new Date(h.at))}
+                      {formatMoment(h.at, tz, tag, { day: 'numeric', month: 'short' })}
                     </span>
                   </li>
                 ))}

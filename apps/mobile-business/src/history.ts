@@ -1,11 +1,6 @@
+import { clockOptions, intlLocale } from './american';
 import type { AuditLog } from './api';
-import {
-  DEFAULT_TIME_ZONE,
-  INTL_LOCALE,
-  isScheduleDate,
-  salonFormatter,
-  type DayLocale,
-} from './day';
+import { DEFAULT_TIME_ZONE, isScheduleDate, salonFormatter, type DayLocale } from './day';
 import { fill, type Dictionary } from './i18n';
 
 /**
@@ -48,14 +43,13 @@ export function historyFormatters(locale: DayLocale, timeZone: string) {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
+    ...clockOptions(locale),
   } as const;
   return {
     timestamp:
-      salonFormatter(timeZone, options, INTL_LOCALE[locale]) ??
-      new Intl.DateTimeFormat(INTL_LOCALE[locale], { ...options, timeZone: DEFAULT_TIME_ZONE }),
-    day: new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+      salonFormatter(timeZone, options, intlLocale(locale)) ??
+      new Intl.DateTimeFormat(intlLocale(locale), { ...options, timeZone: DEFAULT_TIME_ZONE }),
+    day: new Intl.DateTimeFormat(intlLocale(locale), {
       timeZone: 'UTC',
       weekday: 'short',
       day: 'numeric',

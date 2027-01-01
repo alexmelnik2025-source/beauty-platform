@@ -39,7 +39,7 @@ import {
   type NewCustomer,
 } from '../clientContacts';
 import type { ClientProblem } from '../newVisit';
-import { dialForTimeZone } from '../phone';
+import { dialForTimeZone, usPhone } from '../phone';
 import { OfflineError } from '../network';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
@@ -943,7 +943,9 @@ const ClientRow = memo(function ClientRow({
   onOpen: (id: string) => void;
 }) {
   const contactsId = useId();
-  const contacts = [client.phone, client.email].filter(Boolean).join(' · ');
+  const contacts = [client.phone && usPhone(client.phone), client.email]
+    .filter(Boolean)
+    .join(' · ');
   const [lastVisit, setLastVisit] = useState<string | null>(null);
   useEffect(() => {
     if (!visible || client.anonymizedAt) return;

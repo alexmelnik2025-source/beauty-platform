@@ -50,7 +50,7 @@ import {
   type ContactsForm,
 } from '../clientContacts';
 import type { ClientProblem } from '../newVisit';
-import { dialForTimeZone } from '../phone';
+import { dialForTimeZone, usPhone } from '../phone';
 import { fill, type Dictionary } from '../i18n';
 import { currencySign } from '../money';
 import {
@@ -810,7 +810,7 @@ function ClientCard(props: ClientScreenProps) {
           <View style={styles.row}>
             <Button
               kind="secondary"
-              label={`${t.visit.call} ${client.phone}`}
+              label={`${t.visit.call} ${usPhone(client.phone)}`}
               onPress={() => void Linking.openURL(`tel:${client.phone}`)}
             />
             <Button

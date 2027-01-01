@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import type { Locale } from '../api';
@@ -227,6 +228,16 @@ export const placeWords = {
   },
 } satisfies Record<Locale, Record<string, string>>;
 
+speakAmerican(placeWords, {
+  es: {
+    found: 'Encontrado. Verifique el lugar en el mapa y guarde.',
+    unknown:
+      'El mapa no reconoce esta dirección. Verifique la calle, el número y la ciudad o ingrese las coordenadas abajo.',
+    failed: 'No se pudo verificar la dirección. Inténtelo de nuevo.',
+    noAddress: 'Ingrese primero la calle con el número y la ciudad.',
+  },
+});
+
 /** The salon's place for the clients' map, from the address it has already typed (28.12.2026). */
 export function SalonPlace({
   draft,
@@ -254,6 +265,7 @@ export function SalonPlace({
         previous.addressLine !== next.addressLine ||
         previous.city !== next.city ||
         previous.postalCode !== next.postalCode ||
+        previous.state !== next.state ||
         previous.country !== next.country ||
         previous.coordinates !== next.coordinates
       ) {
@@ -271,7 +283,7 @@ export function SalonPlace({
 
   async function find() {
     if (pending.current) return;
-    const { addressLine, city, postalCode, country } = draft.values;
+    const { addressLine, city, postalCode, country, state } = draft.values;
     if (!addressLine.trim() || !city.trim()) return setNote('noAddress');
     const request = {};
     pending.current = request;
@@ -279,7 +291,13 @@ export function SalonPlace({
     setNote(null);
     try {
       const found = await withNetworkTimeout(
-        placeByAddress({ addressLine, city, postalCode, country }),
+        placeByAddress({
+          addressLine,
+          city,
+          postalCode,
+          country,
+          ...(country === 'US' && state ? { state } : {}),
+        }),
       );
       if (pending.current !== request) return;
       if (!found) return setNote('unknown');

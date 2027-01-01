@@ -1,3 +1,5 @@
+import { phoneExample } from '../american';
+import { usPhone } from '../phone';
 import {
   FormSection,
   FormButton,
@@ -25,7 +27,7 @@ type SignInError = { logout: true } | { field: 'badContact' | 'badCode' } | { re
 function deliveryMessage({ contact, channel }: Challenge, t: Dictionary) {
   if ('email' in contact) return fill(t.signIn.sentEmail, { to: contact.email });
   return channel === 'sms'
-    ? fill(t.signIn.sentSms, { to: contact.phone })
+    ? fill(t.signIn.sentSms, { to: usPhone(contact.phone) })
     : t.signIn.sentToInviteEmail;
 }
 
@@ -126,7 +128,7 @@ export function SignInScreen(props: {
   const message =
     error &&
     (invalid
-      ? t.signIn[error.field]
+      ? phoneExample(t.signIn[error.field])
       : 'logout' in error
         ? t.error.generic
         : errorText(error.request, t) || (props.offlineBanner ? '' : t.error.network));

@@ -1,3 +1,4 @@
+import { usState } from './american';
 import type { Locale, LocationCountry } from './api';
 
 export interface NewSalonForm {
@@ -6,6 +7,8 @@ export interface NewSalonForm {
   locationName: string;
   addressLine: string;
   city: string;
+  /** Two letters in the USA, otherwise empty. */
+  state: string;
   postalCode: string;
   timezone: string;
   currency: string;
@@ -14,12 +17,15 @@ export interface NewSalonForm {
   postalCodePattern: string;
 }
 
-export type NewSalonProblem = 'orgName' | 'locationName' | 'address' | 'city' | 'postalCode';
+export type NewSalonProblem =
+  'orgName' | 'locationName' | 'address' | 'city' | 'state' | 'postalCode';
 
 export interface NewLocationBody {
   name: string;
   addressLine: string;
   city: string;
+  /** Only in the USA. */
+  state?: string;
   postalCode: string;
   timezone: string;
   currency: string;
@@ -33,6 +39,7 @@ export function emptyNewSalon(market?: LocationCountry): NewSalonForm {
     locationName: '',
     addressLine: '',
     city: '',
+    state: '',
     postalCode: '',
     timezone: market?.timezone ?? '',
     country: market?.country ?? '',
@@ -44,11 +51,23 @@ export function emptyNewSalon(market?: LocationCountry): NewSalonForm {
 
 export function withCountry(form: NewSalonForm, market: LocationCountry): NewSalonForm {
   const { country, currency, timezone, postalCodePattern } = market;
-  return { ...form, country, currency, timezone, postalCodePattern };
+  return {
+    ...form,
+    country,
+    currency,
+    timezone,
+    postalCodePattern,
+    state: country === form.country ? form.state : '',
+  };
 }
 
 export function withTimeZone(form: NewSalonForm, timezone: string): NewSalonForm {
   return { ...form, timezone };
+}
+
+/** The state also suggests the time zone; it can still be changed. */
+export function withState(form: NewSalonForm, state: string): NewSalonForm {
+  return { ...form, state, timezone: usState(state)?.timeZone ?? form.timezone };
 }
 
 export function normalizePostalCode(typed: string, pattern?: string): string | null {
@@ -82,6 +101,7 @@ export function newSalonBodies(
   if (locationName.length > 100) return { problem: 'locationName' };
   if (!addressLine || addressLine.length > 200) return { problem: 'address' };
   if (!city || city.length > 100) return { problem: 'city' };
+  if (form.country === 'US' && !usState(form.state)) return { problem: 'state' };
   const postalCode = normalizePostalCode(form.postalCode, form.postalCodePattern);
   if (postalCode === null) return { problem: 'postalCode' };
   return {
@@ -90,6 +110,7 @@ export function newSalonBodies(
       name: locationName,
       addressLine,
       city,
+      ...(form.country === 'US' && { state: form.state }),
       postalCode,
       country: form.country,
       timezone: form.timezone,

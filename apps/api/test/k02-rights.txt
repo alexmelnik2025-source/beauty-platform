@@ -160,6 +160,7 @@ POST /v1/organizations/:orgId/locations/:locationId/cancellation-guard/clients/:
 POST /v1/organizations/:orgId/locations/:locationId/gift-voucher-orders/:orderId/pay
 POST /v1/organizations/:orgId/locations/:locationId/gift-vouchers
 POST /v1/organizations/:orgId/locations/:locationId/gift-vouchers/:voucherId/cancel
+POST /v1/organizations/:orgId/locations/:locationId/gift-vouchers/:voucherId/cash-out
 POST /v1/organizations/:orgId/locations/:locationId/gift-vouchers/:voucherId/uses/:useId/undo
 POST /v1/organizations/:orgId/locations/:locationId/notification-preview
 POST /v1/organizations/:orgId/locations/:locationId/photos
@@ -398,6 +399,7 @@ POST /v1/public/appointments/:token/products/pickup
 POST /v1/public/appointments/:token/reschedule
 POST /v1/public/holds/:holdId/code
 POST /v1/public/holds/:holdId/confirm
+POST /v1/public/holds/:holdId/extend
 POST /v1/public/holds/:holdId/photos
 POST /v1/public/holds/:holdId/promo-code
 POST /v1/public/holds/:holdId/release

@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   Image,
@@ -34,6 +35,7 @@ export function orderTime(
   zone?: string,
   short = false,
 ) {
+  time = clockText(time);
   if (!date) return time;
   const today = todayIn(zone);
   if (date === today) return short ? time : t.day.today.toLowerCase() + ', ' + time;

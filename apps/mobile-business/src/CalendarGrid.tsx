@@ -1,3 +1,4 @@
+import { clockText, dayAndMonth } from './american';
 import {
   memo,
   useCallback,
@@ -103,17 +104,16 @@ type GridEdit = Span & {
 };
 /** The block lifted by a hold on free time. `menu` is open after the finger is released. */
 type HeldSlot = Span & { staffId: string; column: number; menu: boolean };
-const label = (s: Span) => clock(s.start) + '–' + clock(s.end);
+const label = (s: Span) => clockText(clock(s.start) + '–' + clock(s.end));
 
 /** "28.12", "28.12–03.01" or with hours: removing a long absence frees all of its days. */
 function offRange(off: NonNullable<GridItem['off']>, tz: string) {
-  const short = (day: string) => day.slice(8) + '.' + day.slice(5, 7);
   const first = todayIn(tz, new Date(off.start));
   const last = todayIn(tz, new Date(Date.parse(off.end) - 1));
-  const days = first === last ? short(first) : short(first) + '–' + short(last);
+  const days = first === last ? dayAndMonth(first) : dayAndMonth(first) + '–' + dayAndMonth(last);
   const from = timeIn(off.start, tz);
   const to = timeIn(off.end, tz);
-  return from === '00:00' && to === '00:00' ? days : days + ', ' + from + '–' + to;
+  return from === '00:00' && to === '00:00' ? days : days + ', ' + clockText(from + '–' + to);
 }
 
 function latestRows<T extends { id: string; version: number }>(rows: T[], saved: Map<string, T>) {
@@ -253,7 +253,7 @@ function CalendarColumns(props: Props) {
             padding: 5,
           }}
         >
-          {pickupLabel(t)} ~{timeIn(iso, calendar.location.timezone)}
+          {pickupLabel(t)} ~{clockText(timeIn(iso, calendar.location.timezone))}
         </Text>
       ))}
     </View>
@@ -807,10 +807,12 @@ const StaffGrid = memo(function StaffGrid(
             >
               {itemWidth < 64 * fontScale
                 ? // A shared column has room for the start only. The spoken label keeps the rest.
-                  clock(span.start)
+                  clockText(clock(span.start))
                 : visit || active
                   ? label(span)
-                  : (span.start === 0 && span.end === 1440 ? '' : clock(span.start) + ' · ') +
+                  : (span.start === 0 && span.end === 1440
+                      ? ''
+                      : clockText(clock(span.start)) + ' · ') +
                     (item.block && props.dayVisits ? t.day.blocked : item.title)}
             </Text>
             {active && !visit && (

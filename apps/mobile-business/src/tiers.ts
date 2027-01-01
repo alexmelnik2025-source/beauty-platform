@@ -1,3 +1,4 @@
+import { decimalText } from './american';
 import type { LoyaltyTiers } from './api';
 
 /**
@@ -26,7 +27,7 @@ export const MAX_TIERS = 8;
 const MAX_THRESHOLD = 100_000_000;
 
 const amount = (grosze: number) =>
-  grosze % 100 === 0 ? String(grosze / 100) : (grosze / 100).toFixed(2).replace('.', ',');
+  grosze % 100 === 0 ? String(grosze / 100) : decimalText((grosze / 100).toFixed(2));
 
 export function tierRows(data: LoyaltyTiers): TierRow[] {
   return data.tiers.map((t) => ({

@@ -81,6 +81,15 @@ const holdExpired = (): AppException =>
     'The 10 minutes to confirm have passed. Choose the time again',
   );
 
+/**
+ * The same time taken again and again instead of extended. An app that does not know the detail
+ * shows its usual "this time is taken, choose another one".
+ */
+const heldTooLong = (): AppException =>
+  new AppException(HttpStatus.CONFLICT, 'SLOT_TAKEN', 'This time cannot be held any longer', [
+    { path: 'releaseHoldToken', message: 'HOLD_NOT_EXTENDABLE' },
+  ]);
+
 const tooManyAttempts = (): AppException =>
   new AppException(
     HttpStatus.TOO_MANY_REQUESTS,
@@ -171,6 +180,7 @@ export class PublicBookingService {
     const expiresAt = new Date(Date.now() + HOLD_MINUTES * MINUTE_MS);
 
     // "Any staff member": try the least busy one, then the next if someone was faster.
+    let refusal = slotTaken();
     for (const staffId of candidates) {
       try {
         const { hold, times, price } = await this.placeHold(
@@ -203,11 +213,14 @@ export class PublicBookingService {
           currency: location.currency,
         };
       } catch (error) {
-        if (error instanceof AppException && error.code === 'SLOT_TAKEN') continue;
+        if (error instanceof AppException && error.code === 'SLOT_TAKEN') {
+          if (error.details) refusal = error;
+          continue;
+        }
         throw error;
       }
     }
-    throw slotTaken();
+    throw refusal;
   }
 
   /**
@@ -1123,12 +1136,24 @@ export class PublicBookingService {
       bookedOnlineAt: Date.now(),
     });
     const created = await this.writer.write(staffId, times, async (tx) => {
+      let holdExtensions = 0;
       if (hold.previousId) {
-        const released = await tx.appointment.updateMany({
+        const [released] = await tx.appointment.updateManyAndReturn({
           where: { id: hold.previousId, locationId: location.id, status: 'held' },
           data: { status: 'expired' },
+          select: { staffId: true, startAt: true, blockedUntil: true, holdExtensions: true },
         });
-        if (!released.count) throw holdExpired();
+        if (!released) throw holdExpired();
+        // The same specialist's same time held anew is an extension too, by another way.
+        if (
+          released.staffId === staffId &&
+          released.startAt < times.blockedUntil &&
+          released.blockedUntil > times.startAt
+        ) {
+          // Thrown inside the transaction: the previous hold stays as it was.
+          if (released.holdExtensions >= MAX_HOLD_EXTENSIONS) throw heldTooLong();
+          holdExtensions = released.holdExtensions + 1;
+        }
       }
       return tx.appointment.create({
         data: {
@@ -1141,6 +1166,7 @@ export class PublicBookingService {
           ...times,
           holdExpiresAt: hold.expiresAt,
           holdTokenHash: hold.holdTokenHash,
+          holdExtensions,
           ...(hold.holdContact
             ? { holdContact: hold.holdContact as unknown as Prisma.InputJsonValue }
             : {}),

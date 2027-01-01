@@ -2,10 +2,10 @@
 import { ServiceImage } from '@/components/ProfileImages';
 
 import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from 'react';
-import { useSession } from '@/components/Session';
+import { useSession, useSalonTag } from '@/components/Session';
 import { ErrorBox, FieldError, Sheet, Spinner } from '@/components/ui';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { useSubmitLock } from '@/lib/submit-lock';
 import { currencySymbol, formatPrice } from '@/lib/time';
 import type { Service, ServiceCategory, Staff, StaffPrices } from '@/lib/types';
@@ -27,8 +27,8 @@ const PALETTE = [
 ];
 
 export default function ServicesPage() {
-  const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const { t } = useI18n();
+  const tag = useSalonTag();
   const { orgId, location } = useSession();
   const base = `/v1/organizations/${orgId}/locations/${location.id}`;
   const [services, setServices] = useState<ServiceRow[] | null>(null);
@@ -630,7 +630,8 @@ function ServiceSheet({
   onDeleted: (id: string) => void;
   onDuplicate: (source: ServiceRow) => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
+  const tag = useSalonTag();
   const { location } = useSession();
   const source = service ?? copyOf;
   // Each successful write may advance the version, even if a later request fails.
@@ -952,7 +953,7 @@ function ServiceSheet({
           <label className="field">
             <span>
               {fill(t.services.price, {
-                currency: currencySymbol(location.currency, LOCALE_TAGS[locale]),
+                currency: currencySymbol(location.currency, tag),
               })}
             </span>
             <input

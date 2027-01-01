@@ -80,6 +80,7 @@ it('ignores ready texts requested before the last save when they arrive late', a
     return act(async () =>
       root.render(
         createElement(LegalScreen, {
+          locale: 'pl',
           api,
           t,
           salon,

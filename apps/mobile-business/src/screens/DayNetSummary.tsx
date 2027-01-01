@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import { useRef, useState, type ReactNode } from 'react';
 import {
   Modal,
@@ -257,7 +258,7 @@ function DayNetDetails(props: Shared & { kind: Kind; close: () => void }) {
     const c = net[key];
     const withoutVat = key === 'products' || c.commissionBase === 'net';
     const about = [
-      line.time,
+      line.time && clockText(line.time),
       line.staffName &&
         (key === 'products' ? fill(w.seller, { name: line.staffName }) : line.staffName),
       (Array.isArray(line.methods) ? line.methods : [])

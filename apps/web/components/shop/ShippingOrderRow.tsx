@@ -2,10 +2,11 @@
 
 import { useRef, useState } from 'react';
 import type { components } from '@beauty/api-client';
-import { LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { useI18n } from '@/lib/i18n';
 import { addDays, formatDay, formatPrice, toLocal, todayIn } from '@/lib/time';
-import { useSession } from '../Session';
+import { useSession, useSalonTag } from '../Session';
 import { FieldError } from '../ui';
+import { clockText } from '@/lib/us';
 
 export type ShippingOrder = components['schemas']['ShippingOrder'];
 
@@ -35,6 +36,7 @@ export function ShippingOrderRow({
   onChange: (body: ShippingChange) => Promise<boolean>;
 }) {
   const { t, locale } = useI18n();
+  const tag = useSalonTag();
   const s = t.shipping;
   const o = t.shopOrders;
   const { timezone } = useSession().location;
@@ -72,8 +74,8 @@ export function ShippingOrderRow({
         ? t.profile.today
         : date === addDays(today, 1)
           ? t.profile.tomorrow
-          : formatDay(date, LOCALE_TAGS[locale], { short: true });
-    return `${day}, ${time}${closed ? '' : ` (±15\u00a0${MINUTES[locale] ?? 'min'})`}`;
+          : formatDay(date, tag, { short: true });
+    return `${day}, ${clockText(time, tag)}${closed ? '' : ` (±15\u00a0${MINUTES[locale] ?? 'min'})`}`;
   }
 
   async function change(next: ShippingChange['status']) {
@@ -119,9 +121,7 @@ export function ShippingOrderRow({
           </span>
         )}
       </div>
-      <span className="shop-row__price">
-        {formatPrice(order.totalGrosze, order.currency, LOCALE_TAGS[locale])}
-      </span>
+      <span className="shop-row__price">{formatPrice(order.totalGrosze, order.currency, tag)}</span>
       <span
         className={`status-pill${pickup && status === 'delivered' ? ' status-pill--salon' : ''}`}
       >

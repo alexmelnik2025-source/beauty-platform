@@ -9,6 +9,16 @@ const ASK_MS = 120_000;
 const LESS_MS = 60_000;
 const LAST_CALL_MS = 30_000;
 
+/** The answer to holding the same time anew once it was extended 10 times: it stays held. */
+export function heldTooLong(err: unknown): boolean {
+  return (
+    err instanceof ApiError &&
+    err.code === 'SLOT_TAKEN' &&
+    Array.isArray(err.details) &&
+    err.details.some((detail) => detail?.message === 'HOLD_NOT_EXTENDABLE')
+  );
+}
+
 /**
  * "2 minutes left. Extend?" (owner 01.01.2027, WCAG 2.2.1): one button that holds the time for
  * 10 more minutes. Nothing is taken from the client: the focus and the typed data stay, and

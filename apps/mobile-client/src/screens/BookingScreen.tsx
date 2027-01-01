@@ -97,7 +97,7 @@ import { dialForTimeZone, formatPhone } from '../phone';
 import { durationText, serviceGroups, specialtyText } from '../salon';
 import { Button, Card, Chip, colors, ErrorText, FieldInput, Pressable } from '../ui';
 import { BookingDone } from './booking/BookingDone';
-import { HoldExtend } from './booking/HoldExtend';
+import { heldTooLong, HoldExtend } from './booking/HoldExtend';
 import { useAnnounceSelection } from './booking/useAnnounceSelection';
 import { StepFooter, StepHeader } from './booking/BookingStepLayout';
 import { SlotList } from './booking/SlotList';
@@ -713,7 +713,7 @@ export function BookingScreen(props: {
     selection: string;
     start: string;
     key: string;
-    releaseHoldToken?: string;
+    held: (Hold & { selection: string }) | null;
   } | null>(null);
   const pickTime = useCallback(
     async function pickTime(slot: Slot) {
@@ -729,7 +729,7 @@ export function BookingScreen(props: {
               selection,
               start: slot.start,
               key: newRequestKey(),
-              releaseHoldToken: hold?.holdToken,
+              held: hold,
             };
       lastHoldAttempt.current = attempt;
       // The server releases the previous hold before it tries the replacement.
@@ -741,7 +741,7 @@ export function BookingScreen(props: {
             serviceId,
             ...(staffId ? { staffId } : {}),
             start: slot.start,
-            releaseHoldToken: attempt.releaseHoldToken,
+            releaseHoldToken: attempt.held?.holdToken,
           },
           attempt.key,
         );
@@ -768,6 +768,16 @@ export function BookingScreen(props: {
         }
         if (!mounted.current) return;
         if (e instanceof ApiError && e.status === 401) return onSessionEnded();
+        const { held } = attempt;
+        if (held && heldTooLong(e)) {
+          // This time cannot be held anew, but the client still has it: back to finishing it.
+          setHold(held);
+          if (held.selection === selection && Date.parse(held.expiresAt) > Date.now()) {
+            setError(b.extendRefused);
+            setStep('details');
+            return;
+          }
+        }
         fail(e, () => void pickTime(slot));
         if (afterBookingError(e) === 'reloadTimes') reloadSlots();
       } finally {
@@ -786,6 +796,7 @@ export function BookingScreen(props: {
       setError,
       setSubmitting,
       fail,
+      b.extendRefused,
       onSessionEnded,
     ],
   );
@@ -2083,7 +2094,7 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web' && { scrollMarginBlock: 8 }),
     backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.field,
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 14,
