@@ -1,3 +1,4 @@
+import { serverNow } from '../serverClock';
 import { loadThemes } from '../colors';
 
 import { memo } from 'react';
@@ -92,7 +93,7 @@ export const LoadGrid = memo(function LoadGrid({
   const showCounts = !month && firstDay.date < today;
   const windows = month
     ? []
-    : bestWindows(days, today, minutes(timeIn(new Date().toISOString(), timeZone)));
+    : bestWindows(days, today, minutes(timeIn(new Date(serverNow()).toISOString(), timeZone)));
   const total = days.reduce((sum, d) => sum + d.visits, 0);
   function dayButton(day: LoadDay, i: number) {
     const { date, percent } = day;

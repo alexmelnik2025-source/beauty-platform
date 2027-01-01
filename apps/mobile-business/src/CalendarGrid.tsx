@@ -17,6 +17,7 @@ import {
   ScrollView,
   useWindowDimensions,
 } from 'react-native';
+import { serverNow } from './serverClock';
 import {
   ApiError,
   type BusinessApi,
@@ -528,7 +529,7 @@ function StaffGrid(
     }
     const staffId = target.person.id;
     // A slight drift during a hold must not snap an existing off-grid time.
-    const extending = resize && item.visit && Date.parse(item.visit.start) <= Date.now();
+    const extending = resize && item.visit && Date.parse(item.visit.start) <= serverNow();
     const next =
       Math.abs(dy) <= 4 || (extending && dy < 0)
         ? { start: item.start, end: item.end }
@@ -729,7 +730,7 @@ function StaffGrid(
             : item.visit &&
               (salon.role !== 'staff' ||
                 mayInColumn(rights, props.mine, person.id, 'changeOwnAppointments')));
-        const now = Date.now();
+        const now = serverNow();
         const editable = canChange && (!item.visit || mayMoveOrCancel(item.visit, true, now));
         // A running appointment can grow at the end, but its start stays locked.
         const canExtend =
