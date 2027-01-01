@@ -37,7 +37,7 @@ function clientKey(order: WaitingOrder): string {
       : name && email
         ? [name, email]
         : order.kind === 'visit' && order.row.appointmentId
-          ? ['visit', order.row.appointmentId]
+          ? ['visit', order.row.appointmentId, name]
           : ['order', order.id];
   // One sum is shown on the card, so it cannot mix currencies.
   return JSON.stringify([...who, order.currency]);

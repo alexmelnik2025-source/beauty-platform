@@ -101,6 +101,8 @@ export function ShippingSettingsCard({
   const toggleError = retryToggle ? inlineError(errors.form ?? '') || t.offline.title : '';
   const changed = enabled !== confirmed;
   const showDetails = expanded;
+  const unsaved =
+    priceDraft !== undefined || thresholdDraft !== undefined || noteDraft !== undefined;
   function edit(field?: string) {
     setErrors((previous) => (field ? { ...previous, [field]: undefined, form: undefined } : {}));
     setSaved(false);
@@ -287,7 +289,7 @@ export function ShippingSettingsCard({
         </>
       )}
       {showDetails && !retryToggle && <FieldError message={inlineError(errors.form ?? '')} />}
-      {showDetails && canEdit && (enabled || changed) && (
+      {(showDetails || unsaved) && canEdit && (enabled || changed) && (
         <Button
           label={retryToggle ? s.save + ' · ' + (enabled ? t.visit.yes : t.visit.no) : s.save}
           busy={busy}
