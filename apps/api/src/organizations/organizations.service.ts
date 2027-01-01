@@ -13,7 +13,6 @@ import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import type { Location, MembershipRole, Organization } from '../generated/prisma/client';
-import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import { settlementChange, staffSettles } from '../reports/settlement-mode';
 import { PrismaService } from '../prisma/prisma.service';
 import type {
@@ -136,7 +135,6 @@ export class OrganizationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
-    private readonly ledger: LoyaltyLedger,
     private readonly access: LocationAccessService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
@@ -364,9 +362,6 @@ export class OrganizationsService {
             'VERSION_CONFLICT',
             'The location was changed by someone else. Reload and try again',
           );
-        }
-        if (before && fields.currency !== undefined && fields.currency !== before.currency) {
-          await this.ledger.releaseReservations(tx, locationId, before.currency);
         }
         // Task 625: the old link stays reserved for this salon; another salon's old link is taken.
         if (before && fields.slug !== undefined && fields.slug !== before.slug) {

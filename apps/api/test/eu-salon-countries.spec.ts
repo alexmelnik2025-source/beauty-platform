@@ -328,10 +328,8 @@ it('refuses a currency change once the salon has amounts, and moves within one c
   await move(empty.base, { country: 'CZ', currency: 'CZK' }, 422);
 });
 
-it('counts the bonuses of the company unless another salon keeps their currency', async () => {
+it('moves an empty salon of a company with bonuses: each currency has its own balance', async () => {
   const first = await open({});
   await ctx.prisma.loyaltyProgram.create({ data: { organizationId: orgId, enabled: true } });
-  await move(first.base, { country: 'LT', currency: 'EUR' }, 422);
-  await open({});
   await move(first.base, { country: 'LT', currency: 'EUR' }, 200);
 });

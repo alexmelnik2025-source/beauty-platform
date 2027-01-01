@@ -396,6 +396,9 @@ const change = async (place: Place, data: object) =>
       .version,
     ...data,
   });
+/** Salons could change the currency at any time before 01.01.2027; their old payments remain. */
+const changedEarlier = (place: Place, data: { country: string; currency: string }) =>
+  ctx.prisma.location.update({ where: { id: place.locationId }, data });
 const accounts = () =>
   ctx.prisma.loyaltyAccount.findMany({
     orderBy: { currency: 'asc' },
@@ -589,9 +592,15 @@ it('a new currency of the branch leaves the old bonuses where they are', async (
     amountGrosze: 3400,
   }).expect(200);
 
-  expect((await change(pl, LT)).status).toBe(200);
-  // Zloty cannot pay for a visit in euro: the promised ones are back, whole.
-  expect(await row(promised.id)).toMatchObject({ reservedBonusGrosze: 0 });
+  // A salon with visits keeps its currency, and the promised bonuses stay with the visit.
+  const refused = await change(pl, LT);
+  expect([refused.status, refused.body.error.code]).toEqual([422, 'CURRENCY_LOCKED']);
+  expect(await row(promised.id)).toMatchObject({ reservedBonusGrosze: 3400 });
+  await call('put', `/v1/client/appointments/${promised.id}/bonus`, anna, {
+    amountGrosze: 0,
+  }).expect(200);
+
+  await changedEarlier(pl, LT);
   expect(await card(anna, pl)).toMatchObject({ currency: 'PLN', balance: 34 });
   expect((await book(pl, ANNA, anna)).available).toBe(0);
   await pay(pl, promised.id);
@@ -628,14 +637,12 @@ it('payments in both currencies at the same moment, and with a change of the cur
     call('put', `/v1/client/appointments/${id}/bonus`, anna, { amountGrosze: 2400 }),
     change(lt, PL),
   ]);
-  expect(changed.status).toBe(200);
-  const visit = await row(id);
-  const after = await accounts();
-  // Whoever was first, euro are never held for a visit in zloty and nothing is lost.
-  expect(after.map((a) => a.balance)).toEqual([2400, 2400]);
-  expect(after[0]!.reservedGrosze).toBe(0);
-  expect(after[1]!.reservedGrosze).toBe(visit.reservedBonusGrosze);
-  expect([200, 409]).toContain(reserved.status);
+  expect(changed.status).toBe(422);
+  expect(reserved.status).toBe(200);
+  expect(await accounts()).toEqual([
+    { currency: 'EUR', balance: 2400, reservedGrosze: (await row(id)).reservedBonusGrosze },
+    { currency: 'PLN', balance: 2400, reservedGrosze: 0 },
+  ]);
 });
 
 it('export and erasure of a client cover both accounts', async () => {

@@ -120,6 +120,7 @@ async function messages(locale: Locale): Promise<Record<string, string>> {
   all.expiring = renderPointsExpiringEmail(locale, {
     salonName: SALON,
     points: 2000,
+    currency: 'EUR',
     expiresAt: AT,
     timeZone: TZ,
   });
@@ -136,7 +137,7 @@ async function messages(locale: Locale): Promise<Record<string, string>> {
     unsubscribeLink: LINK,
   });
   all.review = renderReviewRequestEmail(locale, { ...visit, link: LINK });
-  all.receipt = bonusReceipt(locale, SALON, 2000, 3000);
+  all.receipt = bonusReceipt(locale, SALON, 2000, 3000, 'EUR');
   all.change = renderVisitChange(locale, state('06'), state('08'), TZ, LINK, details);
   for (const staffName of ['STAFF-X', null]) {
     const d = { ...waiting, staffName, window: staffName && '12:00–19:00' };

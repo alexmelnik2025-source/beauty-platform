@@ -5,10 +5,10 @@ import type { Location, Prisma } from '../generated/prisma/client';
 /**
  * Amounts are kept as bare numbers in the salon's currency, so 50 zł would silently become 50 €.
  * True when the salon has any amount of its own: a visit, a price, a sale, a voucher, the till.
- * Bonuses belong to the whole company: they count unless another salon of it keeps the currency.
+ * Bonuses do not count: a client has a separate balance in each currency.
  */
 async function hasAmounts(tx: Prisma.TransactionClient, location: Location): Promise<boolean> {
-  const { id, organizationId, currency } = location;
+  const { id } = location;
   const [found] = await tx.$queryRaw<{ amounts: boolean }[]>`
     SELECT EXISTS (SELECT 1 FROM appointment WHERE location_id = ${id}::uuid)
       OR EXISTS (SELECT 1 FROM service WHERE location_id = ${id}::uuid)
@@ -25,20 +25,7 @@ async function hasAmounts(tx: Prisma.TransactionClient, location: Location): Pro
       OR EXISTS (SELECT 1 FROM till_card_count WHERE location_id = ${id}::uuid)
       OR EXISTS (
         SELECT 1 FROM staff_monthly_goal g JOIN staff_member s ON s.id = g.staff_id
-        WHERE s.location_id = ${id}::uuid AND g.amount_grosze IS NOT NULL)
-      OR (
-        NOT EXISTS (
-          SELECT 1 FROM location WHERE organization_id = ${organizationId}::uuid
-            AND id <> ${id}::uuid AND currency = ${currency})
-        AND (
-          EXISTS (
-            SELECT 1 FROM loyalty_program WHERE organization_id = ${organizationId}::uuid AND enabled)
-          OR EXISTS (
-            SELECT 1 FROM loyalty_account a JOIN loyalty_program p ON p.id = a.program_id
-            WHERE p.organization_id = ${organizationId}::uuid
-              AND (a.balance <> 0 OR a.reserved_grosze <> 0 OR a.lifetime_earned <> 0))
-        )
-      ) AS amounts`;
+        WHERE s.location_id = ${id}::uuid AND g.amount_grosze IS NOT NULL) AS amounts`;
   return found!.amounts;
 }
 

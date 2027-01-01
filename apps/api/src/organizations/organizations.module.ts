@@ -5,7 +5,6 @@ import { LocationAccessService } from './location-access.service';
 import { MembershipGuard } from './membership.guard';
 import { LocationsController, OrganizationsController } from './organizations.controller';
 import { OrganizationsService } from './organizations.service';
-import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import { PermissionsController } from './permissions.controller';
 import { PermissionsService } from './permissions.service';
 
@@ -23,7 +22,6 @@ import { PermissionsService } from './permissions.service';
     InvitationsService,
     MembershipGuard,
     LocationAccessService,
-    LoyaltyLedger,
   ],
   exports: [MembershipGuard, LocationAccessService, InvitationsService],
 })

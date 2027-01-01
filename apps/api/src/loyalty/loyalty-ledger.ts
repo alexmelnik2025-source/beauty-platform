@@ -338,7 +338,7 @@ export class LoyaltyLedger {
   ) {
     let previous = visit.reservedBonusGrosze;
     if (previous === request) return;
-    // The branch keeps this currency until the reservation is saved (see releaseReservations).
+    // The branch keeps this currency until the reservation is saved.
     const [place] = await tx.$queryRaw<{ currency: string }[]>`
       SELECT currency FROM location
       WHERE id = (SELECT location_id FROM appointment WHERE id = ${visit.id}::uuid) FOR SHARE`;
@@ -405,37 +405,6 @@ export class LoyaltyLedger {
     const own = accounts.find((a) => a.currency === visit.location.currency) ?? accounts[0];
     if (!own) throw new Error('No account holds the reserved bonuses');
     return own;
-  }
-
-  /**
-   * A branch got another currency: bonuses reserved for its visits are in the old one and cannot
-   * pay for them, so they go back to the clients' accounts, whole. The caller has already saved
-   * the new currency, so a reservation made meanwhile is either seen here or is in the new one.
-   * The visits get a new version: whoever still sees the reservation must read them again.
-   */
-  async releaseReservations(
-    tx: Prisma.TransactionClient,
-    locationId: string,
-    oldCurrency: string,
-  ): Promise<number> {
-    const ids = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id::text AS id FROM appointment
-      WHERE location_id = ${locationId}::uuid AND reserved_bonus_grosze > 0
-      ORDER BY id FOR UPDATE`;
-    const visits = await tx.appointment.findMany({
-      where: { id: { in: ids.map((v) => v.id) }, reservedBonusGrosze: { gt: 0 } },
-      include: { location: true },
-      orderBy: { id: 'asc' },
-    });
-    for (const visit of visits) {
-      const location = { ...visit.location, currency: oldCurrency };
-      await this.settleReservation(tx, { ...visit, location }, false);
-      await tx.appointment.update({
-        where: { id: visit.id },
-        data: { version: { increment: 1 } },
-      });
-    }
-    return visits.length;
   }
 
   /** A reservation is a promise at booking time, even if the program changes before the visit. */
