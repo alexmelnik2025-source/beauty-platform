@@ -774,10 +774,7 @@ const BONUS_EXPIRING: Record<
     (a, d, s) => `Bei ${s} läuft Ihr Bonusguthaben von ${a} am ${d} ab.`,
   ],
   fr: ['Vos bonus expirent bientôt', (a, d, s) => `Chez ${s}, ${a} de bonus expirent le ${d}.`],
-  es: [
-    'Sus bonus caducan pronto',
-    (a, d, s) => `En ${s}, ${a} de sus bonus caducan el ${d}.`,
-  ],
+  es: ['Sus bonus caducan pronto', (a, d, s) => `En ${s}, ${a} de sus bonus caducan el ${d}.`],
   it: ['I Suoi bonus scadono presto', (a, d, s) => `Presso ${s}, ${a} di bonus scadono il ${d}.`],
   pt: ['Os seus bónus expiram em breve', (a, d, s) => `Em ${s}, ${a} de bónus expiram a ${d}.`],
 };
