@@ -198,7 +198,7 @@ export const sk: Dictionary = {
       adjust: 'Ručná zmena',
       expire: 'Platnosť vypršala',
     },
-    coupon: { active: 'aktívny', used: 'použitý', expired: 'neplatný' },
+    coupon: { active: 'aktívny', used: 'použitý', expired: 'prepadnutý' },
   },
   wishStep: {
     bookingMood: { chat: 'Porozprávať sa', quiet: 'V tichu', relax: 'Oddýchnuť si' },
@@ -440,7 +440,7 @@ export const sk: Dictionary = {
     noEnd: 'Bez obmedzenia platnosti',
     statusActive: 'Platná',
     statusUsed: 'Vyčerpaná',
-    statusExpired: 'Neplatná',
+    statusExpired: 'Prepadnutá',
     statusCancelled: 'Zrušená',
     payAtSalon: 'Kód ukážte v salóne pri platbe.',
   },

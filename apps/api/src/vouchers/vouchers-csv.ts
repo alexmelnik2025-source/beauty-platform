@@ -350,7 +350,7 @@ const TEXTS: Record<CsvLocale, VoucherCsvTexts> = {
     status: {
       active: 'Platná',
       used: 'Vyčerpaná',
-      expired: 'Neplatná',
+      expired: 'Prepadnutá',
       cancelled: 'Zrušená',
     },
     payment: { cash: 'Hotovosť', card: 'Karta', blik: 'BLIK', transfer: 'Prevod', other: 'Iné' },
