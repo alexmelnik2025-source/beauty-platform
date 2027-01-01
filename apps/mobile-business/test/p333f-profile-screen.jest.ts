@@ -215,7 +215,12 @@ it('keeps the field error in the current locale and leaves room for 200% text at
   await field(save, 'a', 'ru');
   const label = 'UA · Українська';
   const text = [...mounted].find((p) => p.children === label);
-  expect(StyleSheet.flatten(text?.style)?.flex).toBe(1);
+  const box = [...mounted].find(
+    (p) =>
+      Array.isArray(p.children) &&
+      (p.children[0] as { props?: Control } | undefined)?.props?.children === label,
+  );
+  expect(StyleSheet.flatten(box?.style)).toMatchObject({ flex: 1, minWidth: 0 });
   expect(text?.numberOfLines).toBeUndefined();
   expect(control(label).accessibilityState?.checked).toBe(false);
   checkError(DICTIONARIES.ru.error.network);

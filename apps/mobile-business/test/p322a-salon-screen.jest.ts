@@ -7,7 +7,7 @@ import {
   useLayoutEffect,
   type ReactNode,
 } from 'react';
-import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { type StyleProp, type ViewStyle } from 'react-native';
 import { type BusinessApi, type Location } from '../src/api';
 import { DICTIONARIES } from '../src/i18n';
 import { placeWords } from '../src/screens/SalonPlace';
@@ -199,8 +199,7 @@ it.each(locales)(
     await open();
     await press(t.navigation.salonDetails);
     edit(s.map, '91, 20');
-    const buttons = parents.get(control(s.save))!;
-    expect(StyleSheet.flatten(buttons.style)).toMatchObject({ flexWrap: 'wrap', maxWidth: '100%' });
+    expect(control(s.save)).toMatchObject({ disabled: false });
     expect(control(s.map).allowFontScaling).not.toBe(false);
     expect(control(s.map).maxFontSizeMultiplier || Infinity).toBeGreaterThanOrEqual(2);
     await press(s.save);

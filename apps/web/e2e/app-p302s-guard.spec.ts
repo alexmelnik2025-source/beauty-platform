@@ -60,12 +60,13 @@ for (const locale of LOCALES) {
       await button(g.rulesChange).click();
       const field = page.getByRole('textbox', { name: g.changes, exact: true });
       const save = button(g.rulesSave);
+      await expect(save).toHaveCount(0);
+      await field.fill('0');
       for (const control of [field, save, page.getByRole('checkbox', { name: g.changesOn })]) {
         const box = await control.boundingBox();
         expect(box?.width).toBeGreaterThanOrEqual(44);
         expect(box?.height).toBeGreaterThanOrEqual(44);
       }
-      await field.fill('0');
       await save.click();
       await expect(field).toHaveAccessibleDescription('! ' + g.problem.changes);
       expect(writes).toBe(0);

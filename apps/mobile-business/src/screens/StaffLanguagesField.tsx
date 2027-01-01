@@ -7,13 +7,13 @@ import { errorText } from '../errors';
 import {
   languagesChanged,
   selectedLanguages,
-  SPOKEN,
   toggleLanguageEdit,
   type LanguageEdits,
   type SpokenLanguage,
 } from '../profile';
 import type { Specialist } from '../team';
 import { Button, colors, Pressable } from '../ui';
+import { LanguageChecklist } from './LanguageChecklist';
 
 type StaffLanguagesProps = {
   locale: Locale;
@@ -91,29 +91,19 @@ function LanguageEditor({ locale, staff, onSave, t }: StaffLanguagesProps) {
           accessibilityLabel={t.team.languages}
           style={[styles.field, !!error && styles.invalid]}
         >
-          {SPOKEN.map(({ code, name }) => {
-            const checked = chosen.includes(code);
-            return (
-              <Pressable
-                key={code}
-                accessibilityRole="checkbox"
-                accessibilityLabel={name}
-                accessibilityHint={error || undefined}
-                aria-checked={checked}
-                accessibilityState={{ checked, disabled: busy }}
-                disabled={busy}
-                style={[styles.option, checked && styles.selected]}
-                onPress={() => {
-                  if (writing.current) return;
-                  setFailure(null);
-                  setEdits((current) => toggleLanguageEdit(saved, current, code));
-                }}
-              >
-                <Text style={styles.name}>{name}</Text>
-                <Text>{checked ? '✓' : ''}</Text>
-              </Pressable>
-            );
-          })}
+          <LanguageChecklist
+            t={t}
+            locale={locale}
+            saved={saved}
+            chosen={chosen}
+            disabled={busy}
+            error={error || undefined}
+            onToggle={(code) => {
+              if (writing.current) return;
+              setFailure(null);
+              setEdits((current) => toggleLanguageEdit(saved, current, code));
+            }}
+          />
           {!!error && (
             <Text
               nativeID={errorId}
@@ -148,17 +138,4 @@ const styles = StyleSheet.create({
   },
   field: { gap: 8 },
   invalid: { borderWidth: 1, borderColor: colors.danger, padding: 4, borderRadius: 12 },
-  option: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 48,
-    borderColor: colors.line,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-  },
-  selected: { borderWidth: 2, borderColor: colors.accent },
-  name: { color: colors.ink, fontWeight: '600', fontSize: 16, flex: 1 },
 });

@@ -32,14 +32,11 @@ it.each(LOCALES)('%s keeps drink errors attached to their own rows after reorder
         errors: { tea: t.salon.drinkPhotoFormat },
       }),
     );
-  for (const key of ['tea', 'new-1']) {
-    const html = markup();
-    const input = html
-      .split('<')
-      .find((tag) => tag.includes('aria-label="' + t.salon.drinkName + ' 1"'));
-    expect(input).toContain('aria-describedby="drink-error-' + key + '"');
-    expect(html).toContain('! ' + t.salon.drinkNameError);
-    expect(html).toContain('! ' + t.salon.drinkPhotoFormat);
+  for (let turn = 0; turn < 2; turn++) {
+    // Each error names its drink, whatever the order.
+    const text = markup().replace(/<[^>]*>/g, '');
+    expect(text).toContain('! Tea: ' + t.salon.drinkPhotoFormat);
+    expect(text).toContain('! ' + t.settings.questions.newDrink + ': ' + t.salon.drinkNameError);
     draft.change('drinkMenu', [...draft.values.drinkMenu].reverse());
   }
 });

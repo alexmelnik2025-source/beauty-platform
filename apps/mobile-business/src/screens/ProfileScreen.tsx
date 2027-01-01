@@ -5,7 +5,7 @@ import { ActionError } from './BookingLinkScreen';
 import { RateProgress } from './RateSteps';
 import { Portfolio } from './ProfilePhotos';
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type StaffList } from '../api';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
@@ -13,15 +13,17 @@ import type { Dictionary } from '../i18n';
 import {
   languagesChanged,
   saveLanguages,
-  selectedLanguages,
   SPOKEN,
+  selectedLanguages,
   toggleLanguageEdit,
   type LanguageEdits,
 } from '../profile';
-import { Button, Card, colors, Heading, Pressable } from '../ui';
+import { Button, Card, colors, Heading } from '../ui';
 import { SalonReadCache } from './HistoryScreen';
 import { salonChoiceName } from './salonChoiceDetails';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
+import { LanguageChecklist } from './LanguageChecklist';
+import { SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
 
 const profiles = new SalonReadCache<StaffList[number]>();
 const noEdits: LanguageEdits = {};
@@ -128,17 +130,8 @@ function StaffProfile(props: ProfileProps) {
     return () => controller.abort();
   }, [api, salon, staffId, loadAttempt, cacheKey]);
 
-  // Android "back" goes to the day.
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      onBack();
-      return true;
-    });
-    return () => sub.remove();
-  }, [onBack]);
-
-  async function save() {
-    if (saving.current) return;
+  async function save(): Promise<boolean> {
+    if (saving.current) return false;
     saving.current = true;
     setBusy(true);
     setSaveFailure(null);
@@ -163,132 +156,135 @@ function StaffProfile(props: ProfileProps) {
       setMe(updatedProfile);
       clearSubmittedEdits();
       setSaved(true);
+      return true;
     } catch (e) {
       setSaveFailure({ cause: e });
       if (errorText(e, t)) setExpanded(true);
+      return false;
     } finally {
       saving.current = false;
       setBusy(false);
     }
   }
 
+  const check = useLeaveCheck({
+    t,
+    dirty,
+    what: t.settings.changed.languages,
+    busy,
+    save,
+    discard: () => {
+      setEdits({});
+      setSaveFailure(null);
+    },
+  });
+  // A save on its way finishes by itself, so the specialist may leave meanwhile.
+  const back = () => (busy ? onBack() : check.leave(onBack));
+  useBackButton(back);
+
   return (
-    <ScrollView contentContainerStyle={styles.screen}>
-      <View style={styles.row}>
-        <Button kind="link" label={p.back} onPress={onBack} />
-      </View>
-      <Heading>{p.title}</Heading>
-      {me && <Portfolio api={api} salon={salon} t={t} staffId={staffId} editable />}
-      {loadError ? (
-        <>
-          <ActionError message={errorText(loadError.cause, t) || t.error.network} t={t} />
-          <Button
-            label={t.retry}
-            onPress={() => {
-              setLoadError(null);
-              setLoadAttempt((attempt) => attempt + 1);
-            }}
-          />
-        </>
-      ) : null}
-      {me ? (
-        <>
-          <Card>
-            <Text style={styles.name}>{me.displayName}</Text>
-            {summary && (
-              <Text accessibilityLabel={summary.label} style={styles.summaryText}>
-                {summary.text}
-              </Text>
-            )}
-            <Text style={styles.muted}>{salonChoiceName(salon)}</Text>
-          </Card>
-          {props.canViewEarnings && rate && (
-            <RateProgress person={rate} locale={props.locale} currency={salon.currency} />
-          )}
-          <Text nativeID="profile-languages-label" style={styles.section}>
-            {p.languages}
-          </Text>
-          <View style={styles.summary}>
+    <View style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={styles.screen}>
+        <View style={styles.row}>
+          <Button kind="link" label={p.back} onPress={back} />
+        </View>
+        <Heading>{p.title}</Heading>
+        {me && <Portfolio api={api} salon={salon} t={t} staffId={staffId} editable />}
+        {loadError ? (
+          <>
+            <ActionError message={errorText(loadError.cause, t) || t.error.network} t={t} />
             <Button
-              kind="link"
-              compact
-              label={t.newVisit.change}
-              expanded={expanded}
-              disabled={busy}
-              onPress={() => setExpanded(!expanded)}
+              label={t.retry}
+              onPress={() => {
+                setLoadError(null);
+                setLoadAttempt((attempt) => attempt + 1);
+              }}
             />
-          </View>
-          {expanded && (
-            <>
-              <Text nativeID="profile-languages-hint" style={styles.muted}>
-                {p.languagesHint}
-              </Text>
-              <View
-                role="group"
-                accessibilityLabel={p.languages}
-                aria-labelledby="profile-languages-label"
-                aria-invalid={!!saveError}
-                aria-describedby={languageDescription}
-                style={[styles.choices, !!saveError && styles.invalid]}
+          </>
+        ) : null}
+        {me ? (
+          <>
+            <Card>
+              <Text style={styles.name}>{me.displayName}</Text>
+              {summary && (
+                <Text accessibilityLabel={summary.label} style={styles.summaryText}>
+                  {summary.text}
+                </Text>
+              )}
+              <Text style={styles.muted}>{salonChoiceName(salon)}</Text>
+            </Card>
+            {props.canViewEarnings && rate && (
+              <RateProgress person={rate} locale={props.locale} currency={salon.currency} />
+            )}
+            <Text nativeID="profile-languages-label" style={styles.section}>
+              {p.languages}
+            </Text>
+            <View style={styles.summary}>
+              <Button
+                kind="link"
+                compact
+                label={t.newVisit.change}
+                expanded={expanded}
+                disabled={busy}
+                onPress={() => setExpanded(!expanded)}
+              />
+            </View>
+            {expanded && (
+              <>
+                <Text nativeID="profile-languages-hint" style={styles.muted}>
+                  {p.languagesHint}
+                </Text>
+                <View
+                  role="group"
+                  accessibilityLabel={p.languages}
+                  aria-labelledby="profile-languages-label"
+                  aria-invalid={!!saveError}
+                  aria-describedby={languageDescription}
+                  style={[styles.choices, !!saveError && styles.invalid]}
+                >
+                  <LanguageChecklist
+                    t={t}
+                    locale={props.locale}
+                    saved={me.languages ?? []}
+                    chosen={chosen}
+                    disabled={busy}
+                    error={saveError || undefined}
+                    describedBy={languageDescription}
+                    onToggle={(code) => {
+                      if (saving.current) return;
+                      setSaved(false);
+                      setSaveFailure(null);
+                      setEdits((current) => toggleLanguageEdit(me.languages, current, code));
+                    }}
+                  />
+                </View>
+              </>
+            )}
+            {saveFailure && !saveError ? (
+              <ActionError message={t.error.network} t={t} keepNotice />
+            ) : saveError ? (
+              <Text
+                nativeID="profile-languages-error"
+                role="alert"
+                accessibilityLiveRegion="assertive"
+                style={styles.fieldError}
               >
-                {SPOKEN.map((l) => {
-                  const on = chosen.includes(l.code);
-                  return (
-                    <Pressable
-                      key={l.code}
-                      accessibilityRole="checkbox"
-                      accessibilityLabel={l.name}
-                      accessibilityHint={saveError || undefined}
-                      disabled={busy}
-                      accessibilityState={{ checked: on, disabled: busy }}
-                      aria-checked={on}
-                      aria-invalid={!!saveError}
-                      aria-describedby={languageDescription}
-                      onPress={() => {
-                        if (saving.current) return;
-                        setSaved(false);
-                        setSaveFailure(null);
-                        setEdits((current) => toggleLanguageEdit(me.languages, current, l.code));
-                      }}
-                      style={[styles.option, on && styles.optionOn]}
-                    >
-                      <Text style={styles.optionText}>{l.name}</Text>
-                      <Text style={styles.tick}>{on ? '✓' : ''}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </>
-          )}
-          {saveFailure && !saveError ? (
-            <ActionError message={t.error.network} t={t} keepNotice />
-          ) : saveError ? (
-            <Text
-              nativeID="profile-languages-error"
-              role="alert"
-              accessibilityLiveRegion="assertive"
-              style={styles.fieldError}
-            >
-              ! {saveError}
-            </Text>
-          ) : null}
-          {dirty || saved ? (
-            <Text
-              role="status"
-              accessibilityLiveRegion="polite"
-              style={dirty ? styles.muted : styles.info}
-            >
-              {dirty ? t.navigation.unsaved : p.saved}
-            </Text>
-          ) : null}
-          {(expanded || dirty) && (
-            <Button label={p.save} busy={busy} disabled={!dirty} onPress={() => void save()} />
-          )}
-        </>
-      ) : !loadError ? (
-        <Text style={styles.muted}>{t.loading}</Text>
-      ) : null}
-    </ScrollView>
+                ! {saveError}
+              </Text>
+            ) : null}
+            {saved && !dirty ? (
+              <Text role="status" accessibilityLiveRegion="polite" style={styles.info}>
+                {p.saved}
+              </Text>
+            ) : null}
+          </>
+        ) : !loadError ? (
+          <Text style={styles.muted}>{t.loading}</Text>
+        ) : null}
+      </ScrollView>
+      {dirty ? <SaveBar label={p.save} busy={busy} onSave={save} /> : null}
+      {check.sheet}
+    </View>
   );
 }
 
@@ -308,20 +304,6 @@ const styles = StyleSheet.create({
   choices: { gap: 8 },
   invalid: { borderColor: colors.danger, borderWidth: 1, borderRadius: 12, padding: 4 },
   fieldError: { color: colors.danger, fontSize: 15 },
-  option: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 48,
-    backgroundColor: colors.card,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-    paddingHorizontal: 16,
-  },
-  optionOn: { borderColor: colors.accent, borderWidth: 2 },
   summary: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   summaryText: { textAlign: 'left', color: colors.muted, fontSize: 14 },
-  optionText: { fontSize: 16, fontWeight: '600', color: colors.ink, flex: 1 },
-  tick: { fontSize: 18, fontWeight: '700', color: colors.ink, minWidth: 20, textAlign: 'center' },
 });

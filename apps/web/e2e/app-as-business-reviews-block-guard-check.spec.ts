@@ -264,6 +264,9 @@ for (const locale of LOCALES)
         await button(page, g.rulesSave).click();
         await expect(field(page, g.changes)).toHaveAccessibleDescription('! ' + g.problem.changes);
         await fits(page);
+        // The old value again: nothing to save, the rules can be closed.
+        await field(page, g.changes).fill('2');
+        await expect(button(page, g.rulesSave)).toHaveCount(0);
         await button(page, g.cancel).click();
         await button(page, fill(g.releaseOne, { name: client.name })).click();
         const note = field(page, g.note);

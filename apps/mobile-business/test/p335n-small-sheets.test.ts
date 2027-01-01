@@ -57,7 +57,9 @@ vi.mock('../src/ui', () => ({
 }));
 vi.mock('react-native', () => ({
   Platform: { OS: 'android', select: () => undefined },
-  StyleSheet: { create: (styles: unknown) => styles },
+  StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
+  ScrollView: capture,
+  BackHandler: { addEventListener: () => ({ remove() {} }) },
   useWindowDimensions: () => ({ width: 320, fontScale: 2 }),
   View: capture,
   Modal: capture,
@@ -151,7 +153,7 @@ it('stacks times at 320 and 200% and never announces hidden wheels as expanded',
 function drinks() {
   render(h(DrinkMenuEditor, { draft, api, t, busy: false, validate: true, errors: {} }));
 }
-const photo = t.salon.photoAdd + ' · 1';
+const photo = t.settings.questions.addPhoto;
 it('adds one blank row on double press and allows a photo retry after denial', async () => {
   drinks();
   const add = control(t.salon.addDrink);
@@ -159,20 +161,22 @@ it('adds one blank row on double press and allows a photo retry after denial', a
   add.onPress!();
   drinks();
   expect(draft.values.drinkMenu).toHaveLength(1);
-  expect(control(t.salon.drinkName + ' 1')).toMatchObject({
-    multiline: true,
+  expect(control(t.salon.drinkName)).toMatchObject({
     accessibilityHint: t.salon.drinkNameError,
   });
   pick
     .mockRejectedValueOnce(new Error())
     .mockResolvedValueOnce({ assets: [{ uri: 'file://tea' }] });
   await press(photo);
-  await press(photo + '. ' + t.salon.photoNoAccess);
+  expect([...mounted].some((c) => String(c.children).includes(t.salon.photoNoAccess))).toBe(true);
+  await press(photo);
   expect(draft.values.drinkMenu[0]?.photo?.uri).toBe('file://tea');
 });
 it('ignores a late photo after leaving the editor and opens only one picker', async () => {
   draft.change('drinkMenu', [{ key: 'tea', name: '', photoUrl: null }]);
   drinks();
+  const { drink, newDrink } = t.settings.questions;
+  await press(drink + ': ' + newDrink);
   let resolve!: (value: object) => void;
   pick.mockReturnValue(
     new Promise((done) => {

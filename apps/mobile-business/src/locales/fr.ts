@@ -1,4 +1,5 @@
 import type { Dictionary } from './pl';
+import { settingsWords } from './settingsWords';
 
 export const fr: Dictionary = {
   sellerProfile: {
@@ -1033,7 +1034,7 @@ export const fr: Dictionary = {
     no: 'Non',
     badRange: 'La fin ne peut pas précéder le début.',
     added: 'Absence enregistrée. Aucun créneau libre ne sera proposé ces jours-là.',
-    saveWeek: 'Enregistrer les horaires',
+    saveWeek: 'Enregistrer',
     weekSaved: 'Horaires enregistrés. Les nouveaux créneaux sont visibles pour les clients.',
     teamOpen: 'Planning de l’équipe',
     teamTitle: 'Planning de l’équipe',
@@ -1746,7 +1747,6 @@ export const fr: Dictionary = {
     addDrink: 'Ajouter une boisson',
     drinkName: 'Nom',
     drinkNameError: 'Saisissez un nom de 1 à 30 caractères.',
-    removeDrinkAsk: 'Supprimer cette boisson ?',
     drinkPhotoFormat: 'Choisissez une photo JPEG ou WebP de 2 Mo maximum.',
     changeDrinkPhoto: 'Changer la photo',
     open: 'Salon',
@@ -1773,21 +1773,11 @@ export const fr: Dictionary = {
     badPhone: 'Saisissez un numéro, par ex. 600 100 200.',
     rules: 'Règles de réservation',
     lead: 'Délai minimal avant le rendez-vous (min)',
-    leadHint:
-      'Par ex. 60 pour réserver au moins une heure à l’avance, 0 pour réserver jusqu’au dernier moment.',
-    horizon: 'Réservation à l’avance (jours maximum)',
-    deadline: 'Délai de modification avant le rendez-vous (min)',
-    deadlineHint:
-      'Après cette limite, le client doit appeler le salon. Indiquez 0 pour autoriser les modifications jusqu’au début du rendez-vous.',
     step: 'Créneaux toutes les',
-    stepMinutes: '{n} min',
-    stepHint: 'Intervalle en minutes entre les créneaux proposés sur la page de réservation.',
     badLead: 'Saisissez de 0 à 10 080 minutes (une semaine).',
     badHorizon: 'Saisissez de 1 à 365 jours.',
     badDeadline: 'Saisissez de 0 à 10 080 minutes (une semaine).',
     languages: 'Langues du salon',
-    languagesHint:
-      'Langues que vous parlez avec vos clients, affichées sur la page de réservation.',
     map: 'Position sur la carte du catalogue',
     mapHint:
       'Facultatif. Dans Google Maps, appuyez longuement sur le salon. Copiez ici les coordonnées affichées dans la barre de recherche (par ex. 52.23251, 20.95634).',
@@ -1795,12 +1785,6 @@ export const fr: Dictionary = {
       'Sans coordonnées, le salon figure uniquement dans la liste du catalogue et reste absent de la carte.',
     badCoordinates: 'Saisissez deux nombres séparés par une virgule, par ex. 52.23251, 20.95634.',
     questions: 'Questions à la réservation',
-    questionsHint:
-      'Dernière étape facultative. Le client répond d’un geste ou passe cette étape. Le spécialiste voit les réponses sur la fiche du rendez-vous.',
-    askMood: 'Préférences du client (discussion, calme, détente)',
-    askDrink: 'Une boisson',
-    drinksOffered: 'Que proposez-vous au salon ?',
-    askNote: 'Note au spécialiste (200 caractères maximum)',
     country: 'Pays et devise',
     timeZone: 'Pays et fuseau horaire',
     timeZoneHint: 'Les horaires, rendez-vous et e-mails utilisent l’heure de ce fuseau.',
@@ -1812,21 +1796,9 @@ export const fr: Dictionary = {
     choiceSearch: 'Rechercher : {what}',
     choiceSearchPlaceholder: 'Saisissez quelques lettres',
     choiceNone: 'Aucun résultat.',
-    legal: 'Conditions et confidentialité',
-    legalHint:
-      'Les clients acceptent ces textes lors de la réservation. Ils sont indispensables pour activer la réservation en ligne.',
-    terms: 'Conditions de réservation',
-    privacy: 'Politique de confidentialité',
-    markdownHint:
-      'Titres : # Titre, ## Section. Listes : 1. ou -. Une ligne vide commence un nouveau paragraphe.',
     useTemplate: 'Insérer un modèle',
-    replaceAsk: 'Remplacer le texte actuel par le modèle ?',
-    replaceYes: 'Remplacer',
     replaceNo: 'Annuler',
-    templateNote:
-      'Modèle en polonais inséré avec les informations du salon. Complétez les champs entre accolades { } et consultez un juriste. Ce modèle ne constitue pas un avis juridique. Appuyez sur « Enregistrer » pour sauvegarder le texte.',
     missing: 'Champs à compléter : {list}',
-    legalRequired: 'Ajoutez ce texte pour permettre la réservation en ligne.',
     legalTooLong: 'Texte trop long (50 000 caractères maximum).',
     photos: 'Photos du salon',
     photosHint: 'Jusqu’à 10 photos du salon et de vos réalisations sur la page de réservation.',
@@ -1836,8 +1808,6 @@ export const fr: Dictionary = {
     photoRemoveAsk: 'Retirer cette photo de la page de réservation ?',
     photoRemoveYes: 'Oui, supprimer',
     photoRemoved: 'Photo supprimée.',
-    legalTexts:
-      'Pour activer la réservation en ligne, ajoutez les conditions de réservation et la politique de confidentialité dans « Conditions et confidentialité » ci-dessous.',
     changedMeanwhile:
       'Les informations du salon viennent d’être modifiées. Voici les données à jour. Refaites vos modifications.',
     photoAdd: '+ Ajouter une photo',
@@ -2212,6 +2182,7 @@ export const fr: Dictionary = {
   },
   changeSalon: 'Changer de salon',
   signOut: 'Se déconnecter',
+  settings: settingsWords.en,
   navigation: {
     calendar: 'Calendrier',
     more: 'Plus',
@@ -2228,8 +2199,6 @@ export const fr: Dictionary = {
     all: 'Tous',
     active: 'Actif',
     salonDetails: 'Informations du salon',
-    unsaved: 'Modifications non enregistrées',
-    discard: 'Abandonner',
     searchServices: 'Rechercher des prestations',
     noServices: 'Aucune prestation correspondante.',
     serviceCategories: 'Catégories',

@@ -36,7 +36,7 @@ test('reuses the schedule on return and reloads only the saved week', async ({ p
     await button('Anna').click();
     await expect(button(pl.staffProfile.edit)).toBeVisible();
     await expect(button(s.absence)).toBeVisible();
-    await expect(button(s.saveWeek)).toBeVisible();
+    await expect(button(s.saveWeek)).toHaveCount(0);
     if (i === 1) {
       await setHours(page, 'wtorek', '09:00', '17:00');
       await button(s.saveWeek).click();

@@ -24,6 +24,7 @@ vi.mock('react-native', async () => ({
   ...(await vi.importActual<object>('react-native-web')),
   BackHandler: { addEventListener: () => ({ remove: vi.fn() }) },
   View: control,
+  TextInput: control,
   Text: (props: Control) => {
     control(props);
     return null;
@@ -117,7 +118,7 @@ it.each([null, me, { ...me, id: 'other', languages: ['en'] }])(
     await press(t.newVisit.change);
     await press('English');
     await press(t.profile.save);
-    expect(status()).toBe(t.navigation.unsaved);
+    expect(status()).toBeUndefined();
     await press(t.profile.save);
     expect(setStaffLanguages).toHaveBeenNthCalledWith(2, 'org', 'loc', 'me', ['en']);
     expect(status()).toBe(t.profile.saved);

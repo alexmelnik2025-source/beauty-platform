@@ -1,7 +1,6 @@
 import { FormGroup, FormScrollView as ScrollView } from '../FormScrollView';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
-  BackHandler,
   FlatList,
   KeyboardAvoidingView,
   useWindowDimensions,
@@ -16,6 +15,7 @@ import { ApiError, type BusinessApi, type Locale, type Organization } from '../a
 import { currencyName, matching, salonTimeZones } from '../country';
 import { useSalonCountries } from '../useSalonCountries';
 import { errorText } from '../errors';
+import { useBackButton, useLeaveCheck } from './SaveBar';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
 import {
@@ -217,7 +217,6 @@ function NewSalonFormScreen(props: NewSalonProps) {
   };
   const labels = t.salonCountry;
   const clearDraft = useClearFormDraft('newSalon.');
-  const [confirmLeave, setConfirmLeave] = useState(false);
   const inputs = useRef<Partial<Record<TextKey, ComponentRef<typeof TextInput> | null>>>({});
   const [problem, setProblem] = useState<NewSalonProblem | ChoiceKey | null>(null);
   const [error, setError] = useState('');
@@ -230,20 +229,19 @@ function NewSalonFormScreen(props: NewSalonProps) {
   const dirty = hasUnsavedSalonFields(draft, initial, props.organization);
 
   // Discarding unsaved fields leaves the organization already created on the server intact.
-  const goBack = useCallback(() => {
-    if (creating.current) return;
-    if (confirmLeave) setConfirmLeave(false);
-    else if (dirty) setConfirmLeave(true);
-    else onBack();
-  }, [confirmLeave, dirty, onBack]);
-
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      goBack();
-      return true;
-    });
-    return () => sub.remove();
-  }, [goBack]);
+  const check = useLeaveCheck({
+    t,
+    dirty,
+    what: t.settings.changed.newSalon,
+    busy,
+    // A new salon opens by itself, so there is nothing left to leave.
+    save: () => create(),
+    discard: clearDraft,
+  });
+  function goBack() {
+    if (!creating.current) check.leave(onBack);
+  }
+  useBackButton(goBack);
 
   const copy = newSalonLabels[locale];
   const [help, setHelp] = useState<TextKey | ChoiceKey | null>(null);
@@ -504,23 +502,6 @@ function NewSalonFormScreen(props: NewSalonProps) {
     );
   }
 
-  if (confirmLeave) {
-    return (
-      <ScrollView contentContainerStyle={styles.screen}>
-        <Heading>{t.navigation.unsaved}</Heading>
-        <Button label={t.salon.back} onPress={goBack} />
-        <Button
-          label={t.navigation.discard}
-          kind="secondary"
-          onPress={() => {
-            clearDraft();
-            onBack();
-          }}
-        />
-      </ScrollView>
-    );
-  }
-
   return (
     <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
       <Button kind="link" label={t.salon.back} disabled={busy} onPress={goBack} />
@@ -643,6 +624,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
         <ErrorText>{error}</ErrorText>
       ) : null}
       <Button label={n.create} disabled={!countries.length} busy={busy} onPress={create} />
+      {check.sheet}
     </ScrollView>
   );
 }

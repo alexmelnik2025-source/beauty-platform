@@ -29,12 +29,26 @@ vi.mock('react-native', async () => ({
   View: passthrough,
   Text: ({ role, children, nativeID }: { role?: string; children: ReactNode; nativeID?: string }) =>
     useCapture(messages, nativeID ?? role ?? 'text', children),
+  ScrollView: passthrough,
+  KeyboardAvoidingView: passthrough,
+  Modal: passthrough,
   TextInput: (props: TextInputProps) => useCapture(inputs, props.accessibilityLabel!, props),
   BackHandler: { addEventListener: () => ({ remove: vi.fn() }) },
 }));
 vi.mock('../src/ui', () => ({
   colors: {},
-  Pressable: passthrough,
+  Pressable: ({
+    accessibilityLabel,
+    onPress,
+    children,
+  }: {
+    accessibilityLabel?: string;
+    onPress: () => void;
+    children: ReactNode;
+  }) => {
+    useCapture(buttons, accessibilityLabel ?? '', onPress);
+    return children;
+  },
   Button: ({ label, onPress }: { label: string; onPress: () => void }) =>
     useCapture(buttons, label, onPress),
   ErrorText: ({ children }: { children: ReactNode }) => useCapture(messages, 'error', children),
@@ -174,7 +188,8 @@ it('allows discarding the draft when write permission is revoked', async () => {
   expect(messages.has('status')).toBe(false);
   expect(clear).not.toHaveBeenCalled();
   expect(inputs.get(product)?.value).toBe('12,5');
-  act(() => buttons.get(pl.navigation.discard)!());
+  act(() => buttons.get('Back')!());
+  act(() => buttons.get(pl.settings.dontSave)!());
   expect(inputs.get(product)?.value).toBe('23');
   expect(messages.has('error')).toBe(false);
   expect(request).toHaveBeenCalledTimes(2);

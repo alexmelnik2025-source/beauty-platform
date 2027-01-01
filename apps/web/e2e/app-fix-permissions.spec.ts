@@ -1,7 +1,7 @@
 import { seedBusinessLocale } from './business-locale';
 import { expect, test } from '@playwright/test';
 import { en } from '../../mobile-business/src/locales/en';
-import { serveApp } from './mobile-app';
+import { serveApp, stayWithEdits } from './mobile-app';
 
 test.use({ viewport: { width: 320, height: 740 }, isMobile: true, locale: 'en-GB' });
 
@@ -76,10 +76,9 @@ test('a new permission category survives a failed save and a return to the team'
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(en.offline.title);
 
   await button(en.rights.back).click();
-  await openPermissions();
+  await stayWithEdits(page, en.settings.changed.rights);
   await expect(name).toHaveValue(draft.name);
   await expect(contacts).toBeChecked();
-  await expect(page.getByRole('alert')).toHaveCount(0);
   await button(en.rights.save).click();
   await expect(page.getByText(en.rights.categorySaved, { exact: true })).toBeVisible();
   expect(submissions).toEqual([draft, draft]);

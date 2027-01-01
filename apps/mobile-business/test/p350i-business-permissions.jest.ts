@@ -159,11 +159,11 @@ it('cancels two checkbox presses in one render without losing an existing edit',
   await press(`${r.change}: Senior`);
   await press(notes, true);
   expect(find(notes)?.accessibilityState?.checked).toBe(false);
-  expect(texts()).not.toContain(t.navigation.unsaved);
+  expect(texts()).not.toContain(t.settings.saveAsk);
   await press(notes);
   await press(notes, true);
   expect(find(notes)?.accessibilityState?.checked).toBe(true);
-  expect(texts()).toContain(t.navigation.unsaved);
+  expect(find(t.rights.save)).toBeDefined();
 });
 
 it('shows confirmed rights after a network failure and retries the same draft once', async () => {
@@ -185,7 +185,7 @@ it('shows confirmed rights after a network failure and retries the same draft on
   expect(texts()).not.toContain(t.error.network);
   await press(`${r.change}: Senior`);
   expect(find(notes)?.accessibilityState?.checked).toBe(true);
-  expect(texts()).not.toContain(t.navigation.unsaved);
+  expect(texts()).not.toContain(t.settings.saveAsk);
 });
 
 it('gives category and exception choices full rows at 320px with 200% text', async () => {

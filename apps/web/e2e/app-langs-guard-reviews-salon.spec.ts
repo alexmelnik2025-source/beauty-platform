@@ -203,7 +203,8 @@ for (const [locale, t] of [
         await button(t.salon.save).click();
         await expectFieldError(phone, t.salon.badPhone);
         await expectLayout(page);
-        await button(t.navigation.discard).click();
+        await button(`‹ ${t.navigation.settings}`).click();
+        await button(t.settings.dontSave).click();
         await expect(page.getByRole('alert')).toHaveCount(0);
       } finally {
         app.server.close();

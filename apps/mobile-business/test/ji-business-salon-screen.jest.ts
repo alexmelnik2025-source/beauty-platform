@@ -12,8 +12,8 @@ import { ApiError, type BusinessApi, type Location } from '../src/api';
 import { DICTIONARIES } from '../src/i18n';
 import { maySeeSalon } from '../src/salon';
 import { SalonScreen } from '../src/screens/SalonScreen';
+import { SalonDraft } from '../src/screens/SalonDraft';
 import { createDraftStore, FormDrafts } from '../src/formDrafts';
-import { locationCache } from '../src/screens/MessagesScreen';
 import { warsaw, prague } from './salonCountries';
 
 type Control = {
@@ -55,6 +55,7 @@ jest.mock('react-native', () => ({
   BackHandler: { addEventListener: () => ({ remove: jest.fn() }) },
   useWindowDimensions: () => ({ width: 320, height: 640, scale: 1, fontScale: 2 }),
   Modal: MockView,
+  KeyboardAvoidingView: MockView,
   Switch: MockText,
   FlatList: ({
     data,
@@ -206,7 +207,14 @@ function setup(locale: (typeof locales)[number] = 'pl', role: 'owner' | 'staff' 
         }),
       ),
     );
-  return { api, t, open, onRenamed, salon };
+  /** Edits kept from an earlier visit to the settings. */
+  const remember = (edits: Partial<SalonDraft['values']>) => {
+    const draft = SalonDraft.restore(location, null);
+    for (const [key, value] of Object.entries(edits))
+      draft.change(key as keyof typeof edits, value as never);
+    store.set(`salon.settings.${location.id}`, null, draft.storedEdits as never);
+  };
+  return { api, t, open, remember, onRenamed, salon };
 }
 
 it.each(locales)(
@@ -242,10 +250,10 @@ it.each(locales)(
     const name = 'Studio Fryzur i Pielęgnacji Włosów na Starym Mieście';
     edit(s.name, ' ' + name + ' ');
     edit(s.city, 'Łódź');
-    const buttons = parents.get(control(s.save))!;
-    expect(parents.get(control(t.navigation.discard))).toBe(buttons);
-    expect(StyleSheet.flatten(buttons.style)).toMatchObject({ flexWrap: 'wrap', maxWidth: '100%' });
-    expect(StyleSheet.flatten(parents.get(buttons)?.style)).toMatchObject({ flexWrap: 'wrap' });
+    // One button and no words about unsaved changes (owner 01.01.2027).
+    expect(control(s.save)).toMatchObject({ disabled: false });
+    for (const label of [t.settings.dontSave, t.settings.close])
+      expect([...mounted].some((p) => p.accessibilityLabel === label)).toBe(false);
     api.updateLocation.mockResolvedValueOnce({ ...location, name, city: 'Łódź', version: 4 });
     await press(s.save);
     expect(api.updateLocation.mock.calls).toEqual([['org', 'loc', 3, { name, city: 'Łódź' }]]);
@@ -361,16 +369,14 @@ it('checks the server version before retrying a lost save response and avoids a 
 });
 
 it('changes the time zone with the country before normalizing a local phone', async () => {
-  const { api, t, open } = setup('en');
+  const { api, t, open, remember } = setup('en');
+  remember({ phone: '601 123 456' });
   await open();
   await press(t.salon.country);
   await press(t.salon.choiceChange + ': ' + t.salonCountry.location);
   await press(prague.name);
   expect(control(t.salon.currency + ': CZK')).toBeDefined();
   expect([...mounted].some((p) => p.children === t.salon.phone + ' · +420')).toBe(true);
-  await press('‹ ' + t.navigation.settings);
-  await press(t.navigation.salonDetails);
-  edit(t.salon.phone, '601 123 456');
   api.updateLocation.mockResolvedValueOnce({
     ...location,
     ...prague,
@@ -393,22 +399,12 @@ it.each([
 ])(
   'restores booking activation only for unchanged terms ($bookingTerms, $privacyPolicy)',
   async ({ bookingTerms, privacyPolicy, enable }) => {
-    const { api, t, open, salon } = setup();
-    await open();
-    await press(t.navigation.salonDetails);
-    edit(t.salon.city, 'Łódź');
-    await press('‹ ' + t.navigation.settings);
-    await press(t.salon.online);
-    act(() =>
-      (control(t.salon.online) as { onValueChange: (value: boolean) => void }).onValueChange(true),
-    );
-    await press('‹ ' + t.navigation.settings);
-    await press(t.salon.back);
-    act(() => root.render(null));
-    locationCache.clear(salon);
+    const { api, t, open, remember } = setup();
+    remember({ city: 'Łódź', onlineBookingEnabled: true });
     const updated = { ...location, version: 4, bookingTerms, privacyPolicy };
     api.location.mockResolvedValueOnce(updated);
     await open();
+    await press(t.navigation.salonDetails);
     api.updateLocation.mockResolvedValueOnce({ ...updated, city: 'Łódź' });
     await press(t.salon.save);
     expect(api.updateLocation.mock.calls[0]?.[3]).toEqual(
@@ -420,12 +416,10 @@ it.each([
 it.each(['services', 'hours'] as const)(
   'keeps unsaved details after leaving via the %s setup step',
   async (step) => {
-    const { api, t, open } = setup();
+    const { api, t, open, remember } = setup();
     api.salonProfileSteps.mockResolvedValue({ [step]: false });
+    remember({ city: 'Łódź' });
     await open();
-    await press(t.navigation.salonDetails);
-    edit(t.salon.city, 'Łódź');
-    await press('‹ ' + t.navigation.settings);
     await press(t.setup.todoLabel + ' · ' + t.salonProfile[step]);
     expect(mounted.size).toBe(0);
     await open();
@@ -435,14 +429,8 @@ it.each(['services', 'hours'] as const)(
 );
 
 it('stops a restored draft before it overwrites the same field changed on the web', async () => {
-  const { api, t, open, salon } = setup();
-  await open();
-  await press(t.navigation.salonDetails);
-  edit(t.salon.name, 'Mobile');
-  await press('‹ ' + t.navigation.settings);
-  await press(t.salon.back);
-  act(() => root.render(null));
-  locationCache.clear(salon);
+  const { api, t, open, remember } = setup();
+  remember({ name: 'Mobile' });
   api.location.mockResolvedValueOnce({ ...location, name: 'Web', version: 4 });
   await open();
   await press(t.navigation.salonDetails);
@@ -450,9 +438,71 @@ it('stops a restored draft before it overwrites the same field changed on the we
   expect(api.updateLocation).not.toHaveBeenCalled();
   expect(alerts()).toContain(t.salon.changedMeanwhile);
   expect(control(t.salon.name)).toMatchObject({ value: 'Mobile' });
-  await press(t.navigation.discard);
+  await press('‹ ' + t.navigation.settings);
+  expect([...mounted].some((p) => p.children === t.settings.changed.details)).toBe(true);
+  await press(t.settings.dontSave);
+  await press(t.navigation.salonDetails);
   expect(control(t.salon.name)).toMatchObject({ value: 'Web' });
 });
+
+it('leaves a section only after its changes are saved, and stays when the save fails', async () => {
+  const { api, t, open } = setup();
+  await open();
+  await press(t.navigation.salonDetails);
+  edit(t.salon.city, 'Łódź');
+  const back = '‹ ' + t.navigation.settings;
+  const saveInSheet = () =>
+    act(async () => {
+      const buttons = [...mounted].filter((p) => p.accessibilityLabel === t.settings.save);
+      expect(buttons).toHaveLength(2);
+      await buttons.find((p) => parents.get(p) === parents.get(control(t.settings.dontSave)))!
+        .onPress!();
+    });
+  api.updateLocation.mockRejectedValueOnce(new ApiError(500, 'down'));
+  await press(back);
+  await saveInSheet();
+  expect(control(t.salon.city)).toMatchObject({ value: 'Łódź' });
+  expect([...mounted].some((p) => p.accessibilityLabel === t.settings.dontSave)).toBe(false);
+  api.updateLocation.mockResolvedValueOnce({ ...location, city: 'Łódź', version: 4 });
+  await press(back);
+  await saveInSheet();
+  expect(api.updateLocation).toHaveBeenCalledTimes(2);
+  expect(control(t.navigation.salonDetails).onPress).toBeDefined();
+  expect([...mounted].some((p) => p.accessibilityLabel === t.salon.city)).toBe(false);
+});
+
+it.each(['phone', 'email', 'country'] as const)(
+  'says near the field why %s has to stay while clients book online',
+  async (kept) => {
+    const { api, t, open } = setup();
+    const w = t.settings.legal;
+    api.location.mockResolvedValueOnce({
+      ...location,
+      onlineBookingEnabled: true,
+      phone: kept === 'phone' ? '+48600100200' : null,
+      email: kept === 'email' ? 'studio@example.com' : null,
+    });
+    await open();
+    api.updateLocation.mockRejectedValueOnce(
+      new ApiError(422, 'Missing texts', 'LEGAL_TEXTS_REQUIRED'),
+    );
+    if (kept === 'country') {
+      await press(t.salon.country);
+      await press(t.salon.choiceChange + ': ' + t.salonCountry.location);
+      await press(prague.name);
+      await press(t.salon.save);
+      expect(alerts().flat().join('')).toContain(w.keepCountry);
+      return;
+    }
+    const label = kept === 'phone' ? t.salon.phone : t.clientCard.email;
+    await press(t.navigation.salonDetails);
+    edit(label, '');
+    await press(t.salon.save);
+    expectFieldError(label, w.keepContact);
+    edit(label, kept === 'phone' ? '600100200' : 'studio@example.com');
+    expect(alerts()).toEqual([]);
+  },
+);
 
 it('keeps a reverted field when the lost response confirmed two changes', async () => {
   const { api, t, open } = setup();
@@ -552,103 +602,83 @@ it('keeps the save action reachable for long input at 320 px and 200% text', asy
   expect(control(t.salon.save)).toMatchObject({ disabled: false });
 });
 
-it('requests a template only once on a double tap and allows retry after failure', async () => {
-  const {
-    api,
-    t: { salon: s },
-    open,
-  } = setup('en');
-  const legalTemplates = jest.fn<BusinessApi['legalTemplates']>();
-  let reject!: (error: Error) => void;
-  legalTemplates.mockImplementation(
-    () =>
-      new Promise((_, fail) => {
-        reject = fail;
-      }),
-  );
-  Object.assign(api, { legalTemplates });
+const texts = { bookingTerms: '## Terms', privacyPolicy: '## Privacy', missing: [] as string[] };
+const company = { name: 'Studio sp. z o.o.', nip: '5260001246', address: 'Rynek 1' };
+function legal(...args: Parameters<typeof setup>) {
+  const screen = setup(...args);
+  const legalTemplates = jest.fn(async () => texts);
+  Object.assign(screen.api, { legalTemplates, organization: async () => company });
+  return { ...screen, legalTemplates, w: screen.t.settings.legal };
+}
+
+it.each(locales)('shows the ready texts again after a failed read (%s)', async (locale) => {
+  const { t, open, legalTemplates, w } = legal(locale);
+  legalTemplates.mockRejectedValueOnce(new TypeError('offline'));
   await open();
-  await press(s.legal);
-  const label = s.useTemplate + ': ' + s.terms;
-  const tap = control(label).onPress!;
-  act(() => {
-    void tap();
-    void tap();
-  });
-  expect(legalTemplates).toHaveBeenCalledTimes(1);
-  await act(async () => reject(new TypeError('offline')));
-  expect(alerts()).toContain(DICTIONARIES.en.error.network);
-  legalTemplates.mockResolvedValueOnce({
+  await press(w.title);
+  expect(alerts()).toContain(t.error.network);
+  expect([...mounted].some((p) => p.accessibilityLabel === w.terms + ': ' + w.base)).toBe(false);
+  await press(t.retry);
+  expect(legalTemplates).toHaveBeenCalledTimes(2);
+  expect(control(w.company + ': ' + w.filled)).toMatchObject({ disabled: false });
+  await press(w.terms + ': ' + w.base);
+  expect([...mounted].some((p) => String(p.children) === 'Terms')).toBe(true);
+});
+
+it('asks before losing an edited text and returns to the ready one without a write', async () => {
+  const { api, t, open, w } = legal();
+  await open();
+  await press(w.title);
+  await press(w.terms + ': ' + w.base);
+  await press(w.edit);
+  expect(control(w.terms)).toMatchObject({ value: '## Terms' });
+  edit(w.terms, 'Own text');
+  await press('‹ ' + t.settings.back);
+  expect([...mounted].some((p) => p.children === t.settings.changed.bookingTerms)).toBe(true);
+  await press(t.settings.dontSave);
+  await press(w.edit);
+  expect(control(w.terms)).toMatchObject({ value: '## Terms' });
+  edit(w.terms, 'Own text');
+  await press(w.restore);
+  expect(control(w.terms)).toMatchObject({ value: '## Terms' });
+  expect([...mounted].some((p) => p.accessibilityLabel === t.settings.save)).toBe(false);
+  expect(api.updateLocation).not.toHaveBeenCalled();
+});
+
+it.each(locales)('keeps a cleared text required outside Poland (%s)', async (locale) => {
+  const { api, t, open, w } = legal(locale);
+  api.location.mockResolvedValueOnce({
+    ...location,
+    country: 'CZ',
+    onlineBookingEnabled: true,
     bookingTerms: 'Terms',
     privacyPolicy: 'Privacy',
-    missing: [],
   });
-  await press(label);
-  expect(control(s.terms)).toMatchObject({ value: 'Terms' });
-});
-
-it('cancels template replacement when the user edits the text awaiting confirmation', async () => {
-  const {
-    t: { salon: s },
-    open,
-  } = setup();
   await open();
-  await press(s.legal);
-  edit(s.terms, 'Original');
-  const label = s.useTemplate + ': ' + s.terms;
-  await press(label);
-  expect(control(s.replaceYes)).toBeDefined();
-  edit(s.terms, 'Revised');
-  expect(control(label)).toBeDefined();
-  expect(control(s.terms)).toMatchObject({ value: 'Revised' });
-});
-
-it.each(locales)(
-  'links a required privacy policy error to the cleared field (%s)',
-  async (locale) => {
-    const {
-      api,
-      t: { salon: s },
-      open,
-    } = setup(locale);
-    api.location.mockResolvedValueOnce({
-      ...location,
-      onlineBookingEnabled: true,
-      bookingTerms: 'Terms',
-      privacyPolicy: 'Privacy',
-    });
-    await open();
-    await press(s.legal);
-    edit(s.privacy, '');
-    api.updateLocation.mockRejectedValueOnce(
-      new ApiError(422, 'Missing texts', 'LEGAL_TEXTS_REQUIRED'),
-    );
-    await press(s.save);
-    expect(api.updateLocation).toHaveBeenCalledTimes(1);
-    expectFieldError(s.privacy, s.legalRequired);
-    expect(control(s.terms)).not.toMatchObject({ 'aria-invalid': true });
-    edit(s.privacy, 'Updated');
-    expect(alerts()).toEqual([]);
-  },
-);
-
-it('explains why both legal texts are needed and clears each error independently', async () => {
-  const {
-    api,
-    t: { salon: s },
-    open,
-  } = setup();
-  await open();
-  await press(s.online);
-  act(() => control(s.online).onValueChange!(true));
+  await press(w.title);
+  await press(w.privacy + ': ' + w.own);
+  await press(w.edit);
+  edit(w.privacy, '');
   api.updateLocation.mockRejectedValueOnce(
     new ApiError(422, 'Missing texts', 'LEGAL_TEXTS_REQUIRED'),
   );
-  await press(s.save);
-  expect([...mounted].some((p) => p.children === s.legalTexts)).toBe(true);
-  expect(control(s.terms)).toMatchObject({ 'aria-invalid': true });
-  expect(control(s.privacy)).toMatchObject({ 'aria-invalid': true });
-  edit(s.terms, 'Terms');
-  expectFieldError(s.privacy, s.legalRequired);
-  expect([...mounted].some((p) => p.children === s.legalTexts)).toBe(false);
+  await press(t.settings.save);
+  expect(api.updateLocation).toHaveBeenCalledTimes(1);
+  expect(alerts()).toEqual([w.needTexts]);
+  edit(w.privacy, 'Updated');
+  expect(alerts()).toEqual([]);
+});
+
+it('leads from online booking to the missing company details', async () => {
+  const { api, t, open, legalTemplates, w } = legal();
+  legalTemplates.mockResolvedValue({ ...texts, missing: ['{NIP}'] });
+  await open();
+  await press(t.salon.online);
+  act(() => control(t.salon.online).onValueChange!(true));
+  api.updateLocation.mockRejectedValueOnce(
+    new ApiError(422, 'Missing texts', 'LEGAL_TEXTS_REQUIRED'),
+  );
+  await press(t.salon.save);
+  expect(alerts()).toEqual([w.needCompany]);
+  expect(control(w.company + ': ' + w.fillIn)).toMatchObject({ disabled: false });
 });

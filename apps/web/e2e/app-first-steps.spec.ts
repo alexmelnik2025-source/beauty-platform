@@ -151,8 +151,8 @@ test('business app: the owner sees what the salon still needs for online booking
 
     await legal.click();
     await expect(phone.getByRole('heading', { name: 'Ustawienia', exact: true })).toBeVisible();
-    await phone.getByRole('button', { name: /^Regulamin i prywatność/ }).click();
-    await expect(phone.getByRole('heading', { name: 'Regulamin i prywatność' })).toBeVisible();
+    await phone.getByRole('button', { name: /^Regulamin i dane klientów/ }).click();
+    await expect(phone.getByRole('heading', { name: 'Regulamin i dane klientów' })).toBeVisible();
     // The salon adds its texts and switches online booking on (here through the API).
     const online = await json<{ version: number }>(
       await request.patch(base, {

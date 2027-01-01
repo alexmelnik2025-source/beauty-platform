@@ -141,7 +141,12 @@ it('connects each checkbox to its error and restores the hint after editing at 3
   const label = 'UA · Українська';
   const text = [...mounted].find((p) => p.children === label);
   expect(text?.numberOfLines).toBeUndefined();
-  expect(StyleSheet.flatten(text?.style)?.flex).toBe(1);
+  const box = [...mounted].find(
+    (p) =>
+      Array.isArray(p.children) &&
+      (p.children[0] as { props?: Control } | undefined)?.props?.children === label,
+  );
+  expect(StyleSheet.flatten(box?.style)).toMatchObject({ flex: 1, minWidth: 0 });
   expect(control(label)).toMatchObject({
     accessibilityHint: en.error.generic,
     'aria-describedby': alert?.nativeID,

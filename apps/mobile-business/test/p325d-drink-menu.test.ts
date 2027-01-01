@@ -5,7 +5,12 @@ import { DICTIONARIES, LOCALES } from '../src/i18n';
 import { DrinkMenuEditor } from '../src/screens/DrinkMenuEditor';
 import { SalonDraft } from '../src/screens/SalonDraft';
 
-type ButtonProps = { label: string; a11yLabel?: string; onPress(): void };
+type ButtonProps = {
+  label: string;
+  a11yLabel?: string;
+  accessibilityLabel?: string;
+  onPress(): void;
+};
 const platform = vi.hoisted(() => ({ OS: 'android', select: () => undefined }));
 const buttons = new Map<string, ButtonProps>();
 type Input = {
@@ -13,7 +18,7 @@ type Input = {
   onChangeText(name: string): void;
   'aria-describedby'?: string;
 };
-const inputs = new Map<string, Input>();
+let mockInput: Input | null = null;
 const messages = new Map<string, string>();
 vi.mock('expo-image-picker', () => ({}));
 vi.mock('../src/FormScrollView', () => ({
@@ -21,12 +26,17 @@ vi.mock('../src/FormScrollView', () => ({
 }));
 vi.mock('react-native', () => ({
   Platform: platform,
+  StyleSheet: { create: (styles: object) => styles, absoluteFill: {} },
+  BackHandler: { addEventListener: () => ({ remove() {} }) },
+  Modal: ({ children }: { children: ReactNode }) => children,
+  KeyboardAvoidingView: ({ children }: { children: ReactNode }) => children,
+  ScrollView: ({ children }: { children: ReactNode }) => children,
   useWindowDimensions: () => ({ width: 320, fontScale: 2 }),
   View: ({ children }: { children: ReactNode }) => children,
   Text: () => null,
   Image: () => null,
   TextInput: (props: Input) => {
-    inputs.set(props.accessibilityLabel, props);
+    mockInput = props;
     return null;
   },
 }));
@@ -36,8 +46,12 @@ vi.mock('../src/ui', () => ({
     buttons.set(props.a11yLabel ?? props.label, props);
     return null;
   },
-  ErrorText: ({ nativeID, children }: { nativeID: string; children: string[] }) => {
-    messages.set(nativeID, children.join(''));
+  Pressable: (props: ButtonProps & { children: ReactNode }) => {
+    buttons.set(props.accessibilityLabel!, props);
+    return props.children;
+  },
+  ErrorText: ({ nativeID, children }: { nativeID?: string; children: string[] }) => {
+    messages.set(nativeID ?? children.join(''), children.join(''));
     return null;
   },
 }));
@@ -49,11 +63,9 @@ let root: ReturnType<typeof createRoot>;
 let draft: SalonDraft;
 const api = new BusinessApi('', { get: vi.fn(), set: vi.fn() });
 const t = DICTIONARIES.ru;
-const s = t.salon;
 beforeEach(() => {
   platform.OS = 'android';
   buttons.clear();
-  inputs.clear();
   vi.stubGlobal('window', { HTMLIFrameElement: class {} });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   root = createRoot({
@@ -75,15 +87,18 @@ afterEach(() => {
 
 function show(words = t, errors: Record<string, string> = {}) {
   messages.clear();
+  buttons.clear();
   act(() =>
     root.render(
       createElement(DrinkMenuEditor, { draft, api, t: words, busy: false, validate: true, errors }),
     ),
   );
 }
+const press = (label: string) => act(() => buttons.get(label)!.onPress());
 it.each(LOCALES)('links blank and oversized restored names to their own errors (%s)', (locale) => {
   const words = DICTIONARIES[locale];
-  const salon = words.salon;
+  const { drinkNameError } = words.salon;
+  const w = words.settings.questions;
   const limit = 'Я'.repeat(30);
   draft.change(
     'drinkMenu',
@@ -94,33 +109,40 @@ it.each(LOCALES)('links blank and oversized restored names to their own errors (
     })),
   );
   show(words);
-  for (const i of [1, 2]) {
-    const field = inputs.get(salon.drinkName + ' ' + i)!;
-    expect(field).toMatchObject({
+  expect([...messages.values()]).toEqual([
+    `! ${w.newDrink}: ${drinkNameError}`,
+    `! ${limit}a: ${drinkNameError}`,
+  ]);
+  for (const name of [w.newDrink, limit + 'a']) {
+    press(w.drink + ': ' + name);
+    show(words);
+    expect(mockInput).toMatchObject({
       'aria-invalid': true,
-      accessibilityHint: salon.drinkNameError,
-      multiline: true,
+      accessibilityHint: drinkNameError,
       maxLength: 30,
     });
-    expect(messages.get(field['aria-describedby']!)).toBe('! ' + salon.drinkNameError);
-    field.onChangeText('Tea');
+    expect(messages.get(mockInput!['aria-describedby']!)).toBe('! ' + drinkNameError);
+    mockInput!.onChangeText('Tea');
+    show(words);
+    expect(mockInput).toMatchObject({ 'aria-invalid': false });
+    press(words.settings.done);
+    show(words);
   }
-  expect(messages.size).toBe(2);
-  show(words);
   expect(messages.size).toBe(0);
 });
 
-it('distinguishes duplicate drinks by position and keeps the error on the right row', () => {
+it('distinguishes duplicate drinks by position and keeps the error on the right one', () => {
   draft.change(
     'drinkMenu',
     draft.values.drinkMenu.map((row) => ({ ...row, name: 'Tea' })),
   );
-  show(t, { water: 'Invalid' });
-  expect(inputs.get(s.drinkName + ' 1')!['aria-describedby']).toBeUndefined();
-  expect(messages.get(inputs.get(s.drinkName + ' 2')!['aria-describedby']!)).toBe('! Invalid');
-  const remove = [...buttons.values()].filter((button) => button.label === s.photoRemove);
-  expect(remove).toHaveLength(2);
-  act(() => remove[1]!.onPress());
-  act(() => buttons.get(s.photoRemoveYes)!.onPress());
+  const errors = { water: 'Invalid' };
+  const w = t.settings.questions;
+  show(t, errors);
+  expect([...messages.values()]).toEqual(['! Tea · 2: Invalid']);
+  press(w.drink + ': Tea · 2');
+  show(t, errors);
+  expect(messages.get(mockInput!['aria-describedby']!)).toBe('! Invalid');
+  press(w.remove);
   expect(draft.values.drinkMenu.map((row) => row.key)).toEqual(['tea']);
 });

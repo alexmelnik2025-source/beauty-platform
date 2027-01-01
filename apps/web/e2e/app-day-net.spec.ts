@@ -450,7 +450,9 @@ test.describe('Russian, 390 px', () => {
     await expect(page.getByRole('button', { name: 'Anna', exact: true })).toBeVisible();
   });
 
-  test('back from the percents returns to the form with its unsaved change', async ({ page }) => {
+  test('leaving for the percents asks about the change, and back returns to the saved form', async ({
+    page,
+  }) => {
     await installAuditSession(page, 'owner');
     await page.addInitScript(() => localStorage.setItem('beauty.business.locale', 'ru'));
     await serveSettings(page, settings);
@@ -467,10 +469,12 @@ test.describe('Russian, 390 px', () => {
       .getByRole('radio', { name: 'без VAT' });
     await without.click();
     await screen.getByRole('button', { name: /^Проценты мастеров/ }).click();
+    await expect(page.getByText('Вы поменяли VAT и проценты.')).toBeVisible();
+    await page.getByRole('button', { name: 'Сохранить', exact: true }).last().click();
     await expect(page.getByRole('button', { name: 'Anna', exact: true })).toBeVisible();
     await page.getByRole('button', { name: /Назад/ }).first().click();
     await expect(without).toBeChecked();
-    await expect(page.getByRole('button', { name: 'Сохранить', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Сохранить', exact: true })).toHaveCount(0);
     // Then the usual way out: the settings, and the next time their menu again.
     await screen.getByRole('button', { name: 'Настройки' }).click();
     await expect(page.getByRole('button', { name: 'VAT и проценты' })).toBeVisible();

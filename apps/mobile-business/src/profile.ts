@@ -1,4 +1,5 @@
-import { ApiError, type BusinessApi, type StaffList } from './api';
+import { ApiError, type BusinessApi, type Locale, type StaffList } from './api';
+import { languageNames } from './languageNames';
 
 /**
  * Task 96: "Mój profil" in the business app — the specialist chooses the languages they speak
@@ -62,6 +63,21 @@ export const SPOKEN: { code: SpokenLanguage; flag: string; name: string }[] = [
   { code: 'uz', flag: '🇺🇿', name: 'Oʻzbekcha' },
   { code: 'vi', flag: '🇻🇳', name: 'Tiếng Việt' },
 ];
+
+/** The language's own name next to its flag, without the country code. */
+export function nativeName(name: string): string {
+  return name.replace(/^UA · /, '');
+}
+
+/** By the language's own name or its name in the app's language: "deu", "нем" → Deutsch. */
+export function findLanguages(typed: string, locale: Locale) {
+  const text = typed.trim().toLocaleLowerCase();
+  return SPOKEN.filter(
+    ({ code, name }) =>
+      name.toLocaleLowerCase().includes(text) ||
+      languageNames[locale][code].toLocaleLowerCase().includes(text),
+  );
+}
 
 /** Tap a language: on if it was off, off if it was on; always in the clients' order. */
 export function toggleLanguage(list: SavedLanguages, code: SpokenLanguage): SpokenLanguage[] {

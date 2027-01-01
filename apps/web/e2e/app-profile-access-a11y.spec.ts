@@ -149,6 +149,7 @@ test('salon fields, permission and language checkboxes, and sharing at 320 px wi
     await button(page, t.rights.addCategory).click();
     const category = field(t.rights.categoryName);
     await checkLabel(category, t.rights.categoryName);
+    await category.fill(' ');
     await button(page, t.rights.save).click();
     await checkError(category, t.rights.noName);
     await category.fill('Senior');

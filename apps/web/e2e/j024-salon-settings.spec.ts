@@ -108,9 +108,18 @@ for (const sparse of [false, true]) {
       const rules = sparse
         ? { minLeadMinutes: 0, bookingHorizonDays: 365, clientCancelDeadlineMinutes: 10080 }
         : { minLeadMinutes: 90, bookingHorizonDays: 45, clientCancelDeadlineMinutes: 180 };
-      await field(pl.salon.lead).fill(String(rules.minLeadMinutes));
-      await field(pl.salon.horizon).fill(String(rules.bookingHorizonDays));
-      await field(pl.salon.deadline).fill(String(rules.clientCancelDeadlineMinutes));
+      const w = pl.settings.rules;
+      for (const [rule, unit, amount] of [
+        [w.lead, w.units.minute, rules.minLeadMinutes],
+        [w.horizon, '', rules.bookingHorizonDays],
+        [w.deadline, w.units.hour, rules.clientCancelDeadlineMinutes / 60],
+      ] as const) {
+        await page.getByRole('button', { name: new RegExp('^' + rule) }).click();
+        await button(pl.settings.other).click();
+        if (unit) await page.getByRole('radio', { name: unit, exact: true }).click();
+        await page.getByRole('textbox', { name: w.amount, exact: true }).fill(String(amount));
+        await button(pl.settings.done).click();
+      }
       await save();
       const legal = {
         bookingTerms: 'Regulamin salonu Anna',
@@ -118,10 +127,19 @@ for (const sparse of [false, true]) {
       };
       if (!sparse) {
         await button('‹ ' + pl.navigation.settings).click();
-        await page.getByRole('button', { name: /^Regulamin i prywatność/ }).click();
-        await field(pl.salon.terms).fill(legal.bookingTerms);
-        await field(pl.salon.privacy).fill(legal.privacyPolicy);
-        await save();
+        const l = pl.settings.legal;
+        await button(l.title).click();
+        for (const [title, text] of [
+          [l.terms, legal.bookingTerms],
+          [l.privacy, legal.privacyPolicy],
+        ] as const) {
+          await page.getByRole('button', { name: new RegExp('^' + title) }).click();
+          await button(l.edit).click();
+          await field(title).fill(text);
+          await button(pl.salon.save).click();
+          await expect(button(pl.salon.save)).toHaveCount(0);
+          await button('‹ ' + pl.settings.back).click();
+        }
         await button('‹ ' + pl.navigation.settings).click();
         await page.getByRole('button', { name: /^Rezerwacja online/ }).click();
         await page.getByRole('switch', { name: pl.salon.online }).check();
