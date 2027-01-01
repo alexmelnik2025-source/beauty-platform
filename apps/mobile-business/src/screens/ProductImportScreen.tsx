@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { listGap } from '../listGap';
 import { ApiError, type BusinessApi, type Locale } from '../api';
 import { baseErrorText } from '../baseStatus';
 import { formatPrice } from '../day';
@@ -303,7 +304,9 @@ export default function ProductImportScreen({ api, salon, t, locale, onClose, on
           {summary ? (
             <FlatList
               data={summary.rows}
-              contentContainerStyle={styles.content}
+              contentContainerStyle={{ padding: 16 }}
+              ListHeaderComponentStyle={summary.rows.length ? gaps.header : undefined}
+              ItemSeparatorComponent={gaps.row}
               ListHeaderComponent={
                 <View style={{ gap: 12 }}>
                   <Heading>{w.result}</Heading>
@@ -595,6 +598,8 @@ function ProductChoices({
     />
   );
 }
+
+const gaps = listGap(12);
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },

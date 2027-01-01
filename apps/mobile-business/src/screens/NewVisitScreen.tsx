@@ -1,3 +1,4 @@
+import { listGap } from '../listGap';
 import { useSettleHold } from '../settleHold';
 import { useReducedMotion } from '../useReducedMotion';
 import { saveVisitLabel } from './visitPrimaryAction';
@@ -738,7 +739,7 @@ export function NewVisitScreen(props: {
         accessibilityLabel={n.service}
         aria-invalid={!!serviceError}
         aria-describedby={serviceError ? serviceErrorId : undefined}
-        contentContainerStyle={styles.screen}
+        contentContainerStyle={styles.list}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={styles.choices}>
@@ -774,6 +775,9 @@ export function NewVisitScreen(props: {
         ListFooterComponent={
           serviceError ? <FieldError nativeID={serviceErrorId} message={serviceError} /> : undefined
         }
+        ListHeaderComponentStyle={gaps.header}
+        ItemSeparatorComponent={gaps.row}
+        ListFooterComponentStyle={gaps.footer}
         initialNumToRender={8}
         maxToRenderPerBatch={6}
         windowSize={3}
@@ -809,7 +813,7 @@ export function NewVisitScreen(props: {
     return (
       <FlatList
         key="staff"
-        contentContainerStyle={styles.screen}
+        contentContainerStyle={styles.list}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={styles.choices}>
@@ -817,6 +821,8 @@ export function NewVisitScreen(props: {
             <Text style={styles.section}>{n.staff}</Text>
           </View>
         }
+        ListHeaderComponentStyle={gaps.header}
+        ItemSeparatorComponent={gaps.row}
         initialNumToRender={8}
         maxToRenderPerBatch={6}
         windowSize={2}
@@ -1477,8 +1483,11 @@ function Check(props: {
   );
 }
 
+const gaps = listGap(10);
+
 const styles = StyleSheet.create({
   screen: { flexGrow: 1, backgroundColor: colors.background, padding: 16, gap: 10 },
+  list: { flexGrow: 1, backgroundColor: colors.background, padding: 16 },
   measure: { position: 'absolute', opacity: 0, fontSize: 18 },
   fields: { gap: 8 },
   centred: { alignItems: 'center' },
