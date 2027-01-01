@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { reportMoney } from '../../mobile-business/src/reports';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
+import { chooseReportYear } from './report-period';
 
 const preview = useAuditPreview();
 test.use({ viewport: { width: 320, height: 800 }, isMobile: true });
@@ -98,7 +99,7 @@ for (const locale of ['pl', 'en'] as const)
       await retry.click();
       await expect(page.getByText(money(67890), { exact: true })).toBeVisible();
       expect(reports).toBe(2);
-      await button(r.year).click();
+      await chooseReportYear(page, 2026);
       await expect.poll(() => reports).toBe(3);
       await button(r.today).click();
       await expect(page.getByText(money(12345), { exact: true })).toBeVisible();
