@@ -1229,7 +1229,9 @@ describe('The push about the reward', () => {
 
   it('has its words in every client language, with the amount in złoty', () => {
     const reward = { salonName: 'Barber Centrum', rewardGrosze: 2000, currency: 'PLN' };
-    const bodies = (['pl', 'uk', 'ru', 'en', 'tr', 'sq'] as const).map((locale) => {
+    const bodies = (
+      ['pl', 'uk', 'ru', 'en', 'tr', 'sq', 'lt', 'de', 'fr', 'es', 'it', 'pt'] as const
+    ).map((locale) => {
       const text = referralRewardPushText(locale, reward);
       expect(text.title).toBe('Barber Centrum');
       return amount(text.body);
@@ -1241,6 +1243,12 @@ describe('The push about the reward', () => {
       'Your friend came: +20,00 zł in bonuses.',
       'Arkadaşınız geldi: +20,00 zł bonus.',
       'Miku juaj erdhi: +20,00 zł bonuse.',
+      'Apsilankė Jūsų draugas: +20,00 zł bonusų.',
+      'Ihre Empfehlung war da: +20,00 zł Bonusguthaben.',
+      'Votre ami est venu : +20,00 zł de bonus.',
+      'Su amigo ha venido: +20,00 zł en bonificaciones.',
+      'Il Suo amico è venuto: +20,00 zł di bonus.',
+      'O seu amigo veio: +20,00 zł de bónus.',
     ]);
     expect(amount(referralRewardPushText('pl', { ...reward, rewardGrosze: 12550 }).body)).toBe(
       'Twój znajomy przyszedł: +125,50 zł w bonusach.',

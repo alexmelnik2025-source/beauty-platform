@@ -65,6 +65,12 @@ const VISIT_TITLE: Record<Locale, string> = {
   en: 'Your appointment',
   tr: 'Randevunuz',
   sq: 'Takimi juaj',
+  lt: 'Jūsų vizitas',
+  de: 'Ihr Termin',
+  fr: 'Votre rendez-vous',
+  es: 'Su cita',
+  it: 'Il Suo appuntamento',
+  pt: 'A sua marcação',
 };
 
 /**
@@ -169,6 +175,48 @@ export const VISIT_SUMMARY_WORDS: Record<Locale, SummaryWords> = {
     pickup: 'Mund t’i rezervoni dhe t’i merrni në sallon — paguani atje.',
     action: 'Merre në sallon',
   },
+  lt: {
+    title: 'Kuo Jus stilizavome',
+    intro: (salon, service, staff) =>
+      `Produktai, naudoti per Jūsų vizitą salone ${salon} (${service}, ${staff}):`,
+    pickup: 'Galite juos rezervuoti ir atsiimti salone — mokėsite vietoje.',
+    action: 'Atsiimkite salone',
+  },
+  de: {
+    title: 'Damit haben wir Sie gestylt',
+    intro: (salon, service, staff) =>
+      `Produkte von Ihrem Termin bei ${salon} (${service}, ${staff}):`,
+    pickup: 'Sie können sie zurücklegen lassen und im Salon abholen — Zahlung vor Ort.',
+    action: 'Im Salon abholen',
+  },
+  fr: {
+    title: 'Les produits de votre coiffage',
+    intro: (salon, service, staff) =>
+      `Produits utilisés lors de votre rendez-vous chez ${salon} (${service}, ${staff})\u00a0:`,
+    pickup: 'Vous pouvez les réserver et les retirer au salon — paiement sur place.',
+    action: 'À retirer au salon',
+  },
+  es: {
+    title: 'Con qué le hemos peinado',
+    intro: (salon, service, staff) =>
+      `Productos usados en su cita en ${salon} (${service}, ${staff}):`,
+    pickup: 'Puede reservarlos y recogerlos en el salón; se paga allí.',
+    action: 'Recoger en el salón',
+  },
+  it: {
+    title: 'I prodotti usati per il Suo styling',
+    intro: (salon, service, staff) =>
+      `Prodotti usati durante la Sua visita da ${salon} (${service}, ${staff}):`,
+    pickup: 'Può riservarli e ritirarli in salone: si paga sul posto.',
+    action: 'Ritiro in salone',
+  },
+  pt: {
+    title: 'Os produtos que usámos no seu penteado',
+    intro: (salon, service, staff) =>
+      `Produtos usados na sua visita a ${salon} (${service}, ${staff}):`,
+    pickup: 'Pode reservá-los e levantá-los no salão — o pagamento é feito lá.',
+    action: 'Levantar no salão',
+  },
 };
 
 /** The push of the visit summary: the salon and the products' names. */
@@ -226,6 +274,31 @@ const WAITLIST_OFFER_WORDS: Record<
   sq: {
     title: 'Një orar ju pret',
     body: (day, time, m) => `U lirua një orar ${day}, ${time} — konfirmoni brenda ${m} min`,
+  },
+  lt: {
+    title: 'Jūsų laukia laisvas laikas',
+    body: (day, time, m) => `Atsilaisvino laikas: ${day}, ${time} — patvirtinkite per ${m} min.`,
+  },
+  de: {
+    title: 'Ein Termin wartet auf Sie',
+    body: (day, time, m) =>
+      `Termin frei: ${day}, ${time} — bitte innerhalb von ${m} Min. bestätigen`,
+  },
+  fr: {
+    title: 'Un créneau vous attend',
+    body: (day, time, m) => `Créneau libéré\u00a0: ${day}, ${time} — confirmez sous ${m} min`,
+  },
+  es: {
+    title: 'Hay una hora esperándole',
+    body: (day, time, m) => `Hora libre: ${day}, ${time} — confirme en ${m} min`,
+  },
+  it: {
+    title: 'Un orario La aspetta',
+    body: (day, time, m) => `Orario libero: ${day}, ${time} — confermi entro ${m} min`,
+  },
+  pt: {
+    title: 'Há um horário à sua espera',
+    body: (day, time, m) => `Horário livre: ${day}, ${time} — confirme em ${m} min`,
   },
 };
 
@@ -288,6 +361,41 @@ const BIRTHDAY_GIFT_WORDS: Record<
     today: 'Gëzuar ditëlindjen!',
     gift: (percent, day) => `Ju dhurojmë ${percent}% zbritje për një vizitë, deri më ${day}.`,
   },
+  lt: {
+    soon: 'Artėja Jūsų gimtadienis!',
+    today: 'Su gimtadieniu!',
+    // The date is not last: it ends with "d." and would double the full stop.
+    gift: (percent, day) => `Iki ${day} dovanojame Jums ${percent}\u00a0% nuolaidą vizitui.`,
+  },
+  de: {
+    soon: 'Ihr Geburtstag steht bevor!',
+    today: 'Alles Gute zum Geburtstag!',
+    gift: (percent, day) =>
+      `Wir schenken Ihnen ${percent}\u00a0% Rabatt auf einen Termin bis ${day}.`,
+  },
+  fr: {
+    soon: 'Votre anniversaire approche\u00a0!',
+    today: 'Joyeux anniversaire\u00a0!',
+    gift: (percent, day) =>
+      `Nous vous offrons ${percent}\u00a0% de réduction sur un rendez-vous jusqu’au ${day}.`,
+  },
+  es: {
+    soon: '¡Se acerca su cumpleaños!',
+    today: '¡Feliz cumpleaños!',
+    gift: (percent, day) =>
+      `Le regalamos un ${percent}\u00a0% de descuento en una cita hasta el ${day}.`,
+  },
+  it: {
+    soon: 'Il Suo compleanno si avvicina!',
+    today: 'Buon compleanno!',
+    gift: (percent, day) =>
+      `In regalo per Lei: ${percent}% di sconto su una visita entro il ${day}.`,
+  },
+  pt: {
+    soon: 'O seu aniversário está a chegar!',
+    today: 'Feliz aniversário!',
+    gift: (percent, day) => `Oferecemos-lhe ${percent}% de desconto numa visita até ${day}.`,
+  },
 };
 
 /**
@@ -319,6 +427,12 @@ const REFERRAL_REWARD_WORDS: Record<Locale, (amount: string) => string> = {
   ru: (amount) => `Ваш друг пришёл: +${amount} бонусами.`,
   tr: (amount) => `Arkadaşınız geldi: +${amount} bonus.`,
   sq: (amount) => `Miku juaj erdhi: +${amount} bonuse.`,
+  lt: (amount) => `Apsilankė Jūsų draugas: +${amount} bonusų.`,
+  de: (amount) => `Ihre Empfehlung war da: +${amount} Bonusguthaben.`,
+  fr: (amount) => `Votre ami est venu\u00a0: +${amount} de bonus.`,
+  es: (amount) => `Su amigo ha venido: +${amount} en bonificaciones.`,
+  it: (amount) => `Il Suo amico è venuto: +${amount} di bonus.`,
+  pt: (amount) => `O seu amigo veio: +${amount} de bónus.`,
 };
 
 /**
@@ -366,6 +480,36 @@ const VOUCHER_PAID_WORDS: Record<
     paid: (a) => `Kuponi prej ${a} u pagua.`,
     mine: 'Mund ta përdorni!',
     gift: 'Mund ta dhuroni!',
+  },
+  lt: {
+    paid: (a) => `${a} dovanų kortelė apmokėta.`,
+    mine: 'Galite ja naudotis!',
+    gift: 'Galite ją padovanoti!',
+  },
+  de: {
+    paid: (a) => `Der Gutschein über ${a} ist bezahlt.`,
+    mine: 'Sie können ihn einlösen!',
+    gift: 'Sie können ihn verschenken!',
+  },
+  fr: {
+    paid: (a) => `La carte cadeau de ${a} est payée.`,
+    mine: 'Vous pouvez l’utiliser\u00a0!',
+    gift: 'Vous pouvez l’offrir\u00a0!',
+  },
+  es: {
+    paid: (a) => `La tarjeta regalo de ${a} está pagada.`,
+    mine: '¡Ya puede usarla!',
+    gift: '¡Ya puede regalarla!',
+  },
+  it: {
+    paid: (a) => `La carta regalo da ${a} è stata pagata.`,
+    mine: 'Può usarla!',
+    gift: 'Può regalarla!',
+  },
+  pt: {
+    paid: (a) => `O cartão-oferta de ${a} está pago.`,
+    mine: 'Já o pode usar!',
+    gift: 'Já o pode oferecer!',
   },
 };
 

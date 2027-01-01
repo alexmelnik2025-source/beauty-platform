@@ -14,7 +14,8 @@ datasource db {
   provider = "postgresql"
 }
 
-/// tr = Turkish, sq = Albanian (booking, client app and emails; the cabinet falls back to English).
+/// Interface and message languages. tr = Turkish, sq = Albanian (the cabinet falls back to English);
+/// pt = European Portuguese.
 enum Locale {
   pl
   uk
@@ -22,6 +23,12 @@ enum Locale {
   en
   tr
   sq
+  lt
+  de
+  fr
+  es
+  it
+  pt
 
   @@map("locale")
 }

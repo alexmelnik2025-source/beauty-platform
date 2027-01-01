@@ -80,6 +80,81 @@ const TEXTS: Record<CsvLocale, { header: Header; kinds: Record<StockHistoryKind,
       stocktake: 'Stocktake',
     },
   },
+  lt: {
+    header: [
+      'Data',
+      'Laikas',
+      'Produktas',
+      'Pakeitimas',
+      'Vienetai',
+      'Likutis po to',
+      'Kas',
+      'Priežastis',
+    ],
+    kinds: {
+      sale: 'Pardavimas',
+      sale_removed: 'Pardavimas pašalintas',
+      delivery: 'Pristatymas',
+      correction: 'Pakeista rankiniu būdu',
+      write_off: 'Nurašymas',
+      stocktake: 'Inventorizacija',
+    },
+  },
+  de: {
+    header: ['Datum', 'Uhrzeit', 'Produkt', 'Änderung', 'Stück', 'Bestand danach', 'Wer', 'Grund'],
+    kinds: {
+      sale: 'Verkauf',
+      sale_removed: 'Verkauf entfernt',
+      delivery: 'Lieferung',
+      correction: 'Manuelle Änderung',
+      write_off: 'Abschreibung',
+      stocktake: 'Inventur',
+    },
+  },
+  fr: {
+    header: ['Date', 'Heure', 'Produit', 'Mouvement', 'Pièces', 'Stock après', 'Par', 'Motif'],
+    kinds: {
+      sale: 'Vente',
+      sale_removed: 'Vente supprimée',
+      delivery: 'Livraison',
+      correction: 'Modification manuelle',
+      write_off: 'Sortie pour perte',
+      stocktake: 'Inventaire',
+    },
+  },
+  es: {
+    header: ['Fecha', 'Hora', 'Producto', 'Cambio', 'Unidades', 'Stock después', 'Quién', 'Motivo'],
+    kinds: {
+      sale: 'Venta',
+      sale_removed: 'Venta eliminada',
+      delivery: 'Entrega',
+      correction: 'Cambio manual',
+      write_off: 'Baja',
+      stocktake: 'Inventario',
+    },
+  },
+  it: {
+    header: ['Data', 'Ora', 'Prodotto', 'Movimento', 'Pezzi', 'Giacenza dopo', 'Chi', 'Motivo'],
+    kinds: {
+      sale: 'Vendita',
+      sale_removed: 'Vendita eliminata',
+      delivery: 'Consegna',
+      correction: 'Modifica manuale',
+      write_off: 'Scarico',
+      stocktake: 'Inventario',
+    },
+  },
+  pt: {
+    header: ['Data', 'Hora', 'Produto', 'Alteração', 'Unidades', 'Stock depois', 'Quem', 'Motivo'],
+    kinds: {
+      sale: 'Venda',
+      sale_removed: 'Venda removida',
+      delivery: 'Entrega',
+      correction: 'Alteração manual',
+      write_off: 'Abate',
+      stocktake: 'Inventário',
+    },
+  },
 };
 
 export function stockHistoryCsv(lines: StockHistoryCsvLine[], locale: CsvLocale): string {

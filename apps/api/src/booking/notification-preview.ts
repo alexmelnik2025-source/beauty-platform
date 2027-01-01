@@ -39,6 +39,12 @@ const sampleProduct = {
   ru: 'Помада',
   tr: 'Pomad',
   sq: 'Pomadë',
+  lt: 'Plaukų pomada',
+  de: 'Pomade',
+  fr: 'Cire coiffante',
+  es: 'Cera para el pelo',
+  it: 'Cera per capelli',
+  pt: 'Cera para o cabelo',
 };
 
 /** Render with the delivery templates, but never mint a token or enqueue an email. */
@@ -73,6 +79,12 @@ export function notificationPreview(
       ru: 'Стрижка',
       tr: 'Saç kesimi',
       sq: 'Prerje flokësh',
+      lt: 'Kirpimas',
+      de: 'Haarschnitt',
+      fr: 'Coupe',
+      es: 'Corte de pelo',
+      it: 'Taglio',
+      pt: 'Corte de cabelo',
     }[locale],
     address: `${location.addressLine}, ${location.postalCode} ${location.city}`,
     when: formatWhen(start, location.timezone, locale),

@@ -73,6 +73,42 @@ const WORDS: Record<
       `Faleminderit për vizitën në ${salon} (${service}, ${staff}). Si ishte? Mendimi juaj ndihmon klientët e tjerë dhe specialistin.`,
     rate: 'Vlerësoni vizitën',
   },
+  lt: {
+    subject: (salon) => `${salon}: ar patiko?`,
+    body: (salon, service, staff) =>
+      `Dėkojame, kad apsilankėte salone ${salon} (${service}, ${staff}). Ar patiko? Jūsų atsiliepimas padės kitiems klientams ir specialistui.`,
+    rate: 'Įvertinti vizitą',
+  },
+  de: {
+    subject: (salon) => `${salon}: Wie war es?`,
+    body: (salon, service, staff) =>
+      `Vielen Dank für Ihren Besuch bei ${salon} (${service}, ${staff}). Wie war es? Ihre Bewertung hilft anderen Kunden und dem Team.`,
+    rate: 'Termin bewerten',
+  },
+  fr: {
+    subject: (salon) => `${salon}\u00a0: comment était-ce\u00a0?`,
+    body: (salon, service, staff) =>
+      `Merci pour votre visite chez ${salon} (${service}, ${staff}). Comment était-ce\u00a0? Votre avis aide les autres clients et le spécialiste.`,
+    rate: 'Donner mon avis\u00a0',
+  },
+  es: {
+    subject: (salon) => `${salon}: ¿qué tal fue?`,
+    body: (salon, service, staff) =>
+      `Gracias por su visita a ${salon} (${service}, ${staff}). ¿Qué tal fue? Su opinión ayuda a otros clientes y al profesional.`,
+    rate: 'Valorar la cita',
+  },
+  it: {
+    subject: (salon) => `${salon}: com’è andata?`,
+    body: (salon, service, staff) =>
+      `Grazie per la Sua visita da ${salon} (${service}, ${staff}). Com’è andata? La Sua recensione aiuta gli altri clienti e lo specialista.`,
+    rate: 'Valuta la visita',
+  },
+  pt: {
+    subject: (salon) => `${salon}: como correu?`,
+    body: (salon, service, staff) =>
+      `Obrigado pela sua visita a ${salon} (${service}, ${staff}). Como correu? A sua avaliação ajuda outros clientes e o profissional.`,
+    rate: 'Avaliar a visita',
+  },
 };
 
 export function renderReviewRequestEmail(

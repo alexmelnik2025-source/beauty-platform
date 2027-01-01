@@ -53,6 +53,20 @@ describe('what a client looks for, in any language', () => {
     expect(wrong).toEqual([]);
   });
 
+  it('understands Lithuanian, with and without its letters', () => {
+    expect(meant('kirpykla barzda nagai blakstienos makiažas masažas')).toEqual([
+      'hairdresser+barber',
+      'barber',
+      'nails',
+      'brows_lashes',
+      'makeup',
+      'massage',
+    ]);
+    expect(meant('plaukų dažymas')).toEqual(['hairdresser+barber', 'service']);
+    expect(plain('ąčęėįšųūž')).toBe('aceeisuuz');
+    expect([...MARKED]).toHaveLength([...PLAIN].length);
+  });
+
   it('understands a word that is still being typed, but not a mere beginning', () => {
     expect(meant('маникю')).toEqual(['nails']);
     expect(meant('barb')).toEqual(['barber']);
