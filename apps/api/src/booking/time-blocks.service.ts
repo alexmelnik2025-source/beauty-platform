@@ -60,7 +60,8 @@ export const createBlockSeriesSchema = z
     allowAppointments,
   })
   .refine(
-    (b) => b.start < b.end && b.end - b.start <= 24 * 60 * MINUTE_MS,
+    // A fall-back day can last 25 hours. The service checks the location’s midnights.
+    (b) => b.start < b.end && b.end - b.start <= 25 * 60 * MINUTE_MS,
     'end must be after start, at most a day later',
   );
 export type CreateBlockSeriesInput = z.infer<typeof createBlockSeriesSchema>;
@@ -184,6 +185,15 @@ export class TimeBlocksService {
     const tz = location.timezone;
     const first = instantToLocal(input.start, tz);
     const duration = input.end - input.start;
+    // Whole days follow the local calendar. Timed blocks, even overnight, keep elapsed time.
+    const allDay = first.minute === 0 && input.end === zonedToInstant(first.date, 1440, tz);
+    if (!allDay && duration > 24 * 60 * MINUTE_MS) {
+      throw new AppException(
+        HttpStatus.BAD_REQUEST,
+        'VALIDATION_ERROR',
+        'A weekly block cannot exceed 24 hours unless it covers one local day',
+      );
+    }
     const seriesId = randomUUID();
     const skippedDates: string[] = [];
     const blocks = await this.prisma.$transaction(async (tx) => {
@@ -194,7 +204,7 @@ export class TimeBlocksService {
       for (let week = 0; week < input.weeks; week++) {
         const date = addDays(first.date, 7 * week);
         const start = week === 0 ? input.start : zonedToInstant(date, first.minute, tz);
-        const end = start + duration;
+        const end = allDay ? zonedToInstant(date, 1440, tz) : start + duration;
         const inTheWay = input.allowAppointments
           ? []
           : await this.inTheWay(tx, location, input.staffId, start, end);
