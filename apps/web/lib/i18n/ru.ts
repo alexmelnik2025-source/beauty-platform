@@ -1940,7 +1940,7 @@ export const ru: Dict = {
       noShowRebookOfferHint:
         'Клиент получает одно письмо «Запишитесь на новое время» со ссылкой на запись — один раз на визит.',
       tillDifference: '«Закрыть кассу»: предупредить, если разница наличных или карты больше',
-      tillDifferenceValue: '{amount} zł',
+      tillDifferenceValue: '{amount} {currency}',
       save: 'Сохранить',
       saved: 'Сохранено.',
     },

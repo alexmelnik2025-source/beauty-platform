@@ -1942,7 +1942,7 @@ export const en: Dict = {
       noShowRebookOfferHint:
         'The client gets one e-mail “Book a new date” with the booking link — once per visit.',
       tillDifference: '“Close the till”: warn when the cash or card difference is over',
-      tillDifferenceValue: '{amount} zł',
+      tillDifferenceValue: '{amount} {currency}',
       save: 'Save',
       saved: 'Saved.',
     },

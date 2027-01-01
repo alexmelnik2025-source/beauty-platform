@@ -6,6 +6,7 @@ import { ErrorBox, FieldError } from '@/components/ui';
 import { api } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
 import { useSubmitLock } from '@/lib/submit-lock';
+import { currencyLabel } from '@/lib/time';
 import type { StaffAlertSettings as Settings } from '@/lib/types';
 
 const SWITCHES = [
@@ -19,7 +20,7 @@ const SWITCHES = [
   'masterStatement',
   'noShowRebookOffer',
 ] as const;
-/** AU-C3: «Zamknij kasę» warns from this difference on (zł). */
+/** AU-C3: «Zamknij kasę» warns from this difference on (whole units of the salon currency). */
 const TILL_LIMITS = [5, 10, 20, 50, 100];
 const HOURS = [1, 2, 3, 4, 6, 8, 12, 24];
 
@@ -140,9 +141,12 @@ export function StaffAlertSettings() {
                 setSaved(false);
               }}
             >
-              {TILL_LIMITS.map((zl) => (
-                <option key={zl} value={zl * 100}>
-                  {fill(words.tillDifferenceValue, { amount: String(zl) })}
+              {TILL_LIMITS.map((amount) => (
+                <option key={amount} value={amount * 100}>
+                  {fill(words.tillDifferenceValue, {
+                    amount: String(amount),
+                    currency: currencyLabel(location.currency),
+                  })}
                 </option>
               ))}
             </select>

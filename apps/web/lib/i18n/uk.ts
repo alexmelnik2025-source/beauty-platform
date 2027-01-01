@@ -1931,7 +1931,7 @@ export const uk: Dict = {
       noShowRebookOfferHint:
         'Клієнт отримує один e-mail «Запишіться на новий час» з посиланням на запис — раз на візит.',
       tillDifference: '«Закрити касу»: попередити, коли різниця готівки або картки більша за',
-      tillDifferenceValue: '{amount} zł',
+      tillDifferenceValue: '{amount} {currency}',
       save: 'Зберегти',
       saved: 'Збережено.',
     },

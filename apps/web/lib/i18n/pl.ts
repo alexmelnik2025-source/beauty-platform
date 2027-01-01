@@ -1937,7 +1937,7 @@ export const pl = {
       noShowRebookOfferHint:
         'Klient dostaje jeden e-mail „Umów nowy termin” z linkiem do rezerwacji — raz na wizytę.',
       tillDifference: '„Zamknij kasę”: ostrzeż, gdy różnica gotówki lub karty przekracza',
-      tillDifferenceValue: '{amount} zł',
+      tillDifferenceValue: '{amount} {currency}',
       save: 'Zapisz',
       saved: 'Zapisano.',
     },
