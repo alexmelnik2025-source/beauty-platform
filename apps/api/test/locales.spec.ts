@@ -4,7 +4,7 @@ import { en } from '../../web/lib/i18n/en';
 import { de } from '../../web/lib/i18n/de';
 import { es } from '../../web/lib/i18n/es';
 import { fr } from '../../web/lib/i18n/fr';
-import { it } from '../../web/lib/i18n/it';
+import { it as italian } from '../../web/lib/i18n/it';
 import { lt } from '../../web/lib/i18n/lt';
 import { pl } from '../../web/lib/i18n/pl';
 import { pt } from '../../web/lib/i18n/pt';
@@ -25,7 +25,7 @@ function leafPaths(value: object, prefix = ''): string[] {
 describe('web translations', () => {
   it('keeps the same keys in every language', () => {
     const reference = leafPaths(pl);
-    for (const dict of [uk, ru, en, tr, sq, lt, de, fr, es, it, pt])
+    for (const dict of [uk, ru, en, tr, sq, lt, de, fr, es, italian, pt])
       expect(leafPaths(dict), dict.langName).toEqual(reference);
   });
 
