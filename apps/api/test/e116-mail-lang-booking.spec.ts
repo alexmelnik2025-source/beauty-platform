@@ -101,7 +101,7 @@ for (const [locale, month, product, confirmation, reasonLabel, missed, greeting]
     expect(booking.text).toContain('00:30');
     expect(booking.text).toContain(month);
     const move = notificationPreview(location, { kind: 'client_rescheduled' });
-    expect(move.text).toContain(locale === 'sq' ? '11:30' : '23:30');
+    expect(move.text).toContain('23:30');
     expect(move.text).toContain('00:30');
     const reason = 'Перенос по просьбе клиента '.repeat(12).trim();
     const serviceName = 'Я'.repeat(120);

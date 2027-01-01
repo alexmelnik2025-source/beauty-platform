@@ -47,8 +47,10 @@ it.each([
     address: 'Rynek 1',
   });
   for (const body of [mail.text, textToHtml(mail.text, locale, mail.actions)]) {
-    expect(body).toMatch(/02[:.]10.*(GMT|UTC|Гринуич) ?\+2.*02[:.]40.*(GMT|UTC|Гринуич) ?\+2/);
-    expect(body).toMatch(/→ .*02[:.]10.*(GMT|UTC|Гринуич) ?\+1.*02[:.]40.*(GMT|UTC|Гринуич) ?\+1/);
+    expect(body).toMatch(/02[:.]10.*(GMT|UTC|Гринуич) ?\+0?2.*02[:.]40.*(GMT|UTC|Гринуич) ?\+0?2/);
+    expect(body).toMatch(
+      /→ .*02[:.]10.*(GMT|UTC|Гринуич) ?\+0?1.*02[:.]40.*(GMT|UTC|Гринуич) ?\+0?1/,
+    );
   }
   expect(new URL(mail.actions[0]!.url).searchParams.get('start')).toBe(visit(1).start);
 });

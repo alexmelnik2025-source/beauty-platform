@@ -112,6 +112,7 @@ async function openScreen(
         salon,
         location,
         t: DICTIONARIES[pickLocale(language)],
+        locale: pickLocale(language),
         draft: new SalonDraft(settingsForm(location)),
         busy: false,
         blocked: true,
