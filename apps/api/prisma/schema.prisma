@@ -440,6 +440,7 @@ model Organization {
   loyaltyProgram  LoyaltyProgram?
   referralSettings ReferralSettings?
   referralCodes   ReferralCode[]
+  bookingBans     BookingBan[]
 
   @@map("organization")
 }
@@ -2011,6 +2012,22 @@ enum CancellationGuardAction {
   prepay
 
   @@map("cancellation_guard_action")
+}
+
+/// The salon's ban on online booking of a client who deleted their account. `mark` is an HMAC of the
+/// e-mail within this organization; no name, no phone and nothing that leads to the erased card.
+model BookingBan {
+  organizationId String            @map("organization_id") @db.Uuid
+  mark           String            @db.Char(64)
+  rule           CustomerGuardRule
+  /// The day only. Deleted after 24 months.
+  since          DateTime          @db.Date
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, mark])
+  @@index([since])
+  @@map("booking_ban")
 }
 
 /// Task Q9: "Zasady dla klienta" — what the salon decided for one client.

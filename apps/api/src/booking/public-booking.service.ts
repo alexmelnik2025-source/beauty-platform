@@ -15,6 +15,7 @@ import {
   type Service,
   type VerificationCode,
 } from '../generated/prisma/client';
+import { BookingBansService } from '../cancellation-guard/booking-bans.service';
 import { CancellationGuardService } from '../cancellation-guard/cancellation-guard.service';
 import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import { VisitCoupons } from '../loyalty/visit-coupons';
@@ -122,6 +123,7 @@ export class PublicBookingService {
     private readonly ledger: LoyaltyLedger,
     private readonly happyHours: HappyHoursService,
     private readonly guard: CancellationGuardService,
+    private readonly bans: BookingBansService,
   ) {}
 
   async findBookable(slug: string): Promise<Location> {
@@ -1034,6 +1036,7 @@ export class PublicBookingService {
         ? { name, phone: contact.phone, locale: contact.locale, ...wishes }
         : {},
     });
+    if (emailConfirmed) await this.bans.putOnCard(tx, customer);
     await tx.consentRecord.createMany({
       data: [
         {
@@ -1217,6 +1220,7 @@ export class PublicBookingService {
     payNoticeAccepted: boolean | null,
   ): Promise<{ needsApproval: boolean; owedGrosze: number | null }> {
     const organizationId = hold.location.organizationId;
+    const ban = emailConfirmed ? await this.keptBan(organizationId, contact.email) : null;
     const customers = await this.prisma.customer.findMany({
       where: {
         organizationId,
@@ -1231,12 +1235,13 @@ export class PublicBookingService {
       mark = await this.guard.check(hold.locationId, customer.id);
       if (mark) break;
     }
-    if (!mark) return { needsApproval: false, owedGrosze: null };
-    if (mark.action === 'approval') return { needsApproval: true, owedGrosze: null };
-    if (mark.action === 'prepay' && payNoticeAccepted) {
+    if (!mark && !ban) return { needsApproval: false, owedGrosze: null };
+    if ((mark?.action ?? ban?.rule) === 'approval')
+      return { needsApproval: true, owedGrosze: null };
+    if (mark?.action === 'prepay' && payNoticeAccepted) {
       return { needsApproval: false, owedGrosze: mark.noShowAmountGrosze };
     }
-    if (mark.action === 'prepay' && payNoticeAccepted === false)
+    if (mark?.action === 'prepay' && payNoticeAccepted === false)
       throw payFirst(mark, hold, emailConfirmed);
     await this.prisma.appointment.updateMany({
       where: {
@@ -1247,7 +1252,7 @@ export class PublicBookingService {
       },
       data: { status: 'expired' },
     });
-    if (mark.action === 'phone_only') {
+    if (!mark || mark.action === 'phone_only') {
       throw new AppException(
         HttpStatus.FORBIDDEN,
         'BOOKING_PHONE_ONLY',
@@ -1255,6 +1260,23 @@ export class PublicBookingService {
       );
     }
     throw payFirst(mark, hold, emailConfirmed);
+  }
+
+  /**
+   * The salon's ban from before this client deleted their account. When the salon has a card with
+   * the e-mail already, the ban moves onto it first, so that it can be seen and lifted there.
+   */
+  private async keptBan(organizationId: string, email: string) {
+    const ban = await this.bans.find(organizationId, email);
+    if (!ban) return null;
+    return this.prisma.$transaction(async (tx) => {
+      const card = await tx.customer.findUnique({
+        where: { organizationId_email: { organizationId, email } },
+      });
+      if (!card) return ban;
+      await this.bans.putOnCard(tx, card);
+      return null;
+    });
   }
 
   /** Share one budget across preview, confirmation and later application. */

@@ -63,6 +63,11 @@ export const accountDeletionPreviewSchema = responseSchema(
     waitlist: z
       .array(z.strictObject({ salonName, serviceName: z.string(), date: z.string() }))
       .describe('Places on waiting lists: closed'),
+    banKept: z
+      .boolean()
+      .describe(
+        'A salon keeps its limit on online booking for 24 months, without the name; not said which',
+      ),
   }),
 );
 export type AccountDeletionPreview = z.infer<typeof accountDeletionPreviewSchema>;

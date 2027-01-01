@@ -5,6 +5,7 @@ import type { MembershipContext } from '../common/request-context';
 import type { CancellationGuard, CustomerGuardRule, Prisma } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { BookingBansService } from './booking-bans.service';
 import type {
   CancellationGuardResponse,
   GuardedClientResponse,
@@ -129,6 +130,7 @@ export class CancellationGuardService {
     private readonly prisma: PrismaService,
     private readonly access: LocationAccessService,
     private readonly audit: AuditService,
+    private readonly bans: BookingBansService,
   ) {}
 
   async get(m: MembershipContext, locationId: string): Promise<CancellationGuardResponse> {
@@ -339,6 +341,7 @@ export class CancellationGuardService {
           where: { id: customerId },
           data: { guardRule: input.rule, version: { increment: 1 } },
         });
+        await this.bans.forget(tx, m.organizationId, current.email);
         await this.audit.record(
           {
             organizationId: m.organizationId,
@@ -387,10 +390,10 @@ export class CancellationGuardService {
   private async customerOf(
     m: MembershipContext,
     customerId: string,
-  ): Promise<{ guardRule: CustomerGuardRule }> {
+  ): Promise<{ guardRule: CustomerGuardRule; email: string | null }> {
     const customer = await this.prisma.customer.findFirst({
       where: { id: customerId, ...visibleCustomers(m) },
-      select: { guardRule: true },
+      select: { guardRule: true, email: true },
     });
     if (!customer) throw notFound('Customer');
     return customer;

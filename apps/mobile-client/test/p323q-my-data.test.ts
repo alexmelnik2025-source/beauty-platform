@@ -49,6 +49,7 @@ const data = {
   favorites: [],
   basket: [],
   orders: [],
+  bookingBans: [],
   sessions: [],
 } satisfies ClientDataExport;
 

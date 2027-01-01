@@ -7,6 +7,7 @@ import { ClientShippingController } from './client-shipping.controller';
 import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { BookingModule } from '../booking/booking.module';
+import { CancellationGuardModule } from '../cancellation-guard/cancellation-guard.module';
 import { LoyaltyModule } from '../loyalty/loyalty.module';
 import { ReviewsModule } from '../reviews/reviews.module';
 import { ShopModule } from '../shop/shop.module';
@@ -32,6 +33,7 @@ import { ClientVouchersService } from './client-vouchers.service';
 @Module({
   imports: [
     BookingModule,
+    CancellationGuardModule,
     LoyaltyModule,
     WaitlistModule,
     ReviewsModule,

@@ -18,6 +18,7 @@ const empty: AccountDeletion = {
   products: [],
   voucherOrders: [],
   waitlist: [],
+  banKept: false,
 };
 const visit = {
   customerName: null,
@@ -47,6 +48,13 @@ it('an empty account says only what disappears and what the salon keeps', () => 
   expect(blockers).toEqual([]);
   expect(details.map((row) => row.key)).toEqual(['gone', 'kept']);
   expect(deletedText([], 'pl')).toEqual([]);
+});
+
+it('says that a limit on online booking stays only when there is one, and not where', () => {
+  const kept = (banKept: boolean) =>
+    deletionText({ ...empty, banKept, visits: [visit] }, 'pl').details.at(-1)?.lines;
+  expect(kept(false)).toEqual([deleteAccountWords.pl.keptText]);
+  expect(kept(true)).toEqual([deleteAccountWords.pl.keptText, deleteAccountWords.pl.banKept]);
 });
 
 it('never adds up two currencies and names the salons when there are several', () => {

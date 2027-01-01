@@ -3,6 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { CustomerPrivacyService } from '../booking/customer-privacy.service';
 import { PublicBookingService } from '../booking/public-booking.service';
+import { BookingBansService, isBan } from '../cancellation-guard/booking-bans.service';
 import { AppException } from '../common/app-exception';
 import { hashToken } from '../common/crypto';
 import { sameText } from '../common/same-text';
@@ -66,6 +67,7 @@ export class AccountDeletionService {
     private readonly privacy: CustomerPrivacyService,
     private readonly ledger: LoyaltyLedger,
     private readonly shipping: ShippingService,
+    private readonly bans: BookingBansService,
   ) {}
 
   async preview(auth: ClientAuth): Promise<AccountDeletionPreview> {
@@ -174,6 +176,7 @@ export class AccountDeletionService {
 
     for (const card of cards) {
       await this.ledger.forfeit(tx, card.id);
+      await this.bans.keep(tx, card, email);
       // The salon's own erasure, with the owner's right to it: the client asks for it directly.
       const salon = { organizationId: card.organizationId, role: 'owner' as const };
       await this.privacy.erase(tx, salon, null, card.id, { version: card.version });
@@ -261,6 +264,7 @@ export class AccountDeletionService {
         organizationId: true,
         version: true,
         name: true,
+        guardRule: true,
         organization: {
           select: {
             locations: { select: { name: true, currency: true }, orderBy: { createdAt: 'asc' } },
@@ -363,6 +367,8 @@ export class AccountDeletionService {
     }
 
     const others = await this.otherNames(db, email, cards);
+    const ban =
+      cards.some((c) => isBan(c.guardRule)) || (await this.bans.ofClient(email, db)).length > 0;
     const preview = {
       blockers: [
         ...ahead
@@ -422,6 +428,7 @@ export class AccountDeletionService {
         serviceName: e.service.name,
         date: dateString(e.date),
       })),
+      banKept: ban,
     };
     return { preview, visits, cards, orders, products };
   }

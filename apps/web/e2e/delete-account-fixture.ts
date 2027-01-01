@@ -15,6 +15,7 @@ const nothing = {
   products: [],
   voucherOrders: [],
   waitlist: [],
+  banKept: false,
 } satisfies AccountDeletion;
 
 const visit = {
@@ -82,6 +83,7 @@ export const manySalons: AccountDeletion = {
   products: [{ salonName: SALON, name: 'Matt clay 100 ml', quantity: 2 }],
   voucherOrders: [{ salonName: SALON, amountGrosze: 5000, currency: 'USD' }],
   waitlist: [{ salonName: SALON, serviceName: 'Haircut', date: '2027-01-15' }],
+  banKept: true,
 };
 
 export const blocked: AccountDeletion = {

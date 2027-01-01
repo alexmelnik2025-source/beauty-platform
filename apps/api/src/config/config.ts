@@ -58,7 +58,10 @@ const configSchema = z
      */
     TRUST_PROXY: nonNegativeSetting(5).default(0),
     DATABASE_URL: postgresUrl,
-    /** HMAC key for access tokens. Generate: openssl rand -base64 48 */
+    /**
+     * HMAC key for access tokens. Generate: openssl rand -base64 48. Changing it also makes the
+     * salons forget the bans on online booking of clients who deleted their accounts.
+     */
     JWT_ACCESS_SECRET: secret,
     /** Base URL of the owner web app; used in links inside emails. */
     APP_WEB_URL: webUrl

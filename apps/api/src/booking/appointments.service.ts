@@ -4,6 +4,7 @@ import { checkout, checkoutLines, extraServices, undoCheckout } from './checkout
 import { completionCutoffs } from './auto-complete.service';
 import { toWishes } from './visit-wishes';
 import { HttpStatus, Injectable } from '@nestjs/common';
+import { BookingBansService } from '../cancellation-guard/booking-bans.service';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
 import type {
@@ -146,6 +147,7 @@ export class AppointmentsService {
     private readonly ledger: LoyaltyLedger,
     private readonly visitCoupons: VisitCoupons,
     private readonly happyHours: HappyHoursService,
+    private readonly bans: BookingBansService,
   ) {}
 
   async list(
@@ -1424,9 +1426,10 @@ export class AppointmentsService {
     // A booking is not a card edit. Concurrent bookings with the same new email
     // can share the winning insert without overwriting its contact details.
     await tx.customer.createMany({ data: [{ organizationId, ...c }], skipDuplicates: true });
-    return tx.customer.findUniqueOrThrow({
+    const card = await tx.customer.findUniqueOrThrow({
       where: { organizationId_email: { organizationId, email: c.email } },
     });
+    return this.bans.putOnSalonsCard(tx, card);
   }
 
   private async notifyClient(

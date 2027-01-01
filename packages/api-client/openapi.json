@@ -29495,6 +29495,10 @@
               "additionalProperties": false
             },
             "description": "Places on waiting lists: closed"
+          },
+          "banKept": {
+            "type": "boolean",
+            "description": "A salon keeps its limit on online booking for 24 months, without the name; not said which"
           }
         },
         "required": [
@@ -29509,7 +29513,8 @@
           "orders",
           "products",
           "voucherOrders",
-          "waitlist"
+          "waitlist",
+          "banKept"
         ],
         "additionalProperties": false
       },
@@ -31489,6 +31494,41 @@
             },
             "description": "Task A21: shop orders, a row per salon; rows ordered at once share `orderId`"
           },
+          "bookingBans": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "company": {
+                  "type": "string"
+                },
+                "rule": {
+                  "type": "string",
+                  "enum": [
+                    "phone_only",
+                    "approval"
+                  ],
+                  "description": "phone_only: books by phone; approval: the salon confirms each booking"
+                },
+                "since": {
+                  "type": "string",
+                  "description": "YYYY-MM-DD"
+                },
+                "until": {
+                  "type": "string",
+                  "description": "YYYY-MM-DD, deleted then"
+                }
+              },
+              "required": [
+                "company",
+                "rule",
+                "since",
+                "until"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Limits on online booking that salons kept when an earlier account with this e-mail was deleted: an irreversible mark of the e-mail, without a name or a phone"
+          },
           "sessions": {
             "type": "array",
             "items": {
@@ -31536,6 +31576,7 @@
           "favorites",
           "basket",
           "orders",
+          "bookingBans",
           "sessions"
         ],
         "additionalProperties": false

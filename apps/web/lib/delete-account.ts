@@ -102,7 +102,7 @@ export function deletionText(data: AccountDeletion, w: DeleteAccountWords, tag: 
   const details: DeletionRow[] = [
     { key: 'gone', title: w.gone, lines: [w.goneText] },
     ...(cancelled.length ? [{ key: 'cancelled', title: w.cancelled, lines: cancelled }] : []),
-    { key: 'kept', title: w.kept, lines: [w.keptText] },
+    { key: 'kept', title: w.kept, lines: [w.keptText, ...(data.banKept ? [w.banKept] : [])] },
   ];
   const blockers = data.blockers.map((b) =>
     b.kind === 'order_shipped'

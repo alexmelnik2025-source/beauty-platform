@@ -100,7 +100,7 @@ export function deletionText(data: AccountDeletion, locale: Locale) {
   const details: Row[] = [
     { key: 'gone', title: w.gone, lines: [w.goneText] },
     ...(cancelled.length ? [{ key: 'cancelled', title: w.cancelled, lines: cancelled }] : []),
-    { key: 'kept', title: w.kept, lines: [w.keptText] },
+    { key: 'kept', title: w.kept, lines: [w.keptText, ...(data.banKept ? [w.banKept] : [])] },
   ];
 
   const blockers = data.blockers.map((b) =>
