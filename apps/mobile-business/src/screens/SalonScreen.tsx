@@ -42,7 +42,7 @@ import { SalonCurrencyContext, useSalonCountries } from '../useSalonCountries';
 import { currencyName, matching, salonTimeZones } from '../country';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
-import { fill, type Dictionary } from '../i18n';
+import { addressWords, fill, type Dictionary } from '../i18n';
 import { LEGAL_KEYS, salonChanges, saveProblem, type SalonProblem } from '../salon';
 import {
   BusinessNetworkContext,
@@ -571,12 +571,13 @@ export function SalonScreen(props: {
 
   // The server keeps what the ready legal texts need while clients book online.
   const [legalLoss, setLegalLoss] = useState<'contact' | 'country' | null>(null);
+  const place = addressWords(locale, form?.country ?? '');
   const problems: Record<FieldProblem, string> = {
     name: s.badName,
-    address: s.badAddress,
+    address: place.badAddress,
     city: s.badCity,
     state: stateWords[locale].choose,
-    postalCode: s.badPostalCode,
+    postalCode: place.badPostalCode,
     phone: legalLoss === 'contact' ? t.settings.legal.keepContact : phoneExample(s.badPhone),
     email: legalLoss === 'contact' ? t.settings.legal.keepContact : t.clientCard.badEmail,
     lead: s.badLead,
@@ -1224,7 +1225,7 @@ export function SalonScreen(props: {
               details: () => (
                 <Card>
                   {field('name', s.name, { maxLength: 100 })}
-                  {field('addressLine', s.address, { maxLength: 200 })}
+                  {field('addressLine', place.address, { maxLength: 200 })}
                   {field('city', s.city, { maxLength: 100 })}
                   {form.country === 'US' && (
                     <StateField
@@ -1238,7 +1239,7 @@ export function SalonScreen(props: {
                       }
                     />
                   )}
-                  {field('postalCode', s.postalCode, {
+                  {field('postalCode', place.postalCode, {
                     maxLength: 12,
                   })}
                   {field('phone', s.phone, {

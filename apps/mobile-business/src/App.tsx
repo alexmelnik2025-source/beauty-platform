@@ -103,6 +103,8 @@ export default function App() {
       ),
     [network],
   );
+  // Before any word, time or price is read: a salon in the USA has its own way.
+  showFor(stage.kind === 'day' ? (stage.salon.timeZone ?? null) : null, locale);
   const t = DICTIONARIES[locale];
 
   const applyLocale = useCallback(
@@ -308,9 +310,6 @@ export default function App() {
       subscription.remove();
     };
   }, [api, network, salon]);
-
-  // Before the screens below draw a time or a price: a salon in the USA reads them its own way.
-  showFor(salon?.timeZone ?? null, locale);
 
   const openFreshSalonList = useCallback(() => {
     setPendingOrganization(null);

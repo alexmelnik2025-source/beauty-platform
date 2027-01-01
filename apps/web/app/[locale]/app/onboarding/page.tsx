@@ -1,5 +1,6 @@
 'use client';
 
+import { US_ADDRESS } from '@/lib/i18n/american';
 import { useState, type FormEvent } from 'react';
 import { AuthPage } from '@/components/AuthPage';
 import { FieldError } from '@/components/ui';
@@ -97,6 +98,15 @@ export default function OnboardingPage() {
     if (first) form?.querySelector<HTMLElement>(`[name="${first}"]`)?.focus();
   }
 
+  const place =
+    american && locale === 'en'
+      ? US_ADDRESS
+      : {
+          address: t.onboarding.address,
+          postalCode: t.onboarding.postalCode,
+          postalCodeInvalid: t.settings.postalCodeInvalid,
+        };
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formEl = e.currentTarget;
@@ -110,7 +120,7 @@ export default function OnboardingPage() {
     }
     const postal = form.postalCode.trim();
     if (postal && market && !new RegExp(market.postalCodePattern).test(postal)) {
-      found.postalCode = t.settings.postalCodeInvalid;
+      found.postalCode = place.postalCodeInvalid;
     }
     if (Object.keys(found).length > 0) {
       show(found, formEl);
@@ -172,7 +182,7 @@ export default function OnboardingPage() {
             fields.map((key) => [
               key,
               key === 'postalCode'
-                ? t.settings.postalCodeInvalid
+                ? place.postalCodeInvalid
                 : key === 'state'
                   ? stateWords[locale].choose
                   : t.onboarding.fieldRequired,
@@ -232,7 +242,7 @@ export default function OnboardingPage() {
           {fieldError('locationName')}
         </label>
         <label className="field">
-          <span>{t.onboarding.address}</span>
+          <span>{place.address}</span>
           <input
             required
             value={form.addressLine}
@@ -248,7 +258,7 @@ export default function OnboardingPage() {
             {fieldError('city')}
           </label>
           <label className="field">
-            <span>{t.onboarding.postalCode}</span>
+            <span>{place.postalCode}</span>
             <input
               required
               value={form.postalCode}

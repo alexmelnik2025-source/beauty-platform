@@ -19,7 +19,7 @@ import { useSalonCountries } from '../useSalonCountries';
 import { errorText } from '../errors';
 import { useBackButton, useLeaveCheck } from './SaveBar';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
-import { fill, type Dictionary } from '../i18n';
+import { addressWords, fill, type Dictionary } from '../i18n';
 import {
   recoveredOrganization,
   type OrganizationAttempt,
@@ -276,16 +276,17 @@ function NewSalonFormScreen(props: NewSalonProps) {
     />
   );
 
+  const place = addressWords(locale, form.country);
   const problems: Record<NewSalonProblem | ChoiceKey, string> = {
     timezone: copy.badZone,
     country: labels.invalid,
     company: labels.choose,
     orgName: n.badOrgName,
     locationName: n.badLocationName,
-    address: t.salon.badAddress,
+    address: place.badAddress,
     city: t.salon.badCity,
     state: stateWords[locale].choose,
-    postalCode: dashed ? n.badPostalCodePl : t.salon.badPostalCode,
+    postalCode: dashed ? n.badPostalCodePl : place.badPostalCode,
   };
 
   function showProblem(next: NewSalonProblem) {
@@ -527,7 +528,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
       <Card>
         {field('orgName', n.orgName, { maxLength: 120, hint: n.orgNameHint })}
         {field('locationName', n.locationName, { maxLength: 100, hint: n.locationNameHint })}
-        {field('addressLine', t.salon.address, { maxLength: 200 })}
+        {field('addressLine', place.address, { maxLength: 200 })}
         {field('city', t.salon.city, { maxLength: 100 })}
         {form.country === 'US' &&
           choice(
@@ -538,7 +539,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
               stateWords[locale].choose,
             stateWords[locale].hint,
           )}
-        {field('postalCode', t.salon.postalCode, {
+        {field('postalCode', place.postalCode, {
           maxLength: 12,
           numeric: dashed,
           placeholder: dashed ? '00-000' : undefined,

@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 import { intlLocale } from '../american';
 import { dateFormatter } from '../dateFormatter';
 import type { Locale } from '../api';
@@ -1246,3 +1247,26 @@ export function reportPointTitle(key: string, locale: Locale) {
   }).format(date);
   return title.charAt(0).toLocaleUpperCase(locale) + title.slice(1);
 }
+
+speakAmerican(reportLabels, {
+  en: {
+    payments: 'Payments and register',
+    paid: ['paid appointment', 'paid appointments', 'paid appointments'],
+    visits: ['appointment', 'appointments', 'appointments'],
+    inventory: 'Inventory count',
+    busyHoursHint: 'Appointment start times, excluding cancellations.',
+    productsHint: 'Sales at appointments, separate from services.',
+    deliveriesHint: 'Only known current costs.',
+    newcomersHint: 'First appointment during the selected period.',
+    overdueClientsHint: '3+ appointments, past the usual interval, no next booking.',
+    onceClientsHint: 'One appointment 1–12 months ago, no next booking.',
+    leadHint: 'Excludes cancellations and entries after the appointment.',
+    ratingsHint: 'Reviews of appointments during this period.',
+    vouchersHint: 'Gift card revenue is counted at sale.',
+    csvHint: 'Appointments without client contact details.',
+    tillCsvHint: 'Cash in, cash out and register closeouts.',
+  },
+  es: {
+    vouchersHint: 'El ingreso se cuenta al vender la tarjeta de regalo.',
+  },
+});

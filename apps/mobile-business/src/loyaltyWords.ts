@@ -4,13 +4,19 @@ import { pluralForm } from './plural';
 
 export const loyaltyWords = {
   pl: DICTIONARIES.pl.loyalty.editor,
-  en: DICTIONARIES.en.loyalty.editor,
+  // Read each time: a salon in the USA has its own words.
+  get en() {
+    return DICTIONARIES.en.loyalty.editor;
+  },
   uk: DICTIONARIES.uk.loyalty.editor,
   ru: DICTIONARIES.ru.loyalty.editor,
   lt: DICTIONARIES.lt.loyalty.editor,
   de: DICTIONARIES.de.loyalty.editor,
   fr: DICTIONARIES.fr.loyalty.editor,
-  es: DICTIONARIES.es.loyalty.editor,
+  // Read each time: a salon in the USA has its own words.
+  get es() {
+    return DICTIONARIES.es.loyalty.editor;
+  },
   it: DICTIONARIES.it.loyalty.editor,
   pt: DICTIONARIES.pt.loyalty.editor,
   lv: DICTIONARIES.lv.loyalty.editor,

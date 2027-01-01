@@ -1,3 +1,4 @@
+import { speakAmerican } from './americanWords';
 import { clockText } from './american';
 import {
   ApiError,
@@ -199,3 +200,7 @@ export function displayedEntry(api: BusinessApi, entry: WaitlistEntry): Waitlist
     ? { ...entry, status: 'booked' }
     : entry;
 }
+
+speakAmerican(waitlistChanged, {
+  es: 'La lista de espera ha cambiado. Vuelva a la lista y verifique el estado del cliente.',
+});

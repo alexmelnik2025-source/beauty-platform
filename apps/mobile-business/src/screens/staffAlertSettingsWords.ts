@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 export const alertSettingsWords = {
   pl: {
     conflict: 'Ktoś zmienił ustawienia. Sprawdź najnowsze wartości przed zapisaniem.',
@@ -578,3 +579,24 @@ export const alertSettingsWords = {
     saved: 'Mentve.',
   },
 } as const;
+
+speakAmerican(alertSettingsWords, {
+  en: {
+    morningSummary:
+      'Plan of the day at 8:30 AM — appointments, new clients, drinks, products to prepare (each specialist gets their own day)',
+    unclosedVisits: 'At 10:00 PM — today’s appointments that are not closed',
+    shopOrders: 'A new shop order, and an order canceled by the client',
+    syncFailure: 'Sync with Base failed twice in a row (owner, also by email)',
+    monthlySummary:
+      'Summary of the month on the 1st at 9:00 AM — revenue, payouts, no-shows (owner, also by email)',
+    masterStatement:
+      'A statement for each specialist on the 1st at 9:00 AM — only their appointments and payout (also by email)',
+    noShowRebookOffer: '“Offer a new time” button on a “No-show” appointment',
+    noShowRebookOfferHint: 'The client receives one email with a booking link per appointment.',
+    tillDifference: '“Close out the register”: warn when the cash or card difference is over',
+  },
+  es: {
+    conflict: 'Alguien cambió los ajustes. Verifique los valores más recientes antes de guardar.',
+    unclosedVisits: 'A las 10:00 p. m.: citas de hoy sin cerrar',
+  },
+});

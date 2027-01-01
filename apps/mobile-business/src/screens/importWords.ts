@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 import type { Locale } from '../api';
 import { pluralForm } from '../plural';
 
@@ -861,3 +862,9 @@ export function foundProducts(locale: Locale, n: number) {
     .replace('{n}', String(n))
     .replace('{products}', nouns[locale][form === 'other' ? 'many' : form]);
 }
+
+speakAmerican(importWords, {
+  en: {
+    CARD_UNLINKED: 'The salon removed the catalog link',
+  },
+});

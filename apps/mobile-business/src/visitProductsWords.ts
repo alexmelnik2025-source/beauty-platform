@@ -2,7 +2,10 @@ import { DICTIONARIES } from './i18n';
 
 export const visitProductsWords = {
   pl: DICTIONARIES.pl.visit.wantsToBuy,
-  en: DICTIONARIES.en.visit.wantsToBuy,
+  // Read each time: a salon in the USA has its own words.
+  get en() {
+    return DICTIONARIES.en.visit.wantsToBuy;
+  },
   uk: DICTIONARIES.uk.visit.wantsToBuy,
   ru: DICTIONARIES.ru.visit.wantsToBuy,
   tr: 'Müşterinin satın almak istediği ürün:',
@@ -10,7 +13,10 @@ export const visitProductsWords = {
   lt: DICTIONARIES.lt.visit.wantsToBuy,
   de: DICTIONARIES.de.visit.wantsToBuy,
   fr: DICTIONARIES.fr.visit.wantsToBuy,
-  es: DICTIONARIES.es.visit.wantsToBuy,
+  // Read each time: a salon in the USA has its own words.
+  get es() {
+    return DICTIONARIES.es.visit.wantsToBuy;
+  },
   it: DICTIONARIES.it.visit.wantsToBuy,
   pt: DICTIONARIES.pt.visit.wantsToBuy,
   lv: DICTIONARIES.lv.visit.wantsToBuy,

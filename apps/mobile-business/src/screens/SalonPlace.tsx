@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import type { Locale } from '../api';
@@ -226,6 +227,16 @@ export const placeWords = {
     show: 'Megjelenítés térképen',
   },
 } satisfies Record<Locale, Record<string, string>>;
+
+speakAmerican(placeWords, {
+  es: {
+    found: 'Encontrado. Verifique el lugar en el mapa y guarde.',
+    unknown:
+      'El mapa no reconoce esta dirección. Verifique la calle, el número y la ciudad o ingrese las coordenadas abajo.',
+    failed: 'No se pudo verificar la dirección. Inténtelo de nuevo.',
+    noAddress: 'Ingrese primero la calle con el número y la ciudad.',
+  },
+});
 
 /** The salon's place for the clients' map, from the address it has already typed (28.12.2026). */
 export function SalonPlace({
