@@ -13,8 +13,12 @@ export function serverNow(): number {
   return Date.now() + offset;
 }
 
-/** Reads the time of a fresh answer. Never pass an answer that could come from a cache. */
+/**
+ * Reads the time of a fresh answer. Never pass an answer that could come from a cache. Phones only:
+ * a browser hides this header from another address, so there the time would depend on the setup.
+ */
 export function readServerClock(response: Response, sentAt: number) {
+  if (typeof document !== 'undefined') return;
   const now = Date.now();
   const time = Date.parse(response.headers?.get('date') ?? '');
   if (!Number.isFinite(time) || now < sentAt || now - sentAt > MAX_WAIT) return;
