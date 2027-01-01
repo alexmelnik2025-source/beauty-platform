@@ -81,8 +81,8 @@ describe('the booking code', () => {
     const before = await stored();
     vi.spyOn(by === 'sms' ? ctx.sms : ctx.mail, 'send').mockRejectedValueOnce(new Error('down'));
     const failed = await send({ codeChannel: by, name: 'Ktoś Inny', locale: 'uk' });
-    expect(failed.status).toBe(by === 'sms' ? 503 : 500);
-    if (by === 'sms') expectError(failed.body, 'SMS_UNAVAILABLE');
+    expect(failed.status).toBe(503);
+    expectError(failed.body, by === 'sms' ? 'SMS_UNAVAILABLE' : 'EMAIL_UNAVAILABLE');
     expect(await stored()).toEqual(before);
     const done = await confirm(code).expect(200);
     expect(done.body.appointment.status).toBe('confirmed');
@@ -116,7 +116,7 @@ describe('the booking code', () => {
       await send({ name: 'Anna Nowa' }).expect(202);
       throw new Error('down');
     });
-    await send().expect(500);
+    await send().expect(503);
     expect((await stored()).holdContact).toMatchObject({ name: 'Anna Nowa' });
     expect((await stored()).verificationCode?.sendCount).toBe(2);
     await confirm(lastCode(CLIENT.email)).expect(200);
@@ -144,7 +144,9 @@ describe('sign-in and registration', () => {
       .expect(400);
     const before = await row();
     ctx.mail.failNext(1);
-    await ctx.http().post(request).send({ email }).expect(500);
+    // The staff answer never tells whether the address is known.
+    const status = who === 'staff' ? 202 : 503;
+    await ctx.http().post(request).send({ email }).expect(status);
     expect(await row()).toEqual(before);
     await ctx.http().post(verify).send({ email, code, clientType: 'mobile' }).expect(200);
   });
@@ -212,12 +214,12 @@ describe('the shop', () => {
         .post(`/v1/public/locations/${salon.slug}/shop/orders/code`)
         .send({ email: CLIENT.email });
     ctx.mail.failNext(1);
-    await send().expect(500);
+    await send().expect(503);
     expect(await ctx.prisma.shopOrderCode.count()).toBe(0);
     await send().expect(202);
     const before = await ctx.prisma.shopOrderCode.findMany();
     ctx.mail.failNext(1);
-    await send().expect(500);
+    await send().expect(503);
     expect(await ctx.prisma.shopOrderCode.findMany()).toEqual(before);
   });
 

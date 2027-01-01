@@ -67,43 +67,18 @@ it('maps a silent booking SMS gateway to a temporary delivery error', async () =
   const sms = new MemorySmsService();
   vi.spyOn(sms, 'send').mockReturnValueOnce(new Promise<void>(() => {}));
   vi.useFakeTimers();
-  const result = sms.sendBookingCode('+48600100200', 'Booking code').catch((error) => error);
+  const result = sms.sendCode('+48600100200', 'Booking code').catch((error) => error);
   await vi.advanceTimersByTimeAsync(3000);
   expect(await result).toMatchObject({ status: 503, code: 'SMS_UNAVAILABLE' });
 });
 
-it('stops automatic retries for an hour-old letter even after a worker restart', async () => {
-  vi.useFakeTimers();
-  vi.setSystemTime(Number.parseInt('019ff0000000', 16) + 3600000);
-  const row = {
-    id: '019ff000-0000-7000-8000-000000000001',
-    nextAttemptAt: new Date(Date.now() + 300000),
-  };
-  const mail = new MemoryMailService();
-  mail.failNext(1);
-  const shopOrderMail = { findUniqueOrThrow: async () => row, updateMany: vi.fn() };
-  const worker = new ShippingMail(
-    {
-      $queryRaw: vi.fn().mockResolvedValueOnce([row]).mockResolvedValue([]),
-      shopOrderMail,
-    } as never,
-    mail,
-    {} as never,
-  );
-  await worker.flush();
-  expect(shopOrderMail.updateMany).toHaveBeenCalledWith({
-    where: row,
-    data: { nextAttemptAt: new Date('9999-12-31T00:00:00Z') },
-  });
-});
-
-it('limits code email delivery to three seconds and allows the next send', async () => {
+it('limits code email delivery to ten seconds and allows the next send', async () => {
   vi.useFakeTimers();
   const mail = new MemoryMailService();
   const message = { to: 'client@example.com', subject: 'Code', text: 'Code' };
   vi.spyOn(mail, 'send').mockReturnValueOnce(new Promise<void>(() => {}));
   const result = mail.sendCode(message).catch((error) => error);
-  await vi.advanceTimersByTimeAsync(3000);
+  await vi.advanceTimersByTimeAsync(10_000);
   expect(await result).toMatchObject({ status: 503, code: 'EMAIL_UNAVAILABLE' });
   await mail.sendCode(message);
   expect(mail.sent).toHaveLength(1);

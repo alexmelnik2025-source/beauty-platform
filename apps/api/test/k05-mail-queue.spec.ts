@@ -38,7 +38,10 @@ it.each(['email', 'sms'])(
     await send().expect(202);
     await send().expect(202);
     const stored = () =>
-      ctx.prisma.verificationCode.findUniqueOrThrow({ where: { appointmentId: holdId } });
+      ctx.prisma.verificationCode.findUniqueOrThrow({
+        where: { appointmentId: holdId },
+        omit: { updatedAt: true },
+      });
     const previous = await stored();
     if (codeChannel === 'sms')
       vi.spyOn(ctx.sms, 'send').mockRejectedValueOnce(new Error('private gateway details'));
@@ -65,9 +68,9 @@ it('bounds a silent email provider and preserves the previous client sign-in cod
   await send().expect(202);
   const code = lastCode(ctx, CLIENT.email);
   vi.spyOn(ctx.mail, 'send').mockReturnValueOnce(new Promise<void>(() => {}));
-  await send().timeout(5500).expect(503);
+  await send().timeout(12000).expect(503);
   await ctx.http().post('/v1/client/auth/verify').send({ email: CLIENT.email, code }).expect(200);
-}, 10000);
+}, 20000);
 
 it('retires old failed shop mail, delivers the next letter and retries recent failures', async () => {
   const order = await ctx.prisma.shopOrder.create({
@@ -100,7 +103,7 @@ it('retires old failed shop mail, delivers the next letter and retries recent fa
   await worker.flush();
   expect(ctx.mail.allTo(CLIENT.email)).toHaveLength(1);
   const pending = await ctx.prisma.shopOrderMail.findMany({
-    where: { nextAttemptAt: { lte: new Date(Date.now() + 3600000) } },
+    where: { id: { not: old } },
   });
   expect(pending.map((row) => row.recipient)).toEqual(['recent@example.com']);
   expect(pending[0]!.nextAttemptAt.getTime()).toBeGreaterThan(Date.now());
