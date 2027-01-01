@@ -33,7 +33,7 @@ export function HoldExtend({
   const b = t.booking;
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
-  /** Extended 10 times, or the salon takes no more bookings for this start. */
+  /** Extended 10 times, or the visit should have started already. */
   const [over, setOver] = useState(false);
   const [extended, setExtended] = useState(false);
   const strip = useRef<HTMLDivElement>(null);

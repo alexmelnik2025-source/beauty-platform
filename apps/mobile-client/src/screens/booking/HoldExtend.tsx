@@ -37,7 +37,7 @@ export function HoldExtend(props: {
   const [ending, setEnding] = useState<'two' | 'less' | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
-  /** Extended 10 times, or the salon takes no more bookings for this start. */
+  /** Extended 10 times, or the visit should have started already. */
   const [over, setOver] = useState(false);
   useEffect(() => {
     const update = () => {

@@ -521,15 +521,21 @@ describe('"2 minutes left. Extend?"', () => {
     expect(await visitRow(holdId)).toMatchObject({ holdExpiresAt: end, holdExtensions: 10 });
   });
 
-  it('not when the start can no longer be booked online', async () => {
+  it('the minimum notice of the salon does not matter, only a start in the past does', async () => {
     const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
-    await endsIn(holdId, 100);
     await ctx.prisma.location.update({
       where: { id: locationId },
       data: { minLeadMinutes: 7 * 24 * 60 },
     });
+    await endsIn(holdId, 100);
+    await extend(holdId, holdToken).expect(200);
+    await endsIn(holdId, 100);
+    await ctx.prisma.appointment.update({
+      where: { id: holdId },
+      data: { startAt: new Date(Date.now() - 1000) },
+    });
     expectError((await extend(holdId, holdToken).expect(409)).body, 'HOLD_NOT_EXTENDABLE');
-    expect((await visitRow(holdId)).holdExtensions).toBe(0);
+    expect((await visitRow(holdId)).holdExtensions).toBe(1);
   });
 
   it('only with the token of the hold and only while it is held', async () => {

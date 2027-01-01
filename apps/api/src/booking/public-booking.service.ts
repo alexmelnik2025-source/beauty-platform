@@ -315,7 +315,7 @@ export class PublicBookingService {
    * first wins, and an ended hold never comes back. A code already sent lasts as long as the hold.
    */
   async extendHold(holdId: string, holdToken: string): Promise<HoldExtendedResponse> {
-    const { location } = await this.activeHold(holdId, holdToken);
+    await this.activeHold(holdId, holdToken);
     return this.prisma.$transaction(async (tx) => {
       const endsAt = await this.lockHold(tx, holdId);
       const hold = await tx.appointment.findUniqueOrThrow({
@@ -330,12 +330,9 @@ export class PublicBookingService {
           extensionsLeft: MAX_HOLD_EXTENSIONS - hold.holdExtensions,
         };
       }
-      const { earliestStart } = this.availability.publicWindow(location, now);
-      if (
-        hold.holdExtensions >= MAX_HOLD_EXTENSIONS ||
-        !location.onlineBookingEnabled ||
-        hold.startAt.getTime() < earliestStart
-      ) {
+      // Not the salon's minimum notice: the client got this time within it and may confirm it
+      // until the hold ends.
+      if (hold.holdExtensions >= MAX_HOLD_EXTENSIONS || hold.startAt.getTime() <= now) {
         throw new AppException(
           HttpStatus.CONFLICT,
           'HOLD_NOT_EXTENDABLE',
