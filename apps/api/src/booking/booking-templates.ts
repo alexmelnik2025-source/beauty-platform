@@ -1,3 +1,4 @@
+import { clockParts, plainSpaces, salonTag } from '../common/usa';
 import type { Locale } from '../generated/prisma/client';
 import { formatMoney } from '../common/currency';
 
@@ -1266,15 +1267,17 @@ export const LOCALE_TAGS: Record<Locale, string> = {
 };
 
 export function formatWhen(date: Date, timeZone: string, locale: Locale): string {
-  return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
-    timeZone,
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(date);
+  const tag = salonTag(LOCALE_TAGS[locale], timeZone);
+  return plainSpaces(
+    new Intl.DateTimeFormat(tag, {
+      timeZone,
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      ...clockParts(tag),
+    }).format(date),
+  );
 }
 
 /** An amount in hundredths of the salon's currency, in the reader's language. */
@@ -1467,7 +1470,7 @@ export function renderPointsExpiringEmail(
 ): { subject: string; text: string } {
   const [subject, body] = BONUS_EXPIRING[locale];
   const amount = formatPrice(input.points, input.currency, locale);
-  const date = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+  const date = new Intl.DateTimeFormat(salonTag(LOCALE_TAGS[locale], input.timeZone), {
     timeZone: input.timeZone,
     day: 'numeric',
     month: 'long',

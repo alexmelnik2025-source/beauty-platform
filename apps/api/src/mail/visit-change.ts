@@ -1,3 +1,4 @@
+import { clockParts, plainSpaces, salonTag } from '../common/usa';
 import { offsetMinutes } from '../scheduling/time';
 import type { Locale } from '../generated/prisma/client';
 import { LOCALE_TAGS, visitLinks, type AppointmentDetails } from '../booking/booking-templates';
@@ -76,7 +77,8 @@ export function renderVisitChange(
   details: Pick<AppointmentDetails, 'salonName' | 'address' | 'calendarLink'>,
 ) {
   const [subject, yes, no] = words[locale];
-  const range = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+  const tag = salonTag(LOCALE_TAGS[locale], timezone);
+  const range = new Intl.DateTimeFormat(tag, {
     timeZone: timezone,
     dateStyle: 'long',
     timeStyle: 'short',
@@ -87,13 +89,12 @@ export function renderVisitChange(
   );
   const withOffset =
     new Set(offsets).size > 1
-      ? new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+      ? new Intl.DateTimeFormat(tag, {
           timeZone: timezone,
           year: 'numeric',
           month: 'long',
           day: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
+          ...clockParts(tag),
           timeZoneName: 'shortOffset',
         })
       : null;
@@ -103,7 +104,7 @@ export function renderVisitChange(
     const time = withOffset
       ? `${withOffset.format(start)} – ${withOffset.format(end)}`
       : range.formatRange(start, end);
-    return `${time}, ${state.staff}, ${state.service}`;
+    return `${plainSpaces(time)}, ${state.staff}, ${state.service}`;
   };
   const actions = [
     { label: yes, url: `${manageLink}?action=confirm&start=${encodeURIComponent(after.start)}` },

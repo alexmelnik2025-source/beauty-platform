@@ -245,14 +245,26 @@ export async function birthdayMessages(
   const early = birthday !== payload.date;
   const percent = coupon.discountPercent!;
   return {
-    mail: message(config, location, customer, { percent, code: coupon.code, validThrough, early }),
+    mail: message(config, location, customer, {
+      percent,
+      code: coupon.code,
+      validThrough,
+      early,
+      timeZone: location.timezone,
+    }),
     push: {
       email: customer.email,
       type: 'birthday_gift',
       organizationId: location.organizationId,
       locale: customer.locale,
       text: (locale) =>
-        birthdayGiftPushText(locale, { salonName: location.name, percent, validThrough, early }),
+        birthdayGiftPushText(locale, {
+          salonName: location.name,
+          percent,
+          validThrough,
+          early,
+          timeZone: location.timezone,
+        }),
     },
   };
 }

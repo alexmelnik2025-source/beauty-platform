@@ -38,6 +38,7 @@ export class ClientFavoritesService {
             addressLine: true,
             city: true,
             postalCode: true,
+            state: true,
             onlineBookingEnabled: true,
           },
         },

@@ -1,3 +1,4 @@
+import { addressText } from '../common/usa';
 import { MASTER_PICKS } from '../shop/master-picks';
 import { safeError } from '../common/safe-error';
 import { masterPicksMail } from '../shop/master-picks-mail';
@@ -602,6 +603,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       serviceName: entry.service.name,
       staffName: entry.staff?.displayName ?? null,
       date: entry.date.toISOString().slice(0, 10),
+      timeZone: entry.location.timezone,
       // Owner 08.12.2026: the client's "od – do", when they gave one.
       window:
         entry.windowFrom !== null && entry.windowTo !== null
@@ -660,6 +662,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
             serviceName: entry.service.name,
             date: details.date,
             time: payload.time ?? '',
+            timeZone: details.timeZone,
             minutes,
           }),
       };
@@ -846,7 +849,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       showPhone = true,
     ) => ({
       salonName: appointment.location.name,
-      address: `${appointment.location.addressLine}, ${appointment.location.postalCode} ${appointment.location.city}`,
+      address: addressText(appointment.location),
       serviceName: appointment.service.name,
       staffName: appointment.staff.displayName,
       when: formatWhen(appointment.startAt, appointment.location.timezone, locale),

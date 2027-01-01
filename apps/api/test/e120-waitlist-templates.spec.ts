@@ -1,7 +1,13 @@
 import { expect, it } from 'vitest';
 import { renderWaitlistOfferEmail } from '../src/waitlist/waitlist-templates';
 
-const details = { salonName: 'Salon', serviceName: 'Cut', staffName: null, date: '2026-12-28' };
+const details = {
+  timeZone: 'Europe/Warsaw',
+  salonName: 'Salon',
+  serviceName: 'Cut',
+  staffName: null,
+  date: '2026-12-28',
+};
 
 // The outbox recalculates the remaining time at delivery, even for a 30-minute hold.
 it.each([

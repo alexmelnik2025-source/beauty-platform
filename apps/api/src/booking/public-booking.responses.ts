@@ -72,6 +72,7 @@ export const publicAppointmentSchema = responseSchema(
         addressLine: z.string(),
         city: z.string(),
         postalCode: z.string(),
+        state: z.string().nullable().describe('"TX" in the USA, null elsewhere'),
         phone: z.string().nullable(),
       }),
       changeableUntil: z.string().describe('Until when the client can still move or cancel online'),

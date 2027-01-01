@@ -2,6 +2,7 @@ import {
   clientShopOpened,
   locationCountries,
   locationMarket,
+  salonState,
   registrationCountry,
 } from '../shop/country-settings';
 import { menuItem, menuQuery, saveDrinkMenu, type MenuRow } from './location-drinks';
@@ -240,6 +241,7 @@ export class OrganizationsService {
             data: {
               ...fields,
               country: market.country,
+              state: salonState(market.country, fields.state),
               currency: market.currency,
               timezone: fields.timezone ?? market.timezone,
               slug,
@@ -347,6 +349,11 @@ export class OrganizationsService {
           );
           await moveSalon(tx, before, to);
         }
+        if (before && (fields.country !== undefined || fields.state !== undefined))
+          fields.state = salonState(
+            fields.country ?? before.country,
+            fields.state === undefined ? before.state : fields.state,
+          );
         const result = await tx.location.updateMany({
           where: { id: locationId, organizationId: membership.organizationId, version },
           data: {

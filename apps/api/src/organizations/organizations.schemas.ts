@@ -1,3 +1,4 @@
+import { US_STATES } from '../common/usa';
 import { menuInput } from './location-drinks';
 import { offeredDrinkSchema } from '../booking/visit-wishes';
 import { z } from 'zod';
@@ -66,6 +67,8 @@ const locationFields = {
   addressLine: z.string().trim().min(1).max(200),
   city: z.string().trim().min(1).max(100),
   postalCode: z.string().trim().min(3).max(12),
+  /** Only for a salon in the USA, where it is required. */
+  state: z.enum(US_STATES).nullable(),
   latitude: z.number().min(-90).max(90).nullable(),
   longitude: z.number().min(-180).max(180).nullable(),
   phone: z
@@ -157,6 +160,7 @@ export const createLocationSchema = z.object({
   latitude: locationFields.latitude.optional(),
   longitude: locationFields.longitude.optional(),
   country: country.optional(),
+  state: locationFields.state.optional(),
   timezone: locationFields.timezone.optional(),
   currency: locationFields.currency.optional(),
   phone: locationFields.phone.optional(),
