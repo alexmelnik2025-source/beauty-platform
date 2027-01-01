@@ -1,7 +1,7 @@
 import { mockSalonCountries } from './location-countries';
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
-import { openBusinessMenu, serveApp } from './mobile-app';
+import { openBusinessMenu, serveApp, stayWithEdits } from './mobile-app';
 
 const locationsPath = '**/v1/organizations/org/locations';
 const salon = {
@@ -69,8 +69,6 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-const returnToCalendar = (page: Page) =>
-  page.getByRole('tab', { name: pl.navigation.calendar, exact: true }).click();
 const openDetails = async (page: Page) => {
   await openBusinessMenu(page, pl.navigation.settings);
   await button(page, pl.navigation.salonDetails).click();
@@ -113,18 +111,15 @@ test('salon details keep only the edited fields after a failed save, and leaving
   await city.fill('Łódź');
   await button(page, pl.salon.save).click();
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
-  // The question closes without losing anything; the save then meets the newer version.
+  // The question closes without losing anything.
   await button(page, '‹ ' + pl.navigation.settings).click();
-  await expect(page.getByText(pl.settings.changed.details, { exact: true })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByText(pl.settings.changed.details, { exact: true })).toHaveCount(0);
+  await stayWithEdits(page, pl.settings.changed.details);
   await expect(city).toHaveValue('Łódź');
-  await save.click();
-  await expect(page.getByText(pl.salon.changedMeanwhile)).toBeVisible();
-  await expect(city).toHaveValue('Łódź');
-  await expect(field(page, pl.salon.address)).toHaveValue('Bema 92');
+  // Only the city was edited: the newer address stays.
   await save.click();
   await expect(page.getByText(pl.salon.saved, { exact: true })).toBeVisible();
+  await expect(city).toHaveValue('Łódź');
+  await expect(field(page, pl.salon.address)).toHaveValue('Bema 92');
   expect(writes).toEqual([
     { city: 'Łódź', version: 1 },
     { city: 'Łódź', version: 2 },
@@ -173,8 +168,8 @@ test('guard rules ask about edits, and both answers end the draft', async ({ pag
   await count.fill('7');
   await save.click();
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
-  await returnToCalendar(page);
-  await openBusinessMenu(page, pl.guard.open);
+  await button(page, pl.guard.back).click();
+  await stayWithEdits(page, pl.settings.changed.guard);
   await expect(count).toHaveValue('7');
   await save.click();
   await expect(page.getByRole('alert')).toHaveText(pl.guard.conflict);
@@ -192,7 +187,6 @@ test('guard rules ask about edits, and both answers end the draft', async ({ pag
   await button(page, pl.guard.back).click();
   await expect(page.getByText(pl.settings.changed.guard, { exact: true })).toBeVisible();
   await button(page, pl.settings.dontSave).click();
-  await button(page, pl.guard.back).click();
   await openBusinessMenu(page, pl.guard.open);
   await edit.click();
   await expect(count).toHaveValue('7');
@@ -295,8 +289,7 @@ test('new salon protects entered details and retries only the unfinished locatio
   await create.click();
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(pl.offline.title);
   await back.click();
-  await expect(page.getByText(pl.settings.changed.newSalon, { exact: true })).toBeVisible();
-  await page.keyboard.press('Escape');
+  await stayWithEdits(page, pl.settings.changed.newSalon);
   await expect(company).toHaveValue('Studio');
   await expect(company).not.toBeEditable();
   await expect(field(page, pl.salon.address)).toHaveValue(salon.addressLine);

@@ -66,16 +66,16 @@ export function BookingQuestionsSection(props: {
 
 const styles = StyleSheet.create({
   lead: { fontSize: 15, color: colors.muted },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   icon: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
+    width: 36,
+    height: 36,
+    borderRadius: 10,
     backgroundColor: colors.background,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  emoji: { fontSize: 22 },
+  emoji: { fontSize: 20 },
   words: { flex: 1, minWidth: 0 },
   title: { fontSize: 16, fontWeight: '700', color: colors.ink },
   hint: { fontSize: 14, color: colors.muted },

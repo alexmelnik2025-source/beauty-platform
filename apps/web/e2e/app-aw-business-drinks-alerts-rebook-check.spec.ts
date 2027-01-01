@@ -50,7 +50,7 @@ for (const locale of LOCALES)
         await target(button(page, t.settings.close));
         await button(page, t.settings.close).click();
         await expect(name).toHaveCount(0);
-        await expect(button(page, s.save)).toHaveCount(0);
+        await expect(button(page, q.drink + ': ' + q.newDrink)).toHaveCount(0);
         await add.click();
         await name.focus();
         await page.setViewportSize({ width, height: 400 });

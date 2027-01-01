@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
-import { openBusinessMenu, openDay, serveApp } from './mobile-app';
+import { openBusinessMenu, openDay, serveApp, stayWithEdits } from './mobile-app';
 
 const path = '**/v1/organizations/org/locations/salon';
 const salon = {
@@ -106,7 +106,7 @@ test('reopening settings reuses salon data and photos; saving writes the edited 
   await city.pressSequentially(' Centrum');
   await expect(city).toHaveValue('Warszawa Centrum');
   await sections(page);
-  await openDetails();
+  await stayWithEdits(page, pl.settings.changed.details);
   await expect(city).toHaveValue('Warszawa Centrum');
   await button(page, pl.salon.save).click();
   await expect(page.getByText(pl.salon.saved, { exact: true })).toBeVisible();

@@ -7,7 +7,7 @@ import {
   useLayoutEffect,
   type ReactNode,
 } from 'react';
-import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { type StyleProp, type ViewStyle } from 'react-native';
 import { type BusinessApi, type Location } from '../src/api';
 import { DICTIONARIES } from '../src/i18n';
 import { placeWords } from '../src/screens/SalonPlace';

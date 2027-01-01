@@ -133,6 +133,17 @@ export async function openBusinessTeamHours(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Grafik zespołu', exact: true }).click();
 }
 
+/** «Save changes?» is closed without an answer: the person stays with the edits. */
+export async function stayWithEdits(page: Page, question: string): Promise<void> {
+  const text = page.getByText(question, { exact: true });
+  await expect(text).toBeVisible();
+  // The sheet listens to the keyboard once it has slid in.
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(text).toHaveCount(0, { timeout: 500 });
+  }).toPass();
+}
+
 /** Opens the detail actions of a product or service without closing an already open row. */
 export async function expandBusinessRow(page: Page, name: string): Promise<void> {
   const row = page.getByRole('button').filter({ has: page.getByText(name, { exact: true }) });

@@ -209,7 +209,7 @@ function SalonGuard(props: GuardProps) {
   function back() {
     if (pending.current === 'saving') return;
     if (phase) onBack();
-    else check.leave(dirty ? () => {} : onBack);
+    else check.leave(onBack);
   }
   useBackButton(back);
 

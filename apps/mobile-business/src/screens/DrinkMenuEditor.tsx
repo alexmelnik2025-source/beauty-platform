@@ -143,6 +143,8 @@ export function DrinkMenuEditor({
     .map((row, i) => ({ row, ...details(row, i) }))
     .filter((item) => item.nameIssue || item.photoIssue || item.photoOffline);
   const tile = [styles.tile, (fontScale >= 1.5 || width < 300) && styles.wideTile];
+  // «Cappuccino» stays in one piece on the narrowest phones.
+  const nameStyle = [styles.name, width < 360 && { fontSize: 12 }];
   return (
     <View style={{ gap: 10, marginTop: 12 }}>
       <View style={styles.tiles}>
@@ -165,9 +167,7 @@ export function DrinkMenuEditor({
                     {drinkEmoji(row.name)}
                   </Text>
                 )}
-                <Text numberOfLines={2} style={styles.name}>
-                  {name}
-                </Text>
+                <Text style={nameStyle}>{name}</Text>
               </Pressable>
             </View>
           );
@@ -184,7 +184,7 @@ export function DrinkMenuEditor({
               <Text aria-hidden style={styles.plus}>
                 +
               </Text>
-              <Text style={[styles.name, { color: colors.muted }]}>{w.add}</Text>
+              <Text style={[nameStyle, { color: colors.muted }]}>{w.add}</Text>
             </Pressable>
           </View>
         ) : null}
@@ -304,7 +304,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    padding: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 2,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 14,

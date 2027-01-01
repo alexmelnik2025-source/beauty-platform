@@ -14,7 +14,6 @@ import { maySeeSalon } from '../src/salon';
 import { SalonScreen } from '../src/screens/SalonScreen';
 import { SalonDraft } from '../src/screens/SalonDraft';
 import { createDraftStore, FormDrafts } from '../src/formDrafts';
-import { locationCache } from '../src/screens/MessagesScreen';
 import { warsaw, prague } from './salonCountries';
 
 type Control = {

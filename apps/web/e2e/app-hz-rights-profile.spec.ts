@@ -6,7 +6,7 @@ import {
   installAuditSession,
   scaleAuditText,
 } from './audit-business';
-import { openBusinessMenu, serveApp } from './mobile-app';
+import { openBusinessMenu, serveApp, stayWithEdits } from './mobile-app';
 
 test.use({ viewport: { width: 320, height: 740 }, isMobile: true, locale: 'pl-PL' });
 
@@ -126,7 +126,7 @@ test('a specialist is asked about language edits on exit and retries with the cu
   await english.check();
   await button(page, pl.profile.back).click();
   await expectAuditTextFits(page.getByText(pl.settings.changed.languages, { exact: true }));
-  await page.keyboard.press('Escape');
+  await stayWithEdits(page, pl.settings.changed.languages);
   await expect(english).toBeChecked();
   await expect(polish).not.toBeChecked();
   const staff = {
@@ -151,11 +151,11 @@ test('a specialist is asked about language edits on exit and retries with the cu
     pl.offline.title,
   );
   await expectAuditTextFits(page.getByRole('alert'));
-  await expect(ukrainian).toBeChecked();
   await expect(english).toBeChecked();
   await expect(polish).not.toBeChecked();
   await save.click();
   await expect(page.getByRole('status')).toHaveText(pl.profile.saved);
+  await expect(ukrainian).toBeChecked();
   await expect(save).toHaveCount(0);
   expect(writes).toEqual([{ languages: ['en'] }, { languages: ['uk', 'en'] }]);
 });

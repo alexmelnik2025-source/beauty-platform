@@ -272,7 +272,7 @@ function SalonPermissions(props: Props) {
     setError('');
     if (tuning) setEditor((current) => current && { ...current, tune: false });
     else if (personOpen) check.leave(() => setEditor(null));
-    else check.leave(categoryDirty ? () => {} : onBack);
+    else check.leave(onBack);
   }
   useBackButton(goBack);
 

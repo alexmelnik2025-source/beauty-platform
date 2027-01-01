@@ -200,7 +200,8 @@ for (const locale of LOCALES) {
           const category = page.getByRole('textbox', { name: t.rights.categoryName });
           await expect(button(page, t.rights.save)).toHaveCount(0);
           await category.fill(' ');
-          await button(page, t.rights.save).dblclick();
+          // One tap: the focus moves to the name, so a second one would land on a permission.
+          await button(page, t.rights.save).click();
           await expect(page.getByRole('alert')).toContainText(t.rights.noName);
           await category.fill('');
           await button(page, t.rights.cancel).click();
