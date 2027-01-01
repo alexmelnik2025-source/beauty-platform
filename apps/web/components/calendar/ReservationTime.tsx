@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useI18n } from '@/lib/i18n';
 import { minutesToClock } from '@/lib/time';
 import styles from './calendar-tools.module.css';
+import { isTwelveHour } from '@/lib/us';
+import { useSalonTag, useClock } from '../Session';
 
 const hours = Array.from({ length: 24 }, (_, i) => i);
 
@@ -10,11 +12,13 @@ function Wheel({
   values,
   value,
   onChange,
+  text = (n) => String(n).padStart(2, '0'),
 }: {
   label: string;
   values: number[];
   value: number;
   onChange: (value: number) => void;
+  text?: (value: number) => string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const userScroll = useRef(false);
@@ -77,7 +81,7 @@ function Wheel({
             if (n !== value) onChange(n);
           }}
         >
-          {String(n).padStart(2, '0')}
+          {text(n)}
         </div>
       ))}
     </div>
@@ -98,6 +102,12 @@ export function ReservationTime({
   invalid?: boolean;
 }) {
   const { t } = useI18n();
+  const clock = useClock();
+  /** "3 PM" on the wheel of hours in the USA. */
+  const american = isTwelveHour(useSalonTag());
+  const hourText = american
+    ? (h: number) => clock(minutesToClock(h * 60)).replace(':00', '')
+    : undefined;
   const values = Array.from({ length: Math.ceil(1440 / step) }, (_, i) => i * step);
   // Keep the original value selectable when the salon has since changed its step.
   if (!values.includes(minute)) values.push(minute);
@@ -116,7 +126,7 @@ export function ReservationTime({
           .sort((a, b) => a - b)
           .map((n) => (
             <option key={n} value={n}>
-              {minutesToClock(n)}
+              {clock(minutesToClock(n))}
             </option>
           ))}
       </select>
@@ -129,6 +139,7 @@ export function ReservationTime({
         <Wheel
           label={t.reservation.hours}
           values={hours}
+          text={hourText}
           value={Math.floor(minute / 60)}
           onChange={(h) => change(h * 60 + (minute % 60))}
         />

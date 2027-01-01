@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { calendarErrorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { calendarErrorText, fill, useI18n } from '@/lib/i18n';
 import { useCalendarRetry, useSubmitLock } from '@/lib/submit-lock';
 import {
   addDays,
@@ -13,7 +13,7 @@ import {
   zonedToInstant,
 } from '@/lib/time';
 import type { Staff, TimeBlock, TimeBlockSeries } from '@/lib/types';
-import { useSession } from '../Session';
+import { useSession, useSalonTag } from '../Session';
 import { FieldError, Sheet } from '../ui';
 import { ReservationTime } from './ReservationTime';
 
@@ -42,7 +42,8 @@ export function ReservationSheet({
   onCheckCalendar?: (date: string) => void;
   children?: ReactNode;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
+  const tag = useSalonTag();
   const session = useSession();
   const tz = session.location.timezone;
   const step = session.location.slotStepMinutes || 15;
@@ -412,7 +413,7 @@ export function ReservationSheet({
           <div className="note" role="status">
             {fill(t.appointment.skippedWeeks, {
               count: String(skipped.items.length),
-              dates: skipped.skippedDates.map((d) => formatDay(d, LOCALE_TAGS[locale])).join(', '),
+              dates: skipped.skippedDates.map((d) => formatDay(d, tag)).join(', '),
             })}
             <button type="button" className="btn" onClick={() => onSaved(start.date)}>
               {t.appointment.done}

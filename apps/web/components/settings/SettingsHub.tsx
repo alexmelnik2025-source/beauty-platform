@@ -13,8 +13,15 @@ import { api, ApiError } from '@/lib/api';
 import { formatCoordinates, parseCoordinates } from '@/lib/coordinates';
 import { dialForTimeZone, normalizePhone } from '@/lib/phone';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
-import { CountryField, useSalonCountries } from '@/components/SalonCountry';
-import { salonTimeZones } from '@/lib/country';
+import {
+  CountryField,
+  StateField,
+  useSalonCountries,
+  zonesOf,
+  type WithState,
+} from '@/components/SalonCountry';
+import { stateWords } from '@/components/stateWords';
+
 import type { LegalTemplates, Location, Organization } from '@/lib/types';
 import {
   companyChanges,
@@ -53,6 +60,10 @@ const SECTION_ICON: Record<SectionKey, string> = {
   legal: '📄',
 };
 
+/** The state to save: two letters in the USA, none anywhere else. */
+const stateOf = (l: { country: string } & WithState) =>
+  l.country === 'US' ? l.state || null : null;
+
 /** The section in the address ("?s=legal"), so a reload or a link from "Pierwsze kroki" opens it. */
 function sectionFromAddress(): SectionKey | null {
   const s = new URLSearchParams(window.location.search).get('s');
@@ -67,6 +78,7 @@ const FIELD_SECTION = {
   name: 'salon',
   addressLine: 'salon',
   city: 'salon',
+  state: 'salon',
   postalCode: 'salon',
   phone: 'salon',
   minLeadMinutes: 'booking',
@@ -121,8 +133,8 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   const [countryError, setCountryError] = useState<'invalid' | 'locked' | null>(null);
   const url = `/v1/organizations/${session.orgId}/locations/${session.location.id}`;
   const [menu, setMenu] = useState<DraftDrink[]>([]);
-  const [loc, setLoc] = useState<LocationSettings | null>(null);
-  const [form, setForm] = useState<LocationSettings | null>(null);
+  const [loc, setLoc] = useState<(LocationSettings & WithState) | null>(null);
+  const [form, setForm] = useState<(LocationSettings & WithState) | null>(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -266,10 +278,11 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
       return t.delivery.invalid;
     if (field === 'phone') return t.booking.phoneInvalid;
     if (field === 'postalCode' && form?.postalCode.trim()) return t.settings.postalCodeInvalid;
+    if (field === 'state') return stateWords[locale].choose;
     return t.onboarding.fieldRequired;
   }
   /** The first field the server would refuse, checked here so the error is at the field at once. */
-  function firstProblem(f: LocationSettings): SettingsField | null {
+  function firstProblem(f: LocationSettings & WithState): SettingsField | null {
     for (const field of FIELDS) {
       if (
         ['reminderDaysBefore', 'reminderHoursBefore', 'rebookReminderDays'].includes(field) &&
@@ -289,6 +302,8 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
       )
         continue;
       if (!f.winbackEnabled && field === 'winbackDays') continue;
+      // Only an American address has a state.
+      if (field === 'state' && f.country !== 'US') continue;
       const range = NUMBER_RANGE[field];
       if (range) {
         const value = f[field] as number;
@@ -376,6 +391,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
           ...(form.country !== loc.country || form.currency !== loc.currency
             ? { country: form.country, currency: form.currency }
             : {}),
+          ...(stateOf(form) !== stateOf(loc) ? { state: stateOf(form) } : {}),
           timezone: form.timezone,
           onlineBookingEnabled: form.onlineBookingEnabled,
           askMood: form.askMood,
@@ -782,6 +798,17 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                     {fieldError('postalCode')}
                   </label>
                 </div>
+                {form.country === 'US' ? (
+                  <StateField
+                    disabled={busy}
+                    value={form.state ?? ''}
+                    error={problem?.field === 'state' ? problem.text : undefined}
+                    onChange={(state, timezone) => {
+                      setForm({ ...form, state, timezone });
+                      if (problem?.field === 'state') setProblem(null);
+                    }}
+                  />
+                ) : null}
                 <label className="field">
                   <span>{t.settings.phone}</span>
                   <input
@@ -816,13 +843,13 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                 <label className="field">
                   <span>{t.salonCountry.zone}</span>
                   <select value={form.timezone} onChange={text('timezone')}>
-                    {salonTimeZones(LOCALE_TAGS[locale]).map((z) => (
+                    {zonesOf(form.country, LOCALE_TAGS[locale]).map((z) => (
                       <option key={z.timeZone} value={z.timeZone}>
                         {z.label}
                       </option>
                     ))}
                     {/* A zone set before this list existed stays selectable. */}
-                    {salonTimeZones(LOCALE_TAGS[locale]).some(
+                    {zonesOf(form.country, LOCALE_TAGS[locale]).some(
                       (z) => z.timeZone === form.timezone,
                     ) ? null : (
                       <option value={form.timezone}>{form.timezone}</option>

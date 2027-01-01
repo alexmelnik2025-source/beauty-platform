@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { fill, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
 import type { SalonReport, TillClose as TillCloseView } from '@/lib/types';
 import { DaySummary } from './DaySummary';
 import { TillClose } from './TillClose';
+import { useSalonTag } from '../Session';
 
 /**
  * Task 228: "Kasa dnia" above the day's calendar — what the paid visits of the day brought, by
@@ -32,8 +33,8 @@ export function TillStrip({
   refresh: unknown;
 }) {
   const [summaryOpen, setSummaryOpen] = useState(false);
-  const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const { t } = useI18n();
+  const tag = useSalonTag();
   const [report, setReport] = useState<SalonReport | null>(null);
   /** The whole salon: the day's till ("Zamknij kasę"), or null when it could not be read. */
   const [till, setTill] = useState<TillCloseView | null | undefined>(undefined);

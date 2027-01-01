@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { fill, useI18n } from '@/lib/i18n';
 import { formatDay } from '@/lib/time';
 import type { TillClose } from '@/lib/types';
+import { useSalonTag } from '../Session';
 
 /**
  * Task 239: "Kasa nie została zamknięta" — on today's calendar the owner or a manager sees when
@@ -22,7 +23,8 @@ export function TillReminder({
   refresh: unknown;
   onOpen: (date: string) => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
+  const tag = useSalonTag();
   const [day, setDay] = useState<string | null>(null);
 
   useEffect(() => {
@@ -42,7 +44,7 @@ export function TillReminder({
   if (!day) return null;
   return (
     <div className="till-strip" role="status" data-testid="till-reminder">
-      <strong>{fill(t.calendar.tillUnclosed, { day: formatDay(day, LOCALE_TAGS[locale]) })}</strong>
+      <strong>{fill(t.calendar.tillUnclosed, { day: formatDay(day, tag) })}</strong>
       <button type="button" className="btn btn--quiet btn--small" onClick={() => onOpen(day)}>
         {t.calendar.tillUnclosedOpen}
       </button>

@@ -4,15 +4,17 @@ import { PortfolioEditor } from '@/components/ProfileImages';
 import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { can } from '@/lib/access';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
-import { todayIn } from '@/lib/time';
+import { todayIn, formatMoment } from '@/lib/time';
 import { useSubmitLock } from '@/lib/submit-lock';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { PHOTO_ACCEPT, shrinkPhoto, STAFF_PHOTO_SIDE } from '@/lib/photos';
 import type { Invitation, Staff, TimeOff as TimeOffEntry } from '@/lib/types';
 import { LanguagePicker, SPOKEN, type Spoken } from '../Languages';
-import { useSession } from '../Session';
+import { useSession, useSalonTag, useClock } from '../Session';
 import { SpecialtyPicker, type Specialty } from '../Specialties';
 import { ErrorBox, FieldError, initials, Sheet, Spinner } from '../ui';
+import { weekDays } from '@/lib/us';
+import { formatPhone } from '@/lib/phone';
 
 export type StaffRow = Staff;
 
@@ -88,8 +90,9 @@ export function StaffSheet({
   /** The photo is saved at once (not with the form); the list behind refreshes. */
   onPhotoChange: () => void;
 }) {
-  const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const { t } = useI18n();
+  const tag = useSalonTag();
+  const clock = useClock();
   useEffect(() => {
     const target = window.location.hash.slice(1);
     if (['profile-hours', 'profile-portfolio', 'profile-portraits'].includes(target)) {
@@ -498,13 +501,7 @@ export function StaffSheet({
   };
 
   const when = (local: string) =>
-    new Intl.DateTimeFormat(tag, {
-      timeZone: 'UTC',
-      day: 'numeric',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-    }).format(new Date(`${local}:00Z`));
+    formatMoment(`${local}:00Z`, 'UTC', tag, { day: 'numeric', month: 'short' });
   /** Task 336: "środa, 24 grudnia" for a YYYY-MM-DD date. */
   const dayName = (date: string) =>
     new Intl.DateTimeFormat(tag, {
@@ -637,87 +634,91 @@ export function StaffSheet({
             )
           ) : (
             <div>
-              {t.weekdays.map((name, day) => (
-                <div key={name} className="day-row">
-                  <span>{name}</span>
-                  <div className="intervals">
-                    {week[day]!.length === 0 ? (
-                      <span className="muted small">{t.team.dayOff}</span>
-                    ) : null}
-                    {week[day]!.map((interval, i) => (
-                      <Fragment key={i}>
-                        <div className="interval">
-                          <input
-                            type="time"
-                            step={300}
-                            required
-                            {...hourProps(day, i, 'start')}
-                            aria-label={`${name} ${t.team.start}`}
-                            value={interval.start}
-                            onChange={(e) =>
-                              setDay(
-                                day,
-                                week[day]!.map((x, j) =>
-                                  j === i ? { ...x, start: e.target.value } : x,
-                                ),
-                              )
-                            }
+              {weekDays(location.timezone).map((weekday) => {
+                const day = weekday - 1;
+                const name = t.weekdays[day]!;
+                return (
+                  <div key={name} className="day-row">
+                    <span>{name}</span>
+                    <div className="intervals">
+                      {week[day]!.length === 0 ? (
+                        <span className="muted small">{t.team.dayOff}</span>
+                      ) : null}
+                      {week[day]!.map((interval, i) => (
+                        <Fragment key={i}>
+                          <div className="interval">
+                            <input
+                              type="time"
+                              step={300}
+                              required
+                              {...hourProps(day, i, 'start')}
+                              aria-label={`${name} ${t.team.start}`}
+                              value={interval.start}
+                              onChange={(e) =>
+                                setDay(
+                                  day,
+                                  week[day]!.map((x, j) =>
+                                    j === i ? { ...x, start: e.target.value } : x,
+                                  ),
+                                )
+                              }
+                            />
+                            –
+                            <input
+                              type="time"
+                              step={300}
+                              required
+                              {...hourProps(day, i, 'end')}
+                              aria-label={`${name} ${t.team.end}`}
+                              value={interval.end}
+                              onChange={(e) =>
+                                setDay(
+                                  day,
+                                  week[day]!.map((x, j) =>
+                                    j === i ? { ...x, end: e.target.value } : x,
+                                  ),
+                                )
+                              }
+                            />
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              aria-label={t.team.removeInterval}
+                              onClick={() =>
+                                setDay(
+                                  day,
+                                  week[day]!.filter((_, j) => j !== i),
+                                )
+                              }
+                            >
+                              ✕
+                            </button>
+                          </div>
+                          <FieldError
+                            id={`hours-${day}-${i}-error`}
+                            text={hoursProblems[`${day}.${i}`]?.text}
                           />
-                          –
-                          <input
-                            type="time"
-                            step={300}
-                            required
-                            {...hourProps(day, i, 'end')}
-                            aria-label={`${name} ${t.team.end}`}
-                            value={interval.end}
-                            onChange={(e) =>
-                              setDay(
-                                day,
-                                week[day]!.map((x, j) =>
-                                  j === i ? { ...x, end: e.target.value } : x,
-                                ),
-                              )
-                            }
-                          />
-                          <button
-                            type="button"
-                            className="icon-btn"
-                            aria-label={t.team.removeInterval}
-                            onClick={() =>
-                              setDay(
-                                day,
-                                week[day]!.filter((_, j) => j !== i),
-                              )
-                            }
-                          >
-                            ✕
-                          </button>
-                        </div>
-                        <FieldError
-                          id={`hours-${day}-${i}-error`}
-                          text={hoursProblems[`${day}.${i}`]?.text}
-                        />
-                      </Fragment>
-                    ))}
-                    <button
-                      type="button"
-                      className="link-btn small"
-                      style={{ justifySelf: 'start' }}
-                      onClick={() =>
-                        setDay(day, [
-                          ...week[day]!,
-                          week[day]!.length
-                            ? { start: '14:00', end: '18:00' }
-                            : { start: '09:00', end: '17:00' },
-                        ])
-                      }
-                    >
-                      {t.team.addInterval}
-                    </button>
+                        </Fragment>
+                      ))}
+                      <button
+                        type="button"
+                        className="link-btn small"
+                        style={{ justifySelf: 'start' }}
+                        onClick={() =>
+                          setDay(day, [
+                            ...week[day]!,
+                            week[day]!.length
+                              ? { start: '14:00', end: '18:00' }
+                              : { start: '09:00', end: '17:00' },
+                          ])
+                        }
+                      >
+                        {t.team.addInterval}
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
@@ -746,7 +747,7 @@ export function StaffSheet({
                 <span>
                   {dayName(d.date)} ·{' '}
                   {d.intervals.length
-                    ? d.intervals.map((i) => `${i.start}–${i.end}`).join(', ')
+                    ? d.intervals.map((i) => `${clock(i.start)}–${clock(i.end)}`).join(', ')
                     : t.team.dayOff}
                 </span>
                 <button
@@ -969,7 +970,7 @@ export function StaffSheet({
             <>
               <p className="small" role="status">
                 {fill(t.team.invitePending, { email: pendingInvitation.email })}
-                {pendingInvitation.phone ? ` · ${pendingInvitation.phone}` : ''}
+                {pendingInvitation.phone ? ` · ${formatPhone(pendingInvitation.phone)}` : ''}
               </p>
               <button type="button" className="btn btn--quiet" onClick={() => onInvite(staff)}>
                 {t.team.inviteAgain}

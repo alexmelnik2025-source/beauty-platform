@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { PageTitleHelp } from '@/components/PageTitleHelp';
-import { useSession } from '@/components/Session';
+import { useSession, useSalonTag } from '@/components/Session';
 import { ErrorBox, FieldError, Sheet, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import type { Dict } from '@/lib/i18n/pl';
 import { useSubmitLock } from '@/lib/submit-lock';
 import type { HappyHours, Service, Staff } from '@/lib/types';
+import { clockText, weekDays } from '@/lib/us';
 
 type Rule = HappyHours['rules'][number];
 type Draft = Omit<Rule, 'id'>;
@@ -25,12 +26,12 @@ const EMPTY: Draft = {
 };
 
 /** "pon., wt., śr." — short weekday names (ISO 1 = Monday) in the order of the week. */
-function daysText(t: Dict, tag: string, weekdays: number[]): string {
+function daysText(t: Dict, tag: string, timeZone: string, weekdays: number[]): string {
   if (weekdays.length === 7) return t.happyHours.everyDay;
   const short = new Intl.DateTimeFormat(tag, { weekday: 'short', timeZone: 'UTC' });
   // 2024-01-01 was a Monday.
-  return [...weekdays]
-    .sort((a, b) => a - b)
+  return weekDays(timeZone)
+    .filter((d) => weekdays.includes(d))
     .map((d) => short.format(new Date(Date.UTC(2024, 0, d))))
     .join(', ');
 }
@@ -42,17 +43,17 @@ const wholeDay = (r: Draft) => r.start === '00:00' && r.end === '24:00';
  * Task Q7: one line per promotion — "−20% · wt. · 10:00–13:00" or
  * "−30% · Last Minute · do 3 godz. przed wizytą" (its own days and hours only when it has them).
  */
-function ruleTitle(t: Dict, tag: string, rule: Draft): string {
+function ruleTitle(t: Dict, tag: string, timeZone: string, rule: Draft): string {
   if (rule.kind !== 'lastMinute') {
-    return `−${rule.discountPercent}% · ${daysText(t, tag, rule.weekdays)} · ${rule.start}–${rule.end}`;
+    return `−${rule.discountPercent}% · ${daysText(t, tag, timeZone, rule.weekdays)} · ${clockText(rule.start, tag)}–${clockText(rule.end, tag)}`;
   }
   const parts = [
     `−${rule.discountPercent}%`,
     'Last Minute',
     fill(t.happyHours.lastMinuteAhead, { n: String(rule.lastMinuteHours ?? 0) }),
   ];
-  if (rule.weekdays.length < 7) parts.push(daysText(t, tag, rule.weekdays));
-  if (!wholeDay(rule)) parts.push(`${rule.start}–${rule.end}`);
+  if (rule.weekdays.length < 7) parts.push(daysText(t, tag, timeZone, rule.weekdays));
+  if (!wholeDay(rule)) parts.push(`${clockText(rule.start, tag)}–${clockText(rule.end, tag)}`);
   return parts.join(' · ');
 }
 
@@ -72,8 +73,9 @@ function namesText(ids: string[], all: { id: string; name: string }[], everyone:
  * hours before the visit). Specialists and services are folded under one line.
  */
 export default function HappyHoursPage() {
-  const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const { t } = useI18n();
+  const tag = useSalonTag();
+  const timeZone = useSession().location.timezone;
   const { orgId, location } = useSession();
   const base = `/v1/organizations/${orgId}/locations/${location.id}`;
   const [rules, setRules] = useState<Rule[] | null>(null);
@@ -216,7 +218,7 @@ export default function HappyHoursPage() {
               className={`list-row${rowError?.index === i ? ' list-row--error' : ''}`}
             >
               <span className="grow">
-                <strong>{ruleTitle(t, tag, rule)}</strong>
+                <strong>{ruleTitle(t, tag, timeZone, rule)}</strong>
                 <span className="small muted">
                   {t.happyHours.staff}:{' '}
                   {namesText(rule.staffIds, staffNames, t.happyHours.allStaff)}
@@ -344,8 +346,9 @@ function RuleSheet({
   onClose: () => void;
   onSave: (draft: Draft) => Promise<void>;
 }) {
-  const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const { t } = useI18n();
+  const tag = useSalonTag();
+  const timeZone = useSession().location.timezone;
   const [form, setForm] = useState<Draft>(initial);
   const [percent, setPercent] = useState(String(initial.discountPercent));
   const [ahead, setAhead] = useState(String(initial.lastMinuteHours ?? 3));
@@ -484,21 +487,21 @@ function RuleSheet({
             >
               <legend>{t.happyHours.days}</legend>
               <div className="row" style={{ flexWrap: 'wrap' }}>
-                {t.weekdays.map((name, i) => (
-                  <label key={name} className="check">
+                {weekDays(timeZone).map((day) => (
+                  <label key={day} className="check">
                     <input
                       type="checkbox"
-                      checked={form.weekdays.includes(i + 1)}
+                      checked={form.weekdays.includes(day)}
                       onChange={(e) =>
                         setForm({
                           ...form,
                           weekdays: e.target.checked
-                            ? [...form.weekdays, i + 1].sort((a, b) => a - b)
-                            : form.weekdays.filter((d) => d !== i + 1),
+                            ? [...form.weekdays, day].sort((a, b) => a - b)
+                            : form.weekdays.filter((d) => d !== day),
                         })
                       }
                     />
-                    <span>{name}</span>
+                    <span>{t.weekdays[day - 1]}</span>
                   </label>
                 ))}
               </div>
@@ -583,7 +586,8 @@ function RuleSheet({
         initial.kind === 'lastMinute' &&
         (initial.weekdays.length < 7 || !wholeDay(initial)) ? (
           <p className="small muted">
-            {daysText(t, tag, initial.weekdays)} · {initial.start}–{initial.end}
+            {daysText(t, tag, timeZone, initial.weekdays)} · {clockText(initial.start, tag)}–
+            {clockText(initial.end, tag)}
           </p>
         ) : null}
         <p className="small muted">{t.happyHours.onlyNew}</p>
@@ -593,8 +597,9 @@ function RuleSheet({
             {currentRules.length === 0 && <p>{t.happyHours.empty}</p>}
             {currentRules.map((rule) => (
               <p key={rule.id}>
-                {ruleTitle(t, tag, rule)} · {namesText(rule.staffIds, staff, t.happyHours.allStaff)}{' '}
-                · {namesText(rule.serviceIds, services, t.happyHours.allServices)}
+                {ruleTitle(t, tag, timeZone, rule)} ·{' '}
+                {namesText(rule.staffIds, staff, t.happyHours.allStaff)} ·{' '}
+                {namesText(rule.serviceIds, services, t.happyHours.allServices)}
               </p>
             ))}
           </div>

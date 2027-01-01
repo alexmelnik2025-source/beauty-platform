@@ -3,9 +3,10 @@
 import { Fragment, useEffect, useState } from 'react';
 import type { components } from '@beauty/api-client';
 import { api } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { formatDay, formatPrice } from '@/lib/time';
 import { ErrorBox, Sheet, Spinner } from '../ui';
+import { useSalonTag } from '../Session';
 
 export function DaySummary({
   base,
@@ -20,7 +21,8 @@ export function DaySummary({
   refresh: unknown;
   onClose: () => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
+  const tag = useSalonTag();
   const [report, setReport] = useState<components['schemas']['DaySummary'] | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -38,16 +40,16 @@ export function DaySummary({
       active = false;
     };
   }, [base, date, refresh, t, attempt]);
-  const money = (value: number) => formatPrice(value, currency, LOCALE_TAGS[locale]);
+  const money = (value: number) => formatPrice(value, currency, tag);
   /** RP (08.12): "45,5%" in the reader's language; "brak" when no commission is set. */
   const percent = (value: number | null) =>
     value === null
       ? t.reports.commissionNone
-      : `${new Intl.NumberFormat(LOCALE_TAGS[locale], { maximumFractionDigits: 1 }).format(value)}%`;
+      : `${new Intl.NumberFormat(tag, { maximumFractionDigits: 1 }).format(value)}%`;
   const salonProducts = report?.unassignedProductsGrosze ?? 0;
   return (
     <Sheet title={t.daySummary.title} onClose={onClose}>
-      <p>{formatDay(date, LOCALE_TAGS[locale])}</p>
+      <p>{formatDay(date, tag)}</p>
       {error ? (
         <>
           <ErrorBox>{error}</ErrorBox>
