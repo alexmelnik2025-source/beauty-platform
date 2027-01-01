@@ -50,6 +50,8 @@ type Props = {
   /** Marks a visit that is still "confirmed" as "came". */
   onCame?: () => Promise<boolean>;
   timeZone: string;
+  /** Who sells: the owner, an administrator and the specialist of this visit. */
+  maySell?: boolean;
   /** A product put aside was handed over and is on the bill now. */
   onHanded?: () => void;
   onClose: () => void;
@@ -98,6 +100,7 @@ function CheckoutForm({
   onVouchers,
   onCame,
   timeZone,
+  maySell = true,
   onHanded,
   onClose,
   onPay,
@@ -116,13 +119,18 @@ function CheckoutForm({
   const [partOpen, setPartOpen] = useState(false);
   const [payout, setPayout] = useState<boolean>();
   const [usedProducts, setUsedProducts] = useState<ReactNode>(null);
+  const [bill, setBill] = useState<ReactNode>(null);
   const [sales, setSales] = useState<VisitProductSales>();
   // Kept while the sales are read again after a handover, so the screen does not jump.
   const placeUsedProducts = useCallback((card: ReactNode) => {
     if (card) setUsedProducts(card);
   }, []);
+  const placeSales = useCallback((next: ReactNode) => {
+    if (next) setBill(next);
+  }, []);
   // The sum on the screen is not the bill until the handed product is on it.
   const [handing, setHanding] = useState(false);
+  const [selling, setSelling] = useState(false);
   const [stale, setStale] = useState(false);
   const readSales = useCallback((next: VisitProductSales) => {
     setSales(next);
@@ -187,6 +195,7 @@ function CheckoutForm({
     amounts.tip === null ||
     !method ||
     handing ||
+    selling ||
     stale ||
     blocked ||
     invalidPart ||
@@ -355,16 +364,9 @@ function CheckoutForm({
         {extras.map((item) => (
           <View key={item.id}>{line(item.name, short(item.priceGrosze))}</View>
         ))}
-        {sales?.sales.map((item) => (
-          <View key={item.id} testID="checkout-sale">
-            {line(
-              item.quantity > 1 ? `${item.name} × ${item.quantity}` : item.name,
-              short(item.totalGrosze),
-            )}
-          </View>
-        ))}
+        {bill}
       </Card>
-      {usedProducts}
+      {usedProducts ? <Card>{usedProducts}</Card> : null}
       <ToHandSection
         api={api}
         t={t}
@@ -377,7 +379,7 @@ function CheckoutForm({
         completed
         prepare={came ? undefined : onCame}
         checkout={{
-          disabled: busy || stale,
+          disabled: busy || stale || selling,
           saleIds: stale ? undefined : sales?.sales.map((item) => item.id),
           onBusy: setHanding,
         }}
@@ -437,7 +439,10 @@ function CheckoutForm({
             canChange
             onTotal={onProducts}
             onSales={readSales}
-            compactUsed
+            placeSales={placeSales}
+            maySell={maySell}
+            prepare={onCame}
+            onBusy={setSelling}
             placeUsedProducts={placeUsedProducts}
             totalOnly={!adding}
           />

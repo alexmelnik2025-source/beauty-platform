@@ -7,6 +7,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { settleName } from './visit-checkout';
 
 const appUrl = useAuditPreview();
 const date = '2026-12-15';
@@ -377,7 +378,7 @@ test.describe('V15 sale attribution', () => {
     });
     await page.goto(appUrl());
     await page.getByRole('button', { name: /Ewa.*Strzyżenie/ }).click();
-    await page.getByRole('button', { name: t.checkout.settle, exact: true }).click();
+    await page.getByRole('button', { name: settleName('ru') }).click();
     await page.getByRole('button', { name: t.checkout.add, exact: true }).click();
     const sales = page.getByTestId('visit-products');
     await sales.getByRole('button', { name: o.sale + ' · ' + o.withoutStaff }).click();

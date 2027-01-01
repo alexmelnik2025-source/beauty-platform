@@ -69,9 +69,13 @@ export function UsedProductsRow({
           {products.length > SHOWN ? (
             <Text style={styles.more}>+{products.length - SHOWN}</Text>
           ) : null}
-          <Text style={products.length ? styles.arrow : styles.plus}>
-            {products.length ? '›' : '+'}
-          </Text>
+          {products.length ? (
+            <Text style={styles.arrow}>›</Text>
+          ) : (
+            <View style={styles.add}>
+              <Text style={styles.plus}>+</Text>
+            </View>
+          )}
         </View>
       </View>
       {explained ? (
@@ -101,6 +105,15 @@ const styles = StyleSheet.create({
   end: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 6 },
   more: { fontSize: 14, color: colors.muted },
   arrow: { fontSize: 22, color: colors.muted, paddingLeft: 2 },
-  plus: { fontSize: 26, color: colors.ink },
+  add: {
+    minWidth: 44,
+    minHeight: 44,
+    borderRadius: 100,
+    borderWidth: 1,
+    borderColor: colors.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  plus: { fontSize: 22, color: colors.ink },
   hint: { fontSize: 15, lineHeight: 21, color: colors.muted, paddingTop: 4 },
 });

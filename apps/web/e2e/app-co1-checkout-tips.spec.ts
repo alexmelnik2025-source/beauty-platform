@@ -4,6 +4,7 @@ import { auditBase, installAuditSession, useAuditPreview } from './audit-busines
 import { serveApp } from './mobile-app';
 import { openClientTab } from './client-tabs';
 import { enlargeText } from './app-audit-client-fixture';
+import { settleName } from './visit-checkout';
 
 const preview = useAuditPreview();
 const date = '2026-12-19';
@@ -75,9 +76,9 @@ for (const width of [320, 390]) {
         page.getByRole('button', { name, exact: typeof name === 'string' });
       await page.goto(preview());
       await button(/Ewa · Combo/).click();
-      await enlargeText(page.getByText('Rozlicz', { exact: true }), width);
+      await enlargeText(page.getByText(settleName()), width);
       await expect(page.getByText(/Zakończona automatycznie/)).toBeVisible();
-      await button('Rozlicz').click();
+      await button(settleName()).click();
       await expect(page.getByText('Bonusy', { exact: true })).toBeVisible();
       await button('5%').click();
       await button('Karta · terminal').click();

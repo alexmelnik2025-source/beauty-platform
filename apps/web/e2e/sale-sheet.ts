@@ -20,3 +20,20 @@ export function saleSheet(page: Page, locale: Locale = 'pl') {
       sheet.getByRole('button', { name: fill(t.products.addSaleFor, { name }), exact: true }),
   };
 }
+
+/** "What was used" on a visit: one row that opens the choice and names what was marked. */
+export function usedRow(page: Page, locale: Locale = 'pl') {
+  const { title } = usedProductsWords[locale];
+  const row = page
+    .getByTestId('visit-used-products')
+    .getByRole('button', { name: new RegExp(`^${title}( · .+)?$`) });
+  return {
+    row,
+    /** At the title: the round "i" lies over the middle of a wide row. */
+    open: () => row.click({ position: { x: 12, y: 22 } }),
+    with: (...names: string[]) =>
+      page
+        .getByTestId('visit-used-products')
+        .getByRole('button', { name: [title, ...names].join(' · '), exact: true }),
+  };
+}

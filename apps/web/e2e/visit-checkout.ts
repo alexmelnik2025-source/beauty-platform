@@ -2,12 +2,16 @@ import { expect, type Page } from '@playwright/test';
 import type { Locale } from '../../mobile-business/src/api';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 
+/** The button of a visit says what is to be paid once the products on its bill are known. */
+export const settleName = (locale: Locale = 'pl') =>
+  new RegExp(`^${DICTIONARIES[locale].checkout.settle}( · .+)?$`);
+
 /** "Rozlicz" on a visit of the business app: products, vouchers, tips and the payment itself. */
 export function visitCheckout(page: Page, locale: Locale = 'pl') {
   const t = DICTIONARIES[locale];
   const w = t.checkout;
   const button = (name: string) => page.getByRole('button', { name, exact: true });
-  const open = button(w.settle);
+  const open = page.getByRole('button', { name: settleName(locale) });
   const names = {
     cash: t.visit.paymentMethods.cash,
     card: w.terminal,

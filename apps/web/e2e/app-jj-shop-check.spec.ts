@@ -1,4 +1,4 @@
-import { saleSheet } from './sale-sheet';
+import { saleSheet, usedRow } from './sale-sheet';
 import { usedProductsWords } from '../../mobile-business/src/screens/usedProductsWords';
 import { formWords } from '../../mobile-business/src/screens/productFormWords';
 import { stepCalendarDay } from './calendar-day-navigation';
@@ -218,11 +218,10 @@ for (const locale of locales) {
         await checkout.close.click();
         await checkpoint(8, 0, price);
 
-        const used = page.getByTestId('visit-used-products');
-        await used.getByRole('button', { name: usedProductsWords[locale].mark }).click();
+        await usedRow(page, locale).open();
         await page.getByRole('checkbox', { name, exact: true }).click();
         await button(fill(usedProductsWords[locale].done, { n: '1' })).click();
-        await expect(used.getByText(name, { exact: true })).toBeVisible();
+        await expect(usedRow(page, locale).with(name)).toBeVisible();
         const reserve = async (path: string, quantity: number) =>
           expect(
             await request.post(path, { headers: salon.client, data: { productId, quantity } }),

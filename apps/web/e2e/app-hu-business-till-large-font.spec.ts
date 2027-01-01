@@ -8,7 +8,7 @@ import {
   openAuditSalon,
   useAuditPreview,
 } from './audit-business';
-import { visitCheckout } from './visit-checkout';
+import { visitCheckout, settleName } from './visit-checkout';
 
 const url = useAuditPreview();
 const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true });
@@ -100,7 +100,7 @@ test('visit payment methods, voucher history and validation fit at 320px and 200
   const checkout = visitCheckout(page);
   await expect
     .poll(() =>
-      checkout.open.getByText(pl.checkout.settle, { exact: true }).evaluate((el) => {
+      checkout.open.getByText(settleName()).evaluate((el) => {
         const range = document.createRange();
         range.selectNodeContents(el);
         return range.getClientRects().length;

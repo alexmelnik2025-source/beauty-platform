@@ -118,6 +118,7 @@ const render = (data = visit, busy = false, error?: string) =>
         visit: data,
         t,
         locale: 'ru',
+        timeZone: 'Europe/Warsaw',
         busy,
         error,
         onPay,

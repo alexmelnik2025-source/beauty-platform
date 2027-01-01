@@ -9,6 +9,8 @@ import {
   useAuditPreview,
 } from './audit-business';
 import { openDetails, openNewClient } from './new-visit';
+import { settleName } from './visit-checkout';
+import { usedRow } from './sale-sheet';
 
 const appUrl = useAuditPreview();
 const date = '2026-12-15';
@@ -132,13 +134,12 @@ for (const locale of ['pl', 'ru'] as const) {
             await expect(page.getByText(service.name)).toBeVisible();
             const used = page.getByTestId('visit-used-products');
             await expect(
-              used.getByRole('heading', { name: usedProductsWords[locale].title }),
+              used.getByText(usedProductsWords[locale].title, { exact: true }),
             ).toBeVisible();
-            await expect(used.getByText(product.name, { exact: true })).toBeVisible();
-            const action = page.getByRole('button', {
-              name: t.checkout.settle,
-              exact: true,
-            });
+            await expect(usedRow(page, locale).with(product.name)).toBeVisible();
+            const action = page.getByRole('button', { name: settleName(locale) });
+            // The short card fits a tall phone: a lower one still scrolls under the button.
+            await page.setViewportSize({ width, height: 568 });
             await checkLayout(heading, action);
             await used.scrollIntoViewIfNeeded();
             await expect(used).toBeInViewport({ ratio: 1 });

@@ -1,4 +1,4 @@
-import { saleSheet } from './sale-sheet';
+import { saleSheet, usedRow } from './sale-sheet';
 import { stepCalendarDay } from './calendar-day-navigation';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
@@ -119,11 +119,10 @@ test('reopening a visit accounts for client pickup before selling by button or b
   await expect(sell).toContainText('dodano: 1');
   await picker.close.click();
   await checkout.close.click();
-  const used = page.getByTestId('visit-used-products');
-  await used.getByRole('button', { name: '+ Zaznacz produkty' }).click();
+  await usedRow(page).open();
   await page.getByRole('checkbox', { name: /Pomada JP/ }).click();
   await page.getByRole('button', { name: 'Gotowe · 1' }).click();
-  await expect(used.getByText('Pomada JP', { exact: true })).toBeVisible();
+  await expect(usedRow(page).with('Pomada JP')).toBeVisible();
   await expect(
     await request.post(`/v1/client/appointments/${salon.visit.id}/products/pickup`, {
       headers: salon.client,

@@ -19,6 +19,7 @@ import { openSettingsCard } from './settings';
 import { clearMailbox, listTo, waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
 import { waitForSmsCode } from './sms-log';
+import { settleName } from './visit-checkout';
 
 /**
  * The main scenario end to end, through the real web app, API, database and email:
@@ -2093,7 +2094,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await expect(ownerApp.getByRole('button', { name: 'Nie przyszedł', exact: true })).toHaveCount(
       0,
     );
-    await expect(ownerApp.getByRole('button', { name: 'Rozlicz', exact: true })).toHaveCount(0);
+    await expect(ownerApp.getByRole('button', { name: settleName() })).toHaveCount(0);
     await expect(ownerApp.getByRole('button', { name: 'Przenieś', exact: true })).toBeVisible();
     await expect(
       ownerApp.getByRole('button', { name: 'Odwołaj wizytę', exact: true }),

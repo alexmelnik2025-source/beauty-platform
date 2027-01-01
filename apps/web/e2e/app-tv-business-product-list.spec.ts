@@ -7,6 +7,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { usedRow } from './sale-sheet';
 
 const preview = useAuditPreview();
 const t = DICTIONARIES.pl;
@@ -136,7 +137,7 @@ for (const width of [320, 390]) {
       await reply(path + '/products', { sales: [], totalGrosze: 0, usedProductIds: [] });
       await page.goto(preview());
       await page.getByRole('button', { name: /Ewa · Cut/ }).click();
-      await page.getByRole('button', { name: usedProductsWords.pl.mark }).click();
+      await usedRow(page).open();
       await enlarge(page, page.getByRole('heading', { name: usedProductsWords.pl.title }).last());
       const search = page.getByRole('textbox', { name: usedProductsWords.pl.search });
       const row = page.getByRole('checkbox', { name: last.name, exact: true });

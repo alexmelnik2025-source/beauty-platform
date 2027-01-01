@@ -12,6 +12,8 @@ import { DICTIONARIES, fill } from '../src/i18n';
 import { visitMoney } from '../src/checkout';
 import { VisitScreen } from '../src/screens/VisitScreen';
 import { usedProductsWords } from '../src/screens/usedProductsWords';
+import { counterSaleWords } from '../src/screens/counterSaleWords';
+import { saleProductsWords } from '../src/screens/saleProductsWords';
 import { splitVolume } from '../src/productVolume';
 
 type Control = {
@@ -20,6 +22,7 @@ type Control = {
   disabled?: boolean;
   onPress?: () => void;
   onChangeText?: (text: string) => void;
+  onSubmitEditing?: () => void;
 };
 const controls = new Set<Control>();
 function NativeControl(props: Control) {
@@ -137,7 +140,7 @@ const products = ['Wax', 'Oil'].map((name) => ({
   active: true,
   priceGrosze: 4000,
   stockQuantity: 5,
-  barcode: null,
+  barcode: name === 'Oil' ? '5901234123457' : null,
   catalogProductId: null,
 }));
 
@@ -145,16 +148,24 @@ const products = ['Wax', 'Oil'].map((name) => ({
 function server(status: 'confirmed' | 'completed', rows = [lotion], used: string[] = []) {
   let visit = { ...visitBase, status };
   let reservations = rows.map((row) => ({ ...row }));
-  let sales: { id: string; name: string; totalGrosze: number }[] = [];
+  let sales: {
+    id: string;
+    name: string;
+    totalGrosze: number;
+    productId?: string;
+    quantity?: number;
+  }[] = [];
   const marked = new Set(used);
   const log: string[] = [];
   const total = () => sales.reduce((sum, sale) => sum + sale.totalGrosze, 0);
   const sold = () => ({
     sales: sales.map((s) => ({
-      ...s,
       productId: s.id,
       quantity: 1,
-      unitPriceGrosze: s.totalGrosze,
+      saleStaffId: 's',
+      saleStaffName: 'Ilya',
+      ...s,
+      unitPriceGrosze: s.totalGrosze / (s.quantity ?? 1),
     })),
     totalGrosze: total(),
     usedProductIds: [...marked],
@@ -186,6 +197,28 @@ function server(status: 'confirmed' | 'completed', rows = [lotion], used: string
         r.id === id ? { ...r, status: 'handed', saleId: 'sale-' + id } : r,
       );
       return waiting();
+    }),
+    addProductSale: vi.fn(
+      async (_o: string, _l: string, _v: string, productId: string, quantity: number) => {
+        if (visit.status !== 'completed') throw new ApiError(409, 'no', 'NOT_COMPLETED');
+        log.push(`sell ${productId} × ${quantity}`);
+        sales = [
+          ...sales,
+          {
+            id: `sale-${productId}-${sales.length}`,
+            productId,
+            name: productId,
+            quantity,
+            totalGrosze: 4000 * quantity,
+          },
+        ];
+        return sold();
+      },
+    ),
+    removeProductSale: vi.fn(async (_o: string, _l: string, _v: string, id: string) => {
+      log.push('remove ' + id);
+      sales = sales.filter((s) => s.id !== id);
+      return sold();
     }),
     setUsedProduct: vi.fn(async (_o: string, _l: string, _v: string, id: string, on: boolean) => {
       log.push((on ? '+' : '-') + id);
@@ -237,11 +270,32 @@ const texts = () => [...shown].map((c) => flat(c.children));
 const give = (name: string) => fill(t.products.toHandGiveFor, { name });
 const pay = (grosze: number) => find(visitMoney(grosze, 'PLN', 'ru') + ' · ' + t.checkout.settle);
 
-async function open(data: ReturnType<typeof server>) {
+const settle = (grosze: number) =>
+  `${t.checkout.settle} · ${visitMoney(grosze, 'PLN', 'ru', true)}`;
+const sale = saleProductsWords.ru;
+const more = (name: string) => fill(counterSaleWords.ru.more, { name });
+const billLine = (name: string, grosze: number) =>
+  [name, fill(sale.by, { name: 'Ilya' }), visitMoney(grosze, 'PLN', 'ru', true)].join(' · ');
+const addSum = (grosze: number) =>
+  fill(sale.addSum, { amount: visitMoney(grosze, 'PLN', 'ru', true) });
+
+async function open(
+  data: ReturnType<typeof server>,
+  {
+    checkout = true,
+    ...props
+  }: {
+    checkout?: boolean;
+    role?: 'owner' | 'staff';
+    ownStaffId?: string;
+    onSettled?: () => void;
+  } = {},
+) {
+  const { role = 'owner', ...rest } = props;
   const salon = {
     orgId: 'org',
     locationId: 'loc',
-    role: 'owner',
+    role,
     city: 'Warsaw',
     currency: 'PLN',
     orgName: 'Org',
@@ -258,10 +312,11 @@ async function open(data: ReturnType<typeof server>) {
       canChange: true,
       onBack: vi.fn(),
       onChanged: vi.fn(),
+      ...rest,
     }),
   );
   await settled();
-  await press(t.checkout.settle);
+  if (checkout) await press(settle(12000));
 }
 
 it('gives a reserved product in one tap, adds it to the bill and takes the new sum once', async () => {
@@ -274,7 +329,7 @@ it('gives a reserved product in one tap, adds it to the bill and takes the new s
 
   await press(give('Lotion 100 ml'));
   expect(texts()).toContain('✓ ' + words.handed);
-  expect(texts()).toContain('Lotion 100 ml');
+  expect(find(billLine('Lotion · 100\u00a0ml', 10500))).toBeDefined();
   expect(find(give('Lotion 100 ml'))).toBeUndefined();
   // The choice made before stays, only the sum grows.
   expect(pay(22500)?.disabled).toBe(false);
@@ -395,6 +450,117 @@ it('explains, marks and takes off the used products without touching the sum', a
   expect(find(words.title + ' · Wax')).toBeDefined();
   await press(t.visit.paymentMethods.cash);
   expect(pay(12000)?.disabled).toBe(false);
+});
+
+it.each(['the visit', 'the checkout'])('sells several products together in %s', async (place) => {
+  const data = server('confirmed', []);
+  await open(data, { checkout: place === 'the checkout' });
+  await press(sale.sale);
+  expect(texts()).toContain(sale.ask);
+  await press(more('Wax'));
+  await press(more('Wax'));
+  // A scanner types the barcode and ends it with Enter.
+  await act(async () => find(words.search)!.onChangeText!('5901234123457'));
+  await act(async () => find(words.search)!.onSubmitEditing!());
+  await press(addSum(12000));
+  expect(data.log).toEqual(['came', 'sell Wax × 2', 'sell Oil × 1']);
+  expect(texts()).not.toContain(sale.ask);
+  expect(find(billLine('Wax ×\u00a02', 8000))).toBeDefined();
+  expect(find(billLine('Oil', 4000))).toBeDefined();
+  if (place === 'the visit') await press(settle(24000));
+  await press(t.visit.paymentMethods.cash);
+  expect(pay(24000)?.disabled).toBe(false);
+});
+
+it('offers no old sum while a product is being sold', async () => {
+  const data = server('completed', []);
+  await open(data, { checkout: false });
+  await press(sale.sale);
+  await press(more('Wax'));
+  let finish!: () => void;
+  const sell = data.api.addProductSale.getMockImplementation()!;
+  data.api.addProductSale.mockImplementationOnce(async (...args) => {
+    await new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    return sell(...args);
+  });
+  await act(async () => {
+    const button = find(addSum(4000))!;
+    button.onPress!();
+    button.onPress!();
+  });
+  await settled();
+  expect(find(settle(12000))).toBeUndefined();
+  expect(find(t.checkout.settle)?.disabled).toBe(true);
+  finish();
+  await settled();
+  expect(find(settle(16000))).toBeDefined();
+  expect(data.log).toEqual(['sell Wax × 1']);
+});
+
+it('after a lost answer keeps only the products that are not on the bill', async () => {
+  const data = server('completed', []);
+  await open(data);
+  await press(t.visit.paymentMethods.cash);
+  await press(sale.sale);
+  await press(more('Wax'));
+  await press(more('Oil'));
+  const sell = data.api.addProductSale.getMockImplementation()!;
+  data.api.addProductSale.mockImplementationOnce(async (...args) => {
+    await sell(...args);
+    throw new TypeError('Network request failed');
+  });
+  await press(addSum(8000));
+  expect(data.log).toEqual(['sell Wax × 1']);
+  await press(addSum(4000));
+  expect(data.log).toEqual(['sell Wax × 1', 'sell Oil × 1']);
+  expect(pay(20000)?.disabled).toBe(false);
+});
+
+it('sells nothing when "came" is refused', async () => {
+  const data = server('confirmed', []);
+  data.api.setStatus.mockRejectedValueOnce(new ApiError(503, 'down'));
+  await open(data, { checkout: false });
+  await press(sale.sale);
+  await press(more('Wax'));
+  await press(addSum(4000));
+  expect(data.log).toEqual([]);
+  expect(find(settle(12000))).toBeDefined();
+});
+
+it('takes a product off the bill in the visit', async () => {
+  const data = server('completed', []);
+  await open(data, { checkout: false });
+  await press(sale.sale);
+  await press(more('Wax'));
+  await press(addSum(4000));
+  await press(billLine('Wax', 4000));
+  await press(fill(t.products.removeSaleFor, { name: 'Wax' }));
+  expect(data.log).toEqual(['sell Wax × 1', 'remove sale-Wax-0']);
+  expect(find(settle(12000))).toBeDefined();
+});
+
+it.each([
+  ['s', true],
+  ['other', false],
+  [undefined, false],
+])('a specialist %s sells at the visit of s: %s', async (ownStaffId, may) => {
+  const data = server('completed', []);
+  await open(data, { checkout: false, role: 'staff', ownStaffId });
+  expect(!!find(sale.sale)).toBe(may);
+  await press(settle(12000));
+  expect(!!find(sale.sale)).toBe(may);
+});
+
+it('tells once that the visit was paid', async () => {
+  const onSettled = vi.fn();
+  await open(server('completed', []), { onSettled });
+  await press(t.visit.paymentMethods.cash);
+  expect(onSettled).not.toHaveBeenCalled();
+  await act(async () => pay(12000)!.onPress!());
+  await settled();
+  expect(onSettled).toHaveBeenCalledTimes(1);
 });
 
 it.each([
