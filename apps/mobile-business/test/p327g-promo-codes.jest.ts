@@ -1,5 +1,4 @@
 import { expect, it } from '@jest/globals';
-import { LOCALES } from '../src/i18n';
 import { promoDraft, promoLine, promoTerms, promoUses } from '../src/promoCodes';
 import { promoWords } from '../src/promoWords';
 
