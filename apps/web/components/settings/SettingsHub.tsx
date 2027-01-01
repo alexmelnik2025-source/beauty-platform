@@ -8,7 +8,7 @@ import { useSession } from '@/components/Session';
 import { SalonLanguages } from '@/components/Languages';
 import { SalonPhotos } from '@/components/SalonPhotos';
 import { CopyField, ShareBooking } from '@/components/ShareBooking';
-import { ErrorBox, FieldError, Sheet, Spinner } from '@/components/ui';
+import { ErrorBox, FieldError, RetryBox, Sheet, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { formatCoordinates, parseCoordinates } from '@/lib/coordinates';
 import { dialForTimeZone, normalizePhone } from '@/lib/phone';
@@ -19,6 +19,7 @@ import { stateWords } from '@/components/stateWords';
 import type { LegalTemplates, Location, Organization } from '@/lib/types';
 import {
   companyChanges,
+  CompanyDetails,
   companyOf,
   companyProblem,
   LEGAL_KEYS,
@@ -150,6 +151,8 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   const [baseError, setBaseError] = useState('');
   const [savedCompany, setSavedCompany] = useState<Company | null>(null);
   const [company, setCompany] = useState<Company | null>(null);
+  // The numbers of a company follow the country it is registered in, not the salon's.
+  const [companyCountry, setCompanyCountry] = useState('PL');
   const [companyError, setCompanyError] = useState<CompanyField | null>(null);
   const [legalLoads, setLegalLoads] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
@@ -203,7 +206,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   }, [url, t]);
 
   const baseTexts = loc?.country === 'PL';
-  const legalShown = baseTexts && (section ?? first) === 'legal';
+  const legalShown = !!loc && (section ?? first) === 'legal';
   const version = loc?.version;
   // Read again after every save: the base text follows the salon's rules and contacts.
   useEffect(() => {
@@ -211,13 +214,14 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
     let alive = true;
     setBaseError('');
     Promise.all([
-      api<LegalTemplates>(`${url}/legal-templates`),
+      baseTexts ? api<LegalTemplates>(`${url}/legal-templates`) : null,
       api<Organization>(`/v1/organizations/${session.orgId}`),
     ]).then(
       ([texts, org]) => {
         if (!alive) return;
         setBase(texts);
         setSavedCompany(companyOf(org));
+        setCompanyCountry(org.country);
         // Details being typed stay.
         setCompany((current) => current ?? companyOf(org));
       },
@@ -226,7 +230,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
     return () => {
       alive = false;
     };
-  }, [legalShown, url, version, legalLoads, session.orgId, t]);
+  }, [legalShown, baseTexts, url, version, legalLoads, session.orgId, t]);
 
   if (!form || !loc) return error ? <ErrorBox>{error}</ErrorBox> : <Spinner />;
   // Task 191: a salon without a place is only in the catalogue's list, not on its map.
@@ -351,7 +355,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
       return;
     }
     const details = company && savedCompany ? companyChanges(company, savedCompany) : null;
-    const wrongDetail = details && companyProblem(company!, savedCompany!);
+    const wrongDetail = details && companyProblem(company!, savedCompany!, companyCountry);
     if (wrongDetail) {
       setCompanyError(wrongDetail);
       if ((section ?? first) !== 'legal') openSection('legal');
@@ -499,6 +503,10 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
     }
   }
 
+  const changeCompany = (key: CompanyField, value: string) => {
+    setCompany((current) => current && { ...current, [key]: value });
+    if (companyError === key) setCompanyError(null);
+  };
   const missing = placeholders(form.bookingTerms, form.privacyPolicy);
   // Task Q6: changes wait in the form until "Zapisz" in the bar; "Odrzuć" brings back what is saved.
   const dirty =
@@ -1105,11 +1113,9 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
               }}
               onText={(key, value) => setForm({ ...form, [key]: value || null })}
               company={company}
-              onCompany={(key, value) => {
-                setCompany((current) => current && { ...current, [key]: value });
-                if (companyError === key) setCompanyError(null);
-              }}
+              onCompany={changeCompany}
               companyError={companyError}
+              country={companyCountry}
               owner={session.role === 'owner'}
               link={(key) =>
                 loc.onlineBookingEnabled && (loc[key] || loc.legalReady)
@@ -1168,6 +1174,21 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                 <p className="note" role="status">
                   {fill(t.legal.missing, { list: missing.join(', ') })}
                 </p>
+              ) : null}
+              {baseError ? (
+                <RetryBox onRetry={() => setLegalLoads((n) => n + 1)}>{baseError}</RetryBox>
+              ) : null}
+              {company && companyCountry !== 'PL' ? (
+                <>
+                  <h3>{t.legal.company}</h3>
+                  <CompanyDetails
+                    company={company}
+                    onCompany={changeCompany}
+                    companyError={companyError}
+                    country={companyCountry}
+                    owner={session.role === 'owner'}
+                  />
+                </>
               ) : null}
             </section>
           ) : null}

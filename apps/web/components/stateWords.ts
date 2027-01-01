@@ -1,4 +1,4 @@
-import type { Locale } from '@/lib/i18n';
+import type { Locale } from '../lib/i18n/languages';
 
 /** "Stan" in the address of a salon in the USA (owner's "yes" of 01.01.2027). */
 export const stateWords: Record<Locale, { state: string; choose: string; hint: string }> = {

@@ -1005,6 +1005,7 @@ export function SalonScreen(props: {
         <LegalScreen
           api={api}
           t={t}
+          locale={locale}
           salon={salon}
           location={location}
           draft={draft}
