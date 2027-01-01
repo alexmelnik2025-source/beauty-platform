@@ -2,7 +2,7 @@ import { checkPicks } from './master-picks';
 import { requireLots, restoreRemainingLots } from './cosmetic-stock';
 import { Inject, Injectable } from '@nestjs/common';
 import { createHmac, randomInt, randomUUID } from 'node:crypto';
-import { AppException, notFound } from '../common/app-exception';
+import { AppException, DeliveryTimeout, notFound } from '../common/app-exception';
 import { hashToken } from '../common/crypto';
 import { RateLimiterService } from '../common/rate-limiter.service';
 import type { MembershipContext } from '../common/request-context';
@@ -197,7 +197,9 @@ export class ShippingService {
         lang: input.locale,
       });
     } catch (error) {
-      // An undelivered code gives way to the previous one, unless a newer code came meanwhile.
+      // No answer in time: the letter may still come, so its code stays the only valid one.
+      if (error instanceof DeliveryTimeout) throw error;
+      // A refused code gives way to the previous one, unless a newer code came meanwhile.
       const where = { ...key, digest };
       await (
         replaced

@@ -4,7 +4,7 @@ import { locationWithMenu, type MenuRow } from '../organizations/location-drinks
 import { randomInt } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { createClientSession, type NewClientSession } from '../client/client-session';
-import { AppException, notFound } from '../common/app-exception';
+import { AppException, DeliveryTimeout, notFound } from '../common/app-exception';
 import { generateToken, hashToken } from '../common/crypto';
 import { RateLimiterService } from '../common/rate-limiter.service';
 import {
@@ -435,6 +435,8 @@ export class PublicBookingService {
       }
     } catch (error) {
       // The sending error is what the client has to see, also when the code stays as it is.
+      // No answer in time: the letter may still come, so its code stays the only valid one.
+      if (error instanceof DeliveryTimeout) throw error;
       await this.takeBackCode(hold.id, codeHash, before).catch(() => undefined);
       throw error;
     }
@@ -442,7 +444,7 @@ export class PublicBookingService {
   }
 
   /**
-   * A code that was not delivered: the previous one works again and the send is not counted.
+   * A code the provider refused: the previous one works again and the send is not counted.
    * Nothing changes when a newer code replaced it or the visit was booked meanwhile. How often
    * a client may try stays limited by the hourly limits, which are never given back.
    */
