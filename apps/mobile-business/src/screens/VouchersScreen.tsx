@@ -645,7 +645,7 @@ function VoucherCard(props: {
                   <View style={styles.buttons}>
                     <Button
                       kind="secondary"
-                      label={v.undoYes}
+                      label={u.cashOut ? us.undo : v.undoYes}
                       busy={busy}
                       onPress={() => trackWrite(undo(u.id, u.amountGrosze, u.cashOut))}
                     />

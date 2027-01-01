@@ -28,6 +28,7 @@ export function voucherErrorText(error: unknown, t: Dictionary): string {
         return v.visitCovered;
       case 'VOUCHER_BALANCE_CHANGED':
       case 'VOUCHER_CASH_OUT_LIMIT':
+      case 'VOUCHER_CASHED_OUT':
         return t.checkout.voucherChanged;
       case 'VOUCHER_DATE_PAST':
         return v.errorDatePast;

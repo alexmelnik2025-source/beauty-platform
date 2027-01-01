@@ -728,10 +728,24 @@ export class VouchersService {
     if (!voucher) throw notFound('Gift voucher');
     const updated = voucher.cancelledAt
       ? voucher
-      : await this.prisma.giftVoucher.update({
-          where: { id: voucherId },
-          data: { cancelledAt: new Date() },
+      : await this.prisma.$transaction(async (tx) => {
+          if (neverExpires(location)) await this.refuseCashedOut(tx, voucherId);
+          return tx.giftVoucher.update({
+            where: { id: voucherId },
+            data: { cancelledAt: new Date() },
+          });
         });
     return this.toVoucher(updated, location, await this.names([updated.createdByUserId]));
+  }
+
+  /** The sale's cash leaves the till with a cancelled voucher: the rest must not leave it twice. */
+  private async refuseCashedOut(tx: Prisma.TransactionClient, voucherId: string): Promise<void> {
+    await tx.$queryRaw`SELECT id FROM gift_voucher WHERE id = ${voucherId}::uuid FOR UPDATE`;
+    if (await tx.giftVoucherUse.count({ where: { voucherId, cashOut: true, undoneAt: null } }))
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'VOUCHER_CASHED_OUT',
+        'The rest of the voucher was given in cash: undo that first',
+      );
   }
 }

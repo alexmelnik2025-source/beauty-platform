@@ -276,6 +276,8 @@ describe('the small rest in cash', () => {
       .delete(`${salon}/reports/till-movements/${movement!.id}`)
       .set(owner.auth)
       .expect(404);
+    // A cancelled card takes its sale out of the till as well: the rest would leave twice.
+    expectError((await post(`/${card.id}/cancel`).expect(409)).body, 'VOUCHER_CASHED_OUT');
     const undo = () => post(`/${card.id}/uses/${uses[0]!.id}/undo`);
     const twice = await Promise.all([undo(), undo()]);
     expect(twice.map((r) => r.status)).toEqual([200, 200]);

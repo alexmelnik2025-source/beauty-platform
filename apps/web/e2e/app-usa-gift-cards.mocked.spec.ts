@@ -160,6 +160,7 @@ test.describe('salon app', () => {
         expect(keys[1]).toBe(keys[0]);
         await page.getByRole('button', { name: words.undo }).first().click();
         await expect(page.getByText(withAmount(words.undoAsk))).toBeVisible();
+        await expect(button(page, words.undo)).toBeVisible();
         await expectFits(page);
         await shot(page, `salon-done-${locale}`);
       });
