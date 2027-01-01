@@ -5,7 +5,7 @@ import type { VisitWishesInput } from '../booking/visit-wishes';
 import { randomInt } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { loginCodeAttempt } from '../auth/code-login.service';
-import { notFound } from '../common/app-exception';
+import { DeliveryTimeout, notFound } from '../common/app-exception';
 import { hashToken } from '../common/crypto';
 import { RateLimiterService } from '../common/rate-limiter.service';
 import type {
@@ -119,7 +119,9 @@ export class ClientService {
     try {
       await this.mail.sendCode({ to: input.email, subject, text, lang: input.locale });
     } catch (error) {
-      // An undelivered code gives way to the previous one, unless a newer code came meanwhile.
+      // No answer in time: the letter may still come, so its code stays the only valid one.
+      if (error instanceof DeliveryTimeout) throw error;
+      // A refused code gives way to the previous one, unless a newer code came meanwhile.
       await this.prisma
         .$transaction(async (tx) => {
           const { count } = await tx.clientLoginCode.deleteMany({
@@ -587,6 +589,7 @@ function couponVisit(a: LoadedAppointment) {
   return {
     id: a.id,
     organizationId: a.location.organizationId,
+    currency: a.location.currency,
     serviceId: a.serviceId,
     customerId: a.customerId,
     priceGrosze: a.priceGrosze,
