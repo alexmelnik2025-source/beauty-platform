@@ -191,8 +191,10 @@ it('returns organizations and locations with and without optional details', asyn
     'Location',
   );
   expect(updated).toMatchObject({ phone: '+48600100200', description: 'Salon' });
-  const { drinkMenu, ...summary } = updated;
+  // The drinks and the state of the legal texts come with a single salon only.
+  const { drinkMenu, legalReady, ...summary } = updated;
   expect(drinkMenu).toEqual([]);
+  expect(legalReady).toBe(false);
   expect(await get(locations, 'LocationList')).toEqual([summary]);
   await preview();
   await get(path + '/legal-templates', 'LegalTemplates');
