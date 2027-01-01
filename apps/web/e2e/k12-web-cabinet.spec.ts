@@ -108,10 +108,10 @@ for (const width of [320, 768]) {
       await fits(page);
     });
     for (const [locale, currency, label] of [
-      ['pl', 'EUR', 'EUR'],
-      ['en', 'EUR', 'EUR'],
+      ['pl', 'EUR', '€'],
+      ['en', 'EUR', '€'],
       ['uk', 'EUR', 'EUR'],
-      ['ru', 'EUR', 'EUR'],
+      ['ru', 'EUR', '€'],
       ['en', 'PLN', 'zł'],
     ] as const) {
       test(

@@ -34,7 +34,7 @@ export const da: Dict = {
     preparing: 'Gøres klar',
     showCode: 'Vis koden i salonen',
     due: 'Betales i salonen',
-    payment: 'Betaling i salonen',
+    payment: 'betaling i salonen',
     margin: '±15 min.',
     fee: 'Levering',
     sum: 'I alt',

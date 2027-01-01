@@ -284,9 +284,16 @@ export function amountDigits(hundredths: number) {
   return { minimumFractionDigits: hundredths % 100 ? 2 : 0, maximumFractionDigits: 2 };
 }
 
-/** A weekday alone in a narrow column: Portuguese "short" names are whole words ("segunda"). */
+/**
+ * A weekday alone in a narrow column: Portuguese "short" names are whole words ("segunda") and
+ * Latvian ones nearly ("Ceturtd."), so Latvian takes the two letters of its calendars ("Ce").
+ */
 export const columnWeekday = (name: string, locale: DayLocale) =>
-  locale === 'pt' ? name.slice(0, 3) : name;
+  locale === 'pt'
+    ? name.slice(0, 3)
+    : locale === 'lv'
+      ? name.slice(0, 2).replace('Pi', name.startsWith('Pie') ? 'Pk' : 'Pr')
+      : name;
 
 /** "poniedziałek" … "niedziela" for ISO weekdays 1–7. */
 export function weekdayName(
