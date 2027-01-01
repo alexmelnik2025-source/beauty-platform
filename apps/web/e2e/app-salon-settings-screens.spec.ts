@@ -165,7 +165,7 @@ for (const [locale, width] of [
       await page.getByRole('radio').nth(2).click();
       await expect(page.getByText(fill(w.rules.leadExample, { time: '13:00' }))).toBeVisible();
       await expect(button(page, w.save)).toHaveCount(1);
-      await expect(page.getByText(t.navigation.unsaved)).toHaveCount(0);
+      await expect(page.getByText(t.settings.saveAsk)).toHaveCount(0);
 
       await button(page, new RegExp('^' + w.rules.deadline)).click();
       await button(page, w.other).click();

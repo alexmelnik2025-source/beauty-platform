@@ -161,13 +161,10 @@ test('rights set one by one are shown as such and stay unless the owner changes 
   await expect(custom).toContainText(r.names.viewClientContacts + ' — ' + r.allow);
   await expect(custom).toContainText(r.names.createOwnAppointments + ' — ' + r.deny);
 
-  // Saving without a change sends nothing.
-  await button(page, r.save).click();
-  await expect(page.getByText(r.nothing, { exact: true })).toBeVisible();
-  expect(saves).toEqual([]);
+  // Without a change there is nothing to save.
+  await expect(button(page, r.save)).toHaveCount(0);
 
   // A level tried by mistake is said to replace them, and they can be taken back.
-  await button(page, r.change + ': Ola').click();
   await level(page, r.levels.specialist).click();
   await expect(page.getByText(r.replacesCustom, { exact: true })).toBeVisible();
   await custom.click();
@@ -256,8 +253,7 @@ test('"like Monday" copies the hours to working days only and keeps breaks and e
   // The special day is not touched.
   await expect(page.getByText('12:00–16:00', { exact: true })).toBeVisible();
 
-  await button(page, s.saveWeek).click();
-  await expect(page.getByText(r.nothing, { exact: true })).toBeVisible();
+  await expect(button(page, s.saveWeek)).toHaveCount(0);
   expect(saves.weeks).toHaveLength(1);
 });
 

@@ -89,8 +89,10 @@ test('salon menu, languages and guard rules fit at 200%', async ({ page }) => {
   await button(t.guard.open).click();
   await fits(button(t.guard.rulesChange));
   await button(t.guard.rulesChange).click();
+  const misses = page.getByRole('textbox', { name: t.guard.noShows });
+  await expect(misses).toHaveValue('2');
+  await misses.fill('3');
   await fits(button(t.guard.rulesSave));
-  await expect(page.getByRole('textbox', { name: t.guard.noShows })).toHaveValue('2');
 });
 
 test('member permissions expand and can be changed at 200%', async ({ page }) => {

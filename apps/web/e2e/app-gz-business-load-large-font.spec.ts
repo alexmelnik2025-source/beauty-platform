@@ -8,7 +8,7 @@ import {
   useAuditPreview,
 } from './audit-business';
 import { openBusinessTeamHours } from './mobile-app';
-import { pickLastDay, saveDates, setHours } from './schedule-form';
+import { hoursRow, pickLastDay, saveDates, setHours } from './schedule-form';
 
 const url = useAuditPreview();
 test.use({
@@ -82,7 +82,9 @@ test('schedule at 200% keeps editing actions accessible', async ({ page }) => {
   const s = pl.schedule;
   await setHours(page, 'wtorek', '09:00', '17:00');
   await expectAuditTextFits(button(s.saveWeek));
-  await tap(button(s.cancel));
+  // The day off again: nothing is left to save.
+  await hoursRow(page, 'wtorek').getByRole('switch').click();
+  await expect(button(s.saveWeek)).toHaveCount(0);
   await tap(button(s.absence));
   await tap(page.getByRole('tab', { name: s.otherHours, exact: true }));
   await expectAuditTextFits(button(s.specialSave));

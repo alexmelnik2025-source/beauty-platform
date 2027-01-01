@@ -76,10 +76,10 @@ test('a new permission category survives a failed save and a return to the team'
   await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(en.offline.title);
 
   await button(en.rights.back).click();
-  await openPermissions();
+  await expect(page.getByText(en.settings.changed.rights, { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(name).toHaveValue(draft.name);
   await expect(contacts).toBeChecked();
-  await expect(page.getByRole('alert')).toHaveCount(0);
   await button(en.rights.save).click();
   await expect(page.getByText(en.rights.categorySaved, { exact: true })).toBeVisible();
   expect(submissions).toEqual([draft, draft]);

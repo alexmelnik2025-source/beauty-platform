@@ -216,12 +216,15 @@ for (const locale of LOCALES) {
         await expectAuditTextFits(heading(t.guard.title));
         await expectAuditTextFits(text(t.guard.none));
         await button(t.guard.rulesChange).click();
+        const changes = page.getByLabel(t.guard.changes, { exact: true });
+        await changes.fill('4');
         await doubleTapOffline(page, button(t.guard.rulesSave), atSalon + '/cancellation-guard');
         await expect(page.getByTestId('offline-banner').getByRole('alert')).toContainText(
           t.offline.title,
         );
-        await expect(page.getByLabel(t.guard.changes, { exact: true })).toHaveValue('3');
+        await expect(changes).toHaveValue('4');
         await button(t.guard.back).click();
+        await button(t.settings.dontSave).click();
 
         await button(t.loyalty.open).click();
         await expectAuditTextFits(heading(t.loyalty.title));

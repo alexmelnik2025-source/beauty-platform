@@ -244,7 +244,7 @@ it('keeps edits after a failed double tap and resends once after verifying the o
     ['o', 'l', '1', week],
   ]);
   expect(mockTexts).toContain(s.weekSaved);
-  expect(mockTexts).not.toContain(t.navigation.unsaved);
+  expect(mockTexts).not.toContain(t.settings.saveAsk);
   expect(mockTexts).not.toContain(t.error.network);
 });
 

@@ -197,8 +197,12 @@ for (const locale of LOCALES) {
         await expect(page.getByText(t.rights.noCategories, { exact: true })).toBeVisible();
         if (role === 'owner') {
           await button(page, t.rights.addCategory).click();
+          const category = page.getByRole('textbox', { name: t.rights.categoryName });
+          await expect(button(page, t.rights.save)).toHaveCount(0);
+          await category.fill(' ');
           await button(page, t.rights.save).dblclick();
           await expect(page.getByRole('alert')).toContainText(t.rights.noName);
+          await category.fill('');
           await button(page, t.rights.cancel).click();
         } else {
           await expect(button(page, t.rights.addCategory)).toHaveCount(0);

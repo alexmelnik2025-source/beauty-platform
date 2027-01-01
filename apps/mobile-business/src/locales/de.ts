@@ -1792,7 +1792,6 @@ export const de: Dictionary = {
     addDrink: 'Getränk hinzufügen',
     drinkName: 'Name',
     drinkNameError: 'Geben Sie einen Namen ein (1–30 Zeichen).',
-    removeDrinkAsk: 'Getränk entfernen?',
     drinkPhotoFormat: 'Wählen Sie ein JPEG- oder WebP-Foto bis 2 MB.',
     changeDrinkPhoto: 'Foto ändern',
     open: 'Salon',
@@ -1819,21 +1818,11 @@ export const de: Dictionary = {
     badPhone: 'Geben Sie eine Telefonnummer ein, z. B. 600 100 200.',
     rules: 'Buchungsregeln',
     lead: 'Mindestvorlauf in Minuten',
-    leadHint:
-      'Z. B. 60 für Buchungen bis eine Stunde vor dem Termin. 0 erlaubt Buchungen bis zum letzten Moment.',
-    horizon: 'Maximaler Vorlauf in Tagen',
-    deadline: 'Änderungen durch Kunden bis wie viele Minuten vorher?',
-    deadlineHint:
-      'Danach kann der Kunde nur noch im Salon anrufen. 0 erlaubt Änderungen bis Terminbeginn.',
     step: 'Zeitabstand',
-    stepMinutes: '{n} Min.',
-    stepHint: 'Abstand in Minuten zwischen den angezeigten freien Zeiten auf der Buchungsseite.',
     badLead: 'Geben Sie 0 bis 10080 Minuten ein (eine Woche).',
     badHorizon: 'Geben Sie 1 bis 365 Tage ein.',
     badDeadline: 'Geben Sie 0 bis 10080 Minuten ein (eine Woche).',
     languages: 'Sprachen im Salon',
-    languagesHint:
-      'Diese Sprachen sprechen Sie mit Ihren Kunden. Wir zeigen sie auf der Buchungsseite.',
     map: 'Standort auf der Verzeichniskarte',
     mapHint:
       'Optional. Halten Sie in Google Maps den Salon gedrückt. Die Koordinaten erscheinen im Suchfeld (z. B. 52.23251, 20.95634). Kopieren Sie sie hierher.',
@@ -1841,12 +1830,6 @@ export const de: Dictionary = {
       'Der Salon fehlt noch auf der Verzeichniskarte. Ohne Koordinaten sehen Kunden ihn nur in der Liste.',
     badCoordinates: 'Geben Sie zwei durch Komma getrennte Zahlen ein, z. B. 52.23251, 20.95634.',
     questions: 'Fragen bei der Buchung',
-    questionsHint:
-      'Im letzten freiwilligen Buchungsschritt kann der Kunde mit einem Tipp antworten oder die Fragen überspringen. Die Fachkraft sieht die Antworten beim Termin.',
-    askMood: 'Wünsche für den Besuch (Gespräch, Ruhe, Entspannung)',
-    askDrink: 'Getränkewunsch',
-    drinksOffered: 'Was bieten Sie im Salon an?',
-    askNote: 'Notiz für die Fachkraft (bis 200 Zeichen)',
     country: 'Land und Währung',
     timeZone: 'Land und Zeitzone',
     timeZoneHint: 'Für Arbeitszeiten, Termine und E-Mails gilt diese Zeitzone.',
@@ -1858,21 +1841,9 @@ export const de: Dictionary = {
     choiceSearch: 'Suche: {what}',
     choiceSearchPlaceholder: 'Einige Buchstaben eingeben',
     choiceNone: 'Nichts gefunden.',
-    legal: 'Bedingungen und Datenschutz',
-    legalHint:
-      'Kunden akzeptieren diese Texte bei der Buchung. Ohne sie lässt sich die Onlinebuchung nicht aktivieren.',
-    terms: 'Buchungsbedingungen',
-    privacy: 'Datenschutzerklärung',
-    markdownHint:
-      'Überschriften: # Titel, ## Abschnitt. Listen: 1. oder -. Eine Leerzeile beginnt einen neuen Absatz.',
     useTemplate: 'Vorlage einfügen',
-    replaceAsk: 'Aktuellen Text durch die Vorlage ersetzen?',
-    replaceYes: 'Ersetzen',
     replaceNo: 'Abbrechen',
-    templateNote:
-      'Eine polnische Vorlage mit den Salondaten wurde eingefügt. Füllen Sie die Felder in { } aus und lassen Sie den Text anwaltlich prüfen. Dies ist keine Rechtsberatung. Tippen Sie zum Speichern auf „Speichern“.',
     missing: 'Noch auszufüllen: {list}',
-    legalRequired: 'Ergänzen Sie diesen Text für die Onlinebuchung.',
     legalTooLong: 'Der Text ist zu lang. Höchstens 50.000 Zeichen.',
     photos: 'Salonfotos',
     photosHint: 'Bis zu 10 Fotos vom Salon und Ihrer Arbeit auf der Buchungsseite.',
@@ -1882,8 +1853,6 @@ export const de: Dictionary = {
     photoRemoveAsk: 'Dieses Foto von der Buchungsseite entfernen?',
     photoRemoveYes: 'Ja, entfernen',
     photoRemoved: 'Foto entfernt.',
-    legalTexts:
-      'Für die Onlinebuchung benötigt der Salon Buchungsbedingungen und eine Datenschutzerklärung. Ergänzen Sie diese unten unter „Bedingungen und Datenschutz“.',
     changedMeanwhile:
       'Die Salondaten wurden gerade geändert. Sie sehen die aktuellen Angaben. Nehmen Sie Ihre Änderungen erneut vor.',
     photoAdd: '+ Foto hinzufügen',
@@ -2299,8 +2268,6 @@ export const de: Dictionary = {
     all: 'Alle',
     active: 'Aktiv',
     salonDetails: 'Salondaten',
-    unsaved: 'Ungespeicherte Änderungen',
-    discard: 'Verwerfen',
     searchServices: 'Leistungen suchen',
     noServices: 'Keine passenden Leistungen.',
     serviceCategories: 'Kategorien',

@@ -89,6 +89,9 @@ test('team access and permission controls fit at double text size', async ({ pag
   const checked = await check.getAttribute('aria-checked');
   await tap(check);
   await expect(check).toHaveAttribute('aria-checked', checked === 'true' ? 'false' : 'true');
+  await expectAuditTextFits(button(pl.rights.save));
+  await tap(check);
+  await expect(button(pl.rights.save)).toHaveCount(0);
   await tap(button(pl.rights.cancel));
   await expect(button(pl.rights.addCategory)).toBeVisible();
 });
