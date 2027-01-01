@@ -313,7 +313,7 @@ export const promoWords = {
   },
   lv: {
     title: 'Atlaides kods',
-    placeholder: 'Jūsu kods',
+    placeholder: 'Kods',
     apply: 'Lietot',
     remove: 'Noņemt atlaides kodu',
     have: 'Man ir atlaides kods',
@@ -336,7 +336,7 @@ export const promoWords = {
   },
   et: {
     title: 'Sooduskood',
-    placeholder: 'Teie kood',
+    placeholder: 'Kood',
     apply: 'Rakenda',
     remove: 'Eemalda sooduskood',
     have: 'Mul on sooduskood',
@@ -428,7 +428,7 @@ export const promoWords = {
   },
   ro: {
     title: 'Cod promoțional',
-    placeholder: 'Codul dvs.',
+    placeholder: 'Cod',
     apply: 'Aplică',
     remove: 'Șterge codul promoțional',
     have: 'Am un cod promoțional',
@@ -476,7 +476,7 @@ export const promoWords = {
   },
   hr: {
     title: 'Promo kod',
-    placeholder: 'Vaš kod',
+    placeholder: 'Kod',
     apply: 'Primijeni',
     remove: 'Ukloni promo kod',
     have: 'Imam promo kod',
@@ -499,7 +499,7 @@ export const promoWords = {
   },
   sl: {
     title: 'Promocijska koda',
-    placeholder: 'Vnesite kodo',
+    placeholder: 'Koda',
     apply: 'Uporabi',
     remove: 'Odstrani promocijsko kodo',
     have: 'Imam promocijsko kodo',
@@ -617,7 +617,7 @@ export const promoWords = {
   },
   hu: {
     title: 'Kedvezménykód',
-    placeholder: 'Az Ön kódja',
+    placeholder: 'Kód',
     apply: 'Beváltás',
     remove: 'Kedvezménykód törlése',
     have: 'Van kedvezménykódom',

@@ -62,6 +62,7 @@ test('a change of one product reads only its own card again', async ({ page }) =
   await quiet();
   expect(cards).toContain('card-5');
   test.info().annotations.push({ type: 'cards-at-start', description: String(cards.length) });
+  const before = new Set(cards);
 
   cards.length = 0;
   await button('Produkt 0').click();
@@ -74,7 +75,10 @@ test('a change of one product reads only its own card again', async ({ page }) =
   await expect(button('Produkt 1')).toBeVisible();
   await quiet();
   test.info().annotations.push({ type: 'cards-after', description: String(cards.length) });
-  expect(cards).toEqual(['card-0']);
+  // The list draws more rows when it wants to: a row seen for the first time reads its card once.
+  // Of the cards read before, only the changed product's is read again.
+  expect(cards.filter((id) => before.has(id))).toEqual(['card-0']);
+  expect(new Set(cards).size).toBe(cards.length);
 
   // A card changed by someone else shows up with the next reading a minute later.
   cards.length = 0;
