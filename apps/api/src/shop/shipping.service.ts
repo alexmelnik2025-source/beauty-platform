@@ -190,7 +190,7 @@ export class ShippingService {
     });
     const subject = codeSubject(input.locale);
     try {
-      await this.mail.send({
+      await this.mail.sendCode({
         to: input.email,
         subject,
         text: subject + ': ' + code,

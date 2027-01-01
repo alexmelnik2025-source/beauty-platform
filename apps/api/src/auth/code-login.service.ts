@@ -308,7 +308,7 @@ export class CodeLoginService {
         await this.sms.sendLoginCode(phone, SMS_TEXT[locale](code));
       } else {
         const words = WORDS[locale];
-        await this.mail.send({
+        await this.mail.sendCode({
           to: email,
           subject: words.subject,
           text: words.text(code),
@@ -318,7 +318,8 @@ export class CodeLoginService {
     } catch (error) {
       // A code that was not delivered must not replace a usable one or reset its attempts.
       await this.takeBack(email, codeHash, replaced).catch(() => undefined);
-      throw error;
+      // An error here would tell which e-mail addresses are known: an unknown one is answered too.
+      if (!(error instanceof AppException && error.code === 'EMAIL_UNAVAILABLE')) throw error;
     }
     return answer;
   }

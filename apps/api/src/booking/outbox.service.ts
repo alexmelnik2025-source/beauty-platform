@@ -36,7 +36,7 @@ import {
   visitSummaryMessages,
   type VisitSummaryNotification,
 } from '../visit-summary/visit-summary';
-import { MailService, maskEmails, SEND_TIMEOUT_MS, type MailMessage } from '../mail/mail.service';
+import { MailService, maskEmails, type MailMessage } from '../mail/mail.service';
 import {
   renderWaitlistFreeEmail,
   renderWaitlistJoinedEmail,
@@ -359,7 +359,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
   private async sendMessages(row: ClaimedRow, messages: MailMessage[]): Promise<void> {
     if (!row.type.startsWith('salon_')) {
       for (const [index, message] of messages.entries()) {
-        await this.sendWithDeadline(message, `${row.id}-${index}`);
+        await this.mail.sendWithDeadline(message, { idempotencyKey: `${row.id}-${index}` });
       }
       return;
     }
@@ -371,7 +371,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       messages.map(async (message) => {
         const recipient = hashToken(message.to);
         if (delivered.has(recipient)) return;
-        await this.sendWithDeadline(message, `${row.id}-${recipient}`);
+        await this.mail.sendWithDeadline(message, { idempotencyKey: `${row.id}-${recipient}` });
         delivered.add(recipient);
       }),
     );
@@ -379,20 +379,6 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     if (failure) {
       row.payload.deliveredTo = [...delivered];
       throw failure.reason;
-    }
-  }
-
-  // SMTP socket timeouts measure inactivity, not the total time spent sending.
-  private async sendWithDeadline(message: MailMessage, idempotencyKey: string): Promise<void> {
-    let timer: NodeJS.Timeout | undefined;
-    const deadline = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error('Email send timed out')), SEND_TIMEOUT_MS);
-      timer.unref();
-    });
-    try {
-      await Promise.race([this.mail.send(message, { idempotencyKey }), deadline]);
-    } finally {
-      clearTimeout(timer);
     }
   }
 
@@ -523,7 +509,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     const hour = Math.floor(now / ALERT_REPEAT_MS);
     for (const to of this.config.PLATFORM_ADMIN_EMAILS) {
       try {
-        await this.mail.send(
+        await this.mail.sendWithDeadline(
           {
             to,
             subject: 'Beauty Platform: problem with the email queue',

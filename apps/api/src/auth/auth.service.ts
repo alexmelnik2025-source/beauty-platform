@@ -338,7 +338,7 @@ export class AuthService {
       locale
     ];
     try {
-      await this.mail.send({
+      await this.mail.sendWithDeadline({
         to: user.email,
         subject: template.subject,
         text: template.text(user.name, link, token),

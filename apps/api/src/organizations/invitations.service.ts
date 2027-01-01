@@ -353,7 +353,7 @@ export class InvitationsService {
       return created;
     });
     const text = TEXTS[input.locale];
-    await this.mail.send(
+    await this.mail.sendWithDeadline(
       {
         to: input.email,
         senderName: organization.name,

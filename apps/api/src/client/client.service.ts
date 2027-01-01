@@ -117,7 +117,7 @@ export class ClientService {
     });
     const { subject, text } = renderClientCodeEmail(input.locale, code);
     try {
-      await this.mail.send({ to: input.email, subject, text, lang: input.locale });
+      await this.mail.sendCode({ to: input.email, subject, text, lang: input.locale });
     } catch (error) {
       // An undelivered code gives way to the previous one, unless a newer code came meanwhile.
       await this.prisma

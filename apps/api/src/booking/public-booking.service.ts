@@ -424,7 +424,7 @@ export class PublicBookingService {
         await this.sms.sendCode(input.phone, renderCodeSms(input.locale, code, hold.location.name));
       } else {
         const { subject, text } = renderCodeEmail(input.locale, code, hold.location.name);
-        await this.mail.send({
+        await this.mail.sendCode({
           to: input.email,
           subject,
           text,
