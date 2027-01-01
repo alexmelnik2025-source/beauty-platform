@@ -1155,7 +1155,7 @@ export function BookingScreen(props: {
 
         <FormFeedback
           failure={
-            (step === 'staff' || step === 'time') && result?.error
+            !failure?.retry && (step === 'staff' || step === 'time') && result?.error
               ? formFailure(result.error, t, reloadSlots, bookingErrorText(result.error, t))
               : failure
           }
