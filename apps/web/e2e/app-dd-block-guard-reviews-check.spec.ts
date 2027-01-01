@@ -117,7 +117,7 @@ for (const locale of LOCALES)
         await checkAction(page, t.day.refresh);
         await button(page, t.day.refresh).click();
         await button(page, fill(g.releaseOne, { name: 'Jan' })).click();
-        const note = page.getByRole('textbox', { name: g.note });
+        const note = page.getByRole('textbox', { name: fill(g.note, { currency: 'zł' }) });
         await note.fill('OK');
         await button(page, g.releaseYes).click();
         await expect(page.getByTestId('offline-banner')).toBeVisible();

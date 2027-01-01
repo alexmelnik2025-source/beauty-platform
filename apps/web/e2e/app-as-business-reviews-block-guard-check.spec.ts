@@ -269,7 +269,7 @@ for (const locale of LOCALES)
         await expect(button(page, g.rulesSave)).toHaveCount(0);
         await button(page, g.cancel).click();
         await button(page, fill(g.releaseOne, { name: client.name })).click();
-        const note = field(page, g.note);
+        const note = field(page, fill(g.note, { currency: 'zł' }));
         await keyboard(page, note, 'X'.repeat(501), g.releaseYes);
         await expect(note).toHaveAccessibleDescription('! ' + t.messages.badText);
         await expect(button(page, g.releaseYes)).toBeDisabled();

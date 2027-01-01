@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { DICTIONARIES } from '../../mobile-business/src/i18n';
+import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { installAuditSession, useAuditPreview, expectAuditTextFits } from './audit-business';
 
 const url = useAuditPreview();
@@ -197,7 +197,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await expect(message(c.guard.ruleSaved)).toBeVisible();
         expect(rules).toBe(2);
         await button(c.guard.release).click();
-        await field(c.guard.note).fill('DC');
+        await field(fill(c.guard.note, { currency: 'zł' })).fill('DC');
         await twice(button(c.guard.releaseYes));
         await expect(message(c.guard.released)).toBeVisible();
         expect(releases).toBe(1);
