@@ -501,7 +501,7 @@ export const orderWords = {
     ready: 'Spremno za preuzimanje',
     collected: 'Preuzeto',
     show: 'Pokažite kod u salonu',
-    due: 'Za platiti u salonu',
+    due: 'Za plaćanje u salonu',
     route: 'Ruta',
     change: 'Promijeni vrijeme',
     cancel: 'Otkaži',

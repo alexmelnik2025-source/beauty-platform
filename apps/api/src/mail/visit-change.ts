@@ -45,7 +45,7 @@ const words = {
   fr: ['Votre rendez-vous a changé', 'Cela me convient\u00a0', 'Cela ne me convient pas\u00a0'],
   es: ['Su cita ha cambiado', 'Me viene bien', 'No me viene bien'],
   it: ['L’appuntamento è cambiato', 'Mi va bene', 'Non mi va bene'],
-  pt: ['A sua marcação foi alterada', 'Serve-me', 'Não me serve'],
+  pt: ['A sua marcação foi alterada', 'Convém-me', 'Não me convém'],
   lv: ['Jūsu vizīte ir mainīta', 'Der', 'Man neder'],
   et: ['Teie visiit on muutunud', 'Sobib', 'Ei sobi mulle'],
   cs: ['Vaše návštěva se změnila', 'Hodí se mi', 'Nehodí se mi'],

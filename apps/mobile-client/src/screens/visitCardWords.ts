@@ -337,7 +337,7 @@ export const visitCardWords = {
     calendar: 'U kalendar',
     changeUntil: 'Promjena ili otkazivanje do {when}',
     payment: 'Plaćanje',
-    toPay: 'Za platiti u salonu',
+    toPay: 'Za plaćanje u salonu',
     wishes: 'Želje',
     add: 'Dodaj',
     save: 'Spremi',

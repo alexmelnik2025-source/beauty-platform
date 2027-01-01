@@ -55,10 +55,10 @@ const TITLES: Record<Locale, Record<string, string>> = {
     'appointment.product_added': 'Klientas pridėjo prekę prie vizito',
   },
   de: {
-    'appointment.booked': 'Neue Online-Buchung',
+    'appointment.booked': 'Neue Onlinebuchung',
     'appointment.created': 'Neuer Termin',
     'appointment.rescheduled': 'Termin verschoben',
-    'appointment.cancelled': 'Termin abgesagt',
+    'appointment.cancelled': 'Termin storniert',
     'appointment.product_added': 'Kunde hat ein Produkt hinzugefügt',
   },
   fr: {
@@ -69,7 +69,7 @@ const TITLES: Record<Locale, Record<string, string>> = {
     'appointment.product_added': 'Un client a ajouté un produit',
   },
   es: {
-    'appointment.booked': 'Nueva reserva online',
+    'appointment.booked': 'Nueva reserva en línea',
     'appointment.created': 'Nueva cita',
     'appointment.rescheduled': 'Cita cambiada de hora',
     'appointment.cancelled': 'Cita cancelada',
@@ -118,7 +118,7 @@ const TITLES: Record<Locale, Record<string, string>> = {
     'appointment.product_added': 'Klient pridal produkt k návšteve',
   },
   nl: {
-    'appointment.booked': 'Nieuwe online boeking',
+    'appointment.booked': 'Nieuwe onlineboeking',
     'appointment.created': 'Nieuwe afspraak',
     'appointment.rescheduled': 'Afspraak verzet',
     'appointment.cancelled': 'Afspraak geannuleerd',

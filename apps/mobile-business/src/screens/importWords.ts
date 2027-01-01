@@ -302,7 +302,7 @@ export const importWords = {
   },
   pt: {
     entry: 'Importação de produtos',
-    hint: 'Muitos produtos de uma vez do Base ou de um ficheiro',
+    hint: 'Muitos produtos de uma vez da Base ou de um ficheiro',
     title: 'Importar produtos',
     from: 'Origem',
     off: 'não ligado',
@@ -328,7 +328,7 @@ export const importWords = {
     CATALOG_REVIEW: 'Código enviado para verificação',
     OTHER_MARKET: 'Produto guardado para outro país ou moeda',
     OTHER_CURRENCY: 'Outra moeda',
-    NOT_IN_BASE: 'Não está no Base',
+    NOT_IN_BASE: 'Não está na Base',
     NOT_IN_FEED: 'Não está no ficheiro',
     large: 'O ficheiro pode ter até 5000 produtos e 10 MB.',
     invalid: 'Não foi possível ler os produtos. Escolha CSV ou XML do Google ou Ceneo.',

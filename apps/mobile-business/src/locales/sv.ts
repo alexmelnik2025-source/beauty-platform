@@ -2664,7 +2664,7 @@ export const sv: Dictionary = {
       company: 'Företagsuppgifterna har ändrats.',
       languages: 'Språken har ändrats.',
       vat: 'Moms och provision har ändrats.',
-      hours: 'Öppettiderna har ändrats.',
+      hours: 'Arbetstiderna har ändrats.',
       rights: 'Behörigheterna har ändrats.',
       guard: 'Skyddsreglerna har ändrats.',
       newSalon: 'Den nya salongen har inte lagts till än.',

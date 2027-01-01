@@ -179,7 +179,7 @@ const WORDS: Record<Locale, Words> = {
   de: {
     joinedSubject: 'Sie stehen auf der Warteliste',
     joinedHold: (m) =>
-      `Sobald ein Termin frei wird, halten wir ihn ${m} ${minuteUnit('de', m, 'Minute', 'Minuten')} für Sie frei — bestätigen Sie ihn einfach in der App oder in der E-Mail.`,
+      `Sobald ein Termin frei wird, halten wir ihn ${m} ${minuteUnit('de', m, 'Minute', 'Minuten')} für Sie frei – bestätigen Sie ihn einfach in der App oder in der E-Mail.`,
     joined: (what, day) =>
       `Sie stehen auf der Warteliste: ${what}, ${day}. Sobald ein Termin frei wird, schreiben wir Ihnen.`,
     freeSubject: 'Ein Termin ist frei geworden',
@@ -222,7 +222,7 @@ const WORDS: Record<Locale, Words> = {
       `Está en la lista de espera: ${what}, ${day}. Cuando se libere una hora, le escribiremos.`,
     freeSubject: 'Se ha liberado una hora',
     free: (what, day, times) =>
-      `Se ha liberado una hora: ${what}, ${day}. Horas libres: ${times}. Por orden de llegada.`,
+      `Se ha liberado una hora: ${what}, ${day}. Horas libres: ${times}. Será para quien reserve primero.`,
     at: (name) => `con ${name}`,
     book: 'Reservar',
     leave: '¿Ya no quiere esperar? Salga de la lista',
@@ -260,7 +260,7 @@ const WORDS: Record<Locale, Words> = {
       `Está na lista de espera: ${what}, ${day}. Quando um horário ficar livre, escrevemos-lhe.`,
     freeSubject: 'Ficou livre um horário',
     free: (what, day, times) =>
-      `Ficou livre um horário: ${what}, ${day}. Horas livres: ${times}. Por ordem de chegada.`,
+      `Ficou livre um horário: ${what}, ${day}. Horas livres: ${times}. Fica para quem marcar primeiro.`,
     at: (name) => `com ${name}`,
     book: 'Marcar',
     leave: 'Já não quer esperar? Saia da lista',

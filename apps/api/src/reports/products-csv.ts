@@ -123,7 +123,7 @@ const HEADERS: Record<CsvLocale, { header: Header; total: string }> = {
     total: 'Total',
   },
   es: {
-    header: ['Fecha', 'Hora', 'Profesional', 'Producto', 'Cantidad', 'Precio', 'Importe'],
+    header: ['Fecha', 'Hora', 'Especialista', 'Producto', 'Cantidad', 'Precio', 'Importe'],
     total: 'Total',
   },
   it: {
@@ -131,7 +131,7 @@ const HEADERS: Record<CsvLocale, { header: Header; total: string }> = {
     total: 'Totale',
   },
   pt: {
-    header: ['Data', 'Hora', 'Profissional', 'Produto', 'Quantidade', 'Preço', 'Valor'],
+    header: ['Data', 'Hora', 'Especialista', 'Produto', 'Quantidade', 'Preço', 'Valor'],
     total: 'Total',
   },
   lv: {

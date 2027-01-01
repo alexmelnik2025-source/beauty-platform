@@ -101,7 +101,7 @@ const WORDS: Record<
     subject: (salon) => `${salon}: ¿hora de su próxima cita?`,
     body: (salon, date, service, staff) =>
       `Su última cita en ${salon} fue el ${date} (${service}, ${staff}). ¿Es hora de la próxima?`,
-    book: 'Reservar online',
+    book: 'Reservar en línea',
     unsubscribe: '¿No quiere recibir estos mensajes del salón? Darse de baja',
   },
   it: {
