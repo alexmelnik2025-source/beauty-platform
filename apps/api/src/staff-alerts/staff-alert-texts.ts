@@ -1169,7 +1169,7 @@ export const SETTLEMENT_WORDS: Record<
     remind: 'Sluit je dag af, {name}',
     missing: '{date} · Afspraken zonder betaalwijze: {n}. Tik om af te sluiten.',
     manager: '{name} heeft de dag niet afgesloten',
-    cover: 'De kassa van {date} kan niet worden gesloten. Zelf afsluiten?',
+    cover: 'De kassa van {date} kan niet worden gesloten. Voor de specialist afsluiten?',
   },
   ro: {
     end: 'Tura s-a încheiat',

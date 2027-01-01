@@ -114,7 +114,7 @@ export const nl: Dict = {
   auth: {
     confirmEmail: 'E-mailadres bevestigen',
     loginTitle: 'Dashboard van de salon',
-    loginLead: 'Agenda, klanten en online boekingen op één plek.',
+    loginLead: 'Agenda, klanten en onlineboekingen op één plek.',
     email: 'E-mail',
     password: 'Wachtwoord',
     passwordTooLong: 'Maximaal 128 tekens',
@@ -231,7 +231,7 @@ export const nl: Dict = {
     myVisitsHint:
       'Afspraak verzetten of annuleren, je bonus: log in met een code, zonder wachtwoord',
     forSalons: 'Voor salons',
-    forSalonsHint: 'Dashboard van de salon: agenda, klanten, online boekingen',
+    forSalonsHint: 'Dashboard van de salon: agenda, klanten, onlineboekingen',
     directoryHint: 'Kies een salon en tik op “Boeken”. Een account is niet nodig.',
     searchWhat: 'Wat zoek je?',
     searchWhatPlaceholder: 'Behandeling of salon',
@@ -389,7 +389,7 @@ export const nl: Dict = {
     nearbyDistance: '{km} km hiervandaan',
     addToCalendar: 'Toevoegen aan agenda',
     manage: 'Wijzigen of annuleren',
-    salonClosed: 'Deze salon neemt nu geen online boekingen aan.',
+    salonClosed: 'Deze salon neemt nu geen onlineboekingen aan.',
     changeTime: 'Wijzigen',
     codeVia: 'Bevestigingscode versturen via',
     viaEmail: 'E-mail',

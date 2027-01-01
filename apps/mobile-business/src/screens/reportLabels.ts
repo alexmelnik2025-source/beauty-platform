@@ -730,7 +730,7 @@ export const reportLabels = {
     marketingHint: 'Toestemming van klanten uit deze periode.',
     noticeHint: 'Alleen afspraken die klanten hebben geannuleerd.',
     leadHint: 'Zonder annuleringen en afspraken die achteraf zijn ingevoerd.',
-    channelsHint: 'Waar online boekingen vandaan komen.',
+    channelsHint: 'Waar onlineboekingen vandaan komen.',
     ratingsHint: 'Reviews van afspraken in deze periode.',
     vouchersHint: 'Omzet telt bij de verkoop van de cadeaubon.',
     csvHint: 'Afspraken zonder contactgegevens van klanten.',

@@ -118,7 +118,7 @@ const TITLES: Record<Locale, Record<string, string>> = {
     'appointment.product_added': 'Klient pridal produkt k návšteve',
   },
   nl: {
-    'appointment.booked': 'Nieuwe online boeking',
+    'appointment.booked': 'Nieuwe onlineboeking',
     'appointment.created': 'Nieuwe afspraak',
     'appointment.rescheduled': 'Afspraak verzet',
     'appointment.cancelled': 'Afspraak geannuleerd',

@@ -795,7 +795,7 @@ const WORDS: Record<Locale, Words> = {
       client_rescheduled: 'Afspraak verzet',
       client_cancelled: 'Afspraak geannuleerd',
       client_reminder: 'Herinnering aan je afspraak',
-      salon_new_booking: 'Nieuwe online boeking',
+      salon_new_booking: 'Nieuwe onlineboeking',
       salon_client_cancelled: 'Klant heeft een afspraak geannuleerd',
       salon_client_rescheduled: 'Klant heeft een afspraak verzet',
       client_awaiting_approval: 'Je boeking wacht op bevestiging van de salon',
@@ -806,7 +806,7 @@ const WORDS: Record<Locale, Words> = {
       client_rescheduled: 'Je afspraak is verzet.',
       client_cancelled: 'Je afspraak is geannuleerd.',
       client_reminder: 'We herinneren je aan je afspraak.',
-      salon_new_booking: 'Een nieuwe online boeking.',
+      salon_new_booking: 'Een nieuwe onlineboeking.',
       salon_client_cancelled: 'Een klant heeft de afspraak geannuleerd.',
       salon_client_rescheduled: 'Een klant heeft de afspraak verzet.',
       client_awaiting_approval:

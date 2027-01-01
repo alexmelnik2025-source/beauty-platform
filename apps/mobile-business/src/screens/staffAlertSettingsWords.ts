@@ -343,7 +343,7 @@ export const alertSettingsWords = {
     morningSummary:
       'Dagplanning om 8:30: afspraken, nieuwe klanten, drankjes en producten om klaar te leggen (elke specialist krijgt de eigen dag)',
     unclosedVisits: 'Om 22:00: afspraken van vandaag die niet zijn afgesloten',
-    awaitingApproval: 'Een online boeking wacht op bevestiging',
+    awaitingApproval: 'Een onlineboeking wacht op bevestiging',
     after: 'Herinneren na',
     hours: '{n} uur',
     lowStock: 'Een product is bijna op (de grens stel je in bij het product)',
