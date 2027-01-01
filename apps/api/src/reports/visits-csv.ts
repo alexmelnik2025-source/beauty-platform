@@ -373,7 +373,7 @@ const TEXTS: Record<CsvLocale, CsvTexts> = {
     header: [
       'Fecha',
       'Hora',
-      'Profesional',
+      'Especialista',
       'Servicio',
       'Cliente',
       'Estado',
@@ -407,7 +407,7 @@ const TEXTS: Record<CsvLocale, CsvTexts> = {
       cancelled: 'Cancelada por el salón',
     },
     cancelledByClient: 'Cancelada por el cliente',
-    online: 'Online',
+    online: 'En línea',
     manual: 'Salón',
     yes: 'sí',
     no: 'no',

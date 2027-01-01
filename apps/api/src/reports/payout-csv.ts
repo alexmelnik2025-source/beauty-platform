@@ -151,7 +151,7 @@ const HEADERS: Record<CsvLocale, { header: Header; total: string }> = {
   },
   es: {
     header: [
-      'Profesional',
+      'Especialista',
       'Citas realizadas',
       'Citas pagadas',
       'Ingresos',
@@ -161,7 +161,7 @@ const HEADERS: Record<CsvLocale, { header: Header; total: string }> = {
       'Comisión de productos %',
       'Comisión de productos',
       'Propinas',
-      'A cobrar',
+      'A pagar',
     ],
     total: 'Total',
   },

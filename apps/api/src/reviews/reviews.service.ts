@@ -126,7 +126,7 @@ const REVIEW_CSV_COLUMNS = {
   es: [
     'Fecha de la opinión',
     'Estrellas',
-    'Profesional',
+    'Especialista',
     'Servicio',
     'Fecha de la cita',
     'Cliente',

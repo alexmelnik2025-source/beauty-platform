@@ -94,7 +94,7 @@ const WORDS: Record<
   es: {
     subject: (salon) => `${salon}: ¿qué tal fue?`,
     body: (salon, service, staff) =>
-      `Gracias por su visita a ${salon} (${service}, ${staff}). ¿Qué tal fue? Su opinión ayuda a otros clientes y al profesional.`,
+      `Gracias por su visita a ${salon} (${service}, ${staff}). ¿Qué tal fue? Su opinión ayuda a otros clientes y al especialista.`,
     rate: 'Valorar la cita',
   },
   it: {

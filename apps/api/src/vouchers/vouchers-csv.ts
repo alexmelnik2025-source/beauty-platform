@@ -758,7 +758,7 @@ const USE_HEADERS: Record<CsvLocale, string[]> = {
     'Cobrado por',
     'Deshecho el',
     'Cita',
-    'Profesional de la cita',
+    'Especialista de la cita',
   ],
   it: [
     'Data',

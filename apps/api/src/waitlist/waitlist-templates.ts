@@ -222,7 +222,7 @@ const WORDS: Record<Locale, Words> = {
       `Está en la lista de espera: ${what}, ${day}. Cuando se libere una hora, le escribiremos.`,
     freeSubject: 'Se ha liberado una hora',
     free: (what, day, times) =>
-      `Se ha liberado una hora: ${what}, ${day}. Horas libres: ${times}. Por orden de llegada.`,
+      `Se ha liberado una hora: ${what}, ${day}. Horas libres: ${times}. Será para quien reserve primero.`,
     at: (name) => `con ${name}`,
     book: 'Reservar',
     leave: '¿Ya no quiere esperar? Salga de la lista',

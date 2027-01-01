@@ -684,10 +684,10 @@ export const MONTHLY_WORDS: Record<Locale, MonthlyWords> = {
       'Vous pouvez désactiver ce message dans l’application\u00a0: Notifications → Réglages des notifications.',
   },
   es: {
-    summaryTitle: 'Resumen del mes {month}',
+    summaryTitle: 'Resumen de {month}',
     statementTitle: 'Su liquidación de {month}',
-    summarySubject: 'Resumen del mes {month} — {salon}',
-    summaryLead: 'Hola:\n\nEste es el resumen del mes {month} en el salón {salon}:',
+    summarySubject: 'Resumen de {month} — {salon}',
+    summaryLead: 'Hola:\n\nEste es el resumen de {month} en el salón {salon}:',
     revenue: 'Ingresos',
     ownerEarnings: 'Ganancia del propietario',
     visits: 'Citas',

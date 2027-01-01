@@ -37,7 +37,7 @@ export const groupHintWithoutRate = {
   lt: 'Paslauga gali būti tik vienoje grupėje. Nužymėta ji grįžta į grupę „Visos kitos paslaugos“.',
   de: 'Eine Leistung kann nur in einer Gruppe sein. Wird sie abgewählt, kehrt sie in die Gruppe „Alle anderen Leistungen“ zurück.',
   fr: 'Une prestation ne peut être que dans un seul groupe. Décochée, elle revient dans « Toutes les autres prestations ».',
-  es: 'Cada servicio puede estar solo en un grupo. Al desmarcarlo, vuelve al grupo «Todos los demás servicios».',
+  es: 'Cada servicio puede estar solo en un grupo. Al desmarcarlo, vuelve al grupo «Resto de servicios».',
   it: 'Un servizio può stare in un solo gruppo. Se lo deseleziona, torna nel gruppo «Tutti gli altri servizi».',
   pt: 'Cada serviço só pode estar num grupo. Ao desmarcar, volta ao grupo «Todos os outros serviços».',
   lv: 'Pakalpojums var būt tikai vienā grupā. Noņemot atzīmi, tas atgriežas grupā „Visi pārējie pakalpojumi”.',

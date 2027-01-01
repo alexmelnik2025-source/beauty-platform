@@ -69,7 +69,7 @@ const TITLES: Record<Locale, Record<string, string>> = {
     'appointment.product_added': 'Un client a ajouté un produit',
   },
   es: {
-    'appointment.booked': 'Nueva reserva online',
+    'appointment.booked': 'Nueva reserva en línea',
     'appointment.created': 'Nueva cita',
     'appointment.rescheduled': 'Cita cambiada de hora',
     'appointment.cancelled': 'Cita cancelada',

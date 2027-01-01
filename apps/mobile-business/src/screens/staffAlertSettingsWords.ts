@@ -178,7 +178,7 @@ export const alertSettingsWords = {
     after: 'Recordar tras',
     hours: '{n} h',
     lowStock: 'Se acaba un producto (el límite se ajusta en el producto)',
-    shopOrders: 'Nuevo pedido en la tienda y pedido anulado por el cliente',
+    shopOrders: 'Nuevo pedido en la tienda y pedido cancelado por el cliente',
     syncFailure:
       'La sincronización con Base falla 2 veces seguidas (propietario, también por correo)',
     monthlySummary:
