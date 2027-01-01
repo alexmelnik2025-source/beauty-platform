@@ -366,7 +366,7 @@ export function AppointmentSheet({
               )
             }
           >
-            {fill(t.loyalty.payBonus, { amount: formatPrice(a.availableBonusGrosze!, 'PLN', tag) })}
+            {fill(t.loyalty.payBonus, { amount: money(a.availableBonusGrosze!) })}
           </button>
         ) : null}
         <FieldError id="visit-footer-error" text={errorAt('payment')} />
@@ -402,7 +402,7 @@ export function AppointmentSheet({
                 onChange={(event) => setUseBonus(event.target.checked)}
               />
               {fill(t.loyalty.payBonus, {
-                amount: formatPrice(a.availableBonusGrosze!, 'PLN', tag),
+                amount: money(a.availableBonusGrosze!),
               })}
             </label>
           )}

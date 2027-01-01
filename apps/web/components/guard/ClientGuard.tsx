@@ -5,7 +5,7 @@ import { useSession } from '@/components/Session';
 import { ErrorBox, FieldError } from '@/components/ui';
 import { api } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
-import { formatPrice } from '@/lib/time';
+import { currencySymbol, formatPrice } from '@/lib/time';
 import type { GuardedClient } from '@/lib/types';
 
 /**
@@ -147,7 +147,9 @@ export function ClientGuard({ orgId, customerId }: { orgId: string; customerId: 
             <form className="stack" style={{ gap: 8 }} onSubmit={(e) => void release(e)}>
               <p className="small">{t.guard.releaseAsk}</p>
               <label className="field">
-                <span>{t.guard.note}</span>
+                <span>
+                  {fill(t.guard.note, { currency: currencySymbol(location.currency, tag) })}
+                </span>
                 <input
                   value={note}
                   maxLength={300}

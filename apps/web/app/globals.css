@@ -643,6 +643,13 @@ fieldset.field > legend {
   overflow-wrap: anywhere;
 }
 
+/* The sum and the date of a gift card go to the next line: beside the menu on a tablet (768 px)
+   "Zostało 99 999,99 zł z 100 000,00 zł" was cut off after the first number. */
+.voucher-words .list-row .grow > * {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* Task 651: a page's explanation opened with "?" under the title (".page" comes later in this file). */
 .page.page-help {
   padding-bottom: 8px;
@@ -2048,6 +2055,21 @@ fieldset.field > legend {
 @media (max-width: 760px) {
   .day-row {
     grid-template-columns: 1fr;
+  }
+}
+
+/* A clock with AM/PM needs more room than "10:00": at 320 px its last letter was cut off. */
+@media (max-width: 380px) {
+  .interval {
+    gap: 4px;
+  }
+
+  .interval input {
+    padding: 6px 4px;
+  }
+
+  .interval input::-webkit-calendar-picker-indicator {
+    margin-inline-start: 0;
   }
 }
 
