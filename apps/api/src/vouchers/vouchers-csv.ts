@@ -518,8 +518,8 @@ const TEXTS: Record<CsvLocale, VoucherCsvTexts> = {
       'Betalsätt',
     ],
     status: {
-      active: 'Aktivt',
-      used: 'Använt',
+      active: 'Giltigt',
+      used: 'Förbrukat',
       expired: 'Utgånget',
       cancelled: 'Makulerat',
     },
