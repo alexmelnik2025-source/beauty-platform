@@ -165,7 +165,7 @@ export class AccountDeletionService {
     }
     if (revisionOf(preview) !== revision) throw changed();
 
-    for (const visit of visits) await this.booking.cancelIn(tx, visit, undefined);
+    for (const visit of visits) await this.booking.cancelIn(tx, visit, undefined, true);
     await tx.productReservation.updateMany({
       where: { id: { in: products.map((p) => p.id) }, status: 'reserved' },
       data: { status: 'cancelled' },

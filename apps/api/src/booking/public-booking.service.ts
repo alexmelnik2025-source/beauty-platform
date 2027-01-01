@@ -805,6 +805,7 @@ export class PublicBookingService {
     tx: Prisma.TransactionClient,
     appointment: Appointment & { location: Location },
     reason: string | undefined,
+    accountDeleted = false,
   ): Promise<void> {
     const result = await tx.appointment.updateMany({
       where: { id: appointment.id, status: 'confirmed', version: appointment.version },
@@ -832,6 +833,7 @@ export class PublicBookingService {
       appointmentId: appointment.id,
       version,
       reason: reason ?? null,
+      ...(accountDeleted ? { accountDeleted } : {}),
     });
   }
 

@@ -88,6 +88,8 @@ export interface AppointmentNotification {
   /** The appointment version the message is about; stale messages are skipped. */
   version: number;
   reason?: string | null;
+  /** The salon's letter about a visit cancelled by the client's deletion of their account. */
+  accountDeleted?: true;
   change?: { before: VisitState; after: VisitState };
   /**
    * Task 623: reminders only — the visit start (ms) the reminder is for. The reminder stays
@@ -796,9 +798,9 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       },
     });
     if (!appointment) return null;
-    // The salon still learns which time became free, without a name, when the client cancelled by
-    // deleting their account.
-    if (appointment.customer?.anonymizedAt && kind !== 'salon_client_cancelled') return null;
+    // Nothing is sent about an erased client, except which time became free (without a name) when
+    // they cancelled by deleting their own account.
+    if (appointment.customer?.anonymizedAt && !row.payload.accountDeleted) return null;
 
     if (
       (kind === 'client_awaiting_approval' || kind === 'salon_approval_needed') &&

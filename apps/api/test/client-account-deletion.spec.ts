@@ -895,3 +895,27 @@ it('a request let in before the deletion is told to sign in again', async () => 
   expect(await ctx.prisma.giftVoucherOrder.count()).toBe(0);
   expect(await ctx.prisma.shopOrder.count()).toBe(0);
 });
+
+it('tells the salon only about the visit that the deletion cancels, and not who it was', async () => {
+  const earlier = await bookInSalon(ctx, salon, at(dayAhead(3), 10), CARD);
+  const ahead = await bookInSalon(ctx, salon, at(dayAhead(4), 15), CARD);
+  await ctx
+    .http()
+    .post(`/v1/client/appointments/${earlier.id}/cancel`)
+    .set(anna)
+    .send({ reason: 'Jestem chora' })
+    .expect(200);
+  // The letter about the visit cancelled before is still waiting.
+  const { revision } = await preview();
+  await remove(revision).expect(200);
+  ctx.mail.clear();
+  await drainNow(ctx);
+  const told = ctx.mail.allTo('owner@example.com');
+  expect(told).toHaveLength(1);
+  const letter = JSON.stringify(told[0]);
+  expect(letter).toContain('15:00');
+  for (const secret of [CLIENT.name, CARD.phone, CARD.phone.slice(-9), ANNA, 'Jestem chora'])
+    expect(letter).not.toContain(secret);
+  expect(ctx.mail.allTo(ANNA)).toEqual([]);
+  expect((await visit(ahead.id)).status).toBe('cancelled');
+});
