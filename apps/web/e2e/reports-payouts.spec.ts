@@ -146,7 +146,7 @@ async function salon(api: APIRequestContext, owner = OWNER) {
       data: { productId: pomade.id },
     }),
   );
-  return { refreshToken: login.refreshToken, today, day, base, headers, kasia };
+  return { refreshToken: login.refreshToken, today, day, base, headers, kasia, haircut };
 }
 
 async function signIn(page: Page, refreshToken: string) {
@@ -379,4 +379,46 @@ test('V18: a specialist with steps by revenue keeps them when the cabinet saves 
   await expect(page.getByTestId('report-payouts').getByRole('listitem').first()).toContainText(
     /prowizja 78,00\s*zł/,
   );
+});
+
+test('N42: the payout caption excludes 20 zł in cash while the tips section keeps it', async ({
+  page,
+  request,
+}) => {
+  const { refreshToken, day, base, headers, kasia, haircut } = await salon(
+    request,
+    `n42-${randomUUID()}@example.com`,
+  );
+  const visit = await json<{ id: string; version: number }>(
+    await request.post(base + '/appointments', {
+      headers,
+      data: {
+        staffId: kasia,
+        serviceId: haircut,
+        start: day + 'T13:00:00Z',
+        alreadyHappened: true,
+        allowOutsideHours: true,
+        customer: { name: 'Test N42', phone: '' },
+      },
+    }),
+  );
+  await json(
+    await request.post(`${base}/appointments/${visit.id}/payment`, {
+      headers,
+      data: {
+        version: visit.version,
+        paid: true,
+        checkout: { method: 'cash', tipGrosze: 2000, totalGrosze: 10000 },
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 320, height: 720 });
+  await signIn(page, refreshToken);
+  await page.goto('/pl/app/reports');
+  await page.getByRole('button', { name: 'Ostatnie 30 dni', exact: true }).click();
+  const earnings = page.getByTestId('report-earnings');
+  await expect(earnings.getByTestId('report-team-payouts')).toHaveText(/121,70\s*zł/);
+  await expect(page.getByTestId('report-tips')).toContainText(/32,50\s*zł/);
+  await expect(earnings).toContainText(/prowizje 109,20\s*zł · napiwki.*12,50\s*zł/);
+  expect(await noSidewaysScroll(page)).toBe(true);
 });

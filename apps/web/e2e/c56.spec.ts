@@ -12,6 +12,7 @@ const staff = ['Anna', 'Ewa'].map((id) => ({
   productCommissionPercent: 5,
 }));
 async function cabinet(page: Page, role = 'staff', payouts: number[] = []) {
+  const total = payouts.reduce((sum, n) => sum + n, 0);
   await page.clock.setFixedTime(new Date('2026-12-31T23:15:00Z'));
   await page.route('**/v1/**', (route) => {
     const url = new URL(route.request().url());
@@ -20,7 +21,11 @@ async function cabinet(page: Page, role = 'staff', payouts: number[] = []) {
       me: { user: { id: 'me', name: 'Test' }, organizations: [{ id: 'org', name: 'Salon' }] },
       locations: [location],
       permissions: {
-        me: { role, access: role === 'owner' ? 'owner' : 'specialist', permissions: {} },
+        me: {
+          role,
+          access: role === 'owner' ? 'owner' : 'specialist',
+          permissions: { viewOwnEarnings: true },
+        },
       },
       staff,
       'rate-steps': { staff },
@@ -56,7 +61,7 @@ async function cabinet(page: Page, role = 'staff', payouts: number[] = []) {
         to: url.searchParams.get('to'),
         totals: {
           visits: payouts.length,
-          revenueGrosze: payouts.reduce((sum, n) => sum + 2 * n, 0),
+          revenueGrosze: total * 2,
           completed: payouts.length,
           paid: payouts.length,
           averageTicketGrosze: 0,
@@ -67,6 +72,12 @@ async function cabinet(page: Page, role = 'staff', payouts: number[] = []) {
           clients: 0,
           newClients: 0,
           online: 0,
+        },
+        amounts: {
+          turnoverGrosze: total * 2,
+          commissionsGrosze: total,
+          tipsDueGrosze: 0,
+          payoutGrosze: total,
         },
         ownerEarningsGrosze: 0,
         products: { quantity: 0, totalGrosze: 0 },

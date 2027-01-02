@@ -5,6 +5,7 @@ import { APP_CONFIG, type AppConfig } from '../config/config';
 import { Prisma, type StaffAlertSettings } from '../generated/prisma/client';
 import { staffSettles, type SettlementRules } from '../reports/settlement-mode';
 import { HALF_HOUR, pendingShifts } from '../reports/shift-reminders';
+import { mayViewEarnings, membershipPermissions } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import { addDays, instantToLocal, zonedToInstant } from '../scheduling/time';
 import { alertMembership } from './alert-membership';
@@ -219,16 +220,20 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
     const month = dueMonth(location.timezone, now);
     if (!month) return 0;
     const owners = on.monthlySummary ? await this.owners(location.organizationId) : [];
-    const specialists = on.masterStatement
+    const members = on.masterStatement
+      ? await this.prisma.membership.findMany({
+          where: alertMembership(location.organizationId, location.id),
+          include: { staffCategory: true },
+        })
+      : [];
+    const recipients = members
+      .filter((m) => mayViewEarnings(m.role, membershipPermissions(m)))
+      .map((m) => m.userId);
+    const specialists = recipients.length
       ? await this.prisma.staffMember.findMany({
           where: {
             locationId: location.id,
-            userId: { not: null },
-            user: {
-              memberships: {
-                some: alertMembership(location.organizationId, location.id),
-              },
-            },
+            userId: { in: recipients },
           },
           select: { id: true, userId: true, displayName: true },
           orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],

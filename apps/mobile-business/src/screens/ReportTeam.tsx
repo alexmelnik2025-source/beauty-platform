@@ -98,14 +98,7 @@ export const ReportTeam = memo(function ReportTeam({
     payments.every((row) => Number.isFinite(row.payoutGrosze));
   const hasTurnover =
     Number.isFinite(report.totals?.revenueGrosze) && Number.isFinite(report.products?.totalGrosze);
-  const amounts = Array.isArray(report.series)
-    ? reportAmounts({
-        ...report,
-        totals: report.totals ?? { revenueGrosze: 0 },
-        products: report.products ?? { totalGrosze: 0 },
-        payouts: hasPayoutTotal ? payments : [],
-      })
-    : null;
+  const amounts = Array.isArray(report.series) ? reportAmounts(report) : null;
   const labels = reportLabels[locale];
   return (
     <>

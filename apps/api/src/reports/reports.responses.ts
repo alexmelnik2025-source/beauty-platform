@@ -727,6 +727,14 @@ export const salonReportSchema = responseSchema(
       .describe(
         'RP (08.12): the period by day or by calendar month (a year → 12 points; a month cut by the period counts only its days in the period)',
       ),
+    amounts: z.strictObject({
+      turnoverGrosze: money(
+        'Paid services after discounts and products sold, excluding delivery and tips',
+      ),
+      commissionsGrosze: money('Service and product commissions for the visible specialists'),
+      tipsDueGrosze: money('Tips still due, excluding cash and tips already handed over'),
+      payoutGrosze: money('Commissions plus tips still due'),
+    }),
     ownerEarningsGrosze: money(
       'RP (08.12): "Zarobek właściciela" = revenue of paid visits − commissions of the specialists + products sold − commissions on products (owner 08.12.2026; 0 until set); tips go to the specialists and are not in it',
     )
@@ -757,8 +765,8 @@ export const salonReportSchema = responseSchema(
           productCommissionGrosze: money(
             'products × product commission, rounded once to whole hundredths for the period',
           ),
-          tipsGrosze: money('Tips of their visits that took place'),
-          payoutGrosze: money('"Do wypłaty" = commission + product commission + tips'),
+          tipsGrosze: money('Tips still due to the specialist'),
+          payoutGrosze: money('"Do wypłaty" = commission + product commission + tips still due'),
         }),
       )
       .describe(
