@@ -1,6 +1,11 @@
 /** Polish — the reference dictionary. Other languages must have exactly the same keys. */
 export const pl = {
   sellerReview: {
+    names: 'Nazwy produktów do sprawdzenia',
+    catalog: 'Katalog',
+    offer: 'Oferta',
+    approve: 'Ten sam produkt',
+    reject: 'Inny produkt',
     title: 'Weryfikacja sprzedawców',
     empty: 'Brak sprzedawców.',
     reason: 'Powód blokady',
@@ -591,6 +596,8 @@ export const pl = {
     email: 'E-mail',
     name: 'Imię i nazwisko',
     outsideHours: 'Zapisz także poza godzinami pracy',
+    skipConfirmation: 'Nie wysyłaj potwierdzenia',
+    reminders: 'Przypomnienia pozostają włączone zgodnie z ustawieniami salonu.',
     walkInNote:
       'Ten czas już minął — wizyta zostanie zapisana jako odbyta (klient przyszedł bez rezerwacji). Klient nie dostanie e-maila.',
     walkInPaid: 'Klient już zapłacił (nalicz pieczątki lub punkty)',
@@ -1721,6 +1728,8 @@ export const pl = {
     specialBadTime: 'Godzina „Do” musi być późniejsza niż „Od”.',
     account: 'Konto',
     linked: 'Ma konto: {email}',
+    linkMe: 'Połącz z moim kontem',
+    linkConflict: 'Profil lub konto jest już zajęte.',
     notLinked: 'Bez konta. Zaproś, aby mógł(a) widzieć swój kalendarz na telefonie.',
     invite: 'Zaproś',
     empty: 'Dodaj specjalistów, aby klienci mogli się do nich zapisywać.',

@@ -18,6 +18,7 @@ import type {
 import { clearBookingPlace } from '@/lib/install-banner';
 import { InstallApp } from '../InstallApp';
 import { ClientBonuses } from './ClientBonuses';
+import { ClientMarketing } from './ClientMarketing';
 import { ClientFavorites } from './ClientFavorites';
 import { ClientWaitlist } from './ClientWaitlist';
 import { EMAIL_SHAPE } from '@/lib/contact-check';
@@ -561,6 +562,7 @@ function VisitList({
       <InstallApp lead={t.visits.installLead} />
       <p className="small muted">{fill(t.visits.signedInAs, { email: person.email })}</p>
       <VisitSummaryToggle person={person} onSignedOut={onSignedOut} />
+      <ClientMarketing key={`${person.id}-${locale}`} onSignedOut={onSignedOut} />
       <p className="small muted">{t.visits.downloadDataHint}</p>
       <button
         type="button"

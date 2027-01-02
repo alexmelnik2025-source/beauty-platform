@@ -11,6 +11,8 @@ import type {
   ClientFavorites,
   ClientLoyalty,
   ClientLoyaltyCard,
+  ClientMarketingList,
+  ClientMarketingPreference,
   ClientPerson as ServerClientPerson,
   ClientSignIn,
   ClientVisitSummary,
@@ -361,6 +363,21 @@ export class ClientApi {
     return this.authed('PUT', '/v1/client/market', choice, {}, signal);
   }
 
+  savedProducts(): Promise<components['schemas']['MarketFavorites']> {
+    return this.authed('GET', '/v1/client/market/favorites');
+  }
+
+  saveProduct(id: string, saved: boolean): Promise<void> {
+    return this.authed(
+      saved ? 'PUT' : 'DELETE',
+      '/v1/client/market/favorites/' + encodeURIComponent(id),
+    );
+  }
+
+  importProducts(importId: string, ids: string[]): Promise<void> {
+    return this.authed('POST', '/v1/client/market/favorites/import', { importId, ids });
+  }
+
   marketBasket(): Promise<MarketBasket> {
     return this.authed('GET', '/v1/client/market/basket');
   }
@@ -394,6 +411,21 @@ export class ClientApi {
       { version, locale },
       { 'idempotency-key': key },
     );
+  }
+
+  marketingPreferences(locale: Locale, signal?: AbortSignal): Promise<ClientMarketingList> {
+    return this.authed('GET', `/v1/client/me/marketing?locale=${locale}`, undefined, {}, signal);
+  }
+
+  setMarketingPreference(
+    customerId: string,
+    granted: boolean,
+    locale: Locale,
+  ): Promise<ClientMarketingPreference> {
+    return this.authed('PUT', `/v1/client/me/marketing/${encodeURIComponent(customerId)}`, {
+      granted,
+      locale,
+    });
   }
 
   setReceiveVisitSummary(receiveVisitSummary: boolean): Promise<ClientPerson> {
@@ -495,11 +527,16 @@ export class ClientApi {
   }
 
   /** Task Q3: "Odbiorę przy wizycie" — one piece by default put aside, paid at the salon. */
-  reserveProduct(id: string, productId: string, quantity = 1): Promise<VisitProducts> {
+  reserveProduct(
+    id: string,
+    productId: string,
+    quantity = 1,
+    options?: { ifAbsent: boolean },
+  ): Promise<VisitProducts> {
     return this.authed<VisitProducts>(
       'POST',
       `/v1/client/appointments/${encodeURIComponent(id)}/products`,
-      { productId, quantity },
+      { productId, quantity, ...options },
     );
   }
 
@@ -1021,13 +1058,10 @@ export class ClientApi {
     const path = `/locations/${encodeURIComponent(slug)}/shop/orders`;
     const headers = { 'idempotency-key': key };
     return guest
-      ? this.call<ShippingOrder>(
-          'POST',
-          '/v1/public' + path,
-          { ...body, ...guest },
-          undefined,
-          headers,
-        )
+      ? this.call<ShippingOrder>('POST', '/v1/public' + path, { ...body, ...guest }, undefined, {
+          ...headers,
+          accept: 'application/vnd.beauty.ticket+json',
+        })
       : this.authed<ShippingOrder>('POST', '/v1/client' + path, body, headers);
   }
 

@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useReducer } from 'react';
-import { Platform } from 'react-native';
-
-const key = 'beauty.market.saved';
-let pending = Promise.resolve();
+import { readGuestProducts, saveGuestProducts } from '../../savedProductStorage';
 
 type SavedState = { ids: string[]; loaded: boolean; dirty: boolean };
 
@@ -13,8 +10,9 @@ function toggleId(ids: string[], id: string) {
 // Until storage responds, ids records the toggles to replay over the stored list.
 export function savedReducer(
   state: SavedState,
-  action: { toggle: string } | { load: unknown },
+  action: { toggle: string } | { load: unknown } | { reset: true },
 ): SavedState {
+  if ('reset' in action) return { ids: [], loaded: false, dirty: false };
   if ('toggle' in action) {
     const ids = toggleId(state.ids, action.toggle);
     // Before hydration, a second tap cancels the pending change and its write.
@@ -30,8 +28,8 @@ export function savedReducer(
   return { ...state, loaded: true, ids: state.ids.reduce(toggleId, [...stored]) };
 }
 
-// Product hearts belong to this device. The client favorites API stores salons only.
-export function useSavedProducts() {
+// Only guest hearts are persisted on the device.
+export function useSavedProducts(enabled = true) {
   const [{ ids, loaded, dirty }, dispatch] = useReducer(savedReducer, {
     ids: [],
     loaded: false,
@@ -39,16 +37,12 @@ export function useSavedProducts() {
   });
   const toggle = useCallback((id: string) => dispatch({ toggle: id }), []);
   useEffect(() => {
-    let live = true;
-    async function read() {
-      await pending;
-      const raw =
-        Platform.OS === 'web'
-          ? globalThis.localStorage?.getItem(key)
-          : await (await import('expo-secure-store')).getItemAsync(key);
-      return JSON.parse(raw ?? '[]') as unknown;
+    if (!enabled) {
+      dispatch({ reset: true });
+      return;
     }
-    void read()
+    let live = true;
+    void readGuestProducts()
       .catch(() => [])
       .then((list) => {
         if (live) dispatch({ load: list });
@@ -56,18 +50,9 @@ export function useSavedProducts() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [enabled]);
   useEffect(() => {
-    if (!loaded || !dirty) return;
-    pending = pending
-      .then(async () => {
-        const value = JSON.stringify(ids);
-        if (Platform.OS === 'web') globalThis.localStorage?.setItem(key, value);
-        else await (await import('expo-secure-store')).setItemAsync(key, value);
-      })
-      .catch(() => {
-        /* Keep the list in memory when storage is disabled. */
-      });
-  }, [ids, loaded, dirty]);
+    if (enabled && loaded && dirty) void saveGuestProducts(ids);
+  }, [enabled, ids, loaded, dirty]);
   return { ids, toggle };
 }

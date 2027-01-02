@@ -1,5 +1,6 @@
 import { missingOrderEmail } from './orderWords';
 import {
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -26,6 +27,8 @@ import {
   type ShippingOrder,
   type ShippingBody,
 } from '../api';
+import { ClientMarketContext } from '../clientMarket';
+import { rememberGuestOrder } from './market/guestMarket';
 import { errorText, isCodeError, isNetworkError } from '../errors';
 import { FormFeedback } from '../FormFeedback';
 import { formatPrice } from '../format';
@@ -120,6 +123,12 @@ export function ShippingCheckout({
   const [addressOpen, setAddressOpen] = useState(true);
   // An address known from an earlier order is one line; a new one is asked for at once.
   const [known, setKnown] = useState(false);
+  // The courier form currently submits a Polish destination only.
+  const market = useContext(ClientMarketContext);
+  const selection = market?.profile?.selection;
+  const address =
+    selection?.country === 'PL' && market?.selected?.country === 'PL' ? selection.address : null;
+  const edited = useRef(false);
   const [form, setForm] = useState(initial);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const inputs = useRef<Partial<Record<Field, ComponentRef<typeof TextInput> | null>>>({});
@@ -195,8 +204,15 @@ export function ShippingCheckout({
   useEffect(() => {
     if (!signedIn) {
       history.current = null;
+      if (address && !edited.current)
+        setForm((old) => ({
+          ...old,
+          ...address,
+          phone: basket ? readablePhone(address.phone) : address.phone,
+        }));
       return;
     }
+    if (edited.current) return;
     const cached = history.current;
     const controller = new AbortController();
     const { signal } = controller;
@@ -220,15 +236,15 @@ export function ShippingCheckout({
     ])
       .then(([person, last]) => {
         if (signal.aborted || api.sessionId !== session) return;
-        const phone = savedText(last?.phone ?? person.phone);
+        const phone = savedText(address?.phone ?? last?.phone ?? person.phone);
         const loaded = {
           ...initial,
           email: savedText(person.email),
           name: savedText(last?.name ?? person.name),
           phone: basket ? readablePhone(phone) : phone,
-          street: savedText(last?.street),
-          city: savedText(last?.city),
-          postalCode: savedText(last?.postalCode),
+          street: savedText(address?.street ?? last?.street),
+          city: savedText(address?.city ?? last?.city),
+          postalCode: savedText(address?.postalCode ?? last?.postalCode),
         };
         const invalid = invalidShippingFields(loaded, false);
         const complete = invalid.every((field) => field === 'email');
@@ -242,7 +258,7 @@ export function ShippingCheckout({
       })
       .finally(() => controller.abort());
     return () => controller.abort();
-  }, [api, session, signedIn, attempt, basket]);
+  }, [api, session, signedIn, attempt, basket, address]);
 
   useEffect(() => {
     const field = pendingFocus.current;
@@ -262,7 +278,15 @@ export function ShippingCheckout({
     retry.current = null;
     invalidateProductLists(api);
     if (cart) cart.onDone(result);
-    else setOrder(result);
+    else {
+      if (!signedIn && session === api.sessionId)
+        void rememberGuestOrder({
+          salonName: offer.salon.name,
+          salonSlug: offer.salon.slug,
+          ...result,
+        });
+      setOrder(result);
+    }
   }
 
   async function submit(resend = false) {
@@ -405,6 +429,7 @@ export function ShippingCheckout({
               ? 'number-pad'
               : 'default',
       onChangeText: (value) => {
+        edited.current = true;
         setErrors((old) => ({ ...old, [field]: undefined }));
         setFailure(null);
         if (field === 'email') setSent(false);

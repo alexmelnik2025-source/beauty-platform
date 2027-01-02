@@ -162,6 +162,16 @@ it('finishes an unanswered merge after a restart, but never for another person',
   expect(own.calls[0]).toMatchObject({ path: 'POST basket/merge', body: { mergeId: 'm' } });
 });
 
+it('uses the original merge id when both the request and its guest rows survive a restart', async () => {
+  const guest = [{ marketOfferId: 'oil', quantity: 2 }];
+  const first = await open([lost()], { guest });
+  await first.shared.load();
+  const restarted = await open([{ basket: basket(2), skipped: [] }], { guest });
+  await restarted.shared.load();
+  expect(restarted.calls[0]?.body).toEqual(first.calls[0]?.body);
+  expect(restarted.onMerged).toHaveBeenCalledExactlyOnceWith(['oil']);
+});
+
 it('keeps the products on the device when the merge is refused or there is no such server', async () => {
   const guest = [{ marketOfferId: 'oil', quantity: 1 }];
   const refused = await open([Response.json({}, { status: 422 }), basket(0)], { guest });

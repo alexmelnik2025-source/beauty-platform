@@ -1,3 +1,4 @@
+import { staffLinkWords } from '../locales/staffLinkWords';
 import { readRates, type TeamRatesData } from '../rateStepsApi';
 import { staffLanguageCodes } from '../staffLanguageCodes';
 import { FormScrollView as ScrollView } from '../FormScrollView';
@@ -54,6 +55,7 @@ type ProfileProps = {
   salon: SalonChoice;
   staffId: string;
   canViewEarnings?: boolean;
+  onGoal?: () => void;
   onBack: () => void;
 };
 async function readProfile(api: BusinessApi, salon: SalonChoice, staffId: string) {
@@ -214,6 +216,14 @@ function StaffProfile(props: ProfileProps) {
                 </Text>
               )}
               <Text style={styles.muted}>{salonChoiceName(salon)}</Text>
+              {props.onGoal && (
+                <Button
+                  kind="link"
+                  label={staffLinkWords[props.locale].goal}
+                  disabled={busy}
+                  onPress={props.onGoal}
+                />
+              )}
             </Card>
             {props.canViewEarnings && rate && (
               <RateProgress person={rate} locale={props.locale} currency={salon.currency} />

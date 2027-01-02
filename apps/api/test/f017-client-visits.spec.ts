@@ -43,6 +43,7 @@ it('moving then cancelling frees each day for its own waiting client and updates
   const path = '/v1/client/appointments';
   const queue = '/v1/client/waitlist';
   const waitlist = ctx.app.get(WaitlistService);
+  const noon = Date.parse(at(dayAhead(0), 12));
   const other = await signUp(ctx, 'other@example.com');
   const org = await createOrgWithLocation(ctx, other, 'Other');
   const otherBase = `/v1/organizations/${org.orgId}/locations/${org.locationId}`;
@@ -61,7 +62,7 @@ it('moving then cancelling frees each day for its own waiting client and updates
   }
 
   async function accept(auth: typeof client, date: string, phone: string) {
-    expect(await waitlist.sweep()).toBe(1);
+    expect(await waitlist.sweep(noon)).toBe(1);
     const list = await ctx.http().get(queue).set(auth).expect(200);
     expect(list.body.items).toMatchObject([{ status: 'offered', offer: { date, time: '09:00' } }]);
     const entryId = list.body.items[0].id as string;
@@ -81,7 +82,7 @@ it('moving then cancelling frees each day for its own waiting client and updates
     .expect(200);
   const firstId = await accept(first, from, '+48600111222');
   const second = await wait(to, 'Carol');
-  expect(await waitlist.sweep()).toBe(0);
+  expect(await waitlist.sweep(noon)).toBe(0);
   for (const user of [owner, kasia]) {
     const calendar = await ctx
       .http()

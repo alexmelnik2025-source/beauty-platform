@@ -284,7 +284,7 @@ export function customerFromToken(secret: string, token: string): string | null 
 /**
  * The visit, its salon and client when the email may (still) go: the salon has it on, the
  * visit took place, the client has an email and the salon's marketing consent, and no later
- * visit or booking exists in that salon. null otherwise.
+ * visit at this location or upcoming booking anywhere in the organization exists. null otherwise.
  */
 export async function rebookCandidate(db: Db, appointmentId: string, now: Date, followUp = false) {
   const visit = await db.appointment.findUnique({
@@ -309,10 +309,18 @@ export async function rebookCandidate(db: Db, appointmentId: string, now: Date, 
   const later = await db.appointment.count({
     where: {
       customerId: customer.id,
-      locationId: location.id,
-      id: { not: visit.id },
-      startAt: { gt: visit.startAt },
-      status: { in: ['held', 'confirmed', 'completed', 'no_show'] },
+      OR: [
+        {
+          locationId: location.id,
+          startAt: { gt: visit.startAt },
+          status: { in: ['held', 'confirmed', 'completed', 'no_show'] },
+        },
+        {
+          location: { organizationId: location.organizationId },
+          startAt: { gt: now },
+          status: { in: ['held', 'confirmed'] },
+        },
+      ],
     },
   });
   if (later > 0) return null;

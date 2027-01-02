@@ -57,6 +57,7 @@ import {
   type ClientProblem,
   type MyRights,
 } from '../newVisit';
+import { visitNotificationWords } from '../locales/visitNotificationWords';
 import { outsideHours } from '../outsideHours';
 import { dialForTimeZone, usPhone } from '../phone';
 import { screenRead, type BusinessNetwork } from '../network';
@@ -148,6 +149,7 @@ export function NewVisitScreen(props: {
   const { api, t, salon, me, mineId, onBack, preset } = props;
   useSettleHold();
   const n = t.newVisit;
+  const notifications = visitNotificationWords[props.locale];
   const network = useContext(BusinessNetworkContext);
   const redirecting = useRef(false);
   const failure = useCallback(
@@ -206,6 +208,10 @@ export function NewVisitScreen(props: {
   const [slot, setSlot] = useFormDraft<string | null>(`${draftKey}start`, null);
   const suggesting = slot === null && !!preset?.time && date === preset.date;
   const start = slot ?? (suggesting && suggestedStart ? suggestedStart : '');
+  const [skipConfirmation, setSkipConfirmation] = useFormDraft(
+    `${draftKey}skipConfirmation`,
+    false,
+  );
   const [walkIn, setWalkIn] = useFormDraft(`${draftKey}walkIn`, false);
   const [walkInDay, setWalkInDay] = useFormDraft(`${draftKey}walkInDay`, props.today);
   const [walkInTime, setWalkInTime] = useFormDraft(`${draftKey}walkInTime`, '');
@@ -557,6 +563,7 @@ export function NewVisitScreen(props: {
       staffId,
       start: when,
       allowOutsideHours: !!customStart,
+      skipConfirmation,
       client: customer,
       locale: props.locale,
       note,
@@ -1388,6 +1395,18 @@ export function NewVisitScreen(props: {
           <View ref={clientPanel} collapsable={false} style={styles.choices}>
             {clientStep}
           </View>
+          {!walkIn && (
+            <View>
+              <Check
+                largeText={largeText}
+                label={notifications.skipConfirmation}
+                checked={skipConfirmation}
+                disabled={busy}
+                onPress={() => setSkipConfirmation(!skipConfirmation)}
+              />
+              <Text style={styles.muted}>{notifications.reminders}</Text>
+            </View>
+          )}
           {detailsOpen ? (
             detailFields
           ) : (

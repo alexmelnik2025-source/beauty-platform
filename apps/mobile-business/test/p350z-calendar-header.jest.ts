@@ -31,13 +31,18 @@ function findNodes(tree: ReactNode, matches: (props: NodeProps) => boolean): Nod
   });
 }
 
-function filters(staff: Parameters<typeof CalendarHeader>[0]['staff'], staffId: string | null) {
+function filters(
+  staff: Parameters<typeof CalendarHeader>[0]['staff'],
+  staffId: string | null,
+  ownStaffId?: string,
+) {
   const onStaff = jest.fn();
   const header = CalendarHeader({
     t,
     locale: 'pl',
     staff,
     staffId,
+    ownStaffId,
     onStaff,
     canFilter: true,
     date: '2027-01-01',
@@ -88,4 +93,21 @@ it('keeps long names distinguishable by their last word at 320px and 200% font s
   }
   buttons[2]!.onPress!();
   expect(onStaff.mock.calls).toEqual([['Mazur']]);
+});
+
+it('uses the linked profile id for my visits even with two identical names', () => {
+  const { buttons, onStaff } = filters(
+    [
+      { id: 'one', displayName: 'Ola' },
+      { id: 'two', displayName: 'Ola' },
+    ],
+    null,
+    'two',
+  );
+  expect(buttons[1]).toMatchObject({ accessibilityLabel: t.navigation.specialist + ': Ola' });
+  expect(buttons[2]).toMatchObject({ accessibilityLabel: 'Moje wizyty · Ola' });
+  expect(findNodes(buttons[2]!.children, (p) => p.children === 'Moje wizyty')).toHaveLength(1);
+  buttons[2]!.onPress!();
+  buttons[0]!.onPress!();
+  expect(onStaff.mock.calls).toEqual([['two'], [null]]);
 });

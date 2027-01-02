@@ -5,7 +5,7 @@ import { offerRows, type Channel, type StockItem } from './catalog';
 import { marketCard, salonRow } from './marketStock';
 
 /** A row kept in the basket; `basketPrice` is the price it had there before the salon's change. */
-export type BasketRow = StockItem & { basketPrice?: number };
+export type BasketRow = StockItem & { basketPrice?: number; addedAsGuest?: boolean };
 
 /** Current rows by `stockKey`; `null` means the salon no longer offers the product. */
 export type FreshStock = ReadonlyMap<string, StockItem | null>;

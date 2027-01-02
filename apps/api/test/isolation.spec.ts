@@ -252,6 +252,7 @@ function validBody(route: Route): object {
   if (p.endsWith('/loyalty/referral'))
     return { version: 0, enabled: false, friendPercent: 90, rewardGrosze: 99900 };
   if (p.endsWith('/staff/:staffId/languages')) return { languages: ['pl'] };
+  if (p.endsWith('/staff/:staffId/link-me')) return {};
   if (p.endsWith('/loyalty/tiers')) {
     return {
       basis: 'visits',

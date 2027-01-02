@@ -79,7 +79,7 @@ const member = {
   user: { id: 'u', name: 'Katarzyna Nowak', email: 'manager@example.test' },
 };
 const anna = { id: 'a', active: true, displayName: 'Anna' };
-async function mount(overrides: object, role = 'owner') {
+async function mount(overrides: object, role = 'owner', onLinked = vi.fn()) {
   const api = {
     staff: async () => [anna],
     members: async () => [],
@@ -91,6 +91,8 @@ async function mount(overrides: object, role = 'owner') {
     root.render(
       createElement(TeamScreen, {
         api,
+        userId: 'self',
+        onLinked,
         t,
         locale: 'pl',
         timeZone: 'Europe/Warsaw',
@@ -210,4 +212,41 @@ it('keeps similar long names flexible and individually selectable at 320px and 2
     expect(find(z.newPerson)).toBeUndefined();
     await press('‹ ' + z.title);
   }
+});
+
+it.each(['owner', 'manager'])(
+  'links the %s from the existing access section once and updates the calendar',
+  async (role) => {
+    const linked = { ...anna, userId: 'self', locationId: 'loc' };
+    const linkMyProfile = vi.fn().mockResolvedValue(linked);
+    const onLinked = vi.fn();
+    const invite = vi.fn();
+    await mount({ linkMyProfile, invite }, role, onLinked);
+    await press(anna.displayName);
+    await press(z.access);
+    const label = 'Połącz z moim kontem';
+    const action = find(label)!;
+    expect(action.a11yLabel).toBe(label + ': Anna');
+    await act(async () => {
+      action.onPress!();
+      action.onPress!();
+    });
+    expect(linkMyProfile).toHaveBeenCalledTimes(1);
+    expect(linkMyProfile).toHaveBeenCalledWith('org', 'loc', 'a');
+    expect(invite).not.toHaveBeenCalled();
+    expect(onLinked).toHaveBeenCalledWith([linked]);
+    expect(find(label)).toBeUndefined();
+    expect(find(z.invite)).toBeUndefined();
+    expect(find(z.hasAccount)).toBeDefined();
+  },
+);
+
+it('does not offer a second profile in the same location', async () => {
+  await mount({
+    staff: async () => [anna, { ...anna, id: 'b', displayName: 'Ola', userId: 'self' }],
+  });
+  await press(anna.displayName);
+  await press(z.access);
+  expect(find('Połącz z moim kontem')).toBeUndefined();
+  expect(find(z.invite)).toBeDefined();
 });

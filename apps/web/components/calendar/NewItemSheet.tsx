@@ -89,6 +89,7 @@ export function NewItemSheet({
   const [fresh, setFresh] = useState({ name: '', phone: `+${dial} `, email: '' });
   const [outside, setOutside] = useState(false);
   const [askOutside, setAskOutside] = useState(false);
+  const [skipConfirmation, setSkipConfirmation] = useState(false);
   const [paidNow, setPaidNow] = useState(false);
   /** Task 227: how the walk-in paid (optional). */
   const [paidWith, setPaidWith] = useState<PaymentMethod | null>(null);
@@ -223,7 +224,7 @@ export function NewItemSheet({
                 ...(paidNow && paidWith ? { paymentMethod: paidWith } : {}),
                 ...(quoted ? { dueGrosze: quoted.dueGrosze } : {}),
               }
-            : { allowOutsideHours: outside }),
+            : { allowOutsideHours: outside, ...(skipConfirmation && { skipConfirmation }) }),
         },
       });
       onCreated(date);
@@ -572,7 +573,20 @@ export function NewItemSheet({
               </div>
             ) : null}
           </>
-        ) : null}
+        ) : (
+          <div>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={skipConfirmation}
+                disabled={busy}
+                onChange={(e) => setSkipConfirmation(e.target.checked)}
+              />
+              <span>{t.appointment.skipConfirmation}</span>
+            </label>
+            <p className="muted small">{t.appointment.reminders}</p>
+          </div>
+        )}
 
         {askOutside && !inPast ? (
           <div>

@@ -5,6 +5,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { expect } from 'vitest';
 import { AppModule } from '../src/app.module';
+import { CustomerViewsService } from '../src/audit-log/customer-views.service';
 import { configureApp } from '../src/app.setup';
 import { RateLimiterService } from '../src/common/rate-limiter.service';
 import type { RequestTiming } from '../src/common/request-timing';
@@ -71,6 +72,7 @@ export async function resetState(ctx: TestContext): Promise<void> {
   if (ctx.app.get<AppConfig>(APP_CONFIG).DATABASE_URL !== databaseUrl) {
     throw new Error('Refusing to reset a database that does not match TEST_DATABASE_URL');
   }
+  await ctx.app.get(CustomerViewsService).flush();
   await ctx.prisma.$executeRawUnsafe(
     'TRUNCATE TABLE app_user, organization, audit_log, notification_outbox, idempotency_key, person, client_login_code, staff_login_code RESTART IDENTITY CASCADE',
   );

@@ -55,10 +55,10 @@ it('rejects a 25-hour block outside the autumn switch', async () => {
 });
 
 it.each([
-  ['2027-03-14T08:30Z', '2027-03-11T09:30Z', '2027-03-14T05:30Z'],
-  ['2027-11-07T09:30Z', '2027-11-04T08:30Z', '2027-11-07T06:30Z'],
+  ['2027-03-14T08:30Z', '2027-03-11T01:00Z', '2027-03-14T01:00Z'],
+  ['2027-11-07T09:30Z', '2027-11-04T00:00Z', '2027-11-07T00:00Z'],
 ])(
-  'schedules reminders three local days and three elapsed hours before %s in New York',
+  'moves both night reminders to the previous local evening for %s in New York',
   async (start, days, hours) => {
     await ctx.prisma.location.update({
       where: { id: salon.locationId },

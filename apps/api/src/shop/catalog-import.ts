@@ -224,14 +224,21 @@ export async function importCatalog(
           exact ? (linked ?? existing?.catalogProductId) : null,
         );
         if (reason && item.ean) {
-          if (!options.dryRun)
-            await requestReview(tx, locationId, userId, item.ean, reason, {
+          const decision = await requestReview(
+            tx,
+            locationId,
+            userId,
+            item.ean,
+            reason,
+            matches,
+            {
               source: 'IMP1',
               key: item.key,
-              cards: matches.map((c) => c.id),
               ...identity,
-            });
-          return { status: 'review', reason } as const;
+            },
+            options.dryRun,
+          );
+          if (decision !== 'approved') return { status: 'review', reason } as const;
         }
         const ownership = await offerFields(tx, existing);
         if (existing?.externalRef && existing.externalRef !== 'catalog:' + item.key)
@@ -278,7 +285,7 @@ export async function importCatalog(
         const managed = await cardFields(tx, current);
         const fields = {
           name:
-            (importedId || (!grouped && exact?.variantCodes.length)) && current
+            (reason === 'name' || importedId || (!grouped && exact?.variantCodes.length)) && current
               ? current.name
               : cardName,
           brand: item.brand,

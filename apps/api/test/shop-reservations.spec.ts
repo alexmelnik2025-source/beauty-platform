@@ -8,6 +8,7 @@ import {
   createTestApp,
   expectError,
   LEGAL_TEXTS,
+  LOCATION,
   resetState,
   signUp,
   type SignedInUser,
@@ -569,6 +570,107 @@ async function signIn(email: string): Promise<{ Authorization: string }> {
 }
 
 describe('"Produkty do odbioru" in the client app (task Q3)', () => {
+  it('never treats salon permissions as a client session for Market pickup', async () => {
+    const { id: productId } = await product({ name: 'Krem', priceGrosze: 1000, inSalonShop: true });
+    const visit = await book(11);
+    const url = `/v1/client/appointments/${visit.id}/products`;
+    const { locationId } = await ctx.prisma.appointment.findUniqueOrThrow({
+      where: { id: visit.id },
+    });
+    const { organizationId } = await ctx.prisma.location.findUniqueOrThrow({
+      where: { id: locationId },
+    });
+    const member = await signUp(ctx, 'team@example.org');
+    const membership = await ctx.prisma.membership.create({
+      data: {
+        organizationId,
+        userId: member.userId,
+        role: 'manager',
+        locations: { create: { locationId } },
+      },
+    });
+    const denied = () =>
+      ctx.http().post(url).set(member.auth).send({ productId, ifAbsent: true }).expect(401);
+    await denied();
+    const where = { id: membership.id };
+    for (const staffAccess of ['reception', 'specialist_pro', 'specialist'] as const) {
+      await ctx.prisma.membership.update({
+        where,
+        data: {
+          role: 'staff',
+          staffAccess,
+          permissionOverrides: { manageShop: staffAccess !== 'specialist' },
+        },
+      });
+      await denied();
+    }
+    await ctx.prisma.membership.delete({ where });
+    await denied();
+    expect(await ctx.prisma.productReservation.count({ where: { productId } })).toBe(0);
+  });
+
+  it('rejects pickup for a different branch or organization even for the visit owner', async () => {
+    const visit = await book(10);
+    const me = await signIn(CLIENT.email);
+    const { location } = await ctx.prisma.appointment.findUniqueOrThrow({
+      where: { id: visit.id },
+      include: { location: true },
+    });
+    const branch = await ctx
+      .http()
+      .post(`/v1/organizations/${location.organizationId}/locations`)
+      .set(owner.auth)
+      .send({ ...LOCATION, name: 'Drugi' })
+      .expect(201);
+    const other = await createOrgWithLocation(ctx, await signUp(ctx, 'other@example.org'), 'Inny');
+    for (const locationId of [branch.body.id, other.locationId]) {
+      const item = await ctx.prisma.product.create({
+        data: {
+          locationId,
+          name: 'Krem',
+          inSalonShop: true,
+          priceGrosze: 1100,
+          country: 'PL',
+          currency: 'PLN',
+        },
+      });
+      await ctx
+        .http()
+        .post(`/v1/client/appointments/${visit.id}/products`)
+        .set(me)
+        .send({ productId: item.id, ifAbsent: true })
+        .expect(404);
+    }
+    expect(await ctx.prisma.productReservation.count({ where: { appointmentId: visit.id } })).toBe(
+      0,
+    );
+  });
+
+  it('keeps one product for the same visit across concurrent Market requests and retries', async () => {
+    const { id: productId } = await product({
+      name: 'Maska',
+      priceGrosze: 1200,
+      stockQuantity: 3,
+      inSalonShop: true,
+    });
+    const visit = await book(10);
+    const me = await signIn(CLIENT.email);
+    const stranger = await signIn('elsewhere@example.org');
+    const url = `/v1/client/appointments/${visit.id}/products`;
+    const body = { productId, ifAbsent: true };
+    await ctx.http().post(url).set(stranger).send(body).expect(404);
+    await ctx.http().post(url).set(owner.auth).send(body).expect(401);
+    const reserve = () => ctx.http().post(url).set(me).send(body).expect(200);
+    const results = await Promise.all([reserve(), reserve()]);
+    const retry = await reserve();
+    expect(retry.body.totalGrosze).toBe(1200);
+    expect(retry.body.reservations).toHaveLength(1);
+    for (const result of results) expect(result.body.reservations).toEqual(retry.body.reservations);
+    // Adding another piece intentionally in My Visits still works.
+    const add = await ctx.http().post(url).set(me).send({ productId }).expect(200);
+    expect(add.body.totalGrosze).toBe(2400);
+  });
+
   it('the signed-in client puts a product aside for their visit and takes it back', async () => {
     const pomade = await product({
       name: 'Pomada',

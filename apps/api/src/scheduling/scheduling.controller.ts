@@ -24,6 +24,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import {
   CurrentMembership,
   MembershipGuard,
+  RequireRoles,
   RequireSection,
 } from '../organizations/membership.guard';
 import { AvailabilityService, type AvailabilityResponse } from './availability.service';
@@ -334,6 +335,23 @@ export class StaffController {
     @Body(new ZodValidationPipe(updateStaffSchema)) body: UpdateStaffInput,
   ): Promise<StaffResponse> {
     return this.catalog.updateStaff(m, auth.userId, locationId, staffId, body);
+  }
+
+  @Put(':staffId/link-me')
+  @RequireRoles('owner', 'manager')
+  @ApiOperation({
+    summary: 'Link the signed-in owner or manager to their own specialist profile',
+    description:
+      'One profile per account and location. Repeating the same link is safe. A different link or a pending invitation returns 409 STAFF_ALREADY_LINKED.',
+  })
+  @ApiZodResponse(staffSchema)
+  linkMe(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('staffId', uuid('Staff member')) staffId: string,
+  ): Promise<StaffResponse> {
+    return this.catalog.linkMe(m, auth.userId, locationId, staffId);
   }
 
   @Put(':staffId/languages')

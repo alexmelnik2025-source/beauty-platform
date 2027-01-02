@@ -370,6 +370,25 @@ describe('the client', () => {
     ).toEqual({ ...base, customerId: 'c1', alreadyHappened: true });
   });
 
+  it('skips confirmation only for the selected future visit, including an existing client', () => {
+    const input = {
+      serviceId: 'cut',
+      staffId: 'kasia',
+      start: '2027-01-05T08:00:00Z',
+      client: { id: 'c1' },
+      locale: 'pl' as const,
+      note: '',
+      skipConfirmation: true,
+    };
+    expect(newAppointmentBody({ ...input, walkIn: null })).toMatchObject({
+      customerId: 'c1',
+      skipConfirmation: true,
+    });
+    expect(newAppointmentBody({ ...input, walkIn: { paid: false } })).not.toHaveProperty(
+      'skipConfirmation',
+    );
+  });
+
   it('explains what the server said', () => {
     expect(createProblem(new ApiError(409, 'x', 'SLOT_TAKEN'))).toBe('taken');
     expect(createProblem(new ApiError(409, 'x', 'OUTSIDE_WORKING_HOURS'))).toBe('outsideHours');

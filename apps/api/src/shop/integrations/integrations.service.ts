@@ -736,13 +736,20 @@ export class ShopIntegrationsService {
             const matches = await eanCards(tx, ean);
             const reason = await conflictReason(tx, matches, found, current.catalogProductId);
             if (reason) {
-              await requestReview(tx, integration.locationId, userId, ean, reason, {
-                source: 'Base',
-                key: product.externalRef,
-                cards: matches.map((c) => c.id),
-                name: found.name,
-              });
-              return false;
+              const decision = await requestReview(
+                tx,
+                integration.locationId,
+                userId,
+                ean,
+                reason,
+                matches,
+                {
+                  source: 'Base',
+                  key: product.externalRef,
+                  name: found.name,
+                },
+              );
+              if (decision !== 'approved') return false;
             }
           }
           const managed = await offerFields(tx, current);

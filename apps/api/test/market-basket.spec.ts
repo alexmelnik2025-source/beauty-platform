@@ -521,6 +521,26 @@ describe('confirming', () => {
     expectConflict(await confirm(closed.calculation?.version), 'BASKET_EMPTY');
   });
 
+  it('renews unchanged terms silently, but still refuses a price change on expiry', async () => {
+    await add(comb);
+    const before = await choose(north);
+    const expire = () => ctx.prisma.marketBasket.updateMany({ data: { expiresAt: new Date() } });
+    await expire();
+    const renewed = await read();
+    expect(renewed.calculation?.version).toBe(before.calculation?.version);
+    expect(Date.parse(renewed.calculation!.expiresAt)).toBeGreaterThan(Date.now());
+    await expire();
+    await ctx.prisma.product.update({ where: { id: comb.id }, data: { priceGrosze: 4200 } });
+    const fresh = expectConflict(await confirm(before.calculation?.version), 'BASKET_CHANGED');
+    expect(fresh.totalGrosze).toBe(4200);
+    await expire();
+    const { body } = await confirm(fresh.calculation?.version).expect(200);
+    expect(body.calculation).toMatchObject({
+      version: fresh.calculation?.version,
+      confirmed: true,
+    });
+  });
+
   it('expires', async () => {
     const before = await confirmed();
     const expiresAt = Date.parse(before.calculation!.expiresAt);

@@ -4242,6 +4242,51 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/staff/{staffId}/link-me": {
+      "put": {
+        "description": "One profile per account and location. Repeating the same link is safe. A different link or a pending invitation returns 409 STAFF_ALREADY_LINKED.",
+        "operationId": "StaffController_linkMe",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "staffId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Staff"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Link the signed-in owner or manager to their own specialist profile",
+        "tags": [
+          "staff"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/staff/{staffId}/languages": {
       "put": {
         "description": "Owners and managers of the location, or the staff member on their own profile (403 for anyone else).",
@@ -8301,6 +8346,11 @@
                   "note": {
                     "type": "string",
                     "maxLength": 500
+                  },
+                  "skipConfirmation": {
+                    "default": false,
+                    "description": "Skip only the initial client confirmation. Visit reminders follow the salon settings.",
+                    "type": "boolean"
                   },
                   "allowOutsideHours": {
                     "default": false,
@@ -12693,6 +12743,88 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/audit-log/customer-views": {
+      "get": {
+        "description": "One entry per viewer and client in ten minutes. Erased clients are anonymous.",
+        "operationId": "AuditLogController_customerViews",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerViews"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Client card views in the last 90 days, newest first (owner only)",
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/audit-log": {
+      "get": {
+        "description": "Field names only, never their values. Visits have their own history.",
+        "operationId": "AuditLogController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditLog"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Who changed what in the salon, newest first (owner only)",
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/loyalty/program": {
       "get": {
         "operationId": "LoyaltyController_getProgram",
@@ -14936,6 +15068,293 @@
           }
         ],
         "summary": "Replace my Market choice with an address or just a country",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/me/marketing": {
+      "get": {
+        "operationId": "ClientMarketingController_read",
+        "parameters": [
+          {
+            "name": "locale",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "pl",
+                "uk",
+                "ru",
+                "en",
+                "tr",
+                "sq",
+                "lt",
+                "de",
+                "fr",
+                "es",
+                "it",
+                "pt",
+                "lv",
+                "et",
+                "cs",
+                "sk",
+                "nl",
+                "ro",
+                "bg",
+                "hr",
+                "sl",
+                "da",
+                "sv",
+                "fi",
+                "el",
+                "hu"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientMarketingList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "My marketing consent for each salon",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/me/marketing/{customerId}": {
+      "put": {
+        "operationId": "ClientMarketingController_save",
+        "parameters": [
+          {
+            "name": "customerId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "granted": {
+                    "type": "boolean"
+                  },
+                  "locale": {
+                    "type": "string",
+                    "enum": [
+                      "pl",
+                      "uk",
+                      "ru",
+                      "en",
+                      "tr",
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt",
+                      "lv",
+                      "et",
+                      "cs",
+                      "sk",
+                      "nl",
+                      "ro",
+                      "bg",
+                      "hr",
+                      "sl",
+                      "da",
+                      "sv",
+                      "fi",
+                      "el",
+                      "hu"
+                    ]
+                  }
+                },
+                "required": [
+                  "granted",
+                  "locale"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientMarketingPreference"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Grant or withdraw my marketing consent for one salon",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/market/favorites": {
+      "get": {
+        "operationId": "MarketFavoritesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketFavorites"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "My saved product keys across all markets",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/market/favorites/{key}": {
+      "put": {
+        "operationId": "MarketFavoritesController_add",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save a product in my account",
+        "tags": [
+          "client app"
+        ]
+      },
+      "delete": {
+        "operationId": "MarketFavoritesController_remove",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Forget a saved product, even if no longer available",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/market/favorites/import": {
+      "post": {
+        "operationId": "MarketFavoritesController_importGuest",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "importId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "description": "Reuse the same id when retrying a guest list import"
+                  },
+                  "ids": {
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:catalog-)?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+                      "description": "catalog-UUID for a shared card or UUID for a standalone salon product"
+                    }
+                  }
+                },
+                "required": [
+                  "importId",
+                  "ids"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Merge a guest list once, skipping unavailable products",
         "tags": [
           "client app"
         ]
@@ -17607,6 +18026,10 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 10
+                  },
+                  "ifAbsent": {
+                    "description": "For visit pickup on a product card, keep an existing reservation instead of adding another.",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -26150,47 +26573,6 @@
         ]
       }
     },
-    "/v1/organizations/{orgId}/audit-log": {
-      "get": {
-        "description": "Field names only, never their values. Visits have their own history.",
-        "operationId": "AuditLogController_list",
-        "parameters": [
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {}
-          },
-          {
-            "name": "before",
-            "required": false,
-            "in": "query",
-            "schema": {}
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuditLog"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Who changed what in the salon, newest first (owner only)",
-        "tags": [
-          "organizations"
-        ]
-      }
-    },
     "/v1/organizations/{orgId}/locations/{locationId}/staff-alert-settings": {
       "get": {
         "operationId": "StaffAlertsController_get",
@@ -34370,6 +34752,66 @@
         ],
         "additionalProperties": false
       },
+      "ClientMarketingList": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "customerId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "salonName": {
+                  "type": "string"
+                },
+                "granted": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "customerId",
+                "salonName",
+                "granted"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "text",
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "ClientMarketingPreference": {
+        "type": "object",
+        "properties": {
+          "customerId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "salonName": {
+            "type": "string"
+          },
+          "granted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "customerId",
+          "salonName",
+          "granted"
+        ],
+        "additionalProperties": false
+      },
       "ClientOrders": {
         "type": "object",
         "properties": {
@@ -37529,6 +37971,77 @@
         },
         "required": [
           "tags"
+        ],
+        "additionalProperties": false
+      },
+      "CustomerViews": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string"
+                },
+                "actor": {
+                  "nullable": true,
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                },
+                "customer": {
+                  "nullable": true,
+                  "description": "Null after erasure",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "id",
+                "at",
+                "actor",
+                "customer"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next": {
+            "nullable": true,
+            "description": "Pass as `before` for older entries",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "next"
         ],
         "additionalProperties": false
       },
@@ -44123,6 +44636,23 @@
         },
         "required": [
           "error"
+        ],
+        "additionalProperties": false
+      },
+      "MarketFavorites": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(?:catalog-)?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+              "description": "catalog-UUID for a shared card or UUID for a standalone salon product"
+            }
+          }
+        },
+        "required": [
+          "ids"
         ],
         "additionalProperties": false
       },
@@ -50760,6 +51290,58 @@
                   "items": {
                     "type": "object",
                     "properties": {
+                      "cosmeticLabel": {
+                        "description": "Product detail only. Approved label of the next available LOT of this offer.",
+                        "type": "object",
+                        "properties": {
+                          "inci": {
+                            "type": "string"
+                          },
+                          "warnings": {
+                            "type": "string"
+                          },
+                          "instructions": {
+                            "type": "string"
+                          },
+                          "manufacturer": {
+                            "type": "string"
+                          },
+                          "responsiblePersonEU": {
+                            "type": "string"
+                          },
+                          "per100": {
+                            "type": "object",
+                            "properties": {
+                              "priceGrosze": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Price per 100 ml or 100 g based on verified net content, in hundredths of the salon currency"
+                              },
+                              "unit": {
+                                "type": "string",
+                                "enum": [
+                                  "ml",
+                                  "g"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "priceGrosze",
+                              "unit"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "inci",
+                          "warnings",
+                          "instructions",
+                          "manufacturer",
+                          "responsiblePersonEU"
+                        ],
+                        "additionalProperties": false
+                      },
                       "marketOfferId": {
                         "description": "Use instead of the salon product ID for Market checkout",
                         "type": "string",
@@ -50962,6 +51544,58 @@
             "items": {
               "type": "object",
               "properties": {
+                "cosmeticLabel": {
+                  "description": "Product detail only. Approved label of the next available LOT of this offer.",
+                  "type": "object",
+                  "properties": {
+                    "inci": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "type": "string"
+                    },
+                    "instructions": {
+                      "type": "string"
+                    },
+                    "manufacturer": {
+                      "type": "string"
+                    },
+                    "responsiblePersonEU": {
+                      "type": "string"
+                    },
+                    "per100": {
+                      "type": "object",
+                      "properties": {
+                        "priceGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Price per 100 ml or 100 g based on verified net content, in hundredths of the salon currency"
+                        },
+                        "unit": {
+                          "type": "string",
+                          "enum": [
+                            "ml",
+                            "g"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "priceGrosze",
+                        "unit"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "inci",
+                    "warnings",
+                    "instructions",
+                    "manufacturer",
+                    "responsiblePersonEU"
+                  ],
+                  "additionalProperties": false
+                },
                 "marketOfferId": {
                   "description": "Use instead of the salon product ID for Market checkout",
                   "type": "string",
@@ -54445,7 +55079,8 @@
             "type": "string",
             "enum": [
               "draft",
-              "active"
+              "active",
+              "pending"
             ]
           },
           "ids": {

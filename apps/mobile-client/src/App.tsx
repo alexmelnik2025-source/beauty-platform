@@ -35,6 +35,7 @@ import { OpenBooking } from './screens/OpenBooking';
 import { SalonScreen } from './screens/SalonScreen';
 import { ClientMarketContext, useClientMarket } from './clientMarket';
 import type { BoughtAgain } from './buyAgain';
+import { useAccountProducts } from './screens/market/useAccountProducts';
 import { ShopScreen } from './screens/ShopScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { LanguageRow } from './LanguageRow';
@@ -592,6 +593,7 @@ export default function App() {
     });
   }, [api, memory, offline, stage, start, sessionEnded]);
 
+  const accountProducts = useAccountProducts(api, personId, sessionEnded);
   const market = useClientMarket(
     api,
     selectedTab === 'market' || (selectedTab === 'profile' && stage.kind === 'visits'),
@@ -715,6 +717,7 @@ export default function App() {
                           routeKey={marketKey}
                           again={boughtAgain}
                           onAgainTaken={() => setBoughtAgain(undefined)}
+                          accountProducts={accountProducts}
                           active={selectedTab === 'market'}
                           initialCardId={finder?.kind === 'shop' ? finder.cardId : undefined}
                           onBack={closeMarket}

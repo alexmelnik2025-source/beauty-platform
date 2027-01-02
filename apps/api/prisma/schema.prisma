@@ -362,6 +362,7 @@ model User {
   staffMembers      StaffMember[]
   notifications     Notification[]
   pushSubscriptions PushSubscription[]
+  customerViews     CustomerView[]
 
   @@map("app_user")
 }
@@ -458,6 +459,7 @@ model Organization {
   locations       Location[]
   sellers         Seller[]
   auditLogs       AuditLog[]
+  customerViews   CustomerView[]
   customers       Customer[]
   staffCategories StaffCategory[]
   invitations     Invitation[]
@@ -1239,6 +1241,7 @@ model Customer {
   consents        ConsentRecord[]
   loyaltyAccounts LoyaltyAccount[]
   guardReleases   CancellationGuardRelease[]
+  views           CustomerView[]
   referralCode    ReferralCode?
 
   @@unique([organizationId, email])
@@ -1253,6 +1256,8 @@ model ConsentRecord {
   customerId String      @map("customer_id") @db.Uuid
   type       ConsentType
   version    String
+  /// Exact wording displayed when changing a marketing preference.
+  text       String?
   granted    Boolean
   ip         String?
   createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -1559,6 +1564,24 @@ model IdempotencyKey {
   @@map("idempotency_key")
 }
 
+/// Successful card reads only. The migration excludes overlapping ten-minute windows.
+model CustomerView {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  actorUserId    String?  @map("actor_user_id") @db.Uuid
+  customerId     String?  @map("customer_id") @db.Uuid
+  viewedAt       DateTime @default(now()) @map("viewed_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor        User?        @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  customer     Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, viewedAt, id])
+  @@index([viewedAt])
+  @@index([customerId])
+  @@map("customer_view")
+}
+
 /// Who did what. Never contains passwords or tokens.
 model AuditLog {
   id             String   @id @default(uuid(7)) @db.Uuid
@@ -1598,6 +1621,8 @@ model Person {
   favorites   ClientFavorite[]
   favoriteStaff ClientFavoriteStaff[]
   searchAlerts  SearchAlert[]
+  marketFavorites MarketFavorite[]
+  marketFavoriteImports MarketFavoriteImport[]
   market      ClientMarket?
   basket      MarketBasket?
   pushDevices ClientPushDevice[]
@@ -1727,6 +1752,28 @@ model ClientPushTicket {
   @@map("client_push_ticket")
 }
 
+/// A Market card (catalog-UUID) or a standalone salon product (UUID).
+/// The bookmark grants no access to the product or its offers.
+model MarketFavorite {
+  personId   String   @map("person_id") @db.Uuid
+  productKey String   @map("product_key") @db.VarChar(44)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  person     Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@id([personId, productKey])
+  @@map("market_favorite")
+}
+
+/// A retry after a lost response must not restore a bookmark removed on another device.
+model MarketFavoriteImport {
+  personId String @map("person_id") @db.Uuid
+  importId String @map("import_id") @db.Uuid
+  person   Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@id([personId, importId])
+  @@map("market_favorite_import")
+}
+
 /// A salon the client keeps in "Favourite salons" in the client app (one row per person and salon).
 model ClientFavorite {
   personId   String   @map("person_id") @db.Uuid
@@ -1779,7 +1826,20 @@ model SearchAlert {
   @@index([personId])
   @@index([status, checkedAt])
   @@index([expiresAt])
+  @@index([date, id])
   @@map("search_alert")
+}
+
+/// Only counts survive expiry. A client may have cancelled after being notified.
+model SearchAlertStat {
+  date     DateTime          @db.Date
+  status   SearchAlertStatus
+  locale   Locale
+  notified Boolean
+  count    Int
+
+  @@id([date, status, locale, notified])
+  @@map("search_alert_stat")
 }
 
 model SearchAlertOffer {
@@ -2161,6 +2221,8 @@ model WaitlistEntry {
   /// Owner 08.12.2026: how the last offer ended when the entry went back to `waiting`
   /// (declined / missed); null while waiting for a first offer or with an open one.
   offerResult        WaitlistStatus? @map("offer_result")
+  /// Nightly retention has removed contacts and invalidated both links.
+  anonymizedAt       DateTime?       @map("anonymized_at") @db.Timestamptz(3)
 
   location Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
   service  Service      @relation(fields: [serviceId], references: [id], onDelete: Cascade)

@@ -20,6 +20,8 @@ import { ApiZodBody, ApiZodResponse } from '../common/openapi';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { ReservationsService } from '../shop/reservations.service';
 import {
+  clientReserveProductSchema,
+  type ClientReserveProductInput,
   reserveProductSchema,
   usedProductsSchema,
   visitProductsSchema,
@@ -80,12 +82,12 @@ export class ClientShopController {
     description:
       'Task Q3. More than the salon has left → 409 OUT_OF_STOCK; a visit that started or is not confirmed → 409 TOO_LATE_TO_CHANGE.',
   })
-  @ApiZodBody(reserveProductSchema)
+  @ApiZodBody(clientReserveProductSchema)
   @ApiZodResponse(visitProductsSchema)
   async reserve(
     @CurrentClient() client: ClientAuth,
     @Param('id', idPipe) id: string,
-    @Body(new ZodValidationPipe(reserveProductSchema)) body: ReserveProductInput,
+    @Body(new ZodValidationPipe(clientReserveProductSchema)) body: ClientReserveProductInput,
   ): Promise<VisitProductsResponse> {
     const visit = await this.clients.myVisit(client, id);
     await this.reservations.reserve(visit, visit.location, body);

@@ -3,6 +3,7 @@
  * One salon in Warsaw: owner, a specialist with an account (Kasia), a manager, a service, working
  * hours every day 08:00–20:00 and online booking on. All addresses are test addresses.
  */
+import { vi } from 'vitest';
 import { OutboxService } from '../src/booking/outbox.service';
 import { PushService } from '../src/push/push.service';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
@@ -178,11 +179,21 @@ export async function bookInSalon(
   return { id: res.body.id, version: res.body.version };
 }
 
+// Forced delivery of visit reminders must not depend on the machine's time of day.
+export async function atSalonHour<T>(hour: number, work: () => Promise<T>): Promise<T> {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(at(dayAhead(0), hour)));
+  try {
+    return await work();
+  } finally {
+    clock.mockRestore();
+  }
+}
+
 /** Makes everything pending in the email queue due now and runs the worker once. */
-export async function drainNow(ctx: TestContext): Promise<number> {
+export async function drainNow(ctx: TestContext, hour?: number): Promise<number> {
   await ctx.prisma.$executeRaw`UPDATE notification_outbox
     SET next_attempt_at = now() - interval '1 second', locked_until = NULL WHERE status = 'pending'`;
-  return ctx.app.get(OutboxService).drain();
+  return hour === undefined ? drainDue(ctx) : atSalonHour(hour, () => drainDue(ctx));
 }
 
 /** Runs the worker once on what is due by now (no time travel). */

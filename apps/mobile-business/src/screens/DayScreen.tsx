@@ -977,14 +977,15 @@ function SalonDay(props: DayScreenProps) {
     );
   }
 
-  if (analysisOpen && access.analysis) {
+  const ownManagementProfile = !!mineId && (salon.role === 'owner' || salon.role === 'manager');
+  if (analysisOpen && (access.analysis || ownManagementProfile)) {
     return (
       <AnalysisScreen
         api={api}
         t={t}
         locale={props.locale}
         salon={salon}
-        back={t.navigation.more}
+        back={profileOpen ? t.profile.title : t.navigation.more}
         onBack={() => setAnalysisOpen(false)}
       />
     );
@@ -1025,6 +1026,7 @@ function SalonDay(props: DayScreenProps) {
   if (profileOpen && mineId) {
     return (
       <ProfileScreen
+        onGoal={ownManagementProfile ? () => setAnalysisOpen(true) : undefined}
         canViewEarnings={canReport}
         locale={props.locale}
         api={api}
@@ -1286,6 +1288,8 @@ function SalonDay(props: DayScreenProps) {
   if (teamOpen) {
     return (
       <TeamScreen
+        userId={userId}
+        onLinked={setStaffList}
         onOpenHours={() => setTeamHoursOpen(true)}
         api={api}
         t={t}
@@ -1582,6 +1586,7 @@ function SalonDay(props: DayScreenProps) {
         hours={hours}
         onDate={setDate}
         canFilter={canBrowse && !ownDay}
+        ownStaffId={salon.role !== 'staff' ? mineId : null}
         scope={scope}
         staff={filterStaff}
         staffId={staffId}

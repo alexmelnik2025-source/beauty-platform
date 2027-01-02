@@ -659,7 +659,7 @@ describe('N-RES products put aside after the booking (finding NB-2: the salon is
         unitPriceGrosze: 4500,
       },
     });
-    await drainNow(ctx);
+    await drainNow(ctx, 12);
     const reminder = ctx.mail
       .allTo('jan@example.com')
       .find((m) => m.subject.startsWith('Przypomnienie'))!;

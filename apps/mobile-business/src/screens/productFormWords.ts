@@ -2,6 +2,7 @@ import { speakAmerican } from '../americanWords';
 export const formWords = {
   pl: {
     invalidEan: 'Sprawdź cyfry kodu EAN.',
+    pending: 'Nazwa czeka na weryfikację. Po zatwierdzeniu zapisz ponownie.',
     review: 'Kod trafił do sprawdzenia. Produkt nie został dodany.',
     closeAndCheck: 'Zamknij bez zapisu i sprawdź listę',
     unknown: 'Nie udało się potwierdzić zapisu. Sprawdź produkty i szkice przed ponownym dodaniem.',
@@ -68,6 +69,7 @@ export const formWords = {
   },
   en: {
     invalidEan: 'Check the EAN digits.',
+    pending: 'The name is under review. Save again after approval.',
     review: 'Code sent for review. The product was not added.',
     closeAndCheck: 'Close without saving and check the list',
     unknown: 'Save unconfirmed. Check products and drafts before adding again.',
@@ -125,6 +127,7 @@ export const formWords = {
   },
   uk: {
     invalidEan: 'Перевірте цифри EAN.',
+    pending: 'Назва на перевірці. Після схвалення збережіть ще раз.',
     review: 'Код надіслано на перевірку. Товар не додано.',
     closeAndCheck: 'Закрити без збереження й перевірити список',
     unknown: 'Збереження не підтверджено. Перевірте товари й чернетки перед повторним додаванням.',
@@ -191,6 +194,7 @@ export const formWords = {
   },
   ru: {
     invalidEan: 'Проверьте цифры EAN.',
+    pending: 'Название на проверке. После одобрения сохраните ещё раз.',
     review: 'Код отправлен на проверку. Товар не добавлен.',
     closeAndCheck: 'Закрыть без сохранения и проверить список',
     unknown:
@@ -258,6 +262,7 @@ export const formWords = {
   },
   lt: {
     invalidEan: 'Patikrinkite EAN kodo skaitmenis.',
+    pending: 'Pavadinimas tikrinamas. Patvirtinus išsaugokite dar kartą.',
     review: 'Kodas išsiųstas patikrai. Prekė nepridėta.',
     closeAndCheck: 'Uždaryti neišsaugojus ir patikrinti sąrašą',
     unknown:
@@ -325,6 +330,7 @@ export const formWords = {
   },
   de: {
     invalidEan: 'Prüfen Sie die Ziffern des EAN-Codes.',
+    pending: 'Der Name wird geprüft. Nach der Freigabe erneut speichern.',
     review: 'Code zur Prüfung gesendet. Das Produkt wurde nicht hinzugefügt.',
     closeAndCheck: 'Ohne Speichern schließen und Liste prüfen',
     unknown:
@@ -383,6 +389,7 @@ export const formWords = {
   },
   fr: {
     invalidEan: 'Vérifiez les chiffres du code EAN.',
+    pending: 'Le nom est en cours de vérification. Enregistrez à nouveau après validation.',
     review: 'Code envoyé en vérification. Le produit n’a pas été ajouté.',
     closeAndCheck: 'Fermer sans enregistrer et vérifier la liste',
     unknown:
@@ -450,6 +457,7 @@ export const formWords = {
   },
   es: {
     invalidEan: 'Compruebe las cifras del código EAN.',
+    pending: 'El nombre está en revisión. Vuelve a guardar cuando se apruebe.',
     review: 'Código enviado a revisión. El producto no se ha añadido.',
     closeAndCheck: 'Cerrar sin guardar y comprobar la lista',
     unknown:
@@ -517,6 +525,7 @@ export const formWords = {
   },
   it: {
     invalidEan: 'Controlli le cifre del codice EAN.',
+    pending: 'Il nome è in verifica. Salva di nuovo dopo l’approvazione.',
     review: 'Codice inviato in verifica. Il prodotto non è stato aggiunto.',
     closeAndCheck: 'Chiudi senza salvare e controlla l’elenco',
     unknown:
@@ -575,6 +584,7 @@ export const formWords = {
   },
   pt: {
     invalidEan: 'Verifique os dígitos do código EAN.',
+    pending: 'O nome está em análise. Volte a guardar após a aprovação.',
     review: 'Código enviado para verificação. O produto não foi adicionado.',
     closeAndCheck: 'Fechar sem guardar e verificar a lista',
     unknown:
@@ -642,6 +652,7 @@ export const formWords = {
   },
   lv: {
     invalidEan: 'Pārbaudiet EAN koda ciparus.',
+    pending: 'Nosaukums tiek pārbaudīts. Pēc apstiprināšanas saglabājiet vēlreiz.',
     review: 'Kods nosūtīts pārbaudei. Prece nav pievienota.',
     closeAndCheck: 'Aizvērt nesaglabājot un pārbaudīt sarakstu',
     unknown:
@@ -709,6 +720,7 @@ export const formWords = {
   },
   et: {
     invalidEan: 'Kontrollige EAN-koodi numbreid.',
+    pending: 'Nimi on kontrollimisel. Pärast kinnitamist salvesta uuesti.',
     review: 'Kood saadeti kontrolli. Toodet ei lisatud.',
     closeAndCheck: 'Sulge salvestamata ja kontrolli loendit',
     unknown:
@@ -776,6 +788,7 @@ export const formWords = {
   },
   cs: {
     invalidEan: 'Zkontrolujte číslice kódu EAN.',
+    pending: 'Název čeká na kontrolu. Po schválení uložte znovu.',
     review: 'Kód jsme poslali ke kontrole. Produkt nebyl přidán.',
     closeAndCheck: 'Zavřít bez uložení a zkontrolovat seznam',
     unknown:
@@ -843,6 +856,7 @@ export const formWords = {
   },
   sk: {
     invalidEan: 'Skontrolujte číslice kódu EAN.',
+    pending: 'Názov čaká na kontrolu. Po schválení uložte znova.',
     review: 'Kód bol odoslaný na kontrolu. Produkt nebol pridaný.',
     closeAndCheck: 'Zavrieť bez uloženia a skontrolovať zoznam',
     unknown:
@@ -901,6 +915,7 @@ export const formWords = {
   },
   nl: {
     invalidEan: 'Controleer de cijfers van de EAN-code.',
+    pending: 'De naam wordt gecontroleerd. Sla na goedkeuring opnieuw op.',
     review: 'De code wordt gecontroleerd. Het product is niet toegevoegd.',
     closeAndCheck: 'Sluiten zonder opslaan en lijst bekijken',
     unknown:
@@ -968,6 +983,7 @@ export const formWords = {
   },
   ro: {
     invalidEan: 'Verificați cifrele codului EAN.',
+    pending: 'Numele este în curs de verificare. Salvează din nou după aprobare.',
     review: 'Codul a fost trimis la verificare. Produsul nu a fost adăugat.',
     closeAndCheck: 'Închide fără salvare și verifică lista',
     unknown:
@@ -1035,6 +1051,7 @@ export const formWords = {
   },
   bg: {
     invalidEan: 'Проверете цифрите на EAN кода.',
+    pending: 'Името се проверява. След одобрение запазете отново.',
     review: 'Кодът е изпратен за проверка. Продуктът не е добавен.',
     closeAndCheck: 'Затваряне без запазване и проверка на списъка',
     unknown:
@@ -1102,6 +1119,7 @@ export const formWords = {
   },
   hr: {
     invalidEan: 'Provjerite znamenke EAN koda.',
+    pending: 'Naziv se provjerava. Nakon odobrenja ponovno spremite.',
     review: 'Kod je poslan na provjeru. Proizvod nije dodan.',
     closeAndCheck: 'Zatvori bez spremanja i provjeri popis',
     unknown: 'Spremanje nije potvrđeno. Provjerite proizvode i skice prije ponovnog dodavanja.',
@@ -1159,6 +1177,7 @@ export const formWords = {
   },
   sl: {
     invalidEan: 'Preverite številke kode EAN.',
+    pending: 'Ime je v pregledu. Po odobritvi znova shranite.',
     review: 'Koda je poslana v preverjanje. Izdelek ni dodan.',
     closeAndCheck: 'Zapri brez shranjevanja in preveri seznam',
     unknown:
@@ -1217,6 +1236,7 @@ export const formWords = {
   },
   da: {
     invalidEan: 'Tjek cifrene i EAN-koden.',
+    pending: 'Navnet kontrolleres. Gem igen efter godkendelse.',
     review: 'Koden er sendt til kontrol. Varen er ikke tilføjet.',
     closeAndCheck: 'Luk uden at gemme, og tjek listen',
     unknown:
@@ -1275,6 +1295,7 @@ export const formWords = {
   },
   sv: {
     invalidEan: 'Kontrollera siffrorna i EAN-koden.',
+    pending: 'Namnet granskas. Spara igen efter godkännande.',
     review: 'Koden har skickats för granskning. Produkten har inte lagts till.',
     closeAndCheck: 'Stäng utan att spara och kontrollera listan',
     unknown:
@@ -1333,6 +1354,7 @@ export const formWords = {
   },
   fi: {
     invalidEan: 'Tarkista EAN-koodin numerot.',
+    pending: 'Nimeä tarkistetaan. Tallenna uudelleen hyväksymisen jälkeen.',
     review: 'Koodi lähetettiin tarkistettavaksi. Tuotetta ei lisätty.',
     closeAndCheck: 'Sulje tallentamatta ja tarkista lista',
     unknown:
@@ -1391,6 +1413,7 @@ export const formWords = {
   },
   el: {
     invalidEan: 'Ελέγξτε τα ψηφία του EAN.',
+    pending: 'Το όνομα ελέγχεται. Αποθηκεύστε ξανά μετά την έγκριση.',
     review: 'Ο κωδικός στάλθηκε για έλεγχο. Το προϊόν δεν προστέθηκε.',
     closeAndCheck: 'Κλείσιμο χωρίς αποθήκευση και έλεγχος λίστας',
     unknown:
@@ -1458,6 +1481,7 @@ export const formWords = {
   },
   hu: {
     invalidEan: 'Ellenőrizze az EAN-kód számjegyeit.',
+    pending: 'A név ellenőrzés alatt áll. Jóváhagyás után mentse újra.',
     review: 'A kód ellenőrzésre került. A terméket nem adtuk hozzá.',
     closeAndCheck: 'Bezárás mentés nélkül és a lista ellenőrzése',
     unknown:

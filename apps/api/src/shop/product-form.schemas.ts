@@ -52,7 +52,7 @@ export type ProductFormInput = z.infer<typeof productFormSchema>;
 export const savedFormSchema = responseSchema(
   'SavedProductForm',
   z.strictObject({
-    status: z.enum(['draft', 'active']),
+    status: z.enum(['draft', 'active', 'pending']),
     ids: z.array(z.uuid()),
   }),
 );

@@ -44,6 +44,7 @@ export default function SellersPage() {
         <h1>{t.sellerReview.title}</h1>
       </div>
       <div className="page">
+        <CatalogRequests />
         {error ? (
           <ErrorBox>{error}</ErrorBox>
         ) : !sellers ? (
@@ -59,6 +60,93 @@ export default function SellersPage() {
         )}
       </div>
     </>
+  );
+}
+
+type CatalogRequest = {
+  id: string;
+  location: string;
+  ean: string;
+  name: string;
+  cardName: string;
+};
+
+function CatalogRequests() {
+  const { t } = useI18n();
+  const labels = t.sellerReview;
+  const [rows, setRows] = useState<CatalogRequest[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const endpoint = path + '/catalog-requests';
+  useEffect(() => {
+    let current = true;
+    api<CatalogRequest[]>(endpoint)
+      .then((result) => {
+        if (current) setRows(result);
+      })
+      .catch((cause) => {
+        if (current) setError(errorText(t, cause));
+      });
+    return () => {
+      current = false;
+    };
+  }, [endpoint, t]);
+
+  async function decide(id: string, status: 'approved' | 'rejected') {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api(endpoint + '/' + id, { method: 'PATCH', body: { status } });
+      setRows((current) => current.filter((row) => row.id !== id));
+    } catch (cause) {
+      setError(
+        cause instanceof ApiError && cause.status === 409
+          ? t.sellerProfile.reload
+          : errorText(t, cause),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!rows.length && !error) return null;
+  return (
+    <section className="section" aria-labelledby="catalog-requests">
+      <h2 id="catalog-requests">{labels.names}</h2>
+      {error && <ErrorBox>{error}</ErrorBox>}
+      <ul className="list">
+        {rows.map(({ id, name, cardName, location, ean }) => (
+          <li key={id} className="section" style={{ padding: '16px 0', overflowWrap: 'anywhere' }}>
+            <strong>
+              {location} · EAN {ean}
+            </strong>
+            <div>
+              {labels.catalog} · {cardName}
+            </div>
+            <div>
+              {labels.offer} · {name}
+            </div>
+            <div className="chips">
+              <button
+                className="btn btn--small"
+                disabled={busy}
+                onClick={() => void decide(id, 'approved')}
+              >
+                {labels.approve}
+              </button>
+              <button
+                className="btn btn--small btn--danger"
+                disabled={busy}
+                onClick={() => void decide(id, 'rejected')}
+              >
+                {labels.reject}
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

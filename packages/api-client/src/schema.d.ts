@@ -717,6 +717,26 @@ export interface paths {
         patch: operations["StaffController_update"];
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/staff/{staffId}/link-me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Link the signed-in owner or manager to their own specialist profile
+         * @description One profile per account and location. Repeating the same link is safe. A different link or a pending invitation returns 409 STAFF_ALREADY_LINKED.
+         */
+        put: operations["StaffController_linkMe"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/staff/{staffId}/languages": {
         parameters: {
             query?: never;
@@ -2667,6 +2687,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/audit-log/customer-views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Client card views in the last 90 days, newest first (owner only)
+         * @description One entry per viewer and client in ten minutes. Erased clients are anonymous.
+         */
+        get: operations["AuditLogController_customerViews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/audit-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who changed what in the salon, newest first (owner only)
+         * @description Field names only, never their values. Visits have their own history.
+         */
+        get: operations["AuditLogController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/loyalty/program": {
         parameters: {
             query?: never;
@@ -3189,6 +3249,92 @@ export interface paths {
         /** Replace my Market choice with an address or just a country */
         put: operations["ClientMarketController_save"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/me/marketing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My marketing consent for each salon */
+        get: operations["ClientMarketingController_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/me/marketing/{customerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Grant or withdraw my marketing consent for one salon */
+        put: operations["ClientMarketingController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/market/favorites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My saved product keys across all markets */
+        get: operations["MarketFavoritesController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/market/favorites/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save a product in my account */
+        put: operations["MarketFavoritesController_add"];
+        post?: never;
+        /** Forget a saved product, even if no longer available */
+        delete: operations["MarketFavoritesController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/market/favorites/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Merge a guest list once, skipping unavailable products */
+        post: operations["MarketFavoritesController_importGuest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6074,26 +6220,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/organizations/{orgId}/audit-log": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Who changed what in the salon, newest first (owner only)
-         * @description Field names only, never their values. Visits have their own history.
-         */
-        get: operations["AuditLogController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/organizations/{orgId}/locations/{locationId}/staff-alert-settings": {
         parameters: {
             query?: never;
@@ -8178,6 +8304,21 @@ export interface components {
                 addressFields: ("street" | "postalCode" | "city")[];
             }[];
         };
+        ClientMarketingList: {
+            text: string;
+            items: {
+                /** Format: uuid */
+                customerId: string;
+                salonName: string;
+                granted: boolean;
+            }[];
+        };
+        ClientMarketingPreference: {
+            /** Format: uuid */
+            customerId: string;
+            salonName: string;
+            granted: boolean;
+        };
         ClientOrders: {
             orders: {
                 /** Format: uuid */
@@ -8958,6 +9099,23 @@ export interface components {
                 /** @description Clients with this label the caller can see */
                 clients: number;
             }[];
+        };
+        CustomerViews: {
+            items: {
+                id: string;
+                at: string;
+                actor: {
+                    id: string;
+                    name: string;
+                } | null;
+                /** @description Null after erasure */
+                customer: {
+                    id: string;
+                    name: string;
+                } | null;
+            }[];
+            /** @description Pass as `before` for older entries */
+            next: string | null;
         };
         DayNet: {
             date: string;
@@ -10629,6 +10787,9 @@ export interface components {
                 } | null;
             };
         };
+        MarketFavorites: {
+            ids: string[];
+        };
         MasterPickOptions: {
             shared: boolean;
             items: {
@@ -12261,6 +12422,20 @@ export interface components {
                 fromPriceGrosze: number;
                 /** @description Cheapest first; available ones first */
                 offers: {
+                    /** @description Product detail only. Approved label of the next available LOT of this offer. */
+                    cosmeticLabel?: {
+                        inci: string;
+                        warnings: string;
+                        instructions: string;
+                        manufacturer: string;
+                        responsiblePersonEU: string;
+                        per100?: {
+                            /** @description Price per 100 ml or 100 g based on verified net content, in hundredths of the salon currency */
+                            priceGrosze: number;
+                            /** @enum {string} */
+                            unit: "ml" | "g";
+                        };
+                    };
                     /**
                      * Format: uuid
                      * @description Use instead of the salon product ID for Market checkout
@@ -12314,6 +12489,20 @@ export interface components {
             fromPriceGrosze: number;
             /** @description Cheapest first; available ones first */
             offers: {
+                /** @description Product detail only. Approved label of the next available LOT of this offer. */
+                cosmeticLabel?: {
+                    inci: string;
+                    warnings: string;
+                    instructions: string;
+                    manufacturer: string;
+                    responsiblePersonEU: string;
+                    per100?: {
+                        /** @description Price per 100 ml or 100 g based on verified net content, in hundredths of the salon currency */
+                        priceGrosze: number;
+                        /** @enum {string} */
+                        unit: "ml" | "g";
+                    };
+                };
                 /**
                  * Format: uuid
                  * @description Use instead of the salon product ID for Market checkout
@@ -13250,7 +13439,7 @@ export interface components {
         };
         SavedProductForm: {
             /** @enum {string} */
-            status: "draft" | "active";
+            status: "draft" | "active" | "pending";
             ids: string[];
         };
         SearchAlert: {
@@ -16262,6 +16451,28 @@ export interface operations {
             };
         };
     };
+    StaffController_linkMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                staffId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Staff"];
+                };
+            };
+        };
+    };
     StaffController_setLanguages: {
         parameters: {
             query?: never;
@@ -17967,6 +18178,11 @@ export interface operations {
                     /** Format: uuid */
                     waitlistEntryId?: string;
                     note?: string;
+                    /**
+                     * @description Skip only the initial client confirmation. Visit reminders follow the salon settings.
+                     * @default false
+                     */
+                    skipConfirmation?: boolean;
                     /** @default false */
                     allowOutsideHours?: boolean;
                     /** @default false */
@@ -19786,6 +20002,50 @@ export interface operations {
             };
         };
     };
+    AuditLogController_customerViews: {
+        parameters: {
+            query?: {
+                limit?: unknown;
+                before?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerViews"];
+                };
+            };
+        };
+    };
+    AuditLogController_list: {
+        parameters: {
+            query?: {
+                limit?: unknown;
+                before?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLog"];
+                };
+            };
+        };
+    };
     LoyaltyController_getProgram: {
         parameters: {
             query?: never;
@@ -20786,6 +21046,141 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ClientMarketProfile"];
                 };
+            };
+        };
+    };
+    ClientMarketingController_read: {
+        parameters: {
+            query?: {
+                locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientMarketingList"];
+                };
+            };
+        };
+    };
+    ClientMarketingController_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    granted: boolean;
+                    /** @enum {string} */
+                    locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientMarketingPreference"];
+                };
+            };
+        };
+    };
+    MarketFavoritesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketFavorites"];
+                };
+            };
+        };
+    };
+    MarketFavoritesController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MarketFavoritesController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MarketFavoritesController_importGuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description Reuse the same id when retrying a guest list import
+                     */
+                    importId: string;
+                    ids: string[];
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -21998,6 +22393,8 @@ export interface operations {
                     productId: string;
                     /** @default 1 */
                     quantity?: number;
+                    /** @description For visit pickup on a product card, keep an existing reservation instead of adding another. */
+                    ifAbsent?: boolean;
                 };
             };
         };
@@ -25577,28 +25974,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LocationCurrencyReview"];
-                };
-            };
-        };
-    };
-    AuditLogController_list: {
-        parameters: {
-            query?: {
-                limit?: unknown;
-                before?: unknown;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AuditLog"];
                 };
             };
         };

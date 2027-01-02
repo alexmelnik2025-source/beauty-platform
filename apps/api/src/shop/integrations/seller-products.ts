@@ -86,13 +86,16 @@ export async function upsertSellerProduct(
   locationId: string,
   p: SellerProductInput,
   base?: { integrationId: string; stockBefore: ReadonlyMap<string, number | null> },
-): Promise<{
-  product: 'created' | 'updated';
-  card: 'created' | 'matched' | 'kept';
-  catalogProductId: string;
-}> {
+): Promise<
+  | 'CATALOG_REVIEW'
+  | {
+      product: 'created' | 'updated';
+      card: 'created' | 'matched' | 'kept';
+      catalogProductId: string;
+    }
+> {
   // Another import may make the same card or product at this moment: the next try finds it.
-  const result = await serializable(prisma, async (tx) => {
+  return serializable(prisma, async (tx) => {
     if (base) await lockConnection(tx, base.integrationId);
     const codes = p.ean ? gtinCodes(p.ean) : [];
     // The same product imported before, or the salon's own product with the same code.
@@ -111,14 +114,13 @@ export async function upsertSellerProduct(
     if (p.ean && p.source === 'Base') {
       const reason = await conflictReason(tx, matches, p, existing?.catalogProductId);
       if (reason) {
-        await requestReview(tx, locationId, userId, p.ean, reason, {
+        const decision = await requestReview(tx, locationId, userId, p.ean, reason, matches, {
           source: 'Base',
           key: p.externalRef,
-          cards: matches.map((c) => c.id),
           name: p.name,
           description: p.description,
         });
-        return null;
+        if (decision !== 'approved') return 'CATALOG_REVIEW' as const;
       }
     }
     const market = await sellerMarket(tx, locationId, existing, p.currency);
@@ -210,9 +212,6 @@ export async function upsertSellerProduct(
     }
     return { product: 'created' as const, card, catalogProductId };
   });
-  // Throw outside the transaction so the review survives the rejected write.
-  if (!result) throw new AppException(409, 'CATALOG_REVIEW', 'EAN submitted for review');
-  return result;
 }
 
 /** Errors about one product only: the import skips it (nothing of it is written) and goes on. */

@@ -37,6 +37,8 @@ export type BookingConfirmed = Schemas['BookingConfirmed'];
 export type PublicAppointment = Schemas['PublicAppointment'];
 /** "My visits" client app. */
 export type ClientPerson = Schemas['ClientPerson'];
+export type ClientMarketingList = Schemas['ClientMarketingList'];
+export type ClientMarketingPreference = Schemas['ClientMarketingPreference'];
 export type ClientContact = Schemas['ClientContact'];
 /** Task 292: "Twoje wizyty" — how my visits went, in all salons. */
 export type ClientVisitSummary = Schemas['ClientVisitSummary'];

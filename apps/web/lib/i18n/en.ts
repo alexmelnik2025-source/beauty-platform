@@ -2,6 +2,11 @@ import type { Dict } from './pl';
 
 export const en: Dict = {
   sellerReview: {
+    names: 'Product names to review',
+    catalog: 'Catalogue',
+    offer: 'Offer',
+    approve: 'Same product',
+    reject: 'Different product',
     title: 'Seller verification',
     empty: 'No sellers yet.',
     reason: 'Reason for blocking',
@@ -589,6 +594,8 @@ export const en: Dict = {
     email: 'Email',
     name: 'Full name',
     outsideHours: 'Book even outside working hours',
+    skipConfirmation: 'Don’t send confirmation',
+    reminders: 'Reminders stay on according to the salon’s settings.',
     walkInNote:
       'This time has already passed — the visit will be saved as completed (a walk-in client). The client gets no email.',
     walkInPaid: 'The client has already paid (award stamps or points)',
@@ -1723,6 +1730,8 @@ export const en: Dict = {
     specialBadTime: '“To” must be later than “From”.',
     account: 'Account',
     linked: 'Has an account: {email}',
+    linkMe: 'Link to my account',
+    linkConflict: 'The profile or account is already in use.',
     notLinked: 'No account. Invite them so they can see their calendar on their phone.',
     invite: 'Invite',
     empty: 'Add specialists so clients can book with them.',

@@ -33,7 +33,7 @@ export async function marketCard(
   return card;
 }
 
-// Hearts are local card ids, never an authority for stock. Resolve them independently of
+// Hearts are card ids, never an authority for stock. Resolve them independently of
 // the current list page, and keep unavailable ids for when the buyer returns to that country.
 export async function savedStock(
   api: ClientApi,

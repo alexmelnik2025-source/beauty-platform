@@ -465,7 +465,7 @@ export class AppointmentsService {
       });
       // Audit EJ fix: "Odłóż na następną wizytę" chosen on an earlier visit comes to this one.
       await moveChosenToVisit(tx, appointment);
-      await this.notifyClient(tx, appointment, 'client_confirmation');
+      await this.scheduleClientNotifications(tx, appointment, input.skipConfirmation);
       return appointment;
     });
     if (input.alreadyHappened) await finishMarkedShift(this.prisma, m, userId, created);
@@ -709,11 +709,7 @@ export class AppointmentsService {
       });
       if (result.count !== 1) throw versionConflict();
       await this.writer.event(tx, appointment.id, 'approved', 'staff', userId);
-      await this.notifyClient(
-        tx,
-        { ...appointment, version: input.version + 1 },
-        'client_confirmation',
-      );
+      await this.scheduleClientNotifications(tx, { ...appointment, version: input.version + 1 });
     });
     return this.get(m, userId, locationId, appointmentId);
   }
@@ -1566,15 +1562,18 @@ export class AppointmentsService {
     return this.bans.putOnSalonsCard(tx, card);
   }
 
-  private async notifyClient(
+  private async scheduleClientNotifications(
     tx: Prisma.TransactionClient,
     appointment: Pick<Appointment, 'id' | 'version' | 'startAt' | 'customerId'>,
-    kind: 'client_confirmation' | 'client_rescheduled',
+    skipConfirmation = false,
   ): Promise<void> {
     if (!appointment.customerId) return;
-    const payload = { appointmentId: appointment.id, version: appointment.version };
-    // The worker skips the email when the client has no address.
-    await this.outbox.enqueue(tx, kind, payload);
+    if (!skipConfirmation) {
+      await this.outbox.enqueue(tx, 'client_confirmation', {
+        appointmentId: appointment.id,
+        version: appointment.version,
+      });
+    }
     await this.outbox.enqueueReminder(tx, appointment);
   }
 

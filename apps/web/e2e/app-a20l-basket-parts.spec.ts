@@ -118,6 +118,7 @@ async function market(page: Page) {
       r.fulfill({ json: { countries, selection: null } }),
     );
   await page.route('**/v1/client/me', (r) => r.fulfill({ json: person }));
+  await page.route('**/v1/client/market/favorites', (r) => r.fulfill({ json: { ids: [] } }));
   await page.route('**/v1/client/auth/code', (r) =>
     r.fulfill({ json: { codeExpiresAt: '2026-12-25T10:10:00Z' } }),
   );

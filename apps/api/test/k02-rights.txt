@@ -6,6 +6,7 @@ DELETE /v1/client/appointments/:id/products/:reservationId
 DELETE /v1/client/appointments/:id/products/next/:productId
 DELETE /v1/client/favorite-specialists/:staffId
 DELETE /v1/client/favorites/:slug
+DELETE /v1/client/market/favorites/:key
 DELETE /v1/client/search-alerts/:id
 GET /v1/client/account/deletion
 GET /v1/client/appointments
@@ -24,9 +25,11 @@ GET /v1/client/gift-vouchers
 GET /v1/client/loyalty
 GET /v1/client/market
 GET /v1/client/market/basket
+GET /v1/client/market/favorites
 GET /v1/client/market/orders
 GET /v1/client/me
 GET /v1/client/me/contact
+GET /v1/client/me/marketing
 GET /v1/client/me/summary
 GET /v1/client/search-alerts
 GET /v1/client/shop/orders
@@ -52,6 +55,7 @@ POST /v1/client/locations/:slug/shop/orders
 POST /v1/client/locations/:slug/shop/pickups
 POST /v1/client/market/basket/confirm
 POST /v1/client/market/basket/merge
+POST /v1/client/market/favorites/import
 POST /v1/client/market/orders
 POST /v1/client/push-devices
 POST /v1/client/push-devices/remove
@@ -69,11 +73,15 @@ PUT /v1/client/favorites/:slug
 PUT /v1/client/market
 PUT /v1/client/market/basket/items/:marketOfferId
 PUT /v1/client/market/basket/pickups/:slug
+PUT /v1/client/market/favorites/:key
+PUT /v1/client/me/marketing/:customerId
 
 403 403 403 403 403 401
 GET /v1/admin/sellers
 GET /v1/admin/sellers/:id/history
+GET /v1/admin/sellers/catalog-requests
 PATCH /v1/admin/sellers/:id/status
+PATCH /v1/admin/sellers/catalog-requests/:id
 
 404 404 404 404 404 401
 GET /v1/admin/booking-funnel
@@ -88,6 +96,7 @@ pass 403 403 403 404 401
 DELETE /v1/organizations/:orgId/members/:membershipId
 DELETE /v1/organizations/:orgId/staff-categories/:categoryId
 GET /v1/organizations/:orgId/audit-log
+GET /v1/organizations/:orgId/audit-log/customer-views
 GET /v1/organizations/:orgId/customers/:customerId/export
 GET /v1/organizations/:orgId/customers/export.csv
 GET /v1/organizations/:orgId/sellers/:sellerId/offers/:productId/compliance/:complianceId
@@ -212,6 +221,7 @@ PUT /v1/organizations/:orgId/locations/:locationId/shop/catalog/:cardId/photo
 PUT /v1/organizations/:orgId/locations/:locationId/shop/integrations/base
 PUT /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/orders
 PUT /v1/organizations/:orgId/locations/:locationId/staff-alert-settings
+PUT /v1/organizations/:orgId/locations/:locationId/staff/:staffId/link-me
 PUT /v1/organizations/:orgId/locations/:locationId/staff/:staffId/photo
 PUT /v1/organizations/:orgId/locations/:locationId/staff/:staffId/services
 PUT /v1/organizations/:orgId/locations/:locationId/staff/:staffId/working-hours
