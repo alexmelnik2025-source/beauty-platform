@@ -1,8 +1,10 @@
 import type { Specialty } from '../generated/prisma/client';
 
 /** Letters with marks the search ignores, and what they become. */
-export const MARKED = 'ąàáâãäåćçčďęèéêëěğíìîïıłńñňóòôõöøřśšşťúùûüůýźżžßёґ';
-export const PLAIN = 'aaaaaaacccdeeeeeegiiiiilnnnoooooorssstuuuuuyzzzsег';
+export const MARKED =
+  'ąàáâãäåćçčďęèéêëěėğíìîïıįłńñňóòôõöøřśšşťúùûüůųūýźżžßёґāăæđēģīķļľĺņőōœŕșțţűάέήίόύώϊϋΐΰς';
+export const PLAIN =
+  'aaaaaaacccdeeeeeeegiiiiiilnnnoooooorssstuuuuuuuyzzzsегaaadegiklllnooorsttuαεηιουωιυιυσ';
 
 const plainOf = new Map([...MARKED].map((ch, at) => [ch, [...PLAIN][at]!]));
 
@@ -16,7 +18,7 @@ type Trade = {
   specialties: Specialty[];
   /**
    * Beginnings of words, without marks; `$` closes a whole word. Languages: pl, uk, ru, be, en,
-   * es, fr, de, it, pt, tr, sq.
+   * es, fr, de, it, pt, lt, tr, sq, nl, da, sv, fi, et, lv, cs, sk, sl, hr, ro, hu, bg, el.
    */
   words: string;
 };
@@ -32,59 +34,64 @@ const TRADES: Trade[] = [
       bart$ bartpfl bartras mjekr sakal$ sakall shave shaving rasur rasier rasage afeitad golen
       барбер борода$ бороды$ бороди$ бороду$ барада$ барады$ брить голенн голінн meski$ meska$
       meskie$ meskich$ мужск чоловіч мужчын men$ mens$ men's$ herren hombre caballero homme$ hommes$
-      uomo$ uomini$ homem$ homens$ masculin erkek meshkuj`,
+      uomo$ uomini$ homem$ homens$ masculin erkek meshkuj barzd vyrisk vyru$ vyrams$ baard$ baarden$ baardtr scheren$ heren$ skaeg skag$ skagg herre$ herrer$ rakning habe$ habeme meeste$ parta$ parran parturi miesten$
+ barda$ bardas$ barddz skusan viriesu$ vousy$ vousu$ holic$ holici$ holicstv holen pansk brada$ brade$ bradu$ brivec$ brivn britje$ moski$ mosko$ brijac brijan muski$ musko$
+ barbati$ barbat$ borbely szakall borotval ferfi бръсн брада$ брадата$ мъжк μπαρμπερ κουρε γενια$ γενειαδ μουσι$ ξυρισμ ανδρικ`,
   },
   {
     specialties: ['hairdresser', 'barber'],
     words: `wlos fryzj fryzu fryzury strzyz ostrzyz hair cut$ cuts$ trim$ coiff cheveu coupe$ haar$
       haare$ haarschn haarstud haarpfl friseu friseur frisor frisur schneiden peluquer pelo$ cabell
       corte$ cortes$ capell parrucch taglio$ cabel cabeleir kuafor sac$ saclar kesim$ kesimi$ floke
-      parukier parukeri prerje berberhane волос стриж стригу подстри постриг парикмах перукар причес
-      зачіск цырул валас`,
+      parukier parukeri prerje berberhane kirpy kirpim plauk волос стриж стригу подстри постриг парикмах перукар причес
+      зачіск цырул валас kapper kapsalon kapster knippen$ knipbeurt haren$ har$ harklip klipning klippning$ klippa$ hius kampaam juuks frizier matu$ mati$ matiem$
+ kadern vlas strih friz lase$ lasje$ strizenj kosa$ kose$ sisanj coafor coafur coafat tuns$ tunsoare tunsori haj$ hajvag fodrasz фризьор фризьорск коса$ косата$ κομμωτ μαλλι κουρεμ`,
   },
   {
     specialties: ['nails'],
     words: `paznok nail manic manik manuc pedic pedik hybryd unas$ unghi unha ongle onglerie nagel
-      tirnak oje$ thonj маник манік педик педік педыкюр ногт ногот нігт пазног`,
+      tirnak oje$ thonj nagai$ nagu$ nagus$ nagams$ маник манік педик педік педыкюр ногт ногот нігт пазног negle naglar$ kyns kynne kuune kuunt nagi$ neht necht noht nokti$ noktiju$ noktima$ korom$ kormok$ mukorom нокт νυχι μανικιουρ πεντικιουρ`,
   },
   {
     specialties: ['cosmetologist'],
     words: `kosmet cosmet kozmet estet esthet aesthet facial$ facials$ gesicht peeling oczyszcz
-      beautici космет касмет эстет естет пилинг пілінг чистк`,
+      beautici космет касмет эстет естет пилинг пілінг чистк gezicht huidverz hudvard hudplej ansikt ansigt kauneushoi kasvohoi naohool sejas$ pleti$ pletov obraza$ lica$ arckezel arctiszt козмет αισθητικ κοσμετ προσωπου$`,
   },
   {
     specialties: ['brows_lashes'],
     words: `brwi$ brew$ rzes brow$ brows$ eyebrow lash lashes eyelash ceja pestan sourcil cil$ cils$
-      augenbr wimper sopraccig ciglia$ sobrancel cilios$ kas$ kirpik vetull qerpik бров брів брыв
-      ресниц ресничк вії$ вій$ вейк`,
+      augenbr wimper sopraccig ciglia$ sobrancel cilios$ kas$ kirpik vetull qerpik antak blakst бров брів брыв
+      ресниц ресничк вії$ вій$ вейк wenkbrauw bryn$ ojenbryn vipper$ ojenvip ogonbryn ogonfrans fransar$ kulmat$ kulmien$ ripset$ ripsien$ kulmud$ kulmude$ ripsm uzac skropst oboci$ rasy$ riasy$ mihaln obrv trepaln trepavic
+ spranc gene$ genelor$ szemold szempill вежд мигл φρυδ βλεφαρ`,
   },
   {
     specialties: ['makeup'],
     words: `makijaz makeup make-up make$ visag wizaz maquill maquiag maquilh schmink trucco$ makyaj
-      grim$ макияж макіяж макіяжу визаж візаж`,
+      makiaz grim$ grims$ grima$ макияж макіяж макіяжу визаж візаж meikk ehost meik$ jumest licenj liceni machiaj smink грим$ гримьор μακιγιαζ`,
   },
   {
     specialties: ['massage'],
-    words: `masaz massag masaj massaz массаж масаж`,
+    words: `masaz massag masaj massaz массаж масаж hieron massaaz massz μασαζ`,
   },
   {
     specialties: [],
-    words: `depil epil wosk waxing wax$ sugaring laser lazer haarentf enthaar ceretta agda$ cire$
-      депил депіл дэпіл эпил епіл эпіл шугар шугарінг`,
+    words: `depil epil епил wosk waxing wax$ sugaring laser lazer haarentf enthaar ceretta agda$ cire$
+      депил депіл дэпіл эпил епіл эпіл шугар шугарінг onthar harsen$ waxen$ harfjern vaxning harborttag karvanpoi vahau karvaee vaksac vosk szortelen gyant коламаск αποτριχωσ χαλαουα$`,
   },
   {
     specialties: [],
     words: `koloryz farbow tonow refleks baleyage balejaz balay balaya color colour colorac haarfarb
-      farben$ strahn meches$ mechas$ highlight tintur tinte$ boya$ boyama ngjyros окраш окрас
-      покрас мелир мелір фарбув фарбав тонир тонув балаяж`,
+      farben$ strahn meches$ mechas$ highlight tintur tinte$ boya$ boyama ngjyros dazym окраш окрас
+      покрас мелир мелір фарбув фарбав тонир тонув балаяж verven$ haarverf kleuren$ kleuring harfarv farvning striber$ hárfärg fargning slingor$ varjays hiusvar juuksevar krasos barven melir bojanj pramen$ pramenov barvanj vops suvit hajfest festes$
+ боядис кичури$ βαφη$ βαφες$ ανταυγ`,
   },
   {
     specialties: [],
-    words: `styliz styling ulozen upiec brushing peinado acconciatur penteado fohn fon$ укладк вкладк`,
+    words: `styliz styling ulozen upiec brushing peinado acconciatur penteado sukuos fohn fon$ укладк вкладк hajformaz foukan feniranj fenir χτενισμ`,
   },
   {
     specialties: [],
-    words: `tatu tattoo tatou tatuaj tatuagg tatuag tatow dovme тату`,
+    words: `tatu tattoo tatou tatuaj tatuagg tatuag tatow tatuir dovme тату tetov tatov tatoe τατουαζ`,
   },
 ];
 
@@ -102,7 +109,10 @@ const AROUND = new Set(
     near me nearby blisko obok mnie kolo cerca de mi pres moi in der nahe meiner vicino a perto mim
     yakin yakinimda и рядом со мной возле меня около поруч зі біля мене поблизу поряд салон салоны
     салони студия студія красоты краси piekności urody belleza beaute schonheit bellezza beleza
-    guzellik bukurie`).split(/\s+/),
+    guzellik bukurie kozel blizko blizu v blizine poblizu lahella lahedal tuvuma tuvumā i narheden naerheden in de buurt langa mine in apropiere kozelben близо до мен в близост κοντα μου
+ szalon salong salongi saloon szepseg szepsegszalon schoonheid schoonheidssalon skonhed skonhedssalon skonhet skonhetssalong kauneus kauneussalonki ilu ilusalong skaistumkopsanas skaistuma krasy lepotni ljepote frumusete красота σαλονι στουντιο ομορφιας`).split(
+    /\s+/,
+  ),
 );
 
 /** A client is still typing: "маникю", "barbe". Shorter beginnings would mean anything. */

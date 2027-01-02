@@ -1,5 +1,6 @@
 import { checkoutSchema } from '../booking/checkout';
 import { z } from 'zod';
+import { CURRENCIES } from '../common/currency';
 import type { LoyaltyMode, LoyaltyRewardKind, LoyaltyTierBasis } from '../generated/prisma/client';
 import { paymentMethodSchema } from '../common/enums.schemas';
 
@@ -49,6 +50,8 @@ export const replaceEarnRulesSchema = z.object({
 export const listLoyaltyTransactionsSchema = z.object({
   customerId: z.uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+  /** all = of every currency; an app that does not say it reads only the company's first one. */
+  currencies: z.literal('all').optional(),
 });
 
 const rewardFields = z.object({
@@ -113,7 +116,13 @@ export const listLoyaltyRewardsSchema = z.object({
     .transform((v) => v === 'true'),
 });
 
-export const redeemLoyaltyRewardSchema = z.object({ rewardId: z.uuid() });
+/** The client's account to work with; without it, the one in `currency` of LoyaltyAccount. */
+const accountCurrency = z.enum(CURRENCIES).optional();
+
+export const redeemLoyaltyRewardSchema = z.object({
+  rewardId: z.uuid(),
+  currency: accountCurrency,
+});
 
 export const adjustLoyaltyBalanceSchema = z.object({
   /** + adds, − takes away. The balance may not go below zero. */
@@ -125,6 +134,7 @@ export const adjustLoyaltyBalanceSchema = z.object({
     .refine((n) => n !== 0, { message: 'Must not be 0' }),
   /** Why: shown in the history. */
   reason: z.string().trim().min(3).max(500),
+  currency: accountCurrency,
 });
 
 export const cancelLoyaltyCouponSchema = z.object({ version: z.number().int().min(1) });

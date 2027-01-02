@@ -12,6 +12,7 @@ import { ReviewCard } from '../src/ReviewCard';
 import { FieldInput } from '../src/ui';
 import { useSharedBasket } from '../src/screens/market/useSharedBasket';
 import { quantityOf } from '../src/screens/market/sharedBasket';
+import { recentOwner } from '../src/recentOwner';
 import { recentSalonsStore, tokenStore } from '../src/storage';
 
 jest.mock('../src/push', () => ({ useClientPush: () => {} }));
@@ -134,6 +135,8 @@ beforeEach(async () => {
     );
 
   await tokenStore.set('first');
+  // Every test starts with a device no client has signed in on yet.
+  await recentOwner.release();
   await recentSalonsStore.set([salon]);
   globalThis.fetch = async (url, init) => {
     const path = String(url).split('/v1/client/')[1];
@@ -205,6 +208,24 @@ it.each([
     globalThis.fetch = answer;
     // The device has no session, but its history may still belong to the same client.
     expect(jest.mocked(SignInForm)).toHaveBeenCalled();
+    const form = jest.mocked(SignInForm).mock.calls.at(-1)![0];
+    await act(async () => form.onSignedIn({ id, locale: 'pl' } as ClientPerson));
+    await act(async () => tab().onSelect('home'));
+    expect(home().recent).toEqual(recent);
+    expect(await recentSalonsStore.get()).toEqual(recent);
+  },
+);
+
+it.each([
+  ['first', [salon]],
+  ['second', []],
+])(
+  'after a restart without a session, %s sees only their own recent salons',
+  async (id, recent) => {
+    // The session ended while the app was closed: nothing in memory knows the previous client.
+    await tokenStore.set(null);
+    await act(async () => root.render(createElement(App, { key: 'restarted' })));
+    await act(async () => tab().onSelect('profile'));
     const form = jest.mocked(SignInForm).mock.calls.at(-1)![0];
     await act(async () => form.onSignedIn({ id, locale: 'pl' } as ClientPerson));
     await act(async () => tab().onSelect('home'));

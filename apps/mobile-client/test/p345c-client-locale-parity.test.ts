@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest';
+import { de } from '../src/locales/de';
+import { es } from '../src/locales/es';
+import { fr } from '../src/locales/fr';
+import { it as italian } from '../src/locales/it';
+import { lt } from '../src/locales/lt';
 import { pl } from '../src/locales/pl';
+import { pt } from '../src/locales/pt';
 import { sq } from '../src/locales/sq';
 import { tr } from '../src/locales/tr';
 
@@ -19,9 +25,11 @@ function signature(dictionary: object, path: string): object {
   );
 }
 
-it.each(['tr', 'sq'] as const)(
+const translations = { tr, sq, lt, de, fr, es, it: italian, pt };
+
+it.each(Object.keys(translations) as (keyof typeof translations)[])(
   '%s exports nonblank texts with Polish keys and placeholders',
   (locale) => {
-    expect(signature({ tr, sq }[locale], locale)).toStrictEqual(signature(pl, 'pl'));
+    expect(signature(translations[locale], locale)).toStrictEqual(signature(pl, 'pl'));
   },
 );

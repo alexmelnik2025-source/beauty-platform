@@ -36,9 +36,45 @@ const mapLabels = {
     locate: 'Trego ku jam',
     here: 'Jeni këtu',
   },
-} satisfies Record<Locale, ReturnType<typeof mapWords>>;
+  lt: {
+    zoomIn: 'Priartinti žemėlapį',
+    zoomOut: 'Atitolinti žemėlapį',
+    locate: 'Rodyti, kur esu',
+    here: 'Jūs esate čia',
+  },
+  de: {
+    zoomIn: 'Karte vergrößern',
+    zoomOut: 'Karte verkleinern',
+    locate: 'Meinen Standort zeigen',
+    here: 'Sie sind hier',
+  },
+  fr: {
+    zoomIn: 'Zoomer sur la carte',
+    zoomOut: 'Dézoomer la carte',
+    locate: 'Afficher ma position',
+    here: 'Vous êtes ici',
+  },
+  es: {
+    zoomIn: 'Acercar el mapa',
+    zoomOut: 'Alejar el mapa',
+    locate: 'Mostrar dónde estoy',
+    here: 'Está aquí',
+  },
+  it: {
+    zoomIn: 'Ingrandisci mappa',
+    zoomOut: 'Riduci mappa',
+    locate: 'Mostra dove sono',
+    here: 'Lei è qui',
+  },
+  pt: {
+    zoomIn: 'Aproximar o mapa',
+    zoomOut: 'Afastar o mapa',
+    locate: 'Mostrar onde estou',
+    here: 'Está aqui',
+  },
+} satisfies Partial<Record<Locale, ReturnType<typeof mapWords>>>;
 
-const locales = Object.keys(mapLabels) as Locale[];
+const locales = Object.keys(mapLabels) as (keyof typeof mapLabels)[];
 
 it.each(locales)(
   'assigns the correct labels to map controls and the position marker in %s',

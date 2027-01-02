@@ -1,3 +1,4 @@
+import { serverNow } from '../serverClock';
 import { OfflineError, onReadRetry } from '../network';
 import { memo, useMemo, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, FlatList, Platform, StyleSheet, Text, View } from 'react-native';
@@ -113,7 +114,7 @@ function Inbox(props: InboxProps) {
     const midnight = Date.parse(localToIso(today, '24:00', zone));
     const timer = setTimeout(
       () => refreshDay((tick) => tick + 1),
-      Math.max(0, midnight - Date.now()),
+      Math.max(0, midnight - serverNow()),
     );
     return () => clearTimeout(timer);
   }, [today, timeZone]);

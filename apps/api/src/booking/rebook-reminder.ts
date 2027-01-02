@@ -76,6 +76,146 @@ const WORDS: Record<
     book: 'Rezervo online',
     unsubscribe: 'Nuk dëshironi mesazhe të tilla nga salloni? Çregjistrohuni',
   },
+  lt: {
+    subject: (salon) => `${salon}: metas kitam vizitui?`,
+    body: (salon, date, service, staff) =>
+      `Paskutinį kartą salone ${salon} lankėtės ${date} (${service}, ${staff}). Gal jau metas kitam vizitui?`,
+    book: 'Rezervuoti internetu',
+    unsubscribe: 'Nenorite tokių salono laiškų? Atsisakykite',
+  },
+  de: {
+    subject: (salon) => `${salon}: Zeit für den nächsten Termin?`,
+    body: (salon, date, service, staff) =>
+      `Ihr letzter Termin bei ${salon} war am ${date} (${service}, ${staff}). Zeit für den nächsten?`,
+    book: 'Online buchen',
+    unsubscribe: 'Sie möchten solche Nachrichten vom Salon nicht mehr? Abbestellen',
+  },
+  fr: {
+    subject: (salon) => `${salon}\u00a0: l’heure du prochain rendez-vous\u00a0?`,
+    body: (salon, date, service, staff) =>
+      `Votre dernier rendez-vous chez ${salon} était le ${date} (${service}, ${staff}). Et si vous repreniez rendez-vous\u00a0?`,
+    book: 'Réserver en ligne\u00a0',
+    unsubscribe: 'Vous ne voulez plus recevoir ces messages du salon\u00a0? Désabonnez-vous\u00a0',
+  },
+  es: {
+    subject: (salon) => `${salon}: ¿hora de su próxima cita?`,
+    body: (salon, date, service, staff) =>
+      `Su última cita en ${salon} fue el ${date} (${service}, ${staff}). ¿Es hora de la próxima?`,
+    book: 'Reservar online',
+    unsubscribe: '¿No quiere recibir estos mensajes del salón? Darse de baja',
+  },
+  it: {
+    subject: (salon) => `${salon}: è ora del prossimo appuntamento?`,
+    body: (salon, date, service, staff) =>
+      `La Sua ultima visita da ${salon} è stata il ${date} (${service}, ${staff}). È ora della prossima?`,
+    book: 'Prenota online',
+    unsubscribe: 'Non vuole più ricevere questi messaggi dal salone? Annulli l’iscrizione',
+  },
+  pt: {
+    subject: (salon) => `${salon}: está na hora da próxima marcação?`,
+    body: (salon, date, service, staff) =>
+      `A sua última visita a ${salon} foi a ${date} (${service}, ${staff}). Está na hora da próxima?`,
+    book: 'Marcar online',
+    unsubscribe: 'Não quer receber estas mensagens do salão? Cancele a subscrição',
+  },
+  lv: {
+    subject: (salon) => `${salon}: laiks nākamajai vizītei?`,
+    body: (salon, date, service, staff) =>
+      `Jūsu pēdējā vizīte salonā ${salon}: ${date} (${service}, ${staff}). Varbūt laiks nākamajai?`,
+    book: 'Rezervēt tiešsaistē',
+    unsubscribe: 'Nevēlaties saņemt šādas salona ziņas? Atteikties',
+  },
+  et: {
+    subject: (salon) => `${salon}: kas on aeg järgmiseks visiidiks?`,
+    body: (salon, date, service, staff) =>
+      `Teie viimane visiit: ${salon}, ${date} (${service}, ${staff}). Kas on aeg järgmiseks?`,
+    book: 'Broneeri veebis',
+    unsubscribe: 'Kas te ei soovi salongilt selliseid sõnumeid? Loobuge neist',
+  },
+  cs: {
+    subject: (salon) => `${salon}: čas na další návštěvu?`,
+    body: (salon, date, service, staff) =>
+      `Vaše poslední návštěva: ${salon}, ${date} (${service}, ${staff}). Je čas na další?`,
+    book: 'Rezervovat online',
+    unsubscribe: 'Nechcete takové zprávy od salonu? Odhlaste se',
+  },
+  sk: {
+    subject: (salon) => `${salon}: je čas na ďalšiu návštevu?`,
+    body: (salon, date, service, staff) =>
+      `Vaša posledná návšteva v salóne ${salon} bola ${date} (${service}, ${staff}). Je čas na ďalšiu?`,
+    book: 'Rezervovať online',
+    unsubscribe: 'Nechcete dostávať takéto správy od salónu? Odhlásiť odber',
+  },
+  nl: {
+    subject: (salon) => `${salon}: tijd voor je volgende afspraak?`,
+    body: (salon, date, service, staff) =>
+      `Je laatste afspraak bij ${salon} was op ${date} (${service}, ${staff}). Tijd voor de volgende?`,
+    book: 'Online boeken',
+    unsubscribe: 'Wil je dit soort berichten van de salon niet meer? Meld je af',
+  },
+  ro: {
+    subject: (salon) => `${salon}: e timpul pentru o nouă programare?`,
+    body: (salon, date, service, staff) =>
+      `Ultima dvs. programare la ${salon} a fost pe ${date} (${service}, ${staff}). E timpul pentru următoarea?`,
+    book: 'Programare online',
+    unsubscribe: 'Nu mai doriți astfel de mesaje de la salon? Dezabonare',
+  },
+  bg: {
+    subject: (salon) => `${salon}: време е за следващо посещение?`,
+    body: (salon, date, service, staff) =>
+      `Последното Ви посещение в ${salon} беше на ${date} (${service}, ${staff}). Време е за следващото?`,
+    book: 'Запазете час онлайн',
+    unsubscribe: 'Не искате такива съобщения от салона? Отпишете се',
+  },
+  hr: {
+    subject: (salon) => `${salon}: vrijeme za sljedeći termin?`,
+    body: (salon, date, service, staff) =>
+      `${salon}: vaš zadnji termin bio je ${date} (${service}, ${staff}). Vrijeme je za sljedeći?`,
+    book: 'Rezerviraj online',
+    unsubscribe: 'Ne želite takve poruke salona? Odjavite se',
+  },
+  sl: {
+    subject: (salon) => `${salon}: čas za naslednji termin?`,
+    body: (salon, date, service, staff) =>
+      `Vaš zadnji termin: ${salon}, ${date} (${service}, ${staff}). Je čas za naslednjega?`,
+    book: 'Rezervirajte prek spleta',
+    unsubscribe: 'Ne želite več takih sporočil salona? Odjavite se',
+  },
+  da: {
+    subject: (salon) => `${salon}: Tid til næste besøg?`,
+    body: (salon, date, service, staff) =>
+      `Dit seneste besøg hos ${salon} var ${date} (${service}, ${staff}). Er det tid til det næste?`,
+    book: 'Book online',
+    unsubscribe: 'Vil du ikke have den slags beskeder fra salonen? Afmeld',
+  },
+  sv: {
+    subject: (salon) => `${salon}: dags för nästa besök?`,
+    body: (salon, date, service, staff) =>
+      `Ditt senaste besök hos ${salon} var ${date} (${service}, ${staff}). Dags för nästa?`,
+    book: 'Boka online',
+    unsubscribe: 'Vill du inte få sådana här mejl från salongen? Avregistrera dig',
+  },
+  fi: {
+    subject: (salon) => `${salon}: olisiko aika seuraavalle käynnille?`,
+    body: (salon, date, service, staff) =>
+      `Edellinen käyntisi salongissa ${salon} oli ${date} (${service}, ${staff}). Olisiko aika seuraavalle?`,
+    book: 'Varaa aika netissä',
+    unsubscribe: 'Etkö halua tällaisia viestejä salongilta? Peru viestit',
+  },
+  el: {
+    subject: (salon) => `${salon}: ώρα για το επόμενο ραντεβού;`,
+    body: (salon, date, service, staff) =>
+      `Το τελευταίο ραντεβού σας (${salon}): ${date} — ${service}, ${staff}. Ώρα για το επόμενο;`,
+    book: 'Κλείστε online',
+    unsubscribe: 'Δεν θέλετε τέτοια μηνύματα από το σαλόνι; Διαγραφή από τη λίστα',
+  },
+  hu: {
+    subject: (salon) => `${salon}: ideje a következő látogatásnak?`,
+    body: (salon, date, service, staff) =>
+      `Utolsó látogatása itt: ${salon} – ${date} (${service}, ${staff}). Ideje a következőnek?`,
+    book: 'Online foglalás',
+    unsubscribe: 'Nem kér ilyen üzeneteket a szalontól? Leiratkozás',
+  },
 };
 
 /** The email text: the salon's own words (or the platform's), the booking link and "unsubscribe". */

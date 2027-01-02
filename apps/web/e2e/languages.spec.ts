@@ -123,7 +123,34 @@ test('a client books in Turkish and reads the visit in Albanian', async ({ brows
   const languages = client.getByRole('navigation', { name: 'Dil' });
   await expect(languages).toBeHidden();
   await client.getByLabel('Dil: TR').click();
-  await expect(languages.getByRole('link')).toHaveText(['PL', 'UA', 'RU', 'EN', 'TR', 'SQ']);
+  await expect(languages.getByRole('link')).toHaveText([
+    'PL',
+    'UA',
+    'RU',
+    'EN',
+    'TR',
+    'SQ',
+    'LT',
+    'DE',
+    'FR',
+    'ES',
+    'IT',
+    'PT',
+    'LV',
+    'ET',
+    'CS',
+    'SK',
+    'NL',
+    'RO',
+    'BG',
+    'HR',
+    'SL',
+    'DA',
+    'SV',
+    'FI',
+    'EL',
+    'HU',
+  ]);
   await shot(client, '71-booking-turkish');
 
   await client.getByRole('button', { name: /Saç kesimi/ }).click();

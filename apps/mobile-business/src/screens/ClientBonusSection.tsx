@@ -15,7 +15,7 @@ import { formatPrice } from '../day';
 import { dateIn } from '../clients';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
-import { operationLine } from '../loyalty';
+import { accountIn, operationLine } from '../loyalty';
 import { Button, Card, colors, ErrorText } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 
@@ -67,7 +67,11 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
   onWrite?: () => void;
   onAccount: (account: LoyaltyAccount) => void;
 }) {
-  const { api, t, salon, customerId, account, readProgram } = props;
+  const { api, t, salon, customerId, readProgram } = props;
+  const account = accountIn(props.account, salon.currency);
+  const others = (props.account?.accounts ?? []).filter(
+    (a) => a.currency !== account.currency && a.balance > 0,
+  );
   const c = t.clients;
   const b = c.bonus;
   const [enabled, setEnabled] = useState<boolean | null>(null);
@@ -79,7 +83,11 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
     reason: string;
     check?: AdjustmentCheck;
     retry?: { key: string; points: number; reason: string };
-  } | null>(`clientBonus.${salon.orgId}.${customerId}.adjust`, null);
+  } | null>(
+    // A sum typed in one currency must not be added in another.
+    `clientBonus.${salon.orgId}.${customerId}.adjust${(account?.currency ?? 'PLN') === 'PLN' ? '' : '.' + account.currency}`,
+    null,
+  );
   const [adjustProblem, setAdjustProblem] = useState<'points' | 'reason' | 'balance' | null>(null);
   const [busy, setBusy] = useState(false);
   const actionPending = useRef(false);
@@ -150,7 +158,7 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
         setNote(b.cancelled);
       }
       if (!draft?.check) return;
-      const status = checkAdjustment(draft.check, fresh);
+      const status = checkAdjustment(draft.check, accountIn(fresh, salon.currency));
       if (status === 'unknown') {
         setProblem({ target: 'adjust', text: b.changed });
         return;
@@ -226,6 +234,7 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
           checked.points,
           checked.reason,
           retry.key,
+          ...(account.accounts ? [account.currency] : []),
         );
         if (!usableAccount(updated, customerId))
           throw new ApiError(502, 'Incomplete loyalty account');
@@ -271,10 +280,15 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
     );
   }
 
-  if (!loadError && (enabled === null || !showBonusCard(account, enabled))) return null;
+  if (!loadError && (enabled === null || (!showBonusCard(account, enabled) && !others.length)))
+    return null;
 
   const money = (amount: number) =>
-    formatPrice(Math.round(amount * 100), salon.currency ?? 'PLN', props.locale);
+    formatPrice(
+      Math.round(amount * 100),
+      account?.currency ?? salon.currency ?? 'PLN',
+      props.locale,
+    );
   const tier = account.tier?.current
     ? `${account.tier.current.name}${account.tier.current.discountPercent > 0 ? ` · −${account.tier.current.discountPercent}%` : ''}`
     : null;
@@ -286,6 +300,13 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
         {c.bonuses}
       </Text>
       <Text style={styles.value}>{money(account.balance)}</Text>
+      {others.map((a) => (
+        <Text key={a.currency} style={styles.value}>
+          {fill(t.loyalty.otherBalance, {
+            amount: formatPrice(Math.round(a.balance * 100), a.currency, props.locale),
+          })}
+        </Text>
+      ))}
       <Text style={styles.muted}>{fill(b.lifetime, { count: money(account.lifetimeEarned) })}</Text>
       {tier ? <Text style={styles.value}>{fill(c.tier, { tier })}</Text> : null}
       {loadError ? (
@@ -453,7 +474,13 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
             <View key={entry.id} style={styles.item}>
               <Text style={styles.value}>{t.loyalty.types[entry.type] ?? entry.type}</Text>
               <Text style={styles.muted}>
-                {operationLine(entry, t, props.locale, props.timeZone, salon.currency)}
+                {operationLine(
+                  entry,
+                  t,
+                  props.locale,
+                  props.timeZone,
+                  account.currency ?? salon.currency,
+                )}
               </Text>
               {entry.note ? <Text style={styles.muted}>{entry.note}</Text> : null}
             </View>

@@ -4,6 +4,7 @@ import { de } from '../src/locales/de';
 import { es } from '../src/locales/es';
 import { fr } from '../src/locales/fr';
 import { it } from '../src/locales/it';
+import { lt } from '../src/locales/lt';
 import { pl } from '../src/locales/pl';
 import { pt } from '../src/locales/pt';
 
@@ -40,7 +41,7 @@ function substitutions(messages: Messages, path: string): Substitutions {
 }
 
 const polish = substitutions(pl, 'pl');
-test.each(Object.entries({ de, pt, es, fr, it }))(
+test.each(Object.entries({ de, pt, es, fr, it, lt }))(
   '%s renders every Polish key with the same substitutions and no blank text',
   (locale, messages) => {
     expect(substitutions(messages, locale)).toStrictEqual(polish);

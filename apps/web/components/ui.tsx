@@ -41,7 +41,10 @@ export function LanguageSwitch({
       <summary aria-label={`${t.common.language}: ${code(locale)}`}>
         {code(locale)} <span aria-hidden="true">▾</span>
       </summary>
-      <nav className="lang-menu__list" aria-label={t.common.language}>
+      <nav
+        className={dashboard ? 'lang-menu__list' : 'lang-menu__list lang-menu__list--all'}
+        aria-label={t.common.language}
+      >
         {(dashboard ? DASHBOARD_LOCALES : LOCALES).map((l) => {
           const link = {
             href: `/${l}${rest}${query}`,

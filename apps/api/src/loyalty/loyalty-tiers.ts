@@ -6,6 +6,8 @@ export interface TierStatus {
   periodDays: number;
   /** Paid visits, or what the client paid (hundredths), in the period. */
   value: number;
+  /** basis 'spend': the currency of value, threshold and missing. */
+  currency?: string;
   current: { name: string; discountPercent: number } | null;
   next: { name: string; threshold: number; missing: number } | null;
 }
@@ -54,31 +56,36 @@ export async function tierStatus(
       organizationId: program.organizationId,
       organization: { customers: { some: { id: customerId, anonymizedAt: null } } },
     },
-    select: { timezone: true },
-    distinct: ['timezone'],
+    select: { timezone: true, currency: true },
+    distinct: ['timezone', 'currency'],
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
   if (!zones.length) return null;
-  const visits = await db.appointment.aggregate({
-    where: {
-      customerId,
-      status: 'completed',
-      paidAt: { not: null },
-      OR: zones.map(({ timezone }) => ({
-        location: { organizationId: program.organizationId, timezone },
-        startAt: { gte: periodStart(now, program.tierPeriodDays, timezone) },
-      })),
-    },
-    _count: { _all: true },
-    _sum: { priceGrosze: true, discountGrosze: true },
-  });
-  const value =
-    program.tierBasis === 'visits'
-      ? visits._count._all
-      : (visits._sum.priceGrosze ?? 0) - (visits._sum.discountGrosze ?? 0);
-  return {
-    basis: program.tierBasis,
-    periodDays: program.tierPeriodDays,
-    value,
-    ...tierFor(program.tiers, value),
-  };
+  const sums = (places: typeof zones) =>
+    db.appointment.aggregate({
+      where: {
+        customerId,
+        status: 'completed',
+        paidAt: { not: null },
+        OR: places.map(({ timezone, currency }) => ({
+          location: { organizationId: program.organizationId, timezone, currency },
+          startAt: { gte: periodStart(now, program.tierPeriodDays, timezone) },
+        })),
+      },
+      _count: { _all: true },
+      _sum: { priceGrosze: true, discountGrosze: true },
+    });
+  const { tierBasis: basis, tierPeriodDays: periodDays, tiers } = program;
+  if (basis === 'visits') {
+    const value = (await sums(zones))._count._all;
+    return { basis, periodDays, value, ...tierFor(tiers, value) };
+  }
+  // Money of different currencies is never added up: the one the client spent most in counts.
+  let best: { value: number; currency: string } | undefined;
+  for (const currency of new Set(zones.map((z) => z.currency))) {
+    const { _sum } = await sums(zones.filter((z) => z.currency === currency));
+    const value = (_sum.priceGrosze ?? 0) - (_sum.discountGrosze ?? 0);
+    if (!best || value > best.value) best = { value, currency };
+  }
+  return { basis, periodDays, ...best!, ...tierFor(tiers, best!.value) };
 }

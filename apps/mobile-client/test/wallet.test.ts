@@ -50,6 +50,32 @@ const bonuses = (balance: number, spending?: Spending, extra: Partial<ClientLoya
 };
 const w = walletWords.pl;
 
+describe('a salon with branches in two currencies', () => {
+  const rules = { percent: 40, minimumBalance: 20, missing: 0, partly: false };
+  const account = (currency: string, balance: number, missing: number) => ({
+    currency,
+    balance,
+    lifetimeEarned: balance,
+    missing,
+    history: [],
+  });
+
+  it('shows each balance in its own money and never adds them up', () => {
+    const both = bonuses(36, rules, {
+      accounts: [account('PLN', 36, 0), account('EUR', 12, 8)],
+    });
+    expect(both).toMatch(/\|36 zł\|.*\|12(,00)? €\|/);
+    expect(both).toMatch(/Jeszcze 8(,00)? €/);
+    expect(both).not.toMatch(/48/);
+    // The percentages are common: said once.
+    expect(both.match(/wraca 7 ?%/g)).toHaveLength(1);
+  });
+
+  it('reads the answer of a server that does not list the balances as before', () => {
+    expect(bonuses(36, rules, { accounts: [account('PLN', 36, 0)] })).toBe(bonuses(36, rules));
+  });
+});
+
 describe('the salon’s own rules on its card', () => {
   it('says that bonuses can be used, or how much is missing', () => {
     const ready = bonuses(65, { percent: 40, minimumBalance: 25, missing: 0, partly: false });

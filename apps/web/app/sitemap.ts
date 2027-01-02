@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { LOCALE_TAGS, LOCALES } from '@/lib/i18n/locales';
+import { LOCALE_TAGS, LOCALES } from '@/lib/i18n/languages';
 import { publicSalonSlugs, siteUrl } from '@/lib/seo';
 
 // The list of salons changes as salons switch online booking on and off.

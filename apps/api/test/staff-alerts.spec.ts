@@ -780,7 +780,20 @@ describe('push texts', () => {
       failures: 2,
       waitingHours: 3,
     };
-    for (const locale of ['pl', 'en', 'uk', 'ru', 'tr', 'sq'] as const) {
+    for (const locale of [
+      'pl',
+      'en',
+      'uk',
+      'ru',
+      'tr',
+      'sq',
+      'lt',
+      'de',
+      'fr',
+      'es',
+      'it',
+      'pt',
+    ] as const) {
       for (const type of [
         'summary.morning',
         'visits.unclosed',

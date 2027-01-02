@@ -1,5 +1,3 @@
-import { pl } from '@/lib/i18n/pl';
-
 /** Task 80: the client's wishes for a visit — shared icons for the cabinet and booking. */
 
 export type VisitMood = 'chat' | 'quiet' | 'relax';
@@ -30,11 +28,19 @@ export function hasWishes(w: VisitWishes | null | undefined): w is VisitWishes {
   return Boolean(w && (w.mood || w.drinkName || w.drink || w.note));
 }
 
+/** pl.wishes.drink, repeated so that the booking page does not load all the Polish texts. */
+export const POLISH_DRINKS: Record<VisitDrink, string> = {
+  coffee: 'Kawa',
+  tea: 'Herbata',
+  water: 'Woda',
+  none: 'Nic do picia',
+};
+
 // Standard menu entries carry the Polish name alongside their type. A salon can
 // rename one (e.g. Kawa to Espresso) without changing the type.
 export function visitDrinkLabel(
   { drink, drinkName }: Pick<VisitWishes, 'drink' | 'drinkName'>,
   labels: Record<VisitDrink, string>,
 ) {
-  return drink && (!drinkName || drinkName === pl.wishes.drink[drink]) ? labels[drink] : drinkName;
+  return drink && (!drinkName || drinkName === POLISH_DRINKS[drink]) ? labels[drink] : drinkName;
 }

@@ -1,5 +1,6 @@
 import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { serverNow } from '../serverClock';
 import type { Calendar, Locale, ServiceList } from '../api';
 import { clock } from '../calendarTouch';
 import { reportMoney } from '../reports';
@@ -103,10 +104,10 @@ export function DayOverview(props: Props) {
     ownDay ? mineId : undefined,
   );
   // The remaining gaps change even when no calendar request is made.
-  const [now, setNow] = useState(() => new Date());
+  const [now, setNow] = useState(() => new Date(serverNow()));
   useEffect(() => {
     if (!hasShifts || date !== today) return;
-    const timer = setInterval(() => setNow(new Date()), 60_000);
+    const timer = setInterval(() => setNow(new Date(serverNow())), 60_000);
     return () => clearInterval(timer);
   }, [hasShifts, date, today]);
   const windows = useMemo(

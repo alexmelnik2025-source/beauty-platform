@@ -805,11 +805,15 @@ export function ProductForm({ api, t, locale, salon, vat, onCancel, onSaved }: P
               </View>
             </Section>
             <Section title={w.channels}>
-              <Toggle
-                label={w.salon}
-                value={f.online}
-                onChange={(online) => patch({ online, market: online && f.market })}
-              />
+              {settings?.clientShop === false ? (
+                <Text style={s.caption}>{t.salonCountry.shopClosed}</Text>
+              ) : (
+                <Toggle
+                  label={w.salon}
+                  value={f.online}
+                  onChange={(online) => patch({ online, market: online && f.market })}
+                />
+              )}
               {settings?.marketVerified && (
                 <Toggle
                   label={w.market}

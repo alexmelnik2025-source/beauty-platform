@@ -45,6 +45,186 @@ export const placeWords = {
     noAddress: 'Сначала впишите улицу с номером и город.',
     show: 'Показать на карте',
   },
+  lt: {
+    find: 'Rasti pagal adresą',
+    found: 'Rasta. Patikrinkite vietą žemėlapyje ir išsaugokite.',
+    unknown:
+      'Žemėlapis nežino šio adreso. Patikrinkite gatvę, numerį ir miestą arba žemiau įveskite koordinates.',
+    failed: 'Nepavyko patikrinti adreso. Bandykite dar kartą.',
+    noAddress: 'Pirmiausia įveskite gatvę su numeriu ir miestą.',
+    show: 'Rodyti žemėlapyje',
+  },
+  de: {
+    find: 'Nach Adresse suchen',
+    found: 'Gefunden. Prüfen Sie den Ort auf der Karte und speichern Sie.',
+    unknown:
+      'Die Karte kennt diese Adresse nicht. Prüfen Sie Straße, Hausnummer und Ort oder geben Sie unten die Koordinaten ein.',
+    failed: 'Die Adresse konnte nicht geprüft werden. Versuchen Sie es erneut.',
+    noAddress: 'Geben Sie zuerst Straße, Hausnummer und Ort ein.',
+    show: 'Auf der Karte zeigen',
+  },
+  fr: {
+    find: 'Trouver par adresse',
+    found: 'Trouvé. Vérifiez l’emplacement sur la carte et enregistrez.',
+    unknown:
+      'La carte ne connaît pas cette adresse. Vérifiez la rue, le numéro et la ville ou saisissez les coordonnées plus bas.',
+    failed: 'Impossible de vérifier l’adresse. Réessayez.',
+    noAddress: 'Saisissez d’abord la rue, le numéro et la ville.',
+    show: 'Voir sur la carte',
+  },
+  es: {
+    find: 'Buscar por dirección',
+    found: 'Encontrado. Compruebe el lugar en el mapa y guarde.',
+    unknown:
+      'El mapa no reconoce esta dirección. Compruebe la calle, el número y la ciudad o introduzca las coordenadas abajo.',
+    failed: 'No se pudo comprobar la dirección. Inténtelo de nuevo.',
+    noAddress: 'Introduzca primero la calle con el número y la ciudad.',
+    show: 'Ver en el mapa',
+  },
+  it: {
+    find: 'Trova per indirizzo',
+    found: 'Trovato. Controlli il punto sulla mappa e salvi.',
+    unknown:
+      'La mappa non riconosce questo indirizzo. Controlli via, numero e città o inserisca le coordinate qui sotto.',
+    failed: 'Impossibile verificare l’indirizzo. Riprovi.',
+    noAddress: 'Inserisca prima via, numero e città.',
+    show: 'Mostra sulla mappa',
+  },
+  pt: {
+    find: 'Pesquisar por morada',
+    found: 'Encontrado. Verifique o local no mapa e guarde.',
+    unknown:
+      'O mapa não reconhece esta morada. Verifique a rua, o número e a cidade ou introduza as coordenadas abaixo.',
+    failed: 'Não foi possível verificar a morada. Tente novamente.',
+    noAddress: 'Introduza primeiro a rua, o número e a cidade.',
+    show: 'Ver no mapa',
+  },
+  lv: {
+    find: 'Atrast pēc adreses',
+    found: 'Atrasts. Pārbaudiet vietu kartē un saglabājiet.',
+    unknown:
+      'Kartē šādas adreses nav. Pārbaudiet ielu, numuru un pilsētu vai ievadiet koordinātas zemāk.',
+    failed: 'Neizdevās pārbaudīt adresi. Mēģiniet vēlreiz.',
+    noAddress: 'Vispirms ievadiet ielu ar numuru un pilsētu.',
+    show: 'Rādīt kartē',
+  },
+  et: {
+    find: 'Otsi aadressi järgi',
+    found: 'Leitud. Kontrollige kohta kaardil ja salvestage.',
+    unknown:
+      'Kaart ei leia seda aadressi. Kontrollige tänavat, majanumbrit ja linna või sisestage allpool koordinaadid.',
+    failed: 'Aadressi kontrollimine ebaõnnestus. Proovige uuesti.',
+    noAddress: 'Sisestage enne tänav koos majanumbriga ja linn.',
+    show: 'Näita kaardil',
+  },
+  cs: {
+    find: 'Najít podle adresy',
+    found: 'Nalezeno. Zkontrolujte místo na mapě a uložte.',
+    unknown:
+      'Mapa tuto adresu nezná. Zkontrolujte ulici, číslo a město, nebo níže zadejte souřadnice.',
+    failed: 'Adresu se nepodařilo ověřit. Zkuste to znovu.',
+    noAddress: 'Nejdřív zadejte ulici s číslem a město.',
+    show: 'Zobrazit na mapě',
+  },
+  sk: {
+    find: 'Nájsť podľa adresy',
+    found: 'Nájdené. Skontrolujte miesto na mape a uložte.',
+    unknown:
+      'Mapa túto adresu nepozná. Skontrolujte ulicu, číslo a mesto alebo zadajte súradnice nižšie.',
+    failed: 'Adresu sa nepodarilo overiť. Skúste to znova.',
+    noAddress: 'Najprv zadajte ulicu s číslom a mesto.',
+    show: 'Zobraziť na mape',
+  },
+  nl: {
+    find: 'Zoeken op adres',
+    found: 'Gevonden. Controleer de plek op de kaart en sla op.',
+    unknown:
+      'De kaart kent dit adres niet. Controleer de straat, het huisnummer en de plaats of vul hieronder de coördinaten in.',
+    failed: 'Het adres controleren is niet gelukt. Probeer het opnieuw.',
+    noAddress: 'Vul eerst de straat met huisnummer en de plaats in.',
+    show: 'Op de kaart tonen',
+  },
+  ro: {
+    find: 'Găsește după adresă',
+    found: 'Găsit. Verificați locul pe hartă și salvați.',
+    unknown:
+      'Harta nu cunoaște această adresă. Verificați strada, numărul și orașul sau introduceți coordonatele mai jos.',
+    failed: 'Adresa nu a putut fi verificată. Încercați din nou.',
+    noAddress: 'Introduceți mai întâi strada cu numărul și orașul.',
+    show: 'Arată pe hartă',
+  },
+  bg: {
+    find: 'Търсене по адрес',
+    found: 'Намерено. Проверете мястото на картата и запазете.',
+    unknown:
+      'Картата не познава този адрес. Проверете улицата, номера и града или въведете координатите по-долу.',
+    failed: 'Адресът не можа да се провери. Опитайте отново.',
+    noAddress: 'Първо въведете улица с номер и град.',
+    show: 'Покажи на картата',
+  },
+  hr: {
+    find: 'Pronađi po adresi',
+    found: 'Pronađeno. Provjerite mjesto na karti i spremite.',
+    unknown:
+      'Karta ne prepoznaje ovu adresu. Provjerite ulicu, broj i grad ili niže upišite koordinate.',
+    failed: 'Adresu nije moguće provjeriti. Pokušajte ponovno.',
+    noAddress: 'Prvo upišite ulicu s brojem i grad.',
+    show: 'Prikaži na karti',
+  },
+  sl: {
+    find: 'Poišči po naslovu',
+    found: 'Najdeno. Preverite mesto na zemljevidu in shranite.',
+    unknown:
+      'Zemljevid ne pozna tega naslova. Preverite ulico, hišno številko in kraj ali spodaj vnesite koordinate.',
+    failed: 'Naslova ni bilo mogoče preveriti. Poskusite znova.',
+    noAddress: 'Najprej vnesite ulico s hišno številko in kraj.',
+    show: 'Pokaži na zemljevidu',
+  },
+  da: {
+    find: 'Find ud fra adressen',
+    found: 'Fundet. Tjek stedet på kortet, og gem.',
+    unknown:
+      'Kortet kender ikke adressen. Tjek vej, nummer og by, eller indtast koordinaterne nedenfor.',
+    failed: 'Adressen kunne ikke tjekkes. Prøv igen.',
+    noAddress: 'Indtast først vej med nummer og by.',
+    show: 'Vis på kortet',
+  },
+  sv: {
+    find: 'Sök på adress',
+    found: 'Hittad. Kontrollera platsen på kartan och spara.',
+    unknown:
+      'Kartan hittar inte adressen. Kontrollera gata, nummer och ort eller ange koordinaterna nedan.',
+    failed: 'Det gick inte att kontrollera adressen. Försök igen.',
+    noAddress: 'Ange först gata med nummer och ort.',
+    show: 'Visa på kartan',
+  },
+  fi: {
+    find: 'Hae osoitteella',
+    found: 'Löytyi. Tarkista paikka kartalta ja tallenna.',
+    unknown:
+      'Kartta ei tunne tätä osoitetta. Tarkista katu, numero ja kaupunki tai anna koordinaatit alla.',
+    failed: 'Osoitetta ei voitu tarkistaa. Yritä uudelleen.',
+    noAddress: 'Anna ensin katu, numero ja kaupunki.',
+    show: 'Näytä kartalla',
+  },
+  el: {
+    find: 'Εύρεση με τη διεύθυνση',
+    found: 'Βρέθηκε. Ελέγξτε το σημείο στον χάρτη και αποθηκεύστε.',
+    unknown:
+      'Ο χάρτης δεν γνωρίζει αυτή τη διεύθυνση. Ελέγξτε οδό, αριθμό και πόλη ή γράψτε τις συντεταγμένες παρακάτω.',
+    failed: 'Ο έλεγχος της διεύθυνσης απέτυχε. Δοκιμάστε ξανά.',
+    noAddress: 'Γράψτε πρώτα οδό με αριθμό και πόλη.',
+    show: 'Προβολή στον χάρτη',
+  },
+  hu: {
+    find: 'Keresés cím alapján',
+    found: 'Megvan. Ellenőrizze a helyet a térképen, és mentse.',
+    unknown:
+      'A térkép nem ismeri ezt a címet. Ellenőrizze az utcát, a házszámot és a várost, vagy írja be lejjebb a koordinátákat.',
+    failed: 'Nem sikerült ellenőrizni a címet. Próbálja újra.',
+    noAddress: 'Előbb adja meg az utcát, a házszámot és a várost.',
+    show: 'Megjelenítés térképen',
+  },
 } satisfies Record<Locale, Record<string, string>>;
 
 /** The salon's place for the clients' map, from the address it has already typed (28.12.2026). */

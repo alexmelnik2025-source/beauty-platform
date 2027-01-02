@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { countryName } from '../../mobile-business/src/country';
 import { DICTIONARIES, LOCALES } from '../../mobile-business/src/i18n';
 import {
   auditBase,
@@ -59,7 +60,7 @@ for (const locale of LOCALES)
         await choose.click();
         await expect(page.getByRole('radio')).toHaveCount(2);
         const latvia = page.getByRole('radio', {
-          name: 'Latvija',
+          name: countryName('LV', locale),
           exact: true,
         });
         await expectAuditTextFits(latvia);

@@ -52,6 +52,106 @@ export const NO_SHOW_WORDS: Record<Locale, Words> = {
     text: 'Përshëndetje {name},\n\nkishim një takim më {date} në orën {time} ({service}), por nuk arritëm të takohemi. E kuptojmë — ndonjëherë ndodhin gjëra.\n\nNëse dëshironi, zgjidhni një orar të ri që ju përshtatet:\n{link}\n\nShihemi së shpejti!\n{salon}',
     button: 'Rezervo një orar të ri',
   },
+  lt: {
+    subject: 'Pasirinkite naują laiką — {salon}',
+    text: 'Sveiki, {name}!\n\nBuvome susitarę {date}, {time} ({service}), bet susitikti nepavyko. Suprantame — visko pasitaiko.\n\nJei norite, pasirinkite naują patogų laiką:\n{link}\n\nIki pasimatymo!\n{salon}',
+    button: 'Pasirinkti naują laiką',
+  },
+  de: {
+    subject: 'Neuen Termin buchen — {salon}',
+    text: 'Guten Tag {name},\n\nwir hatten am {date} um {time} Uhr einen Termin ({service}), haben uns aber leider nicht gesehen. Das verstehen wir — manchmal kommt etwas dazwischen.\n\nWenn Sie möchten, wählen Sie einen neuen passenden Termin:\n{link}\n\nBis bald!\n{salon}',
+    button: 'Neuen Termin buchen',
+  },
+  fr: {
+    subject: 'Choisissez un nouveau créneau — {salon}',
+    text: 'Bonjour {name},\n\nNous avions rendez-vous le {date} à {time} ({service}), mais nous ne nous sommes pas vus. Nous comprenons — un imprévu peut arriver.\n\nSi vous le souhaitez, choisissez un nouveau créneau qui vous convient\u00a0:\n{link}\n\nÀ bientôt\u00a0!\n{salon}',
+    button: 'Choisir un nouveau créneau',
+  },
+  es: {
+    subject: 'Reserve una nueva cita — {salon}',
+    text: 'Hola, {name}:\n\nTeníamos una cita el {date} a las {time} ({service}), pero no pudimos vernos. Lo entendemos: a veces surgen imprevistos.\n\nSi lo desea, elija una nueva hora que le venga bien:\n{link}\n\n¡Hasta pronto!\n{salon}',
+    button: 'Reservar una nueva cita',
+  },
+  it: {
+    subject: 'Prenoti un nuovo appuntamento — {salon}',
+    text: 'Buongiorno {name},\n\navevamo un appuntamento il {date} alle {time} ({service}), ma non siamo riusciti a vederci. Capiamo: a volte capita un imprevisto.\n\nSe lo desidera, scelga un nuovo orario comodo per Lei:\n{link}\n\nA presto!\n{salon}',
+    button: 'Scegli un nuovo orario',
+  },
+  pt: {
+    subject: 'Escolha um novo horário — {salon}',
+    text: 'Olá, {name}!\n\nTínhamos uma marcação a {date} às {time} ({service}), mas não nos chegámos a encontrar. Compreendemos — por vezes surgem imprevistos.\n\nSe quiser, escolha um novo horário que lhe dê jeito:\n{link}\n\nAté breve!\n{salon}',
+    button: 'Escolher um novo horário',
+  },
+  lv: {
+    subject: 'Rezervējiet jaunu laiku – {salon}',
+    text: 'Labdien, {name}!\n\nMums bija norunāta vizīte: {date}, plkst. {time} ({service}), bet satikties neizdevās. Saprotam – gadās visādi.\n\nJa vēlaties, izvēlieties jaunu, sev ērtu laiku:\n{link}\n\nUz tikšanos!\n{salon}',
+    button: 'Rezervēt jaunu laiku',
+  },
+  et: {
+    subject: 'Broneerige uus aeg – {salon}',
+    text: 'Tere, {name}!\n\nTeil oli aeg broneeritud: {date} kell {time} ({service}), kuid me ei kohtunud. Mõistame – vahel tuleb midagi ette.\n\nKui soovite, valige uus sobiv aeg:\n{link}\n\nKohtumiseni!\n{salon}',
+    button: 'Broneeri uus aeg',
+  },
+  cs: {
+    subject: 'Rezervujte si nový termín — {salon}',
+    text: 'Dobrý den, {name},\n\nměli jsme domluvenou návštěvu {date}, {time} ({service}), ale nakonec jsme se nesešli. Rozumíme — někdy do toho něco přijde.\n\nPokud chcete, vyberte si nový termín, který vám vyhovuje:\n{link}\n\nTěšíme se na vás!\n{salon}',
+    button: 'Rezervovat nový termín',
+  },
+  sk: {
+    subject: 'Rezervujte si nový termín – {salon}',
+    text: 'Dobrý deň, {name},\n\nmali sme dohodnutý termín {date} o {time} ({service}), ale nestretli sme sa. Rozumieme – občas do toho niečo príde.\n\nAk chcete, vyberte si nový termín, ktorý vám vyhovuje:\n{link}\n\nTešíme sa na vás!\n{salon}',
+    button: 'Rezervovať nový termín',
+  },
+  nl: {
+    subject: 'Maak een nieuwe afspraak bij {salon}',
+    text: 'Hallo {name},\n\nwe hadden een afspraak op {date} om {time} ({service}), maar we hebben elkaar niet gezien. Dat begrijpen we, soms komt er iets tussen.\n\nAls je wilt, kies dan een nieuwe tijd die je goed uitkomt:\n{link}\n\nTot snel!\n{salon}',
+    button: 'Nieuwe afspraak maken',
+  },
+  ro: {
+    subject: 'Alegeți o dată nouă — {salon}',
+    text: 'Bună ziua, {name},\n\naveam o programare pe {date}, la {time} ({service}), dar nu am reușit să ne vedem. Înțelegem — uneori apare ceva neprevăzut.\n\nDacă doriți, alegeți o dată nouă care vă convine:\n{link}\n\nPe curând!\n{salon}',
+    button: 'Alege o dată nouă',
+  },
+  bg: {
+    subject: 'Запазете нов час — {salon}',
+    text: 'Здравейте, {name},\n\nимахте запазен час на {date} в {time} ({service}), но не успяхме да се видим. Разбираме — понякога изниква нещо.\n\nАко желаете, изберете нов удобен час:\n{link}\n\nДо скоро!\n{salon}',
+    button: 'Запазете нов час',
+  },
+  hr: {
+    subject: 'Rezervirajte novi termin — {salon}',
+    text: 'Dobar dan, {name},\n\nimali smo dogovoren termin {date} u {time} ({service}), ali se nismo uspjeli vidjeti. Razumijemo — ponekad nešto iskrsne.\n\nAko želite, odaberite novo vrijeme koje vam odgovara:\n{link}\n\nVidimo se!\n{salon}',
+    button: 'Rezerviraj novi termin',
+  },
+  sl: {
+    subject: 'Rezervirajte nov termin — {salon}',
+    text: 'Pozdravljeni, {name},\n\ndogovorjeni smo bili za termin: {date} ob {time} ({service}), vendar se nismo srečali. Razumemo — včasih pride kaj vmes.\n\nČe želite, izberite nov termin, ki vam ustreza:\n{link}\n\nSe vidimo!\n{salon}',
+    button: 'Rezerviraj nov termin',
+  },
+  da: {
+    subject: 'Book en ny tid – {salon}',
+    text: 'Hej {name}\n\nVi havde en aftale {date} kl. {time} ({service}), men vi fik desværre ikke set hinanden. Det forstår vi godt – nogle gange kommer der noget i vejen.\n\nHvis du har lyst, kan du vælge en ny tid, der passer dig:\n{link}\n\nVi ses!\n{salon}',
+    button: 'Book en ny tid',
+  },
+  sv: {
+    subject: 'Boka en ny tid – {salon}',
+    text: 'Hej {name}!\n\nVi hade en tid bokad {date} kl. {time} ({service}), men vi fick aldrig träffas. Vi förstår – ibland kommer något emellan.\n\nOm du vill kan du välja en ny tid som passar dig:\n{link}\n\nVi ses!\n{salon}',
+    button: 'Boka en ny tid',
+  },
+  fi: {
+    subject: 'Varaa uusi aika – {salon}',
+    text: 'Hei {name},\n\nsinulla oli meille aika {date} klo {time} ({service}), mutta emme nähneet. Ymmärrämme – joskus tulee esteitä.\n\nJos haluat, valitse uusi sinulle sopiva aika:\n{link}\n\nNähdään!\n{salon}',
+    button: 'Varaa uusi aika',
+  },
+  el: {
+    subject: 'Κλείστε νέο ραντεβού — {salon}',
+    text: 'Γεια σας, {name},\n\nείχαμε ραντεβού στις {date}, ώρα {time} ({service}), αλλά δεν καταφέραμε να βρεθούμε. Το καταλαβαίνουμε — καμιά φορά κάτι τυχαίνει.\n\nΑν θέλετε, επιλέξτε μια νέα ώρα που σας βολεύει:\n{link}\n\nΤα λέμε σύντομα!\n{salon}',
+    button: 'Κλείστε νέο ραντεβού',
+  },
+  hu: {
+    subject: 'Foglaljon új időpontot – {salon}',
+    text: 'Kedves {name}!\n\nIdőpontja volt nálunk: {date}, {time} ({service}), de sajnos nem találkoztunk. Megértjük – néha közbejön valami.\n\nHa szeretné, válasszon egy új, Önnek megfelelő időpontot:\n{link}\n\nViszontlátásra!\n{salon}',
+    button: 'Új időpont foglalása',
+  },
 };
 
 function fill(text: string, values: Record<string, string>): string {

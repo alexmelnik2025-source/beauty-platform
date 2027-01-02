@@ -1,3 +1,4 @@
+import { columnWeekday } from './day';
 import type { HappyHourRule, HappyHours, Locale } from './api';
 
 /**
@@ -13,13 +14,41 @@ export function canAddPromotion(rules: Rule[] | null): boolean {
   return rules !== null && rules.length < 20;
 }
 
-const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
+const INTL_LOCALE = {
+  pl: 'pl-PL',
+  uk: 'uk-UA',
+  ru: 'ru-RU',
+  en: 'en-GB',
+  lt: 'lt-LT',
+  de: 'de-DE',
+  fr: 'fr-FR',
+  es: 'es-ES',
+  it: 'it-IT',
+  pt: 'pt-PT',
+  lv: 'lv-LV',
+  et: 'et-EE',
+  cs: 'cs-CZ',
+  sk: 'sk-SK',
+  nl: 'nl-NL',
+  ro: 'ro-RO',
+  bg: 'bg-BG',
+  hr: 'hr-HR',
+  sl: 'sl-SI',
+  da: 'da-DK',
+  sv: 'sv-SE',
+  fi: 'fi-FI',
+  el: 'el-GR',
+  hu: 'hu-HU',
+} as const;
 
 /** Short weekday names, Monday (1) to Sunday (7): "pon.", "wt."… */
 export function shortWeekday(weekday: number, locale: Locale): string {
   // 2026-11-02 is a Monday.
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: 'UTC', weekday: 'short' }).format(
-    new Date(Date.UTC(2026, 10, 1 + weekday, 12)),
+  return columnWeekday(
+    new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: 'UTC', weekday: 'short' }).format(
+      new Date(Date.UTC(2026, 10, 1 + weekday, 12)),
+    ),
+    locale,
   );
 }
 

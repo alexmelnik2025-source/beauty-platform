@@ -100,7 +100,11 @@ it.each(LOCALES)(
     for (const n of [28, 29, 30, 31]) {
       const date = '2028-12-' + n;
       const day = days.get('pick-' + date)!;
-      expect(day.accessibilityLabel).toBe(full.format(new Date(date)));
+      const label = full.format(new Date(date));
+      // Finnish says "on Thursday" when the weekday stands before a date.
+      expect(day.accessibilityLabel).toBe(
+        locale === 'fi' ? label.replace(/^\p{L}+/u, '$&na') : label,
+      );
       expect(day.accessibilityState).toEqual({ selected: true, disabled: false });
       expect(StyleSheet.flatten(day.style)).toMatchObject({ minWidth: 44, minHeight: 44 });
       expect(day.children.props.children).toContain(weekday.format(new Date(date)));

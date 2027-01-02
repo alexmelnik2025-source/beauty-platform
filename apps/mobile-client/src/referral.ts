@@ -11,9 +11,9 @@ import { shareMessage, type ShareMessage } from './share';
 export type Referral = NonNullable<ClientLoyaltyCard['referral']>;
 export type ReferralFriend = Referral['friends'][number];
 
-function referralReward(grosze: number, currency: string, locale: Locale): string {
+function referralReward(grosze: number, currencies: string[], locale: Locale): string {
   return Number.isInteger(grosze) && grosze >= 0 && grosze <= 10_000_000
-    ? formatPrice(grosze, currency, locale)
+    ? currencies.map((currency) => formatPrice(grosze, currency, locale)).join(' / ')
     : '—';
 }
 
@@ -21,13 +21,20 @@ function referralPercent(value: number, locale: Locale): string {
   return Number.isInteger(value) && value >= 1 && value <= 100 ? formatPercent(value, locale) : '';
 }
 
-/** "Znajomy dostanie −15% na pierwszą wizytę. Ty — 20 zł w bonusach po tej wizycie." */
+/**
+ * "Znajomy dostanie −15% na pierwszą wizytę. Ty — 20 zł w bonusach po tej wizycie." With branches
+ * in two currencies "20 zł / 20 €": the friend's branch decides.
+ */
 export function referralTerms(referral: Referral, currency: string, locale: Locale): string {
   const w = referralWords[locale];
   const percent = referralPercent(referral.friendPercent, locale);
   return fill(percent ? w.terms : w.termsWithoutPercent, {
     percent,
-    amount: referralReward(referral.rewardGrosze, currency, locale),
+    amount: referralReward(
+      referral.rewardGrosze,
+      referral.currencies?.length ? referral.currencies : [currency],
+      locale,
+    ),
   });
 }
 
@@ -77,7 +84,7 @@ export function referralFriend(friend: ReferralFriend, currency: string, locale:
   const rewarded = friend.status === 'rewarded';
   let badge = w.waiting;
   if (rewarded) {
-    const amount = referralReward(friend.rewardGrosze, currency, locale);
+    const amount = referralReward(friend.rewardGrosze, [friend.currency ?? currency], locale);
     badge = amount === '—' ? amount : '+' + amount;
   }
   return {

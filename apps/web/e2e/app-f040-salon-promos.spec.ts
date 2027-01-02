@@ -68,6 +68,12 @@ for (const width of [320, 390]) {
           await expectAuditTextFits(page.getByText(pl.rights.changedMeanwhile, { exact: true }));
           if (stop) await expect(row).toBeDisabled();
           else {
+            // The newer version is for reading: a tap on it keeps what was typed.
+            await expect(row).toBeDisabled();
+            await expect(page.getByRole('textbox', { name: w.discount, exact: true })).toHaveValue(
+              '30',
+            );
+            await button('‹ ' + w.title).click();
             await row.click();
             await expect(page.getByRole('textbox', { name: w.discount, exact: true })).toHaveValue(
               '35',

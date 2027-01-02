@@ -15,6 +15,18 @@ export const loyaltyTransactionTypeSchema = z.enum([
   'expire',
 ] satisfies LoyaltyTransactionType[]);
 
+// Optional in the contract: an app may talk to a server that does not say it yet.
+const bonusCurrencyField = z
+  .string()
+  .optional()
+  .describe('ISO 4217 of these salon bonuses: 1 bonus = 1 unit of it');
+// Owner 01.01.2027: bonuses are in the currency of the branch, the numbers of the program are the
+// same in all of them.
+const currenciesField = z
+  .array(z.string())
+  .optional()
+  .describe('ISO 4217 of every branch of the company; `currency` is the first');
+
 export const loyaltyProgramSchema = responseSchema(
   'LoyaltyProgram',
   z.strictObject({
@@ -53,6 +65,8 @@ export const loyaltyProgramSchema = responseSchema(
       )
       .describe('Only services of the locations the caller can see'),
     version: z.number().int().describe('0 = never saved, these are the defaults'),
+    currency: bonusCurrencyField,
+    currencies: currenciesField,
   }),
 );
 export type LoyaltyProgramResponse = z.infer<typeof loyaltyProgramSchema>;
@@ -63,7 +77,8 @@ export const loyaltyTransactionSchema = responseSchema(
     id: z.string(),
     customer: z.strictObject({ id: z.string(), name: z.string() }),
     type: loyaltyTransactionTypeSchema,
-    points: z.number().describe('Signed salon bonuses in PLN, including fractional bonuses'),
+    points: z.number().describe('Signed salon bonuses in `currency`, including fractional bonuses'),
+    currency: bonusCurrencyField,
     balanceAfter: z.number(),
     appointmentId: z.string().nullable(),
     reversesId: z.string().nullable().describe('reverse: the entry it takes back'),
@@ -186,6 +201,10 @@ export const loyaltyTierStatusSchema = responseSchema(
       basis: loyaltyTierBasisSchema,
       periodDays: z.number().int(),
       value: z.number().int().describe('Paid visits or what was paid (hundredths) in the period'),
+      currency: z
+        .string()
+        .optional()
+        .describe('basis spend: ISO 4217 of value, threshold and missing'),
       current: z
         .strictObject({ name: z.string(), discountPercent: z.number().int() })
         .nullable()
@@ -207,9 +226,24 @@ export const loyaltyAccountSchema = responseSchema(
   z.strictObject({
     customer: z.strictObject({ id: z.string(), name: z.string() }),
     mode: loyaltyModeSchema,
-    balance: z.number().describe('Salon bonus balance in PLN'),
+    balance: z.number().describe('Salon bonus balance in `currency`'),
+    currency: bonusCurrencyField,
     lifetimeEarned: z.number(),
     transactions: z.array(loyaltyTransactionSchema).describe('Newest first, at most 100'),
+    accounts: z
+      .array(
+        z.strictObject({
+          currency: z.string(),
+          balance: z.number(),
+          lifetimeEarned: z.number(),
+          transactions: z.array(loyaltyTransactionSchema).describe('Newest first, at most 100'),
+        }),
+      )
+      .optional()
+      .describe(
+        'A balance per currency, never added up; the first one is also in the fields above. ' +
+          'A currency without any bonuses yet is not here',
+      ),
     coupons: z.array(loyaltyCouponSchema).describe('Newest first, at most 100'),
     tier: loyaltyTierStatusSchema.nullable().describe('null = the salon has no tiers'),
   }),

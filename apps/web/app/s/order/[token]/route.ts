@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { pickLocale } from '@/lib/i18n/locales';
+import { pickLocale } from '@/lib/i18n/languages';
 
 export async function GET(
   request: NextRequest,

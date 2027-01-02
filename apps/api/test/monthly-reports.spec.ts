@@ -450,7 +450,20 @@ describe('monthly push texts', () => {
         payoutGrosze: 40,
       },
     };
-    for (const locale of ['pl', 'en', 'uk', 'ru', 'tr', 'sq'] as const) {
+    for (const locale of [
+      'pl',
+      'en',
+      'uk',
+      'ru',
+      'tr',
+      'sq',
+      'lt',
+      'de',
+      'fr',
+      'es',
+      'it',
+      'pt',
+    ] as const) {
       for (const type of ['summary.monthly', 'statement.monthly']) {
         const message = pushMessage(locale, { type, appointmentId: null, data });
         expect(message.title).not.toMatch(/\{|undefined/);
