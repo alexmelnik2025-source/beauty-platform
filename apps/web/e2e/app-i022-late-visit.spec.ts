@@ -112,9 +112,9 @@ test('I022: a late client, a longer visit and a later start for the next client'
           await expect(second(page, clock(delay))).toContainText(
             clock(delay) + '–' + clock(delay + 30),
           );
-          await expect(page.getByRole('button', { name: / EJ Own Client · EJ Cut$/ })).toHaveCount(
-            1,
-          );
+          await expect(
+            page.getByRole('button', { name: / EJ Own Client · EJ Cut( · .+)?$/ }),
+          ).toHaveCount(1);
         }),
       );
       await open(client, mobile.url);

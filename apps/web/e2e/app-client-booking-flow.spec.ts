@@ -130,7 +130,7 @@ test('a client signs in and books a discounted time with a specialist and correc
     const slot = page.getByRole('button', { name: /^\d{2}:\d{2} .*−20%/ }).first();
     await expect(slot.getByText(/90\s*zł/)).toHaveCSS('text-decoration-line', 'line-through');
     await slot.click();
-    await expect(page.getByText(/^Strzyżenie · Kasia · \d+ min$/)).toBeVisible();
+    await expect(page.getByText(/^Strzyżenie · Kasia · \d+ min · −20%$/)).toBeVisible();
     await expect(page.getByTestId('booking-step-footer')).toContainText(/72\s*zł/);
 
     await page.getByLabel('Imię i nazwisko').fill('Ola Nowak');

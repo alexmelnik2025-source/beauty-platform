@@ -72,7 +72,7 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
   const customer = 'Anna HP';
   const calendar = '/pl/app/calendar?date=' + day;
   const event = desk.getByTestId('calendar-day').getByRole('button', { name: /Anna HP/ });
-  const businessVisit = business.getByRole('button', { name: /Anna HP · EJ Cut$/ });
+  const businessVisit = business.getByRole('button', { name: /Anna HP · EJ Cut( · .+)?$/ });
   const bookingPath =
     '/pl/b/' + location!.slug + '?service=' + employee.serviceIds[0] + '&staff=' + employee.id;
 

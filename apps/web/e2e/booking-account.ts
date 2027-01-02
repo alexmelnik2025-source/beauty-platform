@@ -46,7 +46,7 @@ export async function signInForBooking(page: Page, email: string, checkWrongCode
 export async function confirmWithBookingCode(page: Page, email: string, checkWrongCode = false) {
   const t = DICTIONARIES.pl;
   const existing = new Set((await listTo(email)).map((message) => message.ID));
-  await page.getByLabel(t.book.email, { exact: true }).fill(email);
+  await page.getByRole('textbox', { name: t.book.email, exact: true }).fill(email);
   await sendGuestCode(page);
   const latest = async () =>
     (await listTo(email)).find(
@@ -56,7 +56,7 @@ export async function confirmWithBookingCode(page: Page, email: string, checkWro
   const code = /\b(\d{6})\b/.exec(await textOf((await latest())!.ID))![1]!;
   if (checkWrongCode) {
     await enterGuestCode(page, code === '000000' ? '111111' : '000000');
-    const field = page.getByLabel(t.book.codeTitle, { exact: true });
+    const field = page.getByRole('textbox', { name: t.book.codeTitle, exact: true });
     await expect(field).toHaveAttribute('aria-invalid', 'true');
     await expect(page.getByRole('alert')).toContainText('Kod jest nieprawidłowy');
   }
