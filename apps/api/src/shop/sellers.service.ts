@@ -4,6 +4,7 @@ import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { setMarketVerification } from './seller-verification';
 import type {
   CreateSellerInput,
   SellerResponse,
@@ -130,6 +131,7 @@ export class SellersService {
         .map((path) => ({ path, message: 'Unknown country' }));
       if (invalid.length)
         throw new AppException(400, 'VALIDATION_ERROR', 'Unknown country', invalid);
+      if (current.status === 'verified') await setMarketVerification(tx, id, false);
       // An edit can only submit for review. Never override a concurrent block or stale revision.
       const updated = await tx.seller.updateMany({
         where: { ...visibleTo(m), id, version, status: current.status },

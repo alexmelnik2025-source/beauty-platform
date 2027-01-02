@@ -105,6 +105,7 @@ export function ProductForm({ api, t, locale, salon, vat, onCancel, onSaved }: P
     [api, salon.orgId, salon.locationId],
   );
   const [settings, setSettings] = useState<ProductFormSettings>();
+  const [pending, setPending] = useState(false);
   const [f, set, reset] = useFormDraft('products.form', productFields());
   const [second, step, resetStep] = useFormDraft('products.second', false);
   const catalogRead = useRef<AbortController | null>(null);
@@ -112,6 +113,7 @@ export function ProductForm({ api, t, locale, salon, vat, onCancel, onSaved }: P
   const patch = (data: Partial<Fields>) => {
     // A pending draft or scanned card must not replace later manual edits.
     catalogRead.current?.abort();
+    setPending(false);
     set((old) => ({ ...old, ...data }));
   };
   const [query, setQuery] = useState('');
@@ -319,6 +321,7 @@ export function ProductForm({ api, t, locale, salon, vat, onCancel, onSaved }: P
       fields.courier = !!settings?.shipping && fields.courier;
       show([]);
       setQuery('');
+      setPending(false);
       set(fields);
       setCodeErrors({});
       mark({});
@@ -369,7 +372,14 @@ export function ProductForm({ api, t, locale, salon, vat, onCancel, onSaved }: P
     // Keep a reopened form from resending a write whose response was lost.
     setUncertain(true);
     try {
-      await form.save(body);
+      setPending(false);
+      const result = await form.save(body);
+      if (result?.status === 'pending') {
+        setUncertain(false);
+        setPending(true);
+        release();
+        return;
+      }
     } catch (e) {
       release();
       if (!(e instanceof ApiError) || e.status < 400 || e.status >= 500 || e.status === 408) return;
@@ -836,6 +846,11 @@ export function ProductForm({ api, t, locale, salon, vat, onCancel, onSaved }: P
         )}
       </ScrollView>
       {uncertain && !busy ? <ErrorText>{w.unknown}</ErrorText> : null}
+      {pending ? (
+        <Text style={s.caption} accessibilityLiveRegion="polite">
+          {w.pending}
+        </Text>
+      ) : null}
       {error && edit === null ? <ErrorText>{error}</ErrorText> : null}
       <Pressable
         accessibilityRole="button"

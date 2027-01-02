@@ -634,3 +634,36 @@ describe.each(['Base', 'IMP1'] as const)('%s stock ownership', (source) => {
     expect(await offer()).toMatchObject({ stockQuantity: 4 });
   });
 });
+
+it.each(['Base', 'IMP1'])(
+  'applies the reviewed name on the next %s import only for the same card',
+  async (source) => {
+    const admin = await signUp(ctx, 'admin@example.com');
+    const card = await ctx.prisma.catalogProduct.create({
+      data: { name: 'Wax 50 ml', ean: item.ean },
+    });
+    const path = '/v1/admin/sellers/catalog-requests';
+    const baseImport = source === 'Base' ? (await configureBase()).importBase : null;
+    const submit = async () => (baseImport ? (await baseImport().expect(200)).body : run([item]));
+    expect(await submit()).toMatchObject({ created: 0, updated: 0 });
+    expect(await ctx.prisma.product.count()).toBe(0);
+    const { body } = await ctx.http().get(path).set(admin.auth).expect(200);
+    expect(body).toMatchObject([{ ean: item.ean, name: item.name, cardName: card.name }]);
+    await ctx
+      .http()
+      .patch(path + '/' + body[0].id)
+      .set(admin.auth)
+      .send({ status: 'approved' })
+      .expect(200);
+    expect(await submit()).toMatchObject({ created: 1, skipped: [] });
+    expect(await submit()).toMatchObject({ created: 0, updated: 1, skipped: [] });
+    expect(await ctx.prisma.catalogProduct.findMany()).toMatchObject([
+      { id: card.id, name: card.name },
+    ]);
+    expect(await ctx.prisma.product.findMany()).toMatchObject([
+      { catalogProductId: card.id, stockQuantity: 10 },
+    ]);
+    expect(await ctx.prisma.stockMovement.count()).toBe(1);
+    expect(await queue()).toEqual([{ status: 'approved', reason: 'name', ean: item.ean }]);
+  },
+);

@@ -124,10 +124,6 @@ export async function conflictReason(
     }));
   const current = identity({ ...card, volume: variant ? variant.variantLabel : null });
   const next = identity(input);
-  for (const key of ['volume', 'ingredients', 'name'] as const) {
-    const expected = current[key] || known?.[key];
-    if (expected && next[key] && expected !== next[key]) return key;
-  }
   // An explicit capacity must agree with the package printed in the name too.
   if (
     input.volume &&
@@ -135,6 +131,10 @@ export async function conflictReason(
     identity({ name: input.name }).volume !== next.volume
   )
     return 'volume';
+  for (const key of ['volume', 'ingredients', 'name'] as const) {
+    const expected = current[key] || known?.[key];
+    if (expected && next[key] && expected !== next[key]) return key;
+  }
   return null;
 }
 
@@ -161,21 +161,43 @@ export async function rememberEan(tx: Tx, id: string, ean: string, input: Identi
   });
 }
 
+export type ReviewStatus = 'pending' | 'approved' | 'rejected';
+
 export async function requestReview(
   tx: Tx,
   locationId: string,
   userId: string | null,
-  ean: string,
+  code: string,
   reason: ReviewReason,
-  evidence: Prisma.InputJsonObject,
-) {
+  matches: Card[],
+  input: Prisma.InputJsonObject & { name: string },
+  dryRun = false,
+): Promise<ReviewStatus> {
+  const card = reason === 'name' ? matches[0] : undefined;
+  const ean = card?.matchedEan ?? code;
+  const evidence = { ...input, cards: matches.map((c) => c.id), cardName: card?.name };
   const metadata = { locationId, ean, reason, status: 'pending', evidence };
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${locationId + ean}, 0))::text`;
-  const prior = await tx.auditLog.findFirst({
-    where: { action: 'catalog.review', metadata: { equals: metadata } },
-    select: { id: true },
-  });
-  if (!prior)
+  if (!dryRun)
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${locationId + ean}, 0))::text`;
+
+  if (card) {
+    // A name decision applies only to this location, code, card and pair of names.
+    // Every save still runs the independent size, formulation and permission checks.
+    const [prior] = await tx.$queryRaw<{ status: ReviewStatus }[]>`
+      SELECT status FROM catalog_request
+      WHERE location_id = ${locationId} AND reason = 'name' AND ean = ${ean}
+        AND evidence->'cards'->>0 = ${card.id} AND evidence->>'name' = ${input.name}
+        AND COALESCE(evidence->>'cardName', ${card.name}) = ${card.name}
+      ORDER BY created_at DESC LIMIT 1`;
+    if (prior) return prior.status;
+  } else if (!dryRun) {
+    const prior = await tx.auditLog.findFirst({
+      where: { action: 'catalog.review', metadata: { equals: metadata } },
+      select: { id: true },
+    });
+    if (prior) return 'pending';
+  }
+  if (!dryRun)
     await tx.auditLog.create({
       data: {
         entityType: 'catalog_request',
@@ -185,4 +207,5 @@ export async function requestReview(
         metadata,
       },
     });
+  return 'pending';
 }

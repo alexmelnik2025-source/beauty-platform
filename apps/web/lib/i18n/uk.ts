@@ -2,6 +2,11 @@ import type { Dict } from './pl';
 
 export const uk: Dict = {
   sellerReview: {
+    names: 'Назви товарів на перевірці',
+    catalog: 'Каталог',
+    offer: 'Пропозиція',
+    approve: 'Той самий товар',
+    reject: 'Інший товар',
     title: 'Перевірка продавців',
     empty: 'Продавців поки немає.',
     reason: 'Причина блокування',
