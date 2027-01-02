@@ -2,7 +2,7 @@ import { visitCardWords } from '../../mobile-client/src/screens/visitCardWords';
 import { visitProductsWords } from '../../mobile-client/src/screens/visitProductsWords';
 import { cartText } from '../../mobile-client/src/shop';
 import { marketWords } from '../../mobile-client/src/screens/marketWords';
-import { openClientTab, openVisitWishes } from './client-tabs';
+import { openClientTab, openVisitWishes, putAside } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { recentMarketSalons, salonStock } from './market-fixture';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -419,6 +419,7 @@ for (const { code, tag, t, name } of locales) {
       await page.getByRole('tab', { name: visitCopy[code].pastTab }).click();
       await visit.click();
       const used = page.getByRole('region', { name: s.usedTitle });
+      await putAside(used, product.name, code).click();
       await expect(
         used.getByRole('button', { name: s.saveForNext + ': ' + product.name }),
       ).toBeVisible();

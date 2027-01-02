@@ -7,7 +7,7 @@ import {
   useAuditPreview,
 } from './audit-business';
 import { mockBookingSteps } from './booking-steps-fixture';
-import { openClientTab } from './client-tabs';
+import { openClientTab, putAside } from './client-tabs';
 import { serveApp } from './mobile-app';
 
 let client: Awaited<ReturnType<typeof serveApp>>;
@@ -232,10 +232,15 @@ for (const width of [320, 390]) {
     await (await read).finished();
     const region = page.getByRole('region', { name: 'Na wizycie użyto' });
     await expect(region).toContainText(wax.name);
+    await putAside(region, wax.name).click();
+    await expect(
+      region.getByRole('button', { name: 'Odłóż na następną wizytę: ' + wax.name }),
+    ).toBeVisible();
     await expect(region.getByRole('button', { name: /Zamów z dostawą/ })).toHaveCount(0);
     shipping = true;
     await button(page, '‹ Wróć').click();
     await open.click();
+    await putAside(region, wax.name).click();
     const order = region.getByRole('button', { name: /Zamów z dostawą/ });
     await expectAuditTextFits(order);
     await expect(order).toHaveAccessibleName('Zamów z dostawą: ' + wax.name);
@@ -297,6 +302,7 @@ test('a product saved for the next visit is neither suggested nor posted again',
   await openClientTab(page, 'visits');
   await page.getByRole('tab', { name: 'Minione' }).click();
   await page.getByRole('button', { name: /Cięcie, Studio NZ/ }).click();
+  await putAside(page, wax.name).click();
   await button(page, 'Odłóż na następną wizytę: ' + wax.name).click();
   await expect(page.getByText('Odłożymy na Twoją następną wizytę')).toBeVisible();
   let reads = 0;

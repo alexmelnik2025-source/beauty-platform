@@ -333,7 +333,7 @@ test('reopening a visit waits for the save and then fetches the salon reply', as
   await past.click();
   await open.click();
   const review = page.getByRole('region', { name: t.review.title });
-  await expect(review.getByRole('textbox')).toBeVisible();
+  await expect(review.getByRole('radiogroup')).toBeVisible();
   await page.getByRole('button', { name: t.visit.back }).click();
   await past.click();
   await open.click();

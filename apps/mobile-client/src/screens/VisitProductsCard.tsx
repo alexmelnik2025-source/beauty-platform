@@ -820,7 +820,8 @@ export function CompletedVisitProducts({
         const delivery =
           shop && item && p.available ? salonShopProduct(salon, shop, item).offers[0] : undefined;
         const open = choosing === p.id;
-        const left = p.available && (!p.pickupStatus || !p.reservedForNext || !!delivery);
+        // Collected now, it can still be put aside for next time as well.
+        const left = p.available && !p.reservedForNext;
         return (
           <View key={p.id} style={styles.item}>
             <View style={[styles.row, large ? styles.stackedRow : { flexWrap: 'nowrap' }]}>

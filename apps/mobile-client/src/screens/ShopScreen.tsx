@@ -122,7 +122,10 @@ function useShopBasket({ api, personId, onSessionEnded }: ShopProps) {
     },
     onSessionEnded,
   );
-  return { shared, basket, setBasket, cartRows, setCartRows, refreshCart };
+  // The basket of the account is there one render after the Market opens for the first time.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => setSettled(true), []);
+  return { shared, settled, basket, setBasket, cartRows, setCartRows, refreshCart };
 }
 
 export function ShopScreen({ routeKey, ...props }: ShopProps & { routeKey: number }) {
@@ -344,14 +347,14 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
       ),
     );
   }
-  const { again } = props;
+  const { again, settled } = props;
   const repeatOrder = useEffectEvent((order: BoughtAgain) => {
     props.onAgainTaken?.();
     void repeat(order);
   });
   useEffect(() => {
-    if (again) repeatOrder(again);
-  }, [again]);
+    if (again && settled) repeatOrder(again);
+  }, [again, settled]);
 
   return (
     <>

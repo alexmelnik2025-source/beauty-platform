@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { addressWords } from '../../mobile-client/src/locales/marketAddress';
+import { usedLabels } from '../../mobile-client/src/screens/usedLabels';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { openClientTab } from './client-tabs';
 import { mockClientMarket } from './market-fixture';
@@ -114,7 +115,7 @@ for (const width of [320, 390]) {
         'Maska',
         'completed/products/used',
         { currency: 'PLN', products: [oil], nextVisit: null, rebook },
-        t.visitProducts.saveForNext + ': ' + oil.name,
+        usedLabels.pl.reserve + ': ' + oil.name,
       ],
       [
         'Cięcie',

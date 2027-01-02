@@ -176,22 +176,19 @@ test('client reviews a completed visit, moves and cancels an upcoming visit and 
     await page.getByLabel('Kod z e-maila').fill(/\b(\d{6})\b/.exec(mail.text)![1]!);
     await button('Zaloguj się').click();
 
-    await test.step('Review a completed visit and correct an empty submission', async () => {
+    await test.step('Review a completed visit and offer to send it only with a rating', async () => {
       await page.getByRole('tab', { name: 'Minione' }).click();
       await expect(visitRow).toContainText('Odbyła się');
       await visitRow.click();
       const review = page.getByRole('region', { name: 'Twoja opinia' });
       const send = review.getByRole('button', { name: 'Wyślij opinię' });
-      await send.click();
-      const error = review.getByRole('alert');
-      await expect(error).toHaveText('! Wybierz ocenę od 1 do 5.');
       const stars = review.getByRole('radiogroup', { name: 'Ocena' });
-      await expect(stars).toHaveAttribute('aria-invalid', 'true');
+      await expect(stars).toBeVisible();
+      await expect(send).toHaveCount(0);
       const four = stars.getByRole('radio', { name: '4 z 5' });
       await four.click();
       await expect(four).toBeChecked();
       await expect(stars).toHaveAttribute('aria-invalid', 'false');
-      await expect(error).toBeHidden();
       const words = 'Dokładne strzyżenie, dziękuję!';
       await review.getByLabel('Kilka słów (opcjonalnie)').fill(words);
       await send.click();

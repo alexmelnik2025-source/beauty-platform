@@ -1,6 +1,7 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import type { Locale } from '../../mobile-client/src/api';
 import { appLocale, DICTIONARIES } from '../../mobile-client/src/i18n';
+import { usedLabels } from '../../mobile-client/src/screens/usedLabels';
 import { walletWords } from '../../mobile-client/src/screens/walletWords';
 import { visitCardWords } from '../../mobile-client/src/screens/visitCardWords';
 
@@ -27,6 +28,10 @@ export async function openVisitsSignIn(page: Page) {
   const t = DICTIONARIES[appLocale((await page.locator('html').getAttribute('lang')) ?? 'pl')];
   await page.getByRole('button', { name: t.signIn.confirm, exact: true }).click();
 }
+
+/** "Odłóż" next to a product used at a visit: it opens the ways of getting it. */
+export const putAside = (scope: Page | Locator, product: string, locale: Locale = 'pl') =>
+  scope.getByRole('button', { name: `${usedLabels[locale].reserve}: ${product}`, exact: true });
 
 /** The wishes of a visit have their own page behind the "Wishes · …" line. */
 export async function openVisitWishes(page: Page) {

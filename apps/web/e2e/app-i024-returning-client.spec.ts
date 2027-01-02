@@ -195,7 +195,8 @@ test('I024: a returning client repeats a visit, reserves last time’s wax and s
     await row.click();
     await expect(client.getByTestId('used-products')).toContainText(wax);
     await expect(client.getByText(note)).toHaveCount(0);
-    await button(client, 'Umów ponownie').click();
+    // After a visit the nearest times are offered at once; the whole calendar is one tap away.
+    await button(client, 'Inny termin').click();
     await button(client, formatDay(day, 'pl-PL')).click();
     await button(client, '10:00').click();
     await button(client, 'Pomiń').click();

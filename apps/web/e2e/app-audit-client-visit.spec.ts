@@ -1,5 +1,5 @@
 import { visitProductsWords } from '../../mobile-client/src/screens/visitProductsWords';
-import { openClientTab, openVisitWishes } from './client-tabs';
+import { openClientTab, openVisitWishes, putAside } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import type { ClientAppointment, Slot } from '../../mobile-client/src/api';
@@ -501,8 +501,8 @@ for (const locale of auditLocales) {
       await expect.poll(() => reviews.length).toBe(2);
       await reviews[1]!.fulfill({ json: { canReview: true, reviewUntil: null, review: null } });
       const review = page.getByRole('region', { name: t.review.title });
-      await button(review, t.review.send).click();
-      await expect(review.getByRole('alert')).toContainText(t.review.badRating);
+      // Only the stars at first: a review without a rating can't be sent.
+      await expect(button(review, t.review.send)).toHaveCount(0);
       const stars = review.getByRole('radio', { name: fill(t.review.outOf, { n: '4' }) });
       await stars.click();
       await review.getByRole('textbox').fill('Thank you');
@@ -516,6 +516,8 @@ for (const locale of auditLocales) {
 
       const card = page.getByRole('region', { name: t.visitProducts.usedTitle });
       const save = button(card, t.visitProducts.saveForNext + ': ' + product.name);
+      await expectFits(putAside(card, product.name, locale));
+      await putAside(card, product.name, locale).click();
       await expectFits(save);
       const writes = await holdRequests(page, base + '/products/next');
       await doublePress(save);
