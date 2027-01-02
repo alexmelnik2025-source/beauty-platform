@@ -52,7 +52,14 @@ const requests: RequestCase[] = [
     path: '/v1/public/holds/hold%2F1/confirm',
     method: 'POST',
     signedIn: false,
-    body: { holdToken: hold.holdToken, code: '012345', wishes, payNoticeAccepted: true },
+    body: {
+      holdToken: hold.holdToken,
+      code: '012345',
+      signIn: true,
+      clientType: 'mobile',
+      wishes,
+      payNoticeAccepted: true,
+    },
     headers: { 'idempotency-key': 'confirm-hold/1-012345-notice' },
   },
   {
@@ -61,7 +68,7 @@ const requests: RequestCase[] = [
     path: '/v1/public/holds/hold%2F1/confirm',
     method: 'POST',
     signedIn: false,
-    body: { holdToken: hold.holdToken, code: '012345' },
+    body: { holdToken: hold.holdToken, code: '012345', signIn: true, clientType: 'mobile' },
     headers: { 'idempotency-key': 'confirm-hold/1-012345' },
   },
   {

@@ -53,6 +53,7 @@ import { API_URL, WEB_URL } from '../config';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { speakersFirst } from '../booking';
+import { reportStep } from '../bookingFunnel';
 import { ratingText } from '../format';
 import {
   addressText,
@@ -216,6 +217,7 @@ export function SalonScreen(props: {
           throw new ApiError(502, 'Incomplete salon response');
         setSalon({ ...loaded, staff: speakersFirst(loaded.staff, chosen) });
         viewedRef.current?.({ slug: loaded.slug, name: loaded.name });
+        reportStep(api, loaded.slug, 'salon_opened');
       })
       .catch((e: unknown) => {
         if (signal.aborted) return;

@@ -284,16 +284,20 @@ export class ClientApi {
       clientType: 'mobile',
     });
     if (!res.token) throw new ApiError(500, 'No session token in the answer');
-    this.token = res.token;
+    await this.keep(res.token, res.person);
+    return res.person;
+  }
+
+  private async keep(token: string, person: ClientPerson): Promise<void> {
+    this.token = token;
     this.sessionVersion++;
     try {
-      await this.store.set(res.token);
+      await this.store.set(token);
     } catch {
       // The server has accepted the code. With full or broken storage the client signs in again
       // after closing the app.
     }
-    setRequestLocale(appLocale(res.person.locale));
-    return res.person;
+    setRequestLocale(appLocale(person.locale));
   }
 
   /**
@@ -813,6 +817,8 @@ export class ClientApi {
       staffIds?: string[];
       start: string;
       releaseHoldToken?: string;
+      /** The booking funnel: this one attempt to book (see bookingFunnel.ts). */
+      attemptId?: string;
     },
     key: string = newRequestKey(),
   ): Promise<Hold> {
@@ -836,29 +842,52 @@ export class ClientApi {
     });
   }
 
+  /** The booking funnel: a step the client reached. No name, device or account goes with it. */
+  bookingEvent(
+    slug: string,
+    event: {
+      attemptId: string;
+      step: 'salon_opened' | 'started' | 'times_shown' | 'no_times' | 'details_opened';
+    },
+  ): Promise<void> {
+    return this.call<void>(
+      'POST',
+      `/v1/public/locations/${encodeURIComponent(slug)}/booking-events`,
+      { ...event, source: 'app' },
+    );
+  }
+
   /**
-   * Booking, step 3: the code from the email books the visit. The same code twice (a lost
-   * answer, a second tap) books once: the key is the hold and the code, as on the web.
+   * Booking, step 3: the code from the email books the visit and signs the client in. The same
+   * code twice (a lost answer, a second tap) books once: the key is the hold and the code, as on
+   * the web. The session comes only with the first answer.
    */
-  confirmBooking(
+  async confirmBooking(
     hold: Hold,
     code: string,
     /** Task 80: only when the salon asks (see wishesToSend). */
     wishes?: ClientAppointment['wishes'],
     payNoticeAccepted = false,
+    products?: { productId: string; quantity: number }[],
   ): Promise<BookingConfirmed> {
-    return this.call<BookingConfirmed>(
+    const confirmed = await this.call<BookingConfirmed>(
       'POST',
       `/v1/public/holds/${encodeURIComponent(hold.holdId)}/confirm`,
       {
         holdToken: hold.holdToken,
         code,
+        signIn: true,
+        clientType: 'mobile',
+        ...(products ? { products } : {}),
         ...(wishes ? { wishes } : {}),
         ...(payNoticeAccepted ? { payNoticeAccepted } : {}),
       },
       undefined,
       { 'idempotency-key': `confirm-${hold.holdId}-${code}${payNoticeAccepted ? '-notice' : ''}` },
     );
+    const session = confirmed?.session;
+    if (session?.token && session.person) await this.keep(session.token, session.person);
+    return confirmed;
   }
 
   /**

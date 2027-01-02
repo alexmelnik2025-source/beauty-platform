@@ -16,15 +16,25 @@ export function bookingSteps(shown: {
   time?: boolean;
   details: boolean;
   wishes: boolean;
+  /** false: a client who is not signed in books with a code instead. */
+  summary?: boolean;
 }) {
   const steps = ['staff', 'time', 'details', 'wishes', 'summary'] as const;
-  return steps.filter((key) => key === 'summary' || (shown[key] ?? true));
+  return steps.filter((key) => shown[key] ?? true);
 }
 
 export type BookingStep = 'service' | 'staff' | 'time' | 'details' | 'code' | 'done';
 
-/** The booking shows free times this many days ahead (as on the web). */
+/** The booking asks for the free times of this many days first (as on the web). */
 export const BOOKING_DAYS = 21;
+/** The server gives the free times of at most this many days at once. */
+export const DAYS_AT_ONCE = 31;
+
+/** All the days the salon takes bookings for: today and the last one included. */
+export function openDays(salon: Partial<Pick<PublicLocation, 'bookingHorizonDays'>>): number {
+  const horizon = salon.bookingHorizonDays;
+  return Number.isSafeInteger(horizon) && horizon! >= 0 ? horizon! + 1 : BOOKING_DAYS;
+}
 
 /** The form as the client typed it. */
 export interface ContactForm {

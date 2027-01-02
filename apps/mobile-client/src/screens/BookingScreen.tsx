@@ -15,7 +15,17 @@ import {
   type ComponentRef,
   type ReactNode,
 } from 'react';
-import { BackHandler, Linking, Platform, ScrollView, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  BackHandler,
+  Linking,
+  Platform,
+  ScrollView,
+  Text,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
 import {
   addDays,
   ApiError,
@@ -36,9 +46,10 @@ import {
   bookingStart,
   bookingSteps,
   checkContact,
-  countdown,
+  DAYS_AT_ONCE,
   legalUrl,
   filterLanguages,
+  openDays,
   priceRows,
   quickTime,
   speakingStaff,
@@ -75,6 +86,7 @@ import {
 import {
   errorText,
   formFailure,
+  isCodeError,
   isNetworkError,
   validationField,
   wishFields,
@@ -102,7 +114,11 @@ import { fill, type Dictionary } from '../i18n';
 import { dialForTimeZone, formatPhone } from '../phone';
 import { durationText, serviceGroups, specialtyText } from '../salon';
 import { Button, Card, Chip, colors, ErrorText, FieldInput, Pressable } from '../ui';
+import { bookingAttempt, endBookingAttempt, reportStep } from '../bookingFunnel';
 import { BookingDone } from './booking/BookingDone';
+import { GuestCode, RESEND_MS } from './booking/GuestCode';
+import { guestWords } from './booking/guestWords';
+import { HeldVisit, HoldCountdown } from './booking/HeldVisit';
 import { heldTooLong, HoldExtend } from './booking/HoldExtend';
 import { useAnnounceSelection } from './booking/useAnnounceSelection';
 import { StepFooter, StepHeader } from './booking/BookingStepLayout';
@@ -141,7 +157,7 @@ const PROBLEM_TEXT: Record<ContactProblem, (t: Dictionary) => string> = {
 
 const AVAILABILITY_TTL = 30_000;
 type CachedDay = { slots: Slot[]; durationMinutes: number; loadedAt: number };
-type AvailabilityQuery = Parameters<ClientApi['availability']>[1];
+type AvailabilityQuery = Omit<Parameters<ClientApi['availability']>[1], 'to'>;
 type ProductReservationResult = { confirmed: number; unconfirmed: number };
 type ProductQuantity = { productId: string; quantity: number };
 
@@ -209,12 +225,17 @@ function useBookingDay(timeZone: string, active: boolean) {
   return active ? day : '';
 }
 
-function useBookingTimes(slug: string, query: AvailabilityQuery | null, preferredDay: string) {
+function useBookingTimes(
+  slug: string,
+  query: AvailabilityQuery | null,
+  count: number,
+  preferredDay: string,
+) {
   const [cache, setCache] = useState(() => new Map<string, Map<string, CachedDay>>());
   const reload = useCallback(() => setCache(new Map()), []);
   const dates = useMemo(
-    () => (query ? Array.from({ length: BOOKING_DAYS }, (_, i) => addDays(query.from, i)) : []),
-    [query],
+    () => (query ? Array.from({ length: count }, (_, i) => addDays(query.from, i)) : []),
+    [query, count],
   );
   const [view, setView] = useState<{
     query: AvailabilityQuery;
@@ -266,7 +287,7 @@ function useBookingTimes(slug: string, query: AvailabilityQuery | null, preferre
           continue;
         }
         const first = i;
-        while (i < dates.length && !days.has(dates[i]!)) i++;
+        while (i < dates.length && i - first < DAYS_AT_ONCE && !days.has(dates[i]!)) i++;
         await load(dates.slice(first, i));
       }
     }
@@ -391,6 +412,15 @@ export function BookingScreen(props: {
   const { person, onSessionEnded } = props;
   // A guest signs in during booking. Keep this booking free of personal suggestions.
   const [initialPersonId] = useState(person?.id);
+  /** Not signed in from the start: the details come after the time, and the code books the visit. */
+  const guest = !person && !initialPersonId;
+  const guestText = guestWords[locale];
+  const [guestCode, setGuestCode] = useState('');
+  const [codeError, setCodeError] = useState('');
+  /** The code on its way: for this held time and these details. */
+  const [sentCode, setSentCode] = useState<{ about: string; email: string; at: number } | null>(
+    null,
+  );
   const [savedContact, setSavedContact] =
     useState<Awaited<ReturnType<ClientApi['clientContact']>>>();
   const [choice, setChoice] = useState<BookingSelection>({
@@ -405,6 +435,8 @@ export function BookingScreen(props: {
   /** The details are open to be corrected, and lead back to the summary. */
   const [correcting, setCorrecting] = useState(false);
   const afterDetails = hasQuestions && !quick ? 'wishes' : 'summary';
+  // A guest answers the wishes from the details, and goes back there.
+  const afterWishes = guest ? 'details' : 'summary';
   // Known details have nothing to fill in. While they load, the step waits with the held time.
   const step =
     chosenStep === 'details' && ready && !asksDetails && !correcting ? afterDetails : chosenStep;
@@ -571,7 +603,14 @@ export function BookingScreen(props: {
     ownPrice(id)?.durationMinutes ?? service?.durationMinutes ?? 0;
 
   // The staff hints and "any specialist" use exactly the same availability query.
-  const from = useBookingDay(salon.timezone, !!person && (step === 'staff' || step === 'time'));
+  const from = useBookingDay(
+    salon.timezone,
+    (!!person || guest) && (step === 'staff' || step === 'time'),
+  );
+  // Every day the salon is open for booking: the first weeks at once, the rest as the client goes on.
+  const allDays = openDays(salon);
+  const firstDays = Math.min(BOOKING_DAYS, allDays);
+  const [reach, setReach] = useState(firstDays);
   const hasStaff = staffList.length > 0;
   const selectedStaff = step === 'time' ? staffId : undefined;
   const query = useMemo(
@@ -581,7 +620,6 @@ export function BookingScreen(props: {
             serviceId,
             staffId: selectedStaff,
             from,
-            to: addDays(from, BOOKING_DAYS - 1),
           }
         : null,
     [serviceId, selectedStaff, from, hasStaff],
@@ -590,7 +628,12 @@ export function BookingScreen(props: {
     dates,
     result,
     reload: reloadSlots,
-  } = useBookingTimes(salon.slug, query, step === 'time' ? selectedDay : '');
+  } = useBookingTimes(
+    salon.slug,
+    query,
+    step === 'time' ? Math.min(allDays, Math.max(firstDays, reach)) : firstDays,
+    step === 'time' ? selectedDay : '',
+  );
   const nearest = useMemo(
     () =>
       step === 'staff' && result && result.days.size > 0
@@ -643,7 +686,11 @@ export function BookingScreen(props: {
   // While "Extend" is on its way, its answer decides whether the time is gone.
   const [extending, setExtending] = useState(false);
   const canExpire =
-    (step === 'details' || step === 'wishes' || step === 'summary' || step === 'time') &&
+    (step === 'details' ||
+      step === 'code' ||
+      step === 'wishes' ||
+      step === 'summary' ||
+      step === 'time') &&
     !busy &&
     !extending &&
     !failure?.confirmationPending;
@@ -674,13 +721,14 @@ export function BookingScreen(props: {
       setPayNotice(null);
       return;
     }
-    if (quick && person && step === 'wishes') setStep('summary');
+    if (guest && (step === 'code' || step === 'wishes')) setStep('details');
+    else if (quick && person && step === 'wishes') setStep('summary');
     else if (quick && person && step === 'time' && hold) setStep('summary');
     else if (quick && step === 'details' && correcting) {
       setCorrecting(false);
       setStep('summary');
     } else if (quick && step === 'summary' && asksDetails) setStep('details');
-    else if (quick || !person || step === presetStep) props.onBack();
+    else if (quick || (!person && !guest) || step === presetStep) props.onBack();
     else if (step === 'staff') setStep('service');
     else if (step === 'time') {
       const toStaff = staffList.length > 1 || presetStep === 'staff';
@@ -702,6 +750,7 @@ export function BookingScreen(props: {
     staffList.length,
     props,
     person,
+    guest,
     presetStep,
     currentNotice,
     setError,
@@ -781,6 +830,7 @@ export function BookingScreen(props: {
             ...(staffId ? { staffId } : {}),
             start: slot.start,
             releaseHoldToken: attempt.held?.holdToken,
+            attemptId: bookingAttempt(salon.slug),
           },
           attempt.key,
         );
@@ -872,7 +922,7 @@ export function BookingScreen(props: {
         setForm((current) => ({ ...current, acceptTerms: false }));
       } else setCorrecting(true);
       setInvalidContact(field === 'acceptTerms' ? 'terms' : field);
-      setStep(field === 'acceptTerms' ? 'summary' : 'details');
+      setStep(field === 'acceptTerms' && !guest ? 'summary' : 'details');
     } else {
       fail(e, retry, confirming);
     }
@@ -906,9 +956,55 @@ export function BookingScreen(props: {
     };
   }, [hold?.holdId, step, person?.id]);
 
-  /** Task 180e: signed in - no code; the visit is booked with the session's email. */
-  async function confirmSignedIn(payNoticeAccepted = false) {
-    if (!person || !ready || !hold || submitting.current || promo.checking) return;
+  /** A guest's details are right: the code goes to the e-mail, and the next step waits for it. */
+  async function sendGuestCode(again = false) {
+    if (!guest || !hold || submitting.current) return;
+    setError('');
+    setInvalidContact(null);
+    const checked = checkContact({ ...form, acceptTerms: true }, dialForTimeZone(salon.timezone));
+    if (!checked.ok) {
+      setInvalidContact(checked.problem);
+      setStep('details');
+      return;
+    }
+    const about = JSON.stringify([hold.holdId, checked.contact]);
+    // Back from the code and on again with the same details: that code still works.
+    if (!again && sentCode?.about === about) {
+      setStep('code');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await withNetworkTimeout(api.sendBookingCode(hold, checked.contact, locale));
+      if (!mounted.current) return;
+      setGuestCode('');
+      setCodeError('');
+      setPayNotice(null);
+      setSentCode({ about, email: checked.contact.email, at: Date.now() });
+      setStep('code');
+    } catch (e) {
+      if (!mounted.current) return;
+      if (afterBookingError(e, 'held') === 'pickTimeAgain') backToTimes(bookingErrorText(e, t));
+      else contactError(e, () => void sendGuestCode(again));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function typeCode(code: string) {
+    setGuestCode(code);
+    setCodeError('');
+    setFailure(null);
+    if (code.length === 6) void confirmBooking(false, code);
+  }
+
+  /**
+   * Task 180e: signed in - no code; the visit is booked with the session's email. A guest books
+   * with the code from the e-mail, which also signs them in.
+   */
+  async function confirmBooking(payNoticeAccepted = false, code = '') {
+    if (!hold || submitting.current || promo.checking) return;
+    if (guest ? !code : !person || !ready) return;
     // Show the checked price or rejection before the client confirms it.
     if (promo.code.trim() && !promo.problem) {
       promo.apply();
@@ -919,7 +1015,7 @@ export function BookingScreen(props: {
     setError('');
     setInvalidContact(null);
     const checked = checkContact(
-      { ...form, acceptTerms: !needsTerms || form.acceptTerms },
+      { ...form, acceptTerms: guest || !needsTerms || form.acceptTerms },
       dialForTimeZone(salon.timezone),
     );
     if (!checked.ok) {
@@ -938,20 +1034,33 @@ export function BookingScreen(props: {
       if (sentProducts.current?.holdId !== hold.holdId)
         sentProducts.current = { holdId: hold.holdId, items: productsToSend(productIds ?? []) };
       let settled = false;
-      const request = api
-        .confirmBookingSignedIn(
-          hold,
-          contact,
-          locale,
-          asksWishes(questions) ? wishesToSend(wishes, questions) : undefined,
-          payNoticeAccepted,
-          bonus?.id === hold.holdId ? fitBonus(bonus.amount) : undefined,
-          quote ? { code: quote.code, expectedTotalGrosze: quote.totalGrosze } : undefined,
-          sentProducts.current.items,
-        )
-        .finally(() => {
-          settled = true;
-        });
+      const wished = asksWishes(questions) ? wishesToSend(wishes, questions) : undefined;
+      const items = sentProducts.current.items;
+      const request = (
+        guest
+          ? api.confirmBooking(hold, code, wished, payNoticeAccepted, items)
+          : api.confirmBookingSignedIn(
+              hold,
+              contact,
+              locale,
+              wished,
+              payNoticeAccepted,
+              bonus?.id === hold.holdId ? fitBonus(bonus.amount) : undefined,
+              quote ? { code: quote.code, expectedTotalGrosze: quote.totalGrosze } : undefined,
+              items,
+            )
+      ).finally(() => {
+        settled = true;
+      });
+      // The screen was left before a late answer came: the client is signed in all the same.
+      if (guest)
+        void request.then(
+          (late) => {
+            if (attempt !== confirmationAttempt.current && late?.session)
+              props.onSignedIn(late.session.person);
+          },
+          () => undefined,
+        );
       let confirmed: BookingConfirmed;
       try {
         confirmed = await withNetworkTimeout(request);
@@ -961,17 +1070,20 @@ export function BookingScreen(props: {
         // A timeout unlocks Retry, but the original POST may still confirm the visit.
         setSubmitting(false);
         setAwaitingReply(true);
-        fail(error, () => void confirmSignedIn(payNoticeAccepted), true);
+        fail(error, () => void confirmBooking(payNoticeAccepted, code), true);
         confirmed = await request;
       }
       if (attempt !== confirmationAttempt.current) return;
       if (!confirmed?.appointment) throw new TypeError('Incomplete confirmation response');
-      await bookingRulesStore.remember(person.id, salon.slug);
+      const owner = person ?? confirmed.session?.person;
+      if (owner) await bookingRulesStore.remember(owner.id, salon.slug);
       if (attempt !== confirmationAttempt.current) return;
       setError('');
       forgetNearestTimes(api);
+      endBookingAttempt();
       setDone(confirmed);
       setStep('done');
+      if (guest && confirmed.session) props.onSignedIn(confirmed.session.person);
     } catch (e) {
       if (attempt !== confirmationAttempt.current) return;
       if (e instanceof ApiError && e.status < 500 && e.code !== 'REQUEST_IN_PROGRESS')
@@ -987,8 +1099,13 @@ export function BookingScreen(props: {
       }
       if (!validationField(e, ['acceptTerms']) && showPayNotice(e, hold.holdId)) return;
       if (afterBookingError(e, 'held') === 'pickTimeAgain') backToTimes(bookingErrorText(e, t));
-      else if (!showWishError(e))
-        contactError(e, () => void confirmSignedIn(payNoticeAccepted), true);
+      else if (guest && (isCodeError(e) || validationField(e, ['code']))) {
+        setCodeError(validationField(e, ['code']) ? t.signIn.badCode : bookingErrorText(e, t));
+        // This code is of no use any more: a new one can be asked for at once.
+        if (e instanceof ApiError && (e.code === 'CODE_EXPIRED' || e.code === 'CODE_NOT_SENT'))
+          setSentCode((sent) => sent && { ...sent, about: '', at: 0 });
+      } else if (!showWishError(e))
+        contactError(e, () => void confirmBooking(payNoticeAccepted, code), true);
     } finally {
       if (attempt === confirmationAttempt.current) {
         setAwaitingReply(false);
@@ -1009,35 +1126,42 @@ export function BookingScreen(props: {
   const titles = {
     staff: b.chooseMaster,
     time: b.pickTime,
-    details: b.yourVisit,
+    details: guest ? guestText.lastStep : b.yourVisit,
+    code: guestText.enterCode,
     wishes: t.wishStep.moodQ,
     summary: b.summary,
   };
   const currentStep = step in titles ? (step as keyof typeof titles) : undefined;
+  const bookingStep = currentStep === 'code' ? undefined : currentStep;
   // Whether the details are a step is known only with the profile; correcting them is not one.
   const steps = bookingSteps({
     staff: asksStaff,
     time: !quick,
     details: asksDetails || !ready,
-    wishes: hasQuestions && !quick,
+    wishes: hasQuestions && !quick && !guest,
+    summary: !guest,
   });
   // Another time and the wishes of a repeat booking are side trips, not steps of it.
-  const counted = !!currentStep && steps.includes(currentStep);
+  const counted = !!bookingStep && steps.includes(bookingStep);
   const progress =
-    counted && (ready || profileError) && !(correcting && step === 'details')
+    counted &&
+    (guest ? step !== 'details' : ready || profileError) &&
+    !(correcting && step === 'details')
       ? fill(b.progress, {
-          n: String(steps.indexOf(currentStep) + 1),
+          n: String(steps.indexOf(bookingStep) + 1),
           total: String(steps.length),
         })
       : undefined;
-  const complete = !!result && result.days.size === dates.length;
+  const complete = !!result && dates.every((date) => result.days.has(date));
+  /** The first weeks are known: from here on only days with free times are added. */
+  const settled = !!result && dates.slice(0, firstDays).every((date) => result.days.has(date));
   const freeDates = useMemo(
     () => dates.filter((date) => result?.days.get(date)?.slots.length),
     [dates, result],
   );
   const selectedHold = hold?.selection === selection ? hold : null;
   // A day picked during loading stays selected even when the completed range has no times on it.
-  const visibleDates = complete
+  const visibleDates = settled
     ? dates.filter(
         (date) =>
           date === selectedDay ||
@@ -1049,6 +1173,39 @@ export function BookingScreen(props: {
   const daySlots = day ? result?.days.get(day)?.slots : undefined;
 
   const heldOnDay = selectedHold?.date === day ? selectedHold : null;
+
+  const moreDays = reach < allDays;
+  function showMoreDays() {
+    if (complete && moreDays) setReach(Math.min(allDays, reach + DAYS_AT_ONCE));
+  }
+  function daysScrolled({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) {
+    const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+    if (contentOffset.x + layoutMeasurement.width * 2 >= contentSize.width) showMoreDays();
+  }
+  // Nothing free yet, or a day chosen further ahead: look on without waiting for the client.
+  const lookFurther =
+    step === 'time' &&
+    moreDays &&
+    complete &&
+    (!freeDates.length || (!!selectedDay && selectedDay > dates[dates.length - 1]!));
+  useEffect(() => {
+    if (lookFurther) setReach((days) => Math.min(allDays, days + DAYS_AT_ONCE));
+  }, [lookFurther, allDays, reach]);
+
+  useEffect(() => reportStep(api, salon.slug, 'started'), [api, salon.slug]);
+  const funnelStep =
+    step === 'time' && result
+      ? daySlots?.length
+        ? 'times_shown'
+        : complete && !moreDays && !freeDates.length && !hold
+          ? 'no_times'
+          : undefined
+      : hold && (guest ? step === 'details' : step === 'summary')
+        ? 'details_opened'
+        : undefined;
+  useEffect(() => {
+    if (funnelStep) reportStep(api, salon.slug, funnelStep);
+  }, [api, salon.slug, funnelStep]);
 
   const heldStart = heldOnDay?.start;
   const availableSlots = useMemo(
@@ -1191,7 +1348,9 @@ export function BookingScreen(props: {
     } else if (step === 'time') {
       if (heldOnDay && Date.parse(heldOnDay.expiresAt) <= Date.now()) backToTimes(b.HOLD_EXPIRED);
       else if (heldOnDay) setStep(quick && !asksDetails ? 'summary' : 'details');
-    } else if (step === 'details') {
+    } else if (step === 'details' && guest) void sendGuestCode();
+    else if (step === 'code') void confirmBooking(!!currentNotice, guestCode);
+    else if (step === 'details') {
       const checked = checkContact({ ...form, acceptTerms: true }, dialForTimeZone(salon.timezone));
       if (!checked.ok) {
         setInvalidContact(checked.problem);
@@ -1200,18 +1359,38 @@ export function BookingScreen(props: {
       setFailure(null);
       setCorrecting(false);
       setStep(correcting ? 'summary' : afterDetails);
-    } else if (step === 'wishes') setStep('summary');
-    else if (step === 'summary') void confirmSignedIn(!!currentNotice);
+    } else if (step === 'wishes') setStep(afterWishes);
+    else if (step === 'summary') void confirmBooking(!!currentNotice);
   }
   useAnnounceSelection(
     step === 'time' && day
       ? [formatDay(day, locale, salon.timezone), heldOnDay && clock(heldOnDay.time)]
           .filter(Boolean)
           .join(' · ')
-      : (step === 'details' || step === 'wishes' || step === 'summary') && selectedHold
+      : (step === 'details' || step === 'code' || step === 'wishes' || step === 'summary') &&
+          selectedHold
         ? formatDay(selectedHold.date, locale, salon.timezone) + ' · ' + clock(selectedHold.time)
         : '',
   );
+  const heldVisit = hold ? (
+    <HeldVisit
+      when={`${clock(hold.time)} · ${formatDay(hold.date, locale, salon.timezone)}`}
+      details={[
+        hold.serviceName,
+        hold.staffName,
+        durationText(staffDuration(hold.staffId), t.units),
+        heldPercent ? `−${heldPercent}%` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')}
+      place={[salon.name, salonAddress(salon)].filter(Boolean).join(' · ')}
+      move={t.visit.move}
+      heldFor={b.heldFor}
+      expiresAt={hold.expiresAt}
+      busy={busy}
+      onMove={changeTime}
+    />
+  ) : null;
   /** With the other wishes, or on the summary when the salon asks for none. */
   const wishPhotos =
     !service?.wishPhotos || !hold ? null : photosOpen ? (
@@ -1220,7 +1399,7 @@ export function BookingScreen(props: {
       <Button kind="link" label={t.wishStep.photosQ} onPress={() => setPhotosOpen(true)} />
     );
   // A session that ends after the booking does not take the booked visit off the screen.
-  if (!person && !done)
+  if (!person && !guest && !done)
     return (
       <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
         <Button kind="link" label={b.back} onPress={props.onBack} />
@@ -1420,15 +1599,19 @@ export function BookingScreen(props: {
               </View>
             ) : null}
             {visibleDates.length === 0 ? (
-              <Text aria-live="polite" style={styles.muted}>
-                {b.noSlotsAtAll}
-              </Text>
+              complete || !result?.error ? (
+                <Text aria-live="polite" style={styles.muted}>
+                  {complete && !moreDays ? b.noSlotsAtAll : t.visit.loadingSlots}
+                </Text>
+              ) : null
             ) : (
               <>
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.days}
+                  onScroll={daysScrolled}
+                  scrollEventThrottle={100}
                 >
                   {visibleDates.map((date) => (
                     <BookingDay
@@ -1441,6 +1624,22 @@ export function BookingScreen(props: {
                       onSelect={selectDay}
                     />
                   ))}
+                  {settled && !complete && !result?.error ? (
+                    <ActivityIndicator
+                      accessibilityLabel={t.visit.loadingSlots}
+                      color={colors.ink}
+                    />
+                  ) : complete && moreDays ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t.catalog.more}
+                      disabled={busy}
+                      onPress={showMoreDays}
+                      style={[styles.dayChip, { justifyContent: 'center' }]}
+                    >
+                      <Text style={styles.chevron}>›</Text>
+                    </Pressable>
+                  ) : null}
                 </ScrollView>
                 {day ? (
                   <Text testID="booking-selection" aria-live="polite" style={styles.strong}>
@@ -1499,7 +1698,7 @@ export function BookingScreen(props: {
                 />
               </>
             )}
-            {complete && service ? (
+            {settled && service ? (
               <WaitlistPanel
                 key={`${serviceId}-${staffId ?? ''}`}
                 api={api}
@@ -1520,6 +1719,22 @@ export function BookingScreen(props: {
           <Text role="status" aria-live="polite" style={styles.text}>
             {fill(b.holdingTime, { time: clock((holdingSlot ?? chosenTime).time) })}
           </Text>
+        ) : null}
+        {guest && step === 'details' && hold ? heldVisit : null}
+        {guest && step === 'code' && hold && sentCode ? (
+          <GuestCode
+            t={t}
+            locale={locale}
+            email={sentCode.email}
+            code={guestCode}
+            error={codeError || undefined}
+            busy={busy || awaitingReply}
+            resendAt={sentCode.at ? sentCode.at + RESEND_MS : 0}
+            onCode={typeCode}
+            onResend={() => void sendGuestCode(true)}
+          >
+            {heldVisit}
+          </GuestCode>
         ) : null}
         {quick && step === 'summary' && hold ? (
           <>
@@ -1562,7 +1777,7 @@ export function BookingScreen(props: {
                 .join(', ')}
             />
           </>
-        ) : (step === 'details' || step === 'summary') && hold ? (
+        ) : !guest && (step === 'details' || step === 'summary') && hold ? (
           <Card>
             <Text testID="booking-selection" aria-live="polite" style={styles.big}>
               {clock(hold.time)} · {formatDay(hold.date, locale, salon.timezone)}
@@ -1649,7 +1864,7 @@ export function BookingScreen(props: {
             onSelect={(amount) => setBonus({ id: hold.holdId, amount })}
           />
         )}
-        {ready && currentNotice && step === 'summary' ? (
+        {(ready ? step === 'summary' : guest && step === 'code') && currentNotice ? (
           <Card>
             <Text style={styles.section} accessibilityRole="alert">
               {b.payNotice}
@@ -1684,7 +1899,8 @@ export function BookingScreen(props: {
           </Card>
         ) : null}
 
-        {(step === 'details' || step === 'summary' || (step === 'wishes' && profileError)) &&
+        {!guest &&
+        (step === 'details' || step === 'summary' || (step === 'wishes' && profileError)) &&
         !ready ? (
           profileError ? (
             <View>
@@ -1695,7 +1911,10 @@ export function BookingScreen(props: {
             <Text style={{ color: colors.plain }}>{t.loading}</Text>
           )
         ) : null}
-        {(step === 'details' || step === 'summary') && ready && hold && !currentNotice ? (
+        {(step === 'details' || step === 'summary') &&
+        (ready || guest) &&
+        hold &&
+        !currentNotice ? (
           <View
             style={{ gap: 12 }}
             onLayout={(event) => {
@@ -1712,11 +1931,13 @@ export function BookingScreen(props: {
               />
             ) : (
               <>
-                <Text style={styles.text}>
-                  {fill(b.bookingFor, {
-                    contact: [form.name, form.email].filter(Boolean).join(' · '),
-                  })}
-                </Text>
+                {guest ? null : (
+                  <Text style={styles.text}>
+                    {fill(b.bookingFor, {
+                      contact: [form.name, form.email].filter(Boolean).join(' · '),
+                    })}
+                  </Text>
+                )}
                 <Field
                   label={b.name}
                   onInvalidLayout={
@@ -1758,7 +1979,34 @@ export function BookingScreen(props: {
                     style={styles.input}
                   />
                 </Field>
-                {invalidContact === 'email' && (
+                {guest ? (
+                  <Field
+                    label={b.email}
+                    hint={guestText.codeByEmail}
+                    onInvalidLayout={
+                      invalidContact === 'email'
+                        ? (y) =>
+                            scroll.current?.scrollTo({ y: contactTop.current + y, animated: false })
+                        : undefined
+                    }
+                  >
+                    <FieldInput
+                      accessibilityLabel={b.email}
+                      error={invalidContact === 'email' ? PROBLEM_TEXT.email(t) : undefined}
+                      editable={!busy}
+                      value={form.email}
+                      onChangeText={(value) => updateContact('email', value)}
+                      onSubmitEditing={() => void sendGuestCode()}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      autoComplete="email"
+                      textContentType="emailAddress"
+                      inputMode="email"
+                      style={styles.input}
+                    />
+                  </Field>
+                ) : null}
+                {!guest && invalidContact === 'email' && (
                   <Field
                     label={b.email}
                     onInvalidLayout={(y) =>
@@ -1782,7 +2030,17 @@ export function BookingScreen(props: {
                 )}
               </>
             )}
-            {step === 'summary' && (
+            {guest && hasQuestions ? (
+              <WishesRow
+                locale={locale}
+                summary={wishesText}
+                onPress={() => {
+                  if (!busy) setStep('wishes');
+                }}
+              />
+            ) : null}
+            {guest && !hasQuestions ? wishPhotos : null}
+            {(step === 'summary' || guest) && (
               <Text style={styles.muted}>
                 {b.agreementLead}{' '}
                 <Text
@@ -1856,7 +2114,7 @@ export function BookingScreen(props: {
               }}
               onChoice={(value) => {
                 // Moving on by itself would cut off a photo being added.
-                if (!quick && !photosOpen && answeredWishChoices(value, questions))
+                if (!quick && !guest && !photosOpen && answeredWishChoices(value, questions))
                   setStep('summary');
               }}
             />
@@ -1868,7 +2126,7 @@ export function BookingScreen(props: {
                 setWishes(NO_WISHES);
                 setInvalidWish(undefined);
                 setFailure(null);
-                setStep('summary');
+                setStep(afterWishes);
               }}
             />
           </View>
@@ -1880,6 +2138,7 @@ export function BookingScreen(props: {
             locale={locale}
             salon={salon}
             booked={done}
+            signedIn={!!person || !!done.session}
             products={{
               chosen: productIds ?? [],
               result: products,
@@ -1911,29 +2170,48 @@ export function BookingScreen(props: {
           onLost={(error) => backToTimes(bookingErrorText(error, t))}
         />
       ) : null}
-      {currentStep && (
+      {currentStep && (step !== 'code' || currentNotice) && (
         <StepFooter
-          service={step === 'details' || step === 'summary' ? undefined : service?.name}
-          paymentHint={step === 'summary' && !quick ? b.salonPayment : undefined}
+          service={
+            step === 'details' || step === 'code' || step === 'summary' ? undefined : service?.name
+          }
+          paymentHint={
+            (step === 'summary' && !quick) || (guest && step === 'details')
+              ? b.salonPayment
+              : undefined
+          }
           price={price}
           // "150 120 zł": the currency once, as there is little room next to the button.
           oldPrice={
             withCode
               ? formatPrice(withCode.priceGrosze, withCode.currency, locale).replace(/\s*zł$/, '')
-              : undefined
+              : guest && step === 'details'
+                ? heldListPrice?.replace(/\s*zł$/, '')
+                : undefined
           }
           priceLabel={
             withCode
               ? `${t.visit.price} ${formatPrice(withCode.priceGrosze, withCode.currency, locale)}, ${t.visit.toPay} ${price}`
-              : undefined
+              : guest && step === 'details' && heldListPrice
+                ? `${t.visit.price} ${heldListPrice}, ${t.visit.toPay} ${price}`
+                : undefined
           }
           details={summaryLine}
-          label={step === 'summary' ? (currentNotice ? b.acceptPayNotice : b.reserve) : b.next}
+          label={
+            currentNotice
+              ? b.acceptPayNotice
+              : step === 'summary'
+                ? b.reserve
+                : guest && step === 'details'
+                  ? b.sendCode
+                  : b.next
+          }
           busy={busy || (awaitingReply && !!failure?.confirmationPending)}
           disabled={
             step === 'staff'
               ? !shownStaff.length
-              : step !== 'time' && (!ready || !hold || (step === 'summary' && promo.checking))
+              : step !== 'time' &&
+                ((!ready && !guest) || !hold || (step === 'summary' && promo.checking))
           }
           // Only the client picks the time: the button is there once one is held.
           onNext={step === 'time' && !heldOnDay ? undefined : continueBooking}
@@ -1941,23 +2219,6 @@ export function BookingScreen(props: {
       )}
     </View>
   );
-}
-
-function HoldCountdown({ expiresAt, label }: { expiresAt: string; label: string }) {
-  const styles = useBranded(sheet);
-  const [time, setTime] = useState(() => countdown(expiresAt));
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (Date.parse(expiresAt) <= Date.now()) {
-        clearInterval(timer);
-        setTime('0:00');
-      } else {
-        setTime(countdown(expiresAt));
-      }
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [expiresAt]);
-  return <Text style={styles.muted}>{fill(label, { time })}</Text>;
 }
 
 function GuestCard({
