@@ -1,3 +1,4 @@
+import { instantToLocal } from '../scheduling/time';
 import type { Location, WaitlistEntry } from '../generated/prisma/client';
 
 /**
@@ -47,4 +48,26 @@ export function holdMinutesFor(
 ): number {
   if (entry.location.waitlistHoldMinutes > 0) return entry.location.waitlistHoldMinutes;
   return entry.signedIn || entry.autoBook || entry.windowFrom !== null ? CONFIRM_MINUTES : 0;
+}
+
+/** N30: use the salon's wall clock on every sweep and dispatch, including DST changes. */
+export function canSendWaitlist(now: number, timeZone: string): boolean {
+  const { minute } = instantToLocal(now, timeZone);
+  return minute >= 8 * 60 && minute < 21 * 60;
+}
+
+/** Compare instants, not wall-clock hours, across the spring and autumn transitions. */
+export function urgentWaitlistStart(start: number, now: number): boolean {
+  return start > now && start - now < 12 * 60 * 60_000;
+}
+
+/** The first dispatch starts the response period. A retry cannot extend it or revive a hold. */
+export function waitlistDeadline(
+  now: number,
+  start: number,
+  expiresAt: number,
+  firstSendMinutes: number | null,
+): number | null {
+  if (start <= now || expiresAt <= now) return null;
+  return Math.min(start, firstSendMinutes === null ? expiresAt : now + firstSendMinutes * 60_000);
 }

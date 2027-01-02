@@ -29,7 +29,15 @@ import type {
   WaitlistJoinedResponse,
   WaitlistOfferResponse,
 } from './waitlist.responses';
-import { holdMinutesFor, inWindow, minutesOfDay, timeOfDay, type Window } from './waitlist-rules';
+import {
+  canSendWaitlist,
+  urgentWaitlistStart,
+  holdMinutesFor,
+  inWindow,
+  minutesOfDay,
+  timeOfDay,
+  type Window,
+} from './waitlist-rules';
 import {
   type AcceptWaitlistOfferInput,
   type ClientJoinWaitlistInput,
@@ -37,6 +45,7 @@ import {
   type SalonWaitlistQuery,
 } from './waitlist.schemas';
 import {
+  releaseUnsentOffer,
   WAITLIST_FREE,
   WAITLIST_JOINED,
   WAITLIST_OFFER,
@@ -58,6 +67,7 @@ const TIMES_IN_EMAIL = 6;
 const toDate = (date: string): Date => new Date(`${date}T00:00:00.000Z`);
 const fromDate = (date: Date): string => date.toISOString().slice(0, 10);
 type Free = { start: string; time: string };
+type Queue = (WaitlistEntry & { location: Location })[];
 const windowOf = (e: Window) => ({
   windowFrom: e.windowFrom === null ? null : timeOfDay(e.windowFrom),
   windowTo: e.windowTo === null ? null : timeOfDay(e.windowTo),
@@ -584,12 +594,15 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
       take: 2000,
     });
     // One availability check per salon, service, specialist and day.
-    const groups = new Map<string, (WaitlistEntry & { location: Location })[]>();
+    const groups = new Map<string, Queue>();
     for (const e of entries) {
+      // No overnight reservations, even for imminent starts. Recompute from live slots at 08:00.
+      if (!canSendWaitlist(now, e.location.timezone)) continue;
       const key = `${e.locationId}|${e.serviceId}|${e.staffId ?? ''}|${fromDate(e.date)}`;
       groups.set(key, [...(groups.get(key) ?? []), e]);
     }
     let served = 0;
+    const later: { group: Queue; slots: Free[]; duration: number }[] = [];
     for (const group of groups.values()) {
       const first = group[0]!;
       const date = fromDate(first.date);
@@ -603,38 +616,52 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
           { serviceId: first.serviceId, staffId: first.staffId ?? undefined, from: date, to: date },
           { now },
         );
-        slots = free.slots;
+        slots = free.slots.filter((slot) => Date.parse(slot.start) > now);
         duration = free.durationMinutes;
       } catch {
         continue; // The service or specialist is gone: nothing will free up.
       }
       if (slots.length === 0) continue;
-      // Starts held this round (nobody else gets them) and told (no one later holds them).
-      const held = new Set<string>();
-      const told = new Set<string>();
-      for (const entry of group) {
-        const passed = new Set(entry.passedStarts.map((d) => d.getTime()));
-        const fits = inWindow(entry, slots, duration).filter(
-          (s) => !held.has(s.start) && !passed.has(Date.parse(s.start)),
+      // Serve imminent starts first without changing the order of clients in a queue.
+      if (slots.some((slot) => urgentWaitlistStart(Date.parse(slot.start), now))) {
+        served += await this.serve(group, slots, duration, now);
+      } else {
+        later.push({ group, slots, duration });
+      }
+    }
+    for (const { group, slots, duration } of later) {
+      served += await this.serve(group, slots, duration, now);
+    }
+    return served;
+  }
+
+  private async serve(group: Queue, slots: Free[], duration: number, now: number): Promise<number> {
+    let served = 0;
+    // Starts held this round (nobody else gets them) and told (no one later holds them).
+    const held = new Set<string>();
+    const told = new Set<string>();
+    for (const entry of group) {
+      const passed = new Set(entry.passedStarts.map((d) => d.getTime()));
+      const fits = inWindow(entry, slots, duration).filter(
+        (s) => !held.has(s.start) && !passed.has(Date.parse(s.start)),
+      );
+      const minutes = holdMinutesFor(entry);
+      if (minutes > 0) {
+        const start = await this.offer(
+          entry,
+          fits.filter((s) => !told.has(s.start)),
+          minutes,
+          now,
         );
-        const minutes = holdMinutesFor(entry);
-        if (minutes > 0) {
-          const start = await this.offer(
-            entry,
-            fits.filter((s) => !told.has(s.start)),
-            minutes,
-            now,
-          );
-          if (start) {
-            held.add(start);
-            served += 1;
-          }
-        } else if (fits.length > 0) {
-          const times = fits.map((s) => s.time).slice(0, TIMES_IN_EMAIL);
-          if (await this.tell(entry, times, now)) {
-            for (const s of fits) told.add(s.start);
-            served += 1;
-          }
+        if (start) {
+          held.add(start);
+          served += 1;
+        }
+      } else if (fits.length > 0) {
+        const times = fits.map((s) => s.time).slice(0, TIMES_IN_EMAIL);
+        if (await this.tell(entry, times, now)) {
+          for (const s of fits) told.add(s.start);
+          served += 1;
         }
       }
     }
@@ -698,7 +725,7 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
         await this.enqueue(
           tx,
           WAITLIST_OFFER,
-          { entryId: entry.id, time: slot.time },
+          { entryId: entry.id, time: slot.time, holdMinutes: minutes },
           // Owner 08.12.2026: one entry can get several offers (one after another).
           hold.id,
         );
@@ -719,10 +746,17 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
   private async expireOffers(now: number): Promise<void> {
     const late = await this.prisma.waitlistEntry.findMany({
       where: { status: 'offered', offerExpiresAt: { lte: new Date(now) } },
-      select: { id: true, status: true, offerAppointmentId: true },
+      select: { id: true, status: true, offerAppointmentId: true, offerTokenHash: true },
       take: 500,
     });
-    for (const e of late) await this.letGo(e, 'missed');
+    for (const entry of late) {
+      const id = entry.offerAppointmentId;
+      if (id && !entry.offerTokenHash) {
+        await this.prisma.$transaction((tx) => releaseUnsentOffer(tx, entry.id, id));
+      } else {
+        await this.letGo(entry, 'missed');
+      }
+    }
   }
 
   /**
