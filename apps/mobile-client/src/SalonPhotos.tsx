@@ -207,7 +207,8 @@ export const StaffPortfolio = memo(function StaffPortfolio({
                   .join(' · ')}
               </Text>
             </ScrollView>
-            {report?.(photo.id)}
+            {/* In its own box: the key of the caption above must not meet the same one here. */}
+            {report && <View>{report(photo.id)}</View>}
             {works.length > 1 ? (
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <Button

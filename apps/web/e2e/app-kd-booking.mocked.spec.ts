@@ -41,6 +41,7 @@ test('signed in again on the questions without a connection, the client can go o
   await field(pl.book.name).fill('Anna Nowak');
   await field(pl.book.phone).fill('600100200');
   await button(pl.book.next).click();
+  await page.getByTestId('summary-wishes').click();
   await expect(page.getByText(pl.wishStep.moodQ)).toBeVisible();
 
   // The session ended while the phone lay aside.

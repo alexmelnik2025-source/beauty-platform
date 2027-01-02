@@ -116,6 +116,12 @@ test.describe('the client', () => {
         },
       }),
     );
+    // The salon already knows the client: nothing is left to ask.
+    await page.route('**/v1/client/me/contact', (r) =>
+      r.fulfill({
+        json: { email: 'anna@example.com', name: 'Anna Nowak', phone: '+48600100200' },
+      }),
+    );
     const held: object[] = [];
     await page.route('**/v1/public/locations/studio-nz/holds', (r) => {
       held.push(r.request().postDataJSON());

@@ -1072,6 +1072,9 @@ export function BookingScreen(props: {
     const about = JSON.stringify([hold.holdId, checked.contact]);
     // Back from the code and on again with the same details: that code still works.
     if (!again && sentCode?.about === about) {
+      // Typed anew: a full code left in the field would have nothing to send it with.
+      setGuestCode('');
+      setCodeError('');
       setStep('code');
       return;
     }
