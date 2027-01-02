@@ -39,7 +39,7 @@ export class StatementController {
   @ApiOperation({
     summary: 'A specialist’s statement of one month',
     description:
-      'Without staffId: the caller’s own. staffId (another specialist) only for owners, managers and staff who see «Raporty»; anyone else gets 403.',
+      'Without staffId: the caller’s own, with viewOwnEarnings or access to all reports (403 otherwise). staffId (another specialist) only for owners, managers and staff who see «Raporty»; anyone else gets 403.',
   })
   @ApiQuery({ name: 'month', description: 'YYYY-MM' })
   @ApiQuery({ name: 'staffId', required: false })

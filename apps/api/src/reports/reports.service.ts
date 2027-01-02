@@ -61,7 +61,10 @@ function salesInPeriod(
   const period = { gte: from, lt: to };
   return {
     locationId,
-    OR: [{ appointment: { startAt: period } }, { appointmentId: null, createdAt: period }],
+    OR: [
+      { appointment: { startAt: period, ...paidOrCorrected } },
+      { appointmentId: null, createdAt: period },
+    ],
     ...(staffIds ? { AND: ownSales(staffIds) } : {}),
   };
 }
@@ -786,6 +789,15 @@ export class ReportsService {
       ownerEarningsGrosze: own
         ? null
         : ownerEarnings(totals.revenueGrosze, products.totalGrosze, payoutRows),
+      amounts: {
+        turnoverGrosze: totals.revenueGrosze + products.totalGrosze,
+        commissionsGrosze: payoutRows.reduce(
+          (sum, p) => sum + p.commissionGrosze + p.productCommissionGrosze,
+          0,
+        ),
+        tipsDueGrosze: payoutRows.reduce((sum, p) => sum + p.tipsGrosze, 0),
+        payoutGrosze: payoutRows.reduce((sum, p) => sum + p.payoutGrosze, 0),
+      },
       payouts: payoutRows,
       ...(own ? {} : await this.salesTax(location, { gte: rangeStart, lt: rangeEnd })),
       servicesRanking: {

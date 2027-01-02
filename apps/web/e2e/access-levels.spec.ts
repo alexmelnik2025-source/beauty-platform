@@ -149,7 +149,7 @@ test('access levels: the menu and direct addresses follow the level (28.11.2026)
       'Dane salonu',
     ])
       expect(items).not.toContain(hidden);
-    for (const path of ['settings', 'clients', 'services', 'shop', 'team', 'reports'])
+    for (const path of ['settings', 'clients', 'services', 'shop', 'team', 'reports', 'statement'])
       await expectQuietlyBack(page, path);
     await shot(page, 'access-levels-specialist');
 
@@ -164,7 +164,7 @@ test('access levels: the menu and direct addresses follow the level (28.11.2026)
     await page.goto('/pl/app/clients');
     await expect(page).toHaveURL(/\/pl\/app\/clients/);
     await expect(page.getByRole('heading', { name: 'Klienci', level: 1 })).toBeVisible();
-    for (const path of ['settings', 'shop', 'reports', 'history'])
+    for (const path of ['settings', 'shop', 'reports', 'statement', 'history'])
       await expectQuietlyBack(page, path);
     await shot(page, 'access-levels-reception');
 

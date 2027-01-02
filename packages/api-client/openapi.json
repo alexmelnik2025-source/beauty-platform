@@ -28430,7 +28430,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/my-statement": {
       "get": {
-        "description": "Without staffId: the caller’s own. staffId (another specialist) only for owners, managers and staff who see «Raporty»; anyone else gets 403.",
+        "description": "Without staffId: the caller’s own, with viewOwnEarnings or access to all reports (403 otherwise). staffId (another specialist) only for owners, managers and staff who see «Raporty»; anyone else gets 403.",
         "operationId": "StatementController_get",
         "parameters": [
           {
@@ -57630,6 +57630,42 @@
             },
             "description": "RP (08.12): the period by day or by calendar month (a year → 12 points; a month cut by the period counts only its days in the period)"
           },
+          "amounts": {
+            "type": "object",
+            "properties": {
+              "turnoverGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Paid services after discounts and products sold, excluding delivery and tips, in hundredths of the salon currency"
+              },
+              "commissionsGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Service and product commissions for the visible specialists, in hundredths of the salon currency"
+              },
+              "tipsDueGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Tips still due, excluding cash and tips already handed over, in hundredths of the salon currency"
+              },
+              "payoutGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Commissions plus tips still due, in hundredths of the salon currency"
+              }
+            },
+            "required": [
+              "turnoverGrosze",
+              "commissionsGrosze",
+              "tipsDueGrosze",
+              "payoutGrosze"
+            ],
+            "additionalProperties": false
+          },
           "ownerEarningsGrosze": {
             "nullable": true,
             "description": "null in a specialist’s own report",
@@ -57708,13 +57744,13 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
-                  "description": "Tips of their visits that took place, in hundredths of the salon currency"
+                  "description": "Tips still due to the specialist, in hundredths of the salon currency"
                 },
                 "payoutGrosze": {
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
-                  "description": "\"Do wypłaty\" = commission + product commission + tips, in hundredths of the salon currency"
+                  "description": "\"Do wypłaty\" = commission + product commission + tips still due, in hundredths of the salon currency"
                 }
               },
               "required": [
@@ -57886,6 +57922,7 @@
           "channels",
           "granularity",
           "series",
+          "amounts",
           "ownerEarningsGrosze",
           "payouts",
           "servicesRanking"

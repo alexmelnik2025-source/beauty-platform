@@ -27,6 +27,7 @@ function props(overrides: object, locale: Locale = 'ru') {
     series: [],
     staff,
     payouts: [],
+    amounts: { turnoverGrosze: 700, commissionsGrosze: 0, tipsDueGrosze: 0, payoutGrosze: 0 },
     totals: { revenueGrosze: 600, paid: 2, visits: 2 },
     products: { totalGrosze: 100, quantity: 1 },
     stocktakes: { extraQuantity: 0, missingQuantity: 0 },

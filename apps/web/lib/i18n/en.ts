@@ -2024,7 +2024,7 @@ export const en: Dict = {
     commissionPercent: 'Commission ({percent}%)',
     products: 'Products sold',
     productCommission: 'Commission on products ({percent}%)',
-    tips: 'Tips',
+    tips: 'Tips due',
     payout: 'To be paid',
     empty: 'No visits this month.',
   },
@@ -2506,10 +2506,10 @@ export const en: Dict = {
     ownerEarnings: 'Owner’s earnings',
     ownerEarningsNote: 'takings − commissions',
     teamPayouts: 'Team payouts',
-    teamPayoutsNote: 'commissions {commissions} · tips {tips}',
+    teamPayoutsNote: 'commissions {commissions} · tips due {tips}',
     earningsHint:
-      'Owner’s earnings = services after discounts + products − the specialists’ commissions (on services and on products). Tips belong to the specialists and are in their payouts.',
-    payoutRow: 'services: {n} · revenue {revenue} · commission {commission} · tips {tips}',
+      'Owner’s earnings = services after discounts + products − the specialists’ commissions (on services and on products). Payouts include only tips the specialists have yet to receive.',
+    payoutRow: 'services: {n} · revenue {revenue} · commission {commission} · tips due {tips}',
     chartDays: 'Revenue day by day',
     chartMonths: 'Revenue month by month',
     byMonth: 'Month by month',
@@ -2697,7 +2697,7 @@ export const en: Dict = {
     vouchersSoldBy: 'of which {method}: {n} ({amount})',
     vouchersExpired: 'Lost on vouchers that ran out: {amount} (vouchers: {n})',
     vouchersHint:
-      'Vouchers sold in this period (cancelled ones left out) and payments with vouchers in this period. The salon gets the money for a voucher when it is sold — paying with a voucher is not new income.',
+      'Vouchers sold in this period (cancelled ones left out) and payments with vouchers in this period. The salon receives payment when the gift card is sold. Revenue is recorded when it is redeemed.',
     productsHint:
       'Products sold at the visits of the period. Not part of the visit revenue; the commission on products is counted separately.',
     tipsVisits: 'visits with a tip: {n}',

@@ -9,6 +9,7 @@ import type {
   OpenVisitsResponse,
 } from '../common/system.responses';
 import { activeMembership, activeMembershipSql } from '../organizations/membership-access';
+import { mayViewEarnings, membershipPermissions } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal, zonedToInstant } from '../scheduling/time';
 import { alertMembership } from '../staff-alerts/alert-membership';
@@ -194,19 +195,29 @@ export class NotificationsService {
       const today = instantToLocal(Date.now(), location.timezone).date;
       news = Prisma.sql`AND n.type <> 'visits.unclosed'
         AND (n.type <> 'summary.morning' OR n.data->>'date' = ${today})`;
-    } else if (organizationId) {
-      const member = await this.prisma.membership.findFirst({
-        where: { userId, ...activeMembership({ organizationId }) },
-        select: { id: true },
-      });
-      if (!member) throw notFound('Organization');
     }
+
+    // A stored statement can outlive the permission that allowed it to be sent.
+    const memberships = await this.prisma.membership.findMany({
+      where: organizationId
+        ? { userId, ...activeMembership({ organizationId }) }
+        : activeMembership({ userId }),
+      include: { staffCategory: true },
+    });
+    if (organizationId && !memberships.length) throw notFound('Organization');
+    const allowed = memberships
+      .filter((m) => mayViewEarnings(m.role, membershipPermissions(m)))
+      .map((m) => m.id);
+    const statementAccess = allowed.length
+      ? Prisma.sql`m.id::text IN (${Prisma.join(allowed)})`
+      : Prisma.sql`FALSE`;
 
     return Prisma.sql`n.user_id = ${userId}::uuid ${news}
       AND EXISTS (
         SELECT 1 ${salons}
           AND m.organization_id = n.organization_id AND l.id::text = n.data->>'locationId'
           AND (n.type NOT IN ('review.new', 'review.private') OR m.role IN ('owner', 'manager'))
+          AND (n.type <> 'statement.monthly' OR ${statementAccess})
           AND (${assigned} OR n.type IN (${Prisma.join(Object.values(KINDS))}))
       )`;
   }
