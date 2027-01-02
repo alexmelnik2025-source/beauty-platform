@@ -76,6 +76,7 @@ GET /v1/admin/sellers/:id/history
 PATCH /v1/admin/sellers/:id/status
 
 404 404 404 404 404 401
+GET /v1/admin/booking-funnel
 GET /v1/admin/cosmetics/:id
 GET /v1/admin/locations/currency-review
 GET /v1/admin/outbox
@@ -374,9 +375,11 @@ GET /v1/public/locations/:slug/availability
 GET /v1/public/locations/:slug/free-today
 GET /v1/public/locations/:slug/gift-vouchers/:code
 GET /v1/public/locations/:slug/legal
+GET /v1/public/locations/:slug/nearest-time
 GET /v1/public/locations/:slug/products
 GET /v1/public/locations/:slug/reviews
 GET /v1/public/locations/:slug/shop/pickups
+GET /v1/public/locations/:slug/specialists/:handle
 GET /v1/public/photos/:photoId
 GET /v1/public/shop/orders/:token
 GET /v1/public/shop/products
@@ -409,6 +412,8 @@ POST /v1/public/holds/:holdId/extend
 POST /v1/public/holds/:holdId/photos
 POST /v1/public/holds/:holdId/promo-code
 POST /v1/public/holds/:holdId/release
+POST /v1/public/locations/:slug/alternatives
+POST /v1/public/locations/:slug/booking-events
 POST /v1/public/locations/:slug/holds
 POST /v1/public/locations/:slug/shop/orders
 POST /v1/public/locations/:slug/shop/orders/code

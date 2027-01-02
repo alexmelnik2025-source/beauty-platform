@@ -195,6 +195,7 @@ export class AvailabilityService {
     from: string,
     to: string,
     now: number,
+    excludeAppointmentId?: string,
   ): Promise<{ free: (request: FreeRequest) => FreeTime[] }> {
     const calendar = await this.calendar(
       [...new Set(staff.map((s) => s.staffId))],
@@ -202,6 +203,7 @@ export class AvailabilityService {
       from,
       to,
       now,
+      excludeAppointmentId,
     );
     const schedules = new Map<string, StaffSchedule>();
     const windows = new Map<string, BookingWindow>();

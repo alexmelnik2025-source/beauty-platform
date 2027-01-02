@@ -4178,6 +4178,12 @@
                     "minimum": 0,
                     "maximum": 10000
                   },
+                  "handle": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 40,
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                  },
                   "version": {
                     "type": "integer",
                     "minimum": 1,
@@ -5180,6 +5186,157 @@
           }
         },
         "summary": "\"Wolne dziś\": specialists with a free start time left today",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/v1/public/locations/{slug}/nearest-time": {
+      "get": {
+        "description": "Asked for apart from the salon page, like free-today, so that the page never waits for it.",
+        "operationId": "PublicLocationsController_nearestTime",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicNearestTime"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The nearest free time, for the first screen of the salon",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/v1/public/locations/{slug}/alternatives": {
+      "post": {
+        "description": "Reads only and changes nothing: the client chooses and holds the new time as usual. Every price and duration is that specialist’s own.",
+        "operationId": "PublicLocationsController_alternatives",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "serviceId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "staffId": {
+                    "description": "The chosen specialist; omit for \"anyone\"",
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "start": {
+                    "description": "The time that was lost",
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "holdToken": {
+                    "description": "The time this client still holds (changing the time): it does not count as taken",
+                    "type": "string",
+                    "minLength": 20,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "serviceId",
+                  "start"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeAlternatives"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The chosen time was taken: the nearest times and the same hour with others",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/v1/public/locations/{slug}/specialists/{handle}": {
+      "get": {
+        "description": "By the handle of their link, by one they had before, or by the id (older links and printed QR codes). 404 only for somebody who never was in this salon: who no longer takes bookings gets bookable=false and other specialists, never where they went. Reviews: GET …/reviews?staffId=.",
+        "operationId": "PublicLocationsController_specialist",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "handle",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "serviceId",
+            "required": false,
+            "in": "query",
+            "description": "The service of `times`",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpecialistPage"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The page of one specialist of the salon",
         "tags": [
           "public"
         ]
@@ -7127,6 +7284,11 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "attemptId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   }
                 },
                 "required": [
@@ -7329,7 +7491,7 @@
     },
     "/v1/public/holds/{holdId}/confirm": {
       "post": {
-        "description": "Returns manageToken for the \"manage my appointment\" link (also sent by email). signIn=true (web): also signs the client in to \"My visits\" on this device — the session cookie is set and signedIn is true; accountCreated says the email had no account before. \"Dodaj produkt do wizyty\": products (optional, up to 10) are put aside for the visit; the response lists what happened to each, and the booking succeeds even if some could not be.",
+        "description": "Returns manageToken for the \"manage my appointment\" link (also sent by email). signIn=true (web): also signs the client in to \"My visits\" on this device — the session cookie is set and signedIn is true; accountCreated says the email had no account before. With clientType=mobile (the client app) the session comes in `session` instead, once, and the visit counts as booked in the app. Only after a code sent by email. \"Dodaj produkt do wizyty\": products (optional, up to 10) are put aside for the visit; the response lists what happened to each, and the booking succeeds even if some could not be.",
         "operationId": "PublicBookingController_confirm",
         "parameters": [
           {
@@ -7360,6 +7522,14 @@
                   "signIn": {
                     "default": false,
                     "type": "boolean"
+                  },
+                  "clientType": {
+                    "default": "web",
+                    "type": "string",
+                    "enum": [
+                      "web",
+                      "mobile"
+                    ]
                   },
                   "wishes": {
                     "type": "object",
@@ -7860,6 +8030,76 @@
           }
         },
         "summary": "Client moves the appointment to another free time",
+        "tags": [
+          "public booking"
+        ]
+      }
+    },
+    "/v1/public/locations/{slug}/booking-events": {
+      "post": {
+        "description": "No name, address, device or client id is taken or kept; the random attemptId is deleted within a day. Send without waiting and ignore the answer. Choosing a time, codes, booking, lost times and ended holds are counted by the server: send attemptId with the hold.",
+        "operationId": "BookingFunnelController_add",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "attemptId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "description": "A random UUID made for this one attempt to book: never a device, client or visit id"
+                  },
+                  "step": {
+                    "type": "string",
+                    "enum": [
+                      "salon_opened",
+                      "started",
+                      "times_shown",
+                      "no_times",
+                      "details_opened"
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "app",
+                      "web"
+                    ]
+                  },
+                  "returning": {
+                    "description": "The client is known to have been to this salon; omit when not known",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "attemptId",
+                  "step",
+                  "source"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "A step of the booking, only to count it",
         "tags": [
           "public booking"
         ]
@@ -25608,6 +25848,71 @@
         ]
       }
     },
+    "/v1/admin/booking-funnel": {
+      "get": {
+        "description": "Each attempt once per step, on the salon’s local day of its first step.",
+        "operationId": "AdminBookingFunnelController_report",
+        "parameters": [
+          {
+            "name": "salon",
+            "required": false,
+            "in": "query",
+            "description": "Only this salon (slug)",
+            "schema": {}
+          },
+          {
+            "name": "by",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "total",
+                "salon",
+                "day"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2027-01-31"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2027-01-01"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingFunnel"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Where clients leave the booking: steps per salon or day, app and web, new and not",
+        "tags": [
+          "platform admin"
+        ]
+      }
+    },
     "/v1/admin/locations/currency-review": {
       "get": {
         "operationId": "LocationReviewController_review",
@@ -28746,6 +29051,84 @@
             "type": "boolean",
             "description": "True when that sign-in made the account (\"Masz teraz konto\"); false for an email that already had one, or without a sign-in"
           },
+          "session": {
+            "description": "The client app only (signIn with clientType \"mobile\") and only after a code sent by email: the same session as from /v1/client/auth/verify. Given once: a repeated request with the same Idempotency-Key gets the booking without it, then sign in with a code as usual",
+            "type": "object",
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "Keep it in the Keychain/Keystore and send as `Authorization: Bearer`"
+              },
+              "expiresAt": {
+                "type": "string"
+              },
+              "person": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "locale": {
+                    "type": "string",
+                    "enum": [
+                      "pl",
+                      "uk",
+                      "ru",
+                      "en",
+                      "tr",
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt",
+                      "lv",
+                      "et",
+                      "cs",
+                      "sk",
+                      "nl",
+                      "ro",
+                      "bg",
+                      "hr",
+                      "sl",
+                      "da",
+                      "sv",
+                      "fi",
+                      "el",
+                      "hu"
+                    ]
+                  },
+                  "receiveVisitSummary": {
+                    "type": "boolean",
+                    "description": "«Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push)"
+                  },
+                  "birthday": {
+                    "nullable": true,
+                    "description": "\"Mój dzień urodzin\": the day and month the client typed (\"MM-DD\", no year); null = not given",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "email",
+                  "locale",
+                  "receiveVisitSummary",
+                  "birthday"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "token",
+              "expiresAt",
+              "person"
+            ],
+            "additionalProperties": false
+          },
           "products": {
             "description": "\"Dodaj produkt do wizyty\": what happened to each product sent in `products`, in the same order; left out when none were sent. The booking succeeds even when some could not be put aside",
             "type": "array",
@@ -28859,6 +29242,160 @@
           "manageToken",
           "signedIn",
           "accountCreated"
+        ],
+        "additionalProperties": false
+      },
+      "BookingFunnel": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "salon": {
+                  "nullable": true,
+                  "type": "object",
+                  "properties": {
+                    "slug": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "slug",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                },
+                "day": {
+                  "nullable": true,
+                  "description": "The salon’s local day of the first step",
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "app",
+                    "web"
+                  ]
+                },
+                "audience": {
+                  "type": "string",
+                  "enum": [
+                    "new",
+                    "returning",
+                    "unknown"
+                  ]
+                },
+                "salonOpened": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "started": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "timesShown": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "noTimes": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Attempts that met \"no free times\" at least once"
+                },
+                "timeChosen": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "detailsOpened": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "codeSent": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Clients already signed in need no code"
+                },
+                "codeRight": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "booked": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "came": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Visits booked online on these days that took place so far: from the visits themselves, not from steps"
+                },
+                "timeLost": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "How many times the chosen time was already taken"
+                },
+                "holdExpired": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "How many held times ran out"
+                },
+                "averageBookingSeconds": {
+                  "nullable": true,
+                  "description": "From the first step to booked",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "salon",
+                "day",
+                "source",
+                "audience",
+                "salonOpened",
+                "started",
+                "timesShown",
+                "noTimes",
+                "timeChosen",
+                "detailsOpened",
+                "codeSent",
+                "codeRight",
+                "booked",
+                "came",
+                "timeLost",
+                "holdExpired",
+                "averageBookingSeconds"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "items"
         ],
         "additionalProperties": false
       },
@@ -30225,6 +30762,83 @@
           "voucherOrders",
           "waitlist",
           "banKept"
+        ],
+        "additionalProperties": false
+      },
+      "ClientAppSession": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Keep it in the Keychain/Keystore and send as `Authorization: Bearer`"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "person": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "locale": {
+                "type": "string",
+                "enum": [
+                  "pl",
+                  "uk",
+                  "ru",
+                  "en",
+                  "tr",
+                  "sq",
+                  "lt",
+                  "de",
+                  "fr",
+                  "es",
+                  "it",
+                  "pt",
+                  "lv",
+                  "et",
+                  "cs",
+                  "sk",
+                  "nl",
+                  "ro",
+                  "bg",
+                  "hr",
+                  "sl",
+                  "da",
+                  "sv",
+                  "fi",
+                  "el",
+                  "hu"
+                ]
+              },
+              "receiveVisitSummary": {
+                "type": "boolean",
+                "description": "«Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push)"
+              },
+              "birthday": {
+                "nullable": true,
+                "description": "\"Mój dzień urodzin\": the day and month the client typed (\"MM-DD\", no year); null = not given",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "email",
+              "locale",
+              "receiveVisitSummary",
+              "birthday"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "token",
+          "expiresAt",
+          "person"
         ],
         "additionalProperties": false
       },
@@ -39898,6 +40512,10 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "changeableUntil": {
+            "type": "string",
+            "description": "Once booked, the client can move or cancel the visit online until then"
+          },
           "currency": {
             "type": "string",
             "description": "ISO 4217; prices are in hundredths of it"
@@ -39917,6 +40535,7 @@
           "priceGrosze",
           "listPriceGrosze",
           "happyHourPercent",
+          "changeableUntil",
           "currency"
         ],
         "additionalProperties": false,
@@ -48107,6 +48726,12 @@
           "defaultLocale": {
             "type": "string"
           },
+          "bookingHorizonDays": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Clients can book from today to today + this many days (today = todayHours.date). Ask for free times in ranges of at most 31 days"
+          },
           "languages": {
             "type": "array",
             "items": {
@@ -48482,6 +49107,10 @@
                 "id": {
                   "type": "string"
                 },
+                "handle": {
+                  "type": "string",
+                  "description": "The end of the link to their page: does not change with the name"
+                },
                 "portfolio": {
                   "type": "array",
                   "items": {
@@ -48660,6 +49289,7 @@
               },
               "required": [
                 "id",
+                "handle",
                 "displayName",
                 "bio",
                 "languages",
@@ -48687,6 +49317,7 @@
           "timezone",
           "currency",
           "defaultLocale",
+          "bookingHorizonDays",
           "languages",
           "description",
           "voucherOffer",
@@ -48701,6 +49332,87 @@
         ],
         "additionalProperties": false,
         "description": "The public salon page: no buffers, staff accounts or organization details"
+      },
+      "PublicNearestTime": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "string",
+            "description": "The date at the salon now, YYYY-MM-DD: for \"today\", \"tomorrow\""
+          },
+          "currency": {
+            "type": "string"
+          },
+          "nearest": {
+            "nullable": true,
+            "description": "For the service booked most in this salon in the last 90 days (else the first on the list). null = no free time within 7 days: show nothing",
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "description": "Instant, ISO 8601 UTC: what the booking takes"
+              },
+              "date": {
+                "type": "string",
+                "description": "Salon’s local date"
+              },
+              "time": {
+                "type": "string",
+                "description": "Salon’s local HH:MM"
+              },
+              "priceGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "What a visit at this time costs"
+              },
+              "discountPercent": {
+                "nullable": true,
+                "description": "The happy-hour discount of this very time; null = none",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "serviceId": {
+                "type": "string"
+              },
+              "serviceName": {
+                "type": "string"
+              },
+              "staffId": {
+                "type": "string"
+              },
+              "staffName": {
+                "type": "string"
+              },
+              "durationMinutes": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "This specialist’s own"
+              }
+            },
+            "required": [
+              "start",
+              "date",
+              "time",
+              "priceGrosze",
+              "discountPercent",
+              "serviceId",
+              "serviceName",
+              "staffId",
+              "staffName",
+              "durationMinutes"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "today",
+          "currency",
+          "nearest"
+        ],
+        "additionalProperties": false
       },
       "PublicReviews": {
         "type": "object",
@@ -52612,6 +53324,137 @@
         ],
         "additionalProperties": false
       },
+      "SalonSpecialistTimes": {
+        "type": "object",
+        "properties": {
+          "staffId": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string",
+            "description": "For the link to their page"
+          },
+          "name": {
+            "type": "string"
+          },
+          "photoUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "specialties": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "hairdresser",
+                "barber",
+                "nails",
+                "cosmetologist",
+                "brows_lashes",
+                "makeup",
+                "massage"
+              ]
+            }
+          },
+          "customSpecialty": {
+            "nullable": true,
+            "type": "string"
+          },
+          "rating": {
+            "nullable": true,
+            "type": "number"
+          },
+          "reviewCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "service": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "durationMinutes": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "This specialist’s own"
+              },
+              "priceGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "This specialist’s own, before any happy hour"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "durationMinutes",
+              "priceGrosze"
+            ],
+            "additionalProperties": false
+          },
+          "times": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string",
+                  "description": "Instant, ISO 8601 UTC: what the booking takes"
+                },
+                "date": {
+                  "type": "string",
+                  "description": "Salon’s local date"
+                },
+                "time": {
+                  "type": "string",
+                  "description": "Salon’s local HH:MM"
+                },
+                "priceGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "What a visit at this time costs"
+                },
+                "discountPercent": {
+                  "nullable": true,
+                  "description": "The happy-hour discount of this very time; null = none",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "start",
+                "date",
+                "time",
+                "priceGrosze",
+                "discountPercent"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "staffId",
+          "handle",
+          "name",
+          "photoUrl",
+          "specialties",
+          "customSpecialty",
+          "rating",
+          "reviewCount",
+          "service",
+          "times"
+        ],
+        "additionalProperties": false
+      },
       "SalonWaitlist": {
         "type": "object",
         "properties": {
@@ -54701,6 +55544,480 @@
         ],
         "additionalProperties": false
       },
+      "SpecialistPage": {
+        "type": "object",
+        "properties": {
+          "staffId": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string",
+            "description": "The current one: replace an older one in the address with it"
+          },
+          "name": {
+            "type": "string"
+          },
+          "bookable": {
+            "type": "boolean",
+            "description": "false = \"już tu nie przyjmuje\": only the name is given, show `others` and the salon"
+          },
+          "today": {
+            "type": "string",
+            "description": "The date at the salon now, YYYY-MM-DD"
+          },
+          "salon": {
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "addressLine": {
+                "type": "string"
+              },
+              "city": {
+                "type": "string"
+              },
+              "postalCode": {
+                "type": "string"
+              },
+              "state": {
+                "nullable": true,
+                "type": "string"
+              },
+              "phone": {
+                "nullable": true,
+                "type": "string"
+              },
+              "timezone": {
+                "type": "string"
+              },
+              "currency": {
+                "type": "string"
+              },
+              "photoUrl": {
+                "nullable": true,
+                "description": "The cover",
+                "type": "string"
+              }
+            },
+            "required": [
+              "slug",
+              "name",
+              "addressLine",
+              "city",
+              "postalCode",
+              "state",
+              "phone",
+              "timezone",
+              "currency",
+              "photoUrl"
+            ],
+            "additionalProperties": false
+          },
+          "profile": {
+            "nullable": true,
+            "description": "null when not bookable",
+            "type": "object",
+            "properties": {
+              "photoUrl": {
+                "nullable": true,
+                "type": "string"
+              },
+              "bio": {
+                "nullable": true,
+                "type": "string"
+              },
+              "languages": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "pl",
+                    "uk",
+                    "ru",
+                    "be",
+                    "en",
+                    "sq",
+                    "ar",
+                    "hy",
+                    "az",
+                    "bn",
+                    "bg",
+                    "zh",
+                    "hr",
+                    "cs",
+                    "da",
+                    "nl",
+                    "et",
+                    "fi",
+                    "fr",
+                    "ka",
+                    "de",
+                    "el",
+                    "he",
+                    "hi",
+                    "hu",
+                    "it",
+                    "ja",
+                    "kk",
+                    "ko",
+                    "lv",
+                    "lt",
+                    "mk",
+                    "no",
+                    "fa",
+                    "pt",
+                    "ro",
+                    "sr",
+                    "sk",
+                    "sl",
+                    "es",
+                    "sv",
+                    "th",
+                    "tr",
+                    "uz",
+                    "vi"
+                  ]
+                }
+              },
+              "specialties": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "hairdresser",
+                    "barber",
+                    "nails",
+                    "cosmetologist",
+                    "brows_lashes",
+                    "makeup",
+                    "massage"
+                  ]
+                },
+                "description": "Main one first"
+              },
+              "customSpecialty": {
+                "nullable": true,
+                "type": "string"
+              },
+              "skills": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "curly_hair",
+                    "long_hair",
+                    "fade",
+                    "beard_styling",
+                    "kids",
+                    "blonde",
+                    "grey_coverage",
+                    "nail_art",
+                    "sensitive_skin"
+                  ]
+                }
+              },
+              "rating": {
+                "nullable": true,
+                "description": "As on the salon page",
+                "type": "number"
+              },
+              "reviewCount": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "works": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "caption": {
+                      "type": "string"
+                    },
+                    "serviceName": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "url",
+                    "caption",
+                    "serviceName"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "services": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "photoUrl": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "priceGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "This specialist’s own"
+                    },
+                    "durationMinutes": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "This specialist’s own"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "description",
+                    "photoUrl",
+                    "priceGrosze",
+                    "durationMinutes"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "In the order of the price list"
+              }
+            },
+            "required": [
+              "photoUrl",
+              "bio",
+              "languages",
+              "specialties",
+              "customSpecialty",
+              "skills",
+              "rating",
+              "reviewCount",
+              "works",
+              "services"
+            ],
+            "additionalProperties": false
+          },
+          "timesFor": {
+            "nullable": true,
+            "description": "The service of `times`: the one asked for, else the one booked with this specialist most in the last 90 days, else the first",
+            "type": "string"
+          },
+          "times": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string",
+                  "description": "Instant, ISO 8601 UTC: what the booking takes"
+                },
+                "date": {
+                  "type": "string",
+                  "description": "Salon’s local date"
+                },
+                "time": {
+                  "type": "string",
+                  "description": "Salon’s local HH:MM"
+                },
+                "priceGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "What a visit at this time costs"
+                },
+                "discountPercent": {
+                  "nullable": true,
+                  "description": "The happy-hour discount of this very time; null = none",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "start",
+                "date",
+                "time",
+                "priceGrosze",
+                "discountPercent"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Up to 3 nearest"
+          },
+          "timesCheckedUntil": {
+            "type": "string",
+            "description": "Free times were looked for up to this day; later ones may exist"
+          },
+          "others": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "staffId": {
+                  "type": "string"
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "For the link to their page"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "photoUrl": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "specialties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "hairdresser",
+                      "barber",
+                      "nails",
+                      "cosmetologist",
+                      "brows_lashes",
+                      "makeup",
+                      "massage"
+                    ]
+                  }
+                },
+                "customSpecialty": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "rating": {
+                  "nullable": true,
+                  "type": "number"
+                },
+                "reviewCount": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "service": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "durationMinutes": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "This specialist’s own"
+                    },
+                    "priceGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "This specialist’s own, before any happy hour"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "durationMinutes",
+                    "priceGrosze"
+                  ],
+                  "additionalProperties": false
+                },
+                "times": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "start": {
+                        "type": "string",
+                        "description": "Instant, ISO 8601 UTC: what the booking takes"
+                      },
+                      "date": {
+                        "type": "string",
+                        "description": "Salon’s local date"
+                      },
+                      "time": {
+                        "type": "string",
+                        "description": "Salon’s local HH:MM"
+                      },
+                      "priceGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "What a visit at this time costs"
+                      },
+                      "discountPercent": {
+                        "nullable": true,
+                        "description": "The happy-hour discount of this very time; null = none",
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "start",
+                      "date",
+                      "time",
+                      "priceGrosze",
+                      "discountPercent"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "staffId",
+                "handle",
+                "name",
+                "photoUrl",
+                "specialties",
+                "customSpecialty",
+                "rating",
+                "reviewCount",
+                "service",
+                "times"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Only when not bookable: up to 10 others of the salon, each with up to 3 times"
+          }
+        },
+        "required": [
+          "staffId",
+          "handle",
+          "name",
+          "bookable",
+          "today",
+          "salon",
+          "profile",
+          "timesFor",
+          "times",
+          "timesCheckedUntil",
+          "others"
+        ],
+        "additionalProperties": false
+      },
       "Staff": {
         "type": "object",
         "properties": {
@@ -54718,6 +56035,10 @@
           "displayName": {
             "type": "string",
             "description": "Shown to clients"
+          },
+          "handle": {
+            "type": "string",
+            "description": "The end of the link to this specialist’s page, after the salon’s slug; made from the name once"
           },
           "bio": {
             "nullable": true,
@@ -54851,6 +56172,7 @@
           "locationId",
           "userId",
           "displayName",
+          "handle",
           "bio",
           "languages",
           "specialties",
@@ -55133,6 +56455,10 @@
               "type": "string",
               "description": "Shown to clients"
             },
+            "handle": {
+              "type": "string",
+              "description": "The end of the link to this specialist’s page, after the salon’s slug; made from the name once"
+            },
             "bio": {
               "nullable": true,
               "type": "string"
@@ -55265,6 +56591,7 @@
             "locationId",
             "userId",
             "displayName",
+            "handle",
             "bio",
             "languages",
             "specialties",
@@ -56431,6 +57758,247 @@
           "movements",
           "close",
           "unclosedDay"
+        ],
+        "additionalProperties": false
+      },
+      "TimeAlternatives": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "lost": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string"
+              },
+              "date": {
+                "type": "string",
+                "description": "Salon’s local date"
+              },
+              "time": {
+                "type": "string",
+                "description": "Salon’s local HH:MM"
+              }
+            },
+            "required": [
+              "start",
+              "date",
+              "time"
+            ],
+            "additionalProperties": false
+          },
+          "stillFree": {
+            "type": "boolean",
+            "description": "true = the time can be booked after all (given back meanwhile): offer it first"
+          },
+          "nearest": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string",
+                  "description": "Instant, ISO 8601 UTC: what the booking takes"
+                },
+                "date": {
+                  "type": "string",
+                  "description": "Salon’s local date"
+                },
+                "time": {
+                  "type": "string",
+                  "description": "Salon’s local HH:MM"
+                },
+                "priceGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "What a visit at this time costs"
+                },
+                "discountPercent": {
+                  "nullable": true,
+                  "description": "The happy-hour discount of this very time; null = none",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "staffId": {
+                  "type": "string"
+                },
+                "staffName": {
+                  "type": "string"
+                },
+                "durationMinutes": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "start",
+                "date",
+                "time",
+                "priceGrosze",
+                "discountPercent",
+                "staffId",
+                "staffName",
+                "durationMinutes"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Up to 3 nearest times of the chosen specialist (of anyone, when nobody was chosen): of the same day first, then up to 7 days later. Look at `date` for the heading"
+          },
+          "sameHour": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "staffId": {
+                  "type": "string"
+                },
+                "handle": {
+                  "type": "string",
+                  "description": "For the link to their page"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "photoUrl": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "specialties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "hairdresser",
+                      "barber",
+                      "nails",
+                      "cosmetologist",
+                      "brows_lashes",
+                      "makeup",
+                      "massage"
+                    ]
+                  }
+                },
+                "customSpecialty": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "rating": {
+                  "nullable": true,
+                  "type": "number"
+                },
+                "reviewCount": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "service": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "durationMinutes": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "This specialist’s own"
+                    },
+                    "priceGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "This specialist’s own, before any happy hour"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "durationMinutes",
+                    "priceGrosze"
+                  ],
+                  "additionalProperties": false
+                },
+                "times": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "start": {
+                        "type": "string",
+                        "description": "Instant, ISO 8601 UTC: what the booking takes"
+                      },
+                      "date": {
+                        "type": "string",
+                        "description": "Salon’s local date"
+                      },
+                      "time": {
+                        "type": "string",
+                        "description": "Salon’s local HH:MM"
+                      },
+                      "priceGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "What a visit at this time costs"
+                      },
+                      "discountPercent": {
+                        "nullable": true,
+                        "description": "The happy-hour discount of this very time; null = none",
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "start",
+                      "date",
+                      "time",
+                      "priceGrosze",
+                      "discountPercent"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "staffId",
+                "handle",
+                "name",
+                "photoUrl",
+                "specialties",
+                "customSpecialty",
+                "rating",
+                "reviewCount",
+                "service",
+                "times"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Up to 10 others free at exactly the lost time; `times` holds that one time"
+          }
+        },
+        "required": [
+          "today",
+          "timezone",
+          "currency",
+          "lost",
+          "stillFree",
+          "nearest",
+          "sameHour"
         ],
         "additionalProperties": false
       },

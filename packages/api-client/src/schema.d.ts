@@ -948,6 +948,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/locations/{slug}/nearest-time": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The nearest free time, for the first screen of the salon
+         * @description Asked for apart from the salon page, like free-today, so that the page never waits for it.
+         */
+        get: operations["PublicLocationsController_nearestTime"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/locations/{slug}/alternatives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The chosen time was taken: the nearest times and the same hour with others
+         * @description Reads only and changes nothing: the client chooses and holds the new time as usual. Every price and duration is that specialist’s own.
+         */
+        post: operations["PublicLocationsController_alternatives"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/locations/{slug}/specialists/{handle}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The page of one specialist of the salon
+         * @description By the handle of their link, by one they had before, or by the id (older links and printed QR codes). 404 only for somebody who never was in this salon: who no longer takes bookings gets bookable=false and other specialists, never where they went. Reviews: GET …/reviews?staffId=.
+         */
+        get: operations["PublicLocationsController_specialist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/locations": {
         parameters: {
             query?: never;
@@ -1372,7 +1432,7 @@ export interface paths {
         put?: never;
         /**
          * 3. Confirm with the code — the appointment is booked
-         * @description Returns manageToken for the "manage my appointment" link (also sent by email). signIn=true (web): also signs the client in to "My visits" on this device — the session cookie is set and signedIn is true; accountCreated says the email had no account before. "Dodaj produkt do wizyty": products (optional, up to 10) are put aside for the visit; the response lists what happened to each, and the booking succeeds even if some could not be.
+         * @description Returns manageToken for the "manage my appointment" link (also sent by email). signIn=true (web): also signs the client in to "My visits" on this device — the session cookie is set and signedIn is true; accountCreated says the email had no account before. With clientType=mobile (the client app) the session comes in `session` instead, once, and the visit counts as booked in the app. Only after a code sent by email. "Dodaj produkt do wizyty": products (optional, up to 10) are put aside for the visit; the response lists what happened to each, and the booking succeeds even if some could not be.
          */
         post: operations["PublicBookingController_confirm"];
         delete?: never;
@@ -1500,6 +1560,26 @@ export interface paths {
         put?: never;
         /** Client moves the appointment to another free time */
         post: operations["PublicBookingController_reschedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/locations/{slug}/booking-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A step of the booking, only to count it
+         * @description No name, address, device or client id is taken or kept; the random attemptId is deleted within a day. Send without waiting and ignore the answer. Choosing a time, codes, booking, lost times and ended holds are counted by the server: send attemptId with the hold.
+         */
+        post: operations["BookingFunnelController_add"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5913,6 +5993,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/booking-funnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where clients leave the booking: steps per salon or day, app and web, new and not
+         * @description Each attempt once per step, on the salon’s local day of its first step.
+         */
+        get: operations["AdminBookingFunnelController_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/locations/currency-review": {
         parameters: {
             query?: never;
@@ -6761,6 +6861,22 @@ export interface components {
             signedIn: boolean;
             /** @description True when that sign-in made the account ("Masz teraz konto"); false for an email that already had one, or without a sign-in */
             accountCreated: boolean;
+            /** @description The client app only (signIn with clientType "mobile") and only after a code sent by email: the same session as from /v1/client/auth/verify. Given once: a repeated request with the same Idempotency-Key gets the booking without it, then sign in with a code as usual */
+            session?: {
+                /** @description Keep it in the Keychain/Keystore and send as `Authorization: Bearer` */
+                token: string;
+                expiresAt: string;
+                person: {
+                    id: string;
+                    email: string;
+                    /** @enum {string} */
+                    locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
+                    /** @description «Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push) */
+                    receiveVisitSummary: boolean;
+                    /** @description "Mój dzień urodzin": the day and month the client typed ("MM-DD", no year); null = not given */
+                    birthday: string | null;
+                };
+            };
             /** @description "Dodaj produkt do wizyty": what happened to each product sent in `products`, in the same order; left out when none were sent. The booking succeeds even when some could not be put aside */
             products?: ({
                 productId: string;
@@ -6788,6 +6904,41 @@ export interface components {
                  */
                 status: "not_available";
             })[];
+        };
+        BookingFunnel: {
+            from: string;
+            to: string;
+            items: {
+                salon: {
+                    slug: string;
+                    name: string;
+                } | null;
+                /** @description The salon’s local day of the first step */
+                day: string | null;
+                /** @enum {string} */
+                source: "app" | "web";
+                /** @enum {string} */
+                audience: "new" | "returning" | "unknown";
+                salonOpened: number;
+                started: number;
+                timesShown: number;
+                /** @description Attempts that met "no free times" at least once */
+                noTimes: number;
+                timeChosen: number;
+                detailsOpened: number;
+                /** @description Clients already signed in need no code */
+                codeSent: number;
+                codeRight: number;
+                booked: number;
+                /** @description Visits booked online on these days that took place so far: from the visits themselves, not from steps */
+                came: number;
+                /** @description How many times the chosen time was already taken */
+                timeLost: number;
+                /** @description How many held times ran out */
+                holdExpired: number;
+                /** @description From the first step to booked */
+                averageBookingSeconds: number | null;
+            }[];
         };
         Calendar: {
             location: {
@@ -7134,6 +7285,21 @@ export interface components {
             }[];
             /** @description A salon keeps its limit on online booking for 24 months, without the name; not said which */
             banKept: boolean;
+        };
+        ClientAppSession: {
+            /** @description Keep it in the Keychain/Keystore and send as `Authorization: Bearer` */
+            token: string;
+            expiresAt: string;
+            person: {
+                id: string;
+                email: string;
+                /** @enum {string} */
+                locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
+                /** @description «Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push) */
+                receiveVisitSummary: boolean;
+                /** @description "Mój dzień urodzin": the day and month the client typed ("MM-DD", no year); null = not given */
+                birthday: string | null;
+            };
         };
         ClientAppointment: {
             id: string;
@@ -9551,6 +9717,8 @@ export interface components {
             listPriceGrosze: number | null;
             /** @description Task 16: the happy-hour discount */
             happyHourPercent: number | null;
+            /** @description Once booked, the client can move or cancel the visit online until then */
+            changeableUntil: string;
             /** @description ISO 4217; prices are in hundredths of it */
             currency: string;
         };
@@ -11615,6 +11783,8 @@ export interface components {
             /** @description ISO 4217; prices are in hundredths of it */
             currency: string;
             defaultLocale: string;
+            /** @description Clients can book from today to today + this many days (today = todayHours.date). Ask for free times in ranges of at most 31 days */
+            bookingHorizonDays: number;
             /** @description Languages the salon speaks with clients, in the salon’s order */
             languages: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
             /** @description What the salon writes about itself */
@@ -11699,6 +11869,8 @@ export interface components {
             }[];
             staff: {
                 id: string;
+                /** @description The end of the link to their page: does not change with the name */
+                handle: string;
                 portfolio?: {
                     id: string;
                     url: string;
@@ -11727,6 +11899,30 @@ export interface components {
                 /** @description Task 384: number of their reviews; 0 with no stars */
                 reviewCount: number;
             }[];
+        };
+        PublicNearestTime: {
+            /** @description The date at the salon now, YYYY-MM-DD: for "today", "tomorrow" */
+            today: string;
+            currency: string;
+            /** @description For the service booked most in this salon in the last 90 days (else the first on the list). null = no free time within 7 days: show nothing */
+            nearest: {
+                /** @description Instant, ISO 8601 UTC: what the booking takes */
+                start: string;
+                /** @description Salon’s local date */
+                date: string;
+                /** @description Salon’s local HH:MM */
+                time: string;
+                /** @description What a visit at this time costs */
+                priceGrosze: number;
+                /** @description The happy-hour discount of this very time; null = none */
+                discountPercent: number | null;
+                serviceId: string;
+                serviceName: string;
+                staffId: string;
+                staffName: string;
+                /** @description This specialist’s own */
+                durationMinutes: number;
+            } | null;
         };
         PublicReviews: {
             /** @description false: the salon does not collect reviews (nothing to show) */
@@ -12729,6 +12925,37 @@ export interface components {
             }[];
             nextBefore: string | null;
         };
+        SalonSpecialistTimes: {
+            staffId: string;
+            /** @description For the link to their page */
+            handle: string;
+            name: string;
+            photoUrl: string | null;
+            specialties: ("hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage")[];
+            customSpecialty: string | null;
+            rating: number | null;
+            reviewCount: number;
+            service: {
+                id: string;
+                name: string;
+                /** @description This specialist’s own */
+                durationMinutes: number;
+                /** @description This specialist’s own, before any happy hour */
+                priceGrosze: number;
+            };
+            times: {
+                /** @description Instant, ISO 8601 UTC: what the booking takes */
+                start: string;
+                /** @description Salon’s local date */
+                date: string;
+                /** @description Salon’s local HH:MM */
+                time: string;
+                /** @description What a visit at this time costs */
+                priceGrosze: number;
+                /** @description The happy-hour discount of this very time; null = none */
+                discountPercent: number | null;
+            }[];
+        };
         SalonWaitlist: {
             /** @description The first day listed (YYYY-MM-DD) */
             from: string;
@@ -13209,6 +13436,108 @@ export interface components {
             /** @description Task 16: the salon's happy-hour discount at this time — for the chosen staff member, or the smallest one among those free (a visit gets at least it); null = none */
             discountPercent: number | null;
         };
+        SpecialistPage: {
+            staffId: string;
+            /** @description The current one: replace an older one in the address with it */
+            handle: string;
+            name: string;
+            /** @description false = "już tu nie przyjmuje": only the name is given, show `others` and the salon */
+            bookable: boolean;
+            /** @description The date at the salon now, YYYY-MM-DD */
+            today: string;
+            salon: {
+                slug: string;
+                name: string;
+                addressLine: string;
+                city: string;
+                postalCode: string;
+                state: string | null;
+                phone: string | null;
+                timezone: string;
+                currency: string;
+                /** @description The cover */
+                photoUrl: string | null;
+            };
+            /** @description null when not bookable */
+            profile: {
+                photoUrl: string | null;
+                bio: string | null;
+                languages: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
+                /** @description Main one first */
+                specialties: ("hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage")[];
+                customSpecialty: string | null;
+                skills: ("curly_hair" | "long_hair" | "fade" | "beard_styling" | "kids" | "blonde" | "grey_coverage" | "nail_art" | "sensitive_skin")[];
+                /** @description As on the salon page */
+                rating: number | null;
+                reviewCount: number;
+                works: {
+                    id: string;
+                    url: string;
+                    caption: string;
+                    serviceName: string;
+                }[];
+                /** @description In the order of the price list */
+                services: {
+                    id: string;
+                    name: string;
+                    description: string | null;
+                    photoUrl: string | null;
+                    /** @description This specialist’s own */
+                    priceGrosze: number;
+                    /** @description This specialist’s own */
+                    durationMinutes: number;
+                }[];
+            } | null;
+            /** @description The service of `times`: the one asked for, else the one booked with this specialist most in the last 90 days, else the first */
+            timesFor: string | null;
+            /** @description Up to 3 nearest */
+            times: {
+                /** @description Instant, ISO 8601 UTC: what the booking takes */
+                start: string;
+                /** @description Salon’s local date */
+                date: string;
+                /** @description Salon’s local HH:MM */
+                time: string;
+                /** @description What a visit at this time costs */
+                priceGrosze: number;
+                /** @description The happy-hour discount of this very time; null = none */
+                discountPercent: number | null;
+            }[];
+            /** @description Free times were looked for up to this day; later ones may exist */
+            timesCheckedUntil: string;
+            /** @description Only when not bookable: up to 10 others of the salon, each with up to 3 times */
+            others: {
+                staffId: string;
+                /** @description For the link to their page */
+                handle: string;
+                name: string;
+                photoUrl: string | null;
+                specialties: ("hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage")[];
+                customSpecialty: string | null;
+                rating: number | null;
+                reviewCount: number;
+                service: {
+                    id: string;
+                    name: string;
+                    /** @description This specialist’s own */
+                    durationMinutes: number;
+                    /** @description This specialist’s own, before any happy hour */
+                    priceGrosze: number;
+                };
+                times: {
+                    /** @description Instant, ISO 8601 UTC: what the booking takes */
+                    start: string;
+                    /** @description Salon’s local date */
+                    date: string;
+                    /** @description Salon’s local HH:MM */
+                    time: string;
+                    /** @description What a visit at this time costs */
+                    priceGrosze: number;
+                    /** @description The happy-hour discount of this very time; null = none */
+                    discountPercent: number | null;
+                }[];
+            }[];
+        };
         Staff: {
             id: string;
             locationId: string;
@@ -13216,6 +13545,8 @@ export interface components {
             userId: string | null;
             /** @description Shown to clients */
             displayName: string;
+            /** @description The end of the link to this specialist’s page, after the salon’s slug; made from the name once */
+            handle: string;
             bio: string | null;
             languages: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
             /** @description What the specialist does, main one first; shown to clients */
@@ -13306,6 +13637,8 @@ export interface components {
             userId: string | null;
             /** @description Shown to clients */
             displayName: string;
+            /** @description The end of the link to this specialist’s page, after the salon’s slug; made from the name once */
+            handle: string;
             bio: string | null;
             languages: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
             /** @description What the specialist does, main one first; shown to clients */
@@ -13642,6 +13975,68 @@ export interface components {
             } | null;
             /** @description Task 239: the latest earlier day (up to 14 days back) on which the till had cash — visits paid in cash, cash put in or taken out — when its till was not counted; null when it was or there was none */
             unclosedDay: string | null;
+        };
+        TimeAlternatives: {
+            today: string;
+            timezone: string;
+            currency: string;
+            lost: {
+                start: string;
+                /** @description Salon’s local date */
+                date: string;
+                /** @description Salon’s local HH:MM */
+                time: string;
+            };
+            /** @description true = the time can be booked after all (given back meanwhile): offer it first */
+            stillFree: boolean;
+            /** @description Up to 3 nearest times of the chosen specialist (of anyone, when nobody was chosen): of the same day first, then up to 7 days later. Look at `date` for the heading */
+            nearest: {
+                /** @description Instant, ISO 8601 UTC: what the booking takes */
+                start: string;
+                /** @description Salon’s local date */
+                date: string;
+                /** @description Salon’s local HH:MM */
+                time: string;
+                /** @description What a visit at this time costs */
+                priceGrosze: number;
+                /** @description The happy-hour discount of this very time; null = none */
+                discountPercent: number | null;
+                staffId: string;
+                staffName: string;
+                durationMinutes: number;
+            }[];
+            /** @description Up to 10 others free at exactly the lost time; `times` holds that one time */
+            sameHour: {
+                staffId: string;
+                /** @description For the link to their page */
+                handle: string;
+                name: string;
+                photoUrl: string | null;
+                specialties: ("hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage")[];
+                customSpecialty: string | null;
+                rating: number | null;
+                reviewCount: number;
+                service: {
+                    id: string;
+                    name: string;
+                    /** @description This specialist’s own */
+                    durationMinutes: number;
+                    /** @description This specialist’s own, before any happy hour */
+                    priceGrosze: number;
+                };
+                times: {
+                    /** @description Instant, ISO 8601 UTC: what the booking takes */
+                    start: string;
+                    /** @description Salon’s local date */
+                    date: string;
+                    /** @description Salon’s local HH:MM */
+                    time: string;
+                    /** @description What a visit at this time costs */
+                    priceGrosze: number;
+                    /** @description The happy-hour discount of this very time; null = none */
+                    discountPercent: number | null;
+                }[];
+            }[];
         };
         TimeBlock: {
             id: string;
@@ -15578,6 +15973,7 @@ export interface operations {
                     skills?: ("curly_hair" | "long_hair" | "fade" | "beard_styling" | "kids" | "blonde" | "grey_coverage" | "nail_art" | "sensitive_skin")[];
                     active?: boolean;
                     sortOrder?: number;
+                    handle?: string;
                     version: number;
                 };
             };
@@ -15990,6 +16386,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicFreeToday"];
+                };
+            };
+        };
+    };
+    PublicLocationsController_nearestTime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicNearestTime"];
+                };
+            };
+        };
+    };
+    PublicLocationsController_alternatives: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    serviceId: string;
+                    /**
+                     * Format: uuid
+                     * @description The chosen specialist; omit for "anyone"
+                     */
+                    staffId?: string;
+                    /**
+                     * Format: date-time
+                     * @description The time that was lost
+                     */
+                    start: string;
+                    /** @description The time this client still holds (changing the time): it does not count as taken */
+                    holdToken?: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeAlternatives"];
+                };
+            };
+        };
+    };
+    PublicLocationsController_specialist: {
+        parameters: {
+            query?: {
+                /** @description The service of `times` */
+                serviceId?: unknown;
+            };
+            header?: never;
+            path: {
+                slug: string;
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpecialistPage"];
                 };
             };
         };
@@ -16790,6 +17272,8 @@ export interface operations {
                     channel?: string;
                     /** Format: uuid */
                     channelStaffId?: string;
+                    /** Format: uuid */
+                    attemptId?: string;
                 };
             };
         };
@@ -16892,6 +17376,11 @@ export interface operations {
                     code: string;
                     /** @default false */
                     signIn?: boolean;
+                    /**
+                     * @default web
+                     * @enum {string}
+                     */
+                    clientType?: "web" | "mobile";
                     wishes?: {
                         mood?: ("chat" | "quiet" | "relax") | null;
                         drink?: ("coffee" | "tea" | "water" | "none") | null;
@@ -17107,6 +17596,41 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PublicAppointment"];
                 };
+            };
+        };
+    };
+    BookingFunnelController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description A random UUID made for this one attempt to book: never a device, client or visit id
+                     */
+                    attemptId: string;
+                    /** @enum {string} */
+                    step: "salon_opened" | "started" | "times_shown" | "no_times" | "details_opened";
+                    /** @enum {string} */
+                    source: "app" | "web";
+                    /** @description The client is known to have been to this salon; omit when not known */
+                    returning?: boolean;
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -24650,6 +25174,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EmailsRequeued"];
+                };
+            };
+        };
+    };
+    AdminBookingFunnelController_report: {
+        parameters: {
+            query: {
+                /** @description Only this salon (slug) */
+                salon?: unknown;
+                by?: "total" | "salon" | "day";
+                to: unknown;
+                from: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingFunnel"];
                 };
             };
         };

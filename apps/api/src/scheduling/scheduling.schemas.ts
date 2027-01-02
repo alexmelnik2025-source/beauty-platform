@@ -113,7 +113,18 @@ export const createStaffSchema = z.object({
 });
 
 export const updateStaffSchema = z
-  .object(staffFields)
+  .object({
+    ...staffFields,
+    /** Only when the salon asks for another link; the previous one keeps working. */
+    handle: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .min(2)
+      .max(40)
+      .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'small Latin letters, digits and single dashes')
+      .refine((v) => !z.uuid().safeParse(v).success, 'not an id'),
+  })
   .partial()
   .extend({ version: z.number().int().min(1) });
 
