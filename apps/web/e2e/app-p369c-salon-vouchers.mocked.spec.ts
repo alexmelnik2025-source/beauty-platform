@@ -145,7 +145,8 @@ test('an order paid elsewhere moves from search into the empty voucher list and 
   const refresh = page.waitForResponse('**/v1/auth/refresh');
   await button(pl.retry).click();
   expect((await refresh).ok()).toBe(true);
-  await expect(page.getByText(voucher.code + ' · ' + v.statusActive)).toBeVisible();
+  // The opened card and its row in the list.
+  await expect(page.getByText(voucher.code + ' · ' + v.statusActive)).toHaveCount(2);
   await expect(page.getByTestId('offline-banner')).toHaveCount(0);
   expect(reads).toBe(3);
   expect(attempts).toEqual([auditBase + '/gift-voucher-orders/' + selected.id + '/pay']);
