@@ -12,8 +12,10 @@ export const lt: Dictionary = {
     agreement: 'Sutinku su atskirai gauta pardavėjo sutartimi (versija {version}).',
     accepted: 'Sutartis v{version} priimta {date}',
     consent: 'Patvirtinkite, kad sutinkate su sutartimi.',
-    submit: 'Siųsti patikrai',
-    saved: 'Profilis išsiųstas patikrai.',
+    submit: 'Išsaugoti profilį',
+    saved: 'Profilis išsaugotas.',
+    submitForReview: 'Siųsti patikrai',
+    sentForReview: 'Profilis išsiųstas patikrai.',
     warning: 'Išsiuntus pakeitimus, pasiūlymai dings iš Market, kol bus patikrinti iš naujo.',
     reload: 'Duomenys pasikeitė. Įkelkite profilį iš naujo.',
     statuses: {
@@ -1097,6 +1099,8 @@ export const lt: Dictionary = {
       massage: 'Masažas',
     },
     active: 'Priima klientus',
+    activeAccessHint:
+      'Išjungus šią parinktį specialistas taip pat negalės prisijungti prie salono valdymo skydelio. Savininkas ir vadovas išsaugos prieigą.',
     activeOn: 'Klientai gali rezervuoti laiką pas šį asmenį.',
     activeOff: 'Išjungta – klientai jo nemato. Grafikas ir vizitai lieka.',
     inactive: 'nepriima',
@@ -2429,7 +2433,9 @@ export const lt: Dictionary = {
     more: 'Rodyti senesnius',
     system: 'Sistema',
     day: 'diena: {date}',
+    exportRows: 'Eilučių skaičius: {count}',
     actions: {
+      'visits.exported': 'Atsisiųstas vizitų failas',
       'counter_sale.created': 'Pardavimas be vizito',
       'counter_sale.cancelled': 'Atšauktas pardavimas be vizito',
       'organization.created': 'Sukurta įmonė',

@@ -5,7 +5,7 @@ import type { MembershipContext } from '../../common/request-context';
 import type { ShopIntegration, ShopSyncRun, ShopSyncTrigger } from '../../generated/prisma/client';
 import { LocationAccessService } from '../../organizations/location-access.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { cardIdsByEan, conflictReason, eanCards, requestReview } from '../catalog-ean';
+import { eanCards } from '../catalog-ean';
 import { offerFields } from '../import-fields';
 import { productMarket } from '../country-settings';
 import {
@@ -39,7 +39,9 @@ import {
   normalEan,
   plainText,
   productConflict,
+  reviewBaseProduct,
   sellerMarket,
+  sellerPreview,
   stockMoved,
   upsertSellerProduct,
 } from './seller-products';
@@ -99,11 +101,9 @@ const baseRef = (inventoryId: string, productId: string) => `base:${inventoryId}
 const toGrosze = (price: number | undefined): number | null =>
   price === undefined || price < 0 || price > MAX_PRICE ? null : inHundredths(price) || null;
 
-/** Stock in the chosen warehouse; null = the product is not kept there (the salon does not count). */
-const toStock = (stock: Record<string, number>, warehouseId: string): number | null => {
-  const value = stock[warehouseId];
-  return value === undefined ? null : Math.min(100_000, Math.max(0, Math.floor(value)));
-};
+/** Missing from the chosen warehouse means zero available, never untracked stock. */
+const toStock = (stock: Record<string, number>, warehouseId: string): number =>
+  Math.min(100_000, Math.max(0, Math.floor(stock[warehouseId] ?? 0)));
 
 /**
  * Pieces of each product (by `externalRef`) that Base already took off its own stock for our
@@ -136,8 +136,7 @@ async function inOpenBaseOrders(
 }
 
 /** Stock read from Base plus the pieces of our open orders in it (see `inOpenBaseOrders`). */
-const withOpenOrders = (stock: number | null, inOrders = 0): number | null =>
-  stock === null ? null : Math.min(100_000, stock + inOrders);
+const withOpenOrders = (stock: number, inOrders = 0): number => Math.min(100_000, stock + inOrders);
 
 type Configured = ShopIntegration & {
   inventoryId: string;
@@ -348,33 +347,33 @@ export class ShopIntegrationsService {
       query.page,
     );
     const refs = listed.map((p) => baseRef(integration.inventoryId, p.id));
-    const [imported, cardOf] = await Promise.all([
-      this.prisma.product.findMany({
-        where: { locationId, externalRef: { in: refs } },
-        select: { id: true, externalRef: true, catalogProductId: true },
-      }),
-      cardIdsByEan(
-        this.prisma,
-        listed.map((p) => normalEan(p.ean)),
-      ),
+    const [preview, reviews] = await Promise.all([
+      sellerPreview(this.prisma, locationId, listed, (p) => baseRef(integration.inventoryId, p.id)),
+      this.prisma.$queryRaw<{ ref: string; ean: string; name: string }[]>`
+        SELECT evidence->>'key' AS ref, ean, evidence->>'name' AS name
+        FROM catalog_request
+        WHERE location_id = ${locationId} AND status = 'pending' AND reason = 'name'
+          AND evidence->>'source' = 'Base' AND evidence->>'key' = ANY(${refs}::text[])`,
     ]);
-    const byRef = new Map(imported.map((p) => [p.externalRef, p]));
+    // A previous request does not apply after the name or code changes again.
+    const reviewKey = (ref: string, ean: string | null, name: string) =>
+      JSON.stringify([ref, ean, cut(name, 120)]);
+    const pending = new Set(reviews.map((r) => reviewKey(r.ref, r.ean, r.name)));
     return {
       page: query.page,
       hasMore: listed.length >= BASE_PAGE_SIZE,
       // Base may list one product under two keys: the seller ticks it once.
-      products: [...new Map(listed.map((p) => [p.id, p])).values()].map((p: BaseListedProduct) => {
-        const mine = byRef.get(baseRef(integration.inventoryId, p.id));
-        const ean = normalEan(p.ean);
+      products: [...new Map(listed.map((p) => [p.id, p])).values()].map((p) => {
+        const offer = preview(p);
+        const key = reviewKey(baseRef(integration.inventoryId, p.id), offer.ean, p.name);
         return {
           externalId: p.id,
           name: p.name,
-          ean,
+          ...offer,
           sku: p.sku,
           priceGrosze: toGrosze(p.prices[integration.priceGroupId]),
           stock: toStock(p.stock, integration.warehouseId),
-          importedProductId: mine?.id ?? null,
-          catalogProductId: mine?.catalogProductId ?? cardOf(ean),
+          ...(pending.has(key) ? { nameReviewPending: true } : {}),
         };
       }),
     };
@@ -489,7 +488,7 @@ export class ShopIntegrationsService {
           brand: product.manufacturerId
             ? cut(makers.get(product.manufacturerId) ?? '', 60) || null
             : null,
-          ean: normalEan(product.ean),
+          ean: product.ean,
           description: plainText(product.description, 2000),
           priceGrosze,
           stockQuantity: withOpenOrders(
@@ -731,26 +730,19 @@ export class ShopIntegrationsService {
             },
           });
           if (!current) return false;
+          // A mistyped code is no reason to stop the price and stock of a linked product.
           const ean = normalEan(found?.ean ?? null);
           if (found && ean && current.catalogProductId) {
             const matches = await eanCards(tx, ean);
-            const reason = await conflictReason(tx, matches, found, current.catalogProductId);
-            if (reason) {
-              const decision = await requestReview(
-                tx,
-                integration.locationId,
-                userId,
-                ean,
-                reason,
-                matches,
-                {
-                  source: 'Base',
-                  key: product.externalRef,
-                  name: found.name,
-                },
-              );
-              if (decision !== 'approved') return false;
-            }
+            const review = await reviewBaseProduct(
+              tx,
+              integration.locationId,
+              userId,
+              current,
+              matches,
+              { ...found, ean, externalRef: baseRef(integration.inventoryId, found.id) },
+            );
+            if (review === 'blocked') return false;
           }
           const managed = await offerFields(tx, current);
           const regular = current.priceAfterPromotionGrosze ?? current.priceGrosze;

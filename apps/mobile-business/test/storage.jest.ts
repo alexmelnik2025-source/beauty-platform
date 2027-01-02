@@ -34,6 +34,14 @@ function setup(os: string) {
 }
 
 describe.each(['web', 'ios', 'android'])('%s storage', (os) => {
+  it('hides first steps for this person and salon only', async () => {
+    const { readSetupHidden, hideSetup } = setup(os);
+    await hideSetup('anna', 'salon');
+    expect(await readSetupHidden('anna', 'salon')).toBe(true);
+    expect(await readSetupHidden('anna', 'other')).toBe(false);
+    expect(await readSetupHidden('ola', 'salon')).toBe(false);
+  });
+
   it('remembers "my calendar" per person and salon, also after signing out', async () => {
     const { tokenStore, readOwnCalendar, saveOwnCalendar, data } = setup(os);
     expect(await readOwnCalendar('anna', 'salon')).toBe(false);

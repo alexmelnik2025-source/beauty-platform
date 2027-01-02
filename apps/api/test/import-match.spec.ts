@@ -132,10 +132,18 @@ describe('Reading odd files', () => {
 
   it('takes the code of a barcode as spreadsheets write it, and no placeholder', () => {
     expect(normalEan(' 590 1234-123457 ')).toBe('5901234123457');
-    expect(normalEan("'0859104005020")).toBe('0859104005020');
-    expect(normalEan('="0859104005020"')).toBe('0859104005020');
+    expect(normalEan("'0859104005028")).toBe('0859104005028');
+    expect(normalEan('="0859104005028"')).toBe('0859104005028');
     expect(normalEan('0000000000000')).toBeNull();
   });
+
+  it.each(['96385075', '720171984954', '0720171984954', '00720171984954', '1234', 'bad'])(
+    'does not use invalid EAN %s for matching or treat it as a missing code',
+    (code) => {
+      expect(normalEan(code)).toBeUndefined();
+      expect(normalEan(null)).toBeNull();
+    },
+  );
 
   it('never cuts an emoji in half', () => {
     expect(cut('x'.repeat(119) + '🧴', 120)).toBe('x'.repeat(119));
@@ -264,22 +272,22 @@ describe('Importing', () => {
 
   it('joins one product when the file writes its barcode with other leading zeros', async () => {
     const card = await ctx.prisma.catalogProduct.create({
-      data: { name: 'Olejek', ean: '0859104005020' },
+      data: { name: 'Olejek', ean: '0859104005028' },
     });
     const own = await ctx
       .http()
       .post(`${base}/products`)
       .set(owner.auth)
-      .send({ name: 'Mój olejek', barcode: '0859104005020', priceGrosze: 100, stockQuantity: 1 })
+      .send({ name: 'Mój olejek', barcode: '0859104005028', priceGrosze: 100, stockQuantity: 1 })
       .expect(201);
     // Excel drops the first zero.
     const { preview, result } = await importFile(
-      'SKU;Nazwa;EAN;Cena;Stan\nOIL;Olejek;859104005020;45,50 zł;4',
+      'SKU;Nazwa;EAN;Cena;Stan\nOIL;Olejek;859104005028;45,50 zł;4',
     );
     expect(preview.products[0].catalogProductId).toBe(card.id);
     expect(result).toMatchObject({ created: 0, updated: 1, cardsMatched: 1, skipped: [] });
     expect(await ctx.prisma.product.findMany()).toMatchObject([
-      { id: own.body.id, barcode: '0859104005020', priceGrosze: 4550, stockQuantity: 4 },
+      { id: own.body.id, barcode: '0859104005028', priceGrosze: 4550, stockQuantity: 4 },
     ]);
   });
 
@@ -403,7 +411,11 @@ describe('Importing', () => {
   });
 
   it('lets two people import the same file at once', async () => {
-    const rows = Array.from({ length: 12 }, (_, i) => `S${i};Wosk ${i};${59012341230 + i}00;5;3`);
+    const rows = Array.from({ length: 12 }, (_, i) => {
+      const prefix = String(590123412300 + i);
+      const sum = [...prefix].reduce((n, d, j) => n + Number(d) * (j % 2 ? 3 : 1), 0);
+      return `S${i};Wosk ${i};${prefix}${(10 - (sum % 10)) % 10};5;3`;
+    });
     const file = ['SKU;Nazwa;EAN;Cena;Stan', ...rows].join('\n');
     const { body } = await upload(file).expect(201);
     const keys = rows.map((_, i) => `S${i}`);

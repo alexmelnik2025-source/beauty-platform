@@ -91,6 +91,7 @@ import { BUSY_STATUSES } from '../scheduling/slots';
 import { offerFor } from '../scheduling/staff-prices';
 import { moveChosenToVisit } from '../shop/put-aside';
 import { inWindow } from '../waitlist/waitlist-rules';
+import { visibleCustomers } from './customer-visibility';
 import { birthdayWindow, customerAnonymized, lockCustomerPhone } from './customers.service';
 
 type Loaded = Appointment & {
@@ -1496,7 +1497,7 @@ export class AppointmentsService {
         'The client is no longer waiting. Reload the list',
       );
     }
-    return this.customerByEmail(tx, m.organizationId, {
+    return this.customerByEmail(tx, m, userId, {
       name: entry.name,
       phone: entry.phone,
       email: entry.email,
@@ -1511,22 +1512,9 @@ export class AppointmentsService {
     input: CreateAppointmentInput,
   ): Promise<Customer> {
     const { organizationId } = m;
-    // Match CustomersService.visibleTo before this booking itself makes the card visible.
-    const visible: Prisma.CustomerWhereInput = {
-      organizationId,
-      appointments:
-        m.role === 'owner'
-          ? undefined
-          : {
-              some: {
-                locationId: { in: m.locationIds },
-                staff: worksWithAllVisits(m.permissions) ? undefined : { userId },
-              },
-            },
-    };
     if (input.customerId) {
       const existing = await tx.customer.findFirst({
-        where: { ...visible, id: input.customerId },
+        where: { ...visibleCustomers(m, userId), id: input.customerId },
       });
       if (!existing) throw notFound('Customer');
       if (existing.anonymizedAt) throw customerAnonymized();
@@ -1534,12 +1522,12 @@ export class AppointmentsService {
     }
     const contact = input.customer!;
     if (contact.email)
-      return this.customerByEmail(tx, organizationId, { ...contact, email: contact.email });
+      return this.customerByEmail(tx, m, userId, { ...contact, email: contact.email });
     // An empty phone means "left no number", not a number that several people share.
     if (contact.phone && m.permissions.viewClientContacts) {
       await lockCustomerPhone(tx, organizationId, contact.phone);
       const matches = await tx.customer.findMany({
-        where: { ...visible, phone: contact.phone, anonymizedAt: null },
+        where: { ...visibleCustomers(m, userId), phone: contact.phone, anonymizedAt: null },
         take: 2,
       });
       // The salon can explicitly allow a shared phone. Never pick an arbitrary card.
@@ -1550,16 +1538,27 @@ export class AppointmentsService {
 
   private async customerByEmail(
     tx: Prisma.TransactionClient,
-    organizationId: string,
-    c: Required<NonNullable<CreateAppointmentInput['customer']>>,
+    m: MembershipContext,
+    userId: string,
+    contact: Required<NonNullable<CreateAppointmentInput['customer']>>,
   ): Promise<Customer> {
+    const { organizationId } = m;
     // A booking is not a card edit. Concurrent bookings with the same new email
     // can share the winning insert without overwriting its contact details.
-    await tx.customer.createMany({ data: [{ organizationId, ...c }], skipDuplicates: true });
-    const card = await tx.customer.findUniqueOrThrow({
-      where: { organizationId_email: { organizationId, email: c.email } },
+    const [created] = await tx.customer.createManyAndReturn({
+      data: [{ organizationId, ...contact }],
+      skipDuplicates: true,
     });
-    return this.bans.putOnSalonsCard(tx, card);
+    if (created) return this.bans.putOnSalonsCard(tx, created);
+    if (m.permissions.viewClientContacts) {
+      const match = await tx.customer.findFirst({
+        where: { ...visibleCustomers(m, userId), email: contact.email, anonymizedAt: null },
+      });
+      if (match) return this.bans.putOnSalonsCard(tx, match);
+    }
+    // The address belongs to a card this person may not see, and it is unique in the organization:
+    // the visit gets a card of its own, without the address. Never fall back to a phone match.
+    return tx.customer.create({ data: { organizationId, ...contact, email: null } });
   }
 
   private async scheduleClientNotifications(

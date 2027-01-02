@@ -9,11 +9,17 @@ export type Promo = PromoCodeList[number];
 /** The server accepts no larger limit. */
 const MAX_USES = 1_000_000;
 export function promoDraft(current?: Promo) {
+  const percent = current?.amountGrosze == null;
+  const discount = percent ? current?.percent : current.amountGrosze;
+  // Never reinterpret a percentage as money if the response contains both units.
+  let value = '';
+  if (discount != null && Number.isSafeInteger(discount) && (percent || current?.percent == null))
+    value = percent ? String(discount) : tipInput(discount);
   return {
     current,
     code: current?.code ?? '',
-    value: current?.percent ? String(current.percent) : tipInput(current?.amountGrosze ?? 0),
-    percent: !current?.amountGrosze,
+    value,
+    percent,
     serviceIds: current?.serviceIds ?? [],
     until: current?.validUntil ?? '',
     firstVisitOnly: current?.firstVisitOnly ?? false,

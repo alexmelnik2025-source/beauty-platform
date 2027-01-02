@@ -23,8 +23,10 @@ export const pl = {
     agreement: 'Akceptuję otrzymaną osobno umowę sprzedawcy (wersja {version}).',
     accepted: 'Umowa v{version} przyjęta {date}',
     consent: 'Potwierdź akceptację umowy.',
-    submit: 'Wyślij do weryfikacji',
-    saved: 'Profil wysłany do weryfikacji.',
+    submit: 'Zapisz profil',
+    saved: 'Profil zapisany.',
+    submitForReview: 'Wyślij do weryfikacji',
+    sentForReview: 'Profil wysłany do weryfikacji.',
     warning: 'Po wysłaniu zmian oferty znikną z Market do ponownej weryfikacji.',
     reload: 'Dane się zmieniły. Wczytaj profil ponownie.',
     statuses: {
@@ -416,6 +418,7 @@ export const pl = {
     coordinatesInvalid: 'Wpisz dwie liczby oddzielone przecinkiem, np. 52.23251, 20.95634.',
   },
   firstSteps: {
+    hide: 'Ukryj pierwsze kroki',
     title: 'Pierwsze kroki',
     lead: 'Do rezerwacji online zostało kroków: {n}.',
     doneLabel: 'zrobione',
@@ -1116,7 +1119,9 @@ export const pl = {
     more: 'Pokaż starsze',
     system: 'System',
     day: 'dzień: {date}',
+    exportRows: 'Liczba wierszy: {count}',
     actions: {
+      'visits.exported': 'Pobrano plik wizyt',
       'counter_sale.created': 'Sprzedaż bez wizyty',
       'counter_sale.cancelled': 'Anulowano sprzedaż bez wizyty',
       'seller.status_changed': 'Zmieniono status weryfikacji sprzedawcy',
@@ -1703,6 +1708,8 @@ export const pl = {
     displayName: 'Imię widoczne dla klientów',
     bio: 'O specjaliście',
     active: 'Przyjmuje wizyty',
+    activeAccessHint:
+      'Po wyłączeniu specjalista nie zaloguje się też do panelu salonu. Właściciel i menedżer zachowają dostęp.',
     services: 'Wykonuje usługi',
     hours: 'Godziny pracy',
     dayOff: 'Nie pracuje',
@@ -2810,6 +2817,7 @@ export const pl = {
     untickAll: 'Odznacz wszystkie',
     noPrice: 'brak ceny',
     pieces: '{n} szt.',
+    nameReviewPending: 'Nazwa w trakcie weryfikacji',
     alreadyHere: 'już w salonie',
     inCatalogue: 'jest w katalogu',
     alsoOnline: 'też online w Sklepie',

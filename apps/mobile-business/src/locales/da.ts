@@ -12,8 +12,10 @@ export const da: Dictionary = {
     agreement: 'Jeg accepterer den sælgeraftale, jeg har modtaget separat (version {version}).',
     accepted: 'Aftale v{version} accepteret {date}',
     consent: 'Bekræft, at du accepterer aftalen.',
-    submit: 'Send til godkendelse',
-    saved: 'Profilen er sendt til godkendelse.',
+    submit: 'Gem profil',
+    saved: 'Profilen er gemt.',
+    submitForReview: 'Send til godkendelse',
+    sentForReview: 'Profilen er sendt til godkendelse.',
     warning: 'Når du sender ændringer, skjules dine varer i Market, indtil de er godkendt igen.',
     reload: 'Oplysningerne er ændret. Indlæs profilen igen.',
     statuses: {
@@ -1093,6 +1095,8 @@ export const da: Dictionary = {
       massage: 'Massage',
     },
     active: 'Tager imod kunder',
+    activeAccessHint:
+      'Når du slår dette fra, kan behandleren heller ikke logge ind i salonen. Ejeren og lederen beholder adgangen.',
     activeOn: 'Kunderne kan booke tid hos denne person.',
     activeOff: 'Slået fra – kunderne ser ikke profilen. Vagtplan og tider bevares.',
     inactive: 'tager ikke imod',
@@ -2312,7 +2316,9 @@ export const da: Dictionary = {
     more: 'Vis ældre',
     system: 'System',
     day: 'dag: {date}',
+    exportRows: 'Antal rækker: {count}',
     actions: {
+      'visits.exported': 'Fil med besøg hentet',
       'counter_sale.created': 'Salg uden tid',
       'counter_sale.cancelled': 'Salg uden tid annulleret',
       'organization.created': 'Virksomhed oprettet',

@@ -62,6 +62,7 @@ import {
   WAITLIST_OFFER,
   type WaitlistNotification,
 } from '../waitlist/waitlist-outbox';
+import { activeMembership } from '../organizations/membership-access';
 import { membershipPermissions } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
@@ -80,6 +81,11 @@ import {
 } from '../reviews/review-request';
 import { manageLinkExpiry } from './manage-link';
 import { REBOOK_REMINDER, rebookMail, type RebookReminderNotification } from './rebook-reminder';
+import {
+  dailyMail,
+  STAFF_DAILY_REPORT,
+  type DailyMailPayload,
+} from '../staff-alerts/daily-report-mail';
 import {
   monthlyMail,
   STAFF_MONTHLY_STATEMENT,
@@ -788,6 +794,8 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
   /** Builds the emails from current data; null = nothing to send any more. */
   private async render(row: ClaimedRow, slot: PushSlot): Promise<MailMessage[] | null> {
     if (row.type === POINTS_EXPIRING) return this.renderPointsExpiring(row);
+    if (row.type === STAFF_DAILY_REPORT)
+      return dailyMail(this.prisma, row.payload as unknown as DailyMailPayload);
     if (row.type === STAFF_MONTHLY_SUMMARY || row.type === STAFF_MONTHLY_STATEMENT) {
       return monthlyMail(
         this.prisma,
@@ -1060,8 +1068,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     const specialist = appointment.staff;
     const memberships = await this.prisma.membership.findMany({
       where: {
-        organizationId: appointment.location.organizationId,
-        status: 'active',
+        ...activeMembership({ organizationId: appointment.location.organizationId }),
         user: { emailVerifiedAt: { not: null } },
         OR: [
           { role: 'owner' },

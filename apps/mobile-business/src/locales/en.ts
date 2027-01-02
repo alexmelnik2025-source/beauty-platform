@@ -13,8 +13,10 @@ export const en: Dictionary = {
     agreement: 'I accept the seller agreement I received separately (version {version}).',
     accepted: 'Agreement v{version} accepted on {date}',
     consent: 'Confirm acceptance of the agreement.',
-    submit: 'Submit for review',
-    saved: 'Profile submitted for review.',
+    submit: 'Save profile',
+    saved: 'Profile saved.',
+    submitForReview: 'Submit for review',
+    sentForReview: 'Profile submitted for review.',
     warning: 'Submitting changes hides offers from Market until verified again.',
     reload: 'Details have changed. Reload the profile.',
     statuses: {
@@ -1095,6 +1097,8 @@ export const en: Dictionary = {
       massage: 'Massage',
     },
     active: 'Takes clients',
+    activeAccessHint:
+      'Turning this off also blocks the specialist from signing in to this salon. Owners and managers keep access.',
     activeOn: 'Clients can book with this person.',
     activeOff: 'Switched off — clients do not see them. Schedule and visits stay.',
     inactive: 'not taking clients',
@@ -2308,7 +2312,9 @@ export const en: Dictionary = {
     more: 'Show older',
     system: 'System',
     day: 'day: {date}',
+    exportRows: 'Rows: {count}',
     actions: {
+      'visits.exported': 'Visits file downloaded',
       'counter_sale.created': 'Sale without a visit',
       'counter_sale.cancelled': 'Sale without a visit cancelled',
       'organization.created': 'Business created',

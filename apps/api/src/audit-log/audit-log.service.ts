@@ -14,6 +14,12 @@ export const auditLogQuerySchema = z
   .strict();
 export type AuditLogQuery = z.infer<typeof auditLogQuerySchema>;
 
+const visitExportSchema = z.strictObject({
+  from: z.iso.date(),
+  to: z.iso.date(),
+  count: z.number().int().nonnegative(),
+});
+
 export const auditLogSchema = responseSchema(
   'AuditLog',
   z.strictObject({
@@ -34,6 +40,7 @@ export const auditLogSchema = responseSchema(
           .nullable()
           .describe('Names of the changed fields (never their values)'),
         date: z.string().nullable().describe('The day a schedule change is about'),
+        visitExport: visitExportSchema.optional(),
       }),
     ),
     next: z.string().nullable().describe('Pass as `before` for older entries'),
@@ -41,8 +48,12 @@ export const auditLogSchema = responseSchema(
 );
 export type AuditLogResponse = z.infer<typeof auditLogSchema>;
 
-/** Reads only what is safe to show from the stored metadata: field names and a date. */
-function safeMetadata(value: unknown): { fields: string[] | null; date: string | null } {
+/** Only the visit export exposes its local dates and row count. Never forward raw metadata. */
+function safeMetadata(action: string, value: unknown) {
+  if (action === 'visits.exported') {
+    const result = visitExportSchema.safeParse(value);
+    return { fields: null, date: null, visitExport: result.data };
+  }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return { fields: null, date: null };
   }
@@ -109,7 +120,7 @@ export class AuditLogService {
           entityId: r.entityId,
           entityName: (r.entityId && names.get(`${r.entityType}:${r.entityId}`)) ?? null,
           actor: actor ? { id: actor.id, name: actor.name } : null,
-          ...safeMetadata(r.metadata),
+          ...safeMetadata(r.action, r.metadata),
         };
       }),
       next: rows.length > query.limit ? (page.at(-1)?.id ?? null) : null,

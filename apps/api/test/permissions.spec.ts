@@ -686,6 +686,49 @@ describe('access levels', () => {
     await setHours().expect(403);
   });
 
+  it('N113: restricts the same session after a specialist loses salon permissions', async () => {
+    const mine = await book(kasiaStaffId, 10).expect(201);
+    const other = await book(olaStaffId, 11, owner.auth, {
+      customer: { name: 'Ewa Testowa', phone: '+48600000003' },
+    }).expect(201);
+    const product = await addProduct(owner.auth).expect(201);
+    const read = (path: string) => ctx.http().get(path).set(kasia.auth);
+    const customer = (id: string) => read(`${org()}/customers/${id}`);
+    const products = async () => (await read(`${base}/products`).expect(200)).body.products;
+    const settings = `${base}/staff-alert-settings`;
+
+    await setLevel('specialist_pro', { manageShop: true, viewReports: true, manageSettings: true });
+    await reports().expect(200);
+    await read(settings).expect(200);
+    expect(await products()).toContainEqual(
+      expect.objectContaining({ id: product.body.id, purchasePriceGrosze: 2000 }),
+    );
+    await ctx
+      .http()
+      .get(`${org()}/customers/${other.body.customer.id}`)
+      .set(owner.auth)
+      .expect(200);
+
+    await setLevel('specialist', { viewAllAppointments: false });
+    await customer(mine.body.customer.id).expect(200);
+    await customer(other.body.customer.id).expect(404);
+    await read(`${org()}/customers`).expect(403);
+    await reports().expect(403);
+    await read(settings).expect(403);
+    expect((await renameSalon()).status).toBe(403);
+    expect(await products()).toContainEqual(
+      expect.objectContaining({
+        id: product.body.id,
+        priceGrosze: 4500,
+        purchasePriceGrosze: null,
+      }),
+    );
+    const counter = await read(`${base}/counter-sales/products`).expect(200);
+    const item = counter.body.products.find((row: { id: string }) => row.id === product.body.id);
+    expect(item).toMatchObject({ priceGrosze: 4500 });
+    expect(item).not.toHaveProperty('purchasePriceGrosze');
+  });
+
   it('sections switched on do nothing for a plain specialist', async () => {
     const member = await setLevel('specialist', { manageShop: true, manageSettings: true });
     expect(member.body.permissions).toMatchObject({ manageShop: false, manageSettings: false });

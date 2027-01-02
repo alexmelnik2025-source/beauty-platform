@@ -6,8 +6,11 @@ import { Prisma, type StaffAlertSettings } from '../generated/prisma/client';
 import { staffSettles, type SettlementRules } from '../reports/settlement-mode';
 import { HALF_HOUR, pendingShifts } from '../reports/shift-reminders';
 import { PrismaService } from '../prisma/prisma.service';
-import { addDays, instantToLocal, zonedToInstant } from '../scheduling/time';
-import { alertMembership } from './alert-membership';
+import { addDays, instantToLocal, parseClock, zonedToInstant } from '../scheduling/time';
+import { todayHoursOf } from '../scheduling/today-hours';
+import { DailyReports } from './daily-report.service';
+import { STAFF_DAILY_REPORT, type DailyMailPayload } from './daily-report-mail';
+import { alertMembership, dailyMembers } from './alert-membership';
 import type { AlertType } from './alert-push';
 import {
   dueMonth,
@@ -78,6 +81,7 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly monthly: MonthlyReports,
+    private readonly daily: DailyReports,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -114,6 +118,7 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
         country: true,
         timezone: true,
         staffAlertSettings: true,
+        dailyReports: { where: { enabled: true }, select: { membershipId: true }, take: 1 },
         settlementMode: true,
         countCash: true,
       },
@@ -123,7 +128,18 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
       const on = alertSwitches(location.staffAlertSettings);
       if (staffSettles(location)) made += await this.settlementReminders(location, now);
       if (on.morningSummary) made += await this.morningSummary(location, now);
-      if (on.unclosedVisits) made += await this.unclosedVisits(location, now);
+      const recipients = location.dailyReports.length
+        ? await dailyMembers(this.prisma, location.organizationId, location.id, {
+            subscribed: true,
+          })
+        : [];
+      if (recipients.length) made += await this.dailyReports(location, recipients, now);
+      if (on.unclosedVisits)
+        made += await this.unclosedVisits(
+          location,
+          now,
+          new Set(recipients.map((r) => r.member.userId)),
+        );
       if (on.awaitingApproval) {
         made += await this.awaitingApproval(location, on.awaitingApprovalHours, now);
       }
@@ -156,11 +172,9 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
       if (!pending.length) continue;
       const members = await this.prisma.membership.findMany({
         where: {
-          organizationId,
-          status: 'active',
+          ...alertMembership(organizationId, locationId),
           role: 'staff',
           staffAccess: { not: 'reception' },
-          locations: { some: { locationId } },
           userId: { in: pending.flatMap((s) => (s.userId ? [s.userId] : [])) },
         },
         select: { userId: true },
@@ -281,11 +295,11 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
   }
 
   /** A feed row and, with it, its e-mail — so the e-mail goes once even after the queue forgets it. */
-  private withMail(row: AlertRow, mailType: string): Promise<number> {
+  private withMail(row: AlertRow, mailType: string, daily?: DailyMailPayload): Promise<number> {
     return this.prisma.$transaction(async (tx) => {
       const count = await this.insert(tx, [row]);
       if (count > 0) {
-        const payload: MonthlyMailPayload = {
+        const payload: MonthlyMailPayload | DailyMailPayload = daily ?? {
           userId: row.userId,
           locationId: row.data.locationId,
           data: row.data,
@@ -370,13 +384,87 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
     return this.insert(this.prisma, rows);
   }
 
+  /** The last shift of active staff, including offline bookings and special days. */
+  private async afterClose(location: SalonLocation, date: string) {
+    const { id, timezone } = location;
+    const staff = await this.prisma.staffMember.findMany({
+      where: { locationId: id, active: true },
+      select: { id: true, workingHours: true },
+    });
+    const days = await todayHoursOf(
+      this.prisma,
+      [{ id, timezone, staff }],
+      zonedToInstant(date, 720, timezone),
+    );
+    const end = days.get(id)?.intervals.at(-1)?.end;
+    // No opening hours: retain the old evening time for visits outside the schedule.
+    return end
+      ? zonedToInstant(date, parseClock(end)!, timezone) + HALF_HOUR
+      : zonedToInstant(date, UNCLOSED_MINUTE, timezone);
+  }
+
+  private async dailyReports(
+    location: SalonLocation,
+    recipients: Awaited<ReturnType<typeof dailyMembers>>,
+    now: Date,
+  ) {
+    const { id: locationId, organizationId, timezone } = location;
+    const local = instantToLocal(+now, timezone);
+    // A 24:00 close belongs to yesterday. Also cover the last polling interval before midnight.
+    const dates = local.minute < 60 ? [addDays(local.date, -1), local.date] : [local.date];
+    let made = 0;
+    for (const date of dates) {
+      const key = (userId: string) => `summary.daily:${locationId}:${date}:${userId}`;
+      const done = await this.prisma.notification.findMany({
+        where: { dedupeKey: { in: recipients.map((r) => key(r.member.userId)) } },
+        select: { dedupeKey: true },
+      });
+      const sent = new Set(done.map((r) => r.dedupeKey));
+      let closing: number | undefined;
+      for (const { member, settings } of recipients) {
+        if (sent.has(key(member.userId))) continue;
+        const due = settings.sendTime
+          ? zonedToInstant(date, parseClock(settings.sendTime)!, timezone)
+          : (closing ??= await this.afterClose(location, date));
+        if (
+          +now < due ||
+          (date !== local.date && due < zonedToInstant(local.date, 0, timezone) - EVERY_MS)
+        )
+          continue;
+        const row: AlertRow = {
+          userId: member.userId,
+          organizationId,
+          type: 'summary.daily',
+          data: { locationId, date, time: local.time },
+          dedupeKey: key(member.userId),
+        };
+        if (!settings.email) {
+          made += await this.insert(this.prisma, [row]);
+          continue;
+        }
+        const payload: DailyMailPayload = {
+          locationId,
+          membershipId: member.id,
+          version: settings.version,
+          report: await this.daily.summary(location, date, now, settings.sections),
+        };
+        made += await this.withMail(row, STAFF_DAILY_REPORT, payload);
+      }
+    }
+    return made;
+  }
+
   // ── AU-C2: visits not closed, 22:00 ─────────
 
   /**
    * At 22:00 the visits of the day that are still open (`openVisitWhere`) are listed; nothing
    * changes on its own (money rules stay with the people).
    */
-  async unclosedVisits(location: SalonLocation, now: Date): Promise<number> {
+  async unclosedVisits(
+    location: SalonLocation,
+    now: Date,
+    replaced = new Set<string>(),
+  ): Promise<number> {
     const date = this.dueDay(location.timezone, now, UNCLOSED_MINUTE, UNCLOSED_LATEST);
     if (!date) return 0;
     const visits = await this.dayVisits(location, date, {
@@ -403,7 +491,10 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
       },
       dedupeKey: `visits.unclosed:${location.id}:${date}:${userId}`,
     }));
-    return this.insert(this.prisma, rows);
+    return this.insert(
+      this.prisma,
+      rows.filter((row) => !replaced.has(row.userId)),
+    );
   }
 
   // ── AU-C9: online booking waiting for approval ─────────

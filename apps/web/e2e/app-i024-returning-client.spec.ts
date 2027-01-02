@@ -234,7 +234,7 @@ test('I024: a returning client repeats a visit, reserves last time’s wax and s
     const desks = [staff, owner];
     async function showVisit(page: Page) {
       await open(page, business.url);
-      await page.getByRole('button', { name: /Jan I024 · EJ Cut$/ }).click();
+      await page.getByRole('button', { name: /Jan I024 · EJ Cut( · .+)?$/ }).click();
       await expect(page.getByRole('heading', { name: '10:00–10:30' })).toBeVisible();
     }
     await Promise.all(

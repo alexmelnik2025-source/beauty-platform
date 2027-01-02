@@ -12,8 +12,10 @@ export const lv: Dictionary = {
     agreement: 'Piekrītu pārdevēja līgumam, ko saņēmu atsevišķi (versija {version}).',
     accepted: 'Līgums v{version} pieņemts: {date}',
     consent: 'Apstipriniet piekrišanu līgumam.',
-    submit: 'Nosūtīt pārbaudei',
-    saved: 'Profils nosūtīts pārbaudei.',
+    submit: 'Saglabāt profilu',
+    saved: 'Profils saglabāts.',
+    submitForReview: 'Nosūtīt pārbaudei',
+    sentForReview: 'Profils nosūtīts pārbaudei.',
     warning:
       'Pēc izmaiņu nosūtīšanas piedāvājumi nebūs redzami sadaļā Market līdz atkārtotai pārbaudei.',
     reload: 'Dati ir mainījušies. Ielādējiet profilu vēlreiz.',
@@ -1098,6 +1100,8 @@ export const lv: Dictionary = {
       massage: 'Masāža',
     },
     active: 'Pieņem klientus',
+    activeAccessHint:
+      'Pēc izslēgšanas speciālists vairs nevarēs arī pieteikties salona vadības panelī. Īpašnieks un vadītājs saglabās piekļuvi.',
     activeOn: 'Klienti var rezervēt laiku pie šī speciālista.',
     activeOff: 'Izslēgts – klienti speciālistu neredz. Grafiks un vizītes paliek.',
     inactive: 'nepieņem klientus',
@@ -2314,7 +2318,9 @@ export const lv: Dictionary = {
     more: 'Rādīt vecākas',
     system: 'Sistēma',
     day: 'diena: {date}',
+    exportRows: 'Rindu skaits: {count}',
     actions: {
+      'visits.exported': 'Lejupielādēts vizīšu fails',
       'counter_sale.created': 'Pārdevums bez vizītes',
       'counter_sale.cancelled': 'Atcelts pārdevums bez vizītes',
       'organization.created': 'Izveidots uzņēmums',

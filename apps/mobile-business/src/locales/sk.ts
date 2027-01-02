@@ -12,8 +12,10 @@ export const sk: Dictionary = {
     agreement: 'Súhlasím so zmluvou predajcu, ktorú som dostal(a) samostatne (verzia {version}).',
     accepted: 'Zmluva v{version} prijatá {date}',
     consent: 'Potvrďte súhlas so zmluvou.',
-    submit: 'Odoslať na overenie',
-    saved: 'Profil bol odoslaný na overenie.',
+    submit: 'Uložiť profil',
+    saved: 'Profil je uložený.',
+    submitForReview: 'Odoslať na overenie',
+    sentForReview: 'Profil bol odoslaný na overenie.',
     warning: 'Po odoslaní zmien budú ponuky v Market skryté až do nového overenia.',
     reload: 'Údaje sa zmenili. Načítajte profil znova.',
     statuses: {
@@ -1090,6 +1092,8 @@ export const sk: Dictionary = {
       massage: 'Masáže',
     },
     active: 'Prijíma klientov',
+    activeAccessHint:
+      'Po vypnutí sa špecialista neprihlási ani do správy salónu. Majiteľ a manažér si prístup ponechajú.',
     activeOn: 'Klienti sa môžu k tejto osobe objednať.',
     activeOff: 'Vypnuté – klienti tento profil nevidia. Rozvrh a návštevy zostávajú.',
     inactive: 'neprijíma klientov',
@@ -2309,7 +2313,9 @@ export const sk: Dictionary = {
     more: 'Zobraziť staršie',
     system: 'Systém',
     day: 'deň: {date}',
+    exportRows: 'Počet riadkov: {count}',
     actions: {
+      'visits.exported': 'Stiahnutý súbor návštev',
       'counter_sale.created': 'Predaj bez návštevy',
       'counter_sale.cancelled': 'Zrušený predaj bez návštevy',
       'organization.created': 'Vytvorená firma',

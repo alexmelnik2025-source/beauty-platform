@@ -129,6 +129,8 @@ GET /v1/organizations/:orgId/invitations
 GET /v1/organizations/:orgId/locations/:locationId/cancellation-guard
 GET /v1/organizations/:orgId/locations/:locationId/cancellation-guard/clients
 GET /v1/organizations/:orgId/locations/:locationId/cancellation-guard/clients/:customerId
+GET /v1/organizations/:orgId/locations/:locationId/daily-report
+GET /v1/organizations/:orgId/locations/:locationId/daily-report/settings
 GET /v1/organizations/:orgId/locations/:locationId/gift-voucher-orders
 GET /v1/organizations/:orgId/locations/:locationId/gift-voucher-settings
 GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers
@@ -205,6 +207,7 @@ POST /v1/organizations/:orgId/loyalty/coupons/:couponId/cancel
 POST /v1/organizations/:orgId/loyalty/rewards
 PUT /v1/organizations/:orgId/locations/:locationId/cancellation-guard
 PUT /v1/organizations/:orgId/locations/:locationId/cancellation-guard/clients/:customerId/rule
+PUT /v1/organizations/:orgId/locations/:locationId/daily-report/settings
 PUT /v1/organizations/:orgId/locations/:locationId/happy-hours
 PUT /v1/organizations/:orgId/locations/:locationId/loyalty/earn-rules
 PUT /v1/organizations/:orgId/locations/:locationId/photos/drinks/:drinkId

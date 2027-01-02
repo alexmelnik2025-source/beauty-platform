@@ -12,8 +12,10 @@ export const ro: Dictionary = {
     agreement: 'Accept contractul de vânzător primit separat (versiunea {version}).',
     accepted: 'Contractul v{version}, acceptat pe {date}',
     consent: 'Confirmați acceptarea contractului.',
-    submit: 'Trimite la verificare',
-    saved: 'Profilul a fost trimis la verificare.',
+    submit: 'Salvează profilul',
+    saved: 'Profilul a fost salvat.',
+    submitForReview: 'Trimite la verificare',
+    sentForReview: 'Profilul a fost trimis la verificare.',
     warning: 'După trimiterea modificărilor, ofertele dispar din Market până la o nouă verificare.',
     reload: 'Datele s-au schimbat. Reîncărcați profilul.',
     statuses: {
@@ -1105,6 +1107,8 @@ export const ro: Dictionary = {
       massage: 'Masaj',
     },
     active: 'Primește clienți',
+    activeAccessHint:
+      'După dezactivare, specialistul nu se va mai putea conecta nici la panoul salonului. Proprietarul și managerul își păstrează accesul.',
     activeOn: 'Clienții se pot programa la această persoană.',
     activeOff: 'Dezactivat — clienții nu văd acest specialist. Programul și programările rămân.',
     inactive: 'nu primește clienți',
@@ -2332,7 +2336,9 @@ export const ro: Dictionary = {
     more: 'Arată mai vechi',
     system: 'Sistem',
     day: 'ziua: {date}',
+    exportRows: 'Număr de rânduri: {count}',
     actions: {
+      'visits.exported': 'Fișierul vizitelor a fost descărcat',
       'counter_sale.created': 'Vânzare fără programare',
       'counter_sale.cancelled': 'Vânzare fără programare anulată',
       'organization.created': 'Firmă creată',

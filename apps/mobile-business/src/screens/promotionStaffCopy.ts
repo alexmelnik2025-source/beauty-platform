@@ -1,7 +1,7 @@
 export const promotionStaffCopy = {
   pl: {
-    everyone: 'Mistrzowie: wszyscy',
-    selected: 'Mistrzowie: wybrano {count}',
+    everyone: 'Specjaliści: wszyscy',
+    selected: 'Specjaliści: wybrano {count}',
   },
   en: {
     everyone: 'Staff: all',

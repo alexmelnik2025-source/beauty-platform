@@ -12,8 +12,10 @@ export const de: Dictionary = {
     agreement: 'Ich akzeptiere die separat erhaltene Verkäufervereinbarung (Version {version}).',
     accepted: 'Vereinbarung v{version} am {date} akzeptiert',
     consent: 'Bitte bestätigen Sie Ihre Zustimmung zur Vereinbarung.',
-    submit: 'Zur Prüfung senden',
-    saved: 'Profil zur Prüfung gesendet.',
+    submit: 'Profil speichern',
+    saved: 'Profil gespeichert.',
+    submitForReview: 'Zur Prüfung senden',
+    sentForReview: 'Profil zur Prüfung gesendet.',
     warning:
       'Nach dem Absenden werden Ihre Angebote bis zur erneuten Prüfung im Market ausgeblendet.',
     reload: 'Die Angaben haben sich geändert. Laden Sie das Profil neu.',
@@ -1137,6 +1139,8 @@ export const de: Dictionary = {
       massage: 'Massage',
     },
     active: 'Nimmt Kunden an',
+    activeAccessHint:
+      'Nach dem Ausschalten kann sich die Fachkraft auch nicht mehr im Salonbereich anmelden. Inhaber und Leitung behalten den Zugriff.',
     activeOn: 'Kunden können bei dieser Person buchen.',
     activeOff:
       'Deaktiviert. Kunden sehen diese Person nicht. Dienstplan und Termine bleiben erhalten.',
@@ -2504,7 +2508,9 @@ export const de: Dictionary = {
     more: 'Ältere anzeigen',
     system: 'System',
     day: 'Tag: {date}',
+    exportRows: 'Zeilen: {count}',
     actions: {
+      'visits.exported': 'Besuchsdatei heruntergeladen',
       'counter_sale.created': 'Verkauf ohne Termin',
       'counter_sale.cancelled': 'Verkauf ohne Termin storniert',
       'organization.created': 'Unternehmen angelegt',

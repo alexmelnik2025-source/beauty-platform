@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest';
+import type { Prisma } from '../src/generated/prisma/client';
+import { catalogPage } from '../src/shop/market-catalog';
 import { ShopService } from '../src/shop/shop.service';
 
 it('keeps the last page consistent with its count when an earlier card sells out mid-read', async () => {
@@ -45,4 +47,59 @@ it('keeps the last page consistent with its count when an earlier card sells out
   expect(result.products[0]?.offers.map((o) => o.productId)).toEqual(['4950-a', '4950-b']);
   expect(result.total).toBe(5000);
   expect(result.products.map((p) => p.id)).toEqual(cards.slice(4950).map((c) => c.id));
+});
+
+it('uses the last returned key, binds it to the filters, and retains totals on an empty page', async () => {
+  const market = { country: 'PL', currency: 'PLN' };
+  const query = { page: 1, pageSize: 1, sort: 'priceAsc', brand: 'Łuna' } as const;
+  const hits = [1, 2].map((n) => ({
+    id: '00000000-0000-4000-8000-00000000000' + n,
+    name: 'Słońce',
+    price: 3500,
+    offer: 'offer-' + n,
+    sellerCount: 1,
+  }));
+  const db = {
+    $queryRaw: async () => [{ total: 2, hits, facets: {} }],
+  } as unknown as Prisma.TransactionClient;
+  const first = await catalogPage(db, market, query);
+  expect(first.hits).toEqual([hits[0]]);
+  expect(first.nextCursor).toBeTruthy();
+  const cursor = first.nextCursor!;
+  expect(JSON.parse(Buffer.from(cursor, 'base64url').toString())).toMatchObject({
+    id: hits[0]!.id,
+    price: 3500,
+    name: 'Słońce',
+    page: 2,
+  });
+  for (const change of [{ brand: 'Other' }, { sort: 'name' as const }, { cursor: 'broken' }]) {
+    await expect(catalogPage(db, market, { ...query, cursor, ...change })).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: [{ path: 'cursor' }],
+    });
+  }
+  hits.length = 0;
+  expect(await catalogPage(db, market, { ...query, cursor })).toMatchObject({
+    total: 2,
+    hits: [],
+    page: 2,
+    nextCursor: null,
+  });
+});
+
+it('returns empty counts and no cursor for a closed market', async () => {
+  expect(await catalogPage({} as never, undefined, { page: 1, pageSize: 24 })).toEqual({
+    hits: [],
+    total: 0,
+    page: 1,
+    nextCursor: null,
+    facets: {
+      categories: [],
+      brands: [],
+      salons: [],
+      available: 0,
+      minPriceGrosze: null,
+      maxPriceGrosze: null,
+    },
+  });
 });

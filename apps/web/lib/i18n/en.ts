@@ -24,8 +24,10 @@ export const en: Dict = {
     agreement: 'I accept the seller agreement I received separately (version {version}).',
     accepted: 'Agreement v{version} accepted on {date}',
     consent: 'Confirm acceptance of the agreement.',
-    submit: 'Submit for review',
-    saved: 'Profile submitted for review.',
+    submit: 'Save profile',
+    saved: 'Profile saved.',
+    submitForReview: 'Submit for review',
+    sentForReview: 'Profile submitted for review.',
     warning: 'Submitting changes hides offers from Market until verified again.',
     reload: 'Details have changed. Reload the profile.',
     statuses: {
@@ -414,6 +416,7 @@ export const en: Dict = {
     coordinatesInvalid: 'Enter two numbers separated by a comma, e.g. 52.23251, 20.95634.',
   },
   firstSteps: {
+    hide: 'Hide first steps',
     title: 'First steps',
     lead: 'Steps left before online booking: {n}.',
     doneLabel: 'done',
@@ -1114,7 +1117,9 @@ export const en: Dict = {
     more: 'Show older',
     system: 'System',
     day: 'day: {date}',
+    exportRows: 'Rows: {count}',
     actions: {
+      'visits.exported': 'Visits file downloaded',
       'counter_sale.created': 'Sale without a visit',
       'counter_sale.cancelled': 'Sale without a visit cancelled',
       'seller.status_changed': 'Seller verification status changed',
@@ -1704,6 +1709,8 @@ export const en: Dict = {
     displayName: 'Name shown to clients',
     bio: 'About',
     active: 'Takes appointments',
+    activeAccessHint:
+      'Turning this off also blocks the specialist from signing in to this salon. Owners and managers keep access.',
     services: 'Services offered',
     hours: 'Working hours',
     dayOff: 'Day off',
@@ -2815,6 +2822,7 @@ export const en: Dict = {
     untickAll: 'Untick all',
     noPrice: 'no price',
     pieces: '{n} pcs',
+    nameReviewPending: 'Name under review',
     alreadyHere: 'already in the salon',
     inCatalogue: 'in the catalogue',
     alsoOnline: 'also online in Shop',

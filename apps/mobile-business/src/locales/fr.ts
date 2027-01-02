@@ -12,8 +12,10 @@ export const fr: Dictionary = {
     agreement: 'J’accepte le contrat vendeur reçu séparément (version {version}).',
     accepted: 'Contrat v{version} accepté le {date}',
     consent: 'Confirmez votre accord.',
-    submit: 'Envoyer pour vérification',
-    saved: 'Profil envoyé pour vérification.',
+    submit: 'Enregistrer le profil',
+    saved: 'Profil enregistré.',
+    submitForReview: 'Envoyer pour vérification',
+    sentForReview: 'Profil envoyé pour vérification.',
     warning: 'Après envoi, vos offres seront masquées sur Market jusqu’à la prochaine validation.',
     reload: 'Les informations ont changé. Rechargez le profil.',
     statuses: {
@@ -1097,6 +1099,8 @@ export const fr: Dictionary = {
       massage: 'Massage',
     },
     active: 'Reçoit des clients',
+    activeAccessHint:
+      'La désactivation empêche aussi le spécialiste de se connecter à l’espace du salon. Le propriétaire et le responsable gardent leur accès.',
     activeOn: 'Les clients peuvent réserver avec cette personne.',
     activeOff:
       'Profil désactivé et masqué aux clients. Le planning et les rendez-vous sont conservés.',
@@ -2434,7 +2438,9 @@ export const fr: Dictionary = {
     more: 'Voir les précédents',
     system: 'Système',
     day: 'jour : {date}',
+    exportRows: 'Nombre de lignes: {count}',
     actions: {
+      'visits.exported': 'Fichier des visites téléchargé',
       'counter_sale.created': 'Vente sans rendez-vous',
       'counter_sale.cancelled': 'Vente sans rendez-vous annulée',
       'organization.created': 'Entreprise créée',

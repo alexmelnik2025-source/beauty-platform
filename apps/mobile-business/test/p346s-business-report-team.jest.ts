@@ -178,6 +178,28 @@ it('keeps one wrapping row and the full analysis target for a long name at 320 p
   expect(onAnalysis).toHaveBeenCalledWith({ id: person.id, name: displayName });
 });
 
+it('shows the product commission amount without a percent for a mixed period', async () => {
+  await report({
+    staff,
+    payouts: [
+      {
+        ...payout,
+        productCommissionPercent: null,
+        productsGrosze: 20000,
+        productCommissionGrosze: 3000,
+        payoutGrosze: 3075,
+      },
+    ],
+  });
+  await act(async () => button(displayName + ' · 500 gr · 1 wizyta')!.onPress!());
+  expect(texts()).toContain(
+    fill(t.reports.payoutRowProducts, {
+      products: '20000 gr',
+      commission: '3000 gr',
+    }),
+  );
+});
+
 it('removes expanded details and the payout action when a refresh omits the amount', async () => {
   await report({ staff, payouts: [payout] });
   const label = displayName + ' · 500 gr · 1 wizyta';

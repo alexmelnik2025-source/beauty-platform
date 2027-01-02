@@ -1,4 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
+import { visibleCustomers } from '../booking/customer-visibility';
 import { AppException, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
@@ -186,6 +187,7 @@ export class CancellationGuardService {
   /** The clients the guard marks now, most incidents first. Empty while the guard is off. */
   async clients(
     m: MembershipContext,
+    actorUserId: string,
     locationId: string,
     now = new Date(),
   ): Promise<GuardedClientsResponse> {
@@ -205,15 +207,17 @@ export class CancellationGuardService {
       }
     }
     // Task Q9: clients with their own rule are listed even while the salon's guard is off.
+    const contacts = m.permissions.viewClientContacts;
     const customers = await this.prisma.customer.findMany({
       where: {
-        ...visibleCustomers(m),
+        ...visibleCustomers(m, actorUserId),
+        anonymizedAt: null,
         OR: [
           { id: { in: [...marked.keys()] }, guardRule: 'salon' },
           { guardRule: { in: [...OWN_ACTIONS] } },
         ],
       },
-      select: { id: true, name: true, phone: true, email: true, guardRule: true },
+      select: { id: true, name: true, phone: contacts, email: contacts, guardRule: true },
     });
     const items = customers.map((c) => {
       const v = marked.get(c.id) ?? {
@@ -223,8 +227,8 @@ export class CancellationGuardService {
       return {
         customerId: c.id,
         name: c.name,
-        phone: c.phone,
-        email: c.email,
+        phone: contacts ? c.phone : null,
+        email: contacts ? c.email : null,
         ...v,
         releasedAt: releases.get(c.id)?.toISOString() ?? null,
         rule: c.guardRule,
@@ -243,12 +247,13 @@ export class CancellationGuardService {
   /** One client's status and history at the location (for the client's card). */
   async client(
     m: MembershipContext,
+    actorUserId: string,
     locationId: string,
     customerId: string,
     now = new Date(),
   ): Promise<GuardedClientResponse> {
     const location = await this.access.writable(m, locationId, 'manageSettings');
-    const { guardRule } = await this.customerOf(m, customerId);
+    const { guardRule } = await this.customerOf(m, actorUserId, customerId);
     const settings = await this.settings(locationId);
     const { incidents, releases, all } = await this.load(locationId, customerId, now);
     const verdict = evaluateGuard(settings, incidents.get(customerId) ?? [], now);
@@ -303,7 +308,7 @@ export class CancellationGuardService {
     input: ReleaseCustomerInput,
   ): Promise<GuardedClientResponse> {
     await this.access.writable(m, locationId, 'manageSettings');
-    await this.customerOf(m, customerId);
+    await this.customerOf(m, actorUserId, customerId);
     await this.prisma.$transaction(async (tx) => {
       await tx.cancellationGuardRelease.create({
         data: { locationId, customerId, releasedByUserId: actorUserId, note: input.note || null },
@@ -319,7 +324,7 @@ export class CancellationGuardService {
         tx,
       );
     });
-    return this.client(m, locationId, customerId);
+    return this.client(m, actorUserId, locationId, customerId);
   }
 
   /**
@@ -334,7 +339,7 @@ export class CancellationGuardService {
     input: SetCustomerRuleInput,
   ): Promise<GuardedClientResponse> {
     await this.access.writable(m, locationId, 'manageSettings');
-    const current = await this.customerOf(m, customerId);
+    const current = await this.customerOf(m, actorUserId, customerId);
     if (current.guardRule !== input.rule) {
       await this.prisma.$transaction(async (tx) => {
         await tx.customer.update({
@@ -355,7 +360,7 @@ export class CancellationGuardService {
         );
       });
     }
-    return this.client(m, locationId, customerId);
+    return this.client(m, actorUserId, locationId, customerId);
   }
 
   /**
@@ -389,10 +394,11 @@ export class CancellationGuardService {
 
   private async customerOf(
     m: MembershipContext,
+    actorUserId: string,
     customerId: string,
   ): Promise<{ guardRule: CustomerGuardRule; email: string | null }> {
     const customer = await this.prisma.customer.findFirst({
-      where: { id: customerId, ...visibleCustomers(m) },
+      where: { id: customerId, ...visibleCustomers(m, actorUserId), anonymizedAt: null },
       select: { guardRule: true, email: true },
     });
     if (!customer) throw notFound('Customer');
@@ -490,17 +496,6 @@ export class CancellationGuardService {
     }
     return { incidents, releases, all };
   }
-}
-
-// A personal rule spans the organization, but does not grant access to the customer's card.
-function visibleCustomers(m: MembershipContext): Prisma.CustomerWhereInput {
-  return {
-    organizationId: m.organizationId,
-    anonymizedAt: null,
-    ...(m.role === 'owner'
-      ? {}
-      : { appointments: { some: { locationId: { in: m.locationIds } } } }),
-  };
 }
 
 // A later move overwrites appointment.startAt. Older events may lack a destination.

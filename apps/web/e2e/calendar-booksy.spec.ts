@@ -66,6 +66,8 @@ async function salon(page: Page) {
     },
   });
   await page.goto('/pl/app/calendar?date=' + day);
+  // The first steps load after the visits and move the calendar down.
+  await expect(page.getByTestId('setup-steps')).toBeVisible();
   return { base, day, visit, staff, headers, clientEmail };
 }
 
@@ -107,7 +109,9 @@ for (const width of [1280, 390]) {
         }
       }
       async function free(minute: number, delta?: number) {
-        await event.scrollIntoViewIfNeeded();
+        // Two cards of first steps stand above: keep the free time clear of the bottom menu.
+        if (touch) await event.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        else await event.scrollIntoViewIfNeeded();
         const rect = (await event.boundingBox())!;
         await gesture(
           rect.x + rect.width / 2,

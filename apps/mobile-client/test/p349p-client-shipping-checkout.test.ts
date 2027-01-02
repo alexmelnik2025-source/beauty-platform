@@ -140,6 +140,7 @@ function setup() {
           offer,
           items,
           checkoutItems: items,
+          deliveryItems: items.map((item) => ({ ...item, expectedPriceGrosze: offer.priceGrosze })),
           subtotal: 1000 * quantity,
           fee: 500,
           courier: true,
@@ -236,8 +237,8 @@ it('retries a 503 with the updated basket and a new key even on a double tap', a
   await press(t.retry, true);
   expect(confirm).toHaveBeenCalledTimes(2);
   expect(post.mock.calls.map(([, body]) => body.items)).toEqual([
-    [{ productId: 'sku', quantity: 1 }],
-    [{ productId: 'sku', quantity: 2 }],
+    [{ productId: 'sku', quantity: 1, expectedPriceGrosze: 1000 }],
+    [{ productId: 'sku', quantity: 2, expectedPriceGrosze: 1000 }],
   ]);
   expect(post.mock.calls[1]?.[2]).toBeTruthy();
   expect(post.mock.calls[1]?.[2]).not.toBe(post.mock.calls[0]?.[2]);

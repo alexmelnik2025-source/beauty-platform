@@ -46,6 +46,7 @@ const order: SellerOrder = {
   },
   items: [{ productId: 'item', quantity: 2 }],
   checkoutItems: [{ productId: 'item', quantity: 2 }],
+  deliveryItems: [{ productId: 'item', quantity: 2, expectedPriceGrosze: 2499 }],
   subtotal: 4998,
   courier: true,
   fee: 1200,

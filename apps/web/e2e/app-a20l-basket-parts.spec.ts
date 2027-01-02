@@ -3,6 +3,7 @@ import type { MarketBasket } from '../../mobile-client/src/api';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { basketParts } from '../../mobile-client/src/locales/basketParts';
 import { cartText, marketText } from '../../mobile-client/src/shop';
+import { orderWords } from '../../mobile-client/src/screens/orderWords';
 import { openClientTab } from './client-tabs';
 import { serveApp } from './mobile-app';
 
@@ -45,24 +46,53 @@ const sheet = (page: Page) => page.getByRole('dialog');
 const refuse = (r: Route, code: string, basket?: MarketBasket) =>
   r.fulfill({ status: 409, json: { error: { code, message: code }, basket } });
 
+function pickupOrder(parts: MarketBasket['parts'], totalGrosze: number) {
+  return {
+    id: 'order',
+    createdAt: today,
+    currency: 'PLN',
+    totalGrosze,
+    toPayGrosze: totalGrosze,
+    parts: parts.map((part, i) => ({
+      id: 'abcd000' + i,
+      status: 'new',
+      createdAt: today,
+      currency: 'PLN',
+      paymentMethod: 'at_salon',
+      pickupAt: part.pickup.at,
+      pickupTimezone: 'Europe/Warsaw',
+      salonName: part.salon.name,
+      salonSlug: part.salon.slug,
+      salonAddress: part.salon.addressLine + ', ' + part.salon.city,
+      totalGrosze: part.subtotalGrosze,
+      items: part.items.map((item) => ({ ...item, unitPriceGrosze: item.priceGrosze })),
+    })),
+  };
+}
+
 /** The part of the server the basket needs: revisions, versions, keys and one order per key. */
-async function market(page: Page) {
+async function market(
+  page: Page,
+  scenario?: { locale: 'pl' | 'de'; shops: typeof salons; products: typeof offers },
+) {
+  const shops = scenario?.shops ?? salons;
+  const products = scenario?.products ?? offers;
   const server = {
     items: new Map<string, number>(),
     pickups: new Map<string, string>(),
-    prices: new Map(offers.map((o) => [o.id, o.price])),
+    prices: new Map(products.map((o) => [o.id, o.price])),
     revision: 0,
     calls: [] as string[],
     keys: [] as string[],
     merges: [] as { mergeId: string; items: { marketOfferId: string; quantity: number }[] }[],
-    orders: new Map<string, object>(),
+    orders: new Map<string, ReturnType<typeof pickupOrder>>(),
     /** Breaks the connection after the server has done its work. */
     loseNext: '',
     offline: false,
   };
   const basket = (): MarketBasket => {
-    const parts = salons.flatMap((salon, i) => {
-      const items = offers
+    const parts = shops.flatMap((salon, i) => {
+      const items = products
         .filter((o) => o.salon === i && server.items.has(o.id))
         .map((o) => {
           const quantity = server.items.get(o.id)!;
@@ -117,7 +147,9 @@ async function market(page: Page) {
     await page.route('**/v1/client/market' + path, (r) =>
       r.fulfill({ json: { countries, selection: null } }),
     );
-  await page.route('**/v1/client/me', (r) => r.fulfill({ json: person }));
+  await page.route('**/v1/client/me', (r) =>
+    r.fulfill({ json: { ...person, locale: scenario?.locale ?? person.locale } }),
+  );
   await page.route('**/v1/client/market/favorites', (r) => r.fulfill({ json: { ids: [] } }));
   await page.route('**/v1/client/auth/code', (r) =>
     r.fulfill({ json: { codeExpiresAt: '2026-12-25T10:10:00Z' } }),
@@ -130,11 +162,11 @@ async function market(page: Page) {
   await page.route('**/v1/client/shop/orders', (r) =>
     r.fulfill({
       json: {
-        orders: [...server.orders.values()].flatMap((o) => (o as { parts: object[] }).parts),
+        orders: [...server.orders.values()].flatMap((o) => o.parts),
       },
     }),
   );
-  const cards = offers.map((o) => ({
+  const cards = products.map((o) => ({
     id: 'card-' + o.id,
     name: o.name,
     brand: o.brand,
@@ -143,7 +175,7 @@ async function market(page: Page) {
     fromPriceGrosze: o.price,
     offers: [
       {
-        salon: salons[o.salon],
+        salon: shops[o.salon],
         productId: 'local-' + o.id,
         marketOfferId: o.id,
         variantLabel: '100 ml',
@@ -154,14 +186,25 @@ async function market(page: Page) {
       },
     ],
   }));
-  await page.route('**/v1/public/shop/products?*', (r) =>
-    r.fulfill({ json: { products: cards, page: 1, pageSize: 24, total: cards.length } }),
-  );
+  // N108 starts with one unit per offer. Only active pickups hold stock.
+  await page.route('**/v1/public/shop/products?*', (r) => {
+    const held = new Set(
+      [...server.orders.values()].flatMap((order) =>
+        order.parts
+          .filter((part) => part.status !== 'cancelled')
+          .flatMap((part) => part.items.map((item) => item.marketOfferId)),
+      ),
+    );
+    const visible = scenario
+      ? cards.filter((card) => !held.has(card.offers[0]!.marketOfferId))
+      : cards;
+    return r.fulfill({ json: { products: visible, page: 1, pageSize: 24, total: visible.length } });
+  });
   for (const card of cards)
     await page.route('**/v1/public/shop/products/' + card.id + '*', (r) =>
       r.fulfill({ json: card }),
     );
-  for (const { slug } of salons)
+  for (const { slug } of shops)
     await page.route('**/v1/public/locations/' + slug + '/shop/pickups', (r) =>
       r.fulfill({
         json: {
@@ -206,27 +249,7 @@ async function market(page: Page) {
         if (body.version !== basket().calculation?.version)
           return refuse(r, 'BASKET_CHANGED', basket());
         const { parts, totalGrosze } = basket();
-        server.orders.set(key, {
-          id: 'order',
-          createdAt: today,
-          currency: 'PLN',
-          totalGrosze,
-          toPayGrosze: totalGrosze,
-          parts: parts.map((part, i) => ({
-            id: 'abcd000' + i,
-            status: 'new',
-            createdAt: today,
-            currency: 'PLN',
-            paymentMethod: 'at_salon',
-            pickupAt: part.pickup.at,
-            pickupTimezone: 'Europe/Warsaw',
-            salonName: part.salon.name,
-            salonSlug: part.salon.slug,
-            salonAddress: part.salon.addressLine + ', ' + part.salon.city,
-            totalGrosze: part.subtotalGrosze,
-            items: part.items.map((item) => ({ ...item, unitPriceGrosze: item.priceGrosze })),
-          })),
-        });
+        server.orders.set(key, pickupOrder(parts, totalGrosze));
         server.items.clear();
         server.pickups.clear();
         server.revision++;
@@ -259,14 +282,14 @@ async function openBasket(page: Page, count: number) {
   await openClientTab(page, 'market');
   await button(page, marketText.ru.cart + ', ' + count).click();
 }
-const pickupRow = (page: Page, salon: number) =>
+const pickupRow = (page: Page, salon: number, shops = salons) =>
   sheet(page)
-    .getByRole('button', { name: new RegExp(', ' + salons[salon]!.name.slice(0, 7)) })
+    .getByRole('button', { name: new RegExp(', ' + shops[salon]!.name.slice(0, 7)) })
     .filter({
       hasText: '›',
     });
-async function pick(page: Page, salon: number, day: RegExp, time: string) {
-  await pickupRow(page, salon).click();
+async function pick(page: Page, salon: number, day: RegExp, time: string, shops = salons) {
+  await pickupRow(page, salon, shops).click();
   await sheet(page).getByRole('button', { name: day }).click();
   await button(page, time).click();
 }
@@ -484,3 +507,117 @@ for (const scale of [1, 2])
     await fits();
     await button(page, words.orders).click();
   });
+
+for (const locale of ['pl', 'de'] as const)
+  for (const width of [320, 390])
+    for (const colorScheme of ['light', 'dark'] as const)
+      test.describe(`N108 ${locale} ${width}px ${colorScheme}`, () => {
+        test.use({
+          locale: locale === 'pl' ? 'pl-PL' : 'de-DE',
+          viewport: { width, height: 844 },
+          colorScheme,
+          hasTouch: true,
+        });
+        test('cancelling one pickup releases only that salon’s last unit', async ({ page }) => {
+          const shops = ['Aster', 'Bruma'].map((name, i) => ({
+            name,
+            slug: name.toLowerCase(),
+            addressLine: 'Testowa ' + (i + 1),
+            city: 'Warszawa',
+            postalCode: '00-001',
+          }));
+          const products = ['Luma', 'Niva'].map((name, salon) => ({
+            name,
+            id: name.toLowerCase(),
+            salon,
+            price: 2500 + salon * 500,
+            brand: null,
+          }));
+          const server = await market(page, { locale, shops, products });
+          await page.addInitScript(() => localStorage.setItem('beauty.client.session', 'n108'));
+          const cancellations: string[] = [];
+          await page.route('**/v1/client/shop/pickups/*', (r) => {
+            expect(r.request().method()).toBe('PATCH');
+            expect(r.request().postDataJSON()).toEqual({ status: 'cancelled' });
+            const id = r.request().url().split('/').pop()!;
+            cancellations.push(id);
+            const part = [...server.orders.values()]
+              .flatMap((order) => order.parts)
+              .find((part) => part.id === id)!;
+            part.status = 'cancelled';
+            return r.fulfill({ json: part });
+          });
+          const cart = marketText[locale],
+            basket = basketParts[locale],
+            order = orderWords[locale];
+          const add = (i: number) =>
+            button(page, cart.add + ': ' + products[i]!.name + ', ' + shops[i]!.name);
+          await page.goto(app.url);
+          await openClientTab(page, 'market');
+          await add(0).click();
+          await add(1).click();
+          await button(page, cart.cart + ', 2').click();
+          await expect(button(page, basket.chooseTime)).toBeDisabled();
+          const checkWidth = async () => {
+            const overflow = await sheet(page).evaluate((root) =>
+              [...root.querySelectorAll('button')]
+                .filter((el) => {
+                  const box = el.getBoundingClientRect();
+                  return (
+                    box.width &&
+                    (box.left < -0.5 ||
+                      box.right > innerWidth + 0.5 ||
+                      el.scrollWidth > el.clientWidth + 1)
+                  );
+                })
+                .map((el) => el.getAttribute('aria-label')),
+            );
+            expect(overflow).toEqual([]);
+          };
+          await checkWidth();
+          await pick(page, 0, /^[^,]*, 25/, '16:30', shops);
+          await expect(button(page, basket.chooseTime)).toBeDisabled();
+          await pick(page, 1, /^[^,]*, 26/, '12:00', shops);
+          await checkWidth();
+          await expect
+            .poll(() => Object.fromEntries(server.pickups))
+            .toEqual({ aster: today, bruma: tomorrow });
+          await button(page, basket.order).click();
+          await expect(
+            page.getByRole('heading', { name: basket.accepted, exact: true }),
+          ).toBeVisible();
+          expect(server.keys).toHaveLength(1);
+          const [placed] = server.orders.values();
+          expect(placed?.parts).toMatchObject([
+            {
+              salonSlug: 'aster',
+              pickupAt: today,
+              items: [{ marketOfferId: 'luma', quantity: 1 }],
+            },
+            {
+              salonSlug: 'bruma',
+              pickupAt: tomorrow,
+              items: [{ marketOfferId: 'niva', quantity: 1 }],
+            },
+          ]);
+          await button(page, basket.orders).click();
+          await expect(page.getByRole('button', { name: /^Bruma,.*12:00.*30/ })).toBeVisible();
+          await page.getByRole('button', { name: /^Aster,.*16:30.*25/ }).click();
+          await button(page, order.cancel).click();
+          await button(page, order.confirm).click();
+          await expect(
+            page.getByText(DICTIONARIES[locale].shipping.cancelled, { exact: true }),
+          ).toBeVisible();
+          await expect(button(page, order.cancel)).toHaveCount(0);
+          expect(cancellations).toEqual([placed!.parts[0]!.id]);
+          expect(placed!.parts.map((part) => part.status)).toEqual(['cancelled', 'new']);
+          await page.reload();
+          await openClientTab(page, 'market');
+          await expect(add(0)).toBeVisible();
+          await expect(add(1)).toHaveCount(0);
+          await add(0).click();
+          await button(page, cart.cart + ', 1').click();
+          await expect(sheet(page).getByText('Aster', { exact: true })).toBeVisible();
+          await expect(sheet(page).getByText('Bruma', { exact: true })).toHaveCount(0);
+        });
+      });

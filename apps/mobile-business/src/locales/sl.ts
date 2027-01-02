@@ -12,8 +12,10 @@ export const sl: Dictionary = {
     agreement: 'Sprejemam pogodbo za prodajalce, ki sem jo prejel/-a ločeno (različica {version}).',
     accepted: 'Pogodba v{version}, sprejeta {date}',
     consent: 'Potrdite sprejem pogodbe.',
-    submit: 'Pošlji v preverjanje',
-    saved: 'Profil je poslan v preverjanje.',
+    submit: 'Shrani profil',
+    saved: 'Profil je shranjen.',
+    submitForReview: 'Pošlji v preverjanje',
+    sentForReview: 'Profil je poslan v preverjanje.',
     warning: 'Ko pošljete spremembe, ponudbe izginejo z Marketa do ponovnega preverjanja.',
     reload: 'Podatki so se spremenili. Znova naložite profil.',
     statuses: {
@@ -1091,6 +1093,8 @@ export const sl: Dictionary = {
       massage: 'Masaža',
     },
     active: 'Sprejema stranke',
+    activeAccessHint:
+      'Po izklopu se izvajalec tudi v nadzorno ploščo salona ne bo mogel več prijaviti. Lastnik in vodja ohranita dostop.',
     activeOn: 'Stranke lahko rezervirajo termin pri tej osebi.',
     activeOff: 'Izklopljeno — stranke te osebe ne vidijo. Urnik in termini ostanejo.',
     inactive: 'ne sprejema strank',
@@ -2306,7 +2310,9 @@ export const sl: Dictionary = {
     more: 'Pokaži starejše',
     system: 'Sistem',
     day: 'dan: {date}',
+    exportRows: 'Število vrstic: {count}',
     actions: {
+      'visits.exported': 'Prenesena datoteka obiskov',
       'counter_sale.created': 'Prodaja brez termina',
       'counter_sale.cancelled': 'Prodaja brez termina preklicana',
       'organization.created': 'Podjetje ustvarjeno',

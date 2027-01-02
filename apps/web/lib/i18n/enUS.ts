@@ -167,6 +167,7 @@ export const enUS: American<Dict> = {
   history: {
     hint: 'Who changed services, the team, schedules, permissions, clients, the loyalty program and settings, and when. Changes to appointments are in each appointment’s history.',
     actions: {
+      'visits.exported': 'Appointments file downloaded',
       'counter_sale.created': 'Sale without an appointment',
       'counter_sale.cancelled': 'Sale without an appointment canceled',
       'loyalty.program.updated': 'Loyalty program changed',

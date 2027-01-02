@@ -12,8 +12,10 @@ export const fi: Dictionary = {
     agreement: 'Hyväksyn erikseen saamani myyjän sopimuksen (versio {version}).',
     accepted: 'Sopimus v{version} hyväksytty {date}',
     consent: 'Vahvista, että hyväksyt sopimuksen.',
-    submit: 'Lähetä tarkistettavaksi',
-    saved: 'Profiili on lähetetty tarkistettavaksi.',
+    submit: 'Tallenna profiili',
+    saved: 'Profiili tallennettu.',
+    submitForReview: 'Lähetä tarkistettavaksi',
+    sentForReview: 'Profiili on lähetetty tarkistettavaksi.',
     warning:
       'Kun lähetät muutokset, tarjoukset piilotetaan Marketista, kunnes tiedot on vahvistettu uudelleen.',
     reload: 'Tiedot ovat muuttuneet. Lataa profiili uudelleen.',
@@ -1098,6 +1100,8 @@ export const fi: Dictionary = {
       massage: 'Hieronta',
     },
     active: 'Ottaa asiakkaita',
+    activeAccessHint:
+      'Kun poistat tämän käytöstä, tekijä ei myöskään voi kirjautua salongin hallintaan. Omistaja ja esihenkilö säilyttävät pääsyn.',
     activeOn: 'Asiakkaat voivat varata ajan tälle tekijälle.',
     activeOff: 'Pois päältä – asiakkaat eivät näe tekijää. Työvuorot ja varaukset säilyvät.',
     inactive: 'ei ota asiakkaita',
@@ -2317,7 +2321,9 @@ export const fi: Dictionary = {
     more: 'Näytä vanhempia',
     system: 'Järjestelmä',
     day: 'päivä: {date}',
+    exportRows: 'Rivejä: {count}',
     actions: {
+      'visits.exported': 'Käyntitiedosto ladattu',
       'counter_sale.created': 'Myynti ilman käyntiä',
       'counter_sale.cancelled': 'Myynti ilman käyntiä peruttu',
       'organization.created': 'Yritys luotu',

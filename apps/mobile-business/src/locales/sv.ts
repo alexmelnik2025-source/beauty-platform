@@ -12,8 +12,10 @@ export const sv: Dictionary = {
     agreement: 'Jag godkänner säljaravtalet som jag har fått separat (version {version}).',
     accepted: 'Avtal v{version} godkänt {date}',
     consent: 'Bekräfta att du godkänner avtalet.',
-    submit: 'Skicka för granskning',
-    saved: 'Profilen har skickats för granskning.',
+    submit: 'Spara profil',
+    saved: 'Profilen har sparats.',
+    submitForReview: 'Skicka för granskning',
+    sentForReview: 'Profilen har skickats för granskning.',
     warning:
       'När du skickar ändringar döljs dina erbjudanden i Market tills de har granskats igen.',
     reload: 'Uppgifterna har ändrats. Ladda om profilen.',
@@ -1098,6 +1100,8 @@ export const sv: Dictionary = {
       massage: 'Massage',
     },
     active: 'Tar emot kunder',
+    activeAccessHint:
+      'När du stänger av detta kan specialisten inte heller logga in på salongens sida. Ägaren och chefen behåller åtkomsten.',
     activeOn: 'Kunderna kan boka tid hos personen.',
     activeOff: 'Avstängd – syns inte för kunderna. Schema och bokningar finns kvar.',
     inactive: 'tar inte emot kunder',
@@ -2316,7 +2320,9 @@ export const sv: Dictionary = {
     more: 'Visa äldre',
     system: 'System',
     day: 'dag: {date}',
+    exportRows: 'Antal rader: {count}',
     actions: {
+      'visits.exported': 'Besöksfil hämtad',
       'counter_sale.created': 'Försäljning utan bokning',
       'counter_sale.cancelled': 'Försäljning utan bokning makulerad',
       'organization.created': 'Företag skapat',

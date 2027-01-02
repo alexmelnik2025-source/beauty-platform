@@ -280,6 +280,32 @@ test('the courier form starts from the last courier order, not from a pickup', a
   await expect(form.getByLabel('Ulica i numer domu lub mieszkania')).toHaveValue('Polna 2');
   await expect(form.getByLabel('Kod pocztowy (NN-NNN)')).toHaveValue('00-002');
   await expect(form.getByLabel('Miejscowość')).toHaveValue('Kraków');
+  const attempts: unknown[] = [];
+  await page.route('**/v1/client/locations/studio-dr/shop/orders', (route) => {
+    attempts.push(route.request().postDataJSON());
+    return route.fulfill({
+      status: 409,
+      json: {
+        error: {
+          code: 'PRICE_CHANGED',
+          details: [
+            { path: 'items.0.expectedPriceGrosze', oldPriceGrosze: 4500, newPriceGrosze: 5000 },
+            { path: 'expectedShippingGrosze', oldPriceGrosze: 1200, newPriceGrosze: 0 },
+          ],
+        },
+      },
+    });
+  });
+  await form.getByRole('button', { name: WEB.pl.delivery.submit }).click();
+  const alert = form.getByRole('alert');
+  await expect(alert).toContainText('Serum · 45,00 zł → 50,00 zł');
+  await expect(alert).toContainText('Dostawa · 12,00 zł → 0,00 zł');
+  expect(attempts).toMatchObject([
+    {
+      expectedShippingGrosze: 1200,
+      items: [{ productId: product.id, quantity: 1, expectedPriceGrosze: 4500 }],
+    },
+  ]);
   // Only pickups so far: the contact of the account.
   orders = [collected];
   await open();

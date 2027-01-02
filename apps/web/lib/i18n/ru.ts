@@ -24,8 +24,10 @@ export const ru: Dict = {
     agreement: 'Принимаю полученный отдельно договор продавца (версия {version}).',
     accepted: 'Договор (версия {version}) принят {date}',
     consent: 'Подтвердите принятие договора.',
-    submit: 'Отправить на проверку',
-    saved: 'Профиль отправлен на проверку.',
+    submit: 'Сохранить профиль',
+    saved: 'Профиль сохранён.',
+    submitForReview: 'Отправить на проверку',
+    sentForReview: 'Профиль отправлен на проверку.',
     warning:
       'После отправки изменений предложения исчезнут из общего магазина до повторной проверки.',
     reload: 'Данные изменились. Обновите профиль.',
@@ -414,6 +416,7 @@ export const ru: Dict = {
     coordinatesInvalid: 'Введите два числа через запятую, напр. 52.23251, 20.95634.',
   },
   firstSteps: {
+    hide: 'Скрыть первые шаги',
     title: 'Первые шаги',
     lead: 'До онлайн-записи осталось шагов: {n}.',
     doneLabel: 'сделано',
@@ -1117,7 +1120,9 @@ export const ru: Dict = {
     more: 'Показать старые',
     system: 'Система',
     day: 'день: {date}',
+    exportRows: 'Число строк: {count}',
     actions: {
+      'visits.exported': 'Скачан файл визитов',
       'counter_sale.created': 'Продажа без визита',
       'counter_sale.cancelled': 'Отменена продажа без визита',
       'seller.status_changed': 'Изменён статус проверки продавца',
@@ -1703,6 +1708,8 @@ export const ru: Dict = {
     displayName: 'Имя, которое видят клиенты',
     bio: 'О мастере',
     active: 'Принимает записи',
+    activeAccessHint:
+      'После выключения специалист также не сможет войти в кабинет салона. У владельца и менеджера доступ останется.',
     services: 'Выполняет услуги',
     hours: 'Часы работы',
     dayOff: 'Не работает',
@@ -2810,6 +2817,7 @@ export const ru: Dict = {
     untickAll: 'Снять все',
     noPrice: 'нет цены',
     pieces: '{n} шт.',
+    nameReviewPending: 'Название на проверке',
     alreadyHere: 'уже в салоне',
     inCatalogue: 'есть в каталоге',
     alsoOnline: 'также онлайн в Sklep',

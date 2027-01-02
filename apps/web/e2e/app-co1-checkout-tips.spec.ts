@@ -198,7 +198,7 @@ test('the booking summary reserves only the amount offered for the current hold'
     });
     await page.goto(app.url + path);
     const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
-    await enlargeText(page.getByRole('heading', { name: 'Wybierz mistrza' }));
+    await enlargeText(page.getByRole('heading', { name: 'Wybierz specjalistę' }));
     await button(/^Ola,.*80\s*zł/).click();
     await button(slot.time).click();
     await page.getByLabel('Imię i nazwisko', { exact: true }).fill('Anna Nowak');

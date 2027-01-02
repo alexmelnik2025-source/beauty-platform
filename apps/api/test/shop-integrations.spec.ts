@@ -32,7 +32,7 @@ let orgId: string;
 const TOKEN = '3001234-3005678-DEVONLYFAKETOKEN0000000000';
 const OTHER_TOKEN = '3009999-3009999-DEVONLYFAKETOKEN9999999999';
 
-const POMADE_EAN = '0859104005020';
+const POMADE_EAN = '0859104005028';
 
 /** What the stand-in Base holds: two catalogues, PLN and EUR price groups, one warehouse. */
 const makeBase = () =>
@@ -443,7 +443,7 @@ describe('Importing products from Base', () => {
         name: 'A'.repeat(300),
         description: '<style>.sale {color:red}</style><p>Oil &amp; wax</p><script>track()</script>',
       },
-      ean: '0 859104 005020',
+      ean: '0 859104 005028',
       prices: { '105': 12.346 },
       stock: { bl_201: -5 },
     };
@@ -536,7 +536,7 @@ describe('Importing products from Base', () => {
         ean: null,
         sku: 'NOPRICE',
         priceGrosze: null,
-        stock: null,
+        stock: 0,
         importedProductId: null,
         catalogProductId: null,
       },
@@ -1751,7 +1751,7 @@ describe('Pictures of imported products (task Q4)', () => {
     data.products['9002']!.images = { '0': 'https://example.com/oil.jpg' };
     // A product whose picture points inside a private network: never asked for.
     data.products['9004'] = {
-      ean: '5900000000017',
+      ean: '5900000000015',
       text_fields: { name: 'Szczotka' },
       prices: { '105': 20 },
       stock: { bl_201: 1 },

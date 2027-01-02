@@ -39,7 +39,7 @@ import {
   type Locale,
   type VisitPhotoList,
 } from '../api';
-import { addDays, dayTitle, timeIn, todayIn } from '../day';
+import { addDays, dayTitle, timeIn, todayIn, visitTimeRange } from '../day';
 import { errorText } from '../errors';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
@@ -1502,10 +1502,11 @@ const VisitHeader = memo(function VisitHeader({
 }) {
   // A newer server may know a way to pay that this version of the app does not.
   const method = visit.paymentMethod && v.paymentMethods[visit.paymentMethod];
+  const range = visitTimeRange(visit, timeZone);
   return (
     <View style={styles.summary}>
       <Heading>
-        {clockText(visit.time)}–{clockText(timeIn(visit.end, timeZone))}
+        {clockText(range.start)}–{clockText(range.end)}
       </Heading>
       <Text style={styles.muted}>{dayTitle(visit.date, locale)}</Text>
 
@@ -1551,7 +1552,7 @@ const styles = themedStyles(() => ({
   summary: { backgroundColor: colors.card, borderRadius: 16, padding: 16, gap: 8 },
   section: { fontSize: 17, fontWeight: '700', color: colors.ink },
   service: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'flex-start' },
-  serviceName: { flexGrow: 1, flexShrink: 1, flexBasis: 150 },
+  serviceName: { flexGrow: 1, flexShrink: 1, flexBasis: 150, minWidth: 0 },
   wishes: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   wish: { fontSize: 16, color: colors.ink, flexShrink: 1, maxWidth: '100%' },
   pair: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

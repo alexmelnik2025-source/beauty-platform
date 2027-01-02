@@ -13,8 +13,10 @@ export const nl: Dictionary = {
       'Ik ga akkoord met de verkopersovereenkomst die ik apart heb ontvangen (versie {version}).',
     accepted: 'Overeenkomst v{version} geaccepteerd op {date}',
     consent: 'Bevestig dat je akkoord gaat met de overeenkomst.',
-    submit: 'Ter controle versturen',
-    saved: 'Profiel verstuurd ter controle.',
+    submit: 'Profiel opslaan',
+    saved: 'Profiel opgeslagen.',
+    submitForReview: 'Ter controle versturen',
+    sentForReview: 'Profiel verstuurd ter controle.',
     warning:
       'Na het versturen van wijzigingen staan je aanbiedingen niet in Market tot ze opnieuw zijn gecontroleerd.',
     reload: 'De gegevens zijn gewijzigd. Laad het profiel opnieuw.',
@@ -1107,6 +1109,8 @@ export const nl: Dictionary = {
       massage: 'Massage',
     },
     active: 'Neemt klanten aan',
+    activeAccessHint:
+      'Als je dit uitschakelt, kan de specialist ook niet meer inloggen bij deze salon. De eigenaar en manager houden toegang.',
     activeOn: 'Klanten kunnen bij deze persoon boeken.',
     activeOff:
       'Uitgeschakeld: klanten zien deze persoon niet. Het rooster en de afspraken blijven.',
@@ -2342,7 +2346,9 @@ export const nl: Dictionary = {
     more: 'Oudere tonen',
     system: 'Systeem',
     day: 'dag: {date}',
+    exportRows: 'Aantal rijen: {count}',
     actions: {
+      'visits.exported': 'Bestand met bezoeken gedownload',
       'counter_sale.created': 'Verkoop zonder afspraak',
       'counter_sale.cancelled': 'Verkoop zonder afspraak geannuleerd',
       'organization.created': 'Bedrijf aangemaakt',

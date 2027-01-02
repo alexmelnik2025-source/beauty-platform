@@ -183,7 +183,7 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
       },
       { times: 1 },
     );
-    await button(/^\d\d:\d\d Jan Nowak · Strzyżenie$/).click();
+    await button(/^\d\d:\d\d Jan Nowak · Strzyżenie( · .+)?$/).click();
     await expect(page.getByText('Potwierdzona', { exact: true })).toBeVisible();
     const priceError = page.getByRole('alert').filter({ hasText: '! Cena to liczba' });
     await expect(priceError).toBeVisible();

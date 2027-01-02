@@ -24,8 +24,10 @@ export const uk: Dict = {
     agreement: 'Приймаю отриманий окремо договір продавця (версія {version}).',
     accepted: 'Договір (версія {version}) прийнято {date}',
     consent: 'Підтвердьте прийняття договору.',
-    submit: 'Надіслати на перевірку',
-    saved: 'Профіль надіслано на перевірку.',
+    submit: 'Зберегти профіль',
+    saved: 'Профіль збережено.',
+    submitForReview: 'Надіслати на перевірку',
+    sentForReview: 'Профіль надіслано на перевірку.',
     warning:
       'Після надсилання змін пропозиції зникнуть із загального магазину до повторної перевірки.',
     reload: 'Дані змінилися. Оновіть профіль.',
@@ -414,6 +416,7 @@ export const uk: Dict = {
     coordinatesInvalid: 'Введіть два числа через кому, напр. 52.23251, 20.95634.',
   },
   firstSteps: {
+    hide: 'Приховати перші кроки',
     title: 'Перші кроки',
     lead: 'До онлайн-запису залишилося кроків: {n}.',
     doneLabel: 'зроблено',
@@ -1111,7 +1114,9 @@ export const uk: Dict = {
     more: 'Показати старіші',
     system: 'Система',
     day: 'день: {date}',
+    exportRows: 'Кількість рядків: {count}',
     actions: {
+      'visits.exported': 'Завантажено файл візитів',
       'counter_sale.created': 'Продаж без візиту',
       'counter_sale.cancelled': 'Скасовано продаж без візиту',
       'seller.status_changed': 'Змінено статус перевірки продавця',
@@ -1694,6 +1699,8 @@ export const uk: Dict = {
     displayName: 'Імʼя, яке бачать клієнти',
     bio: 'Про майстра',
     active: 'Приймає записи',
+    activeAccessHint:
+      'Після вимкнення спеціаліст також не зможе увійти в кабінет салону. Власник і менеджер збережуть доступ.',
     services: 'Виконує послуги',
     hours: 'Години роботи',
     dayOff: 'Не працює',
@@ -2802,6 +2809,7 @@ export const uk: Dict = {
     untickAll: 'Зняти всі',
     noPrice: 'немає ціни',
     pieces: '{n} шт.',
+    nameReviewPending: 'Назва на перевірці',
     alreadyHere: 'вже в салоні',
     inCatalogue: 'є в каталозі',
     alsoOnline: 'також онлайн у Sklep',

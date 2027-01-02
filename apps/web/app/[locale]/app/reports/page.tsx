@@ -629,10 +629,13 @@ function Reports() {
                           tips: money(p.tipsGrosze),
                         })}
                         {/* Owner 08.12.2026: the commission on the products sold at the visits. */}
-                        {p.productCommissionPercent > 0
+                        {p.productCommissionPercent !== 0
                           ? fill(t.reports.payoutRowProducts, {
                               products: money(p.productsGrosze),
-                              commission: `${percentText(p.productCommissionPercent)} = ${money(p.productCommissionGrosze)}`,
+                              commission:
+                                p.productCommissionPercent === null
+                                  ? money(p.productCommissionGrosze)
+                                  : `${percentText(p.productCommissionPercent)} = ${money(p.productCommissionGrosze)}`,
                             })
                           : null}
                       </span>

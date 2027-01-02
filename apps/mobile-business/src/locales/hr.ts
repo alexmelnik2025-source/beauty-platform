@@ -12,8 +12,10 @@ export const hr: Dictionary = {
     agreement: 'Prihvaćam zasebno primljeni ugovor za prodavatelje (verzija {version}).',
     accepted: 'Ugovor v{version} prihvaćen {date}',
     consent: 'Potvrdite prihvaćanje ugovora.',
-    submit: 'Pošalji na provjeru',
-    saved: 'Profil je poslan na provjeru.',
+    submit: 'Spremi profil',
+    saved: 'Profil je spremljen.',
+    submitForReview: 'Pošalji na provjeru',
+    sentForReview: 'Profil je poslan na provjeru.',
     warning: 'Nakon slanja izmjena ponude se ne prikazuju u Marketu do ponovne provjere.',
     reload: 'Podaci su se promijenili. Ponovno učitajte profil.',
     statuses: {
@@ -1092,6 +1094,8 @@ export const hr: Dictionary = {
       massage: 'Masaža',
     },
     active: 'Prima klijente',
+    activeAccessHint:
+      'Nakon isključivanja djelatnik se više ne može prijaviti ni u sustav salona. Vlasnik i voditelj zadržavaju pristup.',
     activeOn: 'Klijenti mogu rezervirati termin kod ove osobe.',
     activeOff: 'Isključeno — klijenti ne vide ovu osobu. Raspored i termini ostaju.',
     inactive: 'ne prima klijente',
@@ -2310,7 +2314,9 @@ export const hr: Dictionary = {
     more: 'Prikaži starije',
     system: 'Sustav',
     day: 'dan: {date}',
+    exportRows: 'Broj redaka: {count}',
     actions: {
+      'visits.exported': 'Preuzeta datoteka posjeta',
       'counter_sale.created': 'Prodaja bez termina',
       'counter_sale.cancelled': 'Otkazana prodaja bez termina',
       'organization.created': 'Dodana tvrtka',

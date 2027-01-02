@@ -60,7 +60,7 @@ for (const outside of [false, true]) {
         await page.goto(app.url);
         await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
         await stepCalendarDay(page, 1);
-        await expect(button(/EJ Own Client · EJ Cut$/)).toBeVisible();
+        await expect(button(/EJ Own Client · EJ Cut( · .+)?$/)).toBeVisible();
         await button(pl.day.actions).click();
         await button(n.title).click();
         await button(new RegExp('^' + service + ' ·')).click();

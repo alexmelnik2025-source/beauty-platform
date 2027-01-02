@@ -12,8 +12,10 @@ export const hu: Dictionary = {
     agreement: 'Elfogadom a külön megkapott eladói szerződést ({version} verzió).',
     accepted: 'Szerződés v{version} elfogadva: {date}',
     consent: 'Erősítse meg a szerződés elfogadását.',
-    submit: 'Beküldés ellenőrzésre',
-    saved: 'A profilt beküldtük ellenőrzésre.',
+    submit: 'Profil mentése',
+    saved: 'A profilt mentettük.',
+    submitForReview: 'Beküldés ellenőrzésre',
+    sentForReview: 'A profilt beküldtük ellenőrzésre.',
     warning:
       'A módosítások beküldése után az ajánlatok az újabb ellenőrzésig eltűnnek a Marketből.',
     reload: 'Az adatok megváltoztak. Töltse be újra a profilt.',
@@ -1112,6 +1114,8 @@ export const hu: Dictionary = {
       massage: 'Masszázs',
     },
     active: 'Fogad vendégeket',
+    activeAccessHint:
+      'Kikapcsolás után a szakember a szalon felületére sem tud bejelentkezni. A tulajdonos és a menedzser hozzáférése megmarad.',
     activeOn: 'A vendégek foglalhatnak hozzá.',
     activeOff: 'Kikapcsolva – a vendégek nem látják. A beosztás és az időpontok megmaradnak.',
     inactive: 'nem fogad vendéget',
@@ -2341,7 +2345,9 @@ export const hu: Dictionary = {
     more: 'Régebbiek',
     system: 'Rendszer',
     day: 'nap: {date}',
+    exportRows: 'Sorok száma: {count}',
     actions: {
+      'visits.exported': 'Látogatások fájlja letöltve',
       'counter_sale.created': 'Eladás időpont nélkül',
       'counter_sale.cancelled': 'Időpont nélküli eladás törölve',
       'organization.created': 'Cég létrehozva',

@@ -12,8 +12,10 @@ export const et: Dictionary = {
     agreement: 'Nõustun eraldi saadud müüjalepinguga (versioon {version}).',
     accepted: 'Leping v{version}, nõustumise kuupäev: {date}',
     consent: 'Kinnitage lepinguga nõustumist.',
-    submit: 'Saada kontrolli',
-    saved: 'Profiil on kontrolli saadetud.',
+    submit: 'Salvesta profiil',
+    saved: 'Profiil on salvestatud.',
+    submitForReview: 'Saada kontrolli',
+    sentForReview: 'Profiil on kontrolli saadetud.',
     warning:
       'Pärast muudatuste saatmist kaovad pakkumised Marketist, kuni need on uuesti kontrollitud.',
     reload: 'Andmed on muutunud. Laadige profiil uuesti.',
@@ -1094,6 +1096,8 @@ export const et: Dictionary = {
       massage: 'Massaaž',
     },
     active: 'Võtab kliente vastu',
+    activeAccessHint:
+      'Pärast väljalülitamist ei saa spetsialist ka salongi halduspaneelile sisse logida. Omaniku ja juhataja ligipääs säilib.',
     activeOn: 'Kliendid saavad selle inimese juurde aega broneerida.',
     activeOff: 'Välja lülitatud – kliendid teda ei näe. Graafik ja visiidid jäävad alles.',
     inactive: 'ei võta vastu',
@@ -2319,7 +2323,9 @@ export const et: Dictionary = {
     more: 'Näita vanemaid',
     system: 'Süsteem',
     day: 'päev: {date}',
+    exportRows: 'Ridu: {count}',
     actions: {
+      'visits.exported': 'Visiitide fail alla laaditud',
       'counter_sale.created': 'Visiidita müük',
       'counter_sale.cancelled': 'Visiidita müük tühistatud',
       'organization.created': 'Ettevõte loodud',

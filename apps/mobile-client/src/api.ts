@@ -130,7 +130,8 @@ export type ShippingAddress = {
 };
 export type ShippingBody = ShippingAddress & {
   locale: Locale;
-  items: { productId: string; quantity: number }[];
+  expectedShippingGrosze: number;
+  items: { productId: string; quantity: number; expectedPriceGrosze: number }[];
 };
 export type ShopCategory = ShopProduct['category'];
 

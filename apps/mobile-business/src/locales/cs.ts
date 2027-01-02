@@ -12,8 +12,10 @@ export const cs: Dictionary = {
     agreement: 'Přijímám smlouvu prodejce, kterou jsem dostal(a) samostatně (verze {version}).',
     accepted: 'Smlouva v{version} přijata: {date}',
     consent: 'Potvrďte přijetí smlouvy.',
-    submit: 'Odeslat k ověření',
-    saved: 'Profil byl odeslán k ověření.',
+    submit: 'Uložit profil',
+    saved: 'Profil je uložený.',
+    submitForReview: 'Odeslat k ověření',
+    sentForReview: 'Profil byl odeslán k ověření.',
     warning: 'Po odeslání změn nabídky zmizí z Market, dokud je znovu neověříme.',
     reload: 'Údaje se změnily. Načtěte profil znovu.',
     statuses: {
@@ -1088,6 +1090,8 @@ export const cs: Dictionary = {
       massage: 'Masáž',
     },
     active: 'Přijímá klienty',
+    activeAccessHint:
+      'Po vypnutí se specialista nepřihlásí ani do administrace salonu. Majitel a manažer si přístup ponechají.',
     activeOn: 'Klienti si k této osobě mohou rezervovat návštěvu.',
     activeOff: 'Vypnuto — klienti tuto osobu nevidí. Rozvrh i návštěvy zůstávají.',
     inactive: 'nepřijímá klienty',
@@ -2303,7 +2307,9 @@ export const cs: Dictionary = {
     more: 'Zobrazit starší',
     system: 'Systém',
     day: 'den: {date}',
+    exportRows: 'Počet řádků: {count}',
     actions: {
+      'visits.exported': 'Stažen soubor návštěv',
       'counter_sale.created': 'Prodej bez návštěvy',
       'counter_sale.cancelled': 'Zrušen prodej bez návštěvy',
       'organization.created': 'Vytvořena firma',

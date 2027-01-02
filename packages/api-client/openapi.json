@@ -15628,6 +15628,12 @@
                         "currency": {
                           "type": "string",
                           "pattern": "^[A-Z]{3}$"
+                        },
+                        "expectedPriceGrosze": {
+                          "description": "Unit price shown at checkout. A change returns 409 PRICE_CHANGED with oldPriceGrosze and newPriceGrosze in error.details.",
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
                         }
                       },
                       "required": [
@@ -15636,6 +15642,12 @@
                       ],
                       "additionalProperties": false
                     }
+                  },
+                  "expectedShippingGrosze": {
+                    "description": "Delivery fee shown after free shipping. A change returns 409 PRICE_CHANGED with oldPriceGrosze and newPriceGrosze in error.details.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   },
                   "name": {
                     "type": "string",
@@ -20147,6 +20159,12 @@
                         "currency": {
                           "type": "string",
                           "pattern": "^[A-Z]{3}$"
+                        },
+                        "expectedPriceGrosze": {
+                          "description": "Unit price shown at checkout. A change returns 409 PRICE_CHANGED with oldPriceGrosze and newPriceGrosze in error.details.",
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
                         }
                       },
                       "required": [
@@ -20155,6 +20173,12 @@
                       ],
                       "additionalProperties": false
                     }
+                  },
+                  "expectedShippingGrosze": {
+                    "description": "Delivery fee shown after free shipping. A change returns 409 PRICE_CHANGED with oldPriceGrosze and newPriceGrosze in error.details.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   },
                   "name": {
                     "type": "string",
@@ -22032,7 +22056,7 @@
     },
     "/v1/public/shop/products": {
       "get": {
-        "description": "Task Q3. A card is listed while at least one salon open for online booking sells it in the \"Sklep\" tab and has it (counts no pieces, or has some left). Offers: available first, cheapest first. Offers include the salon’s fulfillment options and courier pricing.",
+        "description": "Use cursor=start for the first compact page. Search, sort and offer filters also select compact cards: one best offer (available first, then cheapest), distinct sellerCount and full-result facets. Unfiltered legacy numbered lists retain all offers. The product detail always includes all public offers.",
         "operationId": "PublicShopController_list",
         "parameters": [
           {
@@ -22096,11 +22120,79 @@
             }
           },
           {
-            "name": "q",
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "start or nextCursor from the preceding response, without page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "maxPriceGrosze",
             "required": false,
             "in": "query",
             "schema": {
-              "example": "pomada",
+              "minimum": 0,
+              "maximum": 2147483647,
+              "type": "number"
+            }
+          },
+          {
+            "name": "minPriceGrosze",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 2147483647,
+              "type": "number"
+            }
+          },
+          {
+            "name": "available",
+            "required": false,
+            "in": "query",
+            "description": "Only orderable offers after reservations and shop pauses when true",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "salon",
+            "required": false,
+            "in": "query",
+            "description": "Salon slug",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "brand",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "name",
+                "priceAsc",
+                "priceDesc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Brand, name and variant words in any order, or exact EAN",
+            "schema": {
               "type": "string"
             }
           }
@@ -22117,7 +22209,7 @@
             }
           }
         },
-        "summary": "The \"Sklep\" tab: every product some salon sells online, with all the salons offering it",
+        "summary": "Search the public Market catalogue",
         "tags": [
           "public"
         ]
@@ -26265,7 +26357,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/reports/commissions/{staffId}": {
       "put": {
-        "description": "Task 373. Owners only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of the products sold at their visits (0 = none); a field left out stays as it is. A specialist with steps by monthly revenue keeps them: the percent of the first step sent back changes nothing, any other fixed percent is 409 COMMISSION_STEPS_SET.",
+        "description": "Task 373. Owners only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of products from the start of the current month in the salon time zone (0 = none); a field left out stays as it is. A specialist with steps by monthly revenue keeps them: the percent of the first step sent back changes nothing, any other fixed percent is 409 COMMISSION_STEPS_SET.",
         "operationId": "ReportsController_setCommission",
         "parameters": [
           {
@@ -26570,6 +26662,194 @@
         "summary": "Locations with missing or incompatible country currency settings",
         "tags": [
           "platform admin"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/daily-report/settings": {
+      "get": {
+        "operationId": "DailyReportController_settings",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "membershipId",
+            "required": false,
+            "in": "query",
+            "description": "Owner only for another member of this location. Defaults to yourself.",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyReportSettings"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Personal evening report settings, off by default",
+        "tags": [
+          "reports"
+        ]
+      },
+      "put": {
+        "description": "Only the owner can grant access. Enabling replaces your 22:00 reminder. Unspecified fields are unchanged. Version 0 for the first save, 409 on conflict.",
+        "operationId": "DailyReportController_update",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "membershipId",
+            "required": false,
+            "in": "query",
+            "description": "Owner only for another member of this location. Defaults to yourself.",
+            "schema": {}
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "email": {
+                    "type": "boolean",
+                    "description": "Also send the selected sections to my account email"
+                  },
+                  "sendTime": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Salon-local HH:MM, null for 30 minutes after the last shift"
+                  },
+                  "sections": {
+                    "minItems": 1,
+                    "maxItems": 6,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "money",
+                        "visits",
+                        "products",
+                        "unclosed",
+                        "till",
+                        "tomorrow"
+                      ]
+                    }
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "granted": {
+                    "description": "Only the owner can grant or revoke another member’s access",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyReportSettings"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Choose report time, sections and delivery",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/daily-report": {
+      "get": {
+        "operationId": "DailyReportController_get",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": true,
+            "in": "query",
+            "description": "Salon-local date YYYY-MM-DD",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyReport"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Current figures for a summary.daily notification, limited to the selected sections",
+        "tags": [
+          "reports"
         ]
       }
     },
@@ -28732,6 +29012,32 @@
                   "nullable": true,
                   "description": "The day a schedule change is about",
                   "type": "string"
+                },
+                "visitExport": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "to": {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to",
+                    "count"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -28872,11 +29178,12 @@
                     "NOT_IN_BASE",
                     "NO_PRICE",
                     "NO_NAME",
+                    "INVALID_EAN",
                     "CARD_UNLINKED",
                     "CATALOG_REVIEW",
                     "OTHER_MARKET"
                   ],
-                  "description": "Not in the chosen catalogue, no price in the group, no name, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s"
+                  "description": "Not in the chosen catalogue, no price in the group, no name, invalid EAN, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s"
                 }
               },
               "required": [
@@ -29180,11 +29487,14 @@
                   "maximum": 9007199254740991
                 },
                 "stock": {
-                  "nullable": true,
-                  "description": "In the chosen warehouse; null = not there",
                   "type": "integer",
                   "minimum": -9007199254740991,
-                  "maximum": 9007199254740991
+                  "maximum": 9007199254740991,
+                  "description": "In the chosen warehouse, zero if absent"
+                },
+                "nameReviewPending": {
+                  "description": "The new Base name is awaiting review",
+                  "type": "boolean"
                 },
                 "importedProductId": {
                   "nullable": true,
@@ -38045,6 +38355,231 @@
         ],
         "additionalProperties": false
       },
+      "DailyReport": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "money": {
+            "type": "object",
+            "properties": {
+              "revenueGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Paid services after discounts, in hundredths"
+              },
+              "planGrosze": {
+                "nullable": true,
+                "description": "Salon target if available, never a personal goal",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "occupancyPercent": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "revenueGrosze",
+              "planGrosze",
+              "occupancyPercent"
+            ],
+            "additionalProperties": false
+          },
+          "visits": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Excludes cancellations"
+              },
+              "completed": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "noShow": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "cancelled": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "total",
+              "completed",
+              "noShow",
+              "cancelled"
+            ],
+            "additionalProperties": false
+          },
+          "products": {
+            "type": "object",
+            "properties": {
+              "quantity": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "totalGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "quantity",
+              "totalGrosze"
+            ],
+            "additionalProperties": false
+          },
+          "unclosed": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "visits": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "appointmentId": {
+                      "type": "string"
+                    },
+                    "time": {
+                      "type": "string"
+                    },
+                    "staffName": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "appointmentId",
+                    "time",
+                    "staffName"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Empty without permission to work with all visits"
+              }
+            },
+            "required": [
+              "total",
+              "visits"
+            ],
+            "additionalProperties": false
+          },
+          "till": {
+            "type": "object",
+            "properties": {
+              "closed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "closed"
+            ],
+            "additionalProperties": false
+          },
+          "tomorrow": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string"
+              },
+              "visits": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "occupancyPercent": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "date",
+              "visits",
+              "occupancyPercent"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "date",
+          "currency"
+        ],
+        "additionalProperties": false
+      },
+      "DailyReportSettings": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "email": {
+            "type": "boolean",
+            "description": "Also send the selected sections to my account email"
+          },
+          "sendTime": {
+            "nullable": true,
+            "description": "Salon-local HH:MM, null for 30 minutes after the last shift",
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "sections": {
+            "minItems": 1,
+            "maxItems": 6,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "money",
+                "visits",
+                "products",
+                "unclosed",
+                "till",
+                "tomorrow"
+              ]
+            }
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "granted": {
+            "type": "boolean",
+            "description": "Owners always have access. Others also need viewReports."
+          }
+        },
+        "required": [
+          "enabled",
+          "email",
+          "sendTime",
+          "sections",
+          "version",
+          "granted"
+        ],
+        "additionalProperties": false
+      },
       "DayNet": {
         "type": "object",
         "properties": {
@@ -41386,10 +41921,13 @@
                   "type": "string"
                 },
                 "phone": {
+                  "nullable": true,
+                  "description": "null without viewClientContacts",
                   "type": "string"
                 },
                 "email": {
                   "nullable": true,
+                  "description": "null without viewClientContacts",
                   "type": "string"
                 },
                 "reasons": {
@@ -46095,6 +46633,7 @@
               "appointment.cancelled",
               "appointment.product_added",
               "summary.morning",
+              "summary.daily",
               "visits.unclosed",
               "settlement.reminder",
               "shop.sync_failed",
@@ -46106,7 +46645,7 @@
               "summary.monthly",
               "statement.monthly"
             ],
-            "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
+            "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), summary.daily (open daily-report for the local date), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
           },
           "appointmentId": {
             "nullable": true,
@@ -46630,6 +47169,7 @@
                 "appointment.cancelled",
                 "appointment.product_added",
                 "summary.morning",
+                "summary.daily",
                 "visits.unclosed",
                 "settlement.reminder",
                 "shop.sync_failed",
@@ -46641,7 +47181,7 @@
                 "summary.monthly",
                 "statement.monthly"
               ],
-              "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
+              "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), summary.daily (open daily-report for the local date), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
             },
             "appointmentId": {
               "nullable": true,
@@ -51443,6 +51983,12 @@
                     "additionalProperties": false
                   },
                   "description": "Cheapest first; available ones first"
+                },
+                "sellerCount": {
+                  "description": "Distinct matching sellers. In cursor mode offers contains only the best match.",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
                 }
               },
               "required": [
@@ -51458,6 +52004,120 @@
               ],
               "additionalProperties": false
             }
+          },
+          "nextCursor": {
+            "description": "Repeat the same filters with this cursor. Null at the end.",
+            "nullable": true,
+            "type": "string"
+          },
+          "facets": {
+            "description": "Distinct matching cards across all pages and matching offer price range",
+            "type": "object",
+            "properties": {
+              "categories": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "category": {
+                      "type": "string",
+                      "enum": [
+                        "hair_care",
+                        "styling",
+                        "beard",
+                        "skin_care",
+                        "tools",
+                        "accessories",
+                        "gifts",
+                        "other"
+                      ]
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "category",
+                    "count"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "brands": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "brand": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "brand",
+                    "count"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "salons": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "slug": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "slug",
+                    "name",
+                    "count"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "available": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "minPriceGrosze": {
+                "nullable": true,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "maxPriceGrosze": {
+                "nullable": true,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "categories",
+              "brands",
+              "salons",
+              "available",
+              "minPriceGrosze",
+              "maxPriceGrosze"
+            ],
+            "additionalProperties": false
           },
           "total": {
             "type": "integer",
@@ -54239,8 +54899,9 @@
                   "description": "Owner 08.12.2026: products credited to them in the period, in hundredths of the salon currency"
                 },
                 "productCommissionPercent": {
-                  "type": "number",
-                  "description": "Owner 08.12.2026: \"% od sprzedaży produktów\"; 0 = none"
+                  "nullable": true,
+                  "description": "Product commission in percent, 0 = none, null = sales at different rates",
+                  "type": "number"
                 },
                 "productCommissionBase": {
                   "description": "The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount",
@@ -54254,7 +54915,7 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
-                  "description": "products × product commission, rounded once to whole hundredths for the period, in hundredths of the salon currency"
+                  "description": "Sum of product commissions rounded to whole hundredths for each local month, in hundredths of the salon currency"
                 },
                 "tipsGrosze": {
                   "type": "integer",
@@ -56647,11 +57308,12 @@
                     "NO_PRICE",
                     "PRICE_UNCLEAR",
                     "OTHER_CURRENCY",
+                    "INVALID_EAN",
                     "CARD_UNLINKED",
                     "CATALOG_REVIEW",
                     "OTHER_MARKET"
                   ],
-                  "description": "Not in the file, no price, a price that can be read in more than one way or is in another currency than the salon’s, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s"
+                  "description": "Not in the file, no price, a price that can be read in more than one way or is in another currency than the salon’s, invalid EAN, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s"
                 }
               },
               "required": [
