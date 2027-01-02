@@ -1866,11 +1866,12 @@ export class BusinessApi {
     paymentNote?: string | null,
     /** USA: what the client pays with sales tax, without the tip. */
     dueGrosze?: number,
+    refundReason?: string,
   ): Promise<AppointmentDetail> {
     return this.authed<AppointmentDetail>(
       'POST',
       `${appointmentPath(orgId, locationId, id)}/payment`,
-      paymentBody(version, paid, method, bonusGrosze, paymentNote, dueGrosze),
+      paymentBody(version, paid, method, bonusGrosze, paymentNote, dueGrosze, refundReason),
     );
   }
 

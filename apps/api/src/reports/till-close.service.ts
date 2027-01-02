@@ -1,3 +1,4 @@
+import { asPosted, corrections, originalBill, paidOrCorrected } from './payment-corrections';
 import { counterSales } from './counter-sales';
 import { deliveredOrders } from './shop-orders';
 import { finishShift, readDay, settlementConflict, type Finish } from './settlement';
@@ -42,17 +43,15 @@ export async function otherPaymentsOfDay(
   const methods: PaymentMethod[] = [...OTHER_METHODS];
   const from = new Date(zonedToInstant(date, 0, location.timezone));
   const to = new Date(zonedToInstant(addDays(date, 1), 0, location.timezone));
-  const [visits, vouchers, orders, counter] = await Promise.all([
+  const [bills, vouchers, orders, counter, changes] = await Promise.all([
     prisma.appointment.findMany({
       where: {
         locationId: location.id,
-        status: 'completed',
-        paidAt: { not: null },
-        paymentMethod: { in: methods },
-        OR: [{ checkoutMethod: null }, { checkoutMethod: { not: 'voucher' } }],
+        ...paidOrCorrected,
         startAt: { gte: from, lt: to },
       },
       select: {
+        paymentCorrections: originalBill,
         paymentMethod: true,
         tipMethod: true,
         tipGrosze: true,
@@ -71,7 +70,9 @@ export async function otherPaymentsOfDay(
     voucherMoney(prisma, location.id, { gte: from, lt: to }),
     deliveredOrders(prisma, location.id, { gte: from, lt: to }),
     counterSales(prisma, location.id, { gte: from, lt: to }),
+    corrections(prisma, location.id, { gte: from, lt: to }),
   ]);
+  const visits = bills.map(asPosted).filter((v) => v.checkoutMethod !== 'voucher');
   return OTHER_METHODS.map((method) => {
     const collected = method === 'other' ? orders.pickupsGrosze : 0;
     const cod = method === 'other' ? orders.courierGrosze : 0;
@@ -80,18 +81,18 @@ export async function otherPaymentsOfDay(
       (counter.taxByMethod.get(method) ?? 0) + (method === 'other' ? orders.taxGrosze : 0);
     const own = visits.filter((a) => a.paymentMethod === method);
     const tenders = own.map(visitTender);
-    const productsGrosze = tenders.reduce(
+    let productsGrosze = tenders.reduce(
       (sum, t, i) =>
         sum + Math.max(0, Math.min(t.productTender, t.received - own[i]!.splitCashGrosze)),
       0,
     );
     // Split cash covers the sales tax last, like everywhere.
-    const visitsTax = tenders.reduce(
+    let visitsTax = tenders.reduce(
       (sum, t, i) =>
         sum + Math.min(t.taxTender, t.received + t.taxTender - own[i]!.splitCashGrosze),
       0,
     );
-    const visitsGrosze = own.reduce(
+    let visitsGrosze = own.reduce(
       (sum, v, i) =>
         sum +
         tenders[i]!.received +
@@ -100,6 +101,16 @@ export async function otherPaymentsOfDay(
         (v.tipMethod === method ? v.tipGrosze : 0),
       0,
     );
+    const ofMethod = (parts: { method: string; amount: number }[]) =>
+      parts.filter((p) => p.method === method).reduce((sum, p) => sum + p.amount, 0);
+    for (const change of changes) {
+      const product = ofMethod(change.productParts);
+      const tax = ofMethod(change.taxParts);
+      visitsTax += tax;
+      productsGrosze += product;
+      visitsGrosze += product + tax + ofMethod(change.serviceParts);
+      if (change.bill.tipMethod === method) visitsGrosze += change.tip;
+    }
     const sold = vouchers.get(method);
     const vouchersGrosze = sold?.grosze ?? 0;
     return {
@@ -395,7 +406,7 @@ export class TillCloseService {
   }
 
   private async view(location: Location, date: string): Promise<TillCloseResponse> {
-    const [cash, row, unclosedDay, bonuses] = await Promise.all([
+    const [cash, row, unclosedDay] = await Promise.all([
       this.cash(location, date),
       this.prisma.tillClose.findUnique({
         where: {
@@ -403,17 +414,6 @@ export class TillCloseService {
         },
       }),
       this.unclosedDay(location, date),
-      this.prisma.appointment.aggregate({
-        where: {
-          locationId: location.id,
-          status: 'completed',
-          startAt: {
-            gte: new Date(zonedToInstant(date, 0, location.timezone)),
-            lt: new Date(zonedToInstant(addDays(date, 1), 0, location.timezone)),
-          },
-        },
-        _sum: { bonusServiceGrosze: true, bonusProductGrosze: true },
-      }),
     ]);
     return {
       date,
@@ -426,8 +426,7 @@ export class TillCloseService {
       visitsVoucherGrosze: cash.visitsVouchers,
       visitsProductsGrosze: cash.products,
       vouchersCashGrosze: cash.vouchers,
-      bonusesGrosze:
-        (bonuses._sum.bonusServiceGrosze ?? 0) + (bonuses._sum.bonusProductGrosze ?? 0),
+      bonusesGrosze: cash.bonuses,
       otherPayments: await otherPaymentsOfDay(this.prisma, location, date),
       cashInGrosze: cash.cashIn,
       cashOutGrosze: cash.cashOut,
@@ -548,7 +547,7 @@ export class TillCloseService {
    */
   private async cash(location: Location, date: string, db: Prisma.TransactionClient = this.prisma) {
     const [
-      { cash: visits, vouchers: visitsVouchers, products, tax },
+      { cash: visits, vouchers: visitsVouchers, products, tax, bonuses },
       { byMethod, taxByMethod },
       vouchers,
       movements,
@@ -574,6 +573,7 @@ export class TillCloseService {
       // The apps add up the lines of the till, so counter sales are in the two sums they know.
       visits: visits + counter + counterTax,
       visitsVouchers,
+      bonuses,
       products: products + counter,
       counter,
       tax: tax + counterTax,
@@ -595,19 +595,26 @@ export class TillCloseService {
     location: Location,
     date: string,
     db: Prisma.TransactionClient,
-  ): Promise<{ cash: number; vouchers: number; products: number; tax: number }> {
+  ): Promise<{
+    cash: number;
+    vouchers: number;
+    products: number;
+    tax: number;
+    bonuses: number;
+  }> {
     const rows = await db.appointment.findMany({
       where: {
         locationId: location.id,
-        status: 'completed',
-        paidAt: { not: null },
-        OR: [{ paymentMethod: 'cash' }, { splitCashGrosze: { gt: 0 } }],
+        OR: [{ status: 'completed' }, { paymentCorrections: { some: {} } }],
         startAt: {
           gte: new Date(zonedToInstant(date, 0, location.timezone)),
           lt: new Date(zonedToInstant(addDays(date, 1), 0, location.timezone)),
         },
       },
       select: {
+        paymentCorrections: originalBill,
+        paidAt: true,
+        paymentMethod: true,
         splitCashGrosze: true,
         priceGrosze: true,
         discountGrosze: true,
@@ -619,11 +626,14 @@ export class TillCloseService {
         productSales: { select: { quantity: true, unitPriceGrosze: true } },
       },
     });
+    let bonuses = 0;
     let cash = 0;
     let vouchers = 0;
     let products = 0;
     let tax = 0;
-    for (const a of rows) {
+    for (const a of rows.map(asPosted)) {
+      bonuses += a.bonusServiceGrosze + a.bonusProductGrosze;
+      if (!a.paidAt || (a.paymentMethod !== 'cash' && !a.splitCashGrosze)) continue;
       const tender = visitTender(a);
       const paid = a.splitCashGrosze || tender.received + tender.taxTender;
       cash += paid;
@@ -634,7 +644,22 @@ export class TillCloseService {
       );
       tax += Math.max(0, paid - tender.received);
     }
-    return { cash, vouchers, products, tax };
+    const inCash = (parts: { method: string; amount: number }[]) =>
+      parts.filter((p) => p.method === 'cash').reduce((sum, p) => sum + p.amount, 0);
+    for (const change of await corrections(db, location.id, {
+      gte: new Date(zonedToInstant(date, 0, location.timezone)),
+      lt: new Date(zonedToInstant(addDays(date, 1), 0, location.timezone)),
+    })) {
+      bonuses += change.bonus;
+      if (change.bill.paymentMethod === 'cash' || change.bill.splitCashGrosze)
+        vouchers += change.voucher + change.taxVoucher;
+      const product = inCash(change.productParts);
+      const taxCash = inCash(change.taxParts);
+      tax += taxCash;
+      products += product;
+      cash += product + taxCash + inCash(change.serviceParts);
+    }
+    return { cash, vouchers, products, tax, bonuses };
   }
 
   /**

@@ -1476,6 +1476,7 @@ model Appointment {
   service             Service                  @relation(fields: [serviceId], references: [id], onDelete: Restrict)
   customer            Customer?                @relation(fields: [customerId], references: [id], onDelete: SetNull)
   events              AppointmentEvent[]
+  paymentCorrections  VisitPaymentCorrection[]
   verificationCode    VerificationCode?
   accessTokens        AppointmentAccessToken[]
   loyaltyEntries      LoyaltyTransaction[]
@@ -1555,6 +1556,46 @@ model BookingFunnelDay {
   @@id([locationId, day, source, audience])
   @@index([day])
   @@map("booking_funnel_day")
+}
+
+/// A refund or subsequent payment for a visit already accounted for in an earlier month.
+/// The first refund also preserves the original bill for historical reports and payroll.
+model VisitPaymentCorrection {
+  id                    String         @id @default(uuid(7)) @db.Uuid
+  locationId            String         @map("location_id") @db.Uuid
+  appointmentId         String         @map("appointment_id") @db.Uuid
+  version               Int
+  refunded              Boolean
+  recordedAt            DateTime       @map("recorded_at") @db.Timestamptz(3)
+  actorUserId           String         @map("actor_user_id") @db.Uuid
+  actorName             String         @map("actor_name")
+  reason                String         @db.VarChar(300)
+  paidAt                DateTime       @map("paid_at") @db.Timestamptz(3)
+  paymentMethod         PaymentMethod? @map("payment_method")
+  checkoutMethod        String?        @map("checkout_method")
+  priceGrosze           Int            @map("price_grosze")
+  listPriceGrosze       Int?           @map("list_price_grosze")
+  discountGrosze        Int            @map("discount_grosze")
+  productsGrosze        Int            @map("products_grosze")
+  splitCashGrosze       Int            @map("split_cash_grosze")
+  bonusServiceGrosze    Int            @map("bonus_service_grosze")
+  bonusProductGrosze    Int            @map("bonus_product_grosze")
+  voucherGrosze         Int            @map("voucher_grosze")
+  checkoutVoucherGrosze Int            @map("checkout_voucher_grosze")
+  tipGrosze             Int            @map("tip_grosze")
+  tipMethod             PaymentMethod? @map("tip_method")
+  tipPaidOut            Boolean        @map("tip_paid_out")
+  /// USA: the sales tax of that bill and its rates.
+  serviceTaxGrosze      Int            @default(0) @map("service_tax_grosze")
+  productTaxGrosze      Int            @default(0) @map("product_tax_grosze")
+  serviceTaxRate        Int?           @map("service_tax_rate")
+  productTaxRate        Int?           @map("product_tax_rate")
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+
+  @@unique([appointmentId, version])
+  @@index([locationId, recordedAt])
+  @@map("visit_payment_correction")
 }
 
 /// Full history of an appointment: who changed what and when.

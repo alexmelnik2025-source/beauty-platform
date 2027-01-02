@@ -1,3 +1,4 @@
+import { asPosted, corrections, originalBill } from './payment-corrections';
 import { HttpStatus } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -155,13 +156,17 @@ export async function readShifts(
       where: {
         locationId,
         ...(ownUserId ? { staff: { userId: ownUserId } } : {}),
-        status: controlled ? { in: ['confirmed', 'completed'] } : 'completed',
+        OR: [
+          { status: controlled ? { in: ['confirmed', 'completed'] } : 'completed' },
+          { paymentCorrections: { some: {} } },
+        ],
         startAt: period,
       },
       select: {
         id: true,
         version: true,
         _count: { select: { events: { where: { type: 'visit_note' } } } },
+        paymentCorrections: originalBill,
         paymentNote: true,
         autoCompletedAt: true,
         endAt: true,
@@ -231,7 +236,7 @@ export async function readShifts(
   let servicesGrosze = 0,
     productsGrosze = 0,
     salesTaxGrosze = 0;
-  for (const v of visits) {
+  for (const v of visits.map(asPosted)) {
     const row = person(v.staff.id, v.staff.displayName);
     const products = v.productSales.reduce((sum, p) => sum + p.quantity * p.unitPriceGrosze, 0);
     const tax = visitTax(taxes, date, v, products);
@@ -323,6 +328,11 @@ export async function readShifts(
     const counter = await counterSales(db, locationId, period);
     productsGrosze += orders.productsGrosze + counter.totalGrosze;
     salesTaxGrosze += orders.taxGrosze + counter.taxGrosze;
+    for (const change of await corrections(db, locationId, period)) {
+      servicesGrosze += change.received - change.productTender;
+      productsGrosze += change.productTender;
+      salesTaxGrosze += change.taxTender;
+    }
   }
   const result: DaySettlement = {
     date,

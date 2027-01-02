@@ -153,6 +153,13 @@ export const setPaidSchema = z
   .object({
     version: z.number().int().min(1),
     paid: z.boolean(),
+    reason: z
+      .string()
+      .trim()
+      .min(1)
+      .max(300)
+      .optional()
+      .describe('Required to refund a visit of a previous salon month'),
     checkout: checkoutSchema.optional(),
     bonusGrosze: z.number().int().positive().max(2147483647).optional(),
     /**

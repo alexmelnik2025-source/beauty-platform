@@ -8621,6 +8621,12 @@
                   "paid": {
                     "type": "boolean"
                   },
+                  "reason": {
+                    "description": "Required to refund a visit of a previous salon month",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  },
                   "checkout": {
                     "type": "object",
                     "properties": {
@@ -50752,6 +50758,45 @@
             "type": "string",
             "enum": ["location", "own"],
             "description": "location = the whole salon; own = only the visits of the signed-in specialist"
+          },
+          "paymentCorrections": {
+            "description": "Owners only: corrections posted in this period for older visits",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "appointmentId": {
+                  "type": "string"
+                },
+                "recordedAt": {
+                  "type": "string"
+                },
+                "actorName": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "amountGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Refund (negative) or subsequent payment, excluding tips, in hundredths of the salon currency"
+                }
+              },
+              "required": [
+                "id",
+                "appointmentId",
+                "recordedAt",
+                "actorName",
+                "reason",
+                "amountGrosze"
+              ],
+              "additionalProperties": false
+            }
           },
           "totals": {
             "type": "object",
