@@ -215,6 +215,14 @@ describe('products put aside for a visit (task Q3, part 4)', () => {
       where: { id: staffId },
       data: { productCommissionPermille: 100 },
     });
+    // The report counts what was paid (N42): the visit with its products is settled first.
+    const { version } = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } });
+    await ctx
+      .http()
+      .post(`${path}/payment`)
+      .set(owner.auth)
+      .send({ version, paid: true, method: 'card' })
+      .expect(200);
     const today = localToday(Date.now(), TZ);
     const report = await ctx
       .http()
