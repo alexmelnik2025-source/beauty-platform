@@ -15,6 +15,7 @@ type Control = {
   disabled?: boolean;
   busy?: boolean;
   onPress?: () => void;
+  onChangeText?: (value: string) => void;
 };
 const controls = new Set<Control>();
 function MockControl(props: Control) {
@@ -35,6 +36,8 @@ jest.mock('react-native', () => ({
   useWindowDimensions: () => ({ width: 320, fontScale: 2 }),
   BackHandler: { addEventListener: () => ({ remove: () => {} }) },
   View: MockGroup,
+  Modal: MockGroup,
+  ScrollView: MockGroup,
   Text: MockControl,
   TextInput: MockControl,
 }));
@@ -339,4 +342,20 @@ it('records arrival once for a double tap with a hidden price and then offers ch
   expect(changed).toHaveBeenCalledTimes(1);
   expect(find(settle)).toBeDefined();
   expect(checkout).not.toHaveBeenCalled();
+});
+
+it('asks for a reason before refunding a previous month at 320px with large text', async () => {
+  const { open, read } = screen();
+  read.mockResolvedValueOnce(paid);
+  const refund = jest.spyOn(api, 'setPaid').mockResolvedValueOnce({ ...visit, version: 6 });
+  await open();
+  await press(t.visit.edit);
+  await press(t.visit.unmarkPaid);
+  expect(find(t.visit.unpayYes)?.disabled).toBe(true);
+  await act(async () => find(t.day.tillMoveNote)!.onChangeText!('  '));
+  expect(find(t.visit.unpayYes)?.disabled).toBe(true);
+  await act(async () => find(t.day.tillMoveNote)!.onChangeText!('Korekta'));
+  await press(t.visit.unpayYes);
+  expect(refund).toHaveBeenCalledTimes(1);
+  expect(refund.mock.calls[0]?.at(-1)).toBe('Korekta');
 });

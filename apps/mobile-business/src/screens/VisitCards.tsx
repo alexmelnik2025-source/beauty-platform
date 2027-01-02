@@ -87,6 +87,8 @@ export function VisitCorrectionDialog({
   yes,
   busy,
   error,
+  children,
+  disabled,
   onNo,
   onYes,
 }: {
@@ -96,6 +98,8 @@ export function VisitCorrectionDialog({
   yes: string;
   busy: boolean;
   error?: string;
+  children?: ReactNode;
+  disabled?: boolean;
   onNo: () => void;
   onYes: () => void;
 }) {
@@ -117,13 +121,20 @@ export function VisitCorrectionDialog({
               {title}
             </Text>
             <Text style={styles.text}>{text}</Text>
+            {children}
             {error ? <ErrorText>{error}</ErrorText> : null}
             <View style={styles.answers}>
               <View style={[styles.answer, styles.no]}>
                 <Button kind="link" label={no} disabled={busy} onPress={onNo} />
               </View>
               <View style={styles.answer}>
-                <Button kind="secondary" label={yes} busy={busy} onPress={onYes} />
+                <Button
+                  kind="secondary"
+                  label={yes}
+                  busy={busy}
+                  disabled={disabled}
+                  onPress={onYes}
+                />
               </View>
             </View>
           </ScrollView>

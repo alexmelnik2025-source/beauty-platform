@@ -1,3 +1,4 @@
+import { asPosted, corrections, originalBill } from './payment-corrections';
 import { HttpStatus } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -143,12 +144,16 @@ export async function readShifts(
       where: {
         locationId,
         ...(ownUserId ? { staff: { userId: ownUserId } } : {}),
-        status: controlled ? { in: ['confirmed', 'completed'] } : 'completed',
+        OR: [
+          { status: controlled ? { in: ['confirmed', 'completed'] } : 'completed' },
+          { paymentCorrections: { some: {} } },
+        ],
         startAt: period,
       },
       select: {
         id: true,
         version: true,
+        paymentCorrections: originalBill,
         paymentNote: true,
         autoCompletedAt: true,
         endAt: true,
@@ -212,7 +217,7 @@ export async function readShifts(
   }
   let servicesGrosze = 0,
     productsGrosze = 0;
-  for (const v of visits) {
+  for (const v of visits.map(asPosted)) {
     const row = person(v.staff.id, v.staff.displayName);
     const tender = visitTender(v);
     const completed = v.status === 'completed';
@@ -292,10 +297,15 @@ export async function readShifts(
     }
   }
   // The fiscal report of the day has the shop orders and counter sales too. They belong to no shift.
-  if (controlled && !ownUserId)
+  if (controlled && !ownUserId) {
     productsGrosze +=
       (await deliveredOrders(db, locationId, period)).productsGrosze +
       (await counterSales(db, locationId, period)).totalGrosze;
+    for (const change of await corrections(db, locationId, period)) {
+      servicesGrosze += change.received - change.productTender;
+      productsGrosze += change.productTender;
+    }
+  }
   const result: DaySettlement = {
     date,
     scope: ownUserId ? 'own' : 'location',

@@ -1800,11 +1800,12 @@ export class BusinessApi {
     method?: PaymentMethod | null,
     bonusGrosze?: number,
     paymentNote?: string | null,
+    refundReason?: string,
   ): Promise<AppointmentDetail> {
     return this.authed<AppointmentDetail>(
       'POST',
       `${appointmentPath(orgId, locationId, id)}/payment`,
-      paymentBody(version, paid, method, bonusGrosze, paymentNote),
+      paymentBody(version, paid, method, bonusGrosze, paymentNote, refundReason),
     );
   }
 

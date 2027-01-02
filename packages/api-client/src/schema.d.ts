@@ -11506,6 +11506,16 @@ export interface components {
              * @enum {string}
              */
             scope: "location" | "own";
+            /** @description Owners only: corrections posted in this period for older visits */
+            paymentCorrections?: {
+                id: string;
+                appointmentId: string;
+                recordedAt: string;
+                actorName: string;
+                reason: string;
+                /** @description Refund (negative) or subsequent payment, excluding tips, in hundredths of the salon currency */
+                amountGrosze: number;
+            }[];
             totals: {
                 /** @description Every booked visit in the period, cancelled ones too */
                 visits: number;
@@ -16617,6 +16627,8 @@ export interface operations {
                 "application/json": {
                     version: number;
                     paid: boolean;
+                    /** @description Required to refund a visit of a previous salon month */
+                    reason?: string;
                     checkout?: {
                         /** @enum {string} */
                         method: "cash" | "card" | "blik" | "voucher" | "mixed";

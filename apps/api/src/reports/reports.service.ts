@@ -1,3 +1,4 @@
+import { asPosted, corrections, originalBill, paidOrCorrected } from './payment-corrections';
 import { Injectable } from '@nestjs/common';
 import { forbidden } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
@@ -19,7 +20,7 @@ import type { Location, PaymentMethod, Prisma } from '../generated/prisma/client
 import type { InstantRange, LocalInterval } from '../scheduling/slots';
 import { commissionGrosze, permilleToPercent } from './commissions.service';
 import { periodRates, sumBase, type Paid } from './rate-steps';
-import { dayNet, type DayLine, type DayPay } from './day-net';
+import { dayNet, isCorrection, type DayLine, type DayPay } from './day-net';
 import { dayReport, type OpenVisit } from './day-report';
 import { readShifts } from './settlement';
 import { settlesShifts, staffSettles } from './settlement-mode';
@@ -237,7 +238,7 @@ export class ReportsService {
     );
     const tz = location.timezone;
     const rules = await vatHistory(this.prisma, locationId);
-    const rows = await this.prisma.appointment.findMany({
+    const bills = await this.prisma.appointment.findMany({
       where: {
         locationId,
         status: { notIn: ['held', 'expired'] },
@@ -245,6 +246,7 @@ export class ReportsService {
         ...(staffIds ? { staffId: { in: staffIds } } : {}),
       },
       select: {
+        paymentCorrections: originalBill,
         status: true,
         source: true,
         startAt: true,
@@ -278,6 +280,7 @@ export class ReportsService {
       },
       orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
     });
+    const rows = bills.map(asPosted);
 
     const totals = {
       visits: rows.length,
@@ -496,6 +499,29 @@ export class ReportsService {
     for (const { id, displayName } of products.staff) {
       if (!staff.has(id)) staff.set(id, { id, displayName, name: displayName, ...emptyCounts() });
     }
+    // Corrections belong to the salon, outside visit counts and staff payouts.
+    const changes = own
+      ? []
+      : await corrections(this.prisma, locationId, { gte: rangeStart, lt: rangeEnd });
+    for (const change of changes) {
+      const date = localToday(+change.bill.recordedAt, tz);
+      totals.revenueGrosze += change.service;
+      products.totalGrosze += change.products;
+      days.get(date)!.revenueGrosze += change.service;
+      weekdays[isoWeekday(date) - 1]!.revenueGrosze += change.service;
+      for (const { method, amount } of change.serviceParts) {
+        if (method === 'bonus') {
+          bonusPayment.serviceGrosze += amount;
+          continue;
+        }
+        const key = method === 'voucher' ? 'other' : method;
+        const payment = payments.get(key) ?? { method: key, paid: 0, revenueGrosze: 0 };
+        payment.revenueGrosze += amount;
+        payments.set(key, payment);
+      }
+      bonusPayment.productsGrosze +=
+        change.productParts.find((p) => p.method === 'bonus')?.amount ?? 0;
+    }
     const commissions = new Map(
       (
         await this.prisma.staffMember.findMany({
@@ -542,6 +568,18 @@ export class ReportsService {
       to: query.to,
       scope: own ? 'own' : 'location',
       totals,
+      ...(m.role === 'owner' && changes.length
+        ? {
+            paymentCorrections: changes.map(({ bill, service, products }) => ({
+              id: bill.id,
+              appointmentId: bill.appointmentId,
+              recordedAt: bill.recordedAt.toISOString(),
+              actorName: bill.actorName,
+              reason: bill.reason,
+              amountGrosze: service + products,
+            })),
+          }
+        : {}),
       staff: staffRows.map(
         ({
           id,
@@ -635,7 +673,9 @@ export class ReportsService {
           }
         : {}),
       ...(await this.counterReport(locationId, staffIds, { gte: rangeStart, lt: rangeEnd })),
-      ...(bonusPayment.paid ? { bonusPayment } : {}),
+      ...(bonusPayment.paid || bonusPayment.serviceGrosze || bonusPayment.productsGrosze
+        ? { bonusPayment }
+        : {}),
       payments: [...payments.values()].sort(
         (x, y) =>
           Number(x.method === 'unknown') - Number(y.method === 'unknown') ||
@@ -1384,10 +1424,10 @@ export class ReportsService {
     const length = datesBetween(query.from, query.to).length;
     const from = addDays(query.from, -length);
     const to = addDays(query.from, -1);
-    const rows = await this.prisma.appointment.findMany({
+    const bills = await this.prisma.appointment.findMany({
       where: {
         locationId,
-        status: { in: ['completed', 'no_show'] },
+        OR: [{ status: { in: ['completed', 'no_show'] } }, { paymentCorrections: { some: {} } }],
         startAt: {
           gte: new Date(zonedToInstant(from, 0, tz)),
           lt: new Date(zonedToInstant(query.from, 0, tz)),
@@ -1395,6 +1435,7 @@ export class ReportsService {
         ...(staffIds ? { staffId: { in: staffIds } } : {}),
       },
       select: {
+        paymentCorrections: originalBill,
         status: true,
         priceGrosze: true,
         discountGrosze: true,
@@ -1402,6 +1443,7 @@ export class ReportsService {
         customerId: true,
       },
     });
+    const rows = bills.map(asPosted);
     const clients = new Set<string>();
     const result = { from, to, completed: 0, noShow: 0, paid: 0, revenueGrosze: 0, clients: 0 };
     for (const a of rows) {
@@ -1416,10 +1458,19 @@ export class ReportsService {
         result.revenueGrosze += a.priceGrosze - a.discountGrosze;
       }
     }
+    const averageTicketGrosze =
+      result.paid > 0 ? Math.round(result.revenueGrosze / result.paid) : 0;
+    if (!staffIds) {
+      const changes = await corrections(this.prisma, locationId, {
+        gte: new Date(zonedToInstant(from, 0, tz)),
+        lt: new Date(zonedToInstant(query.from, 0, tz)),
+      });
+      for (const change of changes) result.revenueGrosze += change.service;
+    }
     result.clients = clients.size;
     return {
       ...result,
-      averageTicketGrosze: result.paid > 0 ? Math.round(result.revenueGrosze / result.paid) : 0,
+      averageTicketGrosze,
     };
   }
 
@@ -1581,7 +1632,7 @@ export class ReportsService {
       locationId,
       query,
     );
-    const rows = await this.prisma.appointment.findMany({
+    const bills = await this.prisma.appointment.findMany({
       where: {
         locationId,
         status: { notIn: ['held', 'expired'] },
@@ -1589,6 +1640,7 @@ export class ReportsService {
         ...(staffIds ? { staffId: { in: staffIds } } : {}),
       },
       select: {
+        paymentCorrections: originalBill,
         status: true,
         source: true,
         startAt: true,
@@ -1612,6 +1664,7 @@ export class ReportsService {
       },
       orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
     });
+    const rows = bills.map(asPosted);
     const rules = await vatHistory(this.prisma, locationId);
     const rates = await periodRates(
       this.prisma,
@@ -2062,6 +2115,19 @@ export class ReportsService {
       _count: { _all: true },
       _sum: { amountGrosze: true },
     });
+    // Checkout restores the voucher balance immediately. Keep its original redemption
+    // and post the credit on the day the refund was recorded.
+    const period = { gte: rangeStart, lt: rangeEnd };
+    const refunded = { locationId, refunded: true, checkoutVoucherGrosze: { gt: 0 } };
+    const original = await this.prisma.visitPaymentCorrection.aggregate({
+      where: { ...refunded, paidAt: period },
+      _count: { _all: true },
+      _sum: { checkoutVoucherGrosze: true },
+    });
+    const returned = await this.prisma.visitPaymentCorrection.aggregate({
+      where: { ...refunded, recordedAt: period },
+      _sum: { checkoutVoucherGrosze: true },
+    });
     const today = new Date(`${localToday(Date.now(), tz)}T00:00:00.000Z`);
     const active = await this.prisma.giftVoucher.aggregate({
       where: {
@@ -2109,8 +2175,11 @@ export class ReportsService {
     return {
       sold: sold._count._all,
       soldGrosze: sold._sum.amountGrosze ?? 0,
-      payments: paid._count._all,
-      paidGrosze: paid._sum.amountGrosze ?? 0,
+      payments: paid._count._all + original._count._all,
+      paidGrosze:
+        (paid._sum.amountGrosze ?? 0) +
+        (original._sum.checkoutVoucherGrosze ?? 0) -
+        (returned._sum.checkoutVoucherGrosze ?? 0),
       activeBalanceGrosze: active._sum.balanceGrosze ?? 0,
       soldByPayment,
       expired: expired._count._all,
@@ -2252,6 +2321,7 @@ export class ReportsService {
         locationId: location.id,
         status: 'completed',
         paidAt: null,
+        paymentCorrections: { none: {} },
         startAt,
         ...(userId ? { staff: { userId } } : {}),
       },
@@ -2311,11 +2381,10 @@ export class ReportsService {
     };
     const history = await vatHistory(this.prisma, locationId);
     const rules = history(date);
-    const visits = await this.prisma.appointment.findMany({
+    const bills = await this.prisma.appointment.findMany({
       where: {
         locationId,
-        status: 'completed',
-        paidAt: { not: null },
+        AND: paidOrCorrected,
         ...(own
           ? {
               OR: [
@@ -2327,6 +2396,7 @@ export class ReportsService {
         startAt: period,
       },
       select: {
+        paymentCorrections: originalBill,
         id: true,
         startAt: true,
         staff: specialist,
@@ -2360,6 +2430,7 @@ export class ReportsService {
       },
       orderBy: [{ staff: { displayName: 'asc' } }, { startAt: 'asc' }, { id: 'asc' }],
     });
+    const visits = bills.map(asPosted);
     const unpaidTips = new Map<string, number>();
     const staff = new Map<string, DaySummary['staff'][number]>();
     const payments = new Map<DaySummary['payments'][number]['method'], number>();
@@ -2469,6 +2540,47 @@ export class ReportsService {
         if (amount) payments.set(method, (payments.get(method) ?? 0) + amount);
       }
     }
+    const changes = own ? [] : await corrections(this.prisma, locationId, period);
+    for (const { bill, service, products, received, serviceParts, productParts } of changes) {
+      const { staff, service: item } = bill.appointment;
+      const row = rowFor(staff);
+      row.totalGrosze += received;
+      row.productsGrosze += products;
+      const previous = row.services.find((s) => s.id === item.id);
+      if (previous) previous.amountGrosze += service;
+      else row.services.push({ ...item, quantity: 0, amountGrosze: service });
+      for (const [kind, gross, tenders] of [
+        ['service', service, serviceParts],
+        ['product', products, productParts],
+      ] as const) {
+        if (!gross) continue;
+        for (const { method, amount } of tenders)
+          payments.set(method, (payments.get(method) ?? 0) + amount);
+        lines.push({
+          ...moment(bill.recordedAt),
+          kind,
+          gross,
+          base: 0,
+          quantity: 0,
+          cost: null,
+          id: bill.id + '-' + kind,
+          name: item.name,
+          staff,
+          methods: tenders.map((t) => t.method),
+          tenders,
+          from: {
+            kind: 'visit',
+            correctionId: bill.id,
+            visitId: bill.appointmentId,
+            staffId: staff.id,
+            staffUserId: staff.userId,
+            customerId: null,
+            customerName: null,
+            note: m.role === 'owner' ? bill.actorName + ' · ' + bill.reason : null,
+          },
+        });
+      }
+    }
     // Counter sales were paid on the spot. The credited specialist brought that money; without one
     // it is the salon's.
     let counterGrosze = 0;
@@ -2556,7 +2668,9 @@ export class ReportsService {
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((row) => {
         const of = (kind: DayLine['kind']) =>
-          lines.filter((line) => line.kind === kind && line.staff?.id === row.id);
+          lines.filter(
+            (line) => line.kind === kind && line.staff?.id === row.id && !isCorrection(line),
+          );
         const services = of('service');
         const products = of('product');
         const rates = permille.get(row.id);

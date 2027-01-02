@@ -78,9 +78,9 @@ export function dayReport(day: {
       const item = { name: line.name, quantity: line.quantity };
       const methods = tendersOf(line).map((tender) => tender.method);
       const visit = from.kind === 'visit' ? from : null;
-      const known = staffId && visit && visits.get(visit.visitId);
+      const known = staffId && visit && visits.get(visit.correctionId ?? visit.visitId);
       if (known) {
-        known.items.push(item);
+        if (!visit?.correctionId) known.items.push(item);
         known.amountGrosze += line.gross;
         known.methods = [...new Set([...known.methods, ...methods])];
         continue;
@@ -98,7 +98,7 @@ export function dayReport(day: {
         paid: true,
         note: visit?.staffId === staffId ? (visit?.note ?? null) : null,
       };
-      if (visit) visits.set(visit.visitId, row);
+      if (visit) visits.set(visit.correctionId ?? visit.visitId, row);
       list.push({ at: line.at, row });
     }
     for (const visit of open)
@@ -125,7 +125,7 @@ export function dayReport(day: {
     const people = new Set(open.map((visit) => visit.customerId ?? visit.id));
     let services = open.length;
     for (const { kind, from } of own) {
-      if (kind !== 'service' || from?.kind !== 'visit') continue;
+      if (kind !== 'service' || from?.kind !== 'visit' || from.correctionId) continue;
       services++;
       people.add(from.customerId ?? from.visitId);
     }
