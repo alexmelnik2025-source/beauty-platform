@@ -10,6 +10,8 @@ export function SoftButton(props: {
   outline?: boolean;
   disabled?: boolean;
   busy?: boolean;
+  /** Opens something under it. */
+  expanded?: boolean;
   onPress: () => void;
 }) {
   const disabled = props.disabled || props.busy;
@@ -17,7 +19,8 @@ export function SoftButton(props: {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={props.a11yLabel?.trim() || props.label}
-      accessibilityState={{ disabled, busy: props.busy }}
+      accessibilityState={{ disabled, busy: props.busy, expanded: props.expanded }}
+      aria-expanded={props.expanded}
       aria-busy={props.busy}
       disabled={disabled}
       onPress={props.onPress}

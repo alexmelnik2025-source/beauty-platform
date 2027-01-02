@@ -9,7 +9,7 @@ import { durationText } from '../salon';
 import { PhotoThumbnail } from '../SalonPhotos';
 import { colors, Pressable } from '../ui';
 import { choiceLabel } from './clientAccessibility';
-import { accentFill, themedStyles, useBranded } from '../theme';
+import { accentFill, themedStyles, useBranded, useTheme } from '../theme';
 
 type Props = {
   service: PublicLocation['services'][number];
@@ -38,6 +38,7 @@ const ServiceRow = memo(function ServiceRow({
   selected,
   onPress,
 }: Props) {
+  useTheme();
   const styles = useBranded(sheet);
   const large = useLargeText();
   const press = useSingleTap(onPress);

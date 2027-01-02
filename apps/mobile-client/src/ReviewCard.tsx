@@ -47,10 +47,12 @@ export const ReviewCard = memo(function ReviewCard(props: {
   staffName: string;
   /** The salon's: the date reads the American way in the USA. */
   timeZone?: string;
+  /** Inside the card of the visit, which asks the question itself; the words follow the stars. */
+  bare?: boolean;
   onSessionEnded?: () => void;
 }) {
   useTheme();
-  const { api, t, locale, visitId, onSessionEnded } = props;
+  const { api, t, locale, visitId, bare, onSessionEnded } = props;
   const r = t.review;
   const [state, setState] = useState<VisitReview | null>(null);
   const [editing, setEditing] = useState(false);
@@ -165,10 +167,12 @@ export const ReviewCard = memo(function ReviewCard(props: {
       : null;
 
   return (
-    <View style={styles.box} aria-label={r.title} role="region">
-      <Text role="heading" aria-level={2} style={styles.title}>
-        {r.title}
-      </Text>
+    <View style={bare ? styles.bare : styles.box} aria-label={r.title} role="region">
+      {bare ? null : (
+        <Text role="heading" aria-level={2} style={styles.title}>
+          {r.title}
+        </Text>
+      )}
       {thanks && !editing ? (
         <Text role="status" style={styles.thanks}>
           {r.thanks}
@@ -176,7 +180,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
       ) : null}
       {editing ? (
         <>
-          <Text style={styles.ask}>{fill(r.ask, { staff: props.staffName })}</Text>
+          {bare ? null : <Text style={styles.ask}>{fill(r.ask, { staff: props.staffName })}</Text>}
           <FieldGroup errorId={ratingErrorId} error={field === 'rating' ? r.badRating : undefined}>
             <RatingPicker
               rating={rating}
@@ -186,47 +190,51 @@ export const ReviewCard = memo(function ReviewCard(props: {
               chooseRating={chooseRating}
             />
           </FieldGroup>
-          <FieldInput
-            error={field === 'text' ? r.badText : undefined}
-            editable={!busy}
-            accessibilityLabel={r.text}
-            placeholder={r.text}
-            placeholderTextColor={colors.muted}
-            value={text}
-            onChangeText={(value) => {
-              setText(value);
-              setFailure(null);
-              if (field === 'text') setField(undefined);
-            }}
-            multiline
-            style={styles.input}
-          />
-          <View role="group" accessibilityLabel={r.shareWho} style={styles.audience}>
-            {[false, true].map((privateChoice) => {
-              const selected = privateChoice === Boolean(onlySalon);
-              const label = privateChoice ? r.shareSalon : r.shareAll;
-              return (
-                <Pressable
-                  key={label}
-                  accessibilityRole="button"
-                  accessibilityLabel={label}
-                  accessibilityState={{ selected, disabled: busy }}
-                  aria-pressed={selected}
-                  disabled={busy}
-                  style={[styles.option, selected && styles.selected]}
-                  onPress={() => {
-                    setOnlySalon(privateChoice);
-                    setFailure(null);
-                  }}
-                >
-                  <Text style={[styles.text, selected && styles.selectedText]}>{label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          {onlySalon ? <Text style={styles.muted}>{r.shareSalonHint}</Text> : null}
-          <FormFeedback failure={failure} retryLabel={t.retry} busy={busy} />
-          <Button label={r.send} busy={busy} onPress={() => void send()} />
+          {bare && !rating ? null : (
+            <>
+              <FieldInput
+                error={field === 'text' ? r.badText : undefined}
+                editable={!busy}
+                accessibilityLabel={r.text}
+                placeholder={r.text}
+                placeholderTextColor={colors.muted}
+                value={text}
+                onChangeText={(value) => {
+                  setText(value);
+                  setFailure(null);
+                  if (field === 'text') setField(undefined);
+                }}
+                multiline
+                style={styles.input}
+              />
+              <View role="group" accessibilityLabel={r.shareWho} style={styles.audience}>
+                {[false, true].map((privateChoice) => {
+                  const selected = privateChoice === Boolean(onlySalon);
+                  const label = privateChoice ? r.shareSalon : r.shareAll;
+                  return (
+                    <Pressable
+                      key={label}
+                      accessibilityRole="button"
+                      accessibilityLabel={label}
+                      accessibilityState={{ selected, disabled: busy }}
+                      aria-pressed={selected}
+                      disabled={busy}
+                      style={[styles.option, selected && styles.selected]}
+                      onPress={() => {
+                        setOnlySalon(privateChoice);
+                        setFailure(null);
+                      }}
+                    >
+                      <Text style={[styles.text, selected && styles.selectedText]}>{label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {onlySalon ? <Text style={styles.muted}>{r.shareSalonHint}</Text> : null}
+              <FormFeedback failure={failure} retryLabel={t.retry} busy={busy} />
+              <Button label={r.send} busy={busy} onPress={() => void send()} />
+            </>
+          )}
         </>
       ) : state.review ? (
         <>
@@ -326,6 +334,7 @@ const RatingPicker = memo(function RatingPicker({
 });
 
 const styles = themedStyles(() => ({
+  bare: { gap: 10, marginTop: 6 },
   box: {
     gap: 10,
     padding: 16,

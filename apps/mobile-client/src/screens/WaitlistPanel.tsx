@@ -20,7 +20,7 @@ import { Button, colors, FieldInput, Pressable, switchTouchTarget } from '../ui'
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { savedWaitlistState, type JoinedState } from '../waitlist';
 import { clockText } from '../us';
-import { themedStyles, useBranded } from '../theme';
+import { themedStyles, useBranded, useTheme } from '../theme';
 
 /** The waiting list's words for the API's refusals (task 50 rules). */
 function waitlistErrorText(error: unknown, t: Dictionary): string {
@@ -53,6 +53,7 @@ const TimeChoice = memo(function TimeChoice(props: {
   change: (time: string) => void;
   clearFeedback: () => void;
 }) {
+  useTheme();
   const styles = useBranded(sheet);
   const [open, setOpen] = useState(false);
   const errorId = useId();

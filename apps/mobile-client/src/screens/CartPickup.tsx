@@ -41,6 +41,7 @@ import { OrderTicket, type useMarketOrders } from './MarketOrders';
 import { visitCopy } from '../locales/visitCopy';
 import type { Ticket } from './pickupOrder';
 import { ShippingCheckout } from './ShippingCheckout';
+import { buyAgainWords } from './buyAgainWords';
 import { useProductLock } from './VisitProductsCard';
 import { cardId } from './market/catalog';
 import { isSoldOut, previousPrice, type BasketRow, type FreshStock } from './market/basketStock';
@@ -86,6 +87,8 @@ type CartProps = {
   onOpen: (id: string) => void;
   /** The signed-in client's basket on the server; `basket` then holds only salon products. */
   shared?: SharedBasketView;
+  /** What of a repeated order is no longer sold. */
+  gone?: string[];
   onOpenCard?: (cardId: string, marketOfferId: string) => void;
   onSignedIn?: (person: ClientPerson) => void;
 };
@@ -341,6 +344,11 @@ export function CartPickup(props: CartProps) {
               </>
             ) : (
               <>
+                {!!props.gone?.length && (
+                  <Text role="status" style={{ color: colors.ink }}>
+                    {fill(buyAgainWords[locale].gone, { names: props.gone.join(', ') })}
+                  </Text>
+                )}
                 {soldOut && <ErrorText>{t.shop.soldOut}</ErrorText>}
                 {shared && retry && (
                   <View style={{ gap: 8 }}>

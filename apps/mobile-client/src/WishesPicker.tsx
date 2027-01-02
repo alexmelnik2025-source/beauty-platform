@@ -16,7 +16,7 @@ import {
   type VisitWishes,
   type WishQuestions,
 } from './wishes';
-import { themedStyles, useBranded } from './theme';
+import { themedStyles, useBranded, useTheme } from './theme';
 
 /**
  * Task 80: the client's wishes — one tap per answer (a second tap clears it) and a short
@@ -200,6 +200,7 @@ const WishChoice = memo(function WishChoice(props: {
   disabled?: boolean;
   toggle: (field: 'mood' | 'drink', choice: NonNullable<VisitWishes['mood' | 'drink']>) => void;
 }) {
+  useTheme();
   const styles = useBranded(sheet);
   return (
     <Pressable

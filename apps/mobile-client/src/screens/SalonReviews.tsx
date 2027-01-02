@@ -99,6 +99,7 @@ export const ReviewRow = memo(function ReviewRow({
   t: Dictionary;
   divided: boolean;
 }) {
+  useTheme();
   const styles = useBranded(sheet);
   const large = useLargeText();
   const created = new Date(parseInstant(review.createdAt));

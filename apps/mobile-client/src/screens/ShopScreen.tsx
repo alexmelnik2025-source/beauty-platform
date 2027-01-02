@@ -61,6 +61,7 @@ import {
 } from './market/basketStock';
 import { useSavedProducts } from './market/useSavedProducts';
 import { ShippingCheckout } from './ShippingCheckout';
+import type { BoughtAgain } from '../buyAgain';
 import { themedStyles, useTheme } from '../theme';
 
 const photoUri = (id: string) => `${API_URL}/v1/public/photos/${encodeURIComponent(id)}`;
@@ -88,6 +89,9 @@ type ShopProps = {
   onSessionEnded: () => void;
   onOpenSalon: (salon: { slug: string; name: string }) => void;
   onBookWith: (salon: { slug: string; name: string }, productId: string) => void;
+  /** An order to repeat: its products go to the basket, which opens; taken once. */
+  again?: BoughtAgain;
+  onAgainTaken?: () => void;
 };
 
 // Keep quantities and the corresponding seller/variant rows across navigation and sign-in.
@@ -176,7 +180,7 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
       : undefined);
   const pending = !!market && !profile && !market.error;
   const blocked = !!profile && !country && (!!profile.selection || profile.countries.length !== 1);
-  const [sheet, setSheet] = useState<{ courier?: string } | null>(null);
+  const [sheet, setSheet] = useState<{ courier?: string; gone?: string[] } | null>(null);
   const [open, setOpen] = useState<OpenCard | null>(
     props.initialCardId ? { id: props.initialCardId, offerId: '' } : null,
   );
@@ -313,6 +317,42 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
     setSheet(courier ? { courier: offer.salon.slug } : {});
   }
 
+  async function repeat({ rows, gone, courier }: BoughtAgain) {
+    setSheet({ courier, gone });
+    const here: typeof rows = [];
+    for (const line of rows) {
+      const { marketOfferId, quantity } = line;
+      const kept =
+        !!marketOfferId &&
+        (await shared?.actions.change(marketOfferId, (now) => Math.max(now, quantity)));
+      if (!kept) here.push(line);
+    }
+    if (!here.length) return;
+    // All at once: two sizes of one product are two rows of the basket.
+    const ids = new Set(here.map(({ row }) => row.id));
+    setCartRows((current) => [
+      ...current.filter((row) => !ids.has(row.id)),
+      ...here.map(
+        ({ row }) => current.find((kept) => kept.id === row.id && basket.has(kept.id)) ?? row,
+      ),
+    ]);
+    setBasket((current) =>
+      here.reduce(
+        (next, { row, quantity }) =>
+          setQuantity(next, row.id, Math.max(next.get(row.id) ?? 0, quantity)),
+        current,
+      ),
+    );
+  }
+  const { again } = props;
+  const repeatOrder = useEffectEvent((order: BoughtAgain) => {
+    props.onAgainTaken?.();
+    void repeat(order);
+  });
+  useEffect(() => {
+    if (again) repeatOrder(again);
+  }, [again]);
+
   return (
     <>
       <View
@@ -439,6 +479,7 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
           items={cartRows}
           basket={basket}
           initialCourier={sheet.courier}
+          gone={sheet.gone}
           onChange={setBasket}
           onFresh={refreshCart}
           onChooseCountry={() => {

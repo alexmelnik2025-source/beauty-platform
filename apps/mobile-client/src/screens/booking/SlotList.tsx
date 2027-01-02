@@ -8,7 +8,7 @@ import { formatPrice } from '../../format';
 import type { Dictionary } from '../../i18n';
 import { colors, Pressable } from '../../ui';
 import { clockText } from '../../us';
-import { themedStyles, useBranded } from '../../theme';
+import { themedStyles, useBranded, useTheme } from '../../theme';
 
 // The same salon clock time can occur twice when daylight saving ends.
 // Only disambiguate those times, without converting to the phone's zone.
@@ -50,6 +50,7 @@ export const SlotList = memo(function SlotList({
   holdingSlot: Slot | null;
   pickTime: (slot: Slot) => void;
 }) {
+  useTheme();
   const styles = useBranded(sheet);
   const { fontScale } = useWindowDimensions();
   const large = useLargeText() || fontScale > 1.4;
