@@ -1725,6 +1725,8 @@ export const en: Dict = {
     specialBadTime: '“To” must be later than “From”.',
     account: 'Account',
     linked: 'Has an account: {email}',
+    linkMe: 'Link to my account',
+    linkConflict: 'The profile or account is already in use.',
     notLinked: 'No account. Invite them so they can see their calendar on their phone.',
     invite: 'Invite',
     empty: 'Add specialists so clients can book with them.',

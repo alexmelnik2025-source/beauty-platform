@@ -351,6 +351,7 @@ export default function TeamPage() {
           services={services}
           memberEmail={openStaff === 'new' ? null : emailOf(openStaff.userId)}
           pendingInvitation={openStaff === 'new' ? null : pendingFor(openStaff.id)}
+          canLinkSelf={manages && !staff.some((person) => person.userId === session.me.user.id)}
           onInvite={
             manages
               ? (s) => {
@@ -361,7 +362,7 @@ export default function TeamPage() {
           }
           onClose={() => setOpenStaff(null)}
           onSaved={done}
-          onPhotoChange={() => void load()}
+          onImmediateChange={() => void load()}
         />
       ) : null}
       {openMember ? (

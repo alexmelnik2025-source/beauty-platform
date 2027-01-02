@@ -10,6 +10,7 @@ import type {
   ServiceCategory,
   StaffMember,
 } from '../generated/prisma/client';
+import { lockStaffProfile, staffAlreadyLinked } from '../organizations/staff-link';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { latinSlug } from '../organizations/slug';
 import { PrismaService } from '../prisma/prisma.service';
@@ -569,6 +570,55 @@ export class CatalogService {
       return created;
     });
     return toStaff(staff);
+  }
+
+  async linkMe(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    staffId: string,
+  ): Promise<StaffResponse> {
+    await this.access.writable(m, locationId);
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        // Removal must either clear this link or finish before we check membership.
+        const [member] = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM membership WHERE id = ${m.membershipId}::uuid
+          AND user_id = ${userId}::uuid AND status = 'active' AND role IN ('owner', 'manager')
+          FOR UPDATE`;
+        if (!member) throw notFound('Organization');
+        const profile = await lockStaffProfile(tx, staffId, [locationId]);
+        if (!profile) throw notFound('Staff member');
+        const where = { id: staffId, locationId };
+        if (profile.userId === userId) {
+          return toStaff(await tx.staffMember.findUniqueOrThrow({ where, include: withServices }));
+        }
+        if (profile.userId) throw staffAlreadyLinked();
+        const pending = await tx.invitation.findFirst({
+          where: {
+            organizationId: m.organizationId,
+            staffMemberId: staffId,
+            acceptedAt: null,
+            revokedAt: null,
+            expiresAt: { gt: new Date() },
+          },
+          select: { id: true },
+        });
+        if (pending) throw staffAlreadyLinked();
+
+        const linked = await tx.staffMember.update({
+          where: { ...where, userId: null },
+          data: { userId, version: { increment: 1 } },
+          include: withServices,
+        });
+        await this.record(tx, m, userId, 'staff.updated', 'staff_member', linked.id, ['userId']);
+        return toStaff(linked);
+      });
+    } catch (error) {
+      // The account already has another profile in this location.
+      if (isUniqueViolation(error)) throw staffAlreadyLinked();
+      throw error;
+    }
   }
 
   async updateStaff(

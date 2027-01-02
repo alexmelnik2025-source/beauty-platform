@@ -830,6 +830,13 @@ export class BusinessApi {
     );
   }
 
+  linkMyProfile(orgId: string, locationId: string, staffId: string) {
+    return this.authed<StaffList[number]>(
+      'PUT',
+      `${staffPath(orgId, locationId, staffId)}/link-me`,
+    );
+  }
+
   /**
    * Task 96: the languages a specialist speaks with clients — their own profile, or any
    * specialist's for an owner or manager (403 otherwise; the server checks).

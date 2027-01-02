@@ -1723,6 +1723,8 @@ export const pl = {
     specialBadTime: 'Godzina „Do” musi być późniejsza niż „Od”.',
     account: 'Konto',
     linked: 'Ma konto: {email}',
+    linkMe: 'Połącz z moim kontem',
+    linkConflict: 'Profil lub konto jest już zajęte.',
     notLinked: 'Bez konta. Zaproś, aby mógł(a) widzieć swój kalendarz na telefonie.',
     invite: 'Zaproś',
     empty: 'Dodaj specjalistów, aby klienci mogli się do nich zapisywać.',
