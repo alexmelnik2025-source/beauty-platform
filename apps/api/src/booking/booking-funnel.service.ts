@@ -49,7 +49,7 @@ const bit = (step: keyof typeof STEP) =>
 /** What an attempt adds to the sums of its salon and day. */
 const attemptSums = Prisma.sql`
   location_id, day, source,
-  CASE returning WHEN true THEN 'returning' WHEN false THEN 'new' ELSE 'unknown' END AS audience,
+  CASE "returning" WHEN true THEN 'returning' WHEN false THEN 'new' ELSE 'unknown' END AS audience,
   ${bit('salon_opened')} AS salon_opened, ${bit('started')} AS started,
   ${bit('times_shown')} AS times_shown, ${bit('no_times')} AS no_times,
   ${bit('time_chosen')} AS time_chosen, ${bit('details_opened')} AS details_opened,
@@ -121,12 +121,12 @@ export class BookingFunnelService implements OnModuleInit, OnModuleDestroy {
   seen(slug: string, { attemptId, step, source, returning }: BookingEventInput): void {
     this.later(
       () => this.prisma.$executeRaw`
-        INSERT INTO booking_attempt AS b (id, location_id, day, source, returning, steps)
+        INSERT INTO booking_attempt AS b (id, location_id, day, source, "returning", steps)
         SELECT ${attemptId}::uuid, l.id, (now() AT TIME ZONE l.timezone)::date, ${source},
           ${returning ?? null}::boolean, ${STEP[step]}
         FROM location l WHERE l.slug = ${slug.toLowerCase()} AND l.online_booking_enabled
         ON CONFLICT (id) DO UPDATE SET steps = b.steps | EXCLUDED.steps,
-          returning = coalesce(EXCLUDED.returning, b.returning), updated_at = now()
+          "returning" = coalesce(EXCLUDED."returning", b."returning"), updated_at = now()
         WHERE b.location_id = EXCLUDED.location_id`,
     );
   }
@@ -196,7 +196,7 @@ export class BookingFunnelService implements OnModuleInit, OnModuleDestroy {
         }
         ${
           email
-            ? Prisma.sql`, returning = ${beenBefore(
+            ? Prisma.sql`, "returning" = ${beenBefore(
                 Prisma.sql`c.organization_id = l.organization_id AND c.email = ${email}`,
                 Prisma.sql`now()`,
               )}`

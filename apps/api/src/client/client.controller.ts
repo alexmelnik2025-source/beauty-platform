@@ -247,7 +247,8 @@ export class ClientController {
       'The email comes from the session. Same rules as the code step (salon terms, cancellation ' +
       'guard, wishes, emails); signedIn is always true. Loyalty (owner 30.11.2026): only a visit ' +
       'confirmed here with a session of the client app (clientType "mobile", Bearer token) earns ' +
-      "stamps or points; a website (cookie) session, the code step or the hold's channel never do. " +
+      "stamps or points; a website (cookie) session or the hold's channel never do, the code step " +
+      'only when it signs the app in (clientType "mobile"). ' +
       '"Dodaj produkt do wizyty": products (optional, up to 10) are put aside for the visit, as ' +
       'in the code step; the response lists what happened to each.',
   })

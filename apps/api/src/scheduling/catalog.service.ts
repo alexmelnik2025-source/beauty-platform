@@ -83,6 +83,9 @@ function toStaff(staff: StaffWithServices): StaffResponse {
   };
 }
 
+/** Pages of the salon at the same place in the address (apps/web: /b/<salon>/…). */
+const RESERVED = ['privacy', 'regulamin'];
+
 /** Handles of the salon's links, current and earlier; locked, so that two never become the same. */
 async function takenHandles(tx: Prisma.TransactionClient, locationId: string, except?: string) {
   await tx.$queryRaw`SELECT id FROM location WHERE id = ${locationId}::uuid FOR NO KEY UPDATE`;
@@ -90,7 +93,7 @@ async function takenHandles(tx: Prisma.TransactionClient, locationId: string, ex
     where: { locationId, ...(except ? { id: { not: except } } : {}) },
     select: { handle: true, oldHandles: true },
   });
-  return new Set(staff.flatMap((s) => [s.handle, ...s.oldHandles]));
+  return new Set([...RESERVED, ...staff.flatMap((s) => [s.handle, ...s.oldHandles])]);
 }
 
 /** "Łukasz" → "lukasz", the second one "lukasz-2". */
