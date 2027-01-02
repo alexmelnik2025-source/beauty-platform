@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { OutboxService } from '../src/booking/outbox.service';
+import { RebookReminderService } from '../src/booking/rebook-reminder.service';
 import { registeredResponseSchema } from '../src/common/openapi';
 import { ReviewRequestService } from '../src/reviews/review-request.service';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
@@ -8,6 +9,7 @@ import {
   createOrgWithLocation,
   createTestApp,
   LEGAL_TEXTS,
+  LOCATION,
   PASSWORD,
   resetState,
   signUp,
@@ -291,5 +293,181 @@ describe('NB-5: account email links in the user’s language', () => {
       .post('/v1/auth/reset-password')
       .send({ token: decodeURIComponent(token!), newPassword: 'another-long-password' })
       .expect(200);
+  });
+});
+
+describe('N80: salon marketing preferences', () => {
+  const path = '/v1/client/me/marketing';
+
+  it('starts with the booking consent, records changes once and still delivers visit mail', async () => {
+    const auth = await signIn();
+    const visit = await book(10, ANNA, true);
+    const { customerId } = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit } });
+    const read = () => ctx.http().get(path).set(auth).expect(200);
+    expect((await read()).body.items).toEqual([
+      { customerId, salonName: 'Barber Centrum', granted: true },
+    ]);
+    const change = (granted: boolean) =>
+      ctx.http().put(`${path}/${customerId}`).set(auth).send({ granted, locale: 'pl' }).expect(200);
+    await Promise.all([change(false), change(false)]);
+    expect((await read()).body.items[0].granted).toBe(false);
+    ctx.mail.clear();
+    await drain();
+    expect(ctx.mail.lastTo(ANNA)?.subject).toContain('Barber Centrum');
+    await Promise.all([change(true), change(true)]);
+    expect((await read()).body.items[0].granted).toBe(true);
+    const history = await ctx.prisma.consentRecord.findMany({
+      where: { customerId: customerId!, type: 'marketing' },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(history.map((record) => record.granted)).toEqual([true, false, true]);
+    for (const record of history.slice(1)) {
+      expect(record).toMatchObject({
+        createdAt: expect.any(Date),
+        text: 'Chcę dostawać wiadomości o nowościach salonu.',
+        ip: expect.any(String),
+      });
+    }
+  });
+
+  it('stops a queued marketing email when consent is withdrawn before delivery', async () => {
+    const auth = await signIn();
+    const id = await book(10, ANNA, true);
+    await drain();
+    const end = new Date(Date.now() - 29 * 24 * HOUR_MS);
+    await ctx.prisma.location.update({
+      where: { id: locationId },
+      data: { rebookReminderDays: 28 },
+    });
+    const { customerId } = await ctx.prisma.appointment.update({
+      where: { id },
+      data: {
+        startAt: new Date(end.getTime() - 30 * 60_000),
+        endAt: end,
+        blockedUntil: end,
+        status: 'completed',
+      },
+    });
+    expect(await ctx.app.get(RebookReminderService).run()).toBe(1);
+    await ctx
+      .http()
+      .put(`${path}/${customerId}`)
+      .set(auth)
+      .send({ granted: false, locale: 'pl' })
+      .expect(200);
+    ctx.mail.clear();
+    await drain();
+    expect(ctx.mail.allTo(ANNA)).toHaveLength(0);
+    expect(
+      await ctx.prisma.notificationOutbox.findFirstOrThrow({ where: { type: 'rebook_reminder' } }),
+    ).toMatchObject({ status: 'skipped' });
+  });
+
+  it('shares the choice across branches and devices, never across salons or clients', async () => {
+    const mobile = await signIn();
+    const { organizationId } = await ctx.prisma.location.findUniqueOrThrow({
+      where: { id: locationId },
+    });
+    await ctx
+      .http()
+      .post(`/v1/organizations/${organizationId}/locations`)
+      .set(owner.auth)
+      .send({ ...LOCATION, name: 'Barber Park' })
+      .expect(201);
+    const second = await createOrgWithLocation(ctx, owner, 'Luna');
+    const card = (org: string, email: string) =>
+      ctx.prisma.customer.create({
+        data: { organizationId: org, email, name: 'Anna', phone: '+48600100100' },
+      });
+    const first = await card(organizationId, ANNA);
+    const other = await card(second.orgId, ANNA);
+    const stranger = await card(second.orgId, 'other@example.com');
+    await ctx.http().post('/v1/client/auth/code').send({ email: ANNA }).expect(202);
+    const code = ctx.mail.lastTo(ANNA)?.text.match(/\b(\d{6})\b/)?.[1];
+    const web = await ctx
+      .http()
+      .post('/v1/client/auth/verify')
+      .send({ email: ANNA, code, clientType: 'web' })
+      .expect(200);
+    const cookie = web.headers['set-cookie']![0]!.split(';')[0]!;
+    const read = await ctx
+      .http()
+      .get(path)
+      .query({ locale: 'uk' })
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(registeredResponseSchema('ClientMarketingList').parse(read.body)).toEqual({
+      text: 'Хочу отримувати новини салону.',
+      items: [
+        { customerId: first.id, salonName: 'Barber Centrum', granted: false },
+        { customerId: other.id, salonName: 'Luna Centrum', granted: false },
+      ],
+    });
+    const save = (id: string) => ctx.http().put(`${path}/${id}`).set('Cookie', cookie);
+    const input = { granted: true, locale: 'uk' };
+    await save(stranger.id).send(input).expect(404);
+    await save(first.id)
+      .send({ ...input, granted: 'false' })
+      .expect(400);
+    await save(first.id)
+      .send({ ...input, text: 'forged' })
+      .expect(400);
+    const saved = await save(first.id).send(input).expect(200);
+    expect(registeredResponseSchema('ClientMarketingPreference').parse(saved.body)).toEqual({
+      ...read.body.items[0],
+      granted: true,
+    });
+    expect((await ctx.http().get(path).set(mobile).expect(200)).body.items).toEqual([
+      saved.body,
+      read.body.items[1],
+    ]);
+    await ctx.prisma.customer.update({
+      where: { id: other.id },
+      data: { anonymizedAt: new Date() },
+    });
+    await save(other.id).send(input).expect(404);
+    expect((await ctx.http().get(path).set(mobile).expect(200)).body.items).toEqual([saved.body]);
+    expect(await ctx.prisma.consentRecord.findMany()).toMatchObject([
+      { customerId: first.id, text: read.body.text },
+    ]);
+  });
+
+  it('requires a client session regardless of salon role or permissions', async () => {
+    const { organizationId } = await ctx.prisma.location.findUniqueOrThrow({
+      where: { id: locationId },
+    });
+    const customer = await ctx.prisma.customer.create({
+      data: { organizationId, email: ANNA, name: 'Anna', phone: '+48600100100' },
+    });
+    const denied = async (auth: Record<string, string>) => {
+      await ctx.http().get(path).set(auth).expect(401);
+      await ctx
+        .http()
+        .put(`${path}/${customer.id}`)
+        .set(auth)
+        .send({ granted: true, locale: 'pl' })
+        .expect(401);
+    };
+    await denied({});
+    await denied(owner.auth);
+    const user = await signUp(ctx, ANNA);
+    const { id } = await ctx.prisma.membership.create({
+      data: { organizationId, userId: user.userId, role: 'manager' },
+    });
+    await denied(user.auth);
+    for (const staffAccess of ['reception', 'specialist_pro', 'specialist'] as const) {
+      await ctx.prisma.membership.update({
+        where: { id },
+        data: {
+          role: 'staff',
+          staffAccess,
+          permissionOverrides: { viewClientContacts: staffAccess !== 'specialist' },
+        },
+      });
+      await denied(user.auth);
+    }
+    await ctx.prisma.membership.delete({ where: { id } });
+    await denied(user.auth);
+    expect(await ctx.prisma.consentRecord.count()).toBe(0);
   });
 });

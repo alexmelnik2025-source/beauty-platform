@@ -11,6 +11,8 @@ import type {
   ClientFavorites,
   ClientLoyalty,
   ClientLoyaltyCard,
+  ClientMarketingList,
+  ClientMarketingPreference,
   ClientPerson as ServerClientPerson,
   ClientSignIn,
   ClientVisitSummary,
@@ -394,6 +396,21 @@ export class ClientApi {
       { version, locale },
       { 'idempotency-key': key },
     );
+  }
+
+  marketingPreferences(locale: Locale, signal?: AbortSignal): Promise<ClientMarketingList> {
+    return this.authed('GET', `/v1/client/me/marketing?locale=${locale}`, undefined, {}, signal);
+  }
+
+  setMarketingPreference(
+    customerId: string,
+    granted: boolean,
+    locale: Locale,
+  ): Promise<ClientMarketingPreference> {
+    return this.authed('PUT', `/v1/client/me/marketing/${encodeURIComponent(customerId)}`, {
+      granted,
+      locale,
+    });
   }
 
   setReceiveVisitSummary(receiveVisitSummary: boolean): Promise<ClientPerson> {

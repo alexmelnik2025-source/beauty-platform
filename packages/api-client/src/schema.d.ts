@@ -3195,6 +3195,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/client/me/marketing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My marketing consent for each salon */
+        get: operations["ClientMarketingController_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/me/marketing/{customerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Grant or withdraw my marketing consent for one salon */
+        put: operations["ClientMarketingController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/client/shop/orders": {
         parameters: {
             query?: never;
@@ -8177,6 +8211,21 @@ export interface components {
                 postalCodePattern: string;
                 addressFields: ("street" | "postalCode" | "city")[];
             }[];
+        };
+        ClientMarketingList: {
+            text: string;
+            items: {
+                /** Format: uuid */
+                customerId: string;
+                salonName: string;
+                granted: boolean;
+            }[];
+        };
+        ClientMarketingPreference: {
+            /** Format: uuid */
+            customerId: string;
+            salonName: string;
+            granted: boolean;
         };
         ClientOrders: {
             orders: {
@@ -20790,6 +20839,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClientMarketProfile"];
+                };
+            };
+        };
+    };
+    ClientMarketingController_read: {
+        parameters: {
+            query?: {
+                locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientMarketingList"];
+                };
+            };
+        };
+    };
+    ClientMarketingController_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    granted: boolean;
+                    /** @enum {string} */
+                    locale: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientMarketingPreference"];
                 };
             };
         };
