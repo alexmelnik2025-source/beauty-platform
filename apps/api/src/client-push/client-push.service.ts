@@ -99,10 +99,7 @@ export class ClientPushService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
-    if (!this.sender.enabled) {
-      this.logger.log('Client push is off: CLIENT_PUSH_TRANSPORT is not set');
-      return;
-    }
+    if (!this.sender.enabled) return;
     if (this.config.OUTBOX_POLL_MS > 0) {
       this.timer = setInterval(() => void this.tick(), RECEIPTS_EVERY_MS);
       this.timer.unref();

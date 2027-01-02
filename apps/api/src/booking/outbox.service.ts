@@ -49,6 +49,7 @@ import {
   type WaitlistNotification,
 } from '../waitlist/waitlist-outbox';
 import { membershipPermissions } from '../organizations/permissions';
+import { PushService } from '../push/push.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { addDays, localToday, zonedToInstant } from '../scheduling/time';
 import {
@@ -148,6 +149,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     private readonly mail: MailService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly clientPush: ClientPushService,
+    private readonly push: PushService,
   ) {}
 
   onModuleInit(): void {
@@ -495,7 +497,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Logs an error and emails the platform administrators when emails failed or are
+   * Logs an error and alerts platform administrators by email and Web Push when emails failed or are
    * stuck. At most once an hour per server; the hourly idempotency key makes a
    * provider like Resend drop the copies sent by other servers.
    */
@@ -506,7 +508,17 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     this.lastAlertAt = now;
     const summary = `Email queue: ${stats.problems.join(', ')} — failed ${stats.failed}, due ${stats.due}, oldest due ${Math.round(stats.oldestDueSeconds / 60)} min`;
     this.logger.error(summary);
-    const hour = Math.floor(now / ALERT_REPEAT_MS);
+    // Neither channel should have to wait for the other (SMTP itself may be down).
+    await Promise.all([
+      this.push.alertOutbox(stats).catch((error: unknown) => {
+        this.logger.error('Could not push the queue alert', safeError(error));
+      }),
+      this.emailAlerts(summary, Math.floor(now / ALERT_REPEAT_MS)),
+    ]);
+    return true;
+  }
+
+  private async emailAlerts(summary: string, hour: number): Promise<void> {
     for (const to of this.config.PLATFORM_ADMIN_EMAILS) {
       try {
         await this.mail.sendWithDeadline(
@@ -521,7 +533,6 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         this.logger.error('Could not send the queue alert', safeError(error));
       }
     }
-    return true;
   }
 
   /**

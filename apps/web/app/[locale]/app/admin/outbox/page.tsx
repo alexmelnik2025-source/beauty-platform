@@ -62,6 +62,9 @@ export default function OutboxPage() {
 
   if (!stats) return error ? <ErrorBox>{error}</ErrorBox> : <Spinner />;
 
+  const stuck = stats.problems.includes('stuck');
+  const minutes = Math.round(stats.oldestDueSeconds / 60);
+
   return (
     <>
       <div className="page-head">
@@ -70,12 +73,13 @@ export default function OutboxPage() {
       </div>
       <div className="page">
         <ErrorBox>{error}</ErrorBox>
+        {stuck ? <ErrorBox>{fill(t.admin.stuck, { minutes: String(minutes) })}</ErrorBox> : null}
         {message ? <p className="note">{message}</p> : null}
         <div className="stats">
           {[
             [t.admin.pending, stats.pending],
             [t.admin.due, stats.due],
-            [t.admin.oldest, Math.round(stats.oldestDueSeconds / 60)],
+            [t.admin.oldest, minutes],
             [t.admin.failed, stats.failed],
             [t.admin.sent24h, stats.sentLast24h],
           ].map(([label, value]) => (

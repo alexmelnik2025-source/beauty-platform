@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
-import { ConfigError, parseConfig, preferIpv4Loopback } from '../src/config/config';
+import { ConfigError, deliveryStatus, parseConfig, preferIpv4Loopback } from '../src/config/config';
 
 const valid = {
   DATABASE_URL: 'postgresql://user:secret-password@localhost:5432/db',
@@ -95,6 +95,23 @@ describe('startup settings', () => {
     MAIL_FROM: 'Salon <info@example.com>',
   };
 
+  it('reports the active delivery channels and key source without logging values', () => {
+    expect(deliveryStatus(parseConfig(production))).toBe(
+      'Client push: off | Web Push: off | Outbox admin alerts: off | INTEGRATIONS_SECRET: JWT_ACCESS_SECRET fallback',
+    );
+    const enabled = parseConfig({
+      ...production,
+      CLIENT_PUSH_TRANSPORT: 'expo',
+      VAPID_PUBLIC_KEY: Buffer.alloc(65, 1).toString('base64url'),
+      VAPID_PRIVATE_KEY: Buffer.alloc(32, 2).toString('base64url'),
+      PLATFORM_ADMIN_EMAILS: 'admin@example.com',
+      INTEGRATIONS_SECRET: 'x'.repeat(32),
+    });
+    expect(deliveryStatus(enabled)).toBe(
+      'Client push: on | Web Push: on | Outbox admin alerts: on | INTEGRATIONS_SECRET: dedicated',
+    );
+  });
+
   it.each(['JWT_ACCESS_SECRET', 'INTEGRATIONS_SECRET'])(
     'rejects padding in place of a long %s',
     (key) => {
@@ -186,6 +203,15 @@ describe('setups that exist today still start', () => {
       ]),
     );
     expect(Object.keys(settings)).toContain('JWT_ACCESS_SECRET');
+    for (const name of [
+      'CLIENT_PUSH_TRANSPORT',
+      'VAPID_PUBLIC_KEY',
+      'VAPID_PRIVATE_KEY',
+      'VAPID_SUBJECT',
+      'INTEGRATIONS_SECRET',
+    ]) {
+      expect(api).toContain(name + ': ${' + name + ':-');
+    }
     expect(parseConfig(settings)).toMatchObject({ NODE_ENV: 'production', TRUST_PROXY: 1 });
     // The defaults of the file itself, when .env leaves the optional lines out.
     expect(

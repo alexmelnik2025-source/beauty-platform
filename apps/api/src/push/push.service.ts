@@ -8,14 +8,15 @@ import {
 import { safeError } from '../common/safe-error';
 import { z } from 'zod';
 import { APP_CONFIG, type AppConfig } from '../config/config';
-import type { Locale, Prisma } from '../generated/prisma/client';
+import type { OutboxStats } from '../common/system.responses';
+import type { Locale, Prisma, PushSubscription } from '../generated/prisma/client';
 import { reminderStillPending } from '../reports/shift-reminders';
 import { PrismaService } from '../prisma/prisma.service';
 import { voucherOrderStillWaiting } from '../staff-alerts/voucher-order-alerts';
 import { mayStillBeTold } from '../staff-alerts/alert-membership';
 import { newOrderStillOpen } from '../staff-alerts/order-alerts';
 import { isPushServiceEndpoint } from './push-hosts';
-import { pushMessage } from './push-texts';
+import { outboxPushMessage, pushMessage } from './push-texts';
 import { PushGoneError, PushSender, type PushMessage, type PushTarget } from './push.sender';
 
 const base64url = z
@@ -80,10 +81,7 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
-    if (this.sender.publicKey === null) {
-      this.logger.log('Push is off: VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY are not set');
-      return;
-    }
+    if (this.sender.publicKey === null) return;
     if (this.config.OUTBOX_POLL_MS > 0) {
       this.timer = setInterval(() => void this.tick(), this.config.OUTBOX_POLL_MS);
       this.timer.unref();
@@ -236,6 +234,24 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     return row ?? null;
   }
 
+  /** A platform alert has no salon or feed row. Use the same verified allowlist as the admin page. */
+  async alertOutbox(stats: OutboxStats): Promise<void> {
+    const emails = this.config.PLATFORM_ADMIN_EMAILS;
+    if (this.sender.publicKey === null || !emails.length) return;
+    const admins = await this.prisma.user.findMany({
+      where: { email: { in: emails }, emailVerifiedAt: { not: null } },
+      select: { id: true, locale: true, pushSubscriptions: true },
+    });
+    await Promise.all(
+      admins.map(async (admin) => {
+        const message = outboxPushMessage(admin.locale, stats);
+        if (!(await this.sendToDevices(admin.id, admin.pushSubscriptions, message))) {
+          this.logger.warn('Could not deliver the queue alert to every device');
+        }
+      }),
+    );
+  }
+
   /** One device, with a hard limit: the request may still be open, but nobody waits for it. */
   private async send(target: PushTarget, message: PushMessage): Promise<void> {
     let timer: NodeJS.Timeout | undefined;
@@ -311,16 +327,28 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
       appointmentId: row.appointment_id,
       data: row.data,
     });
+    return this.sendToDevices(row.user_id, user.pushSubscriptions, message, {
+      id: row.id,
+      deliveredTo: current.pushDeliveredTo,
+    });
+  }
+
+  private async sendToDevices(
+    userId: string,
+    subscriptions: PushSubscription[],
+    message: PushMessage,
+    feed?: { id: string; deliveredTo: string[] },
+  ): Promise<boolean> {
     let failed = 0;
-    const delivered = new Set(current.pushDeliveredTo);
+    const delivered = new Set(feed?.deliveredTo);
     const gone: Prisma.PushSubscriptionWhereInput[] = [];
     const reached: Prisma.PushSubscriptionWhereInput[] = [];
     // Send concurrently so the timeout is bounded by one device, not ten.
     await Promise.all(
-      user.pushSubscriptions.map(async (subscription) => {
+      subscriptions.map(async (subscription) => {
         const where = {
           id: subscription.id,
-          userId: row.user_id,
+          userId,
           createdAt: subscription.createdAt,
         };
         // Already got it on an earlier attempt (another device failed then).
@@ -341,12 +369,13 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
           return;
         }
         reached.push(where);
+        if (!feed) return;
         // Remembered at once, not after the slowest device: neither a retry nor another server
         // after a crash shows the message on this one a second time.
         await this.prisma.$executeRaw`
           UPDATE notification
           SET push_delivered_to = array_append(push_delivered_to, ${subscription.id}::uuid)
-          WHERE id = ${row.id}::uuid AND ${subscription.id}::uuid <> ALL(push_delivered_to)`;
+          WHERE id = ${feed.id}::uuid AND ${subscription.id}::uuid <> ALL(push_delivered_to)`;
       }),
     );
     // A browser may have changed accounts while the push service was responding.

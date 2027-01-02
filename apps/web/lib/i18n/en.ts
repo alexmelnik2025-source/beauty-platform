@@ -2209,11 +2209,13 @@ export const en: Dict = {
     oldest: 'Longest wait (min)',
     failed: 'Not sent',
     sent24h: 'Sent in 24 h',
+    stuck:
+      'Email delivery is delayed. The oldest email has been waiting for {minutes} min. Check the queue and mail server.',
     failedList: 'Emails not sent',
     retryAll: 'Send all again',
     retry: 'Send again',
     requeued: 'Back in the queue: {count}',
-    empty: 'All emails have been sent.',
+    empty: 'No emails to resend.',
     attempts: 'attempts: {count}',
   },
   invite: {

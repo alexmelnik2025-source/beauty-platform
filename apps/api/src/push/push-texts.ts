@@ -1,6 +1,6 @@
 import type { Locale } from '../generated/prisma/client';
 import { alertPushMessage, isAlertType } from '../staff-alerts/alert-push';
-import type { NotificationData } from '../common/system.responses';
+import type { NotificationData, OutboxStats } from '../common/system.responses';
 import { firstName, personField, pushBody, serviceField } from './push-fit';
 import type { PushMessage } from './push.sender';
 
@@ -247,6 +247,39 @@ const UPDATES: Record<Locale, string> = {
   el: 'Νέα ειδοποίηση',
   hu: 'Új értesítés',
 };
+
+// The admin dashboard is available in four languages. No mail content on the lock screen.
+const OUTBOX = {
+  pl: { title: 'Problem z wysyłką e-maili', oldest: 'Najdłużej czeka', failed: 'Niewysłane' },
+  uk: {
+    title: 'Проблема з надсиланням листів',
+    oldest: 'Найдовше очікування',
+    failed: 'Не надіслано',
+  },
+  ru: {
+    title: 'Проблема с отправкой писем',
+    oldest: 'Самое долгое ожидание',
+    failed: 'Не отправлено',
+  },
+  en: { title: 'Email delivery problem', oldest: 'Longest wait', failed: 'Failed' },
+};
+
+export function outboxPushMessage(locale: Locale, stats: OutboxStats): PushMessage {
+  const lang = locale === 'pl' || locale === 'uk' || locale === 'ru' ? locale : 'en';
+  const text = OUTBOX[lang];
+  const parts: string[] = [];
+  if (stats.problems.includes('stuck')) {
+    const unit = lang === 'uk' ? 'хв' : lang === 'ru' ? 'мин' : 'min';
+    parts.push(`${text.oldest}: ${Math.round(stats.oldestDueSeconds / 60)} ${unit}`);
+  }
+  if (stats.failed) parts.push(`${text.failed}: ${stats.failed}`);
+  return {
+    title: text.title,
+    body: parts.join(' · '),
+    url: `/${lang}/app/admin/outbox`,
+    tag: 'outbox-alert',
+  };
+}
 
 export function pushLocale(locale: Locale): Locale {
   return Object.hasOwn(TITLES, locale) ? locale : 'pl';
