@@ -4060,6 +4060,12 @@ ul.wish-photos {
   margin: 0;
   font-weight: 700;
 }
+/* On a phone the search and the list come first (task 655), the numbers of the stock under them. */
+@media (max-width: 640px) {
+  .stack > .stock-numbers {
+    order: 1;
+  }
+}
 .internal-use {
   flex-basis: 100%;
   min-width: 0;
