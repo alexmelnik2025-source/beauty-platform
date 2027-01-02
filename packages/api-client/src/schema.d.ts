@@ -4949,8 +4949,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * The "Sklep" tab: every product some salon sells online, with all the salons offering it
-     * @description Task Q3. A card is listed while at least one salon open for online booking sells it in the "Sklep" tab and has it (counts no pieces, or has some left). Offers: available first, cheapest first. Offers include the salon’s fulfillment options and courier pricing.
+     * Search the public Market catalogue
+     * @description Use cursor=start for the first compact page. Search, sort and offer filters also select compact cards: one best offer (available first, then cheapest), distinct sellerCount and full-result facets. Unfiltered legacy numbered lists retain all offers. The product detail always includes all public offers.
      */
     get: operations['PublicShopController_list'];
     put?: never;
@@ -6103,7 +6103,7 @@ export interface paths {
     get?: never;
     /**
      * Set or remove (null) a specialist's commission in percent
-     * @description Task 373. Owners only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of the products sold at their visits (0 = none); a field left out stays as it is. A specialist with steps by monthly revenue keeps them: the percent of the first step sent back changes nothing, any other fixed percent is 409 COMMISSION_STEPS_SET.
+     * @description Task 373. Owners only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of products from the start of the current month in the salon time zone (0 = none); a field left out stays as it is. A specialist with steps by monthly revenue keeps them: the percent of the first step sent back changes nothing, any other fixed percent is 409 COMMISSION_STEPS_SET.
      */
     put: operations['ReportsController_setCommission'];
     post?: never;
@@ -6212,6 +6212,44 @@ export interface paths {
     };
     /** Locations with missing or incompatible country currency settings */
     get: operations['LocationReviewController_review'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/organizations/{orgId}/locations/{locationId}/daily-report/settings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Personal evening report settings, off by default */
+    get: operations['DailyReportController_settings'];
+    /**
+     * Choose report time, sections and delivery
+     * @description Only the owner can grant access. Enabling replaces your 22:00 reminder. Unspecified fields are unchanged. Version 0 for the first save, 409 on conflict.
+     */
+    put: operations['DailyReportController_update'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/organizations/{orgId}/locations/{locationId}/daily-report': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Current figures for a summary.daily notification, limited to the selected sections */
+    get: operations['DailyReportController_get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -9422,6 +9460,56 @@ export interface components {
       /** @description Pass as `before` for older entries */
       next: string | null;
     };
+    DailyReport: {
+      date: string;
+      currency: string;
+      money?: {
+        /** @description Paid services after discounts, in hundredths */
+        revenueGrosze: number;
+        /** @description Salon target if available, never a personal goal */
+        planGrosze: number | null;
+        occupancyPercent: number;
+      };
+      visits?: {
+        /** @description Excludes cancellations */
+        total: number;
+        completed: number;
+        noShow: number;
+        cancelled: number;
+      };
+      products?: {
+        quantity: number;
+        totalGrosze: number;
+      };
+      unclosed?: {
+        total: number;
+        /** @description Empty without permission to work with all visits */
+        visits: {
+          appointmentId: string;
+          time: string;
+          staffName: string;
+        }[];
+      };
+      till?: {
+        closed: boolean;
+      };
+      tomorrow?: {
+        date: string;
+        visits: number;
+        occupancyPercent: number;
+      };
+    };
+    DailyReportSettings: {
+      enabled: boolean;
+      /** @description Also send the selected sections to my account email */
+      email: boolean;
+      /** @description Salon-local HH:MM, null for 30 minutes after the last shift */
+      sendTime: string | null;
+      sections: ('money' | 'visits' | 'products' | 'unclosed' | 'till' | 'tomorrow')[];
+      version: number;
+      /** @description Owners always have access. Others also need viewReports. */
+      granted: boolean;
+    };
     DayNet: {
       date: string;
       currency: string;
@@ -10320,7 +10408,9 @@ export interface components {
       items: {
         customerId: string;
         name: string;
-        phone: string;
+        /** @description null without viewClientContacts */
+        phone: string | null;
+        /** @description null without viewClientContacts */
         email: string | null;
         /** @description Empty when only the client’s own rule (Q9) puts them on the list */
         reasons: ('changes' | 'late_cancel' | 'no_shows')[];
@@ -11689,7 +11779,7 @@ export interface components {
       id: string;
       organizationId: string;
       /**
-       * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
+       * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), summary.daily (open daily-report for the local date), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
        * @enum {string}
        */
       type:
@@ -11699,6 +11789,7 @@ export interface components {
         | 'appointment.cancelled'
         | 'appointment.product_added'
         | 'summary.morning'
+        | 'summary.daily'
         | 'visits.unclosed'
         | 'settlement.reminder'
         | 'shop.sync_failed'
@@ -11851,7 +11942,7 @@ export interface components {
       id: string;
       organizationId: string;
       /**
-       * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
+       * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), summary.daily (open daily-report for the local date), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
        * @enum {string}
        */
       type:
@@ -11861,6 +11952,7 @@ export interface components {
         | 'appointment.cancelled'
         | 'appointment.product_added'
         | 'summary.morning'
+        | 'summary.daily'
         | 'visits.unclosed'
         | 'settlement.reminder'
         | 'shop.sync_failed'
@@ -13361,7 +13453,39 @@ export interface components {
             addressLine: string;
           };
         }[];
+        /** @description Distinct matching sellers. In cursor mode offers contains only the best match. */
+        sellerCount?: number;
       }[];
+      /** @description Repeat the same filters with this cursor. Null at the end. */
+      nextCursor?: string | null;
+      /** @description Distinct matching cards across all pages and matching offer price range */
+      facets?: {
+        categories: {
+          /** @enum {string} */
+          category:
+            | 'hair_care'
+            | 'styling'
+            | 'beard'
+            | 'skin_care'
+            | 'tools'
+            | 'accessories'
+            | 'gifts'
+            | 'other';
+          count: number;
+        }[];
+        brands: {
+          brand: string;
+          count: number;
+        }[];
+        salons: {
+          slug: string;
+          name: string;
+          count: number;
+        }[];
+        available: number;
+        minPriceGrosze: number | null;
+        maxPriceGrosze: number | null;
+      };
       /** @description Cards matching the filters, all pages */
       total: number;
       page: number;
@@ -14126,14 +14250,14 @@ export interface components {
         commissionGrosze: number;
         /** @description Owner 08.12.2026: products credited to them in the period, in hundredths of the salon currency */
         productsGrosze: number;
-        /** @description Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none */
-        productCommissionPercent: number;
+        /** @description Product commission in percent, 0 = none, null = sales at different rates */
+        productCommissionPercent: number | null;
         /**
          * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
          * @enum {string}
          */
         productCommissionBase?: 'net' | 'mixed';
-        /** @description products × product commission, rounded once to whole hundredths for the period, in hundredths of the salon currency */
+        /** @description Sum of product commissions rounded to whole hundredths for each local month, in hundredths of the salon currency */
         productCommissionGrosze: number;
         /** @description Tips of their visits that took place, in hundredths of the salon currency */
         tipsGrosze: number;
@@ -26868,6 +26992,17 @@ export interface operations {
           | 'accessories'
           | 'gifts'
           | 'other';
+        /** @description start or nextCursor from the preceding response, without page */
+        cursor?: string;
+        maxPriceGrosze?: number;
+        minPriceGrosze?: number;
+        /** @description Only orderable offers after reservations and shop pauses when true */
+        available?: boolean;
+        /** @description Salon slug */
+        salon?: string;
+        brand?: string;
+        sort?: 'name' | 'priceAsc' | 'priceDesc';
+        /** @description Brand, name and variant words in any order, or exact EAN */
         q?: string;
       };
       header?: never;
@@ -28980,6 +29115,92 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['LocationCurrencyReview'];
+        };
+      };
+    };
+  };
+  DailyReportController_settings: {
+    parameters: {
+      query?: {
+        /** @description Owner only for another member of this location. Defaults to yourself. */
+        membershipId?: unknown;
+      };
+      header?: never;
+      path: {
+        locationId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DailyReportSettings'];
+        };
+      };
+    };
+  };
+  DailyReportController_update: {
+    parameters: {
+      query?: {
+        /** @description Owner only for another member of this location. Defaults to yourself. */
+        membershipId?: unknown;
+      };
+      header?: never;
+      path: {
+        locationId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          enabled?: boolean;
+          /** @description Also send the selected sections to my account email */
+          email?: boolean;
+          /** @description Salon-local HH:MM, null for 30 minutes after the last shift */
+          sendTime?: string | null;
+          sections?: ('money' | 'visits' | 'products' | 'unclosed' | 'till' | 'tomorrow')[];
+          version: number;
+          /** @description Only the owner can grant or revoke another member’s access */
+          granted?: boolean;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DailyReportSettings'];
+        };
+      };
+    };
+  };
+  DailyReportController_get: {
+    parameters: {
+      query: {
+        /** @description Salon-local date YYYY-MM-DD */
+        date: unknown;
+      };
+      header?: never;
+      path: {
+        locationId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DailyReport'];
         };
       };
     };

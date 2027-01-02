@@ -12,7 +12,6 @@ import { openMarkets } from './country-settings';
 import { catalogPage } from './market-catalog';
 import { heldQuantities } from './put-aside';
 import { buyerMarket, offerWhere, type BuyerMarket } from './offer-visibility';
-import { heldQuantities } from './put-aside';
 import { ReservationsService } from './reservations.service';
 import type {
   CatalogProductResponse,

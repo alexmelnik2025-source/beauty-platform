@@ -28,12 +28,10 @@ beforeAll(async () => {
     .useValue({
       user: { findUnique: async () => null },
       membership: {
-        findUnique: async ({
-          where: {
-            userId_organizationId: { userId, organizationId },
-          },
+        findFirst: async ({
+          where: { userId, organizationId },
         }: {
-          where: { userId_organizationId: { userId: string; organizationId: string } };
+          where: { userId: string; organizationId: string };
         }) => {
           if (organizationId !== orgId || userId === 'otherSalon') return null;
           return {
