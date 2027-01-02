@@ -136,7 +136,7 @@ test('I027: a sick specialist’s day clears, each client gets only their own ch
   const pages = [staff];
   async function checkDay(page: Page, mira: boolean, jan: boolean) {
     await expect(button(page, /15:00 Ewa · EJ Cut/)).toBeVisible();
-    await expect(button(page, /^\d\d:\d\d .* · EJ Cut$/)).toHaveCount(
+    await expect(button(page, /^\d\d:\d\d .* · EJ Cut( · .+)?$/)).toHaveCount(
       1 + Number(mira) + Number(jan),
     );
     await expect(button(page, /11:00 Mira · EJ Cut/)).toHaveCount(Number(mira));

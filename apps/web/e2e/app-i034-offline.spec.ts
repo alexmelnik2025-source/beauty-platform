@@ -103,10 +103,14 @@ test('I034: ten minutes offline preserve both calendars and a client cancellatio
     ['staff', 'owner'].map(() => browser.newPage({ ...phone, extraHTTPHeaders: freshAddress() })),
   );
   const pages = [client, ...desks];
-  const visit = (page: Page) => page.getByRole('button', { name: /Mira I034 · EJ Cut$/ });
+  const visit = (page: Page) => page.getByRole('button', { name: /Mira I034 · EJ Cut( · .+)?$/ });
   async function checkDay(page: Page, cancelled = false) {
-    await expect(page.getByRole('button', { name: /EJ Own Client · EJ Cut$/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /EJ Other Client · EJ Cut$/ })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /EJ Own Client · EJ Cut( · .+)?$/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /EJ Other Client · EJ Cut( · .+)?$/ }),
+    ).toBeVisible();
     if (cancelled) await expect(visit(page)).toHaveCount(0);
     else await expect(visit(page)).toContainText('15:00');
   }

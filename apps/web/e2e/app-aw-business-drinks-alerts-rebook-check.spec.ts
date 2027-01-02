@@ -16,8 +16,9 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 async function target(control: Locator) {
   await expectAuditTextFits(control);
   const box = await control.boundingBox();
-  expect(box!.width).toBeGreaterThanOrEqual(44);
-  expect(box!.height).toBeGreaterThanOrEqual(44);
+  // The browser reports 43.99997 for 44 at some text sizes.
+  expect(Math.round(box!.width * 100)).toBeGreaterThanOrEqual(4400);
+  expect(Math.round(box!.height * 100)).toBeGreaterThanOrEqual(4400);
 }
 for (const locale of LOCALES)
   for (const width of [320, 390]) {

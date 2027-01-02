@@ -219,7 +219,8 @@ test('leaving setup stops further staff reads and a completed checklist is reuse
   await tab(t.navigation.more).click();
   await tab(t.navigation.calendar).click();
   await expect(setup.getByRole('heading')).toHaveAccessibleDescription(summary);
-  expect(calls).toEqual(Array(2).fill(base + '/staff/Anna/working-hours'));
+  // The step is done only when everyone has hours, so the second look reads each person once.
+  expect(calls).toEqual(['Anna', 'Anna', 'Ola'].map((id) => `${base}/staff/${id}/working-hours`));
 });
 
 test('returning to Base reuses its status and typing a count renders one stocktake row', async ({
