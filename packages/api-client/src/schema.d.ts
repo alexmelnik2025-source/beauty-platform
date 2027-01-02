@@ -9162,6 +9162,22 @@ export interface components {
             /** @description ISO 4217; prices are in hundredths of it */
             currency: string;
         };
+        HoursConflict: {
+            error: {
+                /** @enum {string} */
+                code: "APPOINTMENTS_IN_THE_WAY" | "VERSION_CONFLICT";
+                message: string;
+                requestId?: string;
+            };
+            confirmHours?: string;
+            affectedCount?: number;
+            /** @description Only for visible visits, times in UTC. */
+            affectedVisits?: {
+                id: string;
+                startAt: string;
+                endAt: string;
+            }[];
+        };
         Invitation: {
             id: string;
             email: string;
@@ -15077,6 +15093,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description Only after explicit consent, repeat the edit with confirmHours from 409 APPOINTMENTS_IN_THE_WAY. Visits stay unchanged. A different affected list requires fresh consent. */
+                    confirmHours?: string;
                     days: {
                         weekday: number;
                         intervals: {
@@ -15104,6 +15122,14 @@ export interface operations {
                     "application/json": components["schemas"]["WorkingHours"];
                 };
             };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoursConflict"];
+                };
+            };
         };
     };
     StaffController_setOverride: {
@@ -15120,6 +15146,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description Only after explicit consent, repeat the edit with confirmHours from 409 APPOINTMENTS_IN_THE_WAY. Visits stay unchanged. A different affected list requires fresh consent. */
+                    confirmHours?: string;
                     intervals: {
                         start: string;
                         end: string;
@@ -15141,11 +15169,22 @@ export interface operations {
                     "application/json": components["schemas"]["WorkingHours"];
                 };
             };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoursConflict"];
+                };
+            };
         };
     };
     StaffController_removeOverride: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only after explicit consent, repeat the edit with confirmHours from 409 APPOINTMENTS_IN_THE_WAY. Visits stay unchanged. A different affected list requires fresh consent. */
+                confirmHours?: string;
+            };
             header?: never;
             path: {
                 locationId: string;
@@ -15161,6 +15200,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoursConflict"];
+                };
             };
         };
     };

@@ -4301,6 +4301,11 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "confirmHours": {
+                    "description": "Only after explicit consent, repeat the edit with confirmHours from 409 APPOINTMENTS_IN_THE_WAY. Visits stay unchanged. A different affected list requires fresh consent.",
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
                   "days": {
                     "maxItems": 7,
                     "type": "array",
@@ -4394,6 +4399,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoursConflict"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4443,6 +4458,11 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "confirmHours": {
+                    "description": "Only after explicit consent, repeat the edit with confirmHours from 409 APPOINTMENTS_IN_THE_WAY. Visits stay unchanged. A different affected list requires fresh consent.",
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
                   "intervals": {
                     "minItems": 1,
                     "maxItems": 6,
@@ -4501,6 +4521,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoursConflict"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4539,11 +4569,30 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "confirmHours",
+            "required": false,
+            "in": "query",
+            "description": "Only after explicit consent, repeat the edit with confirmHours from 409 APPOINTMENTS_IN_THE_WAY. Visits stay unchanged. A different affected list requires fresh consent.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "204": {
             "description": ""
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoursConflict"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -38204,6 +38253,70 @@
         ],
         "additionalProperties": false,
         "description": "A slot kept for the client for 10 minutes"
+      },
+      "HoursConflict": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "APPOINTMENTS_IN_THE_WAY",
+                  "VERSION_CONFLICT"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          },
+          "confirmHours": {
+            "type": "string"
+          },
+          "affectedCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "affectedVisits": {
+            "description": "Only for visible visits, times in UTC.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "startAt": {
+                  "type": "string"
+                },
+                "endAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "startAt",
+                "endAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
       },
       "Invitation": {
         "type": "object",

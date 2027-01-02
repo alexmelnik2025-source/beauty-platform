@@ -1,3 +1,4 @@
+import { lockStaff } from '../src/booking/appointment-writer';
 import { AvailabilityService } from '../src/scheduling/availability.service';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { addDays, isoWeekday, localToday, zonedToInstant } from '../src/scheduling/time';
@@ -1315,5 +1316,204 @@ describe('schedule changes (E017)', () => {
     expect(res.body.affectedVisits).toBeUndefined();
     expect(await ctx.prisma.timeOff.count()).toBe(0);
     await ctx.http().post(url).set(pro.auth).send(period).expect(201);
+  });
+});
+
+describe('N29 working hours and future visits', () => {
+  const zone = 'Europe/Warsaw';
+  const date = addDays(localToday(Date.now(), zone), 7);
+  const weekday = isoWeekday(date);
+  const hours = (start = '08:00', end = '18:00') => [{ start, end }];
+  const week = (intervals = hours()) => [{ weekday, intervals }];
+
+  async function fixture() {
+    const { staffId, serviceId } = await setupStaff(week());
+    const url = base + '/staff/' + staffId + '/working-hours';
+    const special = url + '/overrides/' + date;
+    async function book(hour: number, day = date) {
+      const start = new Date(zonedToInstant(day, hour * 60, zone)).toISOString();
+      const { body } = await ctx
+        .http()
+        .post(base + '/appointments')
+        .set(owner.auth)
+        .send({ staffId, serviceId, start, customer: { name: 'Mila', phone: '+48600000011' } })
+        .expect(201);
+      return body.id as string;
+    }
+    const save = (user: SignedInUser, days: ReturnType<typeof week>, confirmHours?: string) =>
+      ctx.http().put(url).set(user.auth).send({ days, confirmHours });
+    const read = async () => (await ctx.http().get(url).set(owner.auth).expect(200)).body;
+    return { staffId, url, special, book, save, read };
+  }
+
+  it('lists only newly excluded visits in order, ignores special dates and checks breaks and cleanup', async () => {
+    const { url, book, save, read } = await fixture();
+    const next = addDays(date, 7);
+    await ctx
+      .http()
+      .put(url + '/overrides/' + next)
+      .set(owner.auth)
+      .send({ intervals: hours() })
+      .expect(200);
+    await book(8, next);
+    const late = await book(17);
+    const early = await book(8);
+    await book(10);
+    const cancelled = await book(12);
+    await ctx.prisma.appointment.update({
+      where: { id: cancelled },
+      data: { status: 'cancelled' },
+    });
+    const before = await ctx.prisma.appointment.findMany({ orderBy: { startAt: 'asc' } });
+    const days = week([
+      ...hours('09:00', '10:30'),
+      ...hours('10:30', '12:00'),
+      ...hours('13:00', '17:45'),
+    ]);
+    const warning = await save(owner, days).expect(409);
+    expectError(warning.body, 'APPOINTMENTS_IN_THE_WAY');
+    expect(warning.body.affectedCount).toBe(2);
+    expect(warning.body.affectedVisits).toEqual(
+      before
+        .filter((v) => [early, late].includes(v.id))
+        .map(({ id, startAt, endAt }) => ({
+          id,
+          startAt: startAt.toISOString(),
+          endAt: endAt.toISOString(),
+        })),
+    );
+    expect((await read()).weekly).toEqual(week());
+    await save(owner, days, warning.body.confirmHours).expect(200);
+    await save(owner, days).expect(200);
+    expect((await read()).weekly).toEqual(days);
+    expect(await ctx.prisma.appointment.findMany({ orderBy: { startAt: 'asc' } })).toEqual(before);
+  });
+
+  it('requires fresh agreement when a new visit or a different edit changes the review', async () => {
+    const { book, save, read } = await fixture();
+    await book(9);
+    const first = await save(owner, []).expect(409);
+    const confirm = first.body.confirmHours;
+    expect(confirm).toMatch(/^[a-f0-9]{64}$/);
+    await save(owner, week(hours('11:00')), confirm).expect(409);
+    await book(11);
+    const updated = await save(owner, [], confirm).expect(409);
+    expect(updated.body.affectedCount).toBe(2);
+    expect((await read()).weekly).toEqual(week());
+    await save(owner, [], updated.body.confirmHours).expect(200);
+    expect((await read()).weekly).toEqual([]);
+  });
+
+  it('includes a visit committed while the hours edit is waiting for the booking lock', async () => {
+    const { book, staffId, save, read } = await fixture();
+    const id = await book(9);
+    await ctx.prisma.appointment.update({ where: { id }, data: { status: 'cancelled' } });
+    let result!: Promise<number>;
+    await ctx.prisma.$transaction(async (tx) => {
+      await lockStaff(tx, staffId);
+      await tx.appointment.update({ where: { id }, data: { status: 'confirmed' } });
+      result = save(owner, []).then((res) => res.status);
+      for (let i = 0; i < 100; i++) {
+        const [row] = await tx.$queryRaw<{ waiting: boolean }[]>`
+          SELECT EXISTS (SELECT FROM pg_locks WHERE locktype='advisory'
+            AND NOT granted AND pg_backend_pid()=ANY(pg_blocking_pids(pid))) AS waiting`;
+        if (row?.waiting) return;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      throw new Error('The schedule must wait for the booking');
+    });
+    expect(await result).toBe(409);
+    expect((await read()).weekly).toEqual(week());
+  });
+
+  it('ignores a past visit and a previously accepted exception when changing another day', async () => {
+    const { book, save } = await fixture();
+    const past = await book(11);
+    const start = zonedToInstant(addDays(date, -14), 11 * 60, zone);
+    await ctx.prisma.appointment.update({
+      where: { id: past },
+      data: {
+        startAt: new Date(start),
+        endAt: new Date(start + 45 * 60000),
+        blockedUntil: new Date(start + 60 * 60000),
+      },
+    });
+    await save(owner, []).expect(200);
+    await save(owner, week()).expect(200);
+    await book(8);
+    const warning = await save(owner, week(hours('09:00'))).expect(409);
+    await save(owner, week(hours('09:00')), warning.body.confirmHours).expect(200);
+    await save(owner, [
+      ...week(hours('09:00')),
+      { weekday: (weekday % 7) + 1, intervals: hours() },
+    ]).expect(200);
+  });
+
+  it('checks a manager’s new special day, its replacement and the return to weekly hours', async () => {
+    const { special, book, read } = await fixture();
+    const manager = await signUp(ctx, 'hours-manager@example.com');
+    await ctx.prisma.membership.create({
+      data: {
+        organizationId: orgId,
+        userId: manager.userId,
+        role: 'manager',
+        locations: { create: { locationId } },
+      },
+    });
+    const put = (intervals: ReturnType<typeof hours>, confirmHours?: string) =>
+      ctx.http().put(special).set(manager.auth).send({ intervals, confirmHours });
+    const morning = await book(8);
+    await book(8, addDays(date, 7));
+    const first = await put(hours('10:00')).expect(409);
+    expect(first.body.affectedVisits).toMatchObject([{ id: morning }]);
+    expect((await read()).overrides).toEqual([]);
+    await put(hours('10:00'), first.body.confirmHours).expect(200);
+    await put(hours('07:00')).expect(200);
+    const extra = await book(7);
+    await put(hours('08:00')).expect(409);
+    const warning = await ctx.http().delete(special).set(manager.auth).expect(409);
+    expect(warning.body.affectedVisits).toMatchObject([{ id: extra }]);
+    expect((await read()).overrides).toEqual([{ date, intervals: hours('07:00') }]);
+    await ctx
+      .http()
+      .delete(special)
+      .set(manager.auth)
+      .query({ confirmHours: warning.body.confirmHours })
+      .expect(204);
+    expect((await read()).overrides).toEqual([]);
+    expect(await ctx.prisma.appointment.count()).toBe(3);
+  });
+
+  it('checks team access separately from visit visibility and rechecks membership on confirmation', async () => {
+    const { book, save, read, staffId } = await fixture();
+    const id = await book(9);
+    const user = await signUp(ctx, 'hours-pro@example.com');
+    const member = await ctx.prisma.membership.create({
+      data: {
+        organizationId: orgId,
+        userId: user.userId,
+        role: 'staff',
+        staffAccess: 'reception',
+        locations: { create: { locationId } },
+      },
+    });
+    const where = { id: member.id };
+    await save(user, []).expect(403);
+    await ctx.prisma.membership.update({ where, data: { staffAccess: 'specialist_pro' } });
+    await save(user, []).expect(403);
+    await ctx.prisma.membership.update({
+      where,
+      data: { permissionOverrides: { manageTeam: true, viewAllAppointments: false } },
+    });
+    const hidden = await save(user, []).expect(409);
+    expect(hidden.body.affectedVisits).toBeUndefined();
+    expect(hidden.body.affectedCount).toBeUndefined();
+    expect(JSON.stringify(hidden.body)).not.toContain(id);
+    await ctx.prisma.staffMember.update({ where: { id: staffId }, data: { userId: user.userId } });
+    const own = await save(user, []).expect(409);
+    expect(own.body.affectedVisits).toMatchObject([{ id }]);
+    await ctx.prisma.membership.delete({ where });
+    await save(user, [], own.body.confirmHours).expect(404);
+    expect((await read()).weekly).toEqual(week());
   });
 });

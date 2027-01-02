@@ -1,3 +1,4 @@
+import { hoursWarning, type HoursWarning } from '../../shared/hoursWarning';
 import { readServerClock } from './serverClock';
 import type { ShopStock, StockChange } from '../../shared/shopStock';
 import type { BusinessNetwork } from './network';
@@ -303,6 +304,7 @@ export class ApiError extends Error {
     readonly details: { path: string; message: string }[] = [],
     /** 409 APPOINTMENTS_IN_THE_WAY: how many visits, when this person may know it. */
     readonly affectedCount?: number,
+    readonly hoursWarning?: HoursWarning,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -842,11 +844,12 @@ export class BusinessApi {
     locationId: string,
     staffId: string,
     days: { weekday: number; intervals: { start: string; end: string }[] }[],
+    confirmHours?: string,
   ): Promise<WorkingHours> {
     return this.authed<WorkingHours>(
       'PUT',
       `${staffPath(orgId, locationId, staffId)}/working-hours`,
-      { days },
+      { days, confirmHours },
     );
   }
 
@@ -857,11 +860,12 @@ export class BusinessApi {
     staffId: string,
     date: string,
     intervals: { start: string; end: string }[],
+    confirmHours?: string,
   ): Promise<WorkingHours> {
     return this.authed<WorkingHours>(
       'PUT',
       `${staffPath(orgId, locationId, staffId)}/working-hours/overrides/${enc(date)}`,
-      { intervals },
+      { intervals, confirmHours },
     );
   }
 
@@ -871,9 +875,11 @@ export class BusinessApi {
     locationId: string,
     staffId: string,
     date: string,
+    confirmHours?: string,
   ): Promise<void> {
     return this.remove(
-      `${staffPath(orgId, locationId, staffId)}/working-hours/overrides/${enc(date)}`,
+      `${staffPath(orgId, locationId, staffId)}/working-hours/overrides/${enc(date)}` +
+        (confirmHours ? `?confirmHours=${enc(confirmHours)}` : ''),
     );
   }
 
@@ -3384,6 +3390,7 @@ function apiError(status: number, data: unknown): ApiError {
     typeof error?.code === 'string' ? error.code : undefined,
     details,
     typeof affected === 'number' && affected > 0 ? affected : undefined,
+    hoursWarning(data),
   );
 }
 

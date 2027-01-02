@@ -14,7 +14,14 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiHeader, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiHeader,
+  ApiNoContentResponse,
+  ApiOperation,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
 import { CurrentAuth } from '../auth/decorators';
 import { notFound } from '../common/app-exception';
 import { Idempotent } from '../common/idempotency.interceptor';
@@ -45,6 +52,7 @@ import {
   createServiceSchema,
   createStaffSchema,
   createTimeOffSchema,
+  hoursConfirmationSchema,
   localDateSchema,
   overrideSchema,
   serviceStaffSchema,
@@ -66,6 +74,7 @@ import {
   type WeeklyHoursInput,
 } from './scheduling.schemas';
 import {
+  hoursConflictSchema,
   serviceCategoryListSchema,
   serviceCategorySchema,
   serviceListSchema,
@@ -389,6 +398,7 @@ export class StaffController {
   })
   @ApiZodBody(weeklyHoursSchema)
   @ApiZodResponse(workingHoursSchema)
+  @ApiZodResponse(hoursConflictSchema, HttpStatus.CONFLICT)
   setWorkingHours(
     @CurrentAuth() auth: AuthContext,
     @CurrentMembership() m: MembershipContext,
@@ -406,6 +416,7 @@ export class StaffController {
   })
   @ApiZodBody(overrideSchema)
   @ApiZodResponse(workingHoursSchema)
+  @ApiZodResponse(hoursConflictSchema, HttpStatus.CONFLICT)
   setOverride(
     @CurrentAuth() auth: AuthContext,
     @CurrentMembership() m: MembershipContext,
@@ -421,14 +432,30 @@ export class StaffController {
   @RequireSection('manageTeam')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Remove special hours for a date' })
+  @ApiNoContentResponse()
+  @ApiZodResponse(hoursConflictSchema, HttpStatus.CONFLICT)
+  @ApiQuery({
+    name: 'confirmHours',
+    required: false,
+    type: String,
+    description: hoursConfirmationSchema.shape.confirmHours.description,
+  })
   removeOverride(
     @CurrentAuth() auth: AuthContext,
     @CurrentMembership() m: MembershipContext,
     @Param('locationId', uuid('Location')) locationId: string,
     @Param('staffId', uuid('Staff member')) staffId: string,
     @Param('date', datePipe) date: string,
+    @Query(new ZodValidationPipe(hoursConfirmationSchema)) query: { confirmHours?: string },
   ): Promise<void> {
-    return this.schedule.removeOverride(m, auth.userId, locationId, staffId, date);
+    return this.schedule.removeOverride(
+      m,
+      auth.userId,
+      locationId,
+      staffId,
+      date,
+      query.confirmHours,
+    );
   }
 
   @Get(':staffId/time-off')

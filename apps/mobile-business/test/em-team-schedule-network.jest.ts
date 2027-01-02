@@ -63,6 +63,7 @@ type Control = {
   busy?: boolean;
   staffId?: string;
   onBlock?: () => void;
+  onChanged?: () => void;
   onBack?: () => void;
   count?: number;
 };
@@ -488,4 +489,50 @@ it('keeps the latest leave list when adding another absence fails and the owner 
   expect(addTimeOff).toHaveBeenCalledTimes(1);
   await press(s.back);
   expect(hasLeave()).toBe(false);
+});
+
+it('N29 keeps the edited week, opens the right visit and asks again when the list changes', async () => {
+  const calls: (string | undefined)[] = [];
+  const setWorkingHours = async (
+    _org: string,
+    _loc: string,
+    _staff: string,
+    weekly: WorkingHours['weekly'],
+    confirm?: string,
+  ) => {
+    calls.push(confirm);
+    if (confirm === 'b') return { ...hours, weekly };
+    const id = confirm ? 'second' : 'first';
+    throw new ApiError(409, 'conflict', 'APPOINTMENTS_IN_THE_WAY', [], 1, {
+      confirmHours: confirm ? 'b' : 'a',
+      affectedVisits: [{ id, startAt: '2027-01-04T08:00:00Z', endAt: '2027-01-04T08:45:00Z' }],
+    });
+  };
+  const api = {
+    workingHours: async () => ({
+      ...hours,
+      timezone: 'Europe/Warsaw',
+      weekly: [{ weekday: 1, intervals: [{ start: '09:00', end: '17:00' }] }],
+    }),
+    timeOff: async () => [],
+    setWorkingHours,
+  } as unknown as BusinessApi;
+  const { get, press, render } = await mount(() => ScheduleScreen({ ...props, api }));
+  get('poniedziałek').onToggle!(false);
+  await press(s.saveWeek);
+  await press(s.cancel);
+  expect(calls).toEqual([undefined]);
+  await press(s.saveWeek);
+  const review = async (id: string) => {
+    const row = render().find((item) => item.label?.includes('09:00–09:45'))!;
+    await press(row.label!);
+    const card = render().find((item) => item.onChanged)!;
+    expect(card).toMatchObject({ id, canChange: true });
+    card.onBack!();
+    await press('Zapisz grafik bez zmiany wizyt');
+  };
+  await review('first');
+  await review('second');
+  expect(calls).toEqual([undefined, undefined, 'a', 'b']);
+  expect(render().some((item) => item.children === s.weekSaved)).toBe(true);
 });
