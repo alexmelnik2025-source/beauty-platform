@@ -2318,7 +2318,9 @@ export const bg: Dictionary = {
     more: 'Покажи по-стари',
     system: 'Система',
     day: 'ден: {date}',
+    exportRows: 'Брой редове: {count}',
     actions: {
+      'visits.exported': 'Изтеглен е файл с посещенията',
       'counter_sale.created': 'Продажба без посещение',
       'counter_sale.cancelled': 'Отменена продажба без посещение',
       'organization.created': 'Създадена фирма',

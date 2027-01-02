@@ -2341,7 +2341,9 @@ export const hu: Dictionary = {
     more: 'Régebbiek',
     system: 'Rendszer',
     day: 'nap: {date}',
+    exportRows: 'Sorok száma: {count}',
     actions: {
+      'visits.exported': 'Látogatások fájlja letöltve',
       'counter_sale.created': 'Eladás időpont nélkül',
       'counter_sale.cancelled': 'Időpont nélküli eladás törölve',
       'organization.created': 'Cég létrehozva',

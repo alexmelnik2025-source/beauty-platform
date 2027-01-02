@@ -2317,7 +2317,9 @@ export const fi: Dictionary = {
     more: 'Näytä vanhempia',
     system: 'Järjestelmä',
     day: 'päivä: {date}',
+    exportRows: 'Rivejä: {count}',
     actions: {
+      'visits.exported': 'Käyntitiedosto ladattu',
       'counter_sale.created': 'Myynti ilman käyntiä',
       'counter_sale.cancelled': 'Myynti ilman käyntiä peruttu',
       'organization.created': 'Yritys luotu',

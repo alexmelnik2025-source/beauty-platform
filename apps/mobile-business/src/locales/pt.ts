@@ -2484,7 +2484,9 @@ export const pt: Dictionary = {
     more: 'Ver anteriores',
     system: 'Sistema',
     day: 'dia: {date}',
+    exportRows: 'Linhas: {count}',
     actions: {
+      'visits.exported': 'Ficheiro de visitas transferido',
       'counter_sale.created': 'Venda sem marcação',
       'counter_sale.cancelled': 'Venda sem marcação anulada',
       'organization.created': 'Empresa criada',

@@ -2309,7 +2309,9 @@ export const ru: Dictionary = {
     more: 'Показать старые',
     system: 'Система',
     day: 'день: {date}',
+    exportRows: 'Число строк: {count}',
     actions: {
+      'visits.exported': 'Скачан файл визитов',
       'counter_sale.created': 'Продажа без визита',
       'counter_sale.cancelled': 'Отменена продажа без визита',
       'organization.created': 'Создана компания',

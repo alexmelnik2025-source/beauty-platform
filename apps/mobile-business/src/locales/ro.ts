@@ -2332,7 +2332,9 @@ export const ro: Dictionary = {
     more: 'Arată mai vechi',
     system: 'Sistem',
     day: 'ziua: {date}',
+    exportRows: 'Număr de rânduri: {count}',
     actions: {
+      'visits.exported': 'Fișierul vizitelor a fost descărcat',
       'counter_sale.created': 'Vânzare fără programare',
       'counter_sale.cancelled': 'Vânzare fără programare anulată',
       'organization.created': 'Firmă creată',

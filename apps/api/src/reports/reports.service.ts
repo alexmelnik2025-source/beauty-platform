@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { forbidden } from '../common/app-exception';
+import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import { cameOnce, dueToComeBack, missedVisits } from '../booking/customers.service';
 import { creditedStaff, ownSales } from '../booking/sale-staff';
@@ -223,6 +224,7 @@ export class ReportsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: LocationAccessService,
+    private readonly audit: AuditService,
   ) {}
 
   async get(
@@ -1695,6 +1697,14 @@ export class ReportsService {
       }),
       locale,
     );
+    await this.audit.record({
+      organizationId: m.organizationId,
+      actorUserId: userId,
+      action: 'visits.exported',
+      entityType: 'location',
+      entityId: locationId,
+      metadata: { from: query.from, to: query.to, count: rows.length },
+    });
     return { csv, fileName: `visits-${location.slug}-${query.from}-${query.to}.csv` };
   }
 

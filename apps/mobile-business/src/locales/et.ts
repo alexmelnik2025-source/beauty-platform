@@ -2319,7 +2319,9 @@ export const et: Dictionary = {
     more: 'Näita vanemaid',
     system: 'Süsteem',
     day: 'päev: {date}',
+    exportRows: 'Ridu: {count}',
     actions: {
+      'visits.exported': 'Visiitide fail alla laaditud',
       'counter_sale.created': 'Visiidita müük',
       'counter_sale.cancelled': 'Visiidita müük tühistatud',
       'organization.created': 'Ettevõte loodud',

@@ -2316,7 +2316,9 @@ export const sv: Dictionary = {
     more: 'Visa äldre',
     system: 'System',
     day: 'dag: {date}',
+    exportRows: 'Antal rader: {count}',
     actions: {
+      'visits.exported': 'Besöksfil hämtad',
       'counter_sale.created': 'Försäljning utan bokning',
       'counter_sale.cancelled': 'Försäljning utan bokning makulerad',
       'organization.created': 'Företag skapat',

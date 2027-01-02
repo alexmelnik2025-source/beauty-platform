@@ -1111,7 +1111,9 @@ export const uk: Dict = {
     more: 'Показати старіші',
     system: 'Система',
     day: 'день: {date}',
+    exportRows: 'Кількість рядків: {count}',
     actions: {
+      'visits.exported': 'Завантажено файл візитів',
       'counter_sale.created': 'Продаж без візиту',
       'counter_sale.cancelled': 'Скасовано продаж без візиту',
       'seller.status_changed': 'Змінено статус перевірки продавця',

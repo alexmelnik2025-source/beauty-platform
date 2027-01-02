@@ -2434,7 +2434,9 @@ export const fr: Dictionary = {
     more: 'Voir les précédents',
     system: 'Système',
     day: 'jour : {date}',
+    exportRows: 'Nombre de lignes: {count}',
     actions: {
+      'visits.exported': 'Fichier des visites téléchargé',
       'counter_sale.created': 'Vente sans rendez-vous',
       'counter_sale.cancelled': 'Vente sans rendez-vous annulée',
       'organization.created': 'Entreprise créée',

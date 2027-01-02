@@ -1114,7 +1114,9 @@ export const en: Dict = {
     more: 'Show older',
     system: 'System',
     day: 'day: {date}',
+    exportRows: 'Rows: {count}',
     actions: {
+      'visits.exported': 'Visits file downloaded',
       'counter_sale.created': 'Sale without a visit',
       'counter_sale.cancelled': 'Sale without a visit cancelled',
       'seller.status_changed': 'Seller verification status changed',

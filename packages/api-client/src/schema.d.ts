@@ -6793,6 +6793,13 @@ export interface components {
                 fields: string[] | null;
                 /** @description The day a schedule change is about */
                 date: string | null;
+                visitExport?: {
+                    /** Format: date */
+                    from: string;
+                    /** Format: date */
+                    to: string;
+                    count: number;
+                };
             }[];
             /** @description Pass as `before` for older entries */
             next: string | null;

@@ -2453,7 +2453,9 @@ export const es: Dictionary = {
     more: 'Ver anteriores',
     system: 'Sistema',
     day: 'día: {date}',
+    exportRows: 'Filas: {count}',
     actions: {
+      'visits.exported': 'Archivo de visitas descargado',
       'counter_sale.created': 'Venta sin cita',
       'counter_sale.cancelled': 'Venta sin cita anulada',
       'organization.created': 'Empresa creada',

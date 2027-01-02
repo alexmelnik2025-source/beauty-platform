@@ -2342,7 +2342,9 @@ export const nl: Dictionary = {
     more: 'Oudere tonen',
     system: 'Systeem',
     day: 'dag: {date}',
+    exportRows: 'Aantal rijen: {count}',
     actions: {
+      'visits.exported': 'Bestand met bezoeken gedownload',
       'counter_sale.created': 'Verkoop zonder afspraak',
       'counter_sale.cancelled': 'Verkoop zonder afspraak geannuleerd',
       'organization.created': 'Bedrijf aangemaakt',

@@ -49,6 +49,19 @@ describe('change log (task 150)', () => {
     );
   });
 
+  it('shows the exported salon dates without a time zone shift, even for an empty file', () => {
+    const download = entry('1', {
+      action: 'visits.exported',
+      entityType: 'location',
+      entityName: 'Studio',
+      visitExport: { from: '2026-12-31', to: '2027-01-02', count: 0 },
+    });
+    expect(historyTitle(download, pl)).toBe('Pobrano plik wizyt: Studio');
+    expect(historyLine(download, pl, 'pl', 'America/New_York')).toContain(
+      '31.12.2026 – 2.01.2027 · Liczba wierszy: 0',
+    );
+  });
+
   it('handles an empty log and keeps existing entries when the last page is empty', () => {
     expect(appendPage([], [])).toEqual([]);
     const entries = [entry('2'), entry('1')];

@@ -2303,7 +2303,9 @@ export const cs: Dictionary = {
     more: 'Zobrazit starší',
     system: 'Systém',
     day: 'den: {date}',
+    exportRows: 'Počet řádků: {count}',
     actions: {
+      'visits.exported': 'Stažen soubor návštěv',
       'counter_sale.created': 'Prodej bez návštěvy',
       'counter_sale.cancelled': 'Zrušen prodej bez návštěvy',
       'organization.created': 'Vytvořena firma',
