@@ -49,7 +49,12 @@ it('moves past a silent shop mailbox and releases the worker', async () => {
     delete: vi.fn(),
     updateMany: vi.fn(),
   };
-  const worker = new ShippingMail({ $queryRaw: claim, shopOrderMail } as never, mail, {} as never);
+  const worker = new ShippingMail(
+    { $queryRaw: claim, shopOrderMail } as never,
+    mail,
+    {} as never,
+    {} as never,
+  );
   vi.spyOn(mail, 'send').mockReturnValueOnce(new Promise<void>(() => {}));
   vi.useFakeTimers();
   vi.setSystemTime(Number.parseInt('019ff0000000', 16));

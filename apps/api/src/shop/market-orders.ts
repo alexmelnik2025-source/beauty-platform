@@ -10,15 +10,9 @@ import type {
   ClientOrderResponse,
   PlacedMarketOrderResponse,
 } from './market-basket.schemas';
+import { orderNumber } from './order-link';
 import { queueClientOrderMail } from './shipping-mail';
-import {
-  orderNumber,
-  orderRows,
-  owned,
-  ShippingService,
-  ticket,
-  type Order,
-} from './shipping.service';
+import { orderRows, owned, ShippingService, ticket, type Order } from './shipping.service';
 
 type Tx = Prisma.TransactionClient;
 type Client = { personId: string; email: string };

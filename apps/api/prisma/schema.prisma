@@ -3006,6 +3006,8 @@ model ClientOrder {
 }
 
 model ShopOrder {
+  /// Pickup deadline already announced, or creation time for a courier reminder.
+  remindedFor    DateTime?       @map("reminded_for") @db.Timestamptz(3)
   /// Null only for orders written by an older server while this version is being deployed.
   clientOrderId  String?         @map("client_order_id") @db.Uuid
   /// Null when unknown, or when an order of one salon mixes its sellers.
@@ -3105,6 +3107,9 @@ model ShopOrderItem {
 }
 
 model ShopOrderMail {
+  notice        String?
+  deadline      DateTime? @db.Timestamptz(3)
+  pushedAt      DateTime? @map("pushed_at") @db.Timestamptz(3)
   id            String    @id @default(uuid(7)) @db.Uuid
   orderId       String    @map("order_id") @db.Uuid
   order         ShopOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
