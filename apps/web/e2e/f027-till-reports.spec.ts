@@ -158,6 +158,7 @@ test('a saved close remains visible when the last sale is reversed', async ({ pa
         from: url.searchParams.get('from'),
         to: url.searchParams.get('to'),
         totals: { completed: 0, paid: 0, revenueGrosze: 0 },
+        amounts: { turnoverGrosze: 0, commissionsGrosze: 0, tipsDueGrosze: 0, payoutGrosze: 0 },
         tips: { totalGrosze: 0 },
         payments: [],
         tillCloses: {

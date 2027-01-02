@@ -93,7 +93,7 @@ test('H043: a visit tip reaches the specialist and owner without increasing reve
     .getByTestId('report-payouts')
     .getByRole('listitem')
     .filter({ hasText: 'EJ Staff' });
-  await expect(payout).toContainText(/przychód 80,00\s*zł.*napiwki 12,37\s*zł/);
+  await expect(payout).toContainText(/przychód 80,00\s*zł.*napiwki do wypłaty 12,37\s*zł/);
   await expect(payout.locator('strong')).toHaveText(['EJ Staff', /12,37\s*zł/]);
   await expect(page.getByTestId('report-totals')).toContainText(/Przychód\s*80,00\s*zł/);
 });

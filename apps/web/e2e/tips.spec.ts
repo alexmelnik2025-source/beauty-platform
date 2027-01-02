@@ -211,7 +211,7 @@ test('the owner notes a tip; the till and the report show it apart from the reve
   await payout.scrollIntoViewIfNeeded();
   const ilianPayout = payout.getByRole('listitem').filter({ hasText: 'Ilian' });
   await expect(ilianPayout).toContainText(/40% = 30,00\s*zł/);
-  await expect(ilianPayout).toContainText(/napiwki 15,50\s*zł/);
+  await expect(ilianPayout).toContainText(/napiwki do wypłaty 15,50\s*zł/);
   await expect(ilianPayout).toContainText(/45,50\s*zł/);
   await shot(page, '390-report-payout');
   await context.close();

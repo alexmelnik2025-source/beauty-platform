@@ -13,6 +13,7 @@ import {
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { openWeek } from './calendar-panel';
+import { setPaymentsOnVisitDay } from './till-fixture';
 
 const PASSWORD = randomUUID();
 const run = Date.now().toString(36);
@@ -187,6 +188,9 @@ test('H045: specialist and owner settle the same shift in cash and by card', asy
     await expect(button(boss, 'Zmiana zakończona')).toBeDisabled();
     await button(boss, /Wróć/).click();
     await expect(boss.getByText('✓ rozliczył', { exact: true })).toBeVisible();
+    // The test settles yesterday: as if they had paid on the day.
+    setPaymentsOnVisitDay(location.id);
+    await button(boss, 'Odśwież').click();
     await expect(line(boss, 'Według wizyt')).toContainText(total);
     await expect(line(boss, 'Powinno być')).toContainText(cash);
     await button(staff, 'Odśwież').click();

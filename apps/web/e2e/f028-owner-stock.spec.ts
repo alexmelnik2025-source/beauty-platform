@@ -204,7 +204,7 @@ test('F028: returning a collected order restores the last pieces for other clien
   await sales.getByRole('button', { name: 'Usuń — Pomada' }).click();
   // A sale removed from the visit puts the client's reservation back (N69).
   await expect(option).toContainText('odłożone dla klientów: 2');
-  await expect(option).toBeDisabled();
+  await expect(option).toBeEnabled();
   await checkStock(2, 2, 0);
   await open('/pl/app/shop');
   const products = page.getByTestId('products');

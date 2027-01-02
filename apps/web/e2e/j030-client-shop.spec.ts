@@ -203,7 +203,7 @@ for (const { scenario, courier, priceGrosze, quantity, subtotal, due } of [
       } else {
         await cartTime(page).click();
         await sheet
-          .getByRole('button', { name: /\d+ [a-z]+/ })
+          .getByRole('button', { name: /^\S+, \d+ \p{L}+$/u })
           .nth(1)
           .click();
         await button('10:15').click();

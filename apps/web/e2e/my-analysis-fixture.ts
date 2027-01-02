@@ -56,6 +56,12 @@ export function teamReport(url: URL) {
       newClients: 0,
       online: 0,
     },
+    amounts: {
+      turnoverGrosze: 90_000,
+      commissionsGrosze: 36_000,
+      tipsDueGrosze: 0,
+      payoutGrosze: 36_000,
+    },
     services: [],
     categories: [],
     staff: [
