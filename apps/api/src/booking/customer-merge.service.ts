@@ -143,6 +143,12 @@ export class CustomerMergeService {
   }
 
   async merge(m: MembershipContext, userId: string, id: string, input: Confirmation) {
+    // A card erased meanwhile is a change, a card out of reach is not there.
+    const own = await this.db.customer.findFirst({
+      where: { ...visible(m), anonymizedAt: undefined, id },
+      select: { id: true },
+    });
+    if (!own) throw notFound('Customer');
     const { sourceId, targetId, phone, email, sourceVersion, targetVersion } = input;
     if (sourceId === targetId || (id !== sourceId && id !== targetId)) throw changed();
     return retryDeadlock(this.db, async (tx) => {

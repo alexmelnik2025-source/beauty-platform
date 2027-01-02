@@ -37,6 +37,9 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 vi.mock('../src/storage', () => ({
   readLocale: async () => 'pl',
+  readOpenTheme: () => 'Classic',
+  readTheme: async () => 'Classic',
+  saveOpenTheme: async () => {},
   tokenStore: { get: async () => 'saved', set: async () => {} },
 }));
 vi.mock('../src/ui', async () => ({

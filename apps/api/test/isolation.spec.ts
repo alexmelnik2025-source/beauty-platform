@@ -166,6 +166,16 @@ function validBody(route: Route): object {
   if (p.endsWith('/appointments/:appointmentId/payment')) return { version: 1, paid: true };
   if (p.endsWith('/appointments/:appointmentId/tip')) return { version: 1, tipGrosze: 1000 };
   if (p.endsWith('/appointments/:appointmentId/payment-note')) return { paymentNote: 'x' };
+  if (p.endsWith('/customers/:customerId/merge'))
+    return {
+      sourceId: currentIds?.customerId,
+      targetId: currentIds?.appointmentId,
+      phone: '+48500600700',
+      email: 'card@example.com',
+      sourceVersion: 1,
+      targetVersion: 1,
+    };
+  if (p.endsWith('/appointments/:appointmentId/no-shows-paid')) return { version: 1 };
   if (p.endsWith('/appointments/:appointmentId/note')) return { version: 1, note: 'Visit' };
   if (p.endsWith('/reports/settlement/reminder'))
     return { date: DATE, staffId: currentIds?.staffId, action: 'unlock' };
@@ -293,6 +303,7 @@ function validBody(route: Route): object {
       action: 'phone_only',
     };
   }
+  if (p.endsWith('/daily-report/settings')) return { version: 0, enabled: true };
   if (p.endsWith('/services/:serviceId/staff-durations')) return { durations: [] };
   if (p.endsWith('/promo-codes/:promoId/stop')) return { version: 1 };
   if (p.endsWith('/promo-codes') || p.endsWith('/promo-codes/:promoId'))
@@ -325,6 +336,8 @@ function validBody(route: Route): object {
   if (p.endsWith('/staff/order')) return { staffIds: [currentIds?.staffId] };
   if (p.endsWith('/services/order')) return { serviceIds: [currentIds?.serviceId] };
   if (p.endsWith('/staff/:staffId/leaving')) return { version: 1 };
+  if (p.endsWith('/staff/:staffId/calendar-link'))
+    return { otherStaffId: currentIds?.staffId, linked: true };
   if (p.endsWith('/leaving/appointments/:appointmentId/transfer'))
     return { version: 1, toStaffId: currentIds?.staffId };
   if (p.endsWith('/staff/:staffId/services')) return { serviceIds: [] };
@@ -358,7 +371,8 @@ function urlFor(route: Route, ids: Ids): string {
     path.endsWith('/reports/day-net') ||
     path.endsWith('/reports/day-report') ||
     path.endsWith('/till-check') ||
-    path.endsWith('/day-sales')
+    path.endsWith('/day-sales') ||
+    path.endsWith('/daily-report')
   )
     return `${path}?date=${DATE}`;
   if (path.endsWith('/my-statement')) return `${path}?month=2027-01`;
@@ -1161,6 +1175,8 @@ describe('role separation inside own salon (audit 08.12)', () => {
       'DELETE /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId/:photoId',
     ]),
     reception: new Set([
+      // Takes the payment of a visit, so also of the missed ones before it.
+      'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/no-shows-paid',
       ...SHARED_READS,
       ...VISIT_WRITES,
       // Front desk: the client list and every calendar, blocks included (permissions.ts RECEPTION).
