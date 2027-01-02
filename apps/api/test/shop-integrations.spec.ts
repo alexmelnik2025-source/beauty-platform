@@ -536,7 +536,7 @@ describe('Importing products from Base', () => {
         ean: null,
         sku: 'NOPRICE',
         priceGrosze: null,
-        stock: null,
+        stock: 0,
         importedProductId: null,
         catalogProductId: null,
       },

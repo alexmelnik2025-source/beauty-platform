@@ -2806,6 +2806,7 @@ export const en: Dict = {
     untickAll: 'Untick all',
     noPrice: 'no price',
     pieces: '{n} pcs',
+    nameReviewPending: 'Name under review',
     alreadyHere: 'already in the salon',
     inCatalogue: 'in the catalogue',
     alsoOnline: 'also online in Shop',
