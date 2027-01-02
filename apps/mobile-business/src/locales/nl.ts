@@ -1348,6 +1348,7 @@ export const nl: Dictionary = {
     stockCsvHint:
       'Alle producten: prijs, voorraad, bijna op bij, wat je moet bestellen, inkoopprijs en hoeveel er in 30 dagen is verkocht. Handig voor je bestelling bij de leverancier.',
     stockCsvFailed: 'Het bestand opslaan is niet gelukt.',
+    lotExpired: 'Er is een partij over de datum op voorraad. Verkoop geblokkeerd.',
     outOfStock: 'Niet genoeg stuks op voorraad. Pas de voorraad aan in “Winkel”.',
     reserved:
       'Klanten hebben stuks van dit product gereserveerd. Annuleer eerst die reserveringen.',

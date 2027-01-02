@@ -94,6 +94,16 @@ export function parseDelivery(value: string): number | null | undefined {
   return n === 0 ? undefined : n;
 }
 
+/** Supplier suggestions use free pieces. Do not edit the physical inventory. */
+export function forOrder<T extends { id: string; stockQuantity: number | null }>(
+  product: T,
+  held: ReadonlyMap<string, number>,
+) {
+  const reserved = held.get(product.id) ?? 0;
+  if (!reserved || product.stockQuantity == null) return product;
+  return { ...product, stockQuantity: Math.max(0, product.stockQuantity - reserved) };
+}
+
 /**
  * Task 465: the names in "Do zamówienia", grouped by supplier ("Hairgum — Pomada (Brak w
  * magazynie); bez dostawcy — Szampon (zostało 3 szt.)") so the owner sees whom to call. The
@@ -247,6 +257,10 @@ export async function checkDelivery(
 export type StockSubmission = { key: string; lines: DeliveryLine[]; supplier?: string };
 export type StockDraft = StockSubmission | DeliveryLine[] | null;
 
+export function newStockKey() {
+  return `stock-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
+
 export function stockSubmission(previous: StockDraft, lines: DeliveryLine[]): StockSubmission {
   if (previous && !Array.isArray(previous) && previous.lines.length === lines.length) {
     const byId = new Map(lines.map((line) => [line.productId, line]));
@@ -260,7 +274,7 @@ export function stockSubmission(previous: StockDraft, lines: DeliveryLine[]): St
       return previous;
   }
   return {
-    key: `stock-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`,
+    key: newStockKey(),
     lines,
   };
 }

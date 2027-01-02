@@ -1348,6 +1348,7 @@ export const es: Dictionary = {
     stockCsvHint:
       'Todos los productos con precio, existencias, límite de aviso, cantidad por pedir, precio de compra y ventas de los últimos 30 días para preparar el pedido al proveedor.',
     stockCsvFailed: 'No se pudo guardar el archivo.',
+    lotExpired: 'Hay un lote caducado en el almacén. Venta bloqueada.',
     outOfStock: 'No hay suficientes unidades. Actualice las existencias en «Tienda».',
     reserved: 'Hay unidades reservadas para clientes. Cancele primero las reservas.',
     removeSaleFor: 'Eliminar producto · {name}',

@@ -1,4 +1,14 @@
 /** Tasks 465, 473 — the same helpers as in apps/mobile-business/src/stock.ts (unit-tested there). */
+/** Supplier suggestions use free pieces. Do not edit the physical inventory. */
+export function forOrder<T extends { id: string; stockQuantity: number | null }>(
+  product: T,
+  held: ReadonlyMap<string, number>,
+) {
+  const reserved = held.get(product.id) ?? 0;
+  if (!reserved || product.stockQuantity == null) return product;
+  return { ...product, stockQuantity: Math.max(0, product.stockQuantity - reserved) };
+}
+
 /**
  * Task 465: the names in "Do zamówienia", grouped by supplier ("Hairgum — Pomada (Brak w
  * magazynie); bez dostawcy — Szampon (zostało 3 szt.)") so the owner sees whom to call. The

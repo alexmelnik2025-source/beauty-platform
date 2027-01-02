@@ -42,3 +42,8 @@ describe('stock CSV', () => {
     expect(rows[3000]).toContain(';-1;');
   });
 });
+
+it('orders fully reserved stock even without a warning level and keeps the physical count in the file', () => {
+  const csv = stockCsv([{ ...product, stockQuantity: 5, freeQuantity: 0 }], 'en');
+  expect(csv).toContain('Gel;12.34;yes;5;;yes;');
+});

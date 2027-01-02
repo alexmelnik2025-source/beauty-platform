@@ -1336,6 +1336,7 @@ export const lt: Dictionary = {
     stockCsvHint:
       'Visos prekės: kaina, kiekis sandėlyje, ribinis kiekis, ką užsakyti, pirkimo kaina ir kiek parduota per 30 dienų – užsakymui iš tiekėjo.',
     stockCsvFailed: 'Nepavyko išsaugoti failo.',
+    lotExpired: 'Sandėlyje yra partija, kurios galiojimas baigėsi. Pardavimas užblokuotas.',
     outOfStock: 'Sandėlyje per mažai vienetų – pataisykite prekės likutį skiltyje „Parduotuvė“.',
     reserved: 'Klientai yra rezervavę šios prekės. Pirmiausia atšaukite jos rezervacijas.',
     removeSaleFor: 'Pašalinti prekę – {name}',

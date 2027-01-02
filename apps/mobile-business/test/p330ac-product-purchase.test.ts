@@ -113,7 +113,13 @@ it('submits a whole quantity only once on a double press', async () => {
   button.onPress();
   expect(onReload).not.toHaveBeenCalled();
   receipt.resolve();
-  expect(restockProduct).toHaveBeenCalledExactlyOnceWith('org', 'loc', 'wax', 2);
+  expect(restockProduct).toHaveBeenCalledExactlyOnceWith(
+    'org',
+    'loc',
+    'wax',
+    2,
+    expect.stringMatching(/^stock-[a-z0-9-]+$/),
+  );
   await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
 });
 

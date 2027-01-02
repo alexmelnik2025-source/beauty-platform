@@ -1352,6 +1352,7 @@ export const hu: Dictionary = {
     stockCsvHint:
       'Minden termék: ár, készlet, fogyóban jelzés szintje, mit kell rendelni, beszerzési ár és a 30 nap alatt eladott mennyiség – a beszállítói rendeléshez.',
     stockCsvFailed: 'Nem sikerült menteni a fájlt.',
+    lotExpired: 'Lejárt tétel van a készleten. Az értékesítés letiltva.',
     outOfStock: 'Nincs elég darab készleten – javítsa a készletet a „Bolt” részben.',
     reserved: 'Ebből a termékből a vendégek darabokat foglaltak le. Előbb törölje a foglalásokat.',
     removeSaleFor: 'Termék törlése – {name}',
