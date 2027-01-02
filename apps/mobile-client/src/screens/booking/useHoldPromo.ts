@@ -59,7 +59,14 @@ export function useHoldPromo(options: {
     try {
       const result = await withNetworkTimeout(api.promoQuote(hold, value));
       if (pending.current !== current) return;
-      if (!Number.isSafeInteger(result?.totalGrosze)) throw new TypeError('Incomplete promo quote');
+      if (
+        !result ||
+        ![result.priceGrosze, result.discountGrosze, result.totalGrosze].every(
+          (amount) => Number.isSafeInteger(amount) && amount >= 0,
+        ) ||
+        result.priceGrosze - result.discountGrosze !== result.totalGrosze
+      )
+        throw new TypeError('Invalid promo quote');
       setSaved({ ...result, holdId: hold.holdId, personId });
       setCode('');
       if (again === 'priceChanged') setProblem(newPrice(result.totalGrosze));
@@ -88,7 +95,7 @@ export function useHoldPromo(options: {
     setProblem('');
   }
 
-  // An answer about another held time or another client is not about this booking.
+  // Leaving the summary also invalidates a pending check, even if the hold stays the same.
   const owner = useRef(personId);
   const changeOwner = useEffectEvent(() => {
     if (!personId) return;
@@ -98,7 +105,7 @@ export function useHoldPromo(options: {
   useEffect(() => {
     changeOwner();
     return stop;
-  }, [holdId, personId]);
+  }, [active, holdId, personId]);
   const checkAgain = useEffectEvent(() => {
     if (saved && (!owner.current || saved.personId === owner.current))
       void check(saved.code, 'moved');
