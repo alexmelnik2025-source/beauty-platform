@@ -2,7 +2,13 @@ import { randomBytes } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException } from '../common/app-exception';
 import { daysBetween, instantToLocal, isoWeekday } from '../scheduling/time';
-import { bonusAllocation, bonusExpiry, couponExpiry, type BonusVisit } from './salon-bonuses';
+import {
+  bonusAllocation,
+  bonusExpiry,
+  couponExpiry,
+  splitBonuses,
+  type BonusVisit,
+} from './salon-bonuses';
 import { withBonus } from './loyalty-bonus';
 import type {
   LoyaltyCoupon,
@@ -313,7 +319,8 @@ export class LoyaltyLedger {
     return amount.service + amount.products;
   }
 
-  private async allocationForVisit(db: Prisma.TransactionClient, visit: BonusVisit) {
+  /** How much of the client's bonuses may pay for the service of this visit and for its products. */
+  async allocationForVisit(db: Prisma.TransactionClient, visit: BonusVisit) {
     const none = { service: 0, products: 0 };
     if (!visit.customerId) return none;
     const account = await db.loyaltyAccount.findFirst({
@@ -460,7 +467,6 @@ export class LoyaltyLedger {
     const expired = await this.expireDue(tx, account.id);
     const available = await bonusAllocation(tx, visit, program, account.balance - expired);
     if (requested > available.service + available.products) throw notEnough();
-    const service = Math.min(requested, available.service);
     const updated = await tx.loyaltyAccount.update({
       where: { id: account.id },
       data: { balance: { decrement: requested } },
@@ -476,7 +482,7 @@ export class LoyaltyLedger {
         actorUserId,
       },
     });
-    const payment = { bonusServiceGrosze: service, bonusProductGrosze: requested - service };
+    const payment = splitBonuses(requested, available.service);
     await tx.appointment.update({ where: { id: visit.id }, data: payment });
     return payment;
   }

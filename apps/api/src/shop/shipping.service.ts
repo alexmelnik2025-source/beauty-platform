@@ -24,6 +24,7 @@ import { expiresAt } from './reservations.service';
 import { codeSubject, queueOrderMail } from './shipping-mail';
 import { alertAboutOrder } from '../staff-alerts/order-alerts';
 import type { z } from 'zod';
+import { refuseUnseenTax } from '../reports/sales-tax-added';
 import { productTax, salesTaxHistory, taxOf, type productTaxSchema } from '../reports/sales-tax';
 import { localToday } from '../scheduling/time';
 import { pickupTimes } from './pickup-times';
@@ -633,6 +634,7 @@ export class ShippingService {
         productTaxRate: rate,
         productTaxGrosze: taxOf(order.totalGrosze, rate ?? 0),
       };
+      await refuseUnseenTax(tx, userId, tax.productTaxGrosze, seen);
       if (seen !== undefined && seen !== order.totalGrosze + tax.productTaxGrosze)
         throw new AppException(409, 'PRICE_CHANGED', 'The sum to pay changed');
       // As at the till, claim the reservation before counting other holds.

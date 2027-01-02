@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { registeredResponseSchema } from '../src/common/openapi';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
+import { SALES_TAX_ADDED } from '../src/reports/sales-tax-added';
 import { ShippingService } from '../src/shop/shipping.service';
 import { bookOnline, drainNow, lastCode, type Salon } from './audit-notif-helpers';
 import { publishMarket } from './country-fixture';
@@ -147,13 +148,26 @@ const checkout = (
       ...body,
     },
   });
+/** What the card of an unpaid visit says is left to pay. */
+const due = async (id: string) => {
+  const a = await get(`/appointments/${id}`);
+  const less = a.discountGrosze + (a.paidBonusGrosze ?? 0) + (a.voucherGrosze ?? 0);
+  const { serviceTaxGrosze, productTaxGrosze } = a.salesTax;
+  return Math.max(
+    0,
+    a.priceGrosze + (a.productsGrosze ?? 0) + serviceTaxGrosze + productTaxGrosze - less,
+  );
+};
+/** "Paid" as the current screens send it: with the sum that is shown. */
+const settle = async (id: string, body: object = {}) =>
+  pay(id, { dueGrosze: await due(id), ...body });
 const voucher = async (amountGrosze: number) =>
   (await post('/gift-vouchers', { amountGrosze }).expect(201)).body as { id: string; code: string };
 const redeem = (code: string, appointmentId: string, amountGrosze: number, id: string) =>
   post(`/gift-vouchers/${id}/redeem`, { appointmentId, amountGrosze, code });
-async function bonuses(balance: number) {
+async function bonuses(balance: number, rules: object = {}) {
   const program = await ctx.prisma.loyaltyProgram.create({
-    data: { organizationId: orgId, enabled: true },
+    data: { organizationId: orgId, enabled: true, ...rules },
   });
   return ctx.prisma.loyaltyAccount.create({
     data: { customerId, programId: program.id, balance, currency: 'USD' },
@@ -210,11 +224,11 @@ describe('the two percents', () => {
       },
     });
     const paid = await visit();
-    await pay(paid.id, { method: 'cash' });
+    await settle(paid.id, { method: 'cash' });
     const old = await visit({}, yesterday);
     await tax(10, 10);
     const now = await visit();
-    for (const { id } of [old, now]) await pay(id, { method: 'cash' });
+    for (const { id } of [old, now]) await settle(id, { method: 'cash' });
     expect((await row(paid.id)).serviceTaxGrosze).toBe(250);
     expect((await row(old.id)).serviceTaxGrosze).toBe(250);
     expect((await row(now.id)).serviceTaxGrosze).toBe(500);
@@ -419,7 +433,7 @@ describe('a visit', () => {
     const account = await bonuses(9000);
     const { id } = await visit();
     await addOil(id);
-    const paid = await pay(id, { method: 'cash', bonusGrosze: 2000 });
+    const paid = await pay(id, { method: 'cash', bonusGrosze: 2000, dueGrosze: 5940 });
     expect(paid.status).toBe(200);
     const { serviceTaxGrosze, productTaxGrosze, bonusServiceGrosze, bonusProductGrosze } =
       await row(id);
@@ -495,11 +509,12 @@ describe('a visit', () => {
 
   it('written down afterwards as already paid', async () => {
     await tax(10, 0);
-    const walkIn = (dueGrosze?: number) =>
+    const at = () => new Date(zonedToInstant(yesterday, 600 + (minute += 5), TZ)).toISOString();
+    const walkIn = (dueGrosze?: number, start = at()) =>
       post('/appointments', {
         serviceId: haircut,
         staffId,
-        start: new Date(zonedToInstant(yesterday, 600 + (minute += 5), TZ)).toISOString(),
+        start,
         customer: { name: 'Ann', phone: '+12125550199' },
         alreadyHappened: true,
         allowOutsideHours: true,
@@ -519,13 +534,165 @@ describe('a visit', () => {
       serviceTaxGrosze: 500,
       serviceTaxRate: 10000,
     });
+    // An app that shows 50.00 and sends no sum: no visit at all.
+    const visits = await ctx.prisma.appointment.count();
+    const unseen = await walkIn();
+    expect(unseen.status).toBe(409);
+    expectError(unseen.body, 'SALES_TAX_ADDED');
+    expect(await ctx.prisma.appointment.count()).toBe(visits);
+    // What the form shows before it: the specialist's own price, happy hours, the tax of that day.
+    await ctx.prisma.staffService.updateMany({
+      where: { staffId, serviceId: haircut },
+      data: { priceGrosze: 6000 },
+    });
+    const start = at();
+    const price = await get('/appointments/price', { serviceId: haircut, staffId, start });
+    shape('VisitPriceQuote', price);
+    expect(price).toEqual({
+      priceGrosze: 6000,
+      salesTax: {
+        servicePercent: 10,
+        productPercent: 0,
+        serviceTaxGrosze: 600,
+        productTaxGrosze: 0,
+      },
+      dueGrosze: 6600,
+    });
+    expect((await walkIn(price.dueGrosze, start)).status).toBe(201);
+    await http()
+      .get(`${base}/appointments/price`)
+      .query({ serviceId: haircut, staffId: randomUUID(), start })
+      .set(kasia.auth)
+      .expect(403);
+  });
+
+  it('paid without a sum while there is tax: refused in the language of the person', async () => {
+    const { id } = await visit();
+    const free = await visit();
+    await addOil(id);
+    await ctx.prisma.user.update({ where: { id: owner.userId }, data: { locale: 'ru' } });
+    const unseen = await pay(id, { method: 'cash' });
+    expect(unseen.status).toBe(409);
+    expectError(unseen.body, 'SALES_TAX_ADDED');
+    expect(unseen.body.error.message).toBe(SALES_TAX_ADDED.ru);
+    expect(await row(id)).toMatchObject({ paidAt: null, version: 1, ...NONE });
+    // No tax on this bill: as before.
+    expect((await pay(free.id, { method: 'cash' })).status).toBe(200);
+  });
+
+  it('bonuses by the rules of the programme: the card says what they pay for', async () => {
+    await tax(10, 8.25);
+    const read = (id: string) => get(`/appointments/${id}`);
+    await bonuses(9000, { spendServices: false, spendPercent: 100 });
+    const first = await visit();
+    await addOil(first.id);
+    expect(await read(first.id)).toMatchObject({
+      availableBonusGrosze: 2400,
+      availableBonusServiceGrosze: 0,
+    });
+    // Only the product is paid with bonuses: the service keeps its whole tax.
+    const paid = await pay(first.id, { method: 'cash', bonusGrosze: 2400, dueGrosze: 5500 });
+    expect(paid.status).toBe(200);
+    expect(await row(first.id)).toMatchObject({
+      bonusServiceGrosze: 0,
+      bonusProductGrosze: 2400,
+      serviceTaxGrosze: 500,
+      productTaxGrosze: 0,
+    });
+    // A gift voucher has paid 30.00 of the service: bonuses pay the other 20.00 and the product.
+    await ctx.prisma.loyaltyProgram.updateMany({ data: { spendServices: true } });
+    const second = await visit();
+    await addOil(second.id);
+    const card = await voucher(3000);
+    expect((await redeem(card.code, second.id, 3000, card.id)).status).toBe(200);
+    const seen = await read(second.id);
+    shape('AppointmentDetail', seen);
+    expect(seen).toMatchObject({ availableBonusGrosze: 4400, availableBonusServiceGrosze: 2000 });
+    expect(
+      (await pay(second.id, { method: 'cash', bonusGrosze: 4400, dueGrosze: 300 })).status,
+    ).toBe(200);
+    expect(await row(second.id)).toMatchObject({ serviceTaxGrosze: 300, productTaxGrosze: 0 });
+  });
+
+  it('the card of a paid visit still has its products', async () => {
+    const { id } = await visit();
+    await addOil(id);
+    expect((await settle(id, { method: 'cash' })).body).toMatchObject({
+      productsGrosze: 2400,
+      salesTax: { productTaxGrosze: 198 },
+    });
+    expect((await addOil(id)).totalGrosze).toBe(4800);
+    expect(await get(`/appointments/${id}`)).toMatchObject({
+      productsGrosze: 4800,
+      salesTax: { productTaxGrosze: 396 },
+    });
+  });
+
+  describe('a rate lowered after a gift voucher has paid the bill', () => {
+    const balance = async (id: string) =>
+      (await ctx.prisma.giftVoucher.findUniqueOrThrow({ where: { id } })).balanceGrosze;
+    const payments = async (id: string) =>
+      (await get(`/appointments/${id}/gift-voucher-payments`)) as {
+        totalGrosze: number;
+        payments: { voucherId: string; amountGrosze: number; undoneDate: string | null }[];
+      };
+
+    it('the checkout finishes and the excess is on the voucher again', async () => {
+      await tax(10, 0);
+      const { id } = await visit();
+      const card = await voucher(6000);
+      expect((await redeem(card.code, id, 6000, card.id)).status).toBe(200);
+      expect(await balance(card.id)).toBe(500);
+      await tax(4, 0);
+      for (const totalGrosze of [300, 5200])
+        expect((await checkout(id, { method: 'cash', totalGrosze })).status).toBe(409);
+      expect(await balance(card.id)).toBe(500);
+      const body = { method: 'cash', tipGrosze: 700, totalGrosze: 700, payTipNow: undefined };
+      const twice = await Promise.all([checkout(id, body), checkout(id, body)]);
+      expect(twice.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect(await row(id)).toMatchObject({ serviceTaxGrosze: 200, tipGrosze: 700 });
+      expect(await balance(card.id)).toBe(800);
+      // The history says what happened: one payment undone, the smaller one in its place.
+      const list = await payments(id);
+      expect(list.totalGrosze).toBe(5200);
+      expect(list.payments.map((p) => [p.amountGrosze, p.undoneDate !== null]).sort()).toEqual([
+        [5200, false],
+        [5500, true],
+      ]);
+      const day = await get('/reports/day-report', { date: today });
+      expect(day).toMatchObject({ revenueGrosze: 5000, salesTaxGrosze: 200 });
+      // Only the tip was paid in cash.
+      expect((await till()).expectedCashGrosze).toBe(0);
+      const event = await ctx.prisma.appointmentEvent.findFirstOrThrow({
+        where: { appointmentId: id, type: 'paid' },
+      });
+      expect(event.data).toMatchObject({ voucherReturnedGrosze: 300 });
+      // Taken back and paid again: nothing comes off twice.
+      await unpay(id);
+      expect(await balance(card.id)).toBe(800);
+      expect((await checkout(id, { method: 'cash', totalGrosze: 0 })).status).toBe(200);
+      expect(await balance(card.id)).toBe(800);
+    });
+
+    it('"paid" without the checkout gives it back too, from the last voucher first', async () => {
+      await tax(10, 0);
+      const { id } = await visit();
+      const [first, last] = [await voucher(5300), await voucher(200)];
+      expect((await redeem(first.code, id, 5300, first.id)).status).toBe(200);
+      expect((await redeem(last.code, id, 200, last.id)).status).toBe(200);
+      await tax(0, 0);
+      expect((await pay(id, { dueGrosze: 0 })).status).toBe(200);
+      expect(await balance(last.id)).toBe(200);
+      expect(await balance(first.id)).toBe(300);
+      expect((await payments(id)).totalGrosze).toBe(5000);
+    });
   });
 
   it('several visits at once: each bill is taxed and rounded on its own', async () => {
     await tax(8.875, 0);
     const visits = [];
     for (const priceGrosze of [1001, 2002, 3003]) visits.push(await visit({ priceGrosze }));
-    const answers = await Promise.all(visits.map((v) => pay(v.id, { method: 'cash' })));
+    const answers = await Promise.all(visits.map((v) => settle(v.id, { method: 'cash' })));
     expect(answers.map((a) => a.status)).toEqual([200, 200, 200]);
     // 0.8884, 1.7768, 2.6652
     const taken = await Promise.all(visits.map(async (v) => (await row(v.id)).serviceTaxGrosze));
@@ -581,7 +748,7 @@ describe('settling the day', () => {
       paid: false,
       amountGrosze: 8098,
     });
-    expect((await pay(id, { method: 'cash' })).status).toBe(200);
+    expect((await settle(id, { method: 'cash' })).status).toBe(200);
     const done = await read();
     expect(done).toMatchObject({
       servicesGrosze: 5000,
@@ -668,8 +835,12 @@ describe('products without a visit', () => {
     expect(sold.status).toBe(201);
     shape('CounterSale', sold.body);
     expect(sold.body).toMatchObject({ totalGrosze: 2598, salesTaxGrosze: 198 });
-    // An app that does not know the tax: the server adds it.
-    expect((await sell({ paymentMethod: 'card' }, 3)).body).toMatchObject({
+    // An app that does not know the tax has shown 72.00: nothing is written.
+    const unseen = await sell({ paymentMethod: 'card' }, 3);
+    expect(unseen.status).toBe(409);
+    expectError(unseen.body, 'SALES_TAX_ADDED');
+    expect(await ctx.prisma.counterSale.count()).toBe(1);
+    expect((await sell({ paymentMethod: 'card', totalGrosze: 7794 }, 3)).body).toMatchObject({
       totalGrosze: 7794,
       salesTaxGrosze: 594,
     });
@@ -767,6 +938,14 @@ describe('products without a visit', () => {
     const wrong = await change(id, { status: 'delivered', totalGrosze: 4800 });
     expect(wrong.status).toBe(409);
     expectError(wrong.body, 'PRICE_CHANGED');
+    const unseen = await change(id, { status: 'delivered' });
+    expect(unseen.status).toBe(409);
+    expectError(unseen.body, 'SALES_TAX_ADDED');
+    expect(await ctx.prisma.shopOrder.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      status: 'new',
+      productTaxGrosze: 0,
+    });
+    expect(await ctx.prisma.productSale.count()).toBe(0);
     const given = await change(id, { status: 'delivered', totalGrosze: 5196 });
     expect(given.status).toBe(200);
     shape('ShippingOrder', given.body);
@@ -798,7 +977,7 @@ describe('reports', () => {
     await tax(10, 8.25);
     const { id } = await visit();
     await addOil(id);
-    await pay(id, { method: 'card' });
+    await settle(id, { method: 'card' });
     const all = await report();
     shape('SalonReport', all);
     expect(all.salesTax).toEqual({ servicesGrosze: 500, productsGrosze: 198, totalGrosze: 698 });

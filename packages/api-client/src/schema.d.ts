@@ -1490,6 +1490,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/price": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a visit at this time costs, with the sales tax in the USA
+         * @description For the form of a visit that has already taken place and is paid: show the sum and send it as dueGrosze. For whoever may add a visit for this specialist.
+         */
+        get: operations["AppointmentsController_price"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}": {
         parameters: {
             query?: never;
@@ -6264,7 +6284,7 @@ export interface components {
             }[];
             productsGrosze?: number;
             voucherGrosze?: number;
-            /** @description Only for a salon in the USA, on top of every other amount here: left out elsewhere. Of a paid visit what was taken. Before the payment what the bill as it is now would have; with services or a discount added at checkout count it again: (services after discounts and bonuses) × servicePercent and products × productPercent, each rounded once, half up. Vouchers and the tip do not change it */
+            /** @description Only for a salon in the USA, on top of every other amount here: left out elsewhere. Of a paid visit what was taken, with the products in productsGrosze. Before the payment what the bill as it is now would have; with services or a discount added at checkout count it again: (services after discounts and bonuses) × servicePercent and products × productPercent, each rounded once, half up. Vouchers and the tip do not change it */
             salesTax?: {
                 /** @description The rate on services in percent, up to three decimals (8.875); 0 = not taxed */
                 servicePercent: number;
@@ -6277,6 +6297,8 @@ export interface components {
             };
             /** @description Amount this visit can pay now from the client’s balance in this salon, in hundredths of its currency */
             availableBonusGrosze?: number;
+            /** @description Only for a salon in the USA. How much of availableBonusGrosze may pay for the service, by the rules of the programme and the gift vouchers already taken. A payment with bonuses pays for the service up to this sum and with the rest for the products: both are then taxed less by exactly that */
+            availableBonusServiceGrosze?: number;
             history: {
                 type: string;
                 actor: string;
@@ -13721,6 +13743,23 @@ export interface components {
             /** @description When the photos are deleted (90 days after the visit); null for a hold */
             deleteAfter: string | null;
         };
+        VisitPriceQuote: {
+            /** @description With the specialist’s own price and happy hours */
+            priceGrosze: number;
+            /** @description Only for a salon in the USA, by the rates of the day of the visit */
+            salesTax?: {
+                /** @description The rate on services in percent, up to three decimals (8.875); 0 = not taxed */
+                servicePercent: number;
+                /** @description The rate on products in percent, up to three decimals (8.875); 0 = not taxed */
+                productPercent: number;
+                /** @description Tax on the services, in hundredths of the salon currency */
+                serviceTaxGrosze: number;
+                /** @description Tax on the products, in hundredths of the salon currency */
+                productTaxGrosze: number;
+            };
+            /** @description The price with the sales tax: send it back as `dueGrosze` of the new visit */
+            dueGrosze: number;
+        };
         VisitProductSales: {
             usedProductIds?: string[];
             sales: {
@@ -16928,6 +16967,7 @@ export interface operations {
                     paid?: boolean;
                     /** @enum {string} */
                     paymentMethod?: "cash" | "card" | "blik" | "transfer" | "other";
+                    /** @description With paid: the sum on the screen, the sales tax in the USA included (GET …/appointments/price). Another one on the server → 409 VERSION_CONFLICT; left out while there is tax → 409 SALES_TAX_ADDED. Nothing is saved then */
                     dueGrosze?: number;
                 };
             };
@@ -16939,6 +16979,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AppointmentDetail"];
+                };
+            };
+        };
+    };
+    AppointmentsController_price: {
+        parameters: {
+            query: {
+                start: unknown;
+                staffId: unknown;
+                serviceId: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitPriceQuote"];
                 };
             };
         };
@@ -17127,7 +17192,7 @@ export interface operations {
                     bonusGrosze?: number;
                     method?: ("cash" | "card" | "blik" | "transfer" | "other") | null;
                     paymentNote?: string | null;
-                    /** @description Without `checkout`: what the screen said is left to pay — services and products after discounts, minus vouchers and bonuses, plus the sales tax in the USA; no tip. Another sum on the server → 409 VERSION_CONFLICT and nothing is saved. Ignored on a visit already paid */
+                    /** @description Without `checkout`: what the screen said is left to pay — services and products after discounts, minus vouchers and bonuses, plus the sales tax in the USA; no tip. Another sum on the server → 409 VERSION_CONFLICT, left out while the bill has sales tax → 409 SALES_TAX_ADDED, and nothing is saved. 0 when gift vouchers have paid more than the bill: the rest goes back to them. Ignored on a visit already paid */
                     dueGrosze?: number;
                 };
             };
@@ -18652,7 +18717,7 @@ export interface operations {
                      * @description Sold to another client; only for those who see the client list
                      */
                     customerId?: string;
-                    /** @description What the screen said the client pays, with the sales tax in the USA. Another sum on the server → 409 PRICE_CHANGED and nothing is sold. Not for products put on the bill of a visit */
+                    /** @description What the screen said the client pays, with the sales tax in the USA. Another sum on the server → 409 PRICE_CHANGED, left out while there is tax → 409 SALES_TAX_ADDED, and nothing is sold. Not for products put on the bill of a visit */
                     totalGrosze?: number;
                 };
             };
@@ -21826,7 +21891,7 @@ export interface operations {
                 } | {
                     /** @constant */
                     status: "delivered";
-                    /** @description Of an order collected at the salon: what the screen said the client pays, with the sales tax in the USA. Another sum on the server → 409 PRICE_CHANGED and nothing is handed over */
+                    /** @description Of an order collected at the salon: what the screen said the client pays, with the sales tax in the USA. Another sum on the server → 409 PRICE_CHANGED, left out while there is tax → 409 SALES_TAX_ADDED, and nothing is handed over */
                     totalGrosze?: number;
                 } | {
                     /** @constant */

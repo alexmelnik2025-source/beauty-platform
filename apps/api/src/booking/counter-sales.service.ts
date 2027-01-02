@@ -10,6 +10,7 @@ import { LocationAccessService } from '../organizations/location-access.service'
 import { PrismaService } from '../prisma/prisma.service';
 import { counterSales } from '../reports/counter-sales';
 import { ratePercent, salesTaxHistory, taxOf } from '../reports/sales-tax';
+import { refuseUnseenTax } from '../reports/sales-tax-added';
 import { deliveredOrders } from '../reports/shop-orders';
 import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
 import {
@@ -284,6 +285,7 @@ export class CounterSalesService {
       );
       const rate = await productRate(tx, location);
       taxGrosze = taxOf(soldGrosze, rate ?? 0);
+      await refuseUnseenTax(tx, userId, taxGrosze, input.totalGrosze);
       // The sum on the screen: the owner may have changed the tax in the meantime.
       if (input.totalGrosze !== undefined && input.totalGrosze !== soldGrosze + taxGrosze)
         throw conflict('PRICE_CHANGED', 'The sum to pay changed');

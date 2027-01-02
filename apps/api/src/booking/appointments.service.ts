@@ -1,6 +1,13 @@
 import { retryDeadlock } from '../common/serializable';
 import { recheckMovedPromo, promoSnapshotFields } from './visit-promo';
-import { checkout, checkoutLines, extraServices, taxForBill, undoCheckout } from './checkout';
+import {
+  checkout,
+  checkoutLines,
+  extraServices,
+  returnExcess,
+  taxForBill,
+  undoCheckout,
+} from './checkout';
 import { completionCutoffs } from './auto-complete.service';
 import { toWishes } from './visit-wishes';
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -14,6 +21,7 @@ import type {
   Location,
   LoyaltyCoupon,
   Prisma,
+  Service,
 } from '../generated/prisma/client';
 import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import type {
@@ -40,6 +48,7 @@ import {
   taxFields,
   visitTax,
 } from '../reports/sales-tax';
+import { refuseUnseenTax } from '../reports/sales-tax-added';
 import { finishMarkedShift } from '../reports/settlement';
 import { refundVisitVouchers } from '../vouchers/voucher-refund';
 import { shiftReminder } from '../reports/shift-reminders';
@@ -62,11 +71,13 @@ import type {
   ListAppointmentsQuery,
   RescheduleInput,
   SetStatusInput,
+  VisitPriceQuery,
 } from './booking.schemas';
 import type {
   AppointmentDetailResponse,
   AppointmentResponse,
   VisitCouponsResponse,
+  VisitPriceQuote,
 } from './booking.responses';
 import { HappyHoursService } from '../scheduling/happy-hours';
 import { OutboxService } from './outbox.service';
@@ -259,6 +270,13 @@ export class AppointmentsService {
     const coupons = await this.visitCoupons.usedOn(this.prisma, [appointment]);
     const rights = await this.visitRights(m, userId, locationId);
     const prices = showsPrices(m, appointment, rights);
+    const bonuses =
+      appointment.status === 'completed' &&
+      !appointment.paidAt &&
+      !appointment.bonusServiceGrosze &&
+      prices
+        ? await this.ledger.allocationForVisit(this.prisma, appointment)
+        : { service: 0, products: 0 };
     return {
       ...this.toResponse(appointment, m, firsts, coupons, rights),
       ...(appointment.autoCompletedAt
@@ -296,13 +314,11 @@ export class AppointmentsService {
           }
         : {}),
       ...(prices ? await this.salesTax(appointment) : {}),
-      availableBonusGrosze:
-        appointment.status === 'completed' &&
-        !appointment.paidAt &&
-        !appointment.bonusServiceGrosze &&
-        prices
-          ? await this.ledger.availableForVisit(this.prisma, appointment)
-          : 0,
+      availableBonusGrosze: bonuses.service + bonuses.products,
+      // Only the sales tax needs to know what the bonuses pay for.
+      ...(addsSalesTax(appointment.location)
+        ? { availableBonusServiceGrosze: bonuses.service }
+        : {}),
       history: (rights.full(appointment.staffId) ? events : []).map((e) => ({
         ...toHistory(e, prices),
         ...(e.actorUserId && authors.has(e.actorUserId)
@@ -315,12 +331,16 @@ export class AppointmentsService {
   /** Only in the USA: what the payment took, before it what the bill would have as it is now. */
   private async salesTax(
     a: Loaded,
-  ): Promise<Pick<AppointmentDetailResponse, 'salesTax'> | undefined> {
+  ): Promise<Pick<AppointmentDetailResponse, 'salesTax' | 'productsGrosze'> | undefined> {
     if (!addsSalesTax(a.location) || !['confirmed', 'completed'].includes(a.status)) return;
     const { productsGrosze } = await checkoutLines(this.prisma, a.id);
     const { date } = instantToLocal(a.startAt.getTime(), a.location.timezone);
     const history = await salesTaxHistory(this.prisma, a.location);
-    return { salesTax: taxFields(visitTax(history, date, a, productsGrosze)!) };
+    return {
+      salesTax: taxFields(visitTax(history, date, a, productsGrosze)!),
+      // Before the payment it is there anyway.
+      ...(a.paidAt ? { productsGrosze } : {}),
+    };
   }
 
   /** A booking entered by the salon (phone call, walk-in). Confirmed immediately. */
@@ -335,22 +355,7 @@ export class AppointmentsService {
     await this.assertMayActFor(m, userId, locationId, input.staffId, 'createOwnAppointments');
     this.assertMayBookOutsideHours(m, input.allowOutsideHours);
 
-    const service = await this.prisma.service.findFirst({
-      where: { id: input.serviceId, locationId, active: true },
-    });
-    if (!service) throw notFound('Service');
-    const staff = await this.prisma.staffMember.findFirst({
-      where: { id: input.staffId, locationId, active: true },
-      include: { services: { where: { serviceId: service.id } } },
-    });
-    if (!staff) throw notFound('Staff member');
-    if (staff.services.length === 0) {
-      throw new AppException(
-        HttpStatus.BAD_REQUEST,
-        'STAFF_SERVICE_MISMATCH',
-        'This staff member does not offer this service',
-      );
-    }
+    const { service, staff } = await this.offered(locationId, input);
     if (input.alreadyHappened) {
       // Marking "came" (and "paid") is a change to the visit, so it needs that right too.
       await this.assertMayActFor(m, userId, locationId, staff.id, 'changeOwnAppointments');
@@ -375,17 +380,9 @@ export class AppointmentsService {
       }
     }
 
-    // The specialist's own price and duration of the service, if any (tasks 62, 70).
-    const offer = await offerFor(this.prisma, staff.id, service);
+    const { offer, price } = await this.priced(location, service, staff.id, input.start);
     const durationMinutes = input.durationMinutes ?? offer.durationMinutes;
     const times = timesFor(input.start, { ...service, durationMinutes });
-    // The salon's happy hours (task 16) set the price for this staff member and time.
-    const price = await this.happyHours.priceFor(this.prisma, location, {
-      staffId: staff.id,
-      serviceId: service.id,
-      start: input.start,
-      listPriceGrosze: offer.priceGrosze,
-    });
     const created = await this.writer.write(staff.id, times, async (tx) => {
       // The exclusion constraint covers held and confirmed visits only. Check completed
       // visits under the same staff lock, even when working hours are overridden.
@@ -417,6 +414,7 @@ export class AppointmentsService {
         const tax = input.paid
           ? await taxForBill(tx, { ...appointment, location }, appointment, 0)
           : null;
+        await refuseUnseenTax(tx, userId, sumTax(tax), input.dueGrosze);
         // The sum on the screen: the price or the sales tax may have changed meanwhile.
         if (
           input.dueGrosze !== undefined &&
@@ -472,6 +470,68 @@ export class AppointmentsService {
     });
     if (input.alreadyHappened) await finishMarkedShift(this.prisma, m, userId, created);
     return this.get(m, userId, locationId, created.id);
+  }
+
+  /** An active service of the salon and a specialist who does it. */
+  private async offered(
+    locationId: string,
+    input: Pick<CreateAppointmentInput, 'serviceId' | 'staffId'>,
+  ) {
+    const service = await this.prisma.service.findFirst({
+      where: { id: input.serviceId, locationId, active: true },
+    });
+    if (!service) throw notFound('Service');
+    const staff = await this.prisma.staffMember.findFirst({
+      where: { id: input.staffId, locationId, active: true },
+      include: { services: { where: { serviceId: service.id } } },
+    });
+    if (!staff) throw notFound('Staff member');
+    if (staff.services.length === 0) {
+      throw new AppException(
+        HttpStatus.BAD_REQUEST,
+        'STAFF_SERVICE_MISMATCH',
+        'This staff member does not offer this service',
+      );
+    }
+    return { service, staff };
+  }
+
+  private async priced(location: Location, service: Service, staffId: string, start: number) {
+    // The specialist's own price and duration of the service, if any (tasks 62, 70).
+    const offer = await offerFor(this.prisma, staffId, service);
+    // The salon's happy hours (task 16) set the price for this staff member and time.
+    const price = await this.happyHours.priceFor(this.prisma, location, {
+      staffId,
+      serviceId: service.id,
+      start,
+      listPriceGrosze: offer.priceGrosze,
+    });
+    return { offer, price };
+  }
+
+  /** What `create` would take for a visit at this time: shown before it is written down as paid. */
+  async priceQuote(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    input: VisitPriceQuery,
+  ): Promise<VisitPriceQuote> {
+    const location = await this.access.readable(m, locationId);
+    await this.assertMayActFor(m, userId, locationId, input.staffId, 'createOwnAppointments');
+    const { service, staff } = await this.offered(locationId, input);
+    const { price } = await this.priced(location, service, staff.id, input.start);
+    const { priceGrosze } = price;
+    const tax = await taxForBill(
+      this.prisma,
+      { startAt: new Date(input.start), location },
+      { priceGrosze, discountGrosze: 0, bonusServiceGrosze: 0, bonusProductGrosze: 0 },
+      0,
+    );
+    return {
+      priceGrosze,
+      ...(tax ? { salesTax: taxFields(tax) } : {}),
+      dueGrosze: priceGrosze + sumTax(tax),
+    };
   }
 
   async reschedule(
@@ -854,13 +914,16 @@ export class AppointmentsService {
       });
       if (result.count !== 1) throw versionConflict();
       if (input.paid) {
-        const settled = input.checkout
+        const atCheckout = input.checkout
           ? await checkout(tx, appointment, input.checkout, userId)
           : null;
+        const settled = atCheckout?.settled;
         const bonus = input.bonusGrosze
           ? await this.ledger.payWithBonuses(tx, appointment, input.bonusGrosze, userId)
           : { bonusServiceGrosze: appointment.bonusServiceGrosze, bonusProductGrosze: 0 };
-        const tax = settled ? null : await this.takeTax(tx, appointment, bonus, input.dueGrosze);
+        const { tax, returned } = atCheckout
+          ? { tax: 0, returned: atCheckout.returned }
+          : await this.takeTax(tx, appointment, bonus, input.dueGrosze, userId);
         const sales = appointment.bookedInApp
           ? await tx.productSale.findMany({
               where: { appointmentId },
@@ -904,6 +967,7 @@ export class AppointmentsService {
             : {}),
           ...(input.method ? { method: input.method } : {}),
           ...(tax ? { salesTaxGrosze: tax } : {}),
+          ...(returned ? { voucherReturnedGrosze: returned } : {}),
           ...(input.bonusGrosze ? { bonusGrosze: input.bonusGrosze } : {}),
         });
       } else {
@@ -922,18 +986,22 @@ export class AppointmentsService {
   }
 
   /**
-   * The sales tax of a visit paid without the checkout: counted here, whatever the app knows about
-   * it. With `dueGrosze` the screen has shown a sum; another one here is refused.
+   * The sales tax of a visit paid without the checkout, and what goes back to the gift vouchers that
+   * paid more than the bill has now. `dueGrosze` is the sum the screen has shown: another one here,
+   * or none while there is tax, is refused.
    */
   private async takeTax(
     tx: Prisma.TransactionClient,
     a: Loaded,
     bonus: { bonusServiceGrosze: number; bonusProductGrosze: number },
     dueGrosze: number | undefined,
-  ): Promise<number> {
-    if (!addsSalesTax(a.location) && dueGrosze === undefined) return 0;
+    userId: string,
+  ): Promise<{ tax: number; returned: number }> {
+    const american = addsSalesTax(a.location);
+    if (!american && dueGrosze === undefined) return { tax: 0, returned: 0 };
     const { productsGrosze, voucherGrosze } = await checkoutLines(tx, a.id);
     const tax = await taxForBill(tx, a, { ...a, ...bonus }, productsGrosze);
+    await refuseUnseenTax(tx, userId, sumTax(tax), dueGrosze);
     const due =
       a.priceGrosze -
       a.discountGrosze -
@@ -943,8 +1011,10 @@ export class AppointmentsService {
       sumTax(tax) -
       voucherGrosze;
     if (dueGrosze !== undefined && dueGrosze !== Math.max(0, due)) throw versionConflict();
+    const returned = american ? Math.max(0, -due) : 0;
+    if (returned) await returnExcess(tx, a.id, returned, userId);
     if (tax) await tx.appointment.update({ where: { id: a.id }, data: tax });
-    return sumTax(tax);
+    return { tax: sumTax(tax), returned };
   }
 
   /**

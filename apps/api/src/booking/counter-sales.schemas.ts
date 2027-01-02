@@ -52,7 +52,7 @@ export const counterSaleInputSchema = z
       .min(0)
       .optional()
       .describe(
-        'What the screen said the client pays, with the sales tax in the USA. Another sum on the server → 409 PRICE_CHANGED and nothing is sold. Not for products put on the bill of a visit',
+        'What the screen said the client pays, with the sales tax in the USA. Another sum on the server → 409 PRICE_CHANGED, left out while there is tax → 409 SALES_TAX_ADDED, and nothing is sold. Not for products put on the bill of a visit',
       ),
   })
   .refine((v) => v.paymentMethod !== null || v.totalGrosze === undefined, {

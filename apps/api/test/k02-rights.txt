@@ -244,6 +244,7 @@ GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/p
 GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/products
 GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/rebook-offer
 GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reservations
+GET /v1/organizations/:orgId/locations/:locationId/appointments/price
 GET /v1/organizations/:orgId/locations/:locationId/availability
 GET /v1/organizations/:orgId/locations/:locationId/calendar
 GET /v1/organizations/:orgId/locations/:locationId/counter-sales/clients
