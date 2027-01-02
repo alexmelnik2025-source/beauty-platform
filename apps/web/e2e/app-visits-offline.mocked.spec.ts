@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { offlineWords } from '../../mobile-client/src/screens/offlineWords';
 import { visitCardWords } from '../../mobile-client/src/screens/visitCardWords';
-import { visitWhenWords } from '../../mobile-client/src/visitWhenWords';
+import { nearestVisitWords } from '../../mobile-client/src/screens/home/nearestVisitWords';
 import { auditLocales } from './app-audit-client-fixture';
 import { serveApp } from './mobile-app';
 
@@ -126,7 +126,7 @@ for (const locale of auditLocales)
       const net = await phone(page, [visit('a', '2027-01-05'), visit('b', '2027-01-09')], locale);
       await page.goto(app.url);
       const card = page.getByTestId('home-visit');
-      await expect(card).toContainText(visitWhenWords[locale].nearest);
+      await expect(card).toContainText(nearestVisitWords[locale]);
       await expect(card.getByRole('button')).toHaveCount(1);
       await expect.poll(() => copy(page)).toContain('Nazar');
       expect(await copy(page)).not.toContain('bez rozmowy');
@@ -193,7 +193,7 @@ test.describe('pl', () => {
     const net = await phone(page, [visit('a', '2027-01-02'), visit('b', '2027-01-09')]);
     await page.goto(app.url);
     const card = page.getByTestId('home-visit');
-    await expect(card).toContainText('Dzisiaj, za 1 godz. 20 min');
+    await expect(card).toContainText('Dziś, za 1 godz. 20 min');
     await expect(card.getByRole('button', { name: 'Trasa' })).toBeVisible();
     await expect(card.getByRole('button', { name: /^Zadzwoń/ })).toBeVisible();
     expect(net.upcoming).toBe(1);

@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState, type ComponentProps } from 'react';
 import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
-import type { ClientApi, Locale } from '../../api';
+import { todayIn, type ClientApi, type Locale } from '../../api';
 import { formatDay } from '../../format';
 import type { Dictionary } from '../../i18n';
 import { formatPhone } from '../../phone';
@@ -9,12 +9,13 @@ import { Button, colors, Pressable } from '../../ui';
 import { clockText } from '../../us';
 import { useVisitMemory } from '../../useVisitMemory';
 import { nearestVisit, visitMemory, type SavedVisit } from '../../visitMemory';
-import { daysUntil, whenText } from '../../visitWhen';
-import { visitWhenWords } from '../../visitWhenWords';
+import { startsUpper, timeLeft } from '../../timeLeft';
+import { timeLeftWords } from '../../locales/timeLeftWords';
 import { visitCopy } from '../../locales/visitCopy';
 import { SoftButton } from '../booking/SoftButton';
 import { useSingleTap } from '../profile/useSingleTap';
 import { HomeRebook } from './HomeRebook';
+import { nearestVisitWords } from './nearestVisitWords';
 import { OfflineBanner } from '../OfflineBanner';
 import { useLargeText } from '../useLargeText';
 import { visitCardWords, visitStaffName } from '../visitCardWords';
@@ -99,9 +100,10 @@ function VisitCard({
 }) {
   const large = useLargeText();
   const open = useSingleTap(() => onOpen(visit.id));
-  const today = daysUntil(visit, now) === 0;
-  const when = whenText(visit, locale, t.units, now);
-  const chip = today ? when : `${visitWhenWords[locale].nearest} · ${when}`;
+  const today = visit.date <= todayIn(visit.timezone, new Date(now));
+  // A visit that is going on is still "today".
+  const when = timeLeft(visit, locale, t.units, now) ?? timeLeftWords[locale].today;
+  const chip = today ? startsUpper(when, locale) : `${nearestVisitWords[locale]} · ${when}`;
   const time = clockText(visit.time, locale, visit.timezone);
   const title = `${time} · ${formatDay(visit.date, locale, visit.timezone)}`;
   const what = `${visit.service.name} · ${visitStaffName(visit.staff.displayName, locale)}`;

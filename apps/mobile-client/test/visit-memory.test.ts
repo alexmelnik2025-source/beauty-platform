@@ -1,3 +1,5 @@
+import { LOCALES } from '../src/i18n';
+import { offlineWords } from '../src/screens/offlineWords';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiError, ClientApi, type ClientAppointment } from '../src/api';
 import {
@@ -196,4 +198,8 @@ it('asks once for the start screen and "My visits" opened together, and keeps th
   await Promise.all([memory.read(), memory.read()]);
   expect(appointments).toHaveBeenCalledTimes(1);
   expect(memory.snapshot().visits).toHaveLength(KEPT_VISITS);
+});
+
+it('has the words of the offline banner in every language', () => {
+  for (const locale of LOCALES) expect(offlineWords[locale].from).toContain('{when}');
 });
