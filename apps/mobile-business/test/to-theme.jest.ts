@@ -139,7 +139,10 @@ it('keeps Classic exactly as the app was before the themes', () => {
 
 it.each(Object.entries(loadThemes))('%s load grid meets AA', (_, t) => {
   expect(contrast(t.onToday, t.today)).toBeGreaterThanOrEqual(4.5);
-  expect(new Set([t.empty, t.low, t.medium, t.high, t.full]).size).toBe(5);
+  // The busier, the further from the card: no two neighbours look the same.
+  const steps = [t.empty, t.low, t.medium, t.high, t.full];
+  for (const [i, next] of steps.slice(1).entries())
+    expect(contrast(next, steps[i]!)).toBeGreaterThanOrEqual(1.1);
   for (const bg of [t.low, t.medium, t.high])
     expect(contrast(t.ink, bg)).toBeGreaterThanOrEqual(4.5);
   expect(contrast(t.onFull, t.full)).toBeGreaterThanOrEqual(4.5);
