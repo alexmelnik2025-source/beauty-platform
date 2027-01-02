@@ -1551,7 +1551,7 @@ const styles = themedStyles(() => ({
   summary: { backgroundColor: colors.card, borderRadius: 16, padding: 16, gap: 8 },
   section: { fontSize: 17, fontWeight: '700', color: colors.ink },
   service: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'flex-start' },
-  serviceName: { flexGrow: 1, flexShrink: 1, flexBasis: 150 },
+  serviceName: { flexGrow: 1, flexShrink: 1, flexBasis: 150, minWidth: 0 },
   wishes: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   wish: { fontSize: 16, color: colors.ink, flexShrink: 1, maxWidth: '100%' },
   pair: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
