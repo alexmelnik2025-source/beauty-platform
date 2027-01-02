@@ -416,6 +416,7 @@ export const en: Dict = {
     coordinatesInvalid: 'Enter two numbers separated by a comma, e.g. 52.23251, 20.95634.',
   },
   firstSteps: {
+    hide: 'Hide first steps',
     title: 'First steps',
     lead: 'Steps left before online booking: {n}.',
     doneLabel: 'done',

@@ -39,7 +39,7 @@ import type {
 import { BusinessTabPager, type MainTab } from '../BusinessTabPager';
 import { gridId } from '../usePagerDrag';
 import { calendarCards, calendarFilters, calendarForTeam, onlyColumn } from '../calendarColumns';
-import { readOwnCalendar, saveOwnCalendar } from '../storage';
+import { hideSetup, readOwnCalendar, readSetupHidden, saveOwnCalendar } from '../storage';
 import { useColumnHeaders } from '../CalendarColumnHeader';
 import { CalendarGrid } from '../CalendarGrid';
 import { clock, type CalendarAction, type CalendarSelection } from '../calendarTouch';
@@ -239,18 +239,24 @@ function SalonDay(props: DayScreenProps) {
   const seesAll = salon.role !== 'staff' || !!myPerms?.permissions.viewAllAppointments;
   const [filterUnsaved, setFilterUnsaved] = useState(false);
   const filterWrite = useRef(0);
-  /** "My calendar" kept on this device; null until it is read. */
+  /** Calendar preferences on this device, null until read. */
+  const [setupHidden, setSetupHidden] = useState<boolean | null>(null);
   const [ownOnly, setOwnOnly] = useState<boolean | null>(null);
   useEffect(() => {
     if (!userId) return;
     let active = true;
+    if (maySeeSalon(salon.role)) {
+      void readSetupHidden(userId, salon.locationId).then((hidden) => {
+        if (active) setSetupHidden(hidden);
+      });
+    }
     void readOwnCalendar(userId, salon.locationId).then((own) => {
       if (active) setOwnOnly(own);
     });
     return () => {
       active = false;
     };
-  }, [userId, salon.locationId]);
+  }, [userId, salon.locationId, salon.role]);
   // Without a specialist's profile there is no own column to narrow the calendar to.
   const unlinked = staffList.length > 0 && !!userId && !mineId;
   const canBrowse = seesAll && (!ownDay || ownOnly === false || unlinked);
@@ -1640,11 +1646,15 @@ function SalonDay(props: DayScreenProps) {
         />
       ) : null}
 
-      {maySeeSalon(salon.role) ? (
+      {maySeeSalon(salon.role) && userId && setupHidden === false ? (
         <SetupCard
           api={api}
           t={t}
           salon={salon}
+          onHide={() => {
+            setSetupHidden(true);
+            void hideSetup(userId, salon.locationId);
+          }}
           onOpen={(step) => {
             setInfo('');
             if (step === 'services') setServicesOpen(true);
