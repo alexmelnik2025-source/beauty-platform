@@ -1664,6 +1664,8 @@ export const pl = {
     displayName: 'Imię widoczne dla klientów',
     bio: 'O specjaliście',
     active: 'Przyjmuje wizyty',
+    activeAccessHint:
+      'Po wyłączeniu specjalista nie zaloguje się też do panelu salonu. Właściciel i menedżer zachowają dostęp.',
     services: 'Wykonuje usługi',
     hours: 'Godziny pracy',
     dayOff: 'Nie pracuje',

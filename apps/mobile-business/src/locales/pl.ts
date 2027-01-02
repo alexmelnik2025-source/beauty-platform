@@ -1091,6 +1091,8 @@ export const pl = {
       massage: 'Masaż',
     },
     active: 'Przyjmuje klientów',
+    activeAccessHint:
+      'Po wyłączeniu specjalista nie zaloguje się też do panelu salonu. Właściciel i menedżer zachowają dostęp.',
     activeOn: 'Klienci mogą się zapisać do tej osoby.',
     activeOff: 'Wyłączony — klienci go nie widzą. Grafik i wizyty zostają.',
     inactive: 'nie przyjmuje',

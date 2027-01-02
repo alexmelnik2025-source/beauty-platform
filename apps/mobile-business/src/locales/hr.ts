@@ -1092,6 +1092,8 @@ export const hr: Dictionary = {
       massage: 'Masaža',
     },
     active: 'Prima klijente',
+    activeAccessHint:
+      'Nakon isključivanja djelatnik se više ne može prijaviti ni u sustav salona. Vlasnik i voditelj zadržavaju pristup.',
     activeOn: 'Klijenti mogu rezervirati termin kod ove osobe.',
     activeOff: 'Isključeno — klijenti ne vide ovu osobu. Raspored i termini ostaju.',
     inactive: 'ne prima klijente',

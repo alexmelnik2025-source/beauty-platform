@@ -1098,6 +1098,8 @@ export const lv: Dictionary = {
       massage: 'Masāža',
     },
     active: 'Pieņem klientus',
+    activeAccessHint:
+      'Pēc izslēgšanas speciālists vairs nevarēs arī pieteikties salona vadības panelī. Īpašnieks un vadītājs saglabās piekļuvi.',
     activeOn: 'Klienti var rezervēt laiku pie šī speciālista.',
     activeOff: 'Izslēgts – klienti speciālistu neredz. Grafiks un vizītes paliek.',
     inactive: 'nepieņem klientus',

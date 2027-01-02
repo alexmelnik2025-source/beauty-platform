@@ -1095,6 +1095,8 @@ export const en: Dictionary = {
       massage: 'Massage',
     },
     active: 'Takes clients',
+    activeAccessHint:
+      'Turning this off also blocks the specialist from signing in to this salon. Owners and managers keep access.',
     activeOn: 'Clients can book with this person.',
     activeOff: 'Switched off — clients do not see them. Schedule and visits stay.',
     inactive: 'not taking clients',

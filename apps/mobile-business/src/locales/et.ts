@@ -1094,6 +1094,8 @@ export const et: Dictionary = {
       massage: 'Massaaž',
     },
     active: 'Võtab kliente vastu',
+    activeAccessHint:
+      'Pärast väljalülitamist ei saa spetsialist ka salongi halduspaneelile sisse logida. Omaniku ja juhataja ligipääs säilib.',
     activeOn: 'Kliendid saavad selle inimese juurde aega broneerida.',
     activeOff: 'Välja lülitatud – kliendid teda ei näe. Graafik ja visiidid jäävad alles.',
     inactive: 'ei võta vastu',

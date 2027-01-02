@@ -1091,6 +1091,8 @@ export const sl: Dictionary = {
       massage: 'Masaža',
     },
     active: 'Sprejema stranke',
+    activeAccessHint:
+      'Po izklopu se izvajalec tudi v nadzorno ploščo salona ne bo mogel več prijaviti. Lastnik in vodja ohranita dostop.',
     activeOn: 'Stranke lahko rezervirajo termin pri tej osebi.',
     activeOff: 'Izklopljeno — stranke te osebe ne vidijo. Urnik in termini ostanejo.',
     inactive: 'ne sprejema strank',

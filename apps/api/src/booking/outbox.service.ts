@@ -48,6 +48,7 @@ import {
   WAITLIST_OFFER,
   type WaitlistNotification,
 } from '../waitlist/waitlist-outbox';
+import { activeMembership } from '../organizations/membership-access';
 import { membershipPermissions } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import { addDays, localToday, zonedToInstant } from '../scheduling/time';
@@ -937,8 +938,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     const specialist = appointment.staff;
     const memberships = await this.prisma.membership.findMany({
       where: {
-        organizationId: appointment.location.organizationId,
-        status: 'active',
+        ...activeMembership({ organizationId: appointment.location.organizationId }),
         user: { emailVerifiedAt: { not: null } },
         OR: [
           { role: 'owner' },

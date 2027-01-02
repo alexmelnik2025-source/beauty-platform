@@ -1093,6 +1093,8 @@ export const da: Dictionary = {
       massage: 'Massage',
     },
     active: 'Tager imod kunder',
+    activeAccessHint:
+      'Når du slår dette fra, kan behandleren heller ikke logge ind i salonen. Ejeren og lederen beholder adgangen.',
     activeOn: 'Kunderne kan booke tid hos denne person.',
     activeOff: 'Slået fra – kunderne ser ikke profilen. Vagtplan og tider bevares.',
     inactive: 'tager ikke imod',

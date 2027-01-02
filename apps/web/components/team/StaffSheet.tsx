@@ -596,14 +596,20 @@ export function StaffSheet({
           onChange={(languages) => setProfile({ ...profile, languages })}
         />
         {staff ? (
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={profile.active}
-              onChange={(e) => setProfile({ ...profile, active: e.target.checked })}
-            />
-            <span>{t.team.active}</span>
-          </label>
+          <div>
+            <label className="check">
+              <input
+                type="checkbox"
+                aria-describedby="staff-active-hint"
+                checked={profile.active}
+                onChange={(e) => setProfile({ ...profile, active: e.target.checked })}
+              />
+              <span>{t.team.active}</span>
+            </label>
+            <div id="staff-active-hint" className="muted small">
+              {t.team.activeAccessHint}
+            </div>
+          </div>
         ) : null}
 
         <fieldset className="section" style={{ border: 0, padding: 0, margin: 0 }}>

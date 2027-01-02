@@ -1137,6 +1137,8 @@ export const de: Dictionary = {
       massage: 'Massage',
     },
     active: 'Nimmt Kunden an',
+    activeAccessHint:
+      'Nach dem Ausschalten kann sich die Fachkraft auch nicht mehr im Salonbereich anmelden. Inhaber und Leitung behalten den Zugriff.',
     activeOn: 'Kunden können bei dieser Person buchen.',
     activeOff:
       'Deaktiviert. Kunden sehen diese Person nicht. Dienstplan und Termine bleiben erhalten.',

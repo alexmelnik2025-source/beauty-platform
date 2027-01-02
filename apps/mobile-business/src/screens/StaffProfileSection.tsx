@@ -481,19 +481,23 @@ export function StaffProfileSection(props: {
         </>
       ) : (
         <Card>
-          <View style={styles.switchRow}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={styles.value}>{p.active}</Text>
-              <Text style={styles.small}>{form.active ? p.activeOn : p.activeOff}</Text>
+          <View style={styles.field}>
+            <View style={styles.switchRow}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.value}>{p.active}</Text>
+                <Text style={styles.small}>{form.active ? p.activeOn : p.activeOff}</Text>
+              </View>
+              <Switch
+                style={switchTouchTarget}
+                accessibilityState={{ checked: form.active }}
+                accessibilityLabel={p.active}
+                accessibilityHint={p.activeAccessHint}
+                value={form.active}
+                onValueChange={(active) => editField('active', active)}
+                trackColor={{ true: colors.accent, false: colors.line }}
+              />
             </View>
-            <Switch
-              style={switchTouchTarget}
-              accessibilityState={{ checked: form.active }}
-              accessibilityLabel={p.active}
-              value={form.active}
-              onValueChange={(active) => editField('active', active)}
-              trackColor={{ true: colors.accent, false: colors.line }}
-            />
+            <Text style={styles.small}>{p.activeAccessHint}</Text>
           </View>
 
           <View style={styles.field}>
@@ -700,7 +704,7 @@ const styles = StyleSheet.create({
   initialsText: { fontSize: 22, fontWeight: '700', color: colors.muted },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   section: { marginTop: 8, fontSize: 13, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
-  switchRow: { flexDirection: 'row', gap: 12, alignItems: 'center', marginBottom: 12 },
+  switchRow: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   field: { gap: 6, marginBottom: 12 },
   label: { fontSize: 12, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
   value: { fontSize: 16, color: colors.ink, fontWeight: '600' },
