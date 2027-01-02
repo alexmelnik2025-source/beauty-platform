@@ -12852,6 +12852,7 @@ export interface components {
                 q: string;
                 /** @description Show after the name, search with it */
                 skills: ("curly_hair" | "long_hair" | "fade" | "beard_styling" | "kids" | "blonde" | "grey_coverage" | "nail_art" | "sensitive_skin")[];
+                /** @description Who have a service with this name; the search may find more */
                 specialists: number;
             }[];
             specialists: {

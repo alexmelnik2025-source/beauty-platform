@@ -265,7 +265,10 @@ export const suggestionsSchema = responseSchema(
       z.strictObject({
         q: z.string().describe('The service as salons write it: show it and search with it'),
         skills: z.array(skillSchema).describe('Show after the name, search with it'),
-        specialists: z.number().int(),
+        specialists: z
+          .number()
+          .int()
+          .describe('Who have a service with this name; the search may find more'),
       }),
     ),
     specialists: z.array(

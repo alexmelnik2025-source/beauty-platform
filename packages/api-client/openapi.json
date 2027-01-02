@@ -53213,7 +53213,8 @@
                 "specialists": {
                   "type": "integer",
                   "minimum": -9007199254740991,
-                  "maximum": 9007199254740991
+                  "maximum": 9007199254740991,
+                  "description": "Who have a service with this name; the search may find more"
                 }
               },
               "required": [

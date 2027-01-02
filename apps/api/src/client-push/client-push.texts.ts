@@ -11,6 +11,8 @@ import {
   shorten,
 } from '../push/push-fit';
 import { pushLocale } from '../push/push-texts';
+import { zonedToInstant } from '../scheduling/time';
+import { waitlistFreeTitle } from '../waitlist/waitlist-templates';
 import { visitChangeTitle } from '../mail/visit-change';
 import { US_GIFT_CARD_WORDS } from '../vouchers/us-gift-card-words';
 
@@ -44,7 +46,8 @@ export function shortWhen(date: Date, timeZone: string, locale: Locale): string 
  * `birthday_gift` (owner 26.12.2026) carries `organizationId`: the app opens "Moje bonusy",
  * where the coupon of that salon is. `referral_reward` ("Refer a friend") carries the same and
  * opens the same screen, where the bonuses are. `voucher_paid` (owner 27.12.2026) opens the
- * vouchers of the wallet: one ordered in the app has been paid for at the salon.
+ * vouchers of the wallet: one ordered in the app has been paid for at the salon. `search_alert`
+ * (owner 02.01.2027) carries `searchAlertId`: the app opens that search again.
  */
 export const CLIENT_PUSH_TYPES = [
   'client_confirmation',
@@ -59,6 +62,7 @@ export const CLIENT_PUSH_TYPES = [
   'birthday_gift',
   'referral_reward',
   'voucher_paid',
+  'search_alert',
 ] as const;
 export type ClientPushType = (typeof CLIENT_PUSH_TYPES)[number];
 
@@ -101,6 +105,7 @@ export const OWN_TEXT_PUSH_TYPES = [
   'birthday_gift',
   'referral_reward',
   'voucher_paid',
+  'search_alert',
 ] as const satisfies readonly ClientPushType[];
 export type OwnTextPushType = (typeof OWN_TEXT_PUSH_TYPES)[number];
 export type AppointmentPushType = Exclude<ClientPushType, OwnTextPushType>;
@@ -504,6 +509,32 @@ export function waitlistOfferPushText(
     title: words.title,
     body: pushBody([
       words.body(day, clockText(offer.time, LOCALE_TAGS[locale], offer.timeZone), offer.minutes),
+      serviceField(offer.serviceName),
+      { text: offer.salonName, max: SALON_MAX },
+    ]),
+  };
+}
+
+/** Somebody is free for a search that found nobody: the first time, who, the service, the salon. */
+export function searchAlertPushText(
+  locale: Locale,
+  offer: {
+    salonName: string;
+    serviceName: string;
+    staffName: string;
+    date: string;
+    time: string;
+    timeZone: string;
+  },
+): PushText {
+  locale = pushLocale(locale);
+  const [hours, minutes] = offer.time.split(':').map(Number) as [number, number];
+  const start = zonedToInstant(offer.date, hours * 60 + minutes, offer.timeZone);
+  return {
+    title: waitlistFreeTitle(locale, offer.timeZone),
+    body: pushBody([
+      shortWhen(new Date(start), offer.timeZone, locale),
+      { text: offer.staffName, max: SALON_MAX },
       serviceField(offer.serviceName),
       { text: offer.salonName, max: SALON_MAX },
     ]),
