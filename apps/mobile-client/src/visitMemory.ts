@@ -184,6 +184,8 @@ export function createVisitMemory(api: ClientApi, store: CopyStore) {
   let epoch = 0;
   let reading: Promise<Awaited<ReturnType<ClientApi['appointments']>>> | null = null;
   let stale = true;
+  /** The last answer as it came, for whoever needs it again at once. */
+  let last: ReturnType<ClientApi['appointments']> | null = null;
   let loaded: Promise<Copy | null> | null = null;
 
   function update(next: Partial<VisitsSnapshot>) {
@@ -204,6 +206,7 @@ export function createVisitMemory(api: ClientApi, store: CopyStore) {
     owner = null;
     reading = null;
     stale = true;
+    last = null;
     loaded = Promise.resolve(null);
     update({ ...NO_VISITS, version: state.version + 1 });
     return store.clear();
@@ -215,6 +218,42 @@ export function createVisitMemory(api: ClientApi, store: CopyStore) {
     // A gateway that is down for a moment does not take away what is already on the screen.
     else if (state.offline && isNetworkError(error)) return;
     else update({ offline: false, ...(!state.confirmed && { visits: null }) });
+  }
+
+  const isStale = () => stale || Date.now() - state.readAt > FRESH_MS;
+
+  /** Asks the server; every successful answer replaces the copy. */
+  function read() {
+    if (reading) return reading;
+    const version = epoch;
+    const session = api.sessionId;
+    const current = () => version === epoch && session === api.sessionId;
+    const request = withNetworkTimeout(api.appointments('upcoming')).then(
+      (answer) => {
+        if (!current()) return answer;
+        reading = null;
+        if (!owner || !Array.isArray(answer?.items)) return answer;
+        const products = new Map(state.visits?.map((v) => [v.id, v.productsGrosze]));
+        const visits = answer.items
+          .map(savedVisit)
+          .filter((visit) => visit !== null)
+          .map((visit) => ({ ...visit, productsGrosze: products.get(visit.id) }));
+        stale = false;
+        last = Promise.resolve(answer);
+        update({ visits: ahead(visits), readAt: Date.now(), offline: false, confirmed: true });
+        persist();
+        return answer;
+      },
+      (error: unknown) => {
+        if (current()) {
+          reading = null;
+          failed(error);
+        }
+        throw error;
+      },
+    );
+    reading = request;
+    return request;
   }
 
   return {
@@ -254,40 +293,10 @@ export function createVisitMemory(api: ClientApi, store: CopyStore) {
       return owner;
     },
 
-    /** Asks the server; every successful answer replaces the copy. */
-    read() {
-      if (reading) return reading;
-      const version = epoch;
-      const session = api.sessionId;
-      const current = () => version === epoch && session === api.sessionId;
-      const request = withNetworkTimeout(api.appointments('upcoming')).then(
-        (answer) => {
-          if (!current()) return answer;
-          reading = null;
-          if (!owner || !Array.isArray(answer?.items)) return answer;
-          const products = new Map(state.visits?.map((v) => [v.id, v.productsGrosze]));
-          const visits = answer.items
-            .map(savedVisit)
-            .filter((visit) => visit !== null)
-            .map((visit) => ({ ...visit, productsGrosze: products.get(visit.id) }));
-          stale = false;
-          update({ visits: ahead(visits), readAt: Date.now(), offline: false, confirmed: true });
-          persist();
-          return answer;
-        },
-        (error: unknown) => {
-          if (current()) {
-            reading = null;
-            failed(error);
-          }
-          throw error;
-        },
-      );
-      reading = request;
-      return request;
-    },
-
-    isStale: () => stale || Date.now() - state.readAt > FRESH_MS,
+    read,
+    /** The answer of a moment ago, or a new one. */
+    latest: () => (last && !isStale() && !state.offline ? last : read()),
+    isStale,
     failed,
 
     /** A visit was booked, moved or cancelled here: shown at once, and read again. */

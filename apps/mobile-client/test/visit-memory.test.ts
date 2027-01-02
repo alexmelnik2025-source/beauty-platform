@@ -198,6 +198,12 @@ it('asks once for the start screen and "My visits" opened together, and keeps th
   await Promise.all([memory.read(), memory.read()]);
   expect(appointments).toHaveBeenCalledTimes(1);
   expect(memory.snapshot().visits).toHaveLength(KEPT_VISITS);
+  // "My visits" a moment later gets the same full answer; after a change the server is asked.
+  expect((await memory.latest()).items).toHaveLength(15);
+  expect(appointments).toHaveBeenCalledTimes(1);
+  memory.changed();
+  await memory.latest();
+  expect(appointments).toHaveBeenCalledTimes(2);
 });
 
 it('has the words of the offline banner in every language', () => {

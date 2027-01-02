@@ -69,6 +69,7 @@ import { waitlistOfferWords } from './waitlistOfferWords';
 import { windowLabel } from '../waitlistOffer';
 import { clockText } from '../us';
 import { useVisitMemory } from '../useVisitMemory';
+import { pastVisits } from '../visitHistory';
 import { listedVisit, visitMemory } from '../visitMemory';
 import { OfflineBanner } from './OfflineBanner';
 
@@ -133,25 +134,13 @@ function reuseVisits(current: TabData | null, next: TabData): TabData {
 const freshForMs = 30_000;
 const visitsPerPage = 20;
 
-function historyReader(api: ClientApi) {
-  let recent: { result: ReturnType<ClientApi['appointments']>; until: number } | undefined;
-  return (fresh: boolean) => {
-    if (!fresh && recent && recent.until > Date.now()) return recent.result;
-    const result = api.appointments('past');
-    recent = { result, until: Date.now() + freshForMs };
-    void result.catch(() => {
-      if (recent?.result === result) recent = undefined;
-    });
-    return result;
-  };
-}
-
 export function readTab(
   api: ClientApi,
   tab: Tab,
   past: () => ReturnType<ClientApi['appointments']>,
+  fresh = true,
 ): Promise<TabData> {
-  return withNetworkTimeout(loadTab(api, tab, past));
+  return withNetworkTimeout(loadTab(api, tab, past, fresh));
 }
 
 async function readVouchers(api: ClientApi) {
@@ -170,6 +159,7 @@ async function loadTab(
   api: ClientApi,
   tab: Tab,
   past: () => ReturnType<ClientApi['appointments']>,
+  fresh: boolean,
 ): Promise<TabData> {
   if (tab === 'orders') {
     const { orders } = await api.shippingOrders();
@@ -207,7 +197,8 @@ async function loadTab(
   }
   const memory = visitMemory(api);
   const [visits, waiting, history] = await Promise.all([
-    memory ? memory.read() : api.appointments(tab),
+    // The start screen may have asked a moment ago.
+    memory ? (fresh ? memory.read() : memory.latest()) : api.appointments(tab),
     api.waitlist(),
     past(),
   ]).catch((cause: unknown) => {
@@ -366,7 +357,6 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   const [openOrder, setOpenOrder] = useState<string | null>(null);
   const changed = useRef<{ visit?: ClientAppointment } | null>(null);
   const { offline, readAt, visits: kept } = useVisitMemory(api);
-  const readHistory = useMemo(() => historyReader(api), [api]);
   const cache = useRef(new Map<Tab, { data: TabData; until: number; version: number }>());
   const reading = useRef(
     new Map<
@@ -433,7 +423,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         read = {
           version,
           removals: [],
-          promise: readTab(api, tab, () => readHistory(fresh)),
+          promise: readTab(api, tab, () => pastVisits(api, fresh), fresh),
         };
         reading.current.set(tab, read);
       }
@@ -444,7 +434,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         const response = await read.promise;
         const result = read.removals.reduce(withoutEntry, response);
         // Keep upcoming visits on a quick return. A late summary belongs to the
-        // abandoned history view. historyReader still shares the appointments.
+        // abandoned history view. pastVisits still shares the appointments.
         if (
           request === latestLoad.current ||
           (tab === 'upcoming' && reading.current.get(tab) === read)
@@ -467,7 +457,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         if (request === latestLoad.current) setLoading(false);
       }
     },
-    [api, tab, version, readHistory, onSessionEnded],
+    [api, tab, version, onSessionEnded],
   );
 
   useEffect(() => {

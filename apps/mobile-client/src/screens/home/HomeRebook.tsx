@@ -5,6 +5,7 @@ import { parseInstant } from '../../format';
 import type { Dictionary } from '../../i18n';
 import { nearestTimes } from '../../nearestTimes';
 import { withNetworkTimeout } from '../../withNetworkTimeout';
+import { pastVisits } from '../../visitHistory';
 import { RebookTimes } from '../RebookTimes';
 import { visitStaffName } from '../visitCardWords';
 import { visitLabels } from '../VisitScreen';
@@ -39,10 +40,11 @@ export function HomeRebook(props: {
   const [history, setHistory] = useState<{ version: number; last: ClientAppointment | null }>();
   const [times, setTimes] = useState<string>();
   const asked = history?.version === version;
+  const again = history !== undefined;
   useEffect(() => {
     if (!visible || asked) return;
     let live = true;
-    withNetworkTimeout(api.appointments('past')).then(
+    withNetworkTimeout(pastVisits(api, again)).then(
       ({ items }) => {
         if (live) setHistory({ version, last: Array.isArray(items) ? lastVisit(items) : null });
       },
@@ -54,7 +56,7 @@ export function HomeRebook(props: {
     return () => {
       live = false;
     };
-  }, [api, visible, asked, version]);
+  }, [api, visible, asked, again, version]);
 
   const last = history?.last;
   useEffect(() => {
