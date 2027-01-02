@@ -1,4 +1,5 @@
 import { FormCard, FormButton, FormGroup } from '../FormScrollView';
+import { deliveryRequest, EMPTY_DELIVERY_TEXT } from '../../../shared/deliveryDetails';
 import { memo, useCallback, useEffect, useState } from 'react';
 import {
   Platform,
@@ -8,7 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { ApiError, type BusinessApi, type Product, type StockDelivery } from '../api';
+import { ApiError, type BusinessApi, type Locale, type Product, type StockDelivery } from '../api';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
 import { FieldError } from '../formFields';
@@ -26,6 +27,7 @@ import {
 } from '../stock';
 import { Button, colors, ErrorText, Pressable } from '../ui';
 import { withNetworkTimeout } from './HistoryScreen';
+import { DeliveryDetails } from './DeliveryDetails';
 import { DeliverySupplierPicker } from './DeliverySupplierPicker';
 import { invalidateSaleStock } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
@@ -101,6 +103,7 @@ const pendingDeliveries = new WeakMap<SalonChoice, PendingDelivery>();
 export function DeliveryCard(props: {
   api: BusinessApi;
   t: Dictionary;
+  locale?: Locale;
   salon: SalonChoice;
   products: Product[];
   onRefresh?: (products: Product[]) => void;
@@ -129,6 +132,10 @@ export function DeliveryCard(props: {
   const [submission, setUnconfirmed] = useFormDraft<StockDraft>(
     `delivery.${salon.orgId}.${salon.locationId}.unconfirmed`,
     null,
+  );
+  const [text, setText] = useFormDraft(
+    `delivery.${salon.orgId}.${salon.locationId}.details`,
+    EMPTY_DELIVERY_TEXT,
   );
   const unconfirmed = Array.isArray(submission) ? submission : submission?.lines;
   const [pending, setPending] = useState(() => pendingDeliveries.get(salon));
@@ -195,13 +202,15 @@ export function DeliveryCard(props: {
           : '');
     return { product, value, n: parseDelivery(value) };
   });
-  const wrong = parsed.some((r) => r.n === undefined);
+  const wrongPieces = parsed.some((r) => r.n === undefined);
   const lines = parsed.flatMap(({ product, n }) =>
     typeof n === 'number'
       ? [{ productId: product.id, quantity: n, before: product.stockQuantity }]
       : [],
   );
   const total = lines.reduce((sum, i) => sum + i.quantity, 0);
+  const request = deliveryRequest(text, lines, salon.currency);
+  const wrong = wrongPieces || request.wrong;
 
   const save = (refreshOnly = false) => {
     if (pendingDeliveries.has(salon) || (!refreshOnly && (wrong || !lines.length))) return;
@@ -209,6 +218,7 @@ export function DeliveryCard(props: {
     function complete(result: StockDelivery, received: DeliveryLine[]) {
       setUnconfirmed(null);
       setDraft((current) => remainingDelivery(current, received));
+      setText(EMPTY_DELIVERY_TEXT);
       invalidateSaleStock(salon, false);
       delivery.onSaved(result);
       return { message: '' };
@@ -247,12 +257,37 @@ export function DeliveryCard(props: {
         }
       }
       // A receipt adds pieces. A different balance does not change the original request.
-      const attempt = { ...stockSubmission(submission, unconfirmed ?? lines), supplier };
+      const details = { items: request.items, extra: request.extra };
+      const previous = Array.isArray(submission) ? undefined : submission?.details;
+      const sameDetails =
+        !unconfirmed ||
+        (JSON.stringify(previous?.extra ?? {}) === JSON.stringify(details.extra) &&
+          request.items.every(
+            (item) =>
+              JSON.stringify(
+                previous?.items.find((x) => x.productId === item.productId) ?? {
+                  productId: item.productId,
+                  quantity: item.quantity,
+                },
+              ) === JSON.stringify(item),
+          ));
+      // Nothing was received: other prices make it another request with a key of its own.
+      const same = stockSubmission(sameDetails ? submission : null, unconfirmed ?? lines);
+      const attempt = { ...same, supplier, details };
       setUnconfirmed(attempt);
-      const payload = attempt.lines.map(({ productId, quantity }) => ({ productId, quantity }));
+      const byId = new Map(details.items.map((item) => [item.productId, item]));
+      const payload = attempt.lines.map(
+        ({ productId, quantity }) => byId.get(productId) ?? { productId, quantity },
+      );
       try {
         // Keep the lock until the write settles. A read during a pending write can still show old stock.
-        const result = await api.delivery(salon.orgId, salon.locationId, payload, attempt.key);
+        const result = await api.delivery(
+          salon.orgId,
+          salon.locationId,
+          payload,
+          attempt.key,
+          ...(Object.keys(details.extra).length ? [details.extra] : []),
+        );
         // A partial response may follow a committed write. Keep the key for reconciliation.
         if (
           !Array.isArray(result?.list) ||
@@ -335,6 +370,18 @@ export function DeliveryCard(props: {
             onChange={changeQuantity}
           />
         ))}
+        <DeliveryDetails
+          t={t}
+          locale={props.locale ?? 'pl'}
+          salonCurrency={salon.currency}
+          listSupplier={supplier}
+          products={parsed.filter((r) => typeof r.n === 'number').map((r) => r.product)}
+          text={text}
+          errors={request.errors}
+          wrong={request.wrong}
+          busy={busy}
+          onChange={setText}
+        />
         {error && !failedItem ? (
           <View nativeID="delivery-save-error">
             <ErrorText>! {error}</ErrorText>
@@ -350,13 +397,14 @@ export function DeliveryCard(props: {
             disabled={wrong || lines.length === 0 || (Boolean(unconfirmed) && needsRefresh)}
             onPress={() => save()}
           />
-          {draft !== EMPTY_DELIVERY || unconfirmed ? (
+          {draft !== EMPTY_DELIVERY || text !== EMPTY_DELIVERY_TEXT || unconfirmed ? (
             <Button
               kind="secondary"
               label={p.cancel}
               disabled={busy}
               onPress={() => {
                 setDraft(EMPTY_DELIVERY);
+                setText(EMPTY_DELIVERY_TEXT);
                 setUnconfirmed(null);
                 setNeedsRefresh(false);
                 setError('');

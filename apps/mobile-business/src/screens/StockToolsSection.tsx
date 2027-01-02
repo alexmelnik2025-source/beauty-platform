@@ -193,6 +193,7 @@ export function StockToolsSection({
                     onRefresh={onProductsChanged}
                     api={api}
                     t={t}
+                    locale={locale}
                     salon={salon}
                     products={products}
                     sold30={sold30}

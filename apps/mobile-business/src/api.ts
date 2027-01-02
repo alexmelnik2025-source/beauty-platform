@@ -19,6 +19,7 @@ import type {
   CatalogSearch,
   Product,
   ProductList,
+  PurchasePrices,
   SalonReport,
   StockHistory,
   Stocktake,
@@ -290,6 +291,7 @@ export type {
   CatalogSearch,
   Product,
   ProductList,
+  PurchasePrices,
   SalonReport,
   StockHistory,
   Stocktake,
@@ -395,6 +397,15 @@ interface ApiSession {
   refreshing?: Promise<boolean>;
   /** The phone could not save this refresh token: it works until the app is closed. */
   unsavedToken?: string;
+}
+
+/** One line of a delivery; the price, batch and expiry date only when written. */
+export interface DeliveryItem {
+  productId: string;
+  quantity: number;
+  unitPriceGrosze?: number;
+  lotCode?: string;
+  expiresOn?: string;
 }
 
 export class BusinessApi {
@@ -1410,11 +1421,13 @@ export class BusinessApi {
   delivery(
     orgId: string,
     locationId: string,
-    items: { productId: string; quantity: number }[],
+    items: DeliveryItem[],
     idempotencyKey?: string,
+    /** N73: the supplier, the currency with its rate and the transport, when written. */
+    extra?: object,
   ): Promise<StockDelivery> {
     return this.withSession(() => {
-      const init = this.requestInit('POST', { items }, true);
+      const init = this.requestInit('POST', { items, ...extra }, true);
       if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
       return this.receive(
         `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/delivery`,
@@ -1422,6 +1435,14 @@ export class BusinessApi {
         readJson<StockDelivery>,
       );
     });
+  }
+
+  /** N73: what one piece cost in the last deliveries with a price. */
+  purchasePrices(orgId: string, locationId: string, productId: string): Promise<PurchasePrices> {
+    return this.authed<PurchasePrices>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/${enc(productId)}/purchase-prices`,
+    );
   }
 
   stockHistory(orgId: string, locationId: string, productId: string): Promise<StockHistory> {

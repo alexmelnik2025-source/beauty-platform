@@ -46,7 +46,12 @@ vi.mock('../src/FormScrollView', () => ({
   FormGroup: ControlSpy,
   FormButton: ControlSpy,
 }));
-vi.mock('../src/ui', () => ({ colors: {}, Button: ControlSpy, ErrorText: () => null }));
+vi.mock('../src/ui', () => ({
+  colors: {},
+  Button: ControlSpy,
+  ErrorText: () => null,
+  Pressable: () => null,
+}));
 vi.mock('../src/formFields', () => ({ FieldError: () => null }));
 vi.mock('../src/screens/ProductSalesSection', () => ({ invalidateSaleStock: vi.fn() }));
 

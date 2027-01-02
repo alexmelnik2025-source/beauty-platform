@@ -1,4 +1,10 @@
-import { ApiError, type BusinessApi, type Product, type ProductList } from './api';
+import {
+  ApiError,
+  type BusinessApi,
+  type DeliveryItem,
+  type Product,
+  type ProductList,
+} from './api';
 import { fill, type Dictionary } from './i18n';
 
 export function needsReorder(
@@ -254,7 +260,13 @@ export async function checkDelivery(
 
 // Older drafts stored the submitted lines alone.
 // `supplier` is the filter a delivery was sent with.
-export type StockSubmission = { key: string; lines: DeliveryLine[]; supplier?: string };
+// `details` is everything else the request said (N73): the same key may only repeat the same body.
+export type StockSubmission = {
+  key: string;
+  lines: DeliveryLine[];
+  supplier?: string;
+  details?: { items: DeliveryItem[]; extra: object };
+};
 export type StockDraft = StockSubmission | DeliveryLine[] | null;
 
 export function newStockKey() {

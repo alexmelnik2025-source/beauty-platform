@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react';
 import { api, ApiError, apiResponse, newIdempotencyKey } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { currencyLabel, formatPrice } from '@/lib/time';
 import { forOrder, orderText, toOrderNames } from '@/lib/to-order';
 import { parseBarcode } from '@/lib/barcode';
@@ -11,6 +11,7 @@ import type { Product, ProductList, StockHistory } from '@/lib/types';
 import { useSession, useClock, decimalMark, useSalonTag } from '../Session';
 import { ErrorBox, FieldError } from '../ui';
 import { parseTip as parseAmount } from '../calendar/TipField';
+import { DeliveryPrices } from './DeliveryDetails';
 import { DeliveryPanel } from './DeliveryPanel';
 import { InternalUsePanel, StockNumbers } from './InternalUsePanel';
 import { StocktakePanel } from './StocktakePanel';
@@ -944,57 +945,60 @@ export function useShopInventory(base: string) {
           </>
         ) : null}
         {historyOf?.id === x.id ? (
-          <div style={{ flexBasis: '100%' }} data-testid="stock-history">
-            <h3 className="small">{p.historyFor.replace('{name}', x.name)}</h3>
-            {historyOf.rows.length === 0 ? (
-              <p className="small muted">{p.historyEmpty}</p>
-            ) : (
-              <ul className="small" style={{ margin: 0, paddingLeft: '1.2rem' }}>
-                {historyOf.rows.map((r) => (
-                  <li key={r.id}>
-                    {r.date} {clock(r.time)} · {p.historyKinds[r.kind]} ·{' '}
-                    {p.historyRow
-                      .replace('{change}', r.change > 0 ? `+${r.change}` : String(r.change))
-                      .replace(
-                        '{after}',
-                        r.quantityAfter === null ? p.historyNotCounted : String(r.quantityAfter),
-                      )}
-                    {r.byName ? ` · ${r.byName}` : ''}
-                    {r.note ? ` · ${r.note}` : ''}
-                    {r.internalUse
-                      ? ` · ${p.atWork.forWhom}: ${r.internalUse.staffName ?? p.atWork.everyone}`
-                      : ''}
-                    {r.internalUse?.cancelled ? ` · ${p.atWork.undone}` : null}
-                    {r.internalUse && !r.internalUse.cancelled ? (
-                      <>
-                        {' '}
-                        <button
-                          type="button"
-                          className="link-btn small"
-                          disabled={busy}
-                          aria-label={`${p.atWork.undo} — ${p.atWork.give}, ${r.date} ${clock(r.time)}`}
-                          onClick={() => {
-                            const id = r.internalUse!.id;
-                            if (!window.confirm(fill(p.atWork.undoAsk, { n: String(-r.change) })))
-                              return;
-                            setRowError(null);
-                            void run(
-                              () =>
-                                api(`${base}/products/internal-use/${id}/cancel`, {
-                                  method: 'POST',
-                                }),
-                              (text) => setRowError({ id: x.id, text }),
-                            );
-                          }}
-                        >
-                          {p.atWork.undo}
-                        </button>
-                      </>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            )}
+          <div style={{ flexBasis: '100%' }}>
+            <DeliveryPrices key={x.purchasePriceGrosze} base={base} productId={x.id} />
+            <div data-testid="stock-history">
+              <h3 className="small">{p.historyFor.replace('{name}', x.name)}</h3>
+              {historyOf.rows.length === 0 ? (
+                <p className="small muted">{p.historyEmpty}</p>
+              ) : (
+                <ul className="small" style={{ margin: 0, paddingLeft: '1.2rem' }}>
+                  {historyOf.rows.map((r) => (
+                    <li key={r.id}>
+                      {r.date} {clock(r.time)} · {p.historyKinds[r.kind]} ·{' '}
+                      {p.historyRow
+                        .replace('{change}', r.change > 0 ? `+${r.change}` : String(r.change))
+                        .replace(
+                          '{after}',
+                          r.quantityAfter === null ? p.historyNotCounted : String(r.quantityAfter),
+                        )}
+                      {r.byName ? ` · ${r.byName}` : ''}
+                      {r.note ? ` · ${r.note}` : ''}
+                      {r.internalUse
+                        ? ` · ${p.atWork.forWhom}: ${r.internalUse.staffName ?? p.atWork.everyone}`
+                        : ''}
+                      {r.internalUse?.cancelled ? ` · ${p.atWork.undone}` : null}
+                      {r.internalUse && !r.internalUse.cancelled ? (
+                        <>
+                          {' '}
+                          <button
+                            type="button"
+                            className="link-btn small"
+                            disabled={busy}
+                            aria-label={`${p.atWork.undo} — ${p.atWork.give}, ${r.date} ${clock(r.time)}`}
+                            onClick={() => {
+                              const id = r.internalUse!.id;
+                              if (!window.confirm(fill(p.atWork.undoAsk, { n: String(-r.change) })))
+                                return;
+                              setRowError(null);
+                              void run(
+                                () =>
+                                  api(`${base}/products/internal-use/${id}/cancel`, {
+                                    method: 'POST',
+                                  }),
+                                (text) => setRowError({ id: x.id, text }),
+                              );
+                            }}
+                          >
+                            {p.atWork.undo}
+                          </button>
+                        </>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>{' '}
           </div>
         ) : null}
       </div>

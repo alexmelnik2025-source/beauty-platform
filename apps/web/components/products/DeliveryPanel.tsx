@@ -5,7 +5,10 @@ import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
 import { forOrder, orderQuantity } from '@/lib/to-order';
 import type { Product, ProductList, StockDelivery } from '@/lib/types';
+import { deliveryRequest, EMPTY_DELIVERY_TEXT } from '../../../shared/deliveryDetails';
+import { useSession } from '../Session';
 import { FieldError } from '../ui';
+import { DeliveryDetails } from './DeliveryDetails';
 
 /** "" → null (nothing came), "12" → 12; anything else (0 too) → undefined (wrong). */
 function parsePieces(value: string): number | null | undefined {
@@ -48,6 +51,8 @@ export function DeliveryPanel({
 }) {
   const { t } = useI18n();
   const p = t.products;
+  const { currency } = useSession().location;
+  const [text, setText] = useState(EMPTY_DELIVERY_TEXT);
   const active = products.filter((x) => x.active);
   const [pieces, setPieces] = useState<Record<string, string>>(() =>
     Object.fromEntries(
@@ -98,6 +103,7 @@ export function DeliveryPanel({
   const items = parsed.flatMap(({ product, n }) =>
     typeof n === 'number' ? [{ productId: product.id, quantity: n }] : [],
   );
+  const request = deliveryRequest(text, items, currency);
   const emptyId = empty && items.length === 0 ? parsed[0]?.product.id : undefined;
   const bad = (id: string, value: number | null | undefined) =>
     value === undefined || conflicts.includes(id) || serverWrong.includes(id) || id === emptyId;
@@ -114,12 +120,18 @@ export function DeliveryPanel({
       document.getElementById(`delivery-${first.product.id}`)?.focus();
       return;
     }
+    if (request.wrong) {
+      document
+        .querySelector<HTMLInputElement>('[data-testid="delivery-details"] [aria-invalid="true"]')
+        ?.focus();
+      return;
+    }
     setBusy(true);
     setError('');
     setServerWrong([]);
     try {
       const { products: latest } = await api<ProductList>(base + '/products');
-      const signature = JSON.stringify([base, items]);
+      const signature = JSON.stringify([base, request.items, request.extra]);
       const stock = new Map(latest.map((x) => [x.id, x]));
       const next = new Map(pending);
       const stale: string[] = [];
@@ -144,7 +156,7 @@ export function DeliveryPanel({
         await api<StockDelivery>(`${base}/products/delivery`, {
           method: 'POST',
           idempotencyKey: retry.current.key,
-          body: { items },
+          body: { items: request.items, ...request.extra },
         }),
       );
     } catch (err) {
@@ -232,6 +244,16 @@ export function DeliveryPanel({
           </li>
         ))}
       </ul>
+      <DeliveryDetails
+        salonCurrency={currency}
+        products={parsed.filter((r) => typeof r.n === 'number').map((r) => r.product)}
+        supplier={supplier}
+        text={text}
+        errors={request.errors}
+        wrong={request.wrong}
+        busy={busy}
+        onChange={setText}
+      />
       <p>
         <button
           type="button"

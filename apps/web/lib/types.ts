@@ -203,6 +203,7 @@ export type {
   StockHistory,
   Stocktake,
   StockDelivery,
+  PurchasePrices,
   SalonReport,
   StaffCommissions,
   TillClose,

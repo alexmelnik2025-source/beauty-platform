@@ -1,6 +1,7 @@
 import { simpleShopWords } from './simpleShopWords';
 import { currencySign } from '../money';
 import { formWords } from './productFormWords';
+import { DeliveryPrices } from './DeliveryDetails';
 import { InternalUseForm, type InternalUseDraft } from './InternalUseForm';
 import { ProductForm } from './ProductForm';
 import { RecentMoves, StockMoveLine } from './StockMoves';
@@ -914,6 +915,14 @@ export function ProductListSection(props: {
                         onPress={() => startEdit(x)}
                       />
                     </StockGroup>
+                    <DeliveryPrices
+                      key={`${x.id}.${x.purchasePriceGrosze}`}
+                      api={api}
+                      t={t}
+                      locale={props.locale}
+                      salon={salon}
+                      product={x}
+                    />
                     {history?.id === x.id ? null : (
                       <RecentMoves
                         api={api}
