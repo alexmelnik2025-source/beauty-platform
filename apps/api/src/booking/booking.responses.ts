@@ -153,6 +153,32 @@ export type AppointmentResponse = z.infer<typeof appointmentSchema>;
 
 export const appointmentListSchema = responseSchema('AppointmentList', z.array(appointmentSchema));
 
+export const lastVisitSchema = responseSchema(
+  'LastVisit',
+  z.strictObject({
+    lastVisit: z
+      .strictObject({
+        start: z.string(),
+        date: z.string().describe('Location-local date, YYYY-MM-DD'),
+        service: appointmentSchema.shape.service,
+        staff: appointmentSchema.shape.staff,
+        note: z.string().nullable(),
+        usedProducts: z.array(z.strictObject({ id: z.string(), name: z.string() })),
+        rhythmDays: z
+          .number()
+          .int()
+          .nullable()
+          .describe('Median gap between earlier visible completed visits, or null below two gaps'),
+        wishes: visitWishesSchema
+          .nullable()
+          .describe('Remembered customer wishes, only with viewClientNotes'),
+      })
+      .nullable()
+      .describe('Latest earlier completed visit at this location visible to the caller, or null'),
+  }),
+);
+export type LastVisitResponse = z.infer<typeof lastVisitSchema>;
+
 export const appointmentDetailSchema = responseSchema(
   'AppointmentDetail',
   appointmentSchema.extend({

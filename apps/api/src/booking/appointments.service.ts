@@ -72,10 +72,12 @@ import type {
   RescheduleInput,
   SetStatusInput,
   VisitPriceQuery,
+  SetVisitNoteInput,
 } from './booking.schemas';
 import type {
   AppointmentDetailResponse,
   AppointmentResponse,
+  LastVisitResponse,
   VisitCouponsResponse,
   VisitPriceQuote,
 } from './booking.responses';
@@ -92,7 +94,11 @@ import { offerFor } from '../scheduling/staff-prices';
 import { moveChosenToVisit } from '../shop/put-aside';
 import { inWindow } from '../waitlist/waitlist-rules';
 import { visibleCustomers } from './customer-visibility';
-import { birthdayWindow, customerAnonymized, lockCustomerPhone } from './customers.service';
+import { birthdayWindow, customerAnonymized, lockCustomerPhone, rhythm } from './customers.service';
+
+function mayReadColleagueHistory(m: MembershipContext): boolean {
+  return m.permissions.viewClientHistory && m.permissions.viewClientNotes;
+}
 
 type Loaded = Appointment & {
   location: Location;
@@ -342,6 +348,101 @@ export class AppointmentsService {
       // Before the payment it is there anyway.
       ...(a.paidAt ? { productsGrosze } : {}),
     };
+  }
+
+  async lastVisit(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    appointmentId: string,
+  ): Promise<LastVisitResponse> {
+    const current = await this.visible(m, userId, locationId, appointmentId);
+    const colleagues = mayReadColleagueHistory(m);
+    if (!colleagues && current.staff.userId !== userId) throw forbidden();
+    const { customer } = current;
+    if (!customer || customer.anonymizedAt || customer.organizationId !== m.organizationId)
+      return { lastVisit: null };
+
+    // Apply the same scope before choosing the latest visit and before measuring gaps.
+    const where: Prisma.AppointmentWhereInput = {
+      locationId,
+      customerId: customer.id,
+      status: 'completed',
+      startAt: { lt: current.startAt },
+      ...(!colleagues ? { staff: { userId } } : {}),
+    };
+    const [previous, starts] = await Promise.all([
+      this.prisma.appointment.findFirst({
+        where,
+        orderBy: [{ startAt: 'desc' }, { id: 'desc' }],
+        select: {
+          startAt: true,
+          service: include.service,
+          staff: { select: { id: true, displayName: true } },
+          note: true,
+          usedProducts: {
+            where: { product: { locationId } },
+            orderBy: { productId: 'asc' },
+            select: { product: { select: { id: true, name: true } } },
+          },
+        },
+      }),
+      this.prisma.appointment.findMany({
+        where,
+        select: { startAt: true },
+        orderBy: { startAt: 'asc' },
+      }),
+    ]);
+    if (!previous) return { lastVisit: null };
+    return {
+      lastVisit: {
+        start: previous.startAt.toISOString(),
+        date: instantToLocal(+previous.startAt, current.location.timezone).date,
+        service: previous.service,
+        staff: previous.staff,
+        note: previous.note,
+        usedProducts: previous.usedProducts.map(({ product }) => product),
+        rhythmDays: rhythm(starts.map(({ startAt }) => startAt)),
+        wishes: m.permissions.viewClientNotes ? toWishes(customer) : null,
+      },
+    };
+  }
+
+  async setVisitNote(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    appointmentId: string,
+    { note, version }: SetVisitNoteInput,
+  ): Promise<AppointmentDetailResponse> {
+    const visit = await this.changeable(m, userId, locationId, appointmentId);
+    if (
+      m.role === 'staff' &&
+      visit.staff.userId !== userId &&
+      !(mayReadColleagueHistory(m) && m.permissions.editClientNotes)
+    )
+      throw forbidden();
+    if (visit.status !== 'completed')
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'NOT_COMPLETED',
+        'Only completed visits can have their note changed',
+      );
+    if (visit.version !== version) throw versionConflict();
+    if (visit.customer?.anonymizedAt) throw customerAnonymized();
+    if (note !== visit.note) {
+      await this.prisma.$transaction(async (tx) => {
+        const updated = await tx.appointment.updateMany({
+          where: { id: visit.id, locationId, status: 'completed', version },
+          data: { note, version: { increment: 1 } },
+        });
+        if (updated.count !== 1) throw versionConflict();
+        if (visit.customerId)
+          await this.checkBookedCustomer(tx, m.organizationId, visit.customerId);
+        await this.writer.event(tx, visit.id, 'visit_note', 'staff', userId);
+      });
+    }
+    return this.get(m, userId, locationId, appointmentId);
   }
 
   /** A booking entered by the salon (phone call, walk-in). Confirmed immediately. */
@@ -1305,7 +1406,7 @@ export class AppointmentsService {
     userId: string,
     locationId: string,
     appointmentId: string,
-  ): Promise<Appointment> {
+  ): Promise<Loaded> {
     const appointment = await this.findVisible(m, userId, locationId, appointmentId);
     await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
     if (appointment.paidAt && appointment.autoCompletedAt) assertCorrection(m, appointment);
@@ -1335,7 +1436,11 @@ export class AppointmentsService {
     locationId: string,
   ): Promise<VisitRights> {
     const own = await this.ownStaffIds(m, userId, locationId);
-    return { mayChange: mayChangeOf(m, own), full: fullOf(m, own) };
+    return {
+      mayChange: mayChangeOf(m, own),
+      full: fullOf(m, own),
+      history: (staffId) => !own || own.includes(staffId) || mayReadColleagueHistory(m),
+    };
   }
 
   /**
@@ -1348,7 +1453,7 @@ export class AppointmentsService {
     userId: string,
     locationId: string,
     appointmentId: string,
-  ): Promise<Appointment> {
+  ): Promise<Loaded> {
     const appointment = await this.findVisible(m, userId, locationId, appointmentId);
     const own = await this.ownStaffIds(m, userId, locationId);
     if (!fullOf(m, own)(appointment.staffId)) throw forbidden();
@@ -1652,7 +1757,8 @@ export class AppointmentsService {
         (firstCompleted.get(a.customerId) ?? Infinity) >= a.startAt.getTime(),
       durationMinutes: a.durationMinutes,
       bufferMinutes: a.bufferMinutes,
-      note: full ? a.note : null,
+      // A completed visit can later be corrected to no_show or cancelled. Its note stays private.
+      note: full && (a.status === 'confirmed' || rights.history(a.staffId)) ? a.note : null,
       wishes: toWishes(full ? a : NO_WISHES),
       holdExpiresAt: a.holdExpiresAt?.toISOString() ?? null,
       clientConfirmedAt: a.clientConfirmedAt?.toISOString() ?? null,
@@ -1693,6 +1799,7 @@ const NO_WISHES = { wishMood: null, wishDrink: null, wishNote: null };
 interface VisitRights {
   mayChange: (staffId: string) => boolean;
   full: (staffId: string) => boolean;
+  history: (staffId: string) => boolean;
 }
 
 /** Everything about own visits; about others' with "manageAllAppointments"; own = null: all. */
@@ -1708,7 +1815,7 @@ function fullOf(m: MembershipContext, own: string[] | null): VisitRights['full']
 function showsPrices(
   m: MembershipContext,
   a: { status: string; staffId: string },
-  rights: VisitRights,
+  rights: Pick<VisitRights, 'full' | 'mayChange'>,
 ): boolean {
   return (
     rights.full(a.staffId) &&

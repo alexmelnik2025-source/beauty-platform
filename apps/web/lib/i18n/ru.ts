@@ -629,6 +629,7 @@ export const ru: Dict = {
       unpaid: 'Оплата отменена',
       payment_method: 'Изменён способ оплаты',
       tip: 'Изменены чаевые',
+      visit_note: 'Изменена заметка к визиту',
       payment_note: 'Изменена заметка об оплате',
       coupon_applied: 'Использован купон',
       coupon_removed: 'Купон снят',

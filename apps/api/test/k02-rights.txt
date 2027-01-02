@@ -259,6 +259,7 @@ GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId
 GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/coupons
 GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/gift-voucher-balance/:code
 GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/gift-voucher-payments
+GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/last-visit
 GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/photos
 GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/picks
 GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/products
@@ -338,6 +339,7 @@ POST /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId
 POST /v1/organizations/:orgId/locations/:locationId/reports/till-movements
 POST /v1/organizations/:orgId/locations/:locationId/time-blocks
 POST /v1/organizations/:orgId/locations/:locationId/time-blocks/series
+PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/note
 PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/payment-note
 PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/tip
 PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/used-products/:productId

@@ -161,6 +161,7 @@ export async function readShifts(
       select: {
         id: true,
         version: true,
+        _count: { select: { events: { where: { type: 'visit_note' } } } },
         paymentNote: true,
         autoCompletedAt: true,
         endAt: true,
@@ -204,6 +205,7 @@ export async function readShifts(
     controlled ? db.shiftSettlement.findMany({ where: day }) : [],
   ]);
   const staff = new Map<string, Shift>();
+  const noteEdits = new Map(visits.map((v) => [v.id, v._count.events]));
   const customers = new Map<string, Set<string>>();
   function person(id: string, name: string) {
     let row = staff.get(id);
@@ -274,7 +276,8 @@ export async function readShifts(
     if (!completed && +v.endAt <= now) ended.add(v.id);
     row.visits.push({
       id: v.id,
-      version: v.version,
+      // Each note edit increments the visit version but must not reopen a settled shift.
+      version: v.version - v._count.events,
       time,
       customer: v.customer?.name ?? '',
       completed,
@@ -309,6 +312,7 @@ export async function readShifts(
     row.settled = !row.missing && confirmed.get(row.id) === row.snapshot;
     // Neither the clock nor the notes may be a part of the snapshot.
     for (const v of row.visits) {
+      v.version += noteEdits.get(v.id)!;
       if (ended.has(v.id)) v.ended = true;
       if (noteLocked.has(v.id)) v.noteLocked = true;
     }
