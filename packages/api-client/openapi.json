@@ -12364,6 +12364,11 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 100
+                        },
+                        "bonusTenths": {
+                          "type": "integer",
+                          "minimum": 10,
+                          "maximum": 30
                         }
                       },
                       "required": [
@@ -32627,6 +32632,12 @@
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
+                        },
+                        "bonusTenths": {
+                          "description": "15 = ×1.5; 10 = no more than usual",
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
                         }
                       },
                       "required": [
@@ -32671,6 +32682,42 @@
                     "next"
                   ],
                   "additionalProperties": false
+                },
+                "tiers": {
+                  "description": "Every tier of the salon, the lowest first; empty = no tiers",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "threshold": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "Visits or hundredths of `tier.currency`"
+                      },
+                      "discountPercent": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "bonusTenths": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "10 = ×1, 15 = ×1.5"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "threshold",
+                      "discountPercent",
+                      "bonusTenths"
+                    ],
+                    "additionalProperties": false
+                  }
                 },
                 "bonuses": {
                   "type": "array",
@@ -41121,6 +41168,12 @@
                     "type": "integer",
                     "minimum": -9007199254740991,
                     "maximum": 9007199254740991
+                  },
+                  "bonusTenths": {
+                    "description": "15 = ×1.5; 10 = no more than usual",
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
@@ -41720,6 +41773,12 @@
                 "type": "integer",
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
+              },
+              "bonusTenths": {
+                "description": "15 = ×1.5; 10 = no more than usual",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
               }
             },
             "required": [
@@ -41801,6 +41860,12 @@
                   "description": "Visits or hundredths of the currency"
                 },
                 "discountPercent": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "bonusTenths": {
+                  "description": "More bonuses for a visit, in tenths: 10 = ×1, 15 = ×1.5, 30 = ×3",
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991

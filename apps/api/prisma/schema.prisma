@@ -1852,6 +1852,8 @@ model LoyaltyTier {
   /// Visits or hundredths of the currency, by the program's tierBasis; 0 = everyone.
   threshold       Int
   discountPercent Int      @default(0) @map("discount_percent")
+  /// Owner 16.12.2026: more bonuses in this tier, in tenths: 10 = ×1 … 30 = ×3 (CHECK constraint).
+  bonusTenths     Int      @default(10) @map("bonus_tenths")
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   program LoyaltyProgram @relation(fields: [programId], references: [id], onDelete: Cascade)

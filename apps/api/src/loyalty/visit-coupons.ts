@@ -310,7 +310,8 @@ export class VisitCoupons {
       now,
     );
     return {
-      ...current,
+      name: current.name,
+      discountPercent: current.discountPercent,
       discountGrosze,
       applied: false,
       problem: problem === 'NOT_COMBINABLE' || problem === 'NO_DISCOUNT' ? problem : null,

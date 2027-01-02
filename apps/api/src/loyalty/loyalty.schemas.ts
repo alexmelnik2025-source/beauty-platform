@@ -224,6 +224,8 @@ export const replaceLoyaltyTiersSchema = z.object({
         /** Visits, or hundredths of the currency (by basis); 0 = every client. */
         threshold: z.number().int().min(0).max(100_000_000),
         discountPercent: z.number().int().min(0).max(100),
+        /** More bonuses in this tier, in tenths: 10 = ×1 … 30 = ×3. Left out (an older app): kept. */
+        bonusTenths: z.number().int().min(10).max(30).optional(),
       }),
     )
     .max(8)
