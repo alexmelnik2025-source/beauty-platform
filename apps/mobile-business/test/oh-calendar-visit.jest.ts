@@ -1,6 +1,8 @@
 import { expect, it } from '@jest/globals';
 import { calendarVisit } from '../src/calendarVisit';
 import { visitCount } from '../src/screens/calendarHeaderWords';
+import { DICTIONARIES, LOCALES } from '../src/i18n';
+import { dayReportWords } from '../src/screens/dayReportWords';
 import { pl } from '../src/locales/pl';
 
 const visit = {
@@ -36,4 +38,16 @@ it('formats the calendar count in the six header languages, including teens and 
   expect(visitCount(21, 'pl')).toBe('21 wizyt');
   expect(visitCount(22, 'pl')).toBe('22 wizyty');
   expect(visitCount(112, 'pl')).toBe('112 wizyt');
+});
+
+it.each(LOCALES)('names the visit state in %s without losing the drink hint', (locale) => {
+  const t = DICTIONARIES[locale];
+  const absent = calendarVisit({ ...visit, status: 'no_show' }, t);
+  const completed = calendarVisit({ ...visit, status: 'completed' }, t);
+  expect(absent.marker?.label).toBe(t.visit.status.no_show);
+  expect(completed.marker?.label).toBe(
+    t.visit.status.completed + ' · ' + dayReportWords[locale].unpaid,
+  );
+  expect(completed.hint).toBe(t.visit.drink.tea);
+  expect(calendarVisit(visit, t, Date.parse(visit.end)).marker).toBeUndefined();
 });

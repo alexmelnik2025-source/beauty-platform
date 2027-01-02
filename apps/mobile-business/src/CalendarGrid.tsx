@@ -461,6 +461,11 @@ const StaffGrid = memo(function StaffGrid(
   const mayVisit = (staffId: string) =>
     mayInColumn(rights, props.mine, staffId, 'createOwnAppointments');
   const canVisit = mayVisit(person.id);
+  // On a read-only colleague's visit the API hides even a recorded payment as null.
+  const canSeePayment =
+    salon.role !== 'staff' ||
+    person.id === props.mine ||
+    !!rights?.permissions.manageAllAppointments;
   const mayBlock = (staffId: string) => canRemoveBlock({ staffId }, targets);
   const canBlock = mayBlock(person.id);
   async function act(action: CalendarAction, span: Span, block?: TimeBlock) {
@@ -791,8 +796,15 @@ const StaffGrid = memo(function StaffGrid(
           (category === item.title ? category : category + ' · ' + item.title) + ' ' + label(span);
         const visit = item.visit;
         const dayVisit = props.dayVisits?.get(item.id);
-        const appearance = visit && calendarVisit(visit, t);
+        const appearance = visit && calendarVisit(visit, t, now, canSeePayment);
+        const marker = appearance?.marker;
+        const visitLabel = dayVisit
+          ? dayVisitLabel({ ...dayVisit, start: clock(span.start) }, t.day.walkIn)
+          : description;
         const current = appearance?.current;
+        // On marked cards, fit the name beside the start if two lines and the frame won't fit.
+        const singleLine = marker && itemHeight < 26 * fontScale + 4;
+        const clientName = visit?.customer?.name || t.day.walkIn;
         const showService = moving || itemHeight >= 40 * fontScale;
         const contentHeight = visit ? (appearance?.hint ? 52 : 40) : 26;
         const itemText = hidden ? null : (
@@ -805,23 +817,25 @@ const StaffGrid = memo(function StaffGrid(
               ]}
               numberOfLines={1}
             >
-              {itemWidth < 64 * fontScale
+              {marker && <Text style={styles.marker}>{marker.symbol} </Text>}
+              {singleLine || itemWidth < (marker ? 78 : 64) * fontScale
                 ? // A shared column has room for the start only. The spoken label keeps the rest.
                   clock(span.start)
                 : visit || active
                   ? label(span)
                   : (span.start === 0 && span.end === 1440 ? '' : clock(span.start) + ' · ') +
                     (item.block && props.dayVisits ? t.day.blocked : item.title)}
+              {singleLine && ' · ' + clientName}
             </Text>
             {active && !visit && (
               <Text style={styles.itemText} numberOfLines={1}>
                 {item.title}
               </Text>
             )}
-            {visit && (
+            {visit && !singleLine && (
               <>
                 <Text numberOfLines={1} style={[styles.client, current && styles.light]}>
-                  {visit.customer?.name || t.day.walkIn}
+                  {clientName}
                 </Text>
                 {showService && (
                   <Text numberOfLines={1} style={[styles.itemText, current && styles.light]}>
@@ -865,11 +879,7 @@ const StaffGrid = memo(function StaffGrid(
             {!visit && <Hatching />}
             {item.kind === 'visit' || mayEditBlock || mayRemoveOff ? (
               <CalendarGesture
-                label={
-                  dayVisit
-                    ? dayVisitLabel({ ...dayVisit, start: clock(span.start) }, t.day.walkIn)
-                    : description
-                }
+                label={marker ? visitLabel + ' · ' + marker.label : visitLabel}
                 onLock={lock}
                 onCancel={() => cancelEdit(item)}
                 onTap={tap}
@@ -1080,6 +1090,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ecebe7',
   },
   itemText: { color: colors.ink, fontSize: 10, lineHeight: 12, paddingHorizontal: 3 },
+  marker: { fontWeight: '800', fontSize: 12 },
   compactTime: { paddingHorizontal: 1 },
   client: {
     color: colors.ink,

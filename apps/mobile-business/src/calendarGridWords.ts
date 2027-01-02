@@ -1,4 +1,10 @@
 import { DICTIONARIES, LOCALES, type Dictionary } from './i18n';
+import { dayReportWords } from './screens/dayReportWords';
+
+export function gridUnpaidLabel(t: Dictionary) {
+  const locale = LOCALES.find((locale) => DICTIONARIES[locale].visit === t.visit) ?? 'pl';
+  return t.visit.status.completed + ' · ' + dayReportWords[locale].unpaid;
+}
 
 const cancelled = {
   pl: 'Anulowano zmianę. Poprzedni termin pozostaje bez zmian.',
