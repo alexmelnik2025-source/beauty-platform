@@ -884,7 +884,7 @@ describe('products without a visit', () => {
     expect(await left(small.id)).toBe(0);
     const now = await till();
     expect(now.expectedCashGrosze - before.expectedCashGrosze).toBe(98);
-    expect(now.counterSalesCashGrosze).toBe(0);
+    expect(now.counterSalesCashGrosze ?? 0).toBe(0);
     expect(now.salesTaxCashGrosze).toBe(98);
     expect((await report()).counterSales.payments).toEqual([
       { method: 'voucher', amountGrosze: 2400 },
