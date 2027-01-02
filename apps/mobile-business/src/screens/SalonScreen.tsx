@@ -3,7 +3,8 @@ import { inUsa, US_STATE_OPTIONS, phoneExample, usState } from '../american';
 import { listGap } from '../listGap';
 import { OfflineError } from '../network';
 import { FormGroup, FormScrollView as ScrollView } from '../FormScrollView';
-import { checkedPhotoType, Thumbnail } from './ProfilePhotos';
+import { Thumbnail } from './ProfilePhotos';
+import { checkedPhotoType } from '../salonPhotos';
 import * as ImagePicker from 'expo-image-picker';
 import {
   useCallback,

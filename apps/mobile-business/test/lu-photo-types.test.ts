@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { checkedPhotoType } from '../src/screens/ProfilePhotos';
+import { checkedPhotoType } from '../src/salonPhotos';
 
 vi.mock('expo-image-picker', () => ({}));
 vi.mock('react-native', () => vi.importActual('react-native-web'));
