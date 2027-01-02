@@ -159,10 +159,10 @@ it('keeps edits and consent when the submit response lacks a saved profile', asy
   const api = await open(data);
   act(() => find(s.fields.legalName)!.onChangeText!('New name'));
   await press('checkbox');
-  await press(s.submit);
+  await press(s.submitForReview);
   expect(find(s.fields.legalName)?.value).toBe('New name');
   expect([...controls].some((c) => c.children === t.error.generic)).toBe(true);
-  await press(s.submit);
+  await press(s.submitForReview);
   expect(api.submitSellerProfile).toHaveBeenCalledTimes(2);
   expect([...controls].some((c) => c.children === s.saved)).toBe(true);
 });

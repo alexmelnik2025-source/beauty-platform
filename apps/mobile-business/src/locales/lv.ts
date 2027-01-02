@@ -12,8 +12,10 @@ export const lv: Dictionary = {
     agreement: 'Piekrītu pārdevēja līgumam, ko saņēmu atsevišķi (versija {version}).',
     accepted: 'Līgums v{version} pieņemts: {date}',
     consent: 'Apstipriniet piekrišanu līgumam.',
-    submit: 'Nosūtīt pārbaudei',
-    saved: 'Profils nosūtīts pārbaudei.',
+    submit: 'Saglabāt profilu',
+    saved: 'Profils saglabāts.',
+    submitForReview: 'Nosūtīt pārbaudei',
+    sentForReview: 'Profils nosūtīts pārbaudei.',
     warning:
       'Pēc izmaiņu nosūtīšanas piedāvājumi nebūs redzami sadaļā Market līdz atkārtotai pārbaudei.',
     reload: 'Dati ir mainījušies. Ielādējiet profilu vēlreiz.',

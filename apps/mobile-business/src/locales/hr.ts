@@ -12,8 +12,10 @@ export const hr: Dictionary = {
     agreement: 'Prihvaćam zasebno primljeni ugovor za prodavatelje (verzija {version}).',
     accepted: 'Ugovor v{version} prihvaćen {date}',
     consent: 'Potvrdite prihvaćanje ugovora.',
-    submit: 'Pošalji na provjeru',
-    saved: 'Profil je poslan na provjeru.',
+    submit: 'Spremi profil',
+    saved: 'Profil je spremljen.',
+    submitForReview: 'Pošalji na provjeru',
+    sentForReview: 'Profil je poslan na provjeru.',
     warning: 'Nakon slanja izmjena ponude se ne prikazuju u Marketu do ponovne provjere.',
     reload: 'Podaci su se promijenili. Ponovno učitajte profil.',
     statuses: {

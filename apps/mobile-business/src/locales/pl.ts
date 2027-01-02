@@ -13,8 +13,10 @@ export const pl = {
     agreement: 'Akceptuję otrzymaną osobno umowę sprzedawcy (wersja {version}).',
     accepted: 'Umowa v{version} przyjęta {date}',
     consent: 'Potwierdź akceptację umowy.',
-    submit: 'Wyślij do weryfikacji',
-    saved: 'Profil wysłany do weryfikacji.',
+    submit: 'Zapisz profil',
+    saved: 'Profil zapisany.',
+    submitForReview: 'Wyślij do weryfikacji',
+    sentForReview: 'Profil wysłany do weryfikacji.',
     warning: 'Po wysłaniu zmian oferty znikną z Market do ponownej weryfikacji.',
     reload: 'Dane się zmieniły. Wczytaj profil ponownie.',
     statuses: {

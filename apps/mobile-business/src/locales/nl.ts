@@ -13,8 +13,10 @@ export const nl: Dictionary = {
       'Ik ga akkoord met de verkopersovereenkomst die ik apart heb ontvangen (versie {version}).',
     accepted: 'Overeenkomst v{version} geaccepteerd op {date}',
     consent: 'Bevestig dat je akkoord gaat met de overeenkomst.',
-    submit: 'Ter controle versturen',
-    saved: 'Profiel verstuurd ter controle.',
+    submit: 'Profiel opslaan',
+    saved: 'Profiel opgeslagen.',
+    submitForReview: 'Ter controle versturen',
+    sentForReview: 'Profiel verstuurd ter controle.',
     warning:
       'Na het versturen van wijzigingen staan je aanbiedingen niet in Market tot ze opnieuw zijn gecontroleerd.',
     reload: 'De gegevens zijn gewijzigd. Laad het profiel opnieuw.',

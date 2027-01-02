@@ -12,8 +12,10 @@ export const sl: Dictionary = {
     agreement: 'Sprejemam pogodbo za prodajalce, ki sem jo prejel/-a ločeno (različica {version}).',
     accepted: 'Pogodba v{version}, sprejeta {date}',
     consent: 'Potrdite sprejem pogodbe.',
-    submit: 'Pošlji v preverjanje',
-    saved: 'Profil je poslan v preverjanje.',
+    submit: 'Shrani profil',
+    saved: 'Profil je shranjen.',
+    submitForReview: 'Pošlji v preverjanje',
+    sentForReview: 'Profil je poslan v preverjanje.',
     warning: 'Ko pošljete spremembe, ponudbe izginejo z Marketa do ponovnega preverjanja.',
     reload: 'Podatki so se spremenili. Znova naložite profil.',
     statuses: {

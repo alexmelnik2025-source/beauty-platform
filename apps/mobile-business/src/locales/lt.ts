@@ -12,8 +12,10 @@ export const lt: Dictionary = {
     agreement: 'Sutinku su atskirai gauta pardavėjo sutartimi (versija {version}).',
     accepted: 'Sutartis v{version} priimta {date}',
     consent: 'Patvirtinkite, kad sutinkate su sutartimi.',
-    submit: 'Siųsti patikrai',
-    saved: 'Profilis išsiųstas patikrai.',
+    submit: 'Išsaugoti profilį',
+    saved: 'Profilis išsaugotas.',
+    submitForReview: 'Siųsti patikrai',
+    sentForReview: 'Profilis išsiųstas patikrai.',
     warning: 'Išsiuntus pakeitimus, pasiūlymai dings iš Market, kol bus patikrinti iš naujo.',
     reload: 'Duomenys pasikeitė. Įkelkite profilį iš naujo.',
     statuses: {

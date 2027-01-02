@@ -12,8 +12,10 @@ export const de: Dictionary = {
     agreement: 'Ich akzeptiere die separat erhaltene Verkäufervereinbarung (Version {version}).',
     accepted: 'Vereinbarung v{version} am {date} akzeptiert',
     consent: 'Bitte bestätigen Sie Ihre Zustimmung zur Vereinbarung.',
-    submit: 'Zur Prüfung senden',
-    saved: 'Profil zur Prüfung gesendet.',
+    submit: 'Profil speichern',
+    saved: 'Profil gespeichert.',
+    submitForReview: 'Zur Prüfung senden',
+    sentForReview: 'Profil zur Prüfung gesendet.',
     warning:
       'Nach dem Absenden werden Ihre Angebote bis zur erneuten Prüfung im Market ausgeblendet.',
     reload: 'Die Angaben haben sich geändert. Laden Sie das Profil neu.',

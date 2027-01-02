@@ -19,8 +19,10 @@ export const en: Dict = {
     agreement: 'I accept the seller agreement I received separately (version {version}).',
     accepted: 'Agreement v{version} accepted on {date}',
     consent: 'Confirm acceptance of the agreement.',
-    submit: 'Submit for review',
-    saved: 'Profile submitted for review.',
+    submit: 'Save profile',
+    saved: 'Profile saved.',
+    submitForReview: 'Submit for review',
+    sentForReview: 'Profile submitted for review.',
     warning: 'Submitting changes hides offers from Market until verified again.',
     reload: 'Details have changed. Reload the profile.',
     statuses: {

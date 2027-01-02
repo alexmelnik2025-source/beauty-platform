@@ -12,8 +12,10 @@ export const es: Dictionary = {
     agreement: 'Acepto el acuerdo de vendedor que recibí por separado (versión {version}).',
     accepted: 'Acuerdo v{version} aceptado el {date}',
     consent: 'Confirme que acepta el acuerdo.',
-    submit: 'Enviar a revisión',
-    saved: 'Perfil enviado a revisión.',
+    submit: 'Guardar perfil',
+    saved: 'Perfil guardado.',
+    submitForReview: 'Enviar a revisión',
+    sentForReview: 'Perfil enviado a revisión.',
     warning:
       'Al enviar los cambios, las ofertas se ocultarán en Market hasta la nueva verificación.',
     reload: 'Los datos han cambiado. Vuelva a cargar el perfil.',

@@ -12,8 +12,10 @@ export const da: Dictionary = {
     agreement: 'Jeg accepterer den sælgeraftale, jeg har modtaget separat (version {version}).',
     accepted: 'Aftale v{version} accepteret {date}',
     consent: 'Bekræft, at du accepterer aftalen.',
-    submit: 'Send til godkendelse',
-    saved: 'Profilen er sendt til godkendelse.',
+    submit: 'Gem profil',
+    saved: 'Profilen er gemt.',
+    submitForReview: 'Send til godkendelse',
+    sentForReview: 'Profilen er sendt til godkendelse.',
     warning: 'Når du sender ændringer, skjules dine varer i Market, indtil de er godkendt igen.',
     reload: 'Oplysningerne er ændret. Indlæs profilen igen.',
     statuses: {
