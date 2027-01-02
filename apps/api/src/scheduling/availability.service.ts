@@ -1,7 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
-import type { Location } from '../generated/prisma/client';
+import type { HappyHour, Location } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AvailabilityResponse } from './public.responses';
@@ -147,7 +147,7 @@ export class AvailabilityService {
     return { earliestStart: now, latestStart: Number.POSITIVE_INFINITY };
   }
 
-  publicWindow(location: Location, now: number): BookingWindow {
+  publicWindow(location: BookingRules, now: number): BookingWindow {
     // With a 30-day horizon the last bookable day is today + 30.
     const horizonEnd = zonedToInstant(
       addDays(localToday(now, location.timezone), location.bookingHorizonDays + 1),
@@ -183,6 +183,131 @@ export class AvailabilityService {
       { ...options, keepRepeatedTimes: true },
     );
     return result.slots.find((slot) => Date.parse(slot.start) === start)?.staffIds ?? [];
+  }
+
+  /**
+   * Owner 02.01.2027: free times of many specialists of many salons, for the search. One reading of
+   * the calendars for all of them, then the same calculation as for the booking page, so a time
+   * found is a time that can be booked. `free` gives one specialist's times for one service.
+   */
+  async publicCalendar(
+    staff: { staffId: string; location: BookingRules }[],
+    from: string,
+    to: string,
+    now: number,
+  ): Promise<{ free: (request: FreeRequest) => FreeTime[] }> {
+    const calendar = await this.calendar(
+      [...new Set(staff.map((s) => s.staffId))],
+      [...new Set(staff.map((s) => s.location.id))],
+      from,
+      to,
+      now,
+    );
+    const schedules = new Map<string, StaffSchedule>();
+    const windows = new Map<string, BookingWindow>();
+    return {
+      free: ({ staffId, location, serviceId, durationMinutes, bufferMinutes, ...days }) => {
+        let schedule = schedules.get(staffId);
+        if (!schedule) {
+          schedule = scheduleOf(calendar, location.id, staffId);
+          schedules.set(staffId, schedule);
+        }
+        let window = windows.get(location.id);
+        if (!window) windows.set(location.id, (window = this.publicWindow(location, now)));
+        const rules = calendar.rules.get(location.id) ?? [];
+        return mergeSlots([schedule], {
+          timeZone: location.timezone,
+          from: days.from < from ? from : days.from,
+          to: days.to > to ? to : days.to,
+          durationMinutes,
+          bufferMinutes,
+          stepMinutes: location.slotStepMinutes,
+          ...window,
+        }).map(({ start, date, time, staffIds }) => ({
+          start,
+          date,
+          time,
+          discountPercent: slotDiscount(rules, serviceId, { start, date, time, staffIds }, now),
+        }));
+      },
+    };
+  }
+
+  /** What the free times of these specialists are made of, from one local date to another. */
+  private async calendar(
+    staffIds: string[],
+    locationIds: string[],
+    from: string,
+    to: string,
+    now: number,
+    excludeAppointmentId?: string,
+  ): Promise<Calendar> {
+    // Two days of margin on both sides cover every time zone and visits spanning midnight.
+    const rangeStart = Date.parse(`${from}T00:00:00Z`) - 2 * DAY_MS;
+    const rangeEnd = Date.parse(`${to}T00:00:00Z`) + 3 * DAY_MS;
+    const [weekly, overrides, timeOff, appointments, blocks, rules] = await Promise.all([
+      this.prisma.workingHours.findMany({ where: { staffId: { in: staffIds } } }),
+      this.prisma.workingHoursOverride.findMany({
+        where: {
+          staffId: { in: staffIds },
+          date: { gte: new Date(`${from}T00:00:00Z`), lte: new Date(`${to}T00:00:00Z`) },
+        },
+      }),
+      this.prisma.timeOff.findMany({
+        where: {
+          staffId: { in: staffIds },
+          startsAt: { lt: new Date(rangeEnd) },
+          endsAt: { gt: new Date(rangeStart) },
+        },
+      }),
+      // The rows the no-double-booking constraint protects — confirmed bookings and holds that
+      // have not expired yet — plus visits already marked "came": the mark may be set the moment
+      // the visit starts, and the chair stays taken until its planned end. An expired hold is
+      // free time, even if the cleanup job has not marked it yet.
+      this.prisma.appointment.findMany({
+        where: {
+          staffId: { in: staffIds },
+          startAt: { lt: new Date(rangeEnd) },
+          blockedUntil: { gt: new Date(rangeStart) },
+          OR: [
+            { status: { in: BUSY_STATUSES } },
+            { status: 'held', holdExpiresAt: { gt: new Date(now) } },
+          ],
+          ...(excludeAppointmentId ? { id: { not: excludeAppointmentId } } : {}),
+        },
+        select: { staffId: true, startAt: true, blockedUntil: true },
+      }),
+      // Time blocks of a staff member or of the whole location (staffId null).
+      this.prisma.timeBlock.findMany({
+        where: {
+          locationId: { in: locationIds },
+          deletedAt: null,
+          OR: [{ staffId: { in: staffIds } }, { staffId: null }],
+          startAt: { lt: new Date(rangeEnd) },
+          endAt: { gt: new Date(rangeStart) },
+        },
+        select: { locationId: true, staffId: true, startAt: true, endAt: true },
+      }),
+      // The salon's happy hours (task 16): what a visit at each time would get off the price.
+      this.prisma.happyHour.findMany({ where: { locationId: { in: locationIds } } }),
+    ]);
+    const range = (start: Date, end: Date) => ({ start: start.getTime(), end: end.getTime() });
+    return {
+      weekly: grouped(weekly, (w) => w.staffId),
+      overrides: grouped(overrides, (o) => o.staffId),
+      busy: grouped(
+        [
+          ...timeOff.map((t) => ({ of: t.staffId, ...range(t.startsAt, t.endsAt) })),
+          ...appointments.map((a) => ({ of: a.staffId, ...range(a.startAt, a.blockedUntil) })),
+        ],
+        (b) => b.of,
+      ),
+      blocks: grouped(
+        blocks.map((b) => ({ of: b.staffId ?? b.locationId, ...range(b.startAt, b.endAt) })),
+        (b) => b.of,
+      ),
+      rules: grouped(rules, (r) => r.locationId),
+    };
   }
 
   async compute(
@@ -227,84 +352,18 @@ export class AvailabilityService {
       );
     }
     const staffIds = staff.map((s) => s.id);
-
-    // A day of margin on both sides covers time zones and appointments spanning midnight.
-    const rangeStart = zonedToInstant(query.from, 0, location.timezone) - DAY_MS;
-    const rangeEnd = zonedToInstant(addDays(query.to, 1), 0, location.timezone) + DAY_MS;
-
-    const [weekly, overrides, timeOff, appointments, blocks, rules] = await Promise.all([
-      this.prisma.workingHours.findMany({ where: { staffId: { in: staffIds } } }),
-      this.prisma.workingHoursOverride.findMany({
-        where: {
-          staffId: { in: staffIds },
-          date: {
-            gte: new Date(`${query.from}T00:00:00Z`),
-            lte: new Date(`${query.to}T00:00:00Z`),
-          },
-        },
-      }),
-      this.prisma.timeOff.findMany({
-        where: {
-          staffId: { in: staffIds },
-          startsAt: { lt: new Date(rangeEnd) },
-          endsAt: { gt: new Date(rangeStart) },
-        },
-      }),
-      // The rows the no-double-booking constraint protects — confirmed bookings and holds that
-      // have not expired yet — plus visits already marked "came": the mark may be set the moment
-      // the visit starts, and the chair stays taken until its planned end. An expired hold is
-      // free time, even if the cleanup job has not marked it yet.
-      this.prisma.appointment.findMany({
-        where: {
-          staffId: { in: staffIds },
-          startAt: { lt: new Date(rangeEnd) },
-          blockedUntil: { gt: new Date(rangeStart) },
-          OR: [
-            { status: { in: BUSY_STATUSES } },
-            { status: 'held', holdExpiresAt: { gt: new Date(now) } },
-          ],
-          ...(options.excludeAppointmentId ? { id: { not: options.excludeAppointmentId } } : {}),
-        },
-        select: { staffId: true, startAt: true, blockedUntil: true },
-      }),
-      // Time blocks of a staff member or of the whole location (staffId null).
-      this.prisma.timeBlock.findMany({
-        where: {
-          locationId: location.id,
-          deletedAt: null,
-          OR: [{ staffId: { in: staffIds } }, { staffId: null }],
-          startAt: { lt: new Date(rangeEnd) },
-          endAt: { gt: new Date(rangeStart) },
-        },
-        select: { staffId: true, startAt: true, endAt: true },
-      }),
-      // The salon's happy hours (task 16): what a visit at each time would get off the price.
-      this.prisma.happyHour.findMany({ where: { locationId: location.id } }),
-    ]);
-
-    const schedules: StaffSchedule[] = staffIds.map((staffId) => {
-      const week = new Map<number, LocalInterval[]>();
-      for (const row of weekly.filter((w) => w.staffId === staffId)) {
-        week.set(row.weekday, [...(week.get(row.weekday) ?? []), row]);
-      }
-      const special = new Map<string, LocalInterval[]>();
-      for (const row of overrides.filter((o) => o.staffId === staffId)) {
-        const date = row.date.toISOString().slice(0, 10);
-        special.set(date, [...(special.get(date) ?? []), row]);
-      }
-      const busy: InstantRange[] = [
-        ...timeOff
-          .filter((t) => t.staffId === staffId)
-          .map((t) => ({ start: t.startsAt.getTime(), end: t.endsAt.getTime() })),
-        ...appointments
-          .filter((a) => a.staffId === staffId)
-          .map((a) => ({ start: a.startAt.getTime(), end: a.blockedUntil.getTime() })),
-        ...(options.ignoreBlocks ? [] : blocks)
-          .filter((b) => b.staffId === staffId || b.staffId === null)
-          .map((b) => ({ start: b.startAt.getTime(), end: b.endAt.getTime() })),
-      ];
-      return { staffId, weekly: week, overrides: special, busy };
-    });
+    const calendar = await this.calendar(
+      staffIds,
+      [location.id],
+      query.from,
+      query.to,
+      now,
+      options.excludeAppointmentId,
+    );
+    const rules = calendar.rules.get(location.id) ?? [];
+    const schedules = staffIds.map((staffId) =>
+      scheduleOf(calendar, location.id, staffId, options.ignoreBlocks),
+    );
 
     // Task 70: a specialist may take longer or shorter than the service says — free times are
     // counted per duration and merged by start time.
@@ -356,6 +415,66 @@ export class AvailabilityService {
       })),
     };
   }
+}
+
+/** A salon's settings that decide which times a client can book. */
+export type BookingRules = Pick<
+  Location,
+  'id' | 'timezone' | 'slotStepMinutes' | 'minLeadMinutes' | 'bookingHorizonDays'
+>;
+
+export interface FreeRequest {
+  staffId: string;
+  location: BookingRules;
+  serviceId: string;
+  /** This specialist's own duration. */
+  durationMinutes: number;
+  bufferMinutes: number;
+  /** Salon's local dates, inside those the calendar was read for. */
+  from: string;
+  to: string;
+}
+export type FreeTime = Pick<Slot, 'start' | 'date' | 'time'> & { discountPercent: number | null };
+
+interface Calendar {
+  weekly: Map<string, (LocalInterval & { weekday: number })[]>;
+  overrides: Map<string, (LocalInterval & { date: Date })[]>;
+  /** Days off and visits by specialist. */
+  busy: Map<string, InstantRange[]>;
+  /** Time blocks by specialist, and the whole salon's by location. */
+  blocks: Map<string, InstantRange[]>;
+  rules: Map<string, HappyHour[]>;
+}
+
+function grouped<T, K>(rows: T[], key: (row: T) => K): Map<K, T[]> {
+  const groups = new Map<K, T[]>();
+  for (const row of rows) {
+    const group = groups.get(key(row));
+    if (group) group.push(row);
+    else groups.set(key(row), [row]);
+  }
+  return groups;
+}
+
+function scheduleOf(
+  calendar: Calendar,
+  locationId: string,
+  staffId: string,
+  ignoreBlocks = false,
+): StaffSchedule {
+  return {
+    staffId,
+    weekly: grouped(calendar.weekly.get(staffId) ?? [], (row) => row.weekday),
+    overrides: grouped(calendar.overrides.get(staffId) ?? [], (row) =>
+      row.date.toISOString().slice(0, 10),
+    ),
+    busy: [
+      ...(calendar.busy.get(staffId) ?? []),
+      ...(ignoreBlocks
+        ? []
+        : [...(calendar.blocks.get(staffId) ?? []), ...(calendar.blocks.get(locationId) ?? [])]),
+    ],
+  };
 }
 
 /** Free times of several duration groups as one list by start time; staff in the salon's order. */

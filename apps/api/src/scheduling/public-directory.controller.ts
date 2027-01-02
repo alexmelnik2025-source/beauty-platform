@@ -436,9 +436,9 @@ export class PublicDirectoryController {
     const rows = await this.prisma.$queryRaw<
       (Omit<Salon, 'staff' | 'speaks' | 'speaking'> & { staff: Staff[] })[]
     >`
-      SELECT l.id::text AS id, l.languages::text[] AS languages, l.latitude, l.longitude,
-        json_agg(json_build_object('id', sm.id, 'languages', sm.languages,
-          'specialties', sm.specialties)) AS staff
+      SELECT l.id::text AS id, coalesce(l.languages::text[], '{}') AS languages, l.latitude, l.longitude,
+        json_agg(json_build_object('id', sm.id, 'languages', coalesce(sm.languages, '{}'),
+          'specialties', coalesce(sm.specialties, '{}'))) AS staff
       FROM location l JOIN staff_member sm ON sm.location_id = l.id AND sm.active
       WHERE l.online_booking_enabled
         AND ${ids ? Prisma.sql`l.id = ANY(${ids}::uuid[])` : Prisma.sql`true`}

@@ -44,7 +44,7 @@ export function offerMatch(
     const trade = w.specialties.length
       ? Prisma.sql`sm.specialties::text[] && ${w.specialties}::text[]`
       : Prisma.sql`false`;
-    return Prisma.sql`, ${person} AS ${col('t', i)}, ${skill} AS ${col('k', i)}, ${trade} AS ${col('x', i)}`;
+    return Prisma.sql`, ${person} AS ${col('t', i)}, coalesce(${skill}, false) AS ${col('k', i)}, coalesce(${trade}, false) AS ${col('x', i)}`;
   });
   const nameCols = words.map((w, i) => {
     const stems = w.stems.length ? stemPattern(w.stems) : null;

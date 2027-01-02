@@ -343,3 +343,10 @@ export function offerWords(q: string): OfferWord[] {
   if (!words.some((word) => word.stems.length > 0)) return words;
   return words.filter((word) => word.stems.length > 0 || !AROUND.has(word.text));
 }
+
+/** The same search without the skills it names: "strzyżenie męskie kręcone" → "strzyżenie męskie". */
+export const withoutSkills = (q: string): string =>
+  q
+    .split(/[\s,]+/)
+    .filter((word) => word && !offerWords(word).some((w) => w.skill))
+    .join(' ');
