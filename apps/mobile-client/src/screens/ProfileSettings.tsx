@@ -1,3 +1,4 @@
+import type { ClientMarketingList, ClientMarketingPreference } from '@beauty/api-client';
 import { wrapText } from './profile/text';
 import { MarketAddress } from './MarketAddress';
 import {
@@ -174,6 +175,13 @@ export const ProfileSettings = memo(function ProfileSettings(props: SettingsProp
           <View style={styles.divider}>
             <MarketAddress locale={locale} t={t} />
           </View>
+          <MarketingSetting
+            key={`${api.sessionId}-${locale}`}
+            api={api}
+            t={t}
+            locale={locale}
+            onSessionEnded={onSessionEnded}
+          />
           <SummarySetting api={api} t={t} locale={locale} onSessionEnded={onSessionEnded} />
           <View style={styles.divider}>
             <Pressable
@@ -404,6 +412,131 @@ const SummarySetting = memo(function SummarySetting({
     </View>
   );
 });
+
+type MarketingProps = Pick<SettingsProps, 'api' | 't' | 'locale' | 'onSessionEnded'>;
+
+function MarketingSetting({ api, t, locale, onSessionEnded }: MarketingProps) {
+  const words = profileWords[locale];
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState<ClientMarketingList>();
+  const [failure, setFailure] = useState<string>();
+  const [saving, setSaving] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+  const session = api.sessionId;
+  const endSession = useEffectEvent(onSessionEnded);
+
+  useEffect(() => {
+    if (!open) return;
+    const request = new AbortController();
+    withNetworkTimeout(api.marketingPreferences(locale, request.signal))
+      .then((data) => {
+        if (request.signal.aborted || api.sessionId !== session) return;
+        setList(data);
+      })
+      .catch((cause) => {
+        if (request.signal.aborted || (api.signedIn && api.sessionId !== session)) return;
+        if (sessionEnded(api, cause)) return endSession();
+        setFailure(errorText(cause, t));
+      });
+    return () => request.abort();
+  }, [open, attempt, api, session, locale, t]);
+
+  const [failedId, setFailedId] = useState<string>();
+  async function change(item: ClientMarketingPreference, next: boolean) {
+    if (saving || api.sessionId !== session) return;
+    setSaving(item.customerId);
+    setFailure(undefined);
+    try {
+      const saved = await withNetworkTimeout(
+        api.setMarketingPreference(item.customerId, next, locale),
+      );
+      if (api.sessionId !== session) return;
+      setList(
+        (prev) =>
+          prev && {
+            ...prev,
+            items: prev.items.map((row) => (row.customerId === saved.customerId ? saved : row)),
+          },
+      );
+    } catch (cause) {
+      if (api.signedIn && api.sessionId !== session) return;
+      if (sessionEnded(api, cause)) return onSessionEnded();
+      setFailedId(item.customerId);
+      setFailure(errorText(cause, t));
+    } finally {
+      setSaving(undefined);
+    }
+  }
+
+  return (
+    <View style={styles.divider}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={words.notifications}
+        accessibilityState={{ expanded: open, disabled: !!saving }}
+        aria-expanded={open}
+        disabled={!!saving}
+        style={styles.row}
+        onPress={() => {
+          setList(undefined);
+          setFailure(undefined);
+          setOpen(!open);
+        }}
+      >
+        <Text style={styles.label}>{words.notifications}</Text>
+        <Chevron open={open} />
+      </Pressable>
+      {open &&
+        (list ? (
+          <>
+            <Text style={styles.hint}>{list.items.length ? list.text : words.noSalons}</Text>
+            {list.items.map((item) => {
+              const message = failedId === item.customerId ? failure : undefined;
+              return (
+                <View key={item.customerId}>
+                  <View style={styles.row}>
+                    <Text style={styles.label}>{item.salonName}</Text>
+                    <Switch
+                      {...(Platform.OS === 'web' ? { activeThumbColor: colors.card } : {})}
+                      trackColor={{ true: colors.ink, false: colors.placeholder }}
+                      thumbColor={colors.card}
+                      accessibilityRole={Platform.OS === 'web' ? undefined : 'switch'}
+                      style={Platform.OS === 'web' ? styles.webSwitch : switchTouchTarget}
+                      accessibilityLabel={`${item.salonName}. ${list.text}`}
+                      accessibilityHint={message}
+                      accessibilityState={{
+                        checked: item.granted,
+                        disabled: !!saving,
+                        busy: saving === item.customerId,
+                      }}
+                      disabled={!!saving}
+                      value={item.granted}
+                      onValueChange={(next) => void change(item, next)}
+                    />
+                  </View>
+                  {message && <ErrorText>{message}</ErrorText>}
+                </View>
+              );
+            })}
+          </>
+        ) : failure ? (
+          <>
+            <ErrorText>{failure}</ErrorText>
+            <Button
+              kind="link"
+              label={t.retry}
+              onPress={() => {
+                setFailure(undefined);
+                setAttempt((n) => n + 1);
+              }}
+            />
+          </>
+        ) : (
+          <ActivityIndicator accessibilityLabel={t.loading} color={colors.ink} />
+        ))}
+    </View>
+  );
+}
 
 function Chevron({ open = false }: { open?: boolean }) {
   return (

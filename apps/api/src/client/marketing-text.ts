@@ -1,0 +1,31 @@
+import type { Locale } from '../generated/prisma/client';
+
+// Serve and archive the same checkbox wording, independently of the salon's language.
+export const marketingText: Record<Locale, string> = {
+  pl: 'Chcę dostawać wiadomości o nowościach salonu.',
+  uk: 'Хочу отримувати новини салону.',
+  ru: 'Хочу получать новости салона.',
+  en: 'I want to receive news from the salon.',
+  tr: 'Salondan haberler almak istiyorum.',
+  sq: 'Dua të marr lajme nga salloni.',
+  lt: 'Noriu gauti salono naujienas.',
+  de: 'Ich möchte Neuigkeiten vom Salon erhalten.',
+  fr: 'Je souhaite recevoir les nouveautés du salon.',
+  es: 'Quiero recibir novedades del salón.',
+  it: 'Desidero ricevere le novità del salone.',
+  pt: 'Quero receber novidades do salão.',
+  lv: 'Vēlos saņemt salona jaunumus.',
+  et: 'Soovin saada salongi uudiseid.',
+  cs: 'Chci dostávat novinky ze salonu.',
+  sk: 'Chcem dostávať správy o novinkách salónu.',
+  nl: 'Ik wil nieuws van de salon ontvangen.',
+  ro: 'Vreau să primesc noutăți de la salon.',
+  bg: 'Искам да получавам новини от салона.',
+  hr: 'Želim primati novosti salona.',
+  sl: 'Želim prejemati novosti salona.',
+  da: 'Jeg vil gerne modtage nyheder fra salonen.',
+  sv: 'Jag vill få nyheter från salongen.',
+  fi: 'Haluan saada salongilta uutisia.',
+  el: 'Θέλω να λαμβάνω τα νέα του σαλονιού.',
+  hu: 'Szeretnék híreket kapni a szalontól.',
+};

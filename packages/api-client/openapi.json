@@ -14000,6 +14000,157 @@
         ]
       }
     },
+    "/v1/client/me/marketing": {
+      "get": {
+        "operationId": "ClientMarketingController_read",
+        "parameters": [
+          {
+            "name": "locale",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "pl",
+                "uk",
+                "ru",
+                "en",
+                "tr",
+                "sq",
+                "lt",
+                "de",
+                "fr",
+                "es",
+                "it",
+                "pt",
+                "lv",
+                "et",
+                "cs",
+                "sk",
+                "nl",
+                "ro",
+                "bg",
+                "hr",
+                "sl",
+                "da",
+                "sv",
+                "fi",
+                "el",
+                "hu"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientMarketingList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "My marketing consent for each salon",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/me/marketing/{customerId}": {
+      "put": {
+        "operationId": "ClientMarketingController_save",
+        "parameters": [
+          {
+            "name": "customerId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "granted": {
+                    "type": "boolean"
+                  },
+                  "locale": {
+                    "type": "string",
+                    "enum": [
+                      "pl",
+                      "uk",
+                      "ru",
+                      "en",
+                      "tr",
+                      "sq",
+                      "lt",
+                      "de",
+                      "fr",
+                      "es",
+                      "it",
+                      "pt",
+                      "lv",
+                      "et",
+                      "cs",
+                      "sk",
+                      "nl",
+                      "ro",
+                      "bg",
+                      "hr",
+                      "sl",
+                      "da",
+                      "sv",
+                      "fi",
+                      "el",
+                      "hu"
+                    ]
+                  }
+                },
+                "required": [
+                  "granted",
+                  "locale"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientMarketingPreference"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Grant or withdraw my marketing consent for one salon",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
     "/v1/client/shop/orders": {
       "get": {
         "operationId": "ClientShippingController_list",
@@ -31735,6 +31886,66 @@
         "required": [
           "selection",
           "countries"
+        ],
+        "additionalProperties": false
+      },
+      "ClientMarketingList": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "customerId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "salonName": {
+                  "type": "string"
+                },
+                "granted": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "customerId",
+                "salonName",
+                "granted"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "text",
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "ClientMarketingPreference": {
+        "type": "object",
+        "properties": {
+          "customerId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "salonName": {
+            "type": "string"
+          },
+          "granted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "customerId",
+          "salonName",
+          "granted"
         ],
         "additionalProperties": false
       },
