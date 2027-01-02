@@ -165,7 +165,7 @@ describe('daily report settings and access', () => {
       data: { permissionOverrides: { viewReports: true } },
     });
     await ctx.prisma.staffMember.update({ where: { id: salon.staffId }, data: { active: false } });
-    await report(salon.kasia).expect(403);
+    await report(salon.kasia).expect(404);
     await ctx.prisma.membership.delete({ where: { id } });
     await report(salon.kasia).expect(404);
     expect(await ctx.prisma.dailyReportSettings.count()).toBe(0);

@@ -637,6 +637,9 @@ describe('inside one company', () => {
     `GET ${ORG}/audit-log/customer-views`,
     `GET ${ORG}/customers/export.csv`,
     `GET ${ORG}/customers/{customerId}/export`,
+    // The evening report: a manager only after the owner's permission (daily report spec).
+    `GET ${LOC}/daily-report`,
+    `GET ${LOC}/daily-report/settings`,
     `GET ${LOC}/reports/day-net`,
     `GET ${LOC}/reports/sales-tax-settings`,
     `GET ${LOC}/reports/vat-settings`,
@@ -648,6 +651,7 @@ describe('inside one company', () => {
     `POST ${ORG}/locations`,
     `POST ${ORG}/sellers`,
     `POST ${ORG}/staff-categories`,
+    `PUT ${LOC}/daily-report/settings`,
     `PUT ${LOC}/gift-voucher-settings`,
     `PUT ${LOC}/reports/commissions/{staffId}`,
     `PUT ${LOC}/reports/sales-tax-settings`,

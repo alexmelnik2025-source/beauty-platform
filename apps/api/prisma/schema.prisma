@@ -2741,6 +2741,7 @@ model CatalogProduct {
   variants  ProductVariant[]
 
   @@index([name])
+  @@index([variantCodes], map: "catalog_market_codes_idx", type: Gin)
   @@map("catalog_product")
 }
 

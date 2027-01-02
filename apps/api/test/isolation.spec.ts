@@ -293,6 +293,7 @@ function validBody(route: Route): object {
       action: 'phone_only',
     };
   }
+  if (p.endsWith('/daily-report/settings')) return { version: 0, enabled: true };
   if (p.endsWith('/services/:serviceId/staff-durations')) return { durations: [] };
   if (p.endsWith('/promo-codes/:promoId/stop')) return { version: 1 };
   if (p.endsWith('/promo-codes') || p.endsWith('/promo-codes/:promoId'))
@@ -358,7 +359,8 @@ function urlFor(route: Route, ids: Ids): string {
     path.endsWith('/reports/day-net') ||
     path.endsWith('/reports/day-report') ||
     path.endsWith('/till-check') ||
-    path.endsWith('/day-sales')
+    path.endsWith('/day-sales') ||
+    path.endsWith('/daily-report')
   )
     return `${path}?date=${DATE}`;
   if (path.endsWith('/my-statement')) return `${path}?month=2027-01`;
