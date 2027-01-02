@@ -1,3 +1,4 @@
+import { checkoutOffer, sellerForCheckout } from './checkout-seller';
 import { randomUUID } from 'node:crypto';
 import { AppException, notFound } from '../common/app-exception';
 import { hashToken } from '../common/crypto';
@@ -49,13 +50,7 @@ type BasketRow = Prisma.MarketBasketGetPayload<{ include: typeof basketRows }>;
 const offerRows = {
   location: true,
   catalogProduct: { select: { brand: true, photo: { select: { id: true } } } },
-  sellerOffer: {
-    select: {
-      sellerId: true,
-      variantId: true,
-      sellerLocation: { select: { seller: { select: { name: true, status: true } } } },
-    },
-  },
+  sellerOffer: checkoutOffer,
 } as const;
 type Offer = Prisma.ProductGetPayload<{ include: typeof offerRows }>;
 
@@ -184,6 +179,7 @@ async function calculate(db: Db, basket: BasketRow) {
       brand: offer.catalogProduct?.brand ?? null,
       photoId: offer.variantPhotoId ?? offer.catalogProduct?.photo?.id ?? null,
       seller: offer.sellerOffer!.sellerLocation.seller.name,
+      checkoutSeller: sellerForCheckout(offer.sellerOffer),
       quantity: item.quantity,
       priceGrosze: offer.priceGrosze,
       previousPriceGrosze:
@@ -224,6 +220,7 @@ async function calculate(db: Db, basket: BasketRow) {
         rows.map(({ item, offer }) => [
           item.marketOfferId,
           offer.sellerOffer!.sellerId,
+          sellerForCheckout(offer.sellerOffer),
           offer.catalogProductId,
           offer.sellerOffer!.variantId,
           offer.variantLabel,

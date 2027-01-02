@@ -7266,6 +7266,12 @@ export interface components {
                 offeredHere: string | null;
             }[];
         };
+        CheckoutSeller: {
+            legalName: string;
+            registrationNumber: string;
+            registrationCountry: string;
+            legalAddress: string;
+        };
         ClientAccountDeleted: {
             /** @description The cancelled visits; the salons were told */
             visits: {
@@ -10520,6 +10526,12 @@ export interface components {
                     lapsed: boolean;
                 };
                 items: {
+                    checkoutSeller?: {
+                        legalName: string;
+                        registrationNumber: string;
+                        registrationCountry: string;
+                        legalAddress: string;
+                    };
                     /** Format: uuid */
                     marketOfferId: string;
                     /** Format: uuid */
@@ -10589,6 +10601,12 @@ export interface components {
                         lapsed: boolean;
                     };
                     items: {
+                        checkoutSeller?: {
+                            legalName: string;
+                            registrationNumber: string;
+                            registrationCountry: string;
+                            legalAddress: string;
+                        };
                         /** Format: uuid */
                         marketOfferId: string;
                         /** Format: uuid */
@@ -10659,6 +10677,12 @@ export interface components {
                     marketOfferId: string;
                     name: string;
                     variantLabel: string | null;
+                    checkoutSeller?: {
+                        legalName: string;
+                        registrationNumber: string;
+                        registrationCountry: string;
+                        legalAddress: string;
+                    };
                     comparisons: {
                         seller: string;
                         salon: string;
@@ -10832,6 +10856,12 @@ export interface components {
                         lapsed: boolean;
                     };
                     items: {
+                        checkoutSeller?: {
+                            legalName: string;
+                            registrationNumber: string;
+                            registrationCountry: string;
+                            legalAddress: string;
+                        };
                         /** Format: uuid */
                         marketOfferId: string;
                         /** Format: uuid */
@@ -11624,6 +11654,12 @@ export interface components {
                         lapsed: boolean;
                     };
                     items: {
+                        checkoutSeller?: {
+                            legalName: string;
+                            registrationNumber: string;
+                            registrationCountry: string;
+                            legalAddress: string;
+                        };
                         /** Format: uuid */
                         marketOfferId: string;
                         /** Format: uuid */
@@ -12215,6 +12251,12 @@ export interface components {
             /** @description Available ones first, then by name */
             products: {
                 inMarketplace?: boolean;
+                checkoutSeller?: {
+                    legalName: string;
+                    registrationNumber: string;
+                    registrationCountry: string;
+                    legalAddress: string;
+                };
                 /**
                  * Format: uuid
                  * @description Use instead of the salon product ID for Market checkout
@@ -12261,6 +12303,12 @@ export interface components {
                 fromPriceGrosze: number;
                 /** @description Cheapest first; available ones first */
                 offers: {
+                    checkoutSeller?: {
+                        legalName: string;
+                        registrationNumber: string;
+                        registrationCountry: string;
+                        legalAddress: string;
+                    };
                     /**
                      * Format: uuid
                      * @description Use instead of the salon product ID for Market checkout
@@ -12314,6 +12362,12 @@ export interface components {
             fromPriceGrosze: number;
             /** @description Cheapest first; available ones first */
             offers: {
+                checkoutSeller?: {
+                    legalName: string;
+                    registrationNumber: string;
+                    registrationCountry: string;
+                    legalAddress: string;
+                };
                 /**
                  * Format: uuid
                  * @description Use instead of the salon product ID for Market checkout
@@ -14404,6 +14458,12 @@ export interface components {
                 /** @description false = none left to put aside right now */
                 available: boolean;
                 description?: string;
+                checkoutSeller?: {
+                    legalName: string;
+                    registrationNumber: string;
+                    registrationCountry: string;
+                    legalAddress: string;
+                };
                 /** @enum {string} */
                 pickupStatus?: "reserved" | "handed";
                 /** @description Already waiting for the client on their next visit */

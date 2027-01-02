@@ -1,3 +1,4 @@
+import { checkoutOffer, checkoutCompany, sellerForCheckout } from './checkout-seller';
 import { plusTax } from '../reports/sales-tax';
 import {
   HttpStatus,
@@ -254,7 +255,8 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
         ? await this.prisma.product.findMany({
             where: { locationId: location.id, visitUses: { some: { appointmentId: visit.id } } },
             include: {
-              location: { select: { shopPaused: true } },
+              sellerOffer: checkoutOffer,
+              location: { select: { shopPaused: true, organization: checkoutCompany } },
               catalogProduct: {
                 select: { brand: true, description: true, photo: { select: { id: true } } },
               },
@@ -293,6 +295,10 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
     ]);
     const held = await this.heldByProduct(rows.map((p) => p.id));
     const products = rows.map((p) => ({
+      checkoutSeller:
+        p.active && p.inSalonShop
+          ? sellerForCheckout(p.sellerOffer, p.location.organization)
+          : undefined,
       ...(pickupByProduct.get(p.id) === 'reserved'
         ? { pickupStatus: 'reserved' as const }
         : pickupByProduct.get(p.id) === 'handed'

@@ -763,3 +763,32 @@ describe('privacy', () => {
     await read(await login(EWA));
   });
 });
+
+it('shows only the legal identity of each selected seller and renews consent on change', async () => {
+  const before = await confirmed();
+  const identity = {
+    legalName: 'North Example Sp. z o.o.',
+    registrationNumber: 'N-123',
+    registrationCountry: 'PL',
+    legalAddress: 'Testowa 12, 00-123 Warszawa',
+  };
+  await ctx.prisma.sellerProfile.update({ where: { sellerId: north.sellerId }, data: identity });
+  const basket = await read();
+  expect(basket.parts[0]?.items[0]?.checkoutSeller).toEqual(identity);
+  expect(basket.parts[1]?.items[0]?.checkoutSeller?.legalName).toBe('Example Studio');
+  expect(basket.calculation?.confirmed).toBe(false);
+  expect(basket.calculation?.version).not.toBe(before.calculation?.version);
+  const { body } = await ctx.http().get('/v1/public/shop/products?q=Comb').expect(200);
+  expect(body.products[0].offers[0].checkoutSeller).toEqual(identity);
+  const path = '/v1/public/locations/' + north.slug + '/products';
+  expect((await ctx.http().get(path).expect(200)).body.products[0].checkoutSeller).toEqual(
+    identity,
+  );
+  await ctx.prisma.seller.update({ where: { id: north.sellerId }, data: { status: 'pending' } });
+  expect((await ctx.http().get(path).expect(200)).body.products[0]).not.toHaveProperty(
+    'checkoutSeller',
+  );
+  expect(
+    (await read()).parts.flatMap((p) => p.items.map((i) => i.checkoutSeller)),
+  ).not.toContainEqual(identity);
+});

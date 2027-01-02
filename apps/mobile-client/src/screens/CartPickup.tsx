@@ -1,3 +1,4 @@
+import { CheckoutInfo } from './market/CheckoutInfo';
 import { addressWords } from '../locales/marketAddress';
 import { basketWords } from '../locales/basketWords';
 import { ClientMarketContext, marketUnavailable, useMarketPrice } from '../clientMarket';
@@ -655,6 +656,13 @@ function Seller(
           ))}
         </View>
       )}
+      <CheckoutInfo
+        locale={locale}
+        items={group.map((row) => ({
+          name: sizeName(row.name, row.offers[0]!),
+          checkoutSeller: row.offers[0]!.checkoutSeller,
+        }))}
+      />
       {order.courier && openedCourier && (
         <View style={!shipping && styles.hidden}>
           <ShippingCheckout

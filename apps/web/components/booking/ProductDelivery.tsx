@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { ClientContact, components, PublicSalonProducts } from '@beauty/api-client';
+import { checkoutCopy } from '@beauty/api-client/checkout';
+import { CheckoutInfo } from '../shop/CheckoutInfo';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { normalizePhone } from '@/lib/phone';
@@ -30,7 +32,10 @@ export function ProductDelivery({
   children,
 }: {
   slug: string;
-  product: { id: string; priceGrosze: number; name: string };
+  product: Pick<
+    PublicSalonProducts['products'][number],
+    'id' | 'priceGrosze' | 'name' | 'checkoutSeller'
+  >;
   catalog: PublicSalonProducts;
   deliveryOnly?: boolean;
   children?: ReactNode;
@@ -78,7 +83,7 @@ export function ProductDelivery({
           {catalog.shippingNote && <p>{catalog.shippingNote}</p>}
           <DeliveryForm
             slug={slug}
-            productId={product.id}
+            product={product}
             onDone={setOrder}
             busy={busy}
             setBusy={setBusy}
@@ -98,20 +103,21 @@ export function ProductDelivery({
 
 function DeliveryForm({
   slug,
-  productId,
+  product,
   summary,
   onDone,
   busy,
   setBusy,
 }: {
   slug: string;
-  productId: string;
+  product: Pick<PublicSalonProducts['products'][number], 'id' | 'name' | 'checkoutSeller'>;
   summary: string;
   onDone: (order: Order) => void;
   busy: boolean;
   setBusy: (value: boolean) => void;
 }) {
   const { t, locale } = useI18n();
+  const productId = product.id;
   const s = t.delivery,
     b = t.booking;
   const [form, setForm] = useState(empty);
@@ -292,8 +298,9 @@ function DeliveryForm({
       <strong>{summary}</strong>
       {sent && <p>{fill(b.codeLead, { email: form.email })}</p>}
       {failure && <p role="alert">{failure}</p>}
+      <CheckoutInfo items={[product]} />
       <button type="submit" className="btn" disabled={busy}>
-        {signed || sent ? s.submit : b.sendCode}
+        {signed || sent ? checkoutCopy[locale].order : b.sendCode}
       </button>
       {sent && (
         <button

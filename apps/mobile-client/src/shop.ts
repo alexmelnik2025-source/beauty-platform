@@ -195,6 +195,7 @@ export function salonShopProduct(
         ...(product.compareAtPriceGrosze
           ? { compareAtPriceGrosze: product.compareAtPriceGrosze }
           : {}),
+        checkoutSeller: product.checkoutSeller,
         productId: product.id,
         marketOfferId: product.marketOfferId,
         available: product.available,

@@ -222,7 +222,7 @@ test('"Na wizycie użyto": put aside for the next visit (task Q3, screen C)', as
   await expect(used.getByText(description)).toBeVisible();
   await expect(used.getByText(/Nie masz jeszcze kolejnej wizyty/)).toBeVisible();
   await used.getByRole('button', { name: 'Kup: Wosk matowy' }).click();
-  await used.getByRole('button', { name: 'Zamów z płatnością przy odbiorze w salonie' }).click();
+  await used.getByRole('button', { name: 'Zamawiam i płacę przy odbiorze' }).click();
   await expect(used.getByText('Zamówiono. Odbiór i płatność w salonie.')).toBeVisible();
   await page.reload();
   await expect(used.getByText('Zamówiono. Odbiór i płatność w salonie.')).toBeVisible();
