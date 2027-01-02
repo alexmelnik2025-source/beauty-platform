@@ -2057,6 +2057,23 @@ export const en: Dict = {
     rebookHint:
       'One email after each visit, from the salon, with a link to book the same specialist. Only to clients who agreed to the salon’s messages and have nothing booked ahead. Every email has an unsubscribe link.',
     /** Task Q6: "Settings" as a list of sections, each opening its own card. */
+    /** The salon's own colour (owner only); `brandColors` in the order of BRAND_COLORS. */
+    brandColor: 'Brand colour',
+    brandColorHint:
+      'Clients see it only on your salon’s page and while booking. Nothing else changes.',
+    brandColorText: 'We choose the text on buttons ourselves, so that it is easy to read.',
+    brandColorPreview: 'What clients see',
+    brandColors: [
+      'Black',
+      'Rose',
+      'Burgundy',
+      'Olive',
+      'Teal',
+      'Purple',
+      'Light blue',
+      'Yellow',
+      'Sand',
+    ],
     sections: {
       booking: 'Link, times, reminders, place on the map',
       salon: 'Name, address, currency, languages, photos',

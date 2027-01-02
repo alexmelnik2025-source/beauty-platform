@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { VisitProductsByLink } from './VisitProductsByLink';
 import { BringingProducts } from './BringingProducts';
 import { rememberedLanguages, speakersFirst } from '@/lib/catalogue-languages';
+import { brandStyle } from '@/lib/brand';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { announceClientSession } from '@/lib/client-session';
 import { bookingChannel } from '@/lib/booking-channel';
@@ -854,7 +855,10 @@ export function BookingFlow({
     ) : null;
 
   return (
-    <div className={embed ? 'booking booking--embed' : 'booking'}>
+    <div
+      className={embed ? 'booking booking--embed' : 'booking'}
+      style={brandStyle(salon.brandColor)}
+    >
       {/* In a window on the salon's own site the client stays with this salon. */}
       {embed ? null : <ClientNav />}
       {/* Task Q2: "Install the app" — one small row, closes with one tap; the app continues from here. */}

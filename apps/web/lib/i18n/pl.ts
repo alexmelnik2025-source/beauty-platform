@@ -2052,6 +2052,23 @@ export const pl = {
     rebookTextPlaceholder: 'Np. Dawno Cię nie było — wpadnij na odświeżenie fryzury!',
     rebookHint:
       'Jeden e-mail po każdej wizycie, od salonu, z linkiem do rezerwacji u tego samego specjalisty. Tylko klientom, którzy zgodzili się na wiadomości salonu i nie mają kolejnej rezerwacji. Każdy e-mail ma link do wypisania się.',
+    /** The salon's own colour (owner only); `brandColors` in the order of BRAND_COLORS. */
+    brandColor: 'Kolor marki',
+    brandColorHint:
+      'Klient widzi go tylko na stronie Twojego salonu i podczas rezerwacji. Poza tym nic się nie zmienia.',
+    brandColorText: 'Tekst na przyciskach dobieramy sami, żeby był dobrze widoczny.',
+    brandColorPreview: 'Tak zobaczy klient',
+    brandColors: [
+      'Czarny',
+      'Różowy',
+      'Bordowy',
+      'Oliwkowy',
+      'Morski',
+      'Fioletowy',
+      'Błękitny',
+      'Żółty',
+      'Piaskowy',
+    ],
     /** Task Q6: "Ustawienia" as a list of sections, each opening its own card. */
     sections: {
       booking: 'Link, terminy, przypomnienia, miejsce na mapie',
