@@ -6,6 +6,7 @@ import { creditedStaff, ownSales } from '../booking/sale-staff';
 import { worksWithAllVisits } from '../organizations/permissions';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { voucherMoney } from '../vouchers/voucher-money';
 import {
   addDays,
   datesBetween,
@@ -2226,11 +2227,8 @@ export class ReportsService {
   ): Promise<DayNet> {
     const { lines, pays, monthTopUp, deliveryFees, tips, rules, period } = day;
     const payments = new Map(day.payments);
-    const vouchers = await this.prisma.giftVoucher.aggregate({
-      where: { locationId, cancelledAt: null, createdAt: period },
-      _sum: { amountGrosze: true },
-    });
-    const vouchersSold = vouchers._sum.amountGrosze ?? 0;
+    const vouchers = await voucherMoney(this.prisma, locationId, period);
+    const vouchersSold = [...vouchers.values()].reduce((sum, v) => sum + v.grosze, 0);
     // Couriers collect the delivery with the products; it is not revenue.
     if (deliveryFees) payments.set('other', (payments.get('other') ?? 0) - deliveryFees);
     return dayNet(

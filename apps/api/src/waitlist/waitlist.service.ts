@@ -58,7 +58,7 @@ const TIMES_IN_EMAIL = 6;
 
 const toDate = (date: string): Date => new Date(`${date}T00:00:00.000Z`);
 const fromDate = (date: Date): string => date.toISOString().slice(0, 10);
-type Free = { start: string; time: string };
+type Free = { start: string; time: string; staffIds: string[] };
 const windowOf = (e: Window) => ({
   windowFrom: e.windowFrom === null ? null : timeOfDay(e.windowFrom),
   windowTo: e.windowTo === null ? null : timeOfDay(e.windowTo),
@@ -237,7 +237,8 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
       to: input.date,
     });
     // Owner 08.12.2026: a free time outside the client's "od – do" does not help them.
-    if (inWindow(window, free.slots, free.durationMinutes).length > 0) {
+    const own = await this.availability.ownDurations(service.id);
+    if (inWindow(window, free.slots, service.durationMinutes, own).length > 0) {
       throw new AppException(
         HttpStatus.CONFLICT,
         'SLOTS_AVAILABLE',
@@ -604,7 +605,6 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
       if (!first.location.onlineBookingEnabled) continue;
       if (date < localToday(now, first.location.timezone)) continue;
       let slots: Free[];
-      let duration: number;
       try {
         const free = await this.availability.forPublic(
           first.location,
@@ -612,17 +612,21 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
           { now },
         );
         slots = free.slots;
-        duration = free.durationMinutes;
       } catch {
         continue; // The service or specialist is gone: nothing will free up.
       }
       if (slots.length === 0) continue;
+      const service = await this.prisma.service.findUniqueOrThrow({
+        where: { id: first.serviceId },
+        select: { durationMinutes: true },
+      });
+      const own = await this.availability.ownDurations(first.serviceId);
       // Starts held this round (nobody else gets them) and told (no one later holds them).
       const held = new Set<string>();
       const told = new Set<string>();
       for (const entry of group) {
         const passed = new Set(entry.passedStarts.map((d) => d.getTime()));
-        const fits = inWindow(entry, slots, duration).filter(
+        const fits = inWindow(entry, slots, service.durationMinutes, own).filter(
           (s) => !held.has(s.start) && !passed.has(Date.parse(s.start)),
         );
         const minutes = holdMinutesFor(entry);
@@ -678,6 +682,8 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
         {
           serviceId: entry.serviceId,
           staffId: entry.staffId ?? undefined,
+          // Only those whose own time of the service fits the client's hours.
+          staffIds: slot.staffIds,
           start: new Date(slot.start).getTime(),
         },
         { name: entry.name, email: entry.email, phone: entry.phone, locale: entry.locale },

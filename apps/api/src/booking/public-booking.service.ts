@@ -27,6 +27,8 @@ import { refundVisitVouchers } from '../vouchers/voucher-refund';
 import { SmsService } from '../sms/sms.service';
 import { AvailabilityService } from '../scheduling/availability.service';
 import { instantToLocal } from '../scheduling/time';
+import { sameText } from '../common/same-text';
+import { inWindow } from '../waitlist/waitlist-rules';
 import { AppointmentWriter, slotTaken, timesFor } from './appointment-writer';
 import { BookingFunnelService } from './booking-funnel.service';
 import { manageLinkExpiry } from './manage-link';
@@ -182,7 +184,7 @@ export class PublicBookingService {
       throw slotTaken();
     }
 
-    const candidates = await this.leastBusyFirst(free, location, input.start);
+    const candidates = await this.leastBusyFirst(free, location, input.start, previous?.id);
     // Task Q2: a specialist's QR code counts only for a specialist of this salon.
     const channelStaffId =
       input.channel === 'qr' &&
@@ -247,7 +249,7 @@ export class PublicBookingService {
    */
   async holdForWaitlist(
     location: Location,
-    input: { serviceId: string; staffId?: string; start: number },
+    input: { serviceId: string; staffId?: string; staffIds?: string[]; start: number },
     contact: { name: string; email: string; phone: string | null; locale: Locale },
     minutes: number,
   ): Promise<{ id: string } | null> {
@@ -262,6 +264,7 @@ export class PublicBookingService {
       input.staffId,
       input.start,
       window,
+      { staffIds: input.staffIds },
     );
     const holdContact: HoldContact = {
       name: contact.name,
@@ -1061,7 +1064,10 @@ export class PublicBookingService {
         ? { name, phone: contact.phone, locale: contact.locale, ...wishes }
         : {},
     });
-    if (emailConfirmed) await this.bans.putOnCard(tx, customer);
+    if (emailConfirmed) {
+      await this.bans.putOnCard(tx, customer);
+      await this.endWaiting(tx, hold, contact.email);
+    }
     await tx.consentRecord.createMany({
       data: [
         {
@@ -1131,6 +1137,45 @@ export class PublicBookingService {
       await this.notifyBooked(tx, appointment, 'client_confirmation', 'salon_new_booking');
     }
     return { ...appointment, chosenProducts };
+  }
+
+  /**
+   * The client booked what they were waiting for (this service and day, a time and a specialist
+   * that suit the entry): the entry is done and a time held for it goes back. An entry for other
+   * hours or another specialist waits on.
+   */
+  private async endWaiting(
+    tx: Prisma.TransactionClient,
+    visit: Appointment & { location: Location },
+    email: string,
+  ): Promise<void> {
+    const { date, time } = instantToLocal(visit.startAt.getTime(), visit.location.timezone);
+    const entries = await tx.waitlistEntry.findMany({
+      where: {
+        locationId: visit.locationId,
+        serviceId: visit.serviceId,
+        email: sameText(email),
+        date: new Date(`${date}T00:00:00Z`),
+        status: { in: ['waiting', 'notified', 'offered'] },
+        OR: [{ staffId: null }, { staffId: visit.staffId }],
+      },
+    });
+    const minutes = (visit.endAt.getTime() - visit.startAt.getTime()) / MINUTE_MS;
+    for (const entry of entries) {
+      // Taking an offer marks its own entry.
+      if (entry.offerAppointmentId === visit.id || !inWindow(entry, [{ time }], minutes).length)
+        continue;
+      const [done] = await tx.waitlistEntry.updateManyAndReturn({
+        where: { id: entry.id, status: { in: ['waiting', 'notified', 'offered'] } },
+        data: { status: 'booked' },
+        select: { offerAppointmentId: true },
+      });
+      if (done?.offerAppointmentId)
+        await tx.appointment.updateMany({
+          where: { id: done.offerAppointmentId, status: 'held' },
+          data: { status: 'expired' },
+        });
+    }
   }
 
   /** Writes one hold for `staffId` at `start` at that specialist's price; SLOT_TAKEN if not free. */
@@ -1392,26 +1437,19 @@ export class PublicBookingService {
     }
   }
 
-  /** Order candidates so the least busy staff member that day is tried first. */
+  /**
+   * Order candidates so the least busy specialist of the salon's day is tried first: by the part of
+   * their working time that is taken, not by the number of visits. Equal ones keep the salon's order.
+   */
   private async leastBusyFirst(
     staffIds: string[],
     location: Location,
     start: number,
+    excludeAppointmentId?: string,
   ): Promise<string[]> {
     if (staffIds.length <= 1) return staffIds;
-    const dayStart = new Date(start - 12 * 60 * MINUTE_MS);
-    const dayEnd = new Date(start + 12 * 60 * MINUTE_MS);
-    const counts = await this.prisma.appointment.groupBy({
-      by: ['staffId'],
-      where: {
-        locationId: location.id,
-        staffId: { in: staffIds },
-        status: 'confirmed',
-        startAt: { gte: dayStart, lt: dayEnd },
-      },
-      _count: { _all: true },
-    });
-    const load = new Map(counts.map((c) => [c.staffId, c._count._all]));
+    const { date } = instantToLocal(start, location.timezone);
+    const load = await this.availability.dayLoad(location, staffIds, date, excludeAppointmentId);
     return [...staffIds].sort((a, b) => (load.get(a) ?? 0) - (load.get(b) ?? 0));
   }
 

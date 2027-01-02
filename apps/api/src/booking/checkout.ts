@@ -317,11 +317,14 @@ export async function undoCheckout(tx: Tx, visit: Visit, userId: string) {
       where: { id: use.id, undoneAt: null },
       data: { undoneAt: new Date(), undoneByUserId: userId },
     });
-    if (changed.count)
-      await tx.giftVoucher.update({
-        where: { id: use.voucherId },
+    if (changed.count) {
+      const returned = await tx.giftVoucher.updateMany({
+        where: { id: use.voucherId, cancelledAt: null },
         data: { balanceGrosze: { increment: use.amountGrosze } },
       });
+      // The client could not use it there, and the till has already given back what was left.
+      if (!returned.count) throw voucherRefused('VOUCHER_CANCELLED', 'The voucher was cancelled');
+    }
   }
   if (visit.tipPaidOut) await movement(tx, visit, userId, visit.tipGrosze, 'in');
   const extrasGrosze = sumOf(visit.checkoutServices as { priceGrosze: number }[]);

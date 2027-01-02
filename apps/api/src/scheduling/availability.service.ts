@@ -185,6 +185,56 @@ export class AvailabilityService {
     return result.slots.find((slot) => Date.parse(slot.start) === start)?.staffIds ?? [];
   }
 
+  /** Each specialist's own minutes of a service, where they differ from the service's. */
+  async ownDurations(serviceId: string): Promise<Map<string, number>> {
+    const rows = await this.prisma.staffService.findMany({
+      where: { serviceId, durationMinutes: { not: null } },
+      select: { staffId: true, durationMinutes: true },
+    });
+    return new Map(rows.map((r) => [r.staffId, r.durationMinutes!]));
+  }
+
+  /**
+   * How busy each specialist is on a local day: minutes of visits (with cleaning and live holds)
+   * divided by the minutes they work that day without days off and blocked time.
+   */
+  async dayLoad(
+    location: BookingRules,
+    staffIds: string[],
+    date: string,
+    excludeAppointmentId?: string,
+  ): Promise<Map<string, number>> {
+    const calendar = await this.calendar(
+      staffIds,
+      [location.id],
+      date,
+      date,
+      Date.now(),
+      excludeAppointmentId,
+    );
+    const day = {
+      start: zonedToInstant(date, 0, location.timezone),
+      end: zonedToInstant(addDays(date, 1), 0, location.timezone),
+    };
+    return new Map(
+      staffIds.map((staffId) => {
+        const { weekly, overrides } = scheduleOf(calendar, location.id, staffId);
+        const hours = overrides.get(date) ?? weekly.get(isoWeekday(date)) ?? [];
+        const work = hours.map((h) => ({
+          start: zonedToInstant(date, h.startMinute, location.timezone),
+          end: zonedToInstant(date, h.endMinute, location.timezone),
+        }));
+        const away = [
+          ...(calendar.away.get(staffId) ?? []),
+          ...(calendar.blocks.get(staffId) ?? []),
+          ...(calendar.blocks.get(location.id) ?? []),
+        ];
+        const visits = calendar.visits.get(staffId) ?? [];
+        return [staffId, covered(visits, day) / Math.max(covered(work, day, away), MINUTE_MS)];
+      }),
+    );
+  }
+
   /**
    * Owner 02.01.2027: free times of many specialists of many salons, for the search. One reading of
    * the calendars for all of them, then the same calculation as for the booking page, so a time
@@ -297,11 +347,12 @@ export class AvailabilityService {
     return {
       weekly: grouped(weekly, (w) => w.staffId),
       overrides: grouped(overrides, (o) => o.staffId),
-      busy: grouped(
-        [
-          ...timeOff.map((t) => ({ of: t.staffId, ...range(t.startsAt, t.endsAt) })),
-          ...appointments.map((a) => ({ of: a.staffId, ...range(a.startAt, a.blockedUntil) })),
-        ],
+      away: grouped(
+        timeOff.map((t) => ({ of: t.staffId, ...range(t.startsAt, t.endsAt) })),
+        (b) => b.of,
+      ),
+      visits: grouped(
+        appointments.map((a) => ({ of: a.staffId, ...range(a.startAt, a.blockedUntil) })),
         (b) => b.of,
       ),
       blocks: grouped(
@@ -441,8 +492,10 @@ export type FreeTime = Pick<Slot, 'start' | 'date' | 'time'> & { discountPercent
 interface Calendar {
   weekly: Map<string, (LocalInterval & { weekday: number })[]>;
   overrides: Map<string, (LocalInterval & { date: Date })[]>;
-  /** Days off and visits by specialist. */
-  busy: Map<string, InstantRange[]>;
+  /** Days off by specialist. */
+  away: Map<string, InstantRange[]>;
+  /** Visits with cleaning and live holds by specialist. */
+  visits: Map<string, InstantRange[]>;
   /** Time blocks by specialist, and the whole salon's by location. */
   blocks: Map<string, InstantRange[]>;
   rules: Map<string, HappyHour[]>;
@@ -458,6 +511,22 @@ function grouped<T, K>(rows: T[], key: (row: T) => K): Map<K, T[]> {
   return groups;
 }
 
+/** Milliseconds of `day` inside any of `ranges` and outside all of `without`; overlaps count once. */
+function covered(ranges: InstantRange[], day: InstantRange, without: InstantRange[] = []): number {
+  const edges = [day, ...ranges, ...without]
+    .flatMap((r) => [r.start, r.end])
+    .filter((t) => t >= day.start && t <= day.end)
+    .sort((a, b) => a - b);
+  const inside = (list: InstantRange[], from: number, to: number) =>
+    list.some((r) => r.start <= from && r.end >= to);
+  let sum = 0;
+  for (let i = 1; i < edges.length; i += 1) {
+    const [from, to] = [edges[i - 1]!, edges[i]!];
+    if (to > from && inside(ranges, from, to) && !inside(without, from, to)) sum += to - from;
+  }
+  return sum;
+}
+
 function scheduleOf(
   calendar: Calendar,
   locationId: string,
@@ -471,7 +540,8 @@ function scheduleOf(
       row.date.toISOString().slice(0, 10),
     ),
     busy: [
-      ...(calendar.busy.get(staffId) ?? []),
+      ...(calendar.away.get(staffId) ?? []),
+      ...(calendar.visits.get(staffId) ?? []),
       ...(ignoreBlocks
         ? []
         : [...(calendar.blocks.get(staffId) ?? []), ...(calendar.blocks.get(locationId) ?? [])]),
