@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Text, TextInput, View } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
 import { visitMoney } from '../checkout';
 import { errorText } from '../errors';
@@ -22,6 +22,7 @@ import { withNetworkTimeout } from './HistoryScreen';
 import { salesTaxWords } from './salesTaxWords';
 import { SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 type Rate = keyof TaxPercents;
 const RATES: readonly Rate[] = ['servicePercent', 'productPercent'];
@@ -231,7 +232,7 @@ export function SalesTaxScreen(props: {
   );
 }
 
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: colors.background },
   back: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, alignSelf: 'flex-start' },
   content: { padding: 12, paddingTop: 0, paddingBottom: 32, gap: 12 },
@@ -257,7 +258,7 @@ const s = StyleSheet.create({
     maxWidth: '100%',
     paddingHorizontal: 14,
     borderWidth: 2,
-    borderColor: colors.ink,
+    borderColor: colors.accent,
     borderRadius: 10,
   },
   input: {
@@ -271,4 +272,4 @@ const s = StyleSheet.create({
     textAlign: 'right',
     ...Platform.select({ web: { fieldSizing: 'content' } }),
   },
-});
+}));
