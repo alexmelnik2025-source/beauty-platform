@@ -6,6 +6,7 @@ import { serializable } from '../../common/serializable';
 import { conflictReason, eanCards, gtinCodes, rememberEan, requestReview } from '../catalog-ean';
 import { offerFields } from '../import-fields';
 import { clientShopOpened, productMarket } from '../country-settings';
+import { stockInputs, stockPlan, type StockInputs } from './base-stock';
 import { lockConnection } from './sync-runs';
 
 /**
@@ -85,7 +86,7 @@ export async function upsertSellerProduct(
   userId: string,
   locationId: string,
   p: SellerProductInput,
-  base?: { integrationId: string; stockBefore: ReadonlyMap<string, number | null> },
+  base?: { id: string; warehouseId: string; stockBefore: ReadonlyMap<string, StockInputs> },
 ): Promise<{
   product: 'created' | 'updated';
   card: 'created' | 'matched' | 'kept';
@@ -93,7 +94,7 @@ export async function upsertSellerProduct(
 }> {
   // Another import may make the same card or product at this moment: the next try finds it.
   const result = await serializable(prisma, async (tx) => {
-    if (base) await lockConnection(tx, base.integrationId);
+    if (base) await lockConnection(tx, base.id);
     const codes = p.ean ? gtinCodes(p.ean) : [];
     // The same product imported before, or the salon's own product with the same code.
     const existing =
@@ -161,16 +162,24 @@ export async function upsertSellerProduct(
 
     if (p.ean && p.source === 'Base' && (!found || found.createdByLocationId === locationId))
       await rememberEan(tx, catalogProductId, found?.matchedEan ?? p.ean, p);
-    // A repeat import must not undo movements committed during the Base request.
-    const stockChanged =
-      base &&
-      existing &&
-      base.stockBefore.has(existing.id) &&
-      existing.stockQuantity !== base.stockBefore.get(existing.id);
+    // A repeat import uses the same adjustments as the scheduler, without sending.
+    let stockQuantity = p.stockQuantity;
+    if (base && existing?.externalRef === p.externalRef) {
+      const current = await tx.product.findUniqueOrThrow({
+        where: { id: existing.id },
+        select: { externalRef: true, ...stockInputs },
+      });
+      stockQuantity = stockPlan(
+        base.stockBefore.get(existing.id),
+        current,
+        base,
+        p.stockQuantity,
+      ).stock;
+    }
     const data = {
       name: p.name,
       priceGrosze: p.priceGrosze,
-      stockQuantity: stockChanged ? existing.stockQuantity : p.stockQuantity,
+      stockQuantity,
       barcode,
       externalRef: p.externalRef,
       catalogProductId,

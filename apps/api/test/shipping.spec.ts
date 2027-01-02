@@ -703,6 +703,21 @@ describe('pickup without an appointment', () => {
     await create().expect(201);
   });
 
+  it('queues one Base movement at handover, never for the hold (N66)', async () => {
+    await ctx.prisma.product.update({
+      where: { id: productId },
+      data: { externalRef: 'base:307:9001' },
+    });
+    const pickup = (await create().expect(201)).body;
+    expect(await ctx.prisma.baseStockOutbox.count()).toBe(0);
+    const deliver = () => change(pickup.id, { status: 'delivered' });
+    const results = await Promise.all([deliver(), deliver()]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(
+      await ctx.prisma.baseStockOutbox.findMany({ include: { movement: true } }),
+    ).toMatchObject([{ productId, movement: { change: -1, kind: 'sale' } }]);
+  });
+
   it('rolls back pickup after a recount until a shipped order releases its hold', async () => {
     await ctx.prisma.location.update({
       where: { id: locationId },

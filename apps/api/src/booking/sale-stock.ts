@@ -4,7 +4,7 @@ import type { Prisma, StockMovementKind } from '../generated/prisma/client';
 import { heldQuantities } from '../shop/put-aside';
 
 /** Task 440: writes down one change of the pieces in stock. */
-export function movement(
+export async function movement(
   tx: Prisma.TransactionClient,
   productId: string,
   kind: StockMovementKind,
@@ -12,9 +12,43 @@ export function movement(
   quantityAfter: number | null,
   userId: string,
   note: string | null = null,
+  reservationId?: string,
 ) {
-  return tx.stockMovement.create({
+  const row = await tx.stockMovement.create({
     data: { productId, kind, change, quantityAfter, createdByUserId: userId, note },
+    include: { product: { select: { externalRef: true, locationId: true } } },
+  });
+  // Inbound Base corrections have their own history writer (stockMoved).
+  const { externalRef, locationId } = row.product;
+  if (!externalRef?.startsWith('base:')) return;
+  // Token replacement detaches pending writes. Do not enqueue for the old
+  // account while that transaction is committing.
+  const [connection] = await tx.$queryRaw<
+    { id: string; inventoryId: string | null; warehouseId: string | null }[]
+  >`
+    SELECT id, inventory_id AS "inventoryId", warehouse_id AS "warehouseId"
+    FROM shop_integration WHERE location_id = ${locationId}::uuid AND provider = 'base'
+    FOR SHARE`;
+  const reservation =
+    reservationId &&
+    (await tx.productReservation.findUniqueOrThrow({
+      where: { id: reservationId, productId, locationId },
+      select: { baseOrderId: true },
+    }));
+  await tx.baseStockOutbox.create({
+    data: {
+      movementId: row.id,
+      productId,
+      externalRef,
+      integrationId: connection?.id,
+      warehouseId:
+        connection && externalRef.startsWith(`base:${connection.inventoryId}:`)
+          ? connection.warehouseId
+          : null,
+      reservationId,
+      // Handing over an order already charged to this warehouse needs no stock write.
+      confirmedAt: reservation && reservation.baseOrderId ? new Date() : null,
+    },
   });
 }
 
@@ -27,6 +61,7 @@ export async function takeStock(
   product: { id: string; stockQuantity: number | null },
   quantity: number,
   userId: string,
+  reservationId?: string,
 ): Promise<boolean> {
   if (product.stockQuantity === null) return false;
   const held = await heldQuantities(tx, [product.id]);
@@ -45,7 +80,16 @@ export async function takeStock(
     );
   }
   const left = await tx.product.findUniqueOrThrow({ where: { id: product.id } });
-  await movement(tx, product.id, 'sale', -quantity, left.stockQuantity, userId);
+  await movement(
+    tx,
+    product.id,
+    'sale',
+    -quantity,
+    left.stockQuantity,
+    userId,
+    null,
+    reservationId,
+  );
   return true;
 }
 

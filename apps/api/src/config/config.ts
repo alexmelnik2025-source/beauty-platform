@@ -149,6 +149,10 @@ const configSchema = z
       (value) => (value === '' ? undefined : value),
       secret.optional(),
     ),
+    BASE_STOCK_WRITE: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
     /** Task Q4: the Base (BaseLinker) API address; changed only for a local stand-in. */
     BASE_API_URL: webUrl.default('https://api.baselinker.com/connector.php'),
     /**
