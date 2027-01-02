@@ -84,7 +84,7 @@ const report = {
 it.each([
   { payments: undefined },
   { payments: [null] },
-  { payments: [{ method: 'cash', revenueGrosze: -1 }] },
+  { payments: [{ method: 'cash', revenueGrosze: 1.5 }] },
   { totals: undefined },
   { totals: { ...report.totals, paid: 2 } },
   { location: {} },
@@ -105,9 +105,9 @@ it.each([
   { otherPayments: undefined },
   { otherPayments: [null] },
   { otherPayments: [{ method: 'card' }] },
-  { visitsCashGrosze: -1 },
+  { visitsCashGrosze: 1.5 },
   { vouchersCashGrosze: undefined },
-  { bonusesGrosze: -1 },
+  { bonusesGrosze: 1.5 },
   { currency: 'EUR' },
   { bonusesGrosze: Number.MAX_SAFE_INTEGER },
 ])('falls back to the visit report for an unusable closing %j', (partial) => {

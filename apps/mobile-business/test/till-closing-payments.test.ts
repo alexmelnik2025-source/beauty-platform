@@ -65,8 +65,30 @@ describe('salon day takings', () => {
       methods: [{ method: 'card', revenueGrosze: -5001 }],
     });
     expect(() =>
-      requireTillReport({ ...drawer, otherPayments: [{ ...refund, totalGrosze: -5002 }] }, date),
+      requireTillReport({ ...drawer, otherPayments: [{ ...refund, totalGrosze: -50.5 }] }, date),
     ).toThrow();
+  });
+
+  it('shows a day that only gave back the cash of a visit of an earlier month', () => {
+    const drawer = {
+      ...close,
+      visitsCashGrosze: -7500,
+      vouchersCashGrosze: 0,
+      bonusesGrosze: -1000,
+      otherPayments: [],
+    };
+    const day = {
+      ...report,
+      payments: [{ ...report.payments[0]!, method: 'cash' as const, revenueGrosze: -7500 }],
+      totals: { ...report.totals, completed: 0, paid: 0, revenueGrosze: -8500 },
+    };
+    expect(tillOf(day, date, requireTillReport(drawer, date))).toMatchObject({
+      revenueGrosze: -8500,
+      methods: [
+        { method: 'cash', revenueGrosze: -7500 },
+        { method: 'bonusy', revenueGrosze: -1000 },
+      ],
+    });
   });
 
   it('matches the closing till by method, with unpaid visits and tips shown separately', () => {
