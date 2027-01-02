@@ -1145,6 +1145,8 @@ describe('role separation inside own salon (audit 08.12)', () => {
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/invib',
     'GET /v1/organizations/:orgId/locations/:locationId/invib/settings',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/result-photos',
+    // N11: the same photos by visits of one client; colleagues' only with both rights (result-photos.spec.ts).
+    'GET /v1/organizations/:orgId/locations/:locationId/customers/:customerId/result-photos',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/products',
     // AU-C8: whether «Umów nowy termin» can be sent for a visit they may see.
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/rebook-offer',

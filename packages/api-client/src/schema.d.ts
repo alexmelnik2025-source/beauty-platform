@@ -2636,6 +2636,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/customers/{customerId}/result-photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Private result photos of a client by visits at this location, newest first
+         * @description Own visits with the client; those of other specialists only with the right to work with them and with both viewClientHistory and viewClientNotes. Links work for an hour.
+         */
+        get: operations["CustomerPhotosController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/result-photos": {
         parameters: {
             query?: never;
@@ -9845,6 +9865,33 @@ export interface components {
         CustomerMergeResult: {
             /** Format: uuid */
             id: string;
+        };
+        CustomerResultPhotos: {
+            /** @description Visits with result photos at this location, newest first */
+            visits: {
+                appointmentId: string;
+                start: string;
+                service: {
+                    id: string;
+                    name: string;
+                };
+                staff: {
+                    id: string;
+                    displayName: string;
+                };
+                /** @description Whether the caller may withdraw the consent and erase these photos */
+                mayChange: boolean;
+                photos: {
+                    id: string;
+                    /** @description Signed link to the picture, valid for an hour (for <img>) */
+                    url: string;
+                    contentType: string;
+                    sizeBytes: number;
+                    createdAt: string;
+                    /** @enum {string} */
+                    label: "before" | "after";
+                }[];
+            }[];
         };
         CustomerSegments: {
             /** @description Clients with a birthday in the next 7 days (today included); null without the permission to see client contacts */
@@ -21200,6 +21247,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VisitPhotoList"];
+                };
+            };
+        };
+    };
+    CustomerPhotosController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                customerId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerResultPhotos"];
                 };
             };
         };

@@ -9,11 +9,18 @@ import { activeMembership } from '../organizations/membership-access';
 import { membershipPermissions, worksWithAllVisits } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import { resizePhoto } from '../scheduling/photos.service';
-import { AppointmentsService } from './appointments.service';
+import { AppointmentsService, mayReadColleagueHistory } from './appointments.service';
 import { PhotoLinks } from './photo-links';
-import type { ResultPhotoListResponse, ResultPhotoResponse } from './visit-photos.responses';
+import { visibleCustomers } from './customer-visibility';
+import type {
+  CustomerPhotosResponse,
+  ResultPhotoListResponse,
+  ResultPhotoResponse,
+} from './visit-photos.responses';
 
 export const MAX_RESULT_PHOTOS = 6;
+/** Two years of weekly visits with photos: the newest are shown. */
+const MAX_CUSTOMER_PHOTOS = 600;
 const fields = {
   id: true,
   label: true,
@@ -169,6 +176,58 @@ export class ResultPhotosService {
       FROM result_photo p WHERE p.appointment_id = ${visit.id}::uuid AND ${retained(new Date())}
       ORDER BY p.consent_at, p.id`;
     return { items: rows.map((row) => this.response(row)) };
+  }
+
+  /**
+   * N11: the photos of one client by visits, for the card of the client at this location. Visits of
+   * colleagues only with the rights to the history and the notes, as for the last visit (N06).
+   */
+  async listForCustomer(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    customerId: string,
+  ): Promise<CustomerPhotosResponse> {
+    const scope = await this.appointments.visitScope(m, userId, locationId);
+    const customer = await this.prisma.customer.findFirst({
+      where: { AND: [visibleCustomers(m, userId), { id: customerId }] },
+      select: { id: true },
+    });
+    if (!customer) throw notFound('Customer');
+    const everyone = scope.staffIds === null && mayReadColleagueHistory(m);
+    const rows = await this.prisma.$queryRaw<
+      (PhotoRow & {
+        appointmentId: string;
+        startAt: Date;
+        serviceId: string;
+        serviceName: string;
+        staffId: string;
+        staffName: string;
+      })[]
+    >`
+      SELECT p.id, p.label, p.content_type AS "contentType", p.size_bytes AS "sizeBytes",
+        p.consent_at AS "consentAt", v.id AS "appointmentId", v.start_at AS "startAt",
+        sv.id AS "serviceId", sv.name AS "serviceName",
+        st.id AS "staffId", st.display_name AS "staffName"
+      FROM result_photo p JOIN appointment v ON v.id = p.appointment_id
+      JOIN service sv ON sv.id = v.service_id JOIN staff_member st ON st.id = v.staff_id
+      WHERE p.customer_id = ${customer.id}::uuid AND v.location_id = ${locationId}::uuid
+        AND (${everyone} OR st.user_id = ${userId}::uuid) AND ${retained(new Date())}
+      ORDER BY v.start_at DESC, v.id, p.consent_at, p.id LIMIT ${MAX_CUSTOMER_PHOTOS}`;
+    const visits = new Map<string, CustomerPhotosResponse['visits'][number]>();
+    for (const row of rows) {
+      const visit = visits.get(row.appointmentId) ?? {
+        appointmentId: row.appointmentId,
+        start: row.startAt.toISOString(),
+        service: { id: row.serviceId, name: row.serviceName },
+        staff: { id: row.staffId, displayName: row.staffName },
+        mayChange: scope.mayChange(row.staffId),
+        photos: [],
+      };
+      visit.photos.push(this.response(row));
+      visits.set(row.appointmentId, visit);
+    }
+    return { visits: [...visits.values()] };
   }
 
   async revoke(

@@ -556,6 +556,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         id={visit.customer.id}
         timeZone={props.timeZone}
         onMerged={refreshMergedVisit}
+        onBookAgain={props.onBookAgain}
         onBack={() => setClientOpen(false)}
       />
     );

@@ -698,6 +698,18 @@ function SalonDay(props: DayScreenProps) {
     return () => sub.remove();
   }, [actionsOpen]);
 
+  /** Task 223, N11: the new-visit form with the same client, service and specialist. */
+  const bookAgain =
+    rights && mayAddVisits(rights, mineId)
+      ? (next: NewVisitPreset) => {
+          setOpenId(null);
+          setMine(null);
+          setReportsOpen(false);
+          setPreset(next);
+          setAdding(true);
+        }
+      : undefined;
+
   function selectTab(id: MainTab) {
     setActionsOpen(false);
     setDetail(null);
@@ -740,6 +752,7 @@ function SalonDay(props: DayScreenProps) {
                     locale={props.locale}
                     salon={salon}
                     timeZone={props.timeZone}
+                    onBookAgain={bookAgain}
                     onBack={() => setTab('calendar')}
                   />
                 ),
@@ -1021,6 +1034,7 @@ function SalonDay(props: DayScreenProps) {
         today={today}
         timeZone={props.timeZone}
         team={staffList}
+        onBookAgain={bookAgain}
         onBack={() => setReportsOpen(false)}
         onOpenDay={(day) => {
           setDate(day);
@@ -1291,7 +1305,14 @@ function SalonDay(props: DayScreenProps) {
     if (mine === 'link')
       return <MyLinkScreen {...own} staff={staffList.find((person) => person.id === mineId)!} />;
     if (mine === 'clients')
-      return <MyClientsScreen {...own} locale={props.locale} timeZone={props.timeZone} />;
+      return (
+        <MyClientsScreen
+          {...own}
+          locale={props.locale}
+          timeZone={props.timeZone}
+          onBookAgain={bookAgain}
+        />
+      );
     return (
       <MyWaitlistScreen
         {...own}
@@ -1412,16 +1433,7 @@ function SalonDay(props: DayScreenProps) {
         ownStaffId={mineId}
         onBack={() => setOpenId(null)}
         onChanged={() => void load()}
-        onBookAgain={
-          rights && mayAddVisits(rights, mineId)
-            ? (next) => {
-                // Task 223: the new-visit form with the same client, service and specialist.
-                setOpenId(null);
-                setPreset(next);
-                setAdding(true);
-              }
-            : undefined
-        }
+        onBookAgain={bookAgain}
       />
     );
     if (!summaryOpen) return summaryDetail;

@@ -12564,6 +12564,60 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/customers/{customerId}/result-photos": {
+      "get": {
+        "description": "Own visits with the client; those of other specialists only with the right to work with them and with both viewClientHistory and viewClientNotes. Links work for an hour.",
+        "operationId": "CustomerPhotosController_list",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "customerId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerResultPhotos"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Private result photos of a client by visits at this location, newest first",
+        "tags": [
+          "customers"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/result-photos": {
       "get": {
         "operationId": "ResultPhotosController_list",
@@ -41403,6 +41457,117 @@
         },
         "required": [
           "id"
+        ],
+        "additionalProperties": false
+      },
+      "CustomerResultPhotos": {
+        "type": "object",
+        "properties": {
+          "visits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "appointmentId": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                },
+                "service": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                },
+                "staff": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "displayName"
+                  ],
+                  "additionalProperties": false
+                },
+                "mayChange": {
+                  "type": "boolean",
+                  "description": "Whether the caller may withdraw the consent and erase these photos"
+                },
+                "photos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string",
+                        "description": "Signed link to the picture, valid for an hour (for <img>)"
+                      },
+                      "contentType": {
+                        "type": "string"
+                      },
+                      "sizeBytes": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "createdAt": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string",
+                        "enum": [
+                          "before",
+                          "after"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "url",
+                      "contentType",
+                      "sizeBytes",
+                      "createdAt",
+                      "label"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "appointmentId",
+                "start",
+                "service",
+                "staff",
+                "mayChange",
+                "photos"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Visits with result photos at this location, newest first"
+          }
+        },
+        "required": [
+          "visits"
         ],
         "additionalProperties": false
       },

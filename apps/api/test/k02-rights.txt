@@ -305,6 +305,7 @@ GET /v1/organizations/:orgId/locations/:locationId/availability
 GET /v1/organizations/:orgId/locations/:locationId/calendar
 GET /v1/organizations/:orgId/locations/:locationId/counter-sales/clients
 GET /v1/organizations/:orgId/locations/:locationId/counter-sales/products
+GET /v1/organizations/:orgId/locations/:locationId/customers/:customerId/result-photos
 GET /v1/organizations/:orgId/locations/:locationId/day-sales
 GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers/:voucherId
 GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers/code/:code

@@ -179,6 +179,8 @@ export type PortfolioPhotos = (components['schemas']['PortfolioPhotos'][number] 
 export type LastVisit = components['schemas']['LastVisit'];
 /** N07: private photos of the result; signed links, valid for an hour. */
 export type ResultPhotoList = components['schemas']['ResultPhotoList'];
+/** N11: the same photos of one client, by visits. */
+export type ClientPhotoList = components['schemas']['CustomerResultPhotos'];
 export type VisitInvibWork = components['schemas']['VisitInvibWork'];
 export type InvibStyles = components['schemas']['InvibStyles'];
 export type InvibState = NonNullable<VisitInvibWork['work']>['state'];
@@ -1050,6 +1052,16 @@ export class BusinessApi {
   addResultPhoto(org: string, loc: string, id: string, label: 'before' | 'after', file: Upload) {
     const path = `${appointmentPath(org, loc, id)}/result-photos?label=${label}&consent=true`;
     return this.authed<ResultPhotoList['items'][number]>('POST', path, file);
+  }
+
+  /** The client withdrew the consent: all photos of the visit are erased, no new ones are taken. */
+  revokeResultPhotos(org: string, loc: string, id: string) {
+    return this.remove(`${appointmentPath(org, loc, id)}/result-photos`);
+  }
+
+  clientPhotos(org: string, loc: string, customer: string) {
+    const path = `/v1/organizations/${enc(org)}/locations/${enc(loc)}/customers/${enc(customer)}`;
+    return this.authed<ClientPhotoList>('GET', path + '/result-photos');
   }
 
   /** Task 80b: the client's example photos for the visit (whoever may see the visit). */

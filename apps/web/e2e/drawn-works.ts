@@ -47,9 +47,17 @@ export async function textSize(page: Page, { text }: Look, sample: Locator) {
   await page.addStyleTag({ content: `* { -webkit-text-size-adjust: ${text}% !important }` });
 }
 
-/** Nothing sticks out of the screen sideways, except inside rows that scroll by themselves. */
+/**
+ * Nothing sticks out of the screen sideways, except inside rows that scroll by themselves and the
+ * neighbouring tabs of the salon app, which wait beside the open one.
+ */
 export async function fitsScreen(page: Page) {
   const out = await page.evaluate(() => {
+    const waiting = '[role=tabpanel][aria-hidden=true]';
+    const beside = (el: Element) => {
+      const { left, right } = el.getBoundingClientRect();
+      return left >= innerWidth || right <= 0;
+    };
     const scrolls = (el: Element | null): boolean =>
       el !== null &&
       (/(auto|scroll)/.test(getComputedStyle(el).overflowX)
@@ -61,6 +69,7 @@ export async function fitsScreen(page: Page) {
         return box.width > 1 && box.height > 1 && (box.right > innerWidth + 1 || box.left < -1);
       })
       .filter((el) => !scrolls(el.parentElement))
+      .filter((el) => !el.closest(waiting) && !(beside(el) && el.querySelector(waiting)))
       .map((el) => `${el.tagName} ${(el.textContent ?? '').slice(0, 40)}`);
   });
   expect(out).toEqual([]);
