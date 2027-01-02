@@ -2282,11 +2282,13 @@ export const pl = {
     oldest: 'Najdłużej czeka (min)',
     failed: 'Niewysłane',
     sent24h: 'Wysłane w 24 h',
+    stuck:
+      'Wysyłka e-maili jest opóźniona. Najstarsza wiadomość czeka od {minutes} min. Sprawdź kolejkę i serwer poczty.',
     failedList: 'Niewysłane e-maile',
     retryAll: 'Wyślij wszystkie ponownie',
     retry: 'Wyślij ponownie',
     requeued: 'Wróciło do kolejki: {count}',
-    empty: 'Wszystkie e-maile zostały wysłane.',
+    empty: 'Brak e-maili do ponownego wysłania.',
     attempts: 'prób: {count}',
   },
   invite: {
