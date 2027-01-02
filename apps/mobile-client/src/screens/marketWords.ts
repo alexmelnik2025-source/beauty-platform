@@ -5,7 +5,7 @@ import { americanWords } from '../us';
 const marketWords = {
   pl: {
     apply: 'Zastosuj',
-    recommended: 'Polecane',
+    products: 'Produkty',
     saved: 'Ulubione produkty',
     save: 'Dodaj do ulubionych',
     unsave: 'Usuń z ulubionych',
@@ -43,7 +43,7 @@ const marketWords = {
   en: americanWords(
     {
       apply: 'Apply',
-      recommended: 'Recommended',
+      products: 'Products',
       saved: 'Favorite products',
       save: 'Save to favorites',
       unsave: 'Remove from favorites',
@@ -82,7 +82,7 @@ const marketWords = {
   ),
   uk: {
     apply: 'Застосувати',
-    recommended: 'Рекомендуємо',
+    products: 'Товари',
     saved: 'Обрані товари',
     save: 'Додати до обраного',
     unsave: 'Видалити з обраного',
@@ -119,7 +119,7 @@ const marketWords = {
   },
   ru: {
     apply: 'Применить',
-    recommended: 'Рекомендуем',
+    products: 'Товары',
     saved: 'Избранные товары',
     save: 'Добавить в избранное',
     unsave: 'Убрать из избранного',
@@ -156,7 +156,7 @@ const marketWords = {
   },
   tr: {
     apply: 'Uygula',
-    recommended: 'Önerilenler',
+    products: 'Ürünler',
     saved: 'Favori ürünler',
     save: 'Favorilere ekle',
     unsave: 'Favorilerden çıkar',
@@ -193,7 +193,7 @@ const marketWords = {
   },
   sq: {
     apply: 'Zbato',
-    recommended: 'Të rekomanduara',
+    products: 'Produkte',
     saved: 'Produktet e preferuara',
     save: 'Shto te të preferuarat',
     unsave: 'Hiq nga të preferuarat',
@@ -230,7 +230,7 @@ const marketWords = {
   },
   lt: {
     apply: 'Taikyti',
-    recommended: 'Rekomenduojame',
+    products: 'Prekės',
     saved: 'Mėgstamos prekės',
     save: 'Pridėti prie mėgstamų',
     unsave: 'Pašalinti iš mėgstamų',
@@ -267,7 +267,7 @@ const marketWords = {
   },
   de: {
     apply: 'Anwenden',
-    recommended: 'Empfohlen',
+    products: 'Produkte',
     saved: 'Lieblingsprodukte',
     save: 'Zu Favoriten hinzufügen',
     unsave: 'Aus Favoriten entfernen',
@@ -304,7 +304,7 @@ const marketWords = {
   },
   fr: {
     apply: 'Appliquer',
-    recommended: 'Recommandés',
+    products: 'Produits',
     saved: 'Produits favoris',
     save: 'Ajouter aux favoris',
     unsave: 'Retirer des favoris',
@@ -342,7 +342,7 @@ const marketWords = {
   es: americanWords(
     {
       apply: 'Aplicar',
-      recommended: 'Recomendados',
+      products: 'Productos',
       saved: 'Productos favoritos',
       save: 'Añadir a favoritos',
       unsave: 'Quitar de favoritos',
@@ -381,7 +381,7 @@ const marketWords = {
   ),
   it: {
     apply: 'Applica',
-    recommended: 'Consigliati',
+    products: 'Prodotti',
     saved: 'Prodotti preferiti',
     save: 'Aggiungi ai preferiti',
     unsave: 'Rimuovi dai preferiti',
@@ -418,7 +418,7 @@ const marketWords = {
   },
   pt: {
     apply: 'Aplicar',
-    recommended: 'Recomendados',
+    products: 'Produtos',
     saved: 'Produtos favoritos',
     save: 'Adicionar aos favoritos',
     unsave: 'Remover dos favoritos',
@@ -455,7 +455,7 @@ const marketWords = {
   },
   lv: {
     apply: 'Lietot',
-    recommended: 'Ieteiktie',
+    products: 'Preces',
     saved: 'Izlases preces',
     save: 'Pievienot izlasei',
     unsave: 'Dzēst no izlases',
@@ -492,7 +492,7 @@ const marketWords = {
   },
   et: {
     apply: 'Rakenda',
-    recommended: 'Soovitatud',
+    products: 'Tooted',
     saved: 'Lemmiktooted',
     save: 'Lisa lemmikutesse',
     unsave: 'Eemalda lemmikutest',
@@ -529,7 +529,7 @@ const marketWords = {
   },
   cs: {
     apply: 'Použít',
-    recommended: 'Doporučené',
+    products: 'Produkty',
     saved: 'Oblíbené produkty',
     save: 'Přidat do oblíbených',
     unsave: 'Odebrat z oblíbených',
@@ -566,7 +566,7 @@ const marketWords = {
   },
   sk: {
     apply: 'Použiť',
-    recommended: 'Odporúčané',
+    products: 'Produkty',
     saved: 'Obľúbené produkty',
     save: 'Pridať k obľúbeným',
     unsave: 'Odstrániť z obľúbených',
@@ -603,7 +603,7 @@ const marketWords = {
   },
   nl: {
     apply: 'Toepassen',
-    recommended: 'Aanbevolen',
+    products: 'Producten',
     saved: 'Favoriete producten',
     save: 'Aan favorieten toevoegen',
     unsave: 'Uit favorieten verwijderen',
@@ -640,7 +640,7 @@ const marketWords = {
   },
   ro: {
     apply: 'Aplică',
-    recommended: 'Recomandate',
+    products: 'Produse',
     saved: 'Produse favorite',
     save: 'Adaugă la favorite',
     unsave: 'Elimină de la favorite',
@@ -677,7 +677,7 @@ const marketWords = {
   },
   bg: {
     apply: 'Прилагане',
-    recommended: 'Препоръчани',
+    products: 'Продукти',
     saved: 'Любими продукти',
     save: 'Добавяне в любими',
     unsave: 'Премахване от любими',
@@ -714,7 +714,7 @@ const marketWords = {
   },
   hr: {
     apply: 'Primijeni',
-    recommended: 'Preporučeno',
+    products: 'Proizvodi',
     saved: 'Omiljeni proizvodi',
     save: 'Dodaj u favorite',
     unsave: 'Ukloni iz favorita',
@@ -751,7 +751,7 @@ const marketWords = {
   },
   sl: {
     apply: 'Uporabi',
-    recommended: 'Priporočeno',
+    products: 'Izdelki',
     saved: 'Priljubljeni izdelki',
     save: 'Dodaj med priljubljene',
     unsave: 'Odstrani iz priljubljenih',
@@ -788,7 +788,7 @@ const marketWords = {
   },
   da: {
     apply: 'Anvend',
-    recommended: 'Anbefalet',
+    products: 'Produkter',
     saved: 'Favoritvarer',
     save: 'Føj til favoritter',
     unsave: 'Fjern fra favoritter',
@@ -825,7 +825,7 @@ const marketWords = {
   },
   sv: {
     apply: 'Använd',
-    recommended: 'Rekommenderas',
+    products: 'Produkter',
     saved: 'Favoritprodukter',
     save: 'Lägg till i favoriter',
     unsave: 'Ta bort från favoriter',
@@ -862,7 +862,7 @@ const marketWords = {
   },
   fi: {
     apply: 'Käytä',
-    recommended: 'Suositellut',
+    products: 'Tuotteet',
     saved: 'Suosikkituotteet',
     save: 'Lisää suosikkeihin',
     unsave: 'Poista suosikeista',
@@ -899,7 +899,7 @@ const marketWords = {
   },
   el: {
     apply: 'Εφαρμογή',
-    recommended: 'Προτεινόμενα',
+    products: 'Προϊόντα',
     saved: 'Αγαπημένα προϊόντα',
     save: 'Προσθήκη στα αγαπημένα',
     unsave: 'Αφαίρεση από τα αγαπημένα',
@@ -936,7 +936,7 @@ const marketWords = {
   },
   hu: {
     apply: 'Alkalmazás',
-    recommended: 'Ajánlott',
+    products: 'Termékek',
     saved: 'Kedvenc termékek',
     save: 'Kedvencekhez adás',
     unsave: 'Eltávolítás a kedvencekből',
@@ -974,7 +974,7 @@ const marketWords = {
 } satisfies Record<
   Locale,
   Record<
-    | 'recommended'
+    | 'products'
     | 'saved'
     | 'save'
     | 'unsave'

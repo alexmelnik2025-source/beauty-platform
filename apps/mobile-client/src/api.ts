@@ -106,6 +106,7 @@ export type MarketCountry = MarketProfile['countries'][number];
 /** What a promo code makes of the price of a held time (services only). */
 export type PromoQuote = components['schemas']['PromoQuote'];
 export type ShopList = components['schemas']['PublicShopList'];
+export type MarketHome = components['schemas']['MarketHome'];
 export type ShopProduct = components['schemas']['PublicShopProduct'];
 export type ShopOffer = ShopProduct['offers'][number];
 /** Task A20L: the signed-in client's Market basket and the order made from it. */
@@ -1040,6 +1041,24 @@ export class ClientApi {
       market ? (this.token ?? undefined) : undefined,
       {},
       market?.signal,
+    );
+  }
+
+  /** N60: the Market home. Signed in, it also has what is this client's own. */
+  marketHome(
+    query: { country?: string; city?: string; near?: string },
+    signal: AbortSignal,
+  ): Promise<MarketHome> {
+    const params = new URLSearchParams(
+      Object.entries(query).filter((entry): entry is [string, string] => !!entry[1]),
+    );
+    return this.call<MarketHome>(
+      'GET',
+      `/v1/public/shop/home?${params}`,
+      undefined,
+      this.token ?? undefined,
+      {},
+      signal,
     );
   }
 

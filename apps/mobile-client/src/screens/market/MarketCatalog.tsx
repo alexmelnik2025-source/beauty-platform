@@ -34,6 +34,7 @@ import {
 } from './catalog';
 import { FilterScreen } from './FilterScreen';
 import type { MarketChoices } from './useMarketStock';
+import { BlockTitle } from './BlockTitle';
 import { Heart, ProductCard, ProductPhoto } from './ProductCard';
 import { themedStyles, useTheme } from '../../theme';
 
@@ -50,6 +51,14 @@ type CatalogState = typeof initialCatalog;
 type CatalogProps = {
   /** The way to the orders, shown on the Market home only. */
   orders?: React.ReactNode;
+  /** The blocks of the Market home. */
+  home?: React.ReactNode;
+  /** The whole catalogue waits behind "all". */
+  folded?: boolean;
+  /** Asks where the buyer is, when nobody knows. */
+  near?: React.ReactNode;
+  /** They hold something of this person, which goes before the categories. */
+  personal?: boolean;
   onMore?: () => void;
   blocked?: boolean;
   items: StockItem[];
@@ -119,6 +128,7 @@ export function BagIcon() {
 export function MarketCatalog(props: CatalogProps) {
   const { t, locale, items, choices, state, basket, saved, busy, failure } = props;
   const { category, query, savedOnly } = state;
+  const personal = !!props.personal;
   // Server search temporarily empties the list and may return just one price.
   // Keep the slider's original limits so even a single out-of-range offer stays excluded.
   const range = useMemo(() => {
@@ -205,10 +215,11 @@ export function MarketCatalog(props: CatalogProps) {
   useLayoutEffect(() => {
     actions.current = props;
   });
-  const featuredCount = home ? Math.min(6, visible.length) : 0;
+  const blocks = home && !!props.folded;
+  const featuredCount = blocks ? 0 : home ? Math.min(6, visible.length) : 0;
   const data = useMemo(
-    () => (featuredCount ? visible.slice(featuredCount) : visible),
-    [visible, featuredCount],
+    () => (blocks ? [] : featuredCount ? visible.slice(featuredCount) : visible),
+    [visible, featuredCount, blocks],
   );
   if (editing)
     return (
@@ -231,7 +242,7 @@ export function MarketCatalog(props: CatalogProps) {
         }}
       />
     );
-  const featured = home ? visible.slice(0, 6) : [];
+  const featured = visible.slice(0, featuredCount);
   const photoFor = (c: ShopCategory) =>
     items.find((item) => item.category === c && item.photoId)?.photoId;
   const hero = category && photoFor(category);
@@ -250,6 +261,25 @@ export function MarketCatalog(props: CatalogProps) {
       }
       saved={savedIds.has(item.id)}
     />
+  );
+  const chips = !!categories.length && (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      accessibilityLabel={t.shop.categoriesLabel}
+      contentContainerStyle={{ gap: 5 }}
+    >
+      {[null, ...categories].map((c) => (
+        <Chip
+          key={c ?? 'all'}
+          tight
+          label={c ? t.shop.categories[c] : t.shop.all}
+          pressed={!home && category === c}
+          onPress={() => update({ category: c === category ? null : c, all: true })}
+        />
+      ))}
+    </ScrollView>
   );
   // A row that already fits should leave horizontal swipes to the tab pager.
   const rail = (
@@ -278,7 +308,7 @@ export function MarketCatalog(props: CatalogProps) {
         <View style={[{ width: cardWidth }, large && { paddingTop: GAP }]}>{card(item)}</View>
       )}
       ListFooterComponent={
-        props.onMore ? (
+        props.onMore && !blocks ? (
           <View style={{ paddingTop: GAP }}>
             <Button kind="secondary" label={t.shop.more} onPress={props.onMore} />
           </View>
@@ -352,59 +382,27 @@ export function MarketCatalog(props: CatalogProps) {
               )}
             </Pressable>
           </View>
-          {!!categories.length && (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              accessibilityLabel={t.shop.categoriesLabel}
-              contentContainerStyle={{ gap: home ? 4 : 5 }}
-            >
-              {[null, ...categories].map((c) => {
-                const label = c ? t.shop.categories[c] : t.shop.all;
-                const choose = () => update({ category: c === category ? null : c, all: true });
-                if (!home)
-                  return (
-                    <Chip
-                      key={c ?? 'all'}
-                      tight
-                      label={label}
-                      pressed={category === c}
-                      onPress={choose}
-                    />
-                  );
-                const photo = c && photoFor(c);
-                return (
+          {(!home || !personal) && chips}
+          {home && props.home}
+          {home && props.near}
+          {home && personal && (
+            <View style={{ gap: 8 }}>
+              <BlockTitle
+                title={t.shop.categoriesLabel}
+                more={
                   <Pressable
-                    key={c ?? 'all'}
                     accessibilityRole="button"
-                    accessibilityLabel={label}
-                    aria-pressed={false}
-                    onPress={choose}
-                    style={[styles.collection, large && { maxWidth: availableWidth }]}
+                    onPress={() => update({ all: true })}
+                    style={styles.target}
                   >
-                    <View style={[styles.circle, !c && { backgroundColor: colors.accent }]}>
-                      {photo ? (
-                        <ProductPhoto id={photo} />
-                      ) : c ? (
-                        <Text allowFontScaling={false} style={styles.letter}>
-                          {label.charAt(0)}
-                        </Text>
-                      ) : (
-                        <View style={styles.squares}>
-                          {[0, 1, 2, 3].map((i) => (
-                            <View key={i} style={styles.square} />
-                          ))}
-                        </View>
-                      )}
-                    </View>
-                    <Text style={styles.collectionLabel}>{label}</Text>
+                    <Text style={styles.count}>{t.shop.all} ›</Text>
                   </Pressable>
-                );
-              })}
-            </ScrollView>
+                }
+              />
+              {chips}
+            </View>
           )}
-          {(items.length > 0 || brands.length > 0 || hasFilters || !!filters.price) && (
+          {!blocks && (items.length > 0 || brands.length > 0 || hasFilters || !!filters.price) && (
             <View style={{ gap: 10 }}>
               {!home && (
                 <MarketFilters {...controls}>
@@ -484,7 +482,7 @@ export function MarketCatalog(props: CatalogProps) {
                   aria-level={2}
                   style={[styles.section, large ? { maxWidth: '100%' } : { flex: 1 }]}
                 >
-                  {words.recommended}
+                  {words.products}
                 </Text>
                 <Pressable
                   accessibilityRole="button"
@@ -591,28 +589,6 @@ const styles = themedStyles(() => ({
     paddingVertical: 1,
   },
   badgeText: { fontSize: 12, color: colors.onAccent, fontWeight: '700', textAlign: 'center' },
-  collection: {
-    minWidth: 70,
-    maxWidth: 140,
-    paddingHorizontal: 4,
-    alignItems: 'center',
-    gap: 5,
-  },
-  squares: { width: 20, flexDirection: 'row', flexWrap: 'wrap', gap: 2 },
-  square: { width: 9, height: 9, backgroundColor: colors.onAccent },
-  circle: {
-    width: 62,
-    height: 62,
-    borderRadius: 31,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  letter: { color: colors.plain, fontSize: 23, fontWeight: '700' },
-  collectionLabel: { fontSize: 14, textAlign: 'center', color: colors.ink },
   filters: {
     width: 44,
     height: 44,

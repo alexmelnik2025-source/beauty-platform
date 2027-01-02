@@ -85,7 +85,7 @@ vi.mock(
   '../src/screens/market/guestStorage',
   () => import('../src/screens/market/guestStorage.native'),
 );
-vi.mock('../src/clientLocation', () => ({}));
+vi.mock('../src/clientLocation', () => ({ clientLocation: async () => null }));
 vi.mock('../src/QrView', () => ({ QrView: () => null }));
 vi.mock('../src/screens/SignInScreen', () => ({}));
 vi.mock('../src/screens/market/MarketCatalog', () => ({

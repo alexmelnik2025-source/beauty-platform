@@ -91,7 +91,7 @@ for (const width of [320, 390]) {
       await enlargeText(page.getByRole('heading', { name: 'Market', exact: true }), width);
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       const card = page.getByRole('button', { name: /^Pasta matowa,/ });
-      await expect(page.getByRole('heading', { name: 'Polecane' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Produkty' })).toBeVisible();
       await expect(card).toHaveCount(1);
       await expect(card).toContainText('od 72 zł');
       await expect(card).toContainText('w 3 salonach');

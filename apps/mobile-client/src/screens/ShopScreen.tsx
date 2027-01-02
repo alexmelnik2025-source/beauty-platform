@@ -52,6 +52,9 @@ import { quantityOf } from './market/sharedBasket';
 import { useSharedBasket } from './market/useSharedBasket';
 import { MarketCatalog, initialCatalog } from './market/MarketCatalog';
 import { MarketProduct } from './market/MarketProduct';
+import { homeBlocks, MarketHome, NearButton, VisitItems } from './market/MarketHome';
+import { homeRow, type HomeItem } from './market/homeItems';
+import { useMarketHome } from './market/useMarketHome';
 import { loadGuestBasket, saveGuestBasket } from './market/guestMarket';
 import {
   cardId,
@@ -252,6 +255,18 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
   const currency = profile?.countries.find((c) => c.country === country)?.currency;
   const pending = !!market && !profile && !market.error;
   const blocked = !!profile && !country && (!!profile.selection || profile.countries.length !== 1);
+  // Everything of the home leads here or to a product; the Market root closes it.
+  const [atVisit, setAtVisit] = useState(false);
+  const blocks = useMarketHome(api, {
+    country,
+    city: profile?.selection?.address?.city,
+    signedIn: props.signedIn,
+    active: props.active && !pending && !blocked,
+  });
+  const { home } = blocks;
+  const visit = atVisit ? home?.nextVisit : undefined;
+  const openItem = (item: HomeItem) =>
+    setOpen({ id: item.catalogProductId, offerId: item.productId });
   const [sheet, setSheet] = useState<{ gone?: string[] } | null>(null);
   const [open, setOpen] = useState<OpenCard | null>(
     props.initialCardId ? { id: props.initialCardId, offerId: '' } : null,
@@ -512,16 +527,67 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
             onAdd={(card, offer) => add(offer, offerRows(card, country))}
             onDelivery={(card, offer) => add(offer, offerRows(card, country), true)}
           />
+        ) : visit ? (
+          <ScrollView contentContainerStyle={{ padding: 16, gap: 8, paddingBottom: 48 }}>
+            <Button kind="link" label={t.shop.backToShop} onPress={() => setAtVisit(false)} />
+            <VisitItems
+              key={api.sessionId}
+              api={api}
+              visit={visit}
+              locale={locale}
+              t={t}
+              onOpen={openItem}
+            />
+          </ScrollView>
         ) : null}
         {/* Keep the virtualized list and its scroll position while viewing a product. */}
         {!ticket && !showOrders && (
-          <View style={{ flex: 1, display: open && !pending && !blocked ? 'none' : 'flex' }}>
+          <View
+            style={{
+              flex: 1,
+              display: (open && !pending && !blocked) || visit ? 'none' : 'flex',
+            }}
+          >
             <MarketCatalog
               // A failed read must stay reachable: its message and retry are on the orders screen.
               orders={
                 (orders.rows.length > 0 || !!orders.failure) && (
                   <OrdersRow locale={locale} count={orders.count} onPress={tabs.onOrders} />
                 )
+              }
+              personal={homeBlocks(home).personal}
+              folded={homeBlocks(home).personal || blocks.waiting}
+              home={
+                homeBlocks(home).any ? (
+                  <MarketHome
+                    home={home!}
+                    locale={locale}
+                    t={t}
+                    onVisit={() => setAtVisit(true)}
+                    actions={{
+                      basket: chosen,
+                      saved: saved.ids,
+                      onSave: saved.toggle,
+                      onOpen: openItem,
+                      onToggle: (item) => {
+                        const row = homeRow(item, country);
+                        void change(row.id, [row], inBasket(chosen, row.offers[0]!) ? 0 : 1);
+                      },
+                    }}
+                  />
+                ) : blocks.waiting ? (
+                  <ActivityIndicator accessibilityLabel={t.loading} color={colors.ink} />
+                ) : undefined
+              }
+              near={
+                blocks.askNear && !blocked ? (
+                  <NearButton
+                    locale={locale}
+                    locating={blocks.locating}
+                    refused={blocks.refused}
+                    onPress={blocks.askNear}
+                  />
+                ) : undefined
               }
               t={t}
               locale={locale}
@@ -551,7 +617,15 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
               }}
               onCart={() => setSheet({})}
               // Under the basket or a product the catalogue must not enable the root tab swipe.
-              onBack={sheet ? closeSheet : open ? () => setOpen(null) : props.onBack}
+              onBack={
+                sheet
+                  ? closeSheet
+                  : open
+                    ? () => setOpen(null)
+                    : visit
+                      ? () => setAtVisit(false)
+                      : props.onBack
+              }
               onRetry={stock.retry}
             />
           </View>
