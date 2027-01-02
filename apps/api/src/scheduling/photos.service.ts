@@ -1,12 +1,14 @@
 import sharp from 'sharp';
-import { workFields, workPhoto } from './profile-photos.schemas';
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { ownWork, ownWorkFields } from './profile-photos.schemas';
+import { isSigned, PUBLIC_PHOTO } from '../invib/visible';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Request } from 'express';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import type { PhotoResponse } from '../common/system.responses';
-import type { Prisma } from '../generated/prisma/client';
+import { APP_CONFIG, type AppConfig } from '../config/config';
+import type { PhotoCopyKind, Prisma } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -159,6 +161,7 @@ export class PhotosService {
     private readonly prisma: PrismaService,
     private readonly access: LocationAccessService,
     private readonly audit: AuditService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   async profile(m: MembershipContext, locationId: string) {
@@ -232,10 +235,10 @@ export class PhotosService {
     await this.findStaff(locationId, artistId);
     const rows = await this.prisma.photo.findMany({
       where: { locationId, artistId },
-      select: workFields,
+      select: ownWorkFields,
       orderBy: { createdAt: 'asc' },
     });
-    return rows.map(workPhoto);
+    return rows.map((row) => ownWork(row, this.config.JWT_ACCESS_SECRET));
   }
 
   /** N22: the works of the whole team at once; the salon's own list, not a second storage. */
@@ -249,7 +252,7 @@ export class PhotosService {
         active: true,
         userId: true,
         photo: { select: { id: true } },
-        portfolio: { select: workFields, orderBy: { createdAt: 'asc' } },
+        portfolio: { select: ownWorkFields, orderBy: { createdAt: 'asc' } },
       },
       orderBy: [{ active: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
     });
@@ -259,7 +262,7 @@ export class PhotosService {
       photoUrl: s.photo && photoUrl(s.photo.id),
       active: s.active,
       editable: m.role !== 'staff' || s.userId === userId,
-      works: s.portfolio.map(workPhoto),
+      works: s.portfolio.map((row) => ownWork(row, this.config.JWT_ACCESS_SECRET)),
     }));
   }
 
@@ -456,13 +459,35 @@ export class PhotosService {
   }
 
   /** The picture itself, for the public link. */
-  async file(photoId: string): Promise<{ contentType: string; data: Uint8Array }> {
-    const photo = await this.prisma.photo.findUnique({
-      where: { id: photoId, staged: false },
-      select: { contentType: true, data: true },
+  /**
+   * A picture, or a copy of it. Without a signature only what everybody may see; whether it may be
+   * kept long depends on whether it can be taken back.
+   */
+  async file(
+    photoId: string,
+    { copy, exp, sig }: { copy?: PhotoCopyKind; exp?: string; sig?: string } = {},
+  ): Promise<{ contentType: string; data: Uint8Array; cache: 'year' | 'minutes' | 'none' }> {
+    const signed = sig !== undefined && isSigned(this.config.JWT_ACCESS_SECRET, photoId, exp, sig);
+    const photo = await this.prisma.photo.findFirst({
+      where: { id: photoId, ...(signed ? { staged: false } : PUBLIC_PHOTO) },
+      select: {
+        contentType: true,
+        data: !copy,
+        artistId: true,
+        copies: copy ? { where: { kind: copy }, select: { contentType: true, data: true } } : false,
+      },
     });
-    if (!photo) throw notFound('Photo');
-    return photo;
+    // The whole photo stands in for a small copy that was never made.
+    const file = copy ? photo?.copies?.[0] : photo;
+    if (!photo || !file) {
+      if (photo && copy === 'small') return this.file(photoId, { exp, sig });
+      throw notFound('Photo');
+    }
+    return {
+      contentType: file.contentType,
+      data: file.data,
+      cache: signed ? 'none' : photo.artistId ? 'minutes' : 'year',
+    };
   }
 
   private async findStaff(locationId: string, staffId: string): Promise<void> {

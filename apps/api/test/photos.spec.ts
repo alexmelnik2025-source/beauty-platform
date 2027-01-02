@@ -516,6 +516,7 @@ describe('salon profile photos', () => {
         url: '/v1/public/photos/' + mine.id,
         caption: 'Fade',
         serviceName: service.name,
+        invib: null,
       });
     }
     expect((await read(artist)).map((s) => s.editable)).toEqual([true, false, false]);

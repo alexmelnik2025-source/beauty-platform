@@ -81,7 +81,12 @@ const STEPS = [2, 5, 14];
 const KM_IN_DEGREE = 111.195;
 
 /** The client's place, a radius and a part of the map, before anything else is compared. */
-function placeScope({ near, radiusKm, beyondKm, bounds }: Conditions): Prisma.Sql[] {
+export function placeScope({
+  near,
+  radiusKm,
+  beyondKm,
+  bounds,
+}: Pick<Conditions, 'near' | 'radiusKm' | 'beyondKm' | 'bounds'>): Prisma.Sql[] {
   const and: Prisma.Sql[] = [];
   if (bounds) {
     and.push(Prisma.sql`l.latitude BETWEEN ${bounds.south} AND ${bounds.north}`);

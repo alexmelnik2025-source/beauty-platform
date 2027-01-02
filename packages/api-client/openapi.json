@@ -6081,7 +6081,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PortfolioPhotos"
+                  "$ref": "#/components/schemas/OwnPortfolio"
                 }
               }
             }
@@ -6548,7 +6548,7 @@
     },
     "/v1/public/photos/{photoId}": {
       "get": {
-        "description": "A new photo always gets a new link, so browsers may keep it for a year.",
+        "description": "A new photo always gets a new link, so browsers may keep it for a year; works of specialists only for minutes, because their client may take the consent back.",
         "operationId": "PublicPhotosController_get",
         "parameters": [
           {
@@ -6556,6 +6556,34 @@
             "required": true,
             "in": "path",
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sig",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exp",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "copy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "small",
+                "before"
+              ],
               "type": "string"
             }
           }
@@ -6568,6 +6596,732 @@
         "summary": "A salon or staff photo",
         "tags": [
           "public"
+        ]
+      }
+    },
+    "/v1/public/invib/styles": {
+      "get": {
+        "description": "With `q`, only haircuts whose name in any language has the typed words.",
+        "operationId": "PublicInvibController_styles",
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "locale",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "pl",
+                "uk",
+                "ru",
+                "en",
+                "tr",
+                "sq",
+                "lt",
+                "de",
+                "fr",
+                "es",
+                "it",
+                "pt",
+                "lv",
+                "et",
+                "cs",
+                "sk",
+                "nl",
+                "ro",
+                "bg",
+                "hr",
+                "sl",
+                "da",
+                "sv",
+                "fi",
+                "el",
+                "hu"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvibStyles"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The ready list of haircuts, in the language asked for",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/v1/public/invib": {
+      "get": {
+        "operationId": "PublicInvibController_feed",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "city",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "radiusKm",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "latitude",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "longitude",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "style",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "taper_fade",
+                "low_taper",
+                "low_fade",
+                "mid_fade",
+                "high_fade",
+                "skin_fade",
+                "buzz_cut",
+                "crop",
+                "undercut",
+                "mullet",
+                "pompadour",
+                "slick_back",
+                "bob",
+                "pixie",
+                "balayage",
+                "ombre",
+                "side_part",
+                "beard",
+                "layers",
+                "fringe",
+                "long_hair",
+                "curls",
+                "highlights",
+                "hair_color",
+                "updo",
+                "braids",
+                "kids",
+                "nails",
+                "brows",
+                "lashes",
+                "makeup"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvibFeed"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The feed: photos only, the newest first",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/v1/public/invib/{workId}": {
+      "get": {
+        "operationId": "PublicInvibController_work",
+        "parameters": [
+          {
+            "name": "workId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "latitude",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "longitude",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "locale",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "pl",
+                "uk",
+                "ru",
+                "en",
+                "tr",
+                "sq",
+                "lt",
+                "de",
+                "fr",
+                "es",
+                "it",
+                "pt",
+                "lv",
+                "et",
+                "cs",
+                "sk",
+                "nl",
+                "ro",
+                "bg",
+                "hr",
+                "sl",
+                "da",
+                "sv",
+                "fi",
+                "el",
+                "hu"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvibWork"
+                }
+              }
+            }
+          }
+        },
+        "summary": "One work: the service, its author and the salon",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/invib": {
+      "get": {
+        "operationId": "VisitInvibController_get",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitInvibWork"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The work of this visit, and whether one can be added",
+        "tags": [
+          "invib"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/invib/photo": {
+      "put": {
+        "description": "409 VISIT_NOT_DONE, WORK_EXISTS (already sent), CLIENT_REFUSED (not asked twice) or PORTFOLIO_FULL.",
+        "operationId": "VisitInvibController_photo",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The picture itself (not a form), at most 3 MB",
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitInvibWork"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The photo of the work (a draft: nobody is asked yet)",
+        "tags": [
+          "invib"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/invib/before": {
+      "put": {
+        "operationId": "VisitInvibController_before",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The picture itself (not a form), at most 3 MB",
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitInvibWork"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The \"before\" photo of a draft",
+        "tags": [
+          "invib"
+        ]
+      },
+      "delete": {
+        "operationId": "VisitInvibController_removeBefore",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitInvibWork"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove the \"before\" photo of a draft",
+        "tags": [
+          "invib"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/invib/ask": {
+      "post": {
+        "description": "409 CLIENT_HAS_NO_ACCOUNT: the client agrees in the app. Repeating asks once.",
+        "operationId": "VisitInvibController_ask",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "style": {
+                    "type": "string",
+                    "enum": [
+                      "taper_fade",
+                      "low_taper",
+                      "low_fade",
+                      "mid_fade",
+                      "high_fade",
+                      "skin_fade",
+                      "buzz_cut",
+                      "crop",
+                      "undercut",
+                      "mullet",
+                      "pompadour",
+                      "slick_back",
+                      "bob",
+                      "pixie",
+                      "balayage",
+                      "ombre",
+                      "side_part",
+                      "beard",
+                      "layers",
+                      "fringe",
+                      "long_hair",
+                      "curls",
+                      "highlights",
+                      "hair_color",
+                      "updo",
+                      "braids",
+                      "kids",
+                      "nails",
+                      "brows",
+                      "lashes",
+                      "makeup"
+                    ]
+                  },
+                  "traits": {
+                    "default": [],
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "straight",
+                        "wavy",
+                        "curly",
+                        "short",
+                        "medium",
+                        "long",
+                        "natural",
+                        "texture"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "style"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitInvibWork"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Name the haircut and ask the client for the consent",
+        "tags": [
+          "invib"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/invib/settings": {
+      "get": {
+        "operationId": "SalonInvibController_settings",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvibSettings"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "invib"
+        ]
+      },
+      "put": {
+        "operationId": "SalonInvibController_setSettings",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "review": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "review"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvibSettings"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Look at works before they are shown (owner)",
+        "tags": [
+          "invib"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/invib/works/{workId}/approve": {
+      "post": {
+        "operationId": "SalonInvibController_approve",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Show a work that waits for the salon (owner, manager)",
+        "tags": [
+          "invib"
         ]
       }
     },
@@ -17566,6 +18320,140 @@
           }
         ],
         "summary": "Cancel a search alert (no error if it is not there)",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/invib": {
+      "get": {
+        "operationId": "ClientInvibController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientInvibWorks"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Photos I was asked about, and my answers",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/invib/{workId}/consent": {
+      "put": {
+        "description": "Taking it back hides the photo at once. The visit is not affected.",
+        "operationId": "ClientInvibController_answer",
+        "parameters": [
+          {
+            "name": "workId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "agree": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "agree"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Agree, refuse, or take the consent back",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/reports": {
+      "post": {
+        "description": "Once about one photo; 10 complaints in 24 hours, then 429.",
+        "operationId": "ClientReportsController_add",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "photoId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "no_consent",
+                      "not_own",
+                      "offensive",
+                      "false_content",
+                      "spam",
+                      "other"
+                    ]
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "photoId",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Complain about a photo everybody sees",
         "tags": [
           "client app"
         ]
@@ -33567,6 +34455,40 @@
             },
             "description": "Specialists the client marked as favorite"
           },
+          "invibWorks": {
+            "description": "Photos from visits the client was asked to let show in InVib",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "specialist": {
+                  "type": "string"
+                },
+                "salon": {
+                  "type": "string"
+                },
+                "answer": {
+                  "type": "string"
+                },
+                "askedAt": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "answeredAt": {
+                  "nullable": true,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "specialist",
+                "salon",
+                "answer",
+                "askedAt",
+                "answeredAt"
+              ],
+              "additionalProperties": false
+            }
+          },
           "searchAlerts": {
             "type": "array",
             "items": {
@@ -33939,6 +34861,75 @@
                 "addedAt",
                 "timezone",
                 "todayHours"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "ClientInvibWorks": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "asked",
+                    "refused",
+                    "withdrawn",
+                    "given"
+                  ]
+                },
+                "specialistName": {
+                  "type": "string"
+                },
+                "salonName": {
+                  "type": "string"
+                },
+                "serviceName": {
+                  "type": "string"
+                },
+                "visitDate": {
+                  "type": "string",
+                  "description": "Salon’s local date, for the client only"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "beforeUrl": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "askedAt": {
+                  "type": "string"
+                },
+                "answeredAt": {
+                  "nullable": true,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "state",
+                "specialistName",
+                "salonName",
+                "serviceName",
+                "visitDate",
+                "url",
+                "beforeUrl",
+                "askedAt",
+                "answeredAt"
               ],
               "additionalProperties": false
             }
@@ -41729,6 +42720,368 @@
         ],
         "additionalProperties": false
       },
+      "InvibFeed": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "smallUrl": {
+                  "type": "string",
+                  "description": "At most 480 px wide"
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Of the whole photo: for its place before it is loaded"
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "smallUrl",
+                "width",
+                "height"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "InvibSettings": {
+        "type": "object",
+        "properties": {
+          "review": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "review"
+        ],
+        "additionalProperties": false
+      },
+      "InvibStyles": {
+        "type": "object",
+        "properties": {
+          "styles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "traits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "styles",
+          "traits"
+        ],
+        "additionalProperties": false
+      },
+      "InvibWork": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "smallUrl": {
+            "type": "string",
+            "description": "At most 480 px wide"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Of the whole photo: for its place before it is loaded"
+          },
+          "height": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "photoId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "beforeUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "style": {
+            "nullable": true,
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "traits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "service": {
+            "nullable": true,
+            "description": "Null: the specialist does not do it any more",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "durationMinutes": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "priceGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "durationMinutes",
+              "priceGrosze"
+            ],
+            "additionalProperties": false
+          },
+          "specialist": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "handle": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "photoUrl": {
+                "nullable": true,
+                "type": "string"
+              },
+              "rating": {
+                "nullable": true,
+                "type": "number"
+              },
+              "reviewCount": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "id",
+              "handle",
+              "name",
+              "photoUrl",
+              "rating",
+              "reviewCount"
+            ],
+            "additionalProperties": false
+          },
+          "salon": {
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "city": {
+                "type": "string"
+              },
+              "currency": {
+                "type": "string"
+              },
+              "timezone": {
+                "type": "string"
+              },
+              "distanceKm": {
+                "nullable": true,
+                "type": "number"
+              }
+            },
+            "required": [
+              "slug",
+              "name",
+              "city",
+              "currency",
+              "timezone",
+              "distanceKm"
+            ],
+            "additionalProperties": false
+          },
+          "others": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "smallUrl": {
+                  "type": "string",
+                  "description": "At most 480 px wide"
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Of the whole photo: for its place before it is loaded"
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "smallUrl",
+                "width",
+                "height"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Other works of the specialist"
+          },
+          "similar": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "smallUrl": {
+                  "type": "string",
+                  "description": "At most 480 px wide"
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Of the whole photo: for its place before it is loaded"
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "specialistName": {
+                  "type": "string"
+                },
+                "priceGrosze": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "currency": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "smallUrl",
+                "width",
+                "height",
+                "specialistName",
+                "priceGrosze",
+                "currency"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The same haircut by others"
+          }
+        },
+        "required": [
+          "id",
+          "smallUrl",
+          "width",
+          "height",
+          "photoId",
+          "url",
+          "beforeUrl",
+          "style",
+          "traits",
+          "service",
+          "specialist",
+          "salon",
+          "others",
+          "similar"
+        ],
+        "additionalProperties": false
+      },
       "Invitation": {
         "type": "object",
         "properties": {
@@ -47988,6 +49341,60 @@
           "sentLast24h"
         ],
         "additionalProperties": false
+      },
+      "OwnPortfolio": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "caption": {
+              "type": "string"
+            },
+            "serviceName": {
+              "type": "string"
+            },
+            "invib": {
+              "nullable": true,
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "asked",
+                    "refused",
+                    "withdrawn",
+                    "review",
+                    "shown",
+                    "hidden"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "state"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "id",
+            "url",
+            "caption",
+            "serviceName",
+            "invib"
+          ],
+          "additionalProperties": false
+        }
       },
       "PermissionCatalog": {
         "type": "object",
@@ -58833,13 +60240,40 @@
                   },
                   "serviceName": {
                     "type": "string"
+                  },
+                  "invib": {
+                    "nullable": true,
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "draft",
+                          "asked",
+                          "refused",
+                          "withdrawn",
+                          "review",
+                          "shown",
+                          "hidden"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "state"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
                   "id",
                   "url",
                   "caption",
-                  "serviceName"
+                  "serviceName",
+                  "invib"
                 ],
                 "additionalProperties": false
               }
@@ -60454,6 +61888,88 @@
           "tier",
           "applied",
           "available"
+        ],
+        "additionalProperties": false
+      },
+      "VisitInvibWork": {
+        "type": "object",
+        "properties": {
+          "work": {
+            "nullable": true,
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "draft",
+                  "asked",
+                  "refused",
+                  "withdrawn",
+                  "review",
+                  "shown",
+                  "hidden"
+                ]
+              },
+              "style": {
+                "nullable": true,
+                "type": "string"
+              },
+              "traits": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "url": {
+                "nullable": true,
+                "type": "string"
+              },
+              "beforeUrl": {
+                "nullable": true,
+                "type": "string"
+              },
+              "askedAt": {
+                "nullable": true,
+                "type": "string"
+              },
+              "answeredAt": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "state",
+              "style",
+              "traits",
+              "url",
+              "beforeUrl",
+              "askedAt",
+              "answeredAt"
+            ],
+            "additionalProperties": false
+          },
+          "canAdd": {
+            "type": "boolean"
+          },
+          "why": {
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "visit_not_done",
+              "no_account",
+              "refused",
+              "exists"
+            ]
+          }
+        },
+        "required": [
+          "work",
+          "canAdd",
+          "why"
         ],
         "additionalProperties": false
       },

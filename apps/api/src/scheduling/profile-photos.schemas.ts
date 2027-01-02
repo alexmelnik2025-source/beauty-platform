@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { responseSchema } from '../common/openapi';
+import { photoLink, WORK_STATES, workState } from '../invib/visible';
+import type { InvibConsent } from '../generated/prisma/client';
 
 export const portfolioQuery = z.object({
   serviceId: z.uuid(),
@@ -12,6 +14,11 @@ const workSchema = z.strictObject({
   caption: z.string(),
   serviceName: z.string(),
 });
+/** The salon's own view: also works nobody else sees yet, with their state in InVib. */
+const ownWorkSchema = workSchema.extend({
+  invib: z.strictObject({ id: z.string(), state: z.enum(WORK_STATES) }).nullable(),
+});
+export const ownPortfolioSchema = responseSchema('OwnPortfolio', z.array(ownWorkSchema));
 export const portfolioSchema = responseSchema('PortfolioPhotos', z.array(workSchema));
 /** N22: every specialist of the salon with their works, for "Zdjęcia" of the salon's app. */
 export const teamPortfolioSchema = responseSchema(
@@ -25,7 +32,7 @@ export const teamPortfolioSchema = responseSchema(
       active: z.boolean(),
       /** Whether the person asking may add and remove works here. */
       editable: z.boolean(),
-      works: z.array(workSchema),
+      works: z.array(ownWorkSchema),
     }),
   ),
 );
@@ -41,9 +48,35 @@ export function workPhoto(row: {
 }) {
   return {
     id: row.id,
-    url: `/v1/public/photos/${row.id}`,
+    url: photoLink(row.id),
     caption: row.caption ?? '',
     serviceName: row.exampleService?.name ?? '',
+  };
+}
+export const ownWorkFields = {
+  ...workFields,
+  hiddenAt: true,
+  invib: { select: { id: true, consent: true, approvedAt: true, personId: true } },
+} as const;
+/** With a signed link: a photo that waits for the client has no public one. */
+export function ownWork(
+  row: Parameters<typeof workPhoto>[0] & {
+    hiddenAt: Date | null;
+    invib: {
+      id: string;
+      consent: InvibConsent;
+      approvedAt: Date | null;
+      personId: string | null;
+    } | null;
+  },
+  secret: string,
+) {
+  const state = row.invib && workState(row.invib, row);
+  const open = !row.hiddenAt && (!state || state === 'shown');
+  return {
+    ...workPhoto(row),
+    url: photoLink(row.id, undefined, open ? undefined : secret),
+    invib: row.invib && { id: row.invib.id, state: state! },
   };
 }
 export const profileSchema = responseSchema(

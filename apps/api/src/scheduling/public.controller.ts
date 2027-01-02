@@ -26,6 +26,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { salonLanguages } from './salon-languages';
 import { durationRange, priceRange } from './staff-prices';
 import { SmsService } from '../sms/sms.service';
+import { PUBLIC_PHOTO } from '../invib/visible';
 import { AvailabilityService } from './availability.service';
 import { workFields, workPhoto } from './profile-photos.schemas';
 import { photoUrl, salonGallery } from './photos.service';
@@ -123,6 +124,7 @@ export class PublicLocationsController {
             select: { serviceId: true, priceGrosze: true, durationMinutes: true },
           },
           portfolio: {
+            where: PUBLIC_PHOTO,
             select: workFields,
             orderBy: { createdAt: 'asc' },
           },

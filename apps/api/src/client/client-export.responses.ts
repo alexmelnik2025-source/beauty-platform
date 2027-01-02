@@ -212,6 +212,18 @@ export const clientExportSchema = responseSchema(
     favoriteSpecialists: z
       .array(z.strictObject({ specialist: z.string(), salon: z.string(), since: z.string() }))
       .describe('Specialists the client marked as favorite'),
+    invibWorks: z
+      .array(
+        z.strictObject({
+          specialist: z.string(),
+          salon: z.string(),
+          answer: z.string(),
+          askedAt: z.string().nullable(),
+          answeredAt: z.string().nullable(),
+        }),
+      )
+      .optional()
+      .describe('Photos from visits the client was asked to let show in InVib'),
     searchAlerts: z
       .array(
         z.strictObject({

@@ -42,7 +42,13 @@ vi.mock('react-native', async () => {
 vi.mock('expo-image-picker', () => ({}));
 
 const t = DICTIONARIES.pl;
-const work = (id: string) => ({ id, url: '/' + id, caption: 'Taper ' + id, serviceName: 'Cut' });
+const work = (id: string) => ({
+  id,
+  url: '/' + id,
+  caption: 'Taper ' + id,
+  serviceName: 'Cut',
+  invib: null,
+});
 const person = (name: string, more: Partial<TeamPortfolio[number]> = {}) => ({
   staffId: name,
   name,

@@ -803,6 +803,9 @@ model LocationDrink {
 
 /// A salon / branch. Booking settings live here.
 model Location {
+  /// N23: the owner looks at a work after the client's consent, before it is shown.
+  invibReview Boolean     @default(false) @map("invib_review")
+  invibWorks  InvibWork[]
   warehouse                   Warehouse?
   /// Kept in step with settlementMode for the previous server release; do not read it.
   controlledAccounting        Boolean           @default(false) @map("controlled_accounting")
@@ -1008,6 +1011,7 @@ model ServiceCategory {
 
 /// A person who performs services at a location. May or may not have a user account.
 model StaffMember {
+  invibWorks InvibWork[]
   creditedSales             ProductSale[]
   recommendations           ProductReservation[]
   shiftSettlements          ShiftSettlement[]
@@ -1114,6 +1118,12 @@ model Photo {
   staff          StaffMember?    @relation(fields: [staffId], references: [id], onDelete: Cascade)
   catalogProduct CatalogProduct? @relation(fields: [catalogProductId], references: [id], onDelete: Cascade)
 
+  /// N23: taken off every public page by the platform; the picture itself stays.
+  hiddenAt DateTime?       @map("hidden_at") @db.Timestamptz(3)
+  invib    InvibWork?
+  copies   PhotoCopy[]
+  reports  ContentReport[]
+
   @@index([galleryCardId])
   @@index([artistId])
   @@index([locationId])
@@ -1138,6 +1148,105 @@ model VisitPhoto {
   @@index([appointmentId])
   @@index([locationId])
   @@map("visit_photo")
+}
+
+/// N23: smaller copies of a work's photo and its "before" picture, next to the photo itself.
+model PhotoCopy {
+  photoId     String        @map("photo_id") @db.Uuid
+  kind        PhotoCopyKind
+  contentType String        @map("content_type")
+  data        Bytes
+
+  photo Photo @relation(fields: [photoId], references: [id], onDelete: Cascade)
+
+  @@id([photoId, kind])
+  @@map("photo_copy")
+}
+
+enum PhotoCopyKind {
+  small
+  before
+
+  @@map("photo_copy_kind")
+}
+
+/// N23: a work from a visit, shown in InVib and on the specialist's pages only while the client
+/// of that visit agrees. One for a visit; the row outlives the photo, so that a client who
+/// refused is not asked about the same visit again.
+model InvibWork {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  appointmentId  String       @unique @map("appointment_id") @db.Uuid
+  locationId     String       @map("location_id") @db.Uuid
+  staffId        String       @map("staff_id") @db.Uuid
+  photoId        String?      @unique @map("photo_id") @db.Uuid
+  /// The client's account; null = it was deleted, and nothing may be shown.
+  personId       String?      @map("person_id") @db.Uuid
+  /// A key of the ready list of haircuts (src/invib/styles.ts) and of its features.
+  style          String?
+  traits         String[]     @default([])
+  width          Int
+  height         Int
+  consent        InvibConsent @default(draft)
+  /// Which words the client agreed to.
+  consentVersion String?      @map("consent_version")
+  askedAt        DateTime?    @map("asked_at") @db.Timestamptz(3)
+  answeredAt     DateTime?    @map("answered_at") @db.Timestamptz(3)
+  /// The salon's own check, when the owner switched it on; otherwise set with the consent.
+  approvedAt     DateTime?    @map("approved_at") @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  location    Location    @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  staff       StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  photo       Photo?      @relation(fields: [photoId], references: [id], onDelete: SetNull)
+  person      Person?     @relation(fields: [personId], references: [id], onDelete: SetNull)
+
+  @@index([approvedAt(sort: Desc), id(sort: Desc)])
+  @@index([locationId])
+  @@index([staffId])
+  @@index([personId])
+  @@map("invib_work")
+}
+
+enum InvibConsent {
+  draft
+  asked
+  given
+  refused
+  withdrawn
+
+  @@map("invib_consent")
+}
+
+/// N23, N97: a complaint about something public. One list for everything; a platform
+/// administrator decides.
+model ContentReport {
+  id               String       @id @default(uuid(7)) @db.Uuid
+  photoId          String?      @map("photo_id") @db.Uuid
+  /// Whoever complained: an account of the client app.
+  reporterPersonId String?      @map("reporter_person_id") @db.Uuid
+  reason           ReportReason
+  text             String?      @db.VarChar(500)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  photo          Photo?  @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  reporterPerson Person? @relation(fields: [reporterPersonId], references: [id], onDelete: SetNull)
+
+  @@unique([photoId, reporterPersonId])
+  @@index([reporterPersonId, createdAt])
+  @@index([createdAt])
+  @@map("content_report")
+}
+
+enum ReportReason {
+  no_consent
+  not_own
+  offensive
+  false_content
+  spam
+  other
+
+  @@map("report_reason")
 }
 
 model StaffService {
@@ -1352,6 +1461,7 @@ model ConsentRecord {
 /// No two held/confirmed rows of one staff member may overlap: enforced by the
 /// exclusion constraint "appointment_no_overlap" (see the migration).
 model Appointment {
+  invibWork      InvibWork?
   recommendation Recommendation?
   autoCompletedAt        DateTime?         @map("auto_completed_at") @db.Timestamptz(3)
   reservedBonusGrosze    Int               @default(0) @map("reserved_bonus_grosze")
@@ -1703,6 +1813,8 @@ model Person {
   favorites   ClientFavorite[]
   favoriteStaff ClientFavoriteStaff[]
   searchAlerts  SearchAlert[]
+  invibWorks    InvibWork[]
+  reports       ContentReport[]
   marketFavorites MarketFavorite[]
   marketFavoriteImports MarketFavoriteImport[]
   market      ClientMarket?

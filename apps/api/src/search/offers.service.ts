@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { sameText } from '../common/same-text';
 import { PrismaService } from '../prisma/prisma.service';
 import { PUBLIC_REVIEW_WHERE } from '../reviews/took-place';
+import { PUBLIC_PHOTO } from '../invib/visible';
 import { photoUrl } from '../scheduling/photos.service';
 import { CATALOGUE } from '../scheduling/public-directory.controller';
 import { anySalon, offerWords, withoutSkills } from '../scheduling/search-words';
@@ -240,6 +241,7 @@ export class OffersService {
           languages: true,
           photo: { select: { id: true } },
           portfolio: {
+            where: PUBLIC_PHOTO,
             select: { id: true, caption: true, exampleServiceId: true },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           },

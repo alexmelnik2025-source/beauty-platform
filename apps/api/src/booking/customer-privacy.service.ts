@@ -332,6 +332,9 @@ export class CustomerPrivacyService {
         [{ path: 'upcoming', message: String(upcoming) }],
       );
     }
+    // N23: photos of the client's visits go with the consent to show them.
+    await tx.photo.deleteMany({ where: { invib: { appointment: { customerId } } } });
+    await tx.invibWork.deleteMany({ where: { appointment: { customerId } } });
     const erasedCard = {
       name: ANONYMIZED_NAME,
       phone: '',

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { notFound } from '../common/app-exception';
 import { hashToken } from '../common/crypto';
+import { PUBLIC_PHOTO } from '../invib/visible';
 import { Prisma, type Location } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { OfferTime } from '../search/offers.schemas';
@@ -219,7 +220,7 @@ export class SalonTimesService {
           customSpecialty: true,
           skills: true,
           photo: { select: { id: true } },
-          portfolio: { select: workFields, orderBy: { createdAt: 'asc' } },
+          portfolio: { where: PUBLIC_PHOTO, select: workFields, orderBy: { createdAt: 'asc' } },
           services: {
             where: { service: { active: true } },
             select: {
