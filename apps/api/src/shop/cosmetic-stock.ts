@@ -1,5 +1,9 @@
 import type { CountrySettings, LotAllocation, Prisma, ShopOrder } from '../generated/prisma/client';
 import { complianceConflict, complianceStatus, offerDetails } from './cosmetics';
+import { submitCosmetic } from './cosmetics.schemas';
+import { countrySettingsAt } from './country-settings';
+import { pricePer100 } from './unit-price';
+import type { PublicShopProductResponse } from './shop.schemas';
 import { sortBalances } from './stock-lots';
 
 type Tx = Prisma.TransactionClient;
@@ -132,6 +136,39 @@ function planLots(
 export async function lotPlanner(tx: Tx, productIds: string[], market: CountrySettings) {
   const offers = await readOffers(tx, productIds);
   return (productId: string, quantity: number) => planLots(offers.get(productId), quantity, market);
+}
+
+type PublicOffer = PublicShopProductResponse['offers'][number];
+
+/** Use the same seller, variant, label dates and unreserved LOT as a one-piece purchase. */
+export async function addVerifiedLabels(tx: Tx, country: string, rows: PublicOffer[]) {
+  const market = await countrySettingsAt(tx, country, new Date());
+  if (!market?.marketEnabled) return;
+  const offers = await readOffers(
+    tx,
+    rows.map((row) => row.productId),
+  );
+  for (const row of rows) {
+    const offer = offers.get(row.productId);
+    if (!offer) continue;
+    const id = planLots(offer, 1, market)?.parts[0]?.complianceId;
+    if (!id) continue;
+    const check = offer.cosmeticChecks.find((c) => c.id === id);
+    const lot = offer.balances.find((b) => b.lotId === check?.lotId)?.lot;
+    if (!check || !lot?.manufacturer.trim()) continue;
+    const { inci, mandatory, responsiblePersonEU } = submitCosmetic.shape.dossier.parse(
+      check.dossier,
+    );
+    const per100 = pricePer100(row.priceGrosze, mandatory.nominalContent);
+    row.cosmeticLabel = {
+      inci,
+      warnings: mandatory.warnings,
+      instructions: mandatory.instructions,
+      manufacturer: lot.manufacturer.trim(),
+      responsiblePersonEU,
+      ...(per100 && { per100 }),
+    };
+  }
 }
 
 /** Caller holds the Product lock. */

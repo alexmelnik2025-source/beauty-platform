@@ -7,8 +7,10 @@ import type { CatalogProduct, Prisma, Product } from '../generated/prisma/client
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { photoUrl, readOriginalPhoto, type PhotoResponse } from '../scheduling/photos.service';
+import { addVerifiedLabels } from './cosmetic-stock';
 import { openMarkets } from './country-settings';
 import { buyerMarket, offerWhere, type BuyerMarket } from './offer-visibility';
+import { heldQuantities } from './put-aside';
 import { ReservationsService } from './reservations.service';
 import type {
   CatalogProductResponse,
@@ -530,14 +532,27 @@ export class ShopService {
 
   /** One card of the "Sklep" tab; 404 unless some salon sells it online. */
   async product(cardId: string, buyer: BuyerMarket): Promise<PublicShopProductResponse> {
-    const market = offerWhere(await buyerMarket(this.prisma, buyer), 'market');
-    const card = await this.prisma.catalogProduct.findFirst({
-      where: { id: cardId, offers: { some: market } },
-      include: this.publicInclude(market),
-    });
-    if (!card) throw notFound('Product');
-    const held = await this.reservations.heldByProduct(card.offers.map((o) => o.id));
-    return this.toPublicProduct(card, held);
+    // Keep the offer price, size, approval and remaining LOTs in one snapshot.
+    return this.prisma.$transaction(
+      async (tx) => {
+        const selected = await buyerMarket(tx, buyer);
+        if (!selected) throw notFound('Product');
+        const market = offerWhere(selected, 'market');
+        const card = await tx.catalogProduct.findFirst({
+          where: { id: cardId, offers: { some: market } },
+          include: this.publicInclude(market),
+        });
+        if (!card) throw notFound('Product');
+        const held = await heldQuantities(
+          tx,
+          card.offers.map((o) => o.id),
+        );
+        const product = this.toPublicProduct(card, held);
+        await addVerifiedLabels(tx, selected.country, product.offers);
+        return product;
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
   }
 
   private publicInclude(offerWhere: Prisma.ProductWhereInput) {

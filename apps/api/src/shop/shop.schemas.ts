@@ -135,6 +135,22 @@ const marketOfferId = z
   .describe('Use instead of the salon product ID for Market checkout');
 
 const publicOffer = z.strictObject({
+  cosmeticLabel: z
+    .strictObject({
+      inci: z.string(),
+      warnings: z.string(),
+      instructions: z.string(),
+      manufacturer: z.string(),
+      responsiblePersonEU: z.string(),
+      per100: z
+        .strictObject({
+          priceGrosze: money('Price per 100 ml or 100 g based on verified net content'),
+          unit: z.enum(['ml', 'g']),
+        })
+        .optional(),
+    })
+    .optional()
+    .describe('Product detail only. Approved label of the next available LOT of this offer.'),
   marketOfferId,
   ...variantFields,
   variantPhotoId: z.string().optional(),
@@ -227,6 +243,16 @@ export const reserveProductSchema = z.object({
   quantity: z.number().int().min(1).max(10).default(1),
 });
 export type ReserveProductInput = z.infer<typeof reserveProductSchema>;
+
+export const clientReserveProductSchema = reserveProductSchema.extend({
+  ifAbsent: z
+    .boolean()
+    .optional()
+    .describe(
+      'For visit pickup on a product card, keep an existing reservation instead of adding another.',
+    ),
+});
+export type ClientReserveProductInput = z.infer<typeof clientReserveProductSchema>;
 
 const reservation = z.strictObject({
   id: z.string(),

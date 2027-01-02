@@ -22,6 +22,7 @@ import { addDays, instantToLocal, zonedToInstant } from '../scheduling/time';
 import { requirePurchaseMarket, salonHasClientShop } from './country-settings';
 import { heldQuantities, LIVE_VISIT, putAside } from './put-aside';
 import type {
+  ClientReserveProductInput,
   ReserveProductInput,
   ShopOrdersQuery,
   ShopOrdersResponse,
@@ -426,7 +427,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
   async reserve(
     visit: Appointment,
     location: Pick<Location, 'id'>,
-    input: ReserveProductInput,
+    input: ClientReserveProductInput,
   ): Promise<ProductReservation> {
     return this.reserveProduct(visit, location, input, 'visit');
   }
@@ -434,7 +435,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
   private async reserveProduct(
     visit: Appointment,
     location: Pick<Location, 'id'>,
-    input: ReserveProductInput,
+    input: ClientReserveProductInput,
     mode: 'visit' | 'next' | 'pickup',
     recommendedById?: string,
   ): Promise<ProductReservation> {
@@ -457,7 +458,8 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
         where: { id: input.productId, locationId: location.id, active: true, inSalonShop: true },
       });
       if (!fresh) throw notFound('Product');
-      if (mode !== 'visit') {
+      // Check under the visit lock so simultaneous taps keep one reservation.
+      if (mode !== 'visit' || input.ifAbsent) {
         const existing = await tx.productReservation.findFirst({
           where: {
             appointmentId: visit.id,

@@ -16292,6 +16292,10 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 10
+                  },
+                  "ifAbsent": {
+                    "description": "For visit pickup on a product card, keep an existing reservation instead of adding another.",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -46993,6 +46997,58 @@
                   "items": {
                     "type": "object",
                     "properties": {
+                      "cosmeticLabel": {
+                        "description": "Product detail only. Approved label of the next available LOT of this offer.",
+                        "type": "object",
+                        "properties": {
+                          "inci": {
+                            "type": "string"
+                          },
+                          "warnings": {
+                            "type": "string"
+                          },
+                          "instructions": {
+                            "type": "string"
+                          },
+                          "manufacturer": {
+                            "type": "string"
+                          },
+                          "responsiblePersonEU": {
+                            "type": "string"
+                          },
+                          "per100": {
+                            "type": "object",
+                            "properties": {
+                              "priceGrosze": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Price per 100 ml or 100 g based on verified net content, in hundredths of the salon currency"
+                              },
+                              "unit": {
+                                "type": "string",
+                                "enum": [
+                                  "ml",
+                                  "g"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "priceGrosze",
+                              "unit"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "inci",
+                          "warnings",
+                          "instructions",
+                          "manufacturer",
+                          "responsiblePersonEU"
+                        ],
+                        "additionalProperties": false
+                      },
                       "marketOfferId": {
                         "description": "Use instead of the salon product ID for Market checkout",
                         "type": "string",
@@ -47195,6 +47251,58 @@
             "items": {
               "type": "object",
               "properties": {
+                "cosmeticLabel": {
+                  "description": "Product detail only. Approved label of the next available LOT of this offer.",
+                  "type": "object",
+                  "properties": {
+                    "inci": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "type": "string"
+                    },
+                    "instructions": {
+                      "type": "string"
+                    },
+                    "manufacturer": {
+                      "type": "string"
+                    },
+                    "responsiblePersonEU": {
+                      "type": "string"
+                    },
+                    "per100": {
+                      "type": "object",
+                      "properties": {
+                        "priceGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Price per 100 ml or 100 g based on verified net content, in hundredths of the salon currency"
+                        },
+                        "unit": {
+                          "type": "string",
+                          "enum": [
+                            "ml",
+                            "g"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "priceGrosze",
+                        "unit"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "inci",
+                    "warnings",
+                    "instructions",
+                    "manufacturer",
+                    "responsiblePersonEU"
+                  ],
+                  "additionalProperties": false
+                },
                 "marketOfferId": {
                   "description": "Use instead of the salon product ID for Market checkout",
                   "type": "string",
