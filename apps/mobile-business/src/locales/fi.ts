@@ -647,6 +647,11 @@ export const fi: Dictionary = {
       'Käynnillä on myyty tuotteita. Poista ne ensin (jos käynti on maksettu, kumoa maksu sitä ennen).',
   },
   clients: {
+    samePhone: 'Toisella kortilla on sama puhelinnumero',
+    mergeCards: 'Yhdistä kortit',
+    mergeCheck:
+      'Tarkista, että kyseessä on sama henkilö. Sähköpostiosoitteen sisältävä kortti säilyy.',
+    mergeConfirm: 'Vahvista yhdistäminen',
     guard: {
       rulesTitle: 'Asiakkaan varaussäännöt',
       ruleSaved: 'Asiakkaan varaussäännöt tallennettu.',
@@ -2361,6 +2366,7 @@ export const fi: Dictionary = {
       'membership.permissions_changed': 'Oikeuksia muutettu',
       'membership.removed': 'Henkilö poistettu tiimistä',
       'customer.created': 'Asiakas lisätty',
+      'customer.merged': 'Asiakaskortit yhdistetty',
       'customer.updated': 'Asiakkaan tietoja muutettu',
       'customer.exported': 'Asiakkaan tiedot ladattu (GDPR)',
       'customer.anonymized': 'Asiakkaan tiedot poistettu (GDPR)',

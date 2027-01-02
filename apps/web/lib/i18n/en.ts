@@ -1166,6 +1166,7 @@ export const en: Dict = {
       'membership.permissions_changed': 'Permissions changed',
       'membership.removed': 'Removed from the team',
       'customer.created': 'Client added',
+      'customer.merged': 'Client cards merged',
       'customer.updated': 'Client details changed',
       'customer.exported': 'Client data downloaded (GDPR)',
       'customer.anonymized': 'Client data erased (GDPR)',
@@ -1814,6 +1815,11 @@ export const en: Dict = {
     },
   },
   clients: {
+    samePhone: 'Another card has the same phone number',
+    mergeCards: 'Merge cards',
+    mergeCheck:
+      'Check that both cards belong to the same person. The card with email will be kept.',
+    mergeConfirm: 'Confirm merge',
     title: 'Clients',
     search: 'Name, phone or email',
     add: 'Add a client',

@@ -642,6 +642,10 @@ export const pl = {
       'W wizycie są sprzedane produkty. Najpierw je usuń (przy opłaconej wizycie: po cofnięciu opłaty).',
   },
   clients: {
+    samePhone: 'Ten sam telefon ma jeszcze jedną kartę',
+    mergeCards: 'Połącz karty',
+    mergeCheck: 'Sprawdź, czy to ta sama osoba. Zostanie karta z adresem e-mail.',
+    mergeConfirm: 'Potwierdź połączenie',
     guard: {
       rulesTitle: 'Zasady dla klienta',
       ruleSaved: 'Zapisano zasady dla klienta.',
@@ -2352,6 +2356,7 @@ export const pl = {
       'membership.permissions_changed': 'Zmieniono uprawnienia',
       'membership.removed': 'Usunięto osobę z zespołu',
       'customer.created': 'Dodano klienta',
+      'customer.merged': 'Połączono karty klienta',
       'customer.updated': 'Zmieniono dane klienta',
       'customer.exported': 'Pobrano dane klienta (RODO)',
       'customer.anonymized': 'Usunięto dane klienta (RODO)',

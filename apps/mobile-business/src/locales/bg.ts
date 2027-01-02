@@ -647,6 +647,10 @@ export const bg: Dictionary = {
       'В посещението има продадени продукти. Първо ги премахнете (ако посещението е платено — след отмяна на плащането).',
   },
   clients: {
+    samePhone: 'Друга карта има същия телефонен номер',
+    mergeCards: 'Обедини картите',
+    mergeCheck: 'Проверете дали е един и същ човек. Ще остане картата с имейл.',
+    mergeConfirm: 'Потвърди обединяването',
     guard: {
       rulesTitle: 'Правила за клиента',
       ruleSaved: 'Правилата за клиента са запазени.',
@@ -2362,6 +2366,7 @@ export const bg: Dictionary = {
       'membership.permissions_changed': 'Променени права',
       'membership.removed': 'Премахване от екипа',
       'customer.created': 'Добавен клиент',
+      'customer.merged': 'Картите на клиента са обединени',
       'customer.updated': 'Променени данни на клиент',
       'customer.exported': 'Изтеглени данни на клиент (GDPR)',
       'customer.anonymized': 'Изтрити данни на клиент (GDPR)',

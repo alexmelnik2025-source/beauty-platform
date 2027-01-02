@@ -671,6 +671,10 @@ export const pt: Dictionary = {
       'Foram vendidos produtos nesta marcação. Remova-os primeiro (se a marcação estiver paga, anule antes o pagamento).',
   },
   clients: {
+    samePhone: 'Outra ficha tem o mesmo telefone',
+    mergeCards: 'Unir fichas',
+    mergeCheck: 'Confirme que é a mesma pessoa. Será mantida a ficha com e-mail.',
+    mergeConfirm: 'Confirmar união',
     guard: {
       rulesTitle: 'Regras de marcação do cliente',
       ruleSaved: 'Regras de marcação do cliente guardadas.',
@@ -2528,6 +2532,7 @@ export const pt: Dictionary = {
       'membership.permissions_changed': 'Permissões alteradas',
       'membership.removed': 'Remoção da equipa',
       'customer.created': 'Cliente adicionado',
+      'customer.merged': 'Fichas de cliente unidas',
       'customer.updated': 'Dados do cliente alterados',
       'customer.exported': 'Dados do cliente transferidos (RGPD)',
       'customer.anonymized': 'Dados do cliente apagados (RGPD)',

@@ -645,6 +645,10 @@ export const et: Dictionary = {
       'Visiidil on müüdud tooteid. Eemaldage need enne (makstud visiidi puhul võtke esmalt makse tagasi).',
   },
   clients: {
+    samePhone: 'Teisel kaardil on sama telefoninumber',
+    mergeCards: 'Ühenda kaardid',
+    mergeCheck: 'Kontrolli, kas tegemist on sama inimesega. Alles jääb e-posti aadressiga kaart.',
+    mergeConfirm: 'Kinnita ühendamine',
     guard: {
       rulesTitle: 'Kliendi broneerimisreeglid',
       ruleSaved: 'Kliendi broneerimisreeglid on salvestatud.',
@@ -2363,6 +2367,7 @@ export const et: Dictionary = {
       'membership.permissions_changed': 'Õigused muudetud',
       'membership.removed': 'Meeskonnast eemaldatud',
       'customer.created': 'Klient lisatud',
+      'customer.merged': 'Kliendikaardid ühendatud',
       'customer.updated': 'Kliendi andmed muudetud',
       'customer.exported': 'Kliendi andmed alla laaditud (GDPR)',
       'customer.anonymized': 'Kliendi andmed kustutatud (GDPR)',

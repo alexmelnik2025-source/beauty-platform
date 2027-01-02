@@ -18,11 +18,19 @@ import {
   ApiBearerAuth,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
   ApiProduces,
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
 import { CustomerViewsService } from '../audit-log/customer-views.service';
+import {
+  CustomerMergeService,
+  mergePreview,
+  mergeResult,
+  confirmMerge,
+  type Confirmation,
+} from './customer-merge.service';
 import { CurrentAuth } from '../auth/decorators';
 import { notFound } from '../common/app-exception';
 import { Idempotent } from '../common/idempotency.interceptor';
@@ -481,6 +489,7 @@ export class CustomersController {
     private readonly customers: CustomersService,
     private readonly exporter: CustomersExportService,
     private readonly views: CustomerViewsService,
+    private readonly merges: CustomerMergeService,
   ) {}
 
   @Get()
@@ -617,6 +626,35 @@ export class CustomersController {
   @ApiZodResponse(customerSegmentsSchema)
   segments(@CurrentMembership() m: MembershipContext): Promise<CustomerSegmentsResponse> {
     return this.customers.segments(m);
+  }
+
+  @Get(':customerId/merge')
+  @RequireRoles('owner', 'manager')
+  @ApiParam({ name: 'orgId', type: String, format: 'uuid' })
+  @ApiOperation({ summary: 'Review phone-only and email cards with the same number' })
+  @ApiZodResponse(mergePreview)
+  previewMerge(
+    @CurrentMembership() m: MembershipContext,
+    @Param('customerId', uuid('Customer')) id: string,
+  ) {
+    return this.merges.preview(m, id);
+  }
+
+  @Post(':customerId/merge')
+  @HttpCode(HttpStatus.OK)
+  @Idempotent()
+  @RequireRoles('owner', 'manager')
+  @ApiParam({ name: 'orgId', type: String, format: 'uuid' })
+  @ApiOperation({ summary: 'Merge a reviewed pair into the card with email' })
+  @ApiZodBody(confirmMerge)
+  @ApiZodResponse(mergeResult)
+  merge(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('customerId', uuid('Customer')) id: string,
+    @Body(new ZodValidationPipe(confirmMerge)) input: Confirmation,
+  ) {
+    return this.merges.merge(m, auth.userId, id, input);
   }
 
   @Get(':customerId')

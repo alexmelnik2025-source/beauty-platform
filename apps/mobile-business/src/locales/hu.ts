@@ -656,6 +656,11 @@ export const hu: Dictionary = {
       'Ehhez az időponthoz eladott termékek tartoznak. Előbb törölje őket (ha az időpont ki van fizetve, a fizetés visszavonása után).',
   },
   clients: {
+    samePhone: 'Egy másik kártyán is ez a telefonszám szerepel',
+    mergeCards: 'Kártyák egyesítése',
+    mergeCheck:
+      'Ellenőrizze, hogy ugyanarról a személyről van-e szó. Az e-mail-címet tartalmazó kártya marad meg.',
+    mergeConfirm: 'Egyesítés megerősítése',
     guard: {
       rulesTitle: 'Foglalási szabályok a vendégnek',
       ruleSaved: 'A vendég foglalási szabályait mentettük.',
@@ -2385,6 +2390,7 @@ export const hu: Dictionary = {
       'membership.permissions_changed': 'Jogosultságok módosítva',
       'membership.removed': 'Eltávolítva a csapatból',
       'customer.created': 'Vendég hozzáadva',
+      'customer.merged': 'Ügyfélkártyák egyesítve',
       'customer.updated': 'Vendég adatai módosítva',
       'customer.exported': 'Vendég adatai letöltve (GDPR)',
       'customer.anonymized': 'Vendég adatai törölve (GDPR)',

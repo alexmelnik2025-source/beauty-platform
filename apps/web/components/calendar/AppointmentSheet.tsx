@@ -1,5 +1,7 @@
 'use client';
 
+import { MergeCards } from '@/components/MergeCards';
+
 import { DRINK_ICON, hasWishes, MOOD_ICON, visitDrinkLabel } from '@/components/wishes/wishes';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
@@ -661,6 +663,16 @@ export function AppointmentSheet({
                 </p>
               ) : null}
             </section>
+          ) : null}
+          {manager && !lookOnly && a.customer?.phone && !busy && mode === 'view' ? (
+            <MergeCards
+              key={session.orgId + a.customer.id}
+              id={a.customer.id}
+              onMerged={() => {
+                onChanged();
+                void load();
+              }}
+            />
           ) : null}
           <dl className="kv">
             <dt>{t.appointment.client}</dt>

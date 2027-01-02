@@ -320,7 +320,12 @@ export const updateCustomerSchema = z.object({
   phone: phone.optional(),
   email: email.nullable().optional(),
   locale: z.enum(LOCALES).optional(),
-  note: z.string().trim().max(1000).nullable().optional(),
+  note: z
+    .string()
+    .trim()
+    .nullable()
+    .optional()
+    .describe('Up to 1000 characters or the current length of a longer merged note'),
   tags: tags.optional(),
   birthday: birthday.nullable().optional(),
 });

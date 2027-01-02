@@ -648,6 +648,10 @@ export const lv: Dictionary = {
       'Šajā vizītē ir pārdotas preces. Vispirms noņemiet tās (ja vizīte ir apmaksāta – pēc maksājuma atsaukšanas).',
   },
   clients: {
+    samePhone: 'Vēl vienai kartītei ir tāds pats tālruņa numurs',
+    mergeCards: 'Apvienot kartītes',
+    mergeCheck: 'Pārbaudiet, vai tā ir viena persona. Paliks kartīte ar e-pastu.',
+    mergeConfirm: 'Apstiprināt apvienošanu',
     guard: {
       rulesTitle: 'Noteikumi klientam',
       ruleSaved: 'Noteikumi klientam saglabāti.',
@@ -2358,6 +2362,7 @@ export const lv: Dictionary = {
       'membership.permissions_changed': 'Mainītas atļaujas',
       'membership.removed': 'Persona noņemta no komandas',
       'customer.created': 'Pievienots klients',
+      'customer.merged': 'Klienta kartītes apvienotas',
       'customer.updated': 'Mainīti klienta dati',
       'customer.exported': 'Lejupielādēti klienta dati (VDAR)',
       'customer.anonymized': 'Dzēsti klienta dati (VDAR)',

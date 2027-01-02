@@ -643,6 +643,10 @@ export const sl: Dictionary = {
       'Na terminu so prodani izdelki. Najprej jih odstranite (če je termin plačan, prej razveljavite plačilo).',
   },
   clients: {
+    samePhone: 'Še ena kartica ima isto telefonsko številko',
+    mergeCards: 'Združi kartici',
+    mergeCheck: 'Preverite, ali gre za isto osebo. Ostala bo kartica z e-poštnim naslovom.',
+    mergeConfirm: 'Potrdi združitev',
     guard: {
       rulesTitle: 'Pravila za stranko',
       ruleSaved: 'Pravila za stranko so shranjena.',
@@ -2350,6 +2354,7 @@ export const sl: Dictionary = {
       'membership.permissions_changed': 'Dovoljenja spremenjena',
       'membership.removed': 'Oseba odstranjena iz ekipe',
       'customer.created': 'Stranka dodana',
+      'customer.merged': 'Kartici stranke sta združeni',
       'customer.updated': 'Podatki stranke spremenjeni',
       'customer.exported': 'Podatki stranke preneseni (GDPR)',
       'customer.anonymized': 'Podatki stranke izbrisani (GDPR)',

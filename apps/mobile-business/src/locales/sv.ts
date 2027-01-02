@@ -646,6 +646,10 @@ export const sv: Dictionary = {
       'Produkter har sålts vid besöket. Ta bort dem först (om besöket är betalt: ångra betalningen innan dess).',
   },
   clients: {
+    samePhone: 'Ett annat kort har samma telefonnummer',
+    mergeCards: 'Slå ihop kort',
+    mergeCheck: 'Kontrollera att det är samma person. Kortet med e-postadressen behålls.',
+    mergeConfirm: 'Bekräfta sammanslagning',
     guard: {
       rulesTitle: 'Bokningsregler för kunden',
       ruleSaved: 'Kundens bokningsregler har sparats.',
@@ -2360,6 +2364,7 @@ export const sv: Dictionary = {
       'membership.permissions_changed': 'Behörigheter ändrade',
       'membership.removed': 'Person borttagen från teamet',
       'customer.created': 'Kund tillagd',
+      'customer.merged': 'Kundkort sammanslagna',
       'customer.updated': 'Kundens uppgifter ändrade',
       'customer.exported': 'Kundens uppgifter nedladdade (GDPR)',
       'customer.anonymized': 'Kundens uppgifter raderade (GDPR)',

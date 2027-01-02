@@ -59,6 +59,7 @@ import { boughtBefore } from '../counterSale';
 import { saleStyles } from './CounterProductList';
 import { CounterSaleScreen, SaleLine } from './CounterSaleScreen';
 import { counterSaleWords } from './counterSaleWords';
+import { MergeCards } from './MergeCards';
 import { ClientScreen } from './ClientScreen';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
 import { PendingVisitWrites, VisitCouponsSection } from './VisitCouponsSection';
@@ -519,6 +520,12 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     );
   }
 
+  function refreshMergedVisit() {
+    props.onChanged();
+    refreshSums();
+    if (scope.current) void loadDetail(scope.current.signal);
+  }
+
   if (clientOpen && visit.customer) {
     return (
       <ClientScreen
@@ -528,6 +535,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         salon={salon}
         id={visit.customer.id}
         timeZone={props.timeZone}
+        onMerged={refreshMergedVisit}
         onBack={() => setClientOpen(false)}
       />
     );
@@ -965,6 +973,22 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         onOpen={lookOnly ? undefined : () => setClientOpen(true)}
       />
 
+      {salon.role !== 'staff' &&
+      !lookOnly &&
+      visit.customer?.phone &&
+      !mode &&
+      !editing &&
+      !busy ? (
+        <MergeCards
+          key={visit.customer.id}
+          api={api}
+          orgId={orgId}
+          id={visit.customer.id}
+          locale={props.locale}
+          t={t}
+          onMerged={refreshMergedVisit}
+        />
+      ) : null}
       {maySell && !settles && !mode && !editing ? (
         <Button
           label={counterSaleWords[props.locale].sellProduct}

@@ -148,7 +148,10 @@ export class PromoCodesController {
       throw new AppException(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', 'Check selected services');
     // "Refer a friend": a client's personal code is typed into the same field, so it stays theirs.
     const personal = await this.db.referralCode.count({
-      where: { organizationId: location.organizationId, code: terms.code },
+      where: {
+        organizationId: location.organizationId,
+        OR: [{ code: terms.code }, { aliases: { some: { code: terms.code } } }],
+      },
     });
     if (personal) throw promoError('DUPLICATE');
     const data = {
