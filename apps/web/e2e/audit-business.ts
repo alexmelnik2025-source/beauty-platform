@@ -206,6 +206,10 @@ export async function installAuditSession(
           return;
         }
       }
+      if (url.pathname.startsWith(auditBase) && url.pathname.endsWith('/last-visit')) {
+        await route.fulfill({ json: { lastVisit: null } });
+        return;
+      }
       if (url.pathname === `${auditBase}/calendar`) {
         await route.fulfill({
           json: {

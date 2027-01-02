@@ -91,6 +91,7 @@ async function openVisit(
   const api = {
     appointment: async () => visit,
     visitPhotos: async () => ({ items: [] }),
+    lastVisit: async () => ({ lastVisit: null }),
     customer: async () => ({ products: [] }),
   } as unknown as BusinessApi;
   await act(async () =>

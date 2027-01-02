@@ -1,5 +1,6 @@
 import { clockText } from '../american';
 import { VisitInvib } from './InvibWork';
+import { LastVisit } from './LastVisit';
 import { MoveUndo, restoreMove, useMoveUndo } from '../MoveUndo';
 import { serverNow } from '../serverClock';
 import { PaymentNote } from './PaymentNote';
@@ -922,6 +923,19 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           </View>
         ) : null}
       </VisitHeader>
+      {customerId && !lookOnly ? (
+        <LastVisit
+          // A merged card has another history.
+          key={customerId}
+          api={api}
+          salon={salon}
+          t={t}
+          locale={props.locale}
+          timeZone={props.timeZone}
+          visitId={id}
+          wishes={visit.wishes}
+        />
+      ) : null}
 
       {detailError}
       {visit.owedGrosze &&

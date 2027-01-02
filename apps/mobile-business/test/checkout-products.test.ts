@@ -179,6 +179,7 @@ function server(status: 'confirmed' | 'completed', rows = [lotion], used: string
     absoluteUrl: (path: string) => path,
     appointment: vi.fn(async () => ({ ...visit, productsGrosze: total() })),
     visitPhotos: async () => ({ items: [] }),
+    lastVisit: async () => ({ lastVisit: null }),
     customer: async () => ({ products: [] }),
     products: async () => ({ products }),
     productSales: vi.fn(async () => sold()),

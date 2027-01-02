@@ -175,6 +175,8 @@ export type TeamPortfolio = components['schemas']['TeamPortfolio'];
 /** `invib`: what has become of the work in InVib; missing from an older server. */
 export type PortfolioPhotos = (components['schemas']['PortfolioPhotos'][number] &
   Partial<Pick<components['schemas']['OwnPortfolio'][number], 'invib'>>)[];
+/** N09: the client's visit before this one; null when there was none to show. */
+export type LastVisit = components['schemas']['LastVisit'];
 export type VisitInvibWork = components['schemas']['VisitInvibWork'];
 export type InvibStyles = components['schemas']['InvibStyles'];
 export type InvibState = NonNullable<VisitInvibWork['work']>['state'];
@@ -1025,6 +1027,11 @@ export class BusinessApi {
   /** One visit with its history; client contacts only when the person may see them. */
   appointment(orgId: string, locationId: string, id: string): Promise<AppointmentDetail> {
     return this.authed<AppointmentDetail>('GET', appointmentPath(orgId, locationId, id));
+  }
+
+  /** N09: "Ostatnio" — the server shows a colleague's visit only with the permissions for it. */
+  lastVisit(orgId: string, locationId: string, id: string): Promise<LastVisit> {
+    return this.authed<LastVisit>('GET', `${appointmentPath(orgId, locationId, id)}/last-visit`);
   }
 
   /** Task 80b: the client's example photos for the visit (whoever may see the visit). */
