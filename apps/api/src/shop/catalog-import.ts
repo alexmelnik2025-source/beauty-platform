@@ -323,13 +323,15 @@ export async function importCatalog(
             inMarketplace: item.inMarketplace,
           };
           const changes = { ...ownership.forProduct(offer), externalRef: offer.externalRef };
+          const importStock =
+            ownership.owns('stockQuantity') && ownership.lastFileStock !== item.stock;
           if (!existing) {
             productId = (await products.create(membership, userId, locationId, offer, tx)).id;
           } else {
             productId = existing.id;
             if (
               hasChanges(existing, changes) ||
-              (ownership.owns('stockQuantity') && existing.stockQuantity !== item.stock)
+              (importStock && existing.stockQuantity !== item.stock)
             )
               await products.update(membership, userId, locationId, productId, changes, { tx });
           }
@@ -338,7 +340,7 @@ export async function importCatalog(
             { ...offer, stockQuantity: item.stock },
             { organizationId, actorUserId: userId },
           );
-          if (ownership.owns('stockQuantity'))
+          if (importStock)
             await products.applyStocktake(
               tx,
               userId,

@@ -2406,7 +2406,7 @@ export interface paths {
         head?: never;
         /**
          * Change a product (name, price, sold or not)
-         * @description Past sales keep the name and price they had. A barcode ("Kod kreskowy", task 520) another product of the salon already has → 409 BARCODE_TAKEN.
+         * @description Past sales keep the name and price they had. A barcode ("Kod kreskowy", task 520) another product of the salon already has → 409 BARCODE_TAKEN. A mismatched expectedStockQuantity → 409 STOCK_CHANGED. Changing Base stock with an expected quantity requires baseStockMode=manual (409 BASE_STOCK_CONFIRMATION_REQUIRED). Send baseStockMode=base alone to resume stock sync.
          */
         patch: operations["ProductsController_update"];
         trace?: never;
@@ -5156,7 +5156,7 @@ export interface paths {
         put?: never;
         /**
          * Import the ticked rows of a sent file (up to 500 at once)
-         * @description Like the Base import: each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace; on a product already there `false` hides nothing; joined to the card with the same EAN or a new card is made; importing again renews price, stock and code. A file older than a day → 404.
+         * @description Like the Base import: each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace; on a product already there `false` hides nothing; joined to the card with the same EAN or a new card is made; importing again renews price and code. Blank or unchanged stock keeps the current count. A file older than a day → 404.
          */
         post: operations["ShopFeedController_import"];
         delete?: never;
@@ -11674,6 +11674,11 @@ export interface components {
             /** @enum {string} */
             status?: "draft" | "active";
             canPublishToMarket?: boolean;
+            /**
+             * @description Stock source for Base products in the shop manager’s product list
+             * @enum {string}
+             */
+            baseStockMode?: "manual" | "base";
             variantLabel?: string | null;
             sku?: string | null;
             weightGrams?: number | null;
@@ -11767,6 +11772,11 @@ export interface components {
                 /** @enum {string} */
                 status?: "draft" | "active";
                 canPublishToMarket?: boolean;
+                /**
+                 * @description Stock source for Base products in the shop manager’s product list
+                 * @enum {string}
+                 */
+                baseStockMode?: "manual" | "base";
                 variantLabel?: string | null;
                 sku?: string | null;
                 weightGrams?: number | null;
@@ -13955,6 +13965,11 @@ export interface components {
                 /** @enum {string} */
                 status?: "draft" | "active";
                 canPublishToMarket?: boolean;
+                /**
+                 * @description Stock source for Base products in the shop manager’s product list
+                 * @enum {string}
+                 */
+                baseStockMode?: "manual" | "base";
                 variantLabel?: string | null;
                 sku?: string | null;
                 weightGrams?: number | null;
@@ -14025,6 +14040,11 @@ export interface components {
                 /** @enum {string} */
                 status?: "draft" | "active";
                 canPublishToMarket?: boolean;
+                /**
+                 * @description Stock source for Base products in the shop manager’s product list
+                 * @enum {string}
+                 */
+                baseStockMode?: "manual" | "base";
                 variantLabel?: string | null;
                 sku?: string | null;
                 weightGrams?: number | null;
@@ -19327,6 +19347,13 @@ export interface operations {
                     name?: string;
                     priceGrosze?: number;
                     stockQuantity?: number | null;
+                    /** @description Stock seen before editing, including null for uncounted. Omit only for legacy writes. */
+                    expectedStockQuantity?: number | null;
+                    /**
+                     * @description Confirm a manual stock change or resume Base stock updates on the next sync.
+                     * @enum {string}
+                     */
+                    baseStockMode?: "manual" | "base";
                     lowStockAt?: number | null;
                     purchasePriceGrosze?: number | null;
                     supplier?: string | null;
@@ -19345,6 +19372,14 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Product"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StocktakeConflict"];
                 };
             };
         };

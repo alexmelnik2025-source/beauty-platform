@@ -2442,6 +2442,11 @@ export const pl = {
     stocktakeMissing: 'brakuje {n} szt.',
     stocktakeExtra: 'nadwyżka {n} szt.',
     stocktakeSave: 'Zapisz inwentaryzację',
+    manualStockAsk:
+      'Ręczna zmiana stanu wyłączy aktualizacje z Base dla tego produktu. Kontynuować?',
+    resumeBaseStock: 'Wznów aktualizacje stanu z Base',
+    resumeBaseStockAsk:
+      'Przy następnej synchronizacji Base zastąpi ręcznie wpisany stan. Wznowić aktualizacje?',
     stockChanged: 'Stan magazynowy się zmienił. Sprawdź ilość przed ponownym zapisem.',
     saleRefreshFailed: 'Sprzedaż zaktualizowana. Nie udało się odświeżyć stanu magazynowego.',
     stocktakeSame: 'Nic się nie zmieniło — wpisz, ile sztuk jest na półce.',
