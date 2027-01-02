@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { VisitProductsByLink } from './VisitProductsByLink';
 import { BringingProducts } from './BringingProducts';
+import { handyFirst, handyWords } from '@/lib/handy-times';
 import { rememberedLanguages, speakersFirst } from '@/lib/catalogue-languages';
 import { brandStyle } from '@/lib/brand';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
@@ -845,17 +846,31 @@ export function BookingFlow({
       : staffOfService;
   const daySlots = (slots ?? []).filter((s) => s.date === day);
   const daysWithSlots = new Set((slots ?? []).map((s) => s.date));
-  const groups = [
-    { label: t.booking.morning, slots: daySlots.filter((s) => clockToMinutes(s.time) < 12 * 60) },
-    {
-      label: t.booking.afternoon,
-      slots: daySlots.filter((s) => {
-        const m = clockToMinutes(s.time);
-        return m >= 12 * 60 && m < 17 * 60;
-      }),
-    },
-    { label: t.booking.evening, slots: daySlots.filter((s) => clockToMinutes(s.time) >= 17 * 60) },
-  ].filter((g) => g.slots.length > 0);
+  const handy = handyFirst(daySlots);
+  const groups = (
+    handy
+      ? [
+          { label: handyWords[locale].recommended, slots: handy.recommended },
+          { label: handyWords[locale].other, slots: handy.other },
+        ]
+      : [
+          {
+            label: t.booking.morning,
+            slots: daySlots.filter((s) => clockToMinutes(s.time) < 12 * 60),
+          },
+          {
+            label: t.booking.afternoon,
+            slots: daySlots.filter((s) => {
+              const m = clockToMinutes(s.time);
+              return m >= 12 * 60 && m < 17 * 60;
+            }),
+          },
+          {
+            label: t.booking.evening,
+            slots: daySlots.filter((s) => clockToMinutes(s.time) >= 17 * 60),
+          },
+        ]
+  ).filter((g) => g.slots.length > 0);
 
   /*
    * Task Q5: the optional wishes never stand between the code and "Potwierdź wizytę" — one folded

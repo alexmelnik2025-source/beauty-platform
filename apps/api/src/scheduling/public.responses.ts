@@ -190,6 +190,12 @@ export const slotSchema = responseSchema(
       .describe(
         "Task 16: the salon's happy-hour discount at this time — for the chosen staff member, or the smallest one among those free (a visit gets at least it); null = none",
       ),
+    handy: z
+      .boolean()
+      .optional()
+      .describe(
+        'true = a visit at this time leaves no gap shorter than the shortest service of whoever takes it: show up to three of these first, the rest below. Sent only when the salon chose it',
+      ),
   }),
 );
 

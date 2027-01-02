@@ -4,6 +4,7 @@ import { timeDiscount } from '../DiscountedTime';
 import { useLargeText } from '../useLargeText';
 import type { Locale, Slot } from '../../api';
 import { dayParts } from '../../booking';
+import { handyFirst, handyWords } from '../../handyTimes';
 import { formatPrice } from '../../format';
 import type { Dictionary } from '../../i18n';
 import { colors, Pressable } from '../../ui';
@@ -68,17 +69,25 @@ export const SlotList = memo(function SlotList({
           (slot) => typeof slot?.start === 'string' && Number.isFinite(Date.parse(slot.start)),
         )
       : [];
-    return dayParts(valid).map((group) => ({
+    const handy = handyFirst(valid);
+    const words = handyWords[locale];
+    const groups = handy
+      ? [
+          { part: 'handy', title: words.recommended, slots: handy.recommended },
+          { part: 'other', title: words.other, slots: handy.other },
+        ].filter((group) => group.slots.length > 0)
+      : dayParts(valid).map((group) => ({ ...group, title: t.book[group.part] }));
+    return groups.map((group) => ({
       ...group,
       labels: slotLabels(group.slots, (time) => clockText(time, locale, timeZone)),
     }));
-  }, [slots, locale, timeZone]);
+  }, [slots, locale, timeZone, t]);
   return (
     <>
       {parts.map((p) => (
         <View key={p.part} style={{ gap: 6 }}>
-          <Text style={styles.muted}>{t.book[p.part]}</Text>
-          <View role="group" accessibilityLabel={t.book[p.part]} style={styles.times}>
+          <Text style={styles.muted}>{p.title}</Text>
+          <View role="group" accessibilityLabel={p.title} style={styles.times}>
             {p.slots.map((slot, index) => {
               const time = p.labels[index]!;
               const selected = holdingSlot?.start === slot.start;

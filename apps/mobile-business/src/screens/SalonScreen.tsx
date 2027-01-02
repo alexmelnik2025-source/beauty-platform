@@ -61,6 +61,8 @@ import { LegalScreen } from './LegalScreen';
 import { SalonLanguagesScreen } from './SalonLanguagesScreen';
 import { SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
 import type { SalonChoice } from './SalonsScreen';
+import { HandyTimesSection } from './HandyTimesSection';
+import { handyWords } from '../handyTimes';
 import { WhoSettlesSection } from './WhoSettlesSection';
 import { SalesTaxScreen } from './SalesTaxScreen';
 import { salesTaxWords } from './salesTaxWords';
@@ -90,6 +92,7 @@ type SettingsSection =
   | 'languages'
   | 'country'
   | 'rules'
+  | 'handy'
   | 'questions'
   | 'legal'
   | 'photos';
@@ -111,6 +114,7 @@ const sectionFields: Partial<Record<SettingsSection, readonly (keyof SalonEdits)
   ],
   country: ['country', 'timezone', 'currency'],
   rules: ['minLeadMinutes', 'bookingHorizonDays', 'clientCancelDeadlineMinutes', 'slotStepMinutes'],
+  handy: ['handyTimesFirst'],
   questions: ['askMood', 'askDrink', 'drinks', 'drinkMenu', 'askNote'],
   legal: LEGAL_KEYS,
 };
@@ -527,9 +531,11 @@ export function SalonScreen(props: {
     what:
       section === 'legal'
         ? t.settings.changed.online
-        : section && section !== 'photos'
-          ? t.settings.changed[section]
-          : '',
+        : section === 'handy'
+          ? t.settings.changed.rules
+          : section && section !== 'photos'
+            ? t.settings.changed[section]
+            : '',
     busy,
     save,
     discard: () => {
@@ -944,6 +950,12 @@ export function SalonScreen(props: {
     { key: 'languages', icon: '◎', title: s.languages, hint: w.languages.hint },
     { key: 'country', icon: '◷', title: s.country, hint: s.timeZoneHint },
     { key: 'rules', icon: '▦', title: s.rules, hint: rulesHint },
+    {
+      key: 'handy',
+      icon: '◔',
+      title: handyWords[locale].title,
+      hint: form?.handyTimesFirst ? handyWords[locale].handy : handyWords[locale].equal,
+    },
     { key: 'questions', icon: '?', title: s.questions, hint: w.questions.hint },
     {
       key: 'legal',
@@ -1374,6 +1386,7 @@ export function SalonScreen(props: {
                   }
                 />
               ),
+              handy: () => <HandyTimesSection draft={draft} locale={locale} />,
               questions: () => (
                 <BookingQuestionsSection
                   draft={draft}

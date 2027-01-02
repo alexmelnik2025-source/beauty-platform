@@ -2079,6 +2079,10 @@
                       }
                     ]
                   },
+                  "handyTimesFirst": {
+                    "description": "Show first the free times that leave no gap too short for a visit",
+                    "type": "boolean"
+                  },
                   "shopLowStockAt": {
                     "anyOf": [
                       {
@@ -28804,6 +28808,10 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
+                },
+                "handy": {
+                  "description": "true = a visit at this time leaves no gap shorter than the shortest service of whoever takes it: show up to three of these first, the rest below. Sent only when the salon chose it",
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -42034,6 +42042,10 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "handyTimesFirst": {
+            "description": "Free times that leave no gap too short for a visit are shown first",
+            "type": "boolean"
+          },
           "clientCancelDeadlineMinutes": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -42519,6 +42531,10 @@
               "type": "integer",
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
+            },
+            "handyTimesFirst": {
+              "description": "Free times that leave no gap too short for a visit are shown first",
+              "type": "boolean"
             },
             "clientCancelDeadlineMinutes": {
               "type": "integer",
@@ -56987,6 +57003,10 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
+          },
+          "handy": {
+            "description": "true = a visit at this time leaves no gap shorter than the shortest service of whoever takes it: show up to three of these first, the rest below. Sent only when the salon chose it",
+            "type": "boolean"
           }
         },
         "required": [

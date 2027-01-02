@@ -121,7 +121,7 @@ export function freeTimes(
   availability: Availability,
   staffId: string,
   date: string,
-): { time: string; start: string; label?: string }[] {
+): { time: string; start: string; label?: string; handy?: boolean }[] {
   if (!hasStaffId(staffId) || !Array.isArray(availability?.slots)) return [];
   // Rescheduling can supply just the slots. Service availability must include a valid duration.
   const slotsOnly = !(
@@ -145,7 +145,7 @@ export function freeTimes(
         typeof s.start === 'string' &&
         Number.isFinite(Date.parse(s.start)),
     )
-    .map((s) => ({ time: s.time, start: s.start }))
+    .map((s) => ({ time: s.time, start: s.start, ...(s.handy ? { handy: true } : {}) }))
     .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   if (!slots.length || !availability.timezone || !isScheduleDate(date)) return slots;
   const zone = availability.timezone;

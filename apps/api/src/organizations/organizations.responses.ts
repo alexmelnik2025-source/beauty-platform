@@ -84,6 +84,10 @@ export const locationSchema = responseSchema(
     slotStepMinutes: z.number().int(),
     minLeadMinutes: z.number().int(),
     bookingHorizonDays: z.number().int(),
+    handyTimesFirst: z
+      .boolean()
+      .optional()
+      .describe('Free times that leave no gap too short for a visit are shown first'),
     clientCancelDeadlineMinutes: z.number().int(),
     reminderDaysBefore: z
       .number()

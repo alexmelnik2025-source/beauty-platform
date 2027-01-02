@@ -216,6 +216,10 @@ export const updateLocationSchema = z
       .transform((color) => (color === '#111111' ? null : color))
       .optional()
       .describe('Owner only. The colour clients see on the salon page and in the booking'),
+    handyTimesFirst: z
+      .boolean()
+      .optional()
+      .describe('Show first the free times that leave no gap too short for a visit'),
     shopLowStockAt: z.number().int().min(0).max(100_000).nullable().optional(),
     shopPaused: z.boolean().optional(),
     controlledAccounting: z
