@@ -82,6 +82,11 @@ import {
 import { manageLinkExpiry } from './manage-link';
 import { REBOOK_REMINDER, rebookMail, type RebookReminderNotification } from './rebook-reminder';
 import {
+  dailyMail,
+  STAFF_DAILY_REPORT,
+  type DailyMailPayload,
+} from '../staff-alerts/daily-report-mail';
+import {
   monthlyMail,
   STAFF_MONTHLY_STATEMENT,
   STAFF_MONTHLY_SUMMARY,
@@ -789,6 +794,8 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
   /** Builds the emails from current data; null = nothing to send any more. */
   private async render(row: ClaimedRow, slot: PushSlot): Promise<MailMessage[] | null> {
     if (row.type === POINTS_EXPIRING) return this.renderPointsExpiring(row);
+    if (row.type === STAFF_DAILY_REPORT)
+      return dailyMail(this.prisma, row.payload as unknown as DailyMailPayload);
     if (row.type === STAFF_MONTHLY_SUMMARY || row.type === STAFF_MONTHLY_STATEMENT) {
       return monthlyMail(
         this.prisma,

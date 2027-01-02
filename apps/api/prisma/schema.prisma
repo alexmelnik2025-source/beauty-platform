@@ -589,6 +589,7 @@ model Membership {
   organization  Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   staffCategory StaffCategory?       @relation(fields: [staffCategoryId], references: [id], onDelete: SetNull)
   locations     MembershipLocation[]
+  dailyReports  DailyReportSettings[]
 
   @@unique([userId, organizationId])
   @@index([organizationId])
@@ -836,6 +837,7 @@ model Location {
   visitPhotos         VisitPhoto[]
   reviewSettings      ReviewSettings?
   staffAlertSettings  StaffAlertSettings?
+  dailyReports        DailyReportSettings[]
   reviews             VisitReview[]
   tillCloses          TillClose[]
   vatSettings         VatSetting[]
@@ -2327,6 +2329,26 @@ model ReviewSettings {
   location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
 
   @@map("review_settings")
+}
+
+/// Personal opt-in, separate from the salon-wide 22:00 switch. A new membership
+/// never inherits the previous membership's permission.
+model DailyReportSettings {
+  locationId   String   @map("location_id") @db.Uuid
+  membershipId String   @map("membership_id") @db.Uuid
+  granted      Boolean  @default(false)
+  enabled      Boolean  @default(false)
+  email        Boolean  @default(false)
+  sendTime     String?  @map("send_time")
+  sections     String[]
+  version      Int      @default(1)
+
+  location   Location   @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@id([locationId, membershipId])
+  @@index([membershipId])
+  @@map("daily_report_settings")
 }
 
 /// Automation (owner 08.12.2026): what the app tells the people of the salon by itself — each

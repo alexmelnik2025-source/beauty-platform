@@ -24970,6 +24970,194 @@
         "tags": ["platform admin"]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/daily-report/settings": {
+      "get": {
+        "operationId": "DailyReportController_settings",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "membershipId",
+            "required": false,
+            "in": "query",
+            "description": "Owner only for another member of this location. Defaults to yourself.",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyReportSettings"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Personal evening report settings, off by default",
+        "tags": [
+          "reports"
+        ]
+      },
+      "put": {
+        "description": "Only the owner can grant access. Enabling replaces your 22:00 reminder. Unspecified fields are unchanged. Version 0 for the first save, 409 on conflict.",
+        "operationId": "DailyReportController_update",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "membershipId",
+            "required": false,
+            "in": "query",
+            "description": "Owner only for another member of this location. Defaults to yourself.",
+            "schema": {}
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "email": {
+                    "type": "boolean",
+                    "description": "Also send the selected sections to my account email"
+                  },
+                  "sendTime": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Salon-local HH:MM, null for 30 minutes after the last shift"
+                  },
+                  "sections": {
+                    "minItems": 1,
+                    "maxItems": 6,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "money",
+                        "visits",
+                        "products",
+                        "unclosed",
+                        "till",
+                        "tomorrow"
+                      ]
+                    }
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "granted": {
+                    "description": "Only the owner can grant or revoke another member’s access",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyReportSettings"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Choose report time, sections and delivery",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/daily-report": {
+      "get": {
+        "operationId": "DailyReportController_get",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": true,
+            "in": "query",
+            "description": "Salon-local date YYYY-MM-DD",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyReport"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Current figures for a summary.daily notification, limited to the selected sections",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/staff-alert-settings": {
       "get": {
         "operationId": "StaffAlertsController_get",
@@ -35159,6 +35347,231 @@
         "required": ["items", "next"],
         "additionalProperties": false
       },
+      "DailyReport": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "money": {
+            "type": "object",
+            "properties": {
+              "revenueGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Paid services after discounts, in hundredths"
+              },
+              "planGrosze": {
+                "nullable": true,
+                "description": "Salon target if available, never a personal goal",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "occupancyPercent": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "revenueGrosze",
+              "planGrosze",
+              "occupancyPercent"
+            ],
+            "additionalProperties": false
+          },
+          "visits": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Excludes cancellations"
+              },
+              "completed": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "noShow": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "cancelled": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "total",
+              "completed",
+              "noShow",
+              "cancelled"
+            ],
+            "additionalProperties": false
+          },
+          "products": {
+            "type": "object",
+            "properties": {
+              "quantity": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "totalGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "quantity",
+              "totalGrosze"
+            ],
+            "additionalProperties": false
+          },
+          "unclosed": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "visits": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "appointmentId": {
+                      "type": "string"
+                    },
+                    "time": {
+                      "type": "string"
+                    },
+                    "staffName": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "appointmentId",
+                    "time",
+                    "staffName"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Empty without permission to work with all visits"
+              }
+            },
+            "required": [
+              "total",
+              "visits"
+            ],
+            "additionalProperties": false
+          },
+          "till": {
+            "type": "object",
+            "properties": {
+              "closed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "closed"
+            ],
+            "additionalProperties": false
+          },
+          "tomorrow": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string"
+              },
+              "visits": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "occupancyPercent": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "date",
+              "visits",
+              "occupancyPercent"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "date",
+          "currency"
+        ],
+        "additionalProperties": false
+      },
+      "DailyReportSettings": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "email": {
+            "type": "boolean",
+            "description": "Also send the selected sections to my account email"
+          },
+          "sendTime": {
+            "nullable": true,
+            "description": "Salon-local HH:MM, null for 30 minutes after the last shift",
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "sections": {
+            "minItems": 1,
+            "maxItems": 6,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "money",
+                "visits",
+                "products",
+                "unclosed",
+                "till",
+                "tomorrow"
+              ]
+            }
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "granted": {
+            "type": "boolean",
+            "description": "Owners always have access. Others also need viewReports."
+          }
+        },
+        "required": [
+          "enabled",
+          "email",
+          "sendTime",
+          "sections",
+          "version",
+          "granted"
+        ],
+        "additionalProperties": false
+      },
       "DayNet": {
         "type": "object",
         "properties": {
@@ -42430,6 +42843,7 @@
               "appointment.cancelled",
               "appointment.product_added",
               "summary.morning",
+              "summary.daily",
               "visits.unclosed",
               "settlement.reminder",
               "shop.sync_failed",
@@ -42441,7 +42855,7 @@
               "summary.monthly",
               "statement.monthly"
             ],
-            "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
+            "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), summary.daily (open daily-report for the local date), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
           },
           "appointmentId": {
             "nullable": true,
@@ -42893,6 +43307,7 @@
                 "appointment.cancelled",
                 "appointment.product_added",
                 "summary.morning",
+                "summary.daily",
                 "visits.unclosed",
                 "settlement.reminder",
                 "shop.sync_failed",
@@ -42904,7 +43319,7 @@
                 "summary.monthly",
                 "statement.monthly"
               ],
-              "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
+              "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), summary.daily (open daily-report for the local date), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
             },
             "appointmentId": {
               "nullable": true,

@@ -223,6 +223,7 @@ export const noticeIcons: Record<Exclude<Notice['type'], 'visits.unclosed'>, Out
       ],
     ],
   },
+  'summary.daily': chart,
   'summary.monthly': chart,
   'statement.monthly': chart,
 };

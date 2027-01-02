@@ -77,6 +77,8 @@ function describeNotice(
             : t.reminder.review,
       };
     }
+    case 'summary.daily':
+      return { title: t.day.summary, when: day, body: '' };
     case 'summary.morning': {
       const s = data.summary;
       return {
