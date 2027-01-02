@@ -3,6 +3,8 @@
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
+  /* Grows with the reader's own text size (the site's body has a fixed one). */
+  font-size: 1rem;
   background: var(--fog);
   overflow-wrap: anywhere;
 }
@@ -208,11 +210,8 @@
 }
 
 .reviews summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
   min-height: 44px;
+  padding: 10px 0;
 }
 
 .gone {
