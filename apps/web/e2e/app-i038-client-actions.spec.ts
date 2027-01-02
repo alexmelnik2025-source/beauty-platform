@@ -215,12 +215,12 @@ test('a signed-in delivery does not depend on a broken read-only email', async (
     phone: contact.phone,
     street: salon.addressLine,
     postalCode: salon.postalCode,
-    state: null,
     city: salon.city,
     country: 'PL',
   };
   const order: ShippingOrder = {
     ...delivery,
+    state: null,
     id: 'aaaaaaaa-aaaa-4444-8888-aaaaaaaaaaa2',
     locationId: 'aaaaaaaa-aaaa-4444-8888-aaaaaaaaaaa3',
     status: 'new',

@@ -13,7 +13,7 @@ import {
 import { salonCountriesPath } from './location-countries';
 import { openBusinessMenu } from './mobile-app';
 
-/** Owner 01.01.2027: a salon opens in any EU country; its shop for clients only in Poland. */
+/** Owner 01.01.2027: a salon opens in any EU country and in the USA; its shop for clients only in Poland. */
 const url = useAuditPreview();
 test.use({ isMobile: true });
 const t = DICTIONARIES.pl;
@@ -56,7 +56,7 @@ for (const [locale, width390] of [
   ['pl', 320],
   ['ru', 320],
 ] as const)
-  test(`27 countries, Poland first, with a search (${locale}, ${width390}px)`, async ({ page }) => {
+  test(`28 countries, Poland first, with a search (${locale}, ${width390}px)`, async ({ page }) => {
     await page.setViewportSize({ width: width390, height: 844 });
     const d = DICTIONARIES[locale];
     await openNewSalon(page, locale);
@@ -67,7 +67,7 @@ for (const [locale, width390] of [
     await expect(page.getByLabel(new RegExp('^' + d.salon.currency + ': PLN'))).toBeVisible();
     await choose.click();
     const rows = page.getByRole('radio');
-    await expect(rows).toHaveCount(27);
+    await expect(rows).toHaveCount(28);
     const names = await rows.evaluateAll((all) =>
       all.map((row) => row.getAttribute('aria-label') ?? row.textContent!.replace('✓', '')),
     );
