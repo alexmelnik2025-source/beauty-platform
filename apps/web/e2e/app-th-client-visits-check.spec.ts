@@ -177,7 +177,7 @@ for (const locale of auditLocales)
           el.click();
         });
         await expect(page.getByText('Ola TH', { exact: true })).toBeVisible();
-        expect(reads).toBe(before + 1);
+        expect(reads).toBe(2);
         await expect(page.getByText(t.error.network, { exact: true })).toHaveCount(0);
         await (await terms).finished();
         await expect(page.getByRole('heading', { name: products.title })).toBeVisible();
@@ -253,7 +253,7 @@ test.describe('Empty visits', () => {
     await row.click();
     expect((await products).ok()).toBe(true);
     await expect(page.getByText(/^Classic · Ola · 30 /)).toBeVisible();
-    expect(reads).toBe(2);
+    expect(reads).toBe(before + 1);
     await expect(page.getByText(visitProductsWords.ru.empty, { exact: true })).toHaveCount(0);
     await expect(page.getByText(t.visitProducts.title + ': 0')).toHaveCount(0);
   });
