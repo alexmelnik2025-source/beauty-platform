@@ -1,3 +1,4 @@
+import { orderPushText } from '../src/shop/order-texts';
 import { expect, it } from 'vitest';
 import {
   appointmentPushText,
@@ -91,6 +92,10 @@ it.each(locales)('staff notifications in %s show only the first name of the clie
 });
 /** One sample per push with its own text: a new kind does not compile (or run) without one. */
 const ownTexts: Record<OwnTextPushType, (locale: (typeof locales)[number]) => PushText> = {
+  order_pickup_reminder: (locale) =>
+    orderPushText(locale, { name: 'Studio', timezone: visit.timeZone }, '#ABC', visit.startAt),
+  order_cancelled: (locale) =>
+    orderPushText(locale, { name: 'Studio', timezone: visit.timeZone }, '#ABC', null),
   visit_summary: (locale) => visitSummaryPushText(locale, { ...visit, products: ['Wax'] }),
   waitlist_offer: (locale) => waitlistOfferPushText(locale, visit),
   birthday_gift: (locale) =>
@@ -117,7 +122,8 @@ it.each(locales)('client notifications in %s use salon time and fit the lock scr
       : ownTexts[type](locale);
     check(message);
     // The summary of a past visit, the birthday gift, the referral reward and a paid voucher have no visit.
-    if (!['visit_summary', 'birthday_gift', 'referral_reward', 'voucher_paid'].includes(type))
+    if (type === 'order_cancelled') expect.soft(message.body).toContain('#ABC');
+    else if (!['visit_summary', 'birthday_gift', 'referral_reward', 'voucher_paid'].includes(type))
       expect.soft(message.body).toMatch(/00[:.]30|12:30 (AM|p\.d\.|π\.μ\.)/i);
   }
 });

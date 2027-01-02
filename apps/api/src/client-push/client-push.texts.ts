@@ -55,6 +55,8 @@ export const CLIENT_PUSH_TYPES = [
   'birthday_gift',
   'referral_reward',
   'voucher_paid',
+  'order_pickup_reminder',
+  'order_cancelled',
 ] as const;
 export type ClientPushType = (typeof CLIENT_PUSH_TYPES)[number];
 
@@ -97,6 +99,8 @@ export const OWN_TEXT_PUSH_TYPES = [
   'birthday_gift',
   'referral_reward',
   'voucher_paid',
+  'order_pickup_reminder',
+  'order_cancelled',
 ] as const satisfies readonly ClientPushType[];
 export type OwnTextPushType = (typeof OWN_TEXT_PUSH_TYPES)[number];
 export type AppointmentPushType = Exclude<ClientPushType, OwnTextPushType>;

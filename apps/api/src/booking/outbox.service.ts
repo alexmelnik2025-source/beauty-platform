@@ -1,3 +1,8 @@
+import {
+  VISIT_PICKUP,
+  visitPickupNotice,
+  type VisitPickupPayload,
+} from '../shop/visit-pickup-notice';
 import { MASTER_PICKS } from '../shop/master-picks';
 import { safeError } from '../common/safe-error';
 import { masterPicksMail } from '../shop/master-picks-mail';
@@ -687,6 +692,15 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
 
   /** Builds the emails from current data; null = nothing to send any more. */
   private async render(row: ClaimedRow, slot: PushSlot): Promise<MailMessage[] | null> {
+    if (row.type === VISIT_PICKUP) {
+      const notice = await visitPickupNotice(
+        this.prisma,
+        row.payload as unknown as VisitPickupPayload,
+      );
+      if (!notice) return null;
+      slot.push = notice.push;
+      return [notice.mail];
+    }
     if (row.type === POINTS_EXPIRING) return this.renderPointsExpiring(row);
     if (row.type === STAFF_MONTHLY_SUMMARY || row.type === STAFF_MONTHLY_STATEMENT) {
       return monthlyMail(

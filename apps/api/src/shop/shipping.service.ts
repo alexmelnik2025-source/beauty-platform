@@ -19,7 +19,8 @@ import {
   requirePurchaseMarket,
 } from './country-settings';
 import { heldQuantities, markHeld } from './put-aside';
-import { expiresAt } from './reservations.service';
+import { expiresAt } from './order-deadline';
+import { orderNumber, orderStatusToken, orderStatusUrl } from './order-link';
 import { codeSubject, queueOrderMail } from './shipping-mail';
 import { alertAboutOrder } from '../staff-alerts/order-alerts';
 import { pickupTimes } from './pickup-times';
@@ -106,9 +107,6 @@ function checkExpectation(path: string, expected: string | undefined, actual: st
   }
 }
 
-/** What an order without a client's name is called. */
-export const orderNumber = (id: string) => '#' + id.slice(0, 8).toUpperCase();
-
 /** Also what this confirmed e-mail collected as a guest. */
 export const owned = (personId: string, email: string): Prisma.ShopOrderWhereInput => ({
   OR: [{ personId }, { personId: null, pickupAt: { not: null }, email }],
@@ -147,11 +145,11 @@ export class ShippingService {
     return createHmac('sha256', this.config.JWT_ACCESS_SECRET).update(value).digest('hex');
   }
   private token(id: string) {
-    return this.digest('shipping-status:' + id);
+    return orderStatusToken(this.config, id);
   }
   /** The public status page of one salon's order. */
   url(id: string) {
-    return new URL('/v1/public/shop/orders/' + this.token(id), this.config.APP_WEB_URL).href;
+    return orderStatusUrl(this.config, id);
   }
   private salon(
     db: Prisma.TransactionClient,
@@ -546,14 +544,13 @@ export class ShippingService {
           };
       if (!previous[action.status].includes(order.status))
         throw new AppException(409, 'INVALID_ORDER_STATUS', 'Invalid order transition');
-      // The expiry job may not have cancelled this pickup yet: do not invite the client to a
-      // closed one. A client already at the counter can still be served.
+      // The hourly job may not have cancelled an overdue order yet. A client already
+      // at the counter can still be served.
       if (
-        order.pickupAt &&
         action.status === 'accepted' &&
-        expiresAt(order.pickupAt, location) <= Date.now()
+        expiresAt(order.pickupAt ?? order.createdAt, location) <= Date.now()
       )
-        throw new AppException(409, 'INVALID_ORDER_STATUS', 'Pickup is closed');
+        throw new AppException(409, 'INVALID_ORDER_STATUS', 'Order is closed');
       // As at the till, claim the reservation before counting other holds.
       // A failed sale rolls back the status and restores all holds with it.
       const changed = await tx.shopOrder.update({
