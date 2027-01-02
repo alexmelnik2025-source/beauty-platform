@@ -26,5 +26,21 @@ fi
 mv "$file.partial" "$file"
 chmod 600 "$file"
 
+# update.sh also backs up before migrations, when the table may not exist yet.
+# Failure to report a completed dump must not interrupt backup retention.
+if ! "${COMPOSE[@]}" exec -T postgres \
+  sh -c 'psql -Xq -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+DO $$
+BEGIN
+  IF to_regclass('public.backup_status') IS NOT NULL THEN
+    INSERT INTO public.backup_status (id, completed_at) VALUES (true, now())
+    ON CONFLICT (id) DO UPDATE SET completed_at = greatest(backup_status.completed_at, excluded.completed_at);
+  END IF;
+END $$;
+SQL
+then
+  echo "Could not report backup completion to the panel" >&2
+fi
+
 find backups -maxdepth 1 -name 'beauty-*.dump' -type f -mtime "+$KEEP_DAYS" -print -delete
 echo "$(date -u +%FT%TZ) backup OK: $file ($(du -h "$file" | cut -f1))"

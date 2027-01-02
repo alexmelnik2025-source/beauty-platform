@@ -6,6 +6,7 @@ import { Module } from '@nestjs/common';
 import { BookingModule } from '../booking/booking.module';
 import { AdminBookingFunnelController } from './booking-funnel.controller';
 import { AdminOutboxController } from './admin.controller';
+import { PanelController } from './panel.controller';
 import { PlatformAdminGuard } from './platform-admin.guard';
 import { SellerReviewController } from './seller-review.controller';
 
@@ -17,6 +18,7 @@ import { SellerReviewController } from './seller-review.controller';
     CosmeticsReviewController,
     AdminOutboxController,
     AdminBookingFunnelController,
+    PanelController,
     LocationReviewController,
     SellerReviewController,
   ],
