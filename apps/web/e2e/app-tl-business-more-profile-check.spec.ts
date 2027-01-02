@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { staffLanguageCodes } from '../../mobile-business/src/staffLanguageCodes';
 import { DICTIONARIES, LANGUAGE_NAMES, LOCALES, fill } from '../../mobile-business/src/i18n';
 import { bookingLinkLabels } from '../../mobile-business/src/screens/bookingLinkLabels';
 import {
@@ -14,6 +15,12 @@ const spokenLabels = {
   uk: 'Розмовляє: польською, українською, російською, білоруською, англійською',
   ru: 'Говорит: по-польски, по-украински, по-русски, по-белорусски, по-английски',
   en: 'Speaks: Polish, Ukrainian, Russian, Belarusian, English',
+  lt: 'Kalba: lenkų, ukrainiečių, rusų, baltarusių, anglų',
+  de: 'Spricht: Polnisch, Ukrainisch, Russisch, Belarussisch, Englisch',
+  fr: 'Parle: polonais, ukrainien, russe, biélorusse, anglais',
+  es: 'Habla: polaco, ucraniano, ruso, bielorruso, inglés',
+  it: 'Parla: polacco, ucraino, russo, bielorusso, inglese',
+  pt: 'Fala: polaco, ucraniano, russo, bielorrusso, inglês',
 };
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
@@ -146,7 +153,11 @@ for (const locale of LOCALES) {
             await button(page, t.profile.open).click();
             const codes = page.getByText('PL UA RU BY EN', { exact: true });
             await expectAuditTextFits(codes);
-            await expect(codes).toHaveAttribute('aria-label', spokenLabels[locale]);
+            await expect(codes).toHaveAttribute(
+              'aria-label',
+              spokenLabels[locale as keyof typeof spokenLabels] ??
+                staffLanguageCodes(['pl', 'uk', 'ru', 'be', 'en'], locale)!.label,
+            );
             await button(page, t.newVisit.change).click();
             await button(page, t.salonProfile.portfolio).click();
             await expect(page.getByText(t.staffProfile.noServices)).toBeVisible();

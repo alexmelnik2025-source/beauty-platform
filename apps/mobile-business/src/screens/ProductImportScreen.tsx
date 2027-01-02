@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { listGap } from '../listGap';
 import { ApiError, type BusinessApi, type Locale } from '../api';
 import { baseErrorText } from '../baseStatus';
 import { formatPrice } from '../day';
@@ -103,11 +104,21 @@ type Props = {
   salon: SalonChoice;
   t: Dictionary;
   locale: Locale;
+  /** The shop for clients does not work in the salon's country yet. */
+  closed?: boolean;
   onClose: () => void;
   onSynced?: () => void;
 };
 
-export default function ProductImportScreen({ api, salon, t, locale, onClose, onSynced }: Props) {
+export default function ProductImportScreen({
+  api,
+  salon,
+  t,
+  locale,
+  closed,
+  onClose,
+  onSynced,
+}: Props) {
   const w = importWords[locale];
   const shop = simpleShopWords[locale];
   const network = useContext(BusinessNetworkContext)!;
@@ -303,7 +314,9 @@ export default function ProductImportScreen({ api, salon, t, locale, onClose, on
           {summary ? (
             <FlatList
               data={summary.rows}
-              contentContainerStyle={styles.content}
+              contentContainerStyle={{ padding: 16 }}
+              ListHeaderComponentStyle={summary.rows.length ? gaps.header : undefined}
+              ItemSeparatorComponent={gaps.row}
               ListHeaderComponent={
                 <View style={{ gap: 12 }}>
                   <Heading>{w.result}</Heading>
@@ -377,16 +390,22 @@ export default function ProductImportScreen({ api, salon, t, locale, onClose, on
               {enabled && !!error && (
                 <Button kind="secondary" label={t.retry} onPress={() => retry((n) => n + 1)} />
               )}
-              <Text style={styles.name}>{w.where}</Text>
-              <Card>
-                <Channel label={shop.salon} value={inSalonShop} change={changed(showInSalon)} />
-                <Channel
-                  label={shop.market}
-                  value={online}
-                  change={changed(showInMarket)}
-                  divider
-                />
-              </Card>
+              {closed ? (
+                <Text style={styles.hint}>{t.salonCountry.shopClosed}</Text>
+              ) : (
+                <>
+                  <Text style={styles.name}>{w.where}</Text>
+                  <Card>
+                    <Channel label={shop.salon} value={inSalonShop} change={changed(showInSalon)} />
+                    <Channel
+                      label={shop.market}
+                      value={online}
+                      change={changed(showInMarket)}
+                      divider
+                    />
+                  </Card>
+                </>
+              )}
               {loading ? (
                 <Text role="status" style={styles.hint}>
                   {t.loading}
@@ -595,6 +614,8 @@ function ProductChoices({
     />
   );
 }
+
+const gaps = listGap(12);
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },

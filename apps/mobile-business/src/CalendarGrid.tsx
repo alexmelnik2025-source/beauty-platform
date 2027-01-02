@@ -1,5 +1,7 @@
 import {
+  memo,
   useCallback,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -17,6 +19,7 @@ import {
   ScrollView,
   useWindowDimensions,
 } from 'react-native';
+import { serverNow } from './serverClock';
 import {
   ApiError,
   type BusinessApi,
@@ -151,7 +154,7 @@ function CalendarColumns(props: Props) {
   const [edit, setEdit] = useState<GridEdit | null>(null);
   const [slot, setSlot] = useState<HeldSlot | null>(null);
   const [locked, setLocked] = useState(false);
-  const lift = (next: GridEdit | null) => {
+  const lift = useCallback((next: GridEdit | null) => {
     setEdit((prev) =>
       prev &&
       next &&
@@ -164,7 +167,7 @@ function CalendarColumns(props: Props) {
         ? prev
         : next,
     );
-  };
+  }, []);
   const lock = props.lock;
   const lockScroll = useCallback(
     (value: boolean) => {
@@ -176,6 +179,15 @@ function CalendarColumns(props: Props) {
       lock(value);
     },
     [lock],
+  );
+  const saveVisit = useCallback(
+    (visit: Calendar['appointments'][number]) =>
+      setSavedVisits((prev) => new Map(prev).set(visit.id, visit)),
+    [],
+  );
+  const saveBlock = useCallback(
+    (block: TimeBlock) => setSavedBlocks((prev) => new Map(prev).set(block.id, block)),
+    [],
   );
   const columns = useMemo(() => {
     // A salon can block the whole location before adding its first specialist.
@@ -207,6 +219,18 @@ function CalendarColumns(props: Props) {
   const headerHeight = Math.ceil((expanded ? 78 : 46) * Math.max(1, dimensions.fontScale));
   const focused = columns.find((c) => c.person.id === picked) ?? columns[0];
   const visible = props.detailed && focused ? [focused] : columns;
+  // The screen around the calendar renders often. Its handlers keep one identity here, so the
+  // columns draw again only when something in them changes.
+  const latest = useRef({ ...props, visible });
+  useLayoutEffect(() => {
+    latest.current = { ...props, visible };
+  });
+  const [handlers] = useState(() => ({
+    onAction: ((...args) => latest.current.onAction(...args)) as Props['onAction'],
+    onVisit: (id: string) => latest.current.onVisit(id),
+    refresh: () => latest.current.refresh(),
+    destination: (index: number) => latest.current.visible[index],
+  }));
   // A closed day still has a header row, with a zero-height time axis.
   const { begin, finish } = gridHours(visible) ?? { begin: 0, finish: 0 };
   const { fontScale } = dimensions;
@@ -327,22 +351,33 @@ function CalendarColumns(props: Props) {
                   )}
                 </CalendarColumnHeader>
                 <StaffGrid
-                  {...props}
+                  {...handlers}
+                  t={t}
+                  api={props.api}
+                  salon={salon}
+                  date={date}
+                  mine={props.mine}
+                  rights={props.rights}
+                  targets={props.targets}
+                  dayVisits={props.dayVisits}
+                  // What may be moved and what is running now depend on the time.
+                  minute={Math.floor(serverNow() / 60_000)}
                   calendar={calendar}
-                  saveVisit={(visit) =>
-                    setSavedVisits((prev) => new Map(prev).set(visit.id, visit))
-                  }
-                  saveBlock={(block) =>
-                    setSavedBlocks((prev) => new Map(prev).set(block.id, block))
-                  }
+                  saveVisit={saveVisit}
+                  saveBlock={saveBlock}
                   lock={lockScroll}
                   person={person}
                   column={index}
                   columnWidth={columnWidth}
-                  destination={(index) => visible[index]}
-                  edit={edit}
+                  edit={
+                    edit &&
+                    (edit.staffId === person.id || items.some((item) => item.id === edit.item.id))
+                      ? edit
+                      : null
+                  }
+                  saving={!!edit?.saving}
                   lift={lift}
-                  slot={slot}
+                  slot={slot?.staffId === person.id ? slot : null}
                   setSlot={setSlot}
                   items={items}
                   shifts={shifts}
@@ -360,15 +395,18 @@ function CalendarColumns(props: Props) {
   );
 }
 
-function StaffGrid(
-  props: Props & {
+const StaffGrid = memo(function StaffGrid(
+  props: Omit<Props, 'detailed' | 'headers' | 'filter'> & {
+    minute: number;
     person: Calendar['staff'][number];
     column: number;
     columnWidth: number;
     destination: (
       index: number,
     ) => { person: { id: string }; items: GridItem[]; gaps: Span[] } | undefined;
+    /** The change of a card in this column; `saving` is for a change in any of them. */
     edit: GridEdit | null;
+    saving: boolean;
     saveVisit: (visit: Calendar['appointments'][number]) => void;
     saveBlock: (block: TimeBlock) => void;
     lift: (edit: GridEdit | null) => void;
@@ -397,6 +435,7 @@ function StaffGrid(
     items,
     gaps,
     edit,
+    slot,
     setSlot,
     begin,
     finish,
@@ -406,7 +445,6 @@ function StaffGrid(
   const timezone = calendar.location.timezone;
   const skipped = useMemo(() => skippedMinutes(date, timezone), [date, timezone]);
   const { fontScale } = useWindowDimensions();
-  const slot = props.slot?.staffId === person.id ? props.slot : null;
   const [failure, setFailure] = useState<{ at: number; message: string } | null>(null);
   const [pending, setPending] = useState(false);
   /** Visits under the new place of a block. The block waits there for the answer. */
@@ -451,7 +489,7 @@ function StaffGrid(
    * carries it above the finger.
    */
   function hold(gap: Span, y: number, dy: number, x: number, menu: boolean, tap = false) {
-    if (writing.current || edit?.saving) return;
+    if (writing.current || props.saving) return;
     setFailure(null);
     // A slight drift during a hold must not move the block.
     const at = gap.start + (y + (Math.abs(dy) <= 4 ? 0 : dy)) / scale;
@@ -511,7 +549,7 @@ function StaffGrid(
     setFailure({ at: item.start, message: gridEditCancelled(t) });
   }
   function drag(item: GridItem, resize: boolean, dy: number, released: boolean, x = 0) {
-    if (writing.current || edit?.saving) return;
+    if (writing.current || props.saving) return;
     dragging.current = true;
     const canSwitch = !resize && (item.visit || item.block?.staffId);
     const column = canSwitch ? props.column + Math.floor(x / props.columnWidth) : props.column;
@@ -528,7 +566,7 @@ function StaffGrid(
     }
     const staffId = target.person.id;
     // A slight drift during a hold must not snap an existing off-grid time.
-    const extending = resize && item.visit && Date.parse(item.visit.start) <= Date.now();
+    const extending = resize && item.visit && Date.parse(item.visit.start) <= serverNow();
     const next =
       Math.abs(dy) <= 4 || (extending && dy < 0)
         ? { start: item.start, end: item.end }
@@ -729,7 +767,7 @@ function StaffGrid(
             : item.visit &&
               (salon.role !== 'staff' ||
                 mayInColumn(rights, props.mine, person.id, 'changeOwnAppointments')));
-        const now = Date.now();
+        const now = serverNow();
         const editable = canChange && (!item.visit || mayMoveOrCancel(item.visit, true, now));
         // A running appointment can grow at the end, but its start stays locked.
         const canExtend =
@@ -993,7 +1031,7 @@ function StaffGrid(
       )}
     </View>
   );
-}
+});
 // An 8 px diagonal tile repeats without adding a view for every stripe.
 const hatch = {
   uri: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAKklEQVR4nGMI8HeTA2IGXBinBBTL4ZXEZ4IcPivk8LkBw8F4JZEV4PQqACFCOjGPHgU9AAAAAElFTkSuQmCC',

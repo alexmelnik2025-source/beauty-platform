@@ -4,7 +4,7 @@ import type { BusinessApi, Calendar } from '../src/api';
 import type { LoadDay } from '../src/calendarLoad';
 import { loadThemes } from '../src/colors';
 import { addDays, dayTitle } from '../src/day';
-import { DICTIONARIES, fill, LOCALES } from '../src/i18n';
+import { DICTIONARIES, fill } from '../src/i18n';
 import { calendarLoadWords } from '../src/locales/calendarLoadWords';
 import { LoadGrid } from '../src/screens/LoadGrid';
 import { WeekScreen } from '../src/screens/WeekScreen';
@@ -87,6 +87,12 @@ const labels = {
   uk: ['вільно', 'мало', 'багато', 'усе зайнято', 'зачинено'],
   ru: ['свободно', 'мало', 'много', 'всё занято', 'закрыто'],
   en: ['free', 'low', 'high', 'full', 'closed'],
+  lt: ['laisva', 'mažai', 'daug', 'pilna', 'uždaryta'],
+  de: ['frei', 'gering', 'hoch', 'ausgebucht', 'geschlossen'],
+  fr: ['libre', 'faible', 'élevée', 'complet', 'fermé'],
+  es: ['libre', 'baja', 'alta', 'completo', 'cerrado'],
+  it: ['libero', 'bassa', 'alta', 'completo', 'chiuso'],
+  pt: ['livre', 'baixa', 'alta', 'completa', 'encerrado'],
 };
 const levels = [
   [0, 'empty'],
@@ -100,7 +106,7 @@ const levels = [
   [null, 'empty'],
 ] as const;
 
-describe.each(LOCALES)('salon occupancy in %s', (locale) => {
+describe.each(Object.keys(labels) as (keyof typeof labels)[])('salon occupancy in %s', (locale) => {
   const t = DICTIONARIES[locale];
   const w = t.week;
   const props = { large: false, locale, w, theme, today: monday, timeZone: 'UTC' };

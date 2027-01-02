@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { BookingFlow } from '@/components/booking/BookingFlow';
-import { isLocale } from '@/lib/i18n/locales';
+import { isLocale } from '@/lib/i18n/languages';
 import { smartAppBannerContent, storeLinksFromEnv } from '@/lib/install-banner';
 import {
   jsonForScript,

@@ -1,5 +1,6 @@
 import type { Currency } from '@beauty/api-client';
 import type { Locale } from './api';
+import { EU_COUNTRY_NAMES } from './euCountryNames';
 
 /**
  * "Kraj i strefa czasowa" and "Waluta cen" in the business app (task 323; in the cabinet —
@@ -94,7 +95,44 @@ export const CURRENCIES = [
   'RUB',
 ] as const satisfies readonly Currency[];
 
-const INTL_LOCALE: Record<Locale, string> = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' };
+const INTL_LOCALE: Record<Locale, string> = {
+  pl: 'pl-PL',
+  uk: 'uk-UA',
+  ru: 'ru-RU',
+  en: 'en-GB',
+  lt: 'lt-LT',
+  de: 'de-DE',
+  fr: 'fr-FR',
+  es: 'es-ES',
+  it: 'it-IT',
+  pt: 'pt-PT',
+  lv: 'lv-LV',
+  et: 'et-EE',
+  cs: 'cs-CZ',
+  sk: 'sk-SK',
+  nl: 'nl-NL',
+  ro: 'ro-RO',
+  bg: 'bg-BG',
+  hr: 'hr-HR',
+  sl: 'sl-SI',
+  da: 'da-DK',
+  sv: 'sv-SE',
+  fi: 'fi-FI',
+  el: 'el-GR',
+  hu: 'hu-HU',
+};
+
+/** "Litwa" for LT; `fallback` for a country outside the EU when the phone cannot name it. */
+export function countryName(country: string, locale: Locale, fallback = country): string {
+  return displayName(locale, 'region', country) ?? EU_COUNTRY_NAMES[locale][country] ?? fallback;
+}
+
+/** Poland first (most salons are there), then by the country's name in the reader's language. */
+export function byCountryName(locale: Locale) {
+  return (a: { value: string; label: string }, b: { value: string; label: string }) =>
+    Number(b.value === 'PL') - Number(a.value === 'PL') ||
+    a.label.localeCompare(b.label, INTL_LOCALE[locale]);
+}
 
 /** Intl.DisplayNames when the phone's JavaScript has it (Hermes may not), otherwise null. */
 function displayName(locale: Locale, type: 'region' | 'currency', code: string): string | null {
@@ -214,6 +252,12 @@ const CURRENCY_BY_REGION: Record<string, Currency> = {
  */
 export function salonZoneOf(phoneZone: string | undefined): string {
   return knownZone(phoneZone) ?? 'Europe/Warsaw';
+}
+
+/** The country the phone is set to, when its time zone says so. */
+export function phoneCountry(phoneZone: string | undefined): string | undefined {
+  const zone = knownZone(phoneZone);
+  return zone && REGION_BY_TIME_ZONE[zone];
 }
 
 /** "PL" for Europe/Warsaw; Poland when the zone is not one of the listed countries. */

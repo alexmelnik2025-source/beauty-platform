@@ -1,4 +1,5 @@
 import { ApiError, type CustomerDetail, type Locale } from './api';
+import { LOCALES } from './i18n';
 import { checkNewClient, type ClientProblem } from './newVisit';
 import { normalizePhone } from './phone';
 
@@ -9,7 +10,7 @@ import { normalizePhone } from './phone';
  */
 
 /** Languages a client's messages can be in, as the card offers them. */
-export const CLIENT_LANGUAGES: Locale[] = ['pl', 'uk', 'ru', 'en'];
+export const CLIENT_LANGUAGES = LOCALES;
 
 export interface ContactsForm {
   name: string;

@@ -66,6 +66,7 @@ export const customerExportSchema = responseSchema(
     ),
     loyalty: z.array(
       z.strictObject({
+        currency: z.string().optional(),
         balance: z.number().int(),
         history: z.array(
           z.strictObject({
@@ -234,6 +235,7 @@ export class CustomerPrivacyService {
         cancelReason: a.cancelReason,
       })),
       loyalty: accounts.map((account) => ({
+        currency: account.currency,
         balance: account.balance,
         history: account.transactions.map((t) => ({
           type: t.type,
@@ -530,6 +532,15 @@ export class CustomerPrivacyService {
           FROM jsonb_array_elements(response_body->'transactions') WITH ORDINALITY AS history(item, n) ORDER BY n)))
       WHERE response_body->'customer'->>'id' = ${customerId}
         AND jsonb_typeof(response_body->'transactions') = 'array'`;
+    // The same entries once more, under the balance of each currency.
+    await tx.$executeRaw`
+      UPDATE idempotency_key SET response_body = jsonb_set(response_body, '{accounts}',
+        to_jsonb(ARRAY(SELECT jsonb_set(account, '{transactions}',
+          to_jsonb(ARRAY(SELECT jsonb_set(item, '{customer,name}', ${name}::jsonb) || '{"note": null}'
+            FROM jsonb_array_elements(account->'transactions') WITH ORDINALITY AS history(item, n) ORDER BY n)))
+          FROM jsonb_array_elements(response_body->'accounts') WITH ORDINALITY AS list(account, n) ORDER BY n)))
+      WHERE response_body->'customer'->>'id' = ${customerId}
+        AND jsonb_typeof(response_body->'accounts') = 'array'`;
     if (!ids.length) return;
     await tx.$executeRaw`
       UPDATE idempotency_key SET response_body = jsonb_set(response_body, '{uses}',

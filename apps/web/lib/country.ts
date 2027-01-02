@@ -127,6 +127,11 @@ export function timeZoneLabel(timeZone: string, localeTag: string): string {
   return `${country} (${city === 'Kiev' ? 'Kyiv' : city})`;
 }
 
+/** The country the browser's time zone is in, when it is a listed one. */
+export function browserCountry(): string | undefined {
+  return REGION_BY_TIME_ZONE[Intl.DateTimeFormat().resolvedOptions().timeZone];
+}
+
 /** The browser's own time zone when it is one a salon can choose (Kyiv as the server names it). */
 export function browserSalonTimeZone(): string {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;

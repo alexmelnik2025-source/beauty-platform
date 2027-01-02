@@ -87,34 +87,44 @@ it.each([
   await press(t.profile.save);
   expect(onSave).toHaveBeenCalledWith(checked ? ['uk', 'en'] : ['en']);
 });
-it.each(LOCALES)(
-  'reads languages once and announces the selected interface language in %s',
-  async (locale) => {
-    const labels = {
-      pl: 'Mówi: ukraiński, białoruski',
-      uk: 'Розмовляє: українською, білоруською',
-      ru: 'Говорит: по-украински, по-белорусски',
-      en: 'Speaks: Ukrainian, Belarusian',
-    };
+const spoken = {
+  pl: 'Mówi: ukraiński, białoruski',
+  uk: 'Розмовляє: українською, білоруською',
+  ru: 'Говорит: по-украински, по-белорусски',
+  en: 'Speaks: Ukrainian, Belarusian',
+  lt: 'Kalba: ukrainiečių, baltarusių',
+  de: 'Spricht: Ukrainisch, Belarussisch',
+  fr: 'Parle: ukrainien, biélorusse',
+  es: 'Habla: ucraniano, bielorruso',
+  it: 'Parla: ucraino, bielorusso',
+  pt: 'Fala: ucraniano, bielorrusso',
+};
+
+it.each(Object.keys(spoken) as (keyof typeof spoken)[])(
+  'reads the specialist’s languages once in %s',
+  (locale) => {
     expect(staffLanguageCodes(['be', 'uk', 'xx', 'uk'], locale)).toEqual({
       text: 'UA BY',
-      label: labels[locale],
+      label: spoken[locale],
     });
-    const onLocale = jest.fn();
-    const dictionary = DICTIONARIES[locale];
-    await render(createElement(LanguagePicker, { locale, t: dictionary, onLocale }));
-    await press(dictionary.language + ': ' + LANGUAGE_NAMES[locale]);
-    for (const language of LOCALES) {
-      const label =
-        (language === 'uk' ? 'UA' : language.toUpperCase()) + ' · ' + LANGUAGE_NAMES[language];
-      expect(control(label).accessibilityState?.selected).toBe(language === locale);
-    }
-    const choose = control(locale === 'uk' ? 'EN · English' : 'UA · Українська').onPress!;
-    await act(async () => {
-      choose();
-      choose();
-    });
-    expect(onLocale).toHaveBeenCalledTimes(1);
-    expect(onLocale).toHaveBeenCalledWith(locale === 'uk' ? 'en' : 'uk');
   },
 );
+
+it.each(LOCALES)('announces the selected interface language in %s', async (locale) => {
+  const onLocale = jest.fn();
+  const dictionary = DICTIONARIES[locale];
+  await render(createElement(LanguagePicker, { locale, t: dictionary, onLocale }));
+  await press(dictionary.language + ': ' + LANGUAGE_NAMES[locale]);
+  for (const language of LOCALES) {
+    const label =
+      (language === 'uk' ? 'UA' : language.toUpperCase()) + ' · ' + LANGUAGE_NAMES[language];
+    expect(control(label).accessibilityState?.selected).toBe(language === locale);
+  }
+  const choose = control(locale === 'uk' ? 'EN · English' : 'UA · Українська').onPress!;
+  await act(async () => {
+    choose();
+    choose();
+  });
+  expect(onLocale).toHaveBeenCalledTimes(1);
+  expect(onLocale).toHaveBeenCalledWith(locale === 'uk' ? 'en' : 'uk');
+});

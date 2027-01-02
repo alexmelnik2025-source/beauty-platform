@@ -43,7 +43,9 @@ async function openOrder(page: Page, order: object, locale = 'pl') {
 }
 
 test('the order page uses the words of the client app', () => {
-  for (const locale of LOCALES) {
+  // Every language of the client app; the web has them all.
+  for (const locale of Object.keys(orderWords) as (keyof typeof orderWords)[]) {
+    expect(LOCALES).toContain(locale);
     const { preparing, showCode, due, payment, margin, fee, sum } = WEB[locale].delivery;
     expect({ preparing, showCode, due, payment, margin, fee, sum }).toEqual({
       preparing: orderWords[locale].preparing,

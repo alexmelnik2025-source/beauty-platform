@@ -165,7 +165,7 @@ test('visit actions keep drafts and send one write on a slow or broken connectio
     }),
   );
   await page.route(`**${base}/gift-vouchers/code/ABCD1234`, (route) =>
-    route.fulfill({ json: { voucher: { id: 'ce' } } }),
+    route.fulfill({ json: { voucher: { id: 'ce', status: 'active', balanceGrosze: 20000 } } }),
   );
   const app = await serveApp('mobile-business');
   try {

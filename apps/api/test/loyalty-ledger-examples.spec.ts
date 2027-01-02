@@ -92,7 +92,7 @@ const validity = (validityMonths: number | null) =>
 const add = (points: number) =>
   tx(async (db) => {
     const program = await db.loyaltyProgram.findUniqueOrThrow({ where: { id: programId } });
-    await ledger.adjust(db, program, anna, points, 'Correction', actor);
+    await ledger.adjust(db, program, anna, 'PLN', points, 'Correction', actor);
   });
 
 /** A completed, paid visit of 1000 zł booked in the app. */

@@ -35,6 +35,106 @@ const units: Record<Locale, Record<RuleUnit, { one: string; few?: string; many: 
     hour: { one: 'hour', many: 'hours' },
     day: { one: 'day', many: 'days' },
   },
+  lt: {
+    minute: { one: 'minutę', few: 'minutes', many: 'minučių' },
+    hour: { one: 'valandą', few: 'valandas', many: 'valandų' },
+    day: { one: 'dieną', few: 'dienas', many: 'dienų' },
+  },
+  de: {
+    minute: { one: 'Minute', few: 'Minuten', many: 'Minuten' },
+    hour: { one: 'Stunde', few: 'Stunden', many: 'Stunden' },
+    day: { one: 'Tag', few: 'Tage', many: 'Tage' },
+  },
+  fr: {
+    minute: { one: 'minute', few: 'minutes', many: 'minutes' },
+    hour: { one: 'heure', few: 'heures', many: 'heures' },
+    day: { one: 'jour', few: 'jours', many: 'jours' },
+  },
+  es: {
+    minute: { one: 'minuto', few: 'minutos', many: 'minutos' },
+    hour: { one: 'hora', few: 'horas', many: 'horas' },
+    day: { one: 'día', few: 'días', many: 'días' },
+  },
+  it: {
+    minute: { one: 'minuto', few: 'minuti', many: 'minuti' },
+    hour: { one: 'ora', few: 'ore', many: 'ore' },
+    day: { one: 'giorno', few: 'giorni', many: 'giorni' },
+  },
+  pt: {
+    minute: { one: 'minuto', few: 'minutos', many: 'minutos' },
+    hour: { one: 'hora', few: 'horas', many: 'horas' },
+    day: { one: 'dia', few: 'dias', many: 'dias' },
+  },
+  lv: {
+    minute: { one: 'minūti', few: 'minūtes', many: 'minūtes' },
+    hour: { one: 'stundu', few: 'stundas', many: 'stundas' },
+    day: { one: 'dienu', few: 'dienas', many: 'dienas' },
+  },
+  et: {
+    minute: { one: 'minut', few: 'minutit', many: 'minutit' },
+    hour: { one: 'tund', few: 'tundi', many: 'tundi' },
+    day: { one: 'päev', few: 'päeva', many: 'päeva' },
+  },
+  cs: {
+    minute: { one: 'minutu', few: 'minuty', many: 'minut' },
+    hour: { one: 'hodinu', few: 'hodiny', many: 'hodin' },
+    day: { one: 'den', few: 'dny', many: 'dní' },
+  },
+  sk: {
+    minute: { one: 'minútu', few: 'minúty', many: 'minút' },
+    hour: { one: 'hodinu', few: 'hodiny', many: 'hodín' },
+    day: { one: 'deň', few: 'dni', many: 'dní' },
+  },
+  nl: {
+    minute: { one: 'minuut', few: 'minuten', many: 'minuten' },
+    hour: { one: 'uur', few: 'uur', many: 'uur' },
+    day: { one: 'dag', few: 'dagen', many: 'dagen' },
+  },
+  ro: {
+    minute: { one: 'minut', few: 'minute', many: 'de minute' },
+    hour: { one: 'oră', few: 'ore', many: 'de ore' },
+    day: { one: 'zi', few: 'zile', many: 'de zile' },
+  },
+  bg: {
+    minute: { one: 'минута', few: 'минути', many: 'минути' },
+    hour: { one: 'час', few: 'часа', many: 'часа' },
+    day: { one: 'ден', few: 'дни', many: 'дни' },
+  },
+  hr: {
+    minute: { one: 'minutu', few: 'minute', many: 'minuta' },
+    hour: { one: 'sat', few: 'sata', many: 'sati' },
+    day: { one: 'dan', few: 'dana', many: 'dana' },
+  },
+  sl: {
+    minute: { one: 'min', few: 'min', many: 'min' },
+    hour: { one: 'h', few: 'h', many: 'h' },
+    day: { one: 'dan', few: 'dni', many: 'dni' },
+  },
+  da: {
+    minute: { one: 'minut', few: 'minutter', many: 'minutter' },
+    hour: { one: 'time', few: 'timer', many: 'timer' },
+    day: { one: 'dag', few: 'dage', many: 'dage' },
+  },
+  sv: {
+    minute: { one: 'minut', many: 'minuter' },
+    hour: { one: 'timme', many: 'timmar' },
+    day: { one: 'dag', many: 'dagar' },
+  },
+  fi: {
+    minute: { one: 'minuutti', few: 'minuuttia', many: 'minuuttia' },
+    hour: { one: 'tunti', few: 'tuntia', many: 'tuntia' },
+    day: { one: 'päivä', few: 'päivää', many: 'päivää' },
+  },
+  el: {
+    minute: { one: 'λεπτό', few: 'λεπτά', many: 'λεπτά' },
+    hour: { one: 'ώρα', few: 'ώρες', many: 'ώρες' },
+    day: { one: 'ημέρα', few: 'ημέρες', many: 'ημέρες' },
+  },
+  hu: {
+    minute: { one: 'perc', few: 'perc', many: 'perc' },
+    hour: { one: 'óra', few: 'óra', many: 'óra' },
+    day: { one: 'nap', few: 'nap', many: 'nap' },
+  },
 };
 
 /** The largest unit that gives a whole number: 120 → 2 hours, 90 → 90 minutes. */

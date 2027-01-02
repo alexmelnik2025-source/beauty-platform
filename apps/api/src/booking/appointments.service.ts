@@ -1270,7 +1270,11 @@ export class AppointmentsService {
       this.availability.staffWindow(start),
       { stepMinutes: 5, excludeAppointmentId, durationMinutes: keepDurationMinutes, ignoreBlocks },
     );
-    if (!free.includes(staffId)) throw outsideHours();
+    if (!free.includes(staffId)) {
+      // Somebody may have booked this time since the check above: say "taken", not "closed".
+      await this.assertSlotFree(this.prisma, staffId, times, excludeAppointmentId);
+      throw outsideHours();
+    }
   }
 
   private async assertSlotFree(

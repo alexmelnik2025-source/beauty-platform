@@ -1,3 +1,4 @@
+import { serverNow } from './serverClock';
 import type { AppointmentDetail, Calendar, StaffList, TimeOff, WorkingHours } from './api';
 import { moneyLocale } from './money';
 
@@ -41,7 +42,7 @@ const clockFormat = forLastTimeZone((timeZone) =>
 );
 
 /** Today in the salon's time zone (not the phone's). */
-export function todayIn(timeZone = DEFAULT_TIME_ZONE, now = new Date()): string {
+export function todayIn(timeZone = DEFAULT_TIME_ZONE, now = new Date(serverNow())): string {
   const format = dayFormat(timeZone);
   const parts = format.formatToParts(now);
   const field = (type: 'year' | 'month' | 'day') => parts.find((part) => part.type === type)!.value;
@@ -63,7 +64,32 @@ export function isScheduleDate(date: string): boolean {
   );
 }
 
-export const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
+export const INTL_LOCALE = {
+  pl: 'pl-PL',
+  uk: 'uk-UA',
+  ru: 'ru-RU',
+  en: 'en-GB',
+  lt: 'lt-LT',
+  de: 'de-DE',
+  fr: 'fr-FR',
+  es: 'es-ES',
+  it: 'it-IT',
+  pt: 'pt-PT',
+  lv: 'lv-LV',
+  et: 'et-EE',
+  cs: 'cs-CZ',
+  sk: 'sk-SK',
+  nl: 'nl-NL',
+  ro: 'ro-RO',
+  bg: 'bg-BG',
+  hr: 'hr-HR',
+  sl: 'sl-SI',
+  da: 'da-DK',
+  sv: 'sv-SE',
+  fi: 'fi-FI',
+  el: 'el-GR',
+  hu: 'hu-HU',
+} as const;
 export type DayLocale = keyof typeof INTL_LOCALE;
 
 /** "wtorek, 3 listopada" — the heading of the day. */
@@ -94,7 +120,7 @@ export function shortDay(
   iso: string,
   timeZone: string,
   locale: DayLocale,
-  now: Date | number = Date.now(),
+  now: Date | number = serverNow(),
 ): string {
   const at = Date.parse(iso);
   const year = salonFormatter(timeZone, { year: 'numeric' });
@@ -227,7 +253,7 @@ export function onlyMine(visits: DayVisit[], staffId: string | null): DayVisit[]
 export function visitActions(
   visit: Pick<AppointmentDetail, 'status' | 'start' | 'paidAt'>,
   canChange: boolean,
-  now = Date.now(),
+  now = serverNow(),
 ): { came: boolean; noShow: boolean; pay: boolean; unpay: boolean } {
   const started = Date.parse(visit.start) <= now;
   const live = canChange && visit.status === 'confirmed' && started;
@@ -258,6 +284,17 @@ export function amountDigits(hundredths: number) {
   return { minimumFractionDigits: hundredths % 100 ? 2 : 0, maximumFractionDigits: 2 };
 }
 
+/**
+ * A weekday alone in a narrow column: Portuguese "short" names are whole words ("segunda") and
+ * Latvian ones nearly ("Ceturtd."), so Latvian takes the two letters of its calendars ("Ce").
+ */
+export const columnWeekday = (name: string, locale: DayLocale) =>
+  locale === 'pt'
+    ? name.slice(0, 3)
+    : locale === 'lv'
+      ? name.slice(0, 2).replace('Pi', name.startsWith('Pie') ? 'Pk' : 'Pr')
+      : name;
+
 /** "poniedziałek" … "niedziela" for ISO weekdays 1–7. */
 export function weekdayName(
   weekday: number,
@@ -265,9 +302,11 @@ export function weekdayName(
   style: 'long' | 'short' = 'long',
 ): string {
   // 2026-11-02 is a Monday.
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: 'UTC', weekday: style }).format(
-    new Date(Date.UTC(2026, 10, 1 + weekday, 12)),
-  );
+  const name = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+    timeZone: 'UTC',
+    weekday: style,
+  }).format(new Date(Date.UTC(2026, 10, 1 + weekday, 12)));
+  return style === 'short' ? columnWeekday(name, locale) : name;
 }
 
 /** "Styczeń 2027". */

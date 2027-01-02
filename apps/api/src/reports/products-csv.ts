@@ -44,6 +44,26 @@ const COST_HEADERS: Record<CsvLocale, [cost: string, margin: string]> = {
   uk: ['Закупівельна ціна', 'Маржа'],
   ru: ['Закупочная цена', 'Маржа'],
   en: ['Purchase price', 'Margin'],
+  lt: ['Pirkimo kaina', 'Marža'],
+  de: ['Einkaufspreis', 'Marge'],
+  fr: ['Prix d’achat', 'Marge'],
+  es: ['Precio de compra', 'Margen'],
+  it: ['Prezzo di acquisto', 'Margine'],
+  pt: ['Preço de compra', 'Margem'],
+  lv: ['Iepirkuma cena', 'Bruto peļņa'],
+  et: ['Ostuhind', 'Marginaal'],
+  cs: ['Nákupní cena', 'Marže'],
+  sk: ['Nákupná cena', 'Marža'],
+  nl: ['Inkoopprijs', 'Marge'],
+  ro: ['Preț de achiziție', 'Marjă'],
+  bg: ['Покупна цена', 'Марж'],
+  hr: ['Nabavna cijena', 'Marža'],
+  sl: ['Nabavna cena', 'Marža'],
+  da: ['Købspris', 'Avance'],
+  sv: ['Inköpspris', 'Marginal'],
+  fi: ['Ostohinta', 'Kate'],
+  el: ['Τιμή αγοράς', 'Περιθώριο κέρδους'],
+  hu: ['Beszerzési ár', 'Árrés'],
 };
 
 const NET_COST_HEADERS: typeof COST_HEADERS = {
@@ -51,6 +71,26 @@ const NET_COST_HEADERS: typeof COST_HEADERS = {
   uk: ['Закупівельна ціна без VAT', 'Маржа без VAT'],
   ru: ['Закупочная цена без VAT', 'Маржа без VAT'],
   en: ['Purchase price without VAT', 'Margin without VAT'],
+  lt: ['Pirkimo kaina be PVM', 'Marža be PVM'],
+  de: ['Einkaufspreis ohne MwSt.', 'Marge ohne MwSt.'],
+  fr: ['Prix d’achat HT', 'Marge HT'],
+  es: ['Precio de compra sin IVA', 'Margen sin IVA'],
+  it: ['Prezzo di acquisto senza IVA', 'Margine senza IVA'],
+  pt: ['Preço de compra sem IVA', 'Margem sem IVA'],
+  lv: ['Iepirkuma cena bez PVN', 'Bruto peļņa bez PVN'],
+  et: ['Ostuhind käibemaksuta', 'Marginaal käibemaksuta'],
+  cs: ['Nákupní cena bez DPH', 'Marže bez DPH'],
+  sk: ['Nákupná cena bez DPH', 'Marža bez DPH'],
+  nl: ['Inkoopprijs zonder btw', 'Marge zonder btw'],
+  ro: ['Preț de achiziție fără TVA', 'Marjă fără TVA'],
+  bg: ['Покупна цена без ДДС', 'Марж без ДДС'],
+  hr: ['Nabavna cijena bez PDV-a', 'Marža bez PDV-a'],
+  sl: ['Nabavna cena brez DDV', 'Marža brez DDV'],
+  da: ['Købspris uden moms', 'Avance uden moms'],
+  sv: ['Inköpspris exkl. moms', 'Marginal exkl. moms'],
+  fi: ['Ostohinta ilman ALV:a', 'Kate ilman ALV:a'],
+  el: ['Τιμή αγοράς χωρίς ΦΠΑ', 'Περιθώριο κέρδους χωρίς ΦΠΑ'],
+  hu: ['Beszerzési ár áfa nélkül', 'Árrés áfa nélkül'],
 };
 
 const HEADERS: Record<CsvLocale, { header: Header; total: string }> = {
@@ -69,6 +109,86 @@ const HEADERS: Record<CsvLocale, { header: Header; total: string }> = {
   en: {
     header: ['Date', 'Time', 'Specialist', 'Product', 'Quantity', 'Price', 'Total'],
     total: 'Total',
+  },
+  lt: {
+    header: ['Data', 'Laikas', 'Specialistas', 'Produktas', 'Kiekis', 'Kaina', 'Suma'],
+    total: 'Iš viso',
+  },
+  de: {
+    header: ['Datum', 'Uhrzeit', 'Fachkraft', 'Produkt', 'Menge', 'Preis', 'Summe'],
+    total: 'Gesamt',
+  },
+  fr: {
+    header: ['Date', 'Heure', 'Spécialiste', 'Produit', 'Quantité', 'Prix', 'Montant'],
+    total: 'Total',
+  },
+  es: {
+    header: ['Fecha', 'Hora', 'Profesional', 'Producto', 'Cantidad', 'Precio', 'Importe'],
+    total: 'Total',
+  },
+  it: {
+    header: ['Data', 'Ora', 'Specialista', 'Prodotto', 'Quantità', 'Prezzo', 'Importo'],
+    total: 'Totale',
+  },
+  pt: {
+    header: ['Data', 'Hora', 'Profissional', 'Produto', 'Quantidade', 'Preço', 'Valor'],
+    total: 'Total',
+  },
+  lv: {
+    header: ['Datums', 'Laiks', 'Speciālists', 'Prece', 'Daudzums', 'Cena', 'Summa'],
+    total: 'Kopā',
+  },
+  et: {
+    header: ['Kuupäev', 'Kellaaeg', 'Spetsialist', 'Toode', 'Kogus', 'Hind', 'Summa'],
+    total: 'Kokku',
+  },
+  cs: {
+    header: ['Datum', 'Čas', 'Specialista', 'Produkt', 'Množství', 'Cena', 'Částka'],
+    total: 'Celkem',
+  },
+  sk: {
+    header: ['Dátum', 'Čas', 'Špecialista', 'Produkt', 'Množstvo', 'Cena', 'Suma'],
+    total: 'Spolu',
+  },
+  nl: {
+    header: ['Datum', 'Tijd', 'Specialist', 'Product', 'Aantal', 'Prijs', 'Bedrag'],
+    total: 'Totaal',
+  },
+  ro: {
+    header: ['Dată', 'Oră', 'Specialist', 'Produs', 'Cantitate', 'Preț', 'Valoare'],
+    total: 'Total',
+  },
+  bg: {
+    header: ['Дата', 'Час', 'Специалист', 'Продукт', 'Количество', 'Цена', 'Стойност'],
+    total: 'Общо',
+  },
+  hr: {
+    header: ['Datum', 'Vrijeme', 'Djelatnik', 'Proizvod', 'Količina', 'Cijena', 'Iznos'],
+    total: 'Ukupno',
+  },
+  sl: {
+    header: ['Datum', 'Ura', 'Izvajalec', 'Izdelek', 'Količina', 'Cena', 'Vrednost'],
+    total: 'Skupaj',
+  },
+  da: {
+    header: ['Dato', 'Tidspunkt', 'Behandler', 'Vare', 'Antal', 'Pris', 'Beløb'],
+    total: 'I alt',
+  },
+  sv: {
+    header: ['Datum', 'Tid', 'Specialist', 'Produkt', 'Antal', 'Pris', 'Belopp'],
+    total: 'Totalt',
+  },
+  fi: {
+    header: ['Päivä', 'Kellonaika', 'Tekijä', 'Tuote', 'Määrä', 'Hinta', 'Summa'],
+    total: 'Yhteensä',
+  },
+  el: {
+    header: ['Ημερομηνία', 'Ώρα', 'Ειδικός', 'Προϊόν', 'Ποσότητα', 'Τιμή', 'Αξία'],
+    total: 'Σύνολο',
+  },
+  hu: {
+    header: ['Dátum', 'Idő', 'Szakember', 'Termék', 'Mennyiség', 'Ár', 'Érték'],
+    total: 'Összesen',
   },
 };
 
@@ -100,6 +220,170 @@ const COUNTER: Record<CsvLocale, { header: string; methods: Record<PaymentMethod
   en: {
     header: 'Sold without a visit',
     methods: { cash: 'Cash', card: 'Card', blik: 'BLIK', transfer: 'Transfer', other: 'Other' },
+  },
+  lt: {
+    header: 'Parduota be vizito',
+    methods: {
+      cash: 'Grynieji',
+      card: 'Kortelė',
+      blik: 'BLIK',
+      transfer: 'Pavedimas',
+      other: 'Kita',
+    },
+  },
+  de: {
+    header: 'Verkauf ohne Termin',
+    methods: { cash: 'Bar', card: 'Karte', blik: 'BLIK', transfer: 'Überweisung', other: 'Andere' },
+  },
+  fr: {
+    header: 'Vente sans rendez-vous',
+    methods: { cash: 'Espèces', card: 'Carte', blik: 'BLIK', transfer: 'Virement', other: 'Autre' },
+  },
+  es: {
+    header: 'Venta sin cita',
+    methods: {
+      cash: 'Efectivo',
+      card: 'Tarjeta',
+      blik: 'BLIK',
+      transfer: 'Transferencia',
+      other: 'Otra',
+    },
+  },
+  it: {
+    header: 'Vendita senza appuntamento',
+    methods: {
+      cash: 'Contanti',
+      card: 'Carta',
+      blik: 'BLIK',
+      transfer: 'Bonifico',
+      other: 'Altro',
+    },
+  },
+  pt: {
+    header: 'Venda sem marcação',
+    methods: {
+      cash: 'Dinheiro',
+      card: 'Cartão',
+      blik: 'BLIK',
+      transfer: 'Transferência',
+      other: 'Outra',
+    },
+  },
+  lv: {
+    header: 'Pārdots bez vizītes',
+    methods: {
+      cash: 'Skaidra nauda',
+      card: 'Karte',
+      blik: 'BLIK',
+      transfer: 'Pārskaitījums',
+      other: 'Cits',
+    },
+  },
+  et: {
+    header: 'Visiidita müük',
+    methods: { cash: 'Sularaha', card: 'Kaart', blik: 'BLIK', transfer: 'Ülekanne', other: 'Muu' },
+  },
+  cs: {
+    header: 'Prodej bez návštěvy',
+    methods: { cash: 'Hotovost', card: 'Karta', blik: 'BLIK', transfer: 'Převod', other: 'Jiný' },
+  },
+  sk: {
+    header: 'Predaj bez návštevy',
+    methods: { cash: 'Hotovosť', card: 'Karta', blik: 'BLIK', transfer: 'Prevod', other: 'Iné' },
+  },
+  nl: {
+    header: 'Verkoop zonder afspraak',
+    methods: {
+      cash: 'Contant',
+      card: 'Pin',
+      blik: 'BLIK',
+      transfer: 'Overschrijving',
+      other: 'Anders',
+    },
+  },
+  ro: {
+    header: 'Vânzare fără programare',
+    methods: {
+      cash: 'Numerar',
+      card: 'Card',
+      blik: 'BLIK',
+      transfer: 'Transfer bancar',
+      other: 'Alta',
+    },
+  },
+  bg: {
+    header: 'Продажба без посещение',
+    methods: {
+      cash: 'В брой',
+      card: 'Карта',
+      blik: 'BLIK',
+      transfer: 'Банков превод',
+      other: 'Друг',
+    },
+  },
+  hr: {
+    header: 'Prodaja bez termina',
+    methods: {
+      cash: 'Gotovina',
+      card: 'Kartica',
+      blik: 'BLIK',
+      transfer: 'Bankovni prijenos',
+      other: 'Drugo',
+    },
+  },
+  sl: {
+    header: 'Prodaja brez termina',
+    methods: {
+      cash: 'Gotovina',
+      card: 'Kartica',
+      blik: 'BLIK',
+      transfer: 'Nakazilo',
+      other: 'Drugo',
+    },
+  },
+  da: {
+    header: 'Salg uden tid',
+    methods: {
+      cash: 'Kontant',
+      card: 'Kort',
+      blik: 'BLIK',
+      transfer: 'Overførsel',
+      other: 'Andet',
+    },
+  },
+  sv: {
+    header: 'Försäljning utan besök',
+    methods: {
+      cash: 'Kontant',
+      card: 'Kort',
+      blik: 'BLIK',
+      transfer: 'Överföring',
+      other: 'Annat',
+    },
+  },
+  fi: {
+    header: 'Myynti ilman käyntiä',
+    methods: {
+      cash: 'Käteinen',
+      card: 'Kortti',
+      blik: 'BLIK',
+      transfer: 'Tilisiirto',
+      other: 'Muu',
+    },
+  },
+  el: {
+    header: 'Πωλήσεις χωρίς ραντεβού',
+    methods: { cash: 'Μετρητά', card: 'Κάρτα', blik: 'BLIK', transfer: 'Έμβασμα', other: 'Άλλο' },
+  },
+  hu: {
+    header: 'Eladás időpont nélkül',
+    methods: {
+      cash: 'Készpénz',
+      card: 'Kártya',
+      blik: 'BLIK',
+      transfer: 'Átutalás',
+      other: 'Egyéb',
+    },
   },
 };
 

@@ -14,7 +14,7 @@ afterAll(async () => {
 });
 
 describe('country settings', () => {
-  it('lists the EU members and publishes only the Polish market', async () => {
+  it('lists the EU members and opens the Market only in Poland', async () => {
     const countries = await ctx.prisma.country.findMany({ orderBy: { iso2: 'asc' } });
     expect(countries.map((country) => country.iso2)).toEqual(
       'AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK'.split(' '),
@@ -36,7 +36,12 @@ describe('country settings', () => {
     expect('00-001').toMatch(postalCode);
     expect('00001').not.toMatch(postalCode);
     expect(await ctx.prisma.countrySettings.count({ where: { marketEnabled: true } })).toBe(1);
-    expect(await countrySettingsAt(ctx.prisma, 'LV', now)).toBeNull();
+    // A salon may open in Latvia (owner 01.01.2027), its Market may not.
+    expect(await countrySettingsAt(ctx.prisma, 'LV', now)).toMatchObject({
+      version: 1,
+      marketEnabled: false,
+      currency: 'EUR',
+    });
     expect(await countrySettingsAt(ctx.prisma, 'ZZ', now)).toBeNull();
   });
 
@@ -68,15 +73,17 @@ describe('country settings', () => {
 it('publishes only one of two concurrent versions for the same country and interval', async () => {
   const at = new Date();
   const seed = await countrySettingsAt(ctx.prisma, 'PL', at);
-  const countryCode = 'LV';
+  // A country without settings of its own.
+  const countryCode = 'NO';
+  await ctx.prisma.country.create({ data: { iso2: countryCode, name: 'Norge' } });
   const publish = (version: number) =>
     ctx.prisma.countrySettings.create({
       data: {
         ...seed!,
         countryCode,
         version,
-        currency: 'EUR',
-        timezone: 'Europe/Riga',
+        currency: 'NOK',
+        timezone: 'Europe/Oslo',
         validFrom: at,
         validTo: null,
       },
@@ -88,5 +95,6 @@ it('publishes only one of two concurrent versions for the same country and inter
     expect(await countrySettingsAt(ctx.prisma, countryCode, at)).toEqual(winner.value);
   } finally {
     await ctx.prisma.countrySettings.deleteMany({ where: { countryCode, validFrom: at } });
+    await ctx.prisma.country.delete({ where: { iso2: countryCode } });
   }
 });

@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { APPOINTMENT_EVENT_TYPES } from '../src/booking/appointment-writer';
 import { en } from '../../web/lib/i18n/en';
+import { de } from '../../web/lib/i18n/de';
+import { es } from '../../web/lib/i18n/es';
+import { fr } from '../../web/lib/i18n/fr';
+import { it as italian } from '../../web/lib/i18n/it';
+import { lt } from '../../web/lib/i18n/lt';
 import { pl } from '../../web/lib/i18n/pl';
+import { pt } from '../../web/lib/i18n/pt';
 import { ru } from '../../web/lib/i18n/ru';
 import { sq } from '../../web/lib/i18n/sq';
 import { tr } from '../../web/lib/i18n/tr';
@@ -17,13 +23,10 @@ function leafPaths(value: object, prefix = ''): string[] {
 }
 
 describe('web translations', () => {
-  it('keeps the same keys in Polish, Ukrainian, Russian and English', () => {
+  it('keeps the same keys in every language', () => {
     const reference = leafPaths(pl);
-    expect(leafPaths(uk)).toEqual(reference);
-    expect(leafPaths(ru)).toEqual(reference);
-    expect(leafPaths(en)).toEqual(reference);
-    expect(leafPaths(tr)).toEqual(reference);
-    expect(leafPaths(sq)).toEqual(reference);
+    for (const dict of [uk, ru, en, tr, sq, lt, de, fr, es, italian, pt])
+      expect(leafPaths(dict), dict.langName).toEqual(reference);
   });
 
   it('Turkish and Albanian translate everything a client sees (L5, part 4)', () => {

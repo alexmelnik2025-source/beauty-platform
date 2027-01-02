@@ -22,6 +22,11 @@ type CouponRow = {
   problem: VisitCoupons['available'][number]['problem'];
 };
 
+// Only subtract amounts we can itemize from the confirmed visit discount.
+function discountAmount(amount: number | null | undefined) {
+  return amount != null && Number.isSafeInteger(amount) && amount >= 0 ? amount : null;
+}
+
 function appliedCoupons(visit: ClientAppointment) {
   return Array.isArray(visit.coupons) ? visit.coupons : [];
 }
@@ -35,7 +40,7 @@ function couponRows(visit: ClientAppointment, list: VisitCoupons | undefined): C
       id: c.id,
       name: c.name,
       percent: c.discountPercent,
-      amount: c.discountGrosze,
+      amount: discountAmount(c.discountGrosze),
       on: false,
       problem: c.problem,
     });
@@ -46,7 +51,7 @@ function couponRows(visit: ClientAppointment, list: VisitCoupons | undefined): C
       id: c.id,
       name: c.name,
       percent: c.discountPercent,
-      amount: c.discountGrosze,
+      amount: discountAmount(c.discountGrosze),
       on: false,
       problem: null,
     });
@@ -57,7 +62,7 @@ function couponRows(visit: ClientAppointment, list: VisitCoupons | undefined): C
       id: c.id,
       name: c.name,
       percent: rows.get(c.id)?.percent ?? null,
-      amount: c.discountGrosze,
+      amount: discountAmount(c.discountGrosze),
       on: true,
       problem: null,
     });
@@ -111,7 +116,7 @@ export function VisitPayment(props: {
   const rows = couponRows(visit, props.couponsOpen ? props.coupons : undefined);
   const labels = couponLabels(rows, v.couponUsed, locale);
   const promo = visit.promoCode;
-  const promoAmount = promo?.discountGrosze ?? 0;
+  const promoAmount = discountAmount(promo?.discountGrosze) ?? 0;
   const price = visit.service?.priceGrosze;
   const knownTotal = [
     price,
@@ -121,7 +126,7 @@ export function VisitPayment(props: {
     visit.paidBonusGrosze ?? 0,
   ].every(Number.isSafeInteger);
   const rest =
-    visit.discountGrosze -
+    (discountAmount(visit.discountGrosze) ?? 0) -
     promoAmount -
     rows.reduce((sum, c) => sum + (c.on ? (c.amount ?? 0) : 0), 0);
   return (

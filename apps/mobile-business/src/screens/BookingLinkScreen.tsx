@@ -23,7 +23,7 @@ import {
 import type { BusinessApi, Location, StaffList } from '../api';
 import { WEB_URL } from '../config';
 import { errorText } from '../errors';
-import { fill, type Dictionary } from '../i18n';
+import { fill, LOCALES, type Dictionary } from '../i18n';
 import { encodeQr, qrRuns } from '../qr';
 import {
   bookingLinks,
@@ -112,7 +112,7 @@ function salonName(location: Location, salon: SalonChoice) {
 function salonLinks({ slug, defaultLocale }: Location) {
   // Match the booking site's fallback when the location response omits its language.
   const language = typeof defaultLocale === 'string' ? defaultLocale.trim() : '';
-  const supported = ['pl', 'en', 'uk', 'ru', 'tr', 'sq'] as const;
+  const supported = [...LOCALES, 'tr', 'sq'] as const;
   return bookingLinks(WEB_URL, {
     slug,
     defaultLocale: supported.find((locale) => locale === language) ?? 'pl',
