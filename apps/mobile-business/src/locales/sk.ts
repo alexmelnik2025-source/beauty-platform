@@ -12,8 +12,10 @@ export const sk: Dictionary = {
     agreement: 'Súhlasím so zmluvou predajcu, ktorú som dostal(a) samostatne (verzia {version}).',
     accepted: 'Zmluva v{version} prijatá {date}',
     consent: 'Potvrďte súhlas so zmluvou.',
-    submit: 'Odoslať na overenie',
-    saved: 'Profil bol odoslaný na overenie.',
+    submit: 'Uložiť profil',
+    saved: 'Profil je uložený.',
+    submitForReview: 'Odoslať na overenie',
+    sentForReview: 'Profil bol odoslaný na overenie.',
     warning: 'Po odoslaní zmien budú ponuky v Market skryté až do nového overenia.',
     reload: 'Údaje sa zmenili. Načítajte profil znova.',
     statuses: {

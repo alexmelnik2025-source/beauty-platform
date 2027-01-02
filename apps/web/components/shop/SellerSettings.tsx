@@ -113,11 +113,14 @@ function SellerForm({ url }: { url: string }) {
   const [error, setError] = useState('');
   const [invalid, setInvalid] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [identityChanged, setIdentityChanged] = useState(false);
   const [saved, setSaved] = useState(false);
   const [stale, setStale] = useState(false);
   useEffect(() => {
     let current = true;
     setData(undefined);
+    setIdentityChanged(false);
+    setSaved(false);
     setError('');
     setStale(false);
     api<Profile>(url)
@@ -148,6 +151,7 @@ function SellerForm({ url }: { url: string }) {
     );
   const { seller, profile, permittedCountries, agreementVersion } = data;
   const blocked = seller.status === 'blocked';
+  const needsReview = seller.status !== 'verified' || !profile || identityChanged;
   const fields = Object.keys(s.fields) as (keyof typeof s.fields)[];
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -172,6 +176,7 @@ function SellerForm({ url }: { url: string }) {
         },
       });
       setData(result);
+      setIdentityChanged(false);
       setSaved(true);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409) setStale(true);
@@ -188,7 +193,21 @@ function SellerForm({ url }: { url: string }) {
   }
 
   return (
-    <form key={seller.version} className="stack" onSubmit={submit} onChange={() => setSaved(false)}>
+    <form
+      key={seller.version}
+      className="stack"
+      onSubmit={submit}
+      onChange={(event) => {
+        setSaved(false);
+        if (seller.status !== 'verified' || !profile) return;
+        const form = new FormData(event.currentTarget);
+        setIdentityChanged(
+          (['legalName', 'registrationNumber', 'vatId', 'registrationCountry'] as const).some(
+            (key) => String(form.get(key) ?? '').trim() !== (profile[key] ?? ''),
+          ),
+        );
+      }}
+    >
       <h2 className="h3">{seller.name}</h2>
       <p>{fill(s.status, { status: s.statuses[seller.status] })}</p>
       <p>{fill(s.permits, { countries: permittedCountries.join(', ') || s.none })}</p>
@@ -240,13 +259,17 @@ function SellerForm({ url }: { url: string }) {
       })}
       {!blocked && (
         <>
-          {seller.status === 'verified' && <p className="note">{s.warning}</p>}
+          {seller.status === 'verified' && needsReview && (
+            <p className="note" role="alert">
+              {s.warning}
+            </p>
+          )}
           <label>
             <input type="checkbox" required name="acceptAgreement" disabled={busy} />{' '}
             {fill(s.agreement, { version: agreementVersion })}
           </label>
           {error && <ErrorBox>{error}</ErrorBox>}
-          {saved && <p role="status">{s.saved}</p>}
+          {saved && <p role="status">{seller.status === 'verified' ? s.saved : s.sentForReview}</p>}
           {stale ? (
             <>
               <ErrorBox>{s.reload}</ErrorBox>
@@ -254,7 +277,7 @@ function SellerForm({ url }: { url: string }) {
             </>
           ) : (
             <button className="btn" disabled={busy || saved}>
-              {s.submit}
+              {needsReview ? s.submitForReview : s.submit}
             </button>
           )}
         </>

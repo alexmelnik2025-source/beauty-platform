@@ -12,8 +12,10 @@ export const et: Dictionary = {
     agreement: 'Nõustun eraldi saadud müüjalepinguga (versioon {version}).',
     accepted: 'Leping v{version}, nõustumise kuupäev: {date}',
     consent: 'Kinnitage lepinguga nõustumist.',
-    submit: 'Saada kontrolli',
-    saved: 'Profiil on kontrolli saadetud.',
+    submit: 'Salvesta profiil',
+    saved: 'Profiil on salvestatud.',
+    submitForReview: 'Saada kontrolli',
+    sentForReview: 'Profiil on kontrolli saadetud.',
     warning:
       'Pärast muudatuste saatmist kaovad pakkumised Marketist, kuni need on uuesti kontrollitud.',
     reload: 'Andmed on muutunud. Laadige profiil uuesti.',

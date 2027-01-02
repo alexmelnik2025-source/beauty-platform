@@ -214,6 +214,12 @@ function ProfileForm({
   const { seller, profile, permittedCountries } = data;
   const blocked = seller.status === 'blocked';
   const [values, setValues] = useState(() => sellerFields(profile));
+  const needsReview =
+    seller.status !== 'verified' ||
+    !profile ||
+    (['legalName', 'registrationNumber', 'vatId', 'registrationCountry'] as const).some(
+      (key) => values[key].trim() !== (profile[key] ?? ''),
+    );
   const [accepted, setAccepted] = useState(false);
   const [choice, setChoice] = useState<Field>();
   const [errors, setErrors] = useState<string[]>([]);
@@ -344,7 +350,11 @@ function ProfileForm({
       })}
       {!blocked && (
         <>
-          {seller.status === 'verified' && <Text style={{ color: colors.text }}>{s.warning}</Text>}
+          {seller.status === 'verified' && needsReview && (
+            <Text style={{ color: colors.text }} role="alert" accessibilityLiveRegion="polite">
+              {s.warning}
+            </Text>
+          )}
           <FieldGroup error={consentError}>
             <Pressable
               accessibilityRole="checkbox"
@@ -370,7 +380,7 @@ function ProfileForm({
           {error ? <ErrorText>{error}</ErrorText> : null}
           {saved && (
             <Text style={{ color: colors.text }} accessibilityLiveRegion="polite" role="status">
-              {s.saved}
+              {seller.status === 'verified' ? s.saved : s.sentForReview}
             </Text>
           )}
           {stale || !hasWriteMetadata(seller) ? (
@@ -379,7 +389,12 @@ function ProfileForm({
               <Button label={t.retry} onPress={reload} />
             </>
           ) : (
-            <Button label={s.submit} onPress={submit} busy={saving} disabled={saved} />
+            <Button
+              label={needsReview ? s.submitForReview : s.submit}
+              onPress={submit}
+              busy={saving}
+              disabled={saved}
+            />
           )}
         </>
       )}

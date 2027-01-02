@@ -12,8 +12,10 @@ export const cs: Dictionary = {
     agreement: 'Přijímám smlouvu prodejce, kterou jsem dostal(a) samostatně (verze {version}).',
     accepted: 'Smlouva v{version} přijata: {date}',
     consent: 'Potvrďte přijetí smlouvy.',
-    submit: 'Odeslat k ověření',
-    saved: 'Profil byl odeslán k ověření.',
+    submit: 'Uložit profil',
+    saved: 'Profil je uložený.',
+    submitForReview: 'Odeslat k ověření',
+    sentForReview: 'Profil byl odeslán k ověření.',
     warning: 'Po odeslání změn nabídky zmizí z Market, dokud je znovu neověříme.',
     reload: 'Údaje se změnily. Načtěte profil znovu.',
     statuses: {

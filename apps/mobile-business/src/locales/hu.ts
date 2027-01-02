@@ -12,8 +12,10 @@ export const hu: Dictionary = {
     agreement: 'Elfogadom a külön megkapott eladói szerződést ({version} verzió).',
     accepted: 'Szerződés v{version} elfogadva: {date}',
     consent: 'Erősítse meg a szerződés elfogadását.',
-    submit: 'Beküldés ellenőrzésre',
-    saved: 'A profilt beküldtük ellenőrzésre.',
+    submit: 'Profil mentése',
+    saved: 'A profilt mentettük.',
+    submitForReview: 'Beküldés ellenőrzésre',
+    sentForReview: 'A profilt beküldtük ellenőrzésre.',
     warning:
       'A módosítások beküldése után az ajánlatok az újabb ellenőrzésig eltűnnek a Marketből.',
     reload: 'Az adatok megváltoztak. Töltse be újra a profilt.',

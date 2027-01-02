@@ -12,8 +12,10 @@ export const sv: Dictionary = {
     agreement: 'Jag godkänner säljaravtalet som jag har fått separat (version {version}).',
     accepted: 'Avtal v{version} godkänt {date}',
     consent: 'Bekräfta att du godkänner avtalet.',
-    submit: 'Skicka för granskning',
-    saved: 'Profilen har skickats för granskning.',
+    submit: 'Spara profil',
+    saved: 'Profilen har sparats.',
+    submitForReview: 'Skicka för granskning',
+    sentForReview: 'Profilen har skickats för granskning.',
     warning:
       'När du skickar ändringar döljs dina erbjudanden i Market tills de har granskats igen.',
     reload: 'Uppgifterna har ändrats. Ladda om profilen.',

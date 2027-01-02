@@ -12,8 +12,10 @@ export const ro: Dictionary = {
     agreement: 'Accept contractul de vânzător primit separat (versiunea {version}).',
     accepted: 'Contractul v{version}, acceptat pe {date}',
     consent: 'Confirmați acceptarea contractului.',
-    submit: 'Trimite la verificare',
-    saved: 'Profilul a fost trimis la verificare.',
+    submit: 'Salvează profilul',
+    saved: 'Profilul a fost salvat.',
+    submitForReview: 'Trimite la verificare',
+    sentForReview: 'Profilul a fost trimis la verificare.',
     warning: 'După trimiterea modificărilor, ofertele dispar din Market până la o nouă verificare.',
     reload: 'Datele s-au schimbat. Reîncărcați profilul.',
     statuses: {

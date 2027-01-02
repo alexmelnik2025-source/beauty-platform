@@ -12,8 +12,10 @@ export const fi: Dictionary = {
     agreement: 'Hyväksyn erikseen saamani myyjän sopimuksen (versio {version}).',
     accepted: 'Sopimus v{version} hyväksytty {date}',
     consent: 'Vahvista, että hyväksyt sopimuksen.',
-    submit: 'Lähetä tarkistettavaksi',
-    saved: 'Profiili on lähetetty tarkistettavaksi.',
+    submit: 'Tallenna profiili',
+    saved: 'Profiili tallennettu.',
+    submitForReview: 'Lähetä tarkistettavaksi',
+    sentForReview: 'Profiili on lähetetty tarkistettavaksi.',
     warning:
       'Kun lähetät muutokset, tarjoukset piilotetaan Marketista, kunnes tiedot on vahvistettu uudelleen.',
     reload: 'Tiedot ovat muuttuneet. Lataa profiili uudelleen.',
