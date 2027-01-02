@@ -214,7 +214,7 @@ describe.each(LOCALES)('CalendarHeader (%s)', (locale) => {
   it('commits a swipe once if the same momentum end arrives twice before render', () => {
     const { props, render } = header(locale);
     const strip = render().byId('week-pages');
-    const end = { nativeEvent: { contentOffset: { x: (WEEKS + 1) * (320 - 24), y: 0 } } };
+    const end = { nativeEvent: { contentOffset: { x: (WEEKS + 1) * 308, y: 0 } } };
     strip.onMomentumScrollEnd!(end);
     strip.onMomentumScrollEnd!(end);
     expect(props.onDate.mock.calls).toEqual([['2027-01-07']]);
@@ -223,7 +223,7 @@ describe.each(LOCALES)('CalendarHeader (%s)', (locale) => {
   it('commits a week only when the strip rests on another page', () => {
     const { props, render } = header(locale);
     const at = (page: number) => ({
-      nativeEvent: { contentOffset: { x: (WEEKS + page) * (320 - 24), y: 0 } },
+      nativeEvent: { contentOffset: { x: (WEEKS + page) * 308, y: 0 } },
     });
     for (const [page, days] of [
       [-1, ['2026-12-24']],
