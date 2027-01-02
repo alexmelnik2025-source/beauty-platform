@@ -1779,7 +1779,20 @@ model SearchAlert {
   @@index([personId])
   @@index([status, checkedAt])
   @@index([expiresAt])
+  @@index([date, id])
   @@map("search_alert")
+}
+
+/// Only counts survive expiry. A client may have cancelled after being notified.
+model SearchAlertStat {
+  date     DateTime          @db.Date
+  status   SearchAlertStatus
+  locale   Locale
+  notified Boolean
+  count    Int
+
+  @@id([date, status, locale, notified])
+  @@map("search_alert_stat")
 }
 
 model SearchAlertOffer {
@@ -2161,6 +2174,8 @@ model WaitlistEntry {
   /// Owner 08.12.2026: how the last offer ended when the entry went back to `waiting`
   /// (declined / missed); null while waiting for a first offer or with an open one.
   offerResult        WaitlistStatus? @map("offer_result")
+  /// Nightly retention has removed contacts and invalidated both links.
+  anonymizedAt       DateTime?       @map("anonymized_at") @db.Timestamptz(3)
 
   location Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
   service  Service      @relation(fields: [serviceId], references: [id], onDelete: Cascade)

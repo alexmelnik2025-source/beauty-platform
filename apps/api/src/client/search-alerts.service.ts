@@ -17,6 +17,7 @@ import { OffersService } from '../search/offers.service';
 import { PeopleService, type Candidate, type Conditions } from '../search/people.service';
 import type { ClientAuth } from './client.service';
 import type { SearchAlertResponse, SearchAlertsResponse } from './search-alerts.responses';
+import { archiveSearchAlerts } from './search-alert-retention';
 import { SEARCH_ALERT, type SearchAlertNotification } from './search-alert-outbox';
 
 export const MAX_SEARCH_ALERTS = 5;
@@ -218,9 +219,10 @@ export class SearchAlertsService implements OnModuleInit, OnModuleDestroy {
 
   /** One pass: how many clients were told. */
   async sweep(now = Date.now()): Promise<number> {
-    await this.prisma.searchAlert.deleteMany({
-      where: { expiresAt: { lt: new Date(now - KEPT_MS) } },
+    const archived = await archiveSearchAlerts(this.prisma, {
+      expiredBefore: new Date(now - KEPT_MS),
     });
+    if (archived) this.logger.log(`Anonymized ${archived} expired search alerts`);
     const due = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT a.id::text FROM (
         SELECT sa.id, sa.checked_at, EXISTS (
