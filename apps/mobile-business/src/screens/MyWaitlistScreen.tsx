@@ -1,6 +1,6 @@
 import { clockText } from '../american';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, ScrollView, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale } from '../api';
 import { dayLabel, isScheduleDate, shortDay } from '../day';
 import { errorText } from '../errors';
@@ -14,6 +14,7 @@ import { waitlistWords } from '../waitlistWords';
 import { withNetworkTimeout } from './HistoryScreen';
 import { WaitlistContacts } from './WaitlistSection';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 const clockTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
@@ -331,7 +332,7 @@ function TakeClient({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 16, gap: 12 },
   start: { flexDirection: 'row' },
   head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
@@ -366,7 +367,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
   },
-  timeOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  timeOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   timeText: { fontSize: 16, color: colors.ink },
-  timeTextOn: { color: colors.card },
-});
+  timeTextOn: { color: colors.onAccent },
+}));

@@ -2,7 +2,7 @@ import { clockText, inUsa } from '../american';
 import { useSettleHold } from '../settleHold';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { currencySign } from '../money';
-import { BackHandler, useWindowDimensions, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, useWindowDimensions, Text, TextInput, View } from 'react-native';
 import type { AppointmentDetail, BusinessApi, Checkout, Locale, VisitProductSales } from '../api';
 import {
   checkoutAmounts,
@@ -30,6 +30,7 @@ import { taxLines } from './taxLines';
 import { VisitActionLayout } from './VisitActionLayout';
 import { VisitVoucherSection } from './VisitVoucherSection';
 import { type RestMethod, useVoucherBalance, VoucherSplit } from './VoucherSplit';
+import { themedStyles } from '../theme';
 
 type Method = Checkout['method'] | 'transfer' | 'other' | 'bonus';
 
@@ -375,7 +376,7 @@ function CheckoutForm({
           style={s.close}
           onPress={onClose}
         >
-          <Text style={{ fontSize: 24 }}>×</Text>
+          <Text style={{ color: colors.text, fontSize: 24 }}>×</Text>
         </Pressable>
         <View style={{ flex: 1 }}>
           <Heading>{w.settle}</Heading>
@@ -680,7 +681,7 @@ function CheckoutForm({
     </VisitActionLayout>
   );
 }
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   body: { padding: 16, flexGrow: 1, gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   close: {
@@ -730,7 +731,7 @@ const s = StyleSheet.create({
   pill: { flexBasis: '21%', paddingHorizontal: 3, minHeight: 56 },
   largePill: { flexBasis: '45%' },
   wide: { flexBasis: '100%' },
-  active: { borderColor: colors.ink },
+  active: { borderColor: colors.accent },
   total: { borderTopWidth: 2, borderColor: colors.ink, paddingTop: 10 },
   field: {
     borderRadius: 12,
@@ -742,11 +743,11 @@ const s = StyleSheet.create({
     color: colors.ink,
   },
   question: {
-    backgroundColor: '#fff8e6',
+    backgroundColor: colors.noticeSurface,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#efcf86',
+    borderColor: colors.noticeBorder,
     padding: 12,
     gap: 10,
   },
-});
+}));

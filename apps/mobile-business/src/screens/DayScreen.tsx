@@ -88,6 +88,8 @@ import { LoyaltyScreen } from './LoyaltyScreen';
 import { ServicesScreen } from './ServicesScreen';
 import { TeamScreen } from './TeamScreen';
 import { VatSettingsScreen } from './VatSettingsScreen';
+import { LookScreen } from './LookScreen';
+import { BrandColorScreen } from './BrandColorScreen';
 import { HistoryScreen } from './HistoryScreen';
 import { ReviewsScreen } from './ReviewsScreen';
 import { BookingLinkScreen, MyLinkScreen } from './BookingLinkScreen';
@@ -113,6 +115,7 @@ import { businessMenuAccess } from '../businessMenu';
 import { AnalysisScreen } from './AnalysisScreen';
 import { BusinessMenu, type MenuDestination } from './BusinessMenu';
 import { MenuDetail, type DetailPage } from './MenuDetail';
+import { themedStyles } from '../theme';
 
 const REFRESH_MS = 30_000;
 
@@ -191,6 +194,8 @@ function SalonDay(props: DayScreenProps) {
   const [detail, setDetail] = useState<DetailPage | null>(null);
   const [teamOpen, setTeamOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [lookOpen, setLookOpen] = useState(false);
+  const [brandOpen, setBrandOpen] = useState(false);
   const [reviewsOpen, setReviewsOpen] = useState(false);
   const [guardOpen, setGuardOpen] = useState(false);
   const [vouchersOpen, setVouchersOpen] = useState(false);
@@ -1251,6 +1256,20 @@ function SalonDay(props: DayScreenProps) {
     );
   }
 
+  if (lookOpen) return <LookScreen t={t} locale={props.locale} onBack={() => setLookOpen(false)} />;
+
+  if (brandOpen && access.brand) {
+    return (
+      <BrandColorScreen
+        api={api}
+        t={t}
+        locale={props.locale}
+        salon={{ ...salon, locationName: salonName }}
+        onBack={() => setBrandOpen(false)}
+      />
+    );
+  }
+
   if (historyOpen) {
     return (
       <HistoryScreen
@@ -1362,6 +1381,8 @@ function SalonDay(props: DayScreenProps) {
       history: () => setHistoryOpen(true),
       messages: () => setMessagesOpen(true),
       settings: () => setSalonOpen('menu'),
+      look: () => setLookOpen(true),
+      brand: () => setBrandOpen(true),
       orders: () => setDetail('orders'),
       profile: () => setProfileOpen(true),
       changeSalon: props.onChangeSalon,
@@ -1495,14 +1516,14 @@ function SalonDay(props: DayScreenProps) {
             }
           }}
         >
-          <Text>
+          <Text style={{ color: colors.text }}>
             {clockText(clock(slot.selection.start))}–{clockText(clock(slot.selection.end))} ·{' '}
             {staffList.find((p) => p.id === slot.edit?.staffId)?.displayName ?? t.blocks.wholeSalon}
           </Text>
-          {!!slot.edit.reason && <Text>{slot.edit.reason}</Text>}
+          {!!slot.edit.reason && <Text style={{ color: colors.text }}>{slot.edit.reason}</Text>}
           {confirmSeries ? (
             <>
-              <Text>{t.blocks.removeSeriesAsk}</Text>
+              <Text style={{ color: colors.text }}>{t.blocks.removeSeriesAsk}</Text>
               {seriesError && <ErrorText>{seriesError}</ErrorText>}
               <Button
                 label={t.blocks.removeSeriesYes}
@@ -1750,7 +1771,7 @@ function textShareTools(): TextShareTools {
 // position to them.
 const noAnchor = Platform.OS === 'web' && ({ overflowAnchor: 'none' } as ViewStyle);
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   shell: { flex: 1 },
   screen: {
     ...(Platform.OS === 'web' && { userSelect: 'none' as const, WebkitTouchCallout: 'none' }),
@@ -1782,9 +1803,9 @@ const styles = StyleSheet.create({
   },
   tillUnpaid: { fontSize: 14, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
-  light: { color: colors.card },
+  light: { color: colors.onAccent },
   visit: { padding: 12, borderRadius: 14, overflow: 'hidden' },
   time: { fontSize: 16, fontWeight: '700', color: colors.ink },
   customer: { fontSize: 17, fontWeight: '600', color: colors.ink },
   info: { color: colors.success, fontSize: 15 },
-});
+}));

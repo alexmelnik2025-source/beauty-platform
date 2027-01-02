@@ -6,6 +6,7 @@ import { colors, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { ProductPhoto } from './SaleProductRow';
 import type { usedProductsWords } from './usedProductsWords';
+import { themedStyles } from '../theme';
 
 const SHOWN = 3;
 
@@ -87,7 +88,7 @@ export function UsedProductsRow({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', minHeight: 44 },
   titleBox: { maxWidth: '100%', flexShrink: 1 },
   title: { fontSize: 16, fontWeight: '700', color: colors.ink },
@@ -116,4 +117,4 @@ const styles = StyleSheet.create({
   },
   plus: { fontSize: 22, color: colors.ink },
   hint: { fontSize: 15, lineHeight: 21, color: colors.muted, paddingTop: 4 },
-});
+}));

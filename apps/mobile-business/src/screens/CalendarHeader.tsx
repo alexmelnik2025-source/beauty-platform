@@ -6,7 +6,6 @@ import {
   AccessibilityInfo,
   Platform,
   ScrollView,
-  StyleSheet,
   useWindowDimensions,
   Text,
   View,
@@ -20,6 +19,7 @@ import { calendarHeaderWords } from './calendarHeaderWords';
 import { WeekStrip } from './WeekStrip';
 import { badge } from '../notifications';
 import { monthStart, weekStart } from '../week';
+import { themedStyles } from '../theme';
 
 export function CalendarHeader(props: {
   unread: number;
@@ -214,7 +214,9 @@ export function CalendarHeader(props: {
                 accessibilityRole="header"
                 accessibilityLiveRegion="polite"
               >
-                <Text style={s.monthName}>{format(month, { month: 'long', year: 'numeric' })}</Text>
+                <Text style={[{ color: colors.text }, s.monthName]}>
+                  {format(month, { month: 'long', year: 'numeric' })}
+                </Text>
               </View>
               <Button
                 kind="link"
@@ -272,6 +274,7 @@ export function CalendarHeader(props: {
                     >
                       <Text
                         style={[
+                          { color: colors.text },
                           listDates ? s.dateLabel : s.number,
                           day.slice(0, 7) !== month.slice(0, 7) && s.muted,
                           day === today && s.selected,
@@ -302,7 +305,7 @@ export function CalendarHeader(props: {
   );
 }
 
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   load: {
     backgroundColor: colors.card,
     borderRadius: 22,
@@ -342,8 +345,8 @@ const s = StyleSheet.create({
     position: 'absolute',
     top: 0,
     right: 0,
-    color: colors.card,
-    backgroundColor: colors.ink,
+    color: colors.onAccent,
+    backgroundColor: colors.accent,
     borderRadius: 10,
     paddingHorizontal: 5,
     fontSize: 12,
@@ -355,14 +358,14 @@ const s = StyleSheet.create({
   title: { fontSize: 23, fontWeight: '800', color: colors.ink },
   subtitle: { fontSize: 12, color: colors.muted },
   summary: {
-    backgroundColor: colors.visitInk,
+    backgroundColor: colors.summary,
     borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 6,
     gap: 8,
   },
-  summaryTitle: { fontSize: 15, fontWeight: '700', color: colors.card },
-  summaryText: { fontSize: 13, color: colors.card },
+  summaryTitle: { fontSize: 15, fontWeight: '700', color: colors.onAccent },
+  summaryText: { fontSize: 13, color: colors.onAccent },
   action: {
     backgroundColor: colors.card,
     borderRadius: 12,
@@ -380,8 +383,8 @@ const s = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.card,
   },
-  active: { backgroundColor: colors.visitInk, borderColor: colors.visitInk },
-  light: { color: colors.card },
+  active: { backgroundColor: colors.summary, borderColor: colors.summary },
+  light: { color: colors.onAccent },
   monthName: { fontSize: 16, textAlign: 'center', fontWeight: '600' },
   week: { flexDirection: 'row' },
   dateRow: { minWidth: 44, minHeight: 44, justifyContent: 'center' },
@@ -404,7 +407,7 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'transparent',
   },
-  selected: { borderColor: colors.ink },
-  today: { backgroundColor: colors.ink, color: colors.card },
+  selected: { borderColor: colors.accent },
+  today: { backgroundColor: colors.accent, color: colors.onAccent },
   muted: { color: colors.muted },
-});
+}));

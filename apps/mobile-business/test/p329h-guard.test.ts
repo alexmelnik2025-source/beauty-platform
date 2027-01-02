@@ -1,3 +1,4 @@
+import { lookWords } from '../src/locales/lookWords';
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/api';
 import { businessMenuAccess, businessMenuSections } from '../src/businessMenu';
@@ -13,7 +14,7 @@ function checkAccess(role: Role, grants: Grants, expected: boolean) {
   expect(mayManageGuard(role, grants?.manageSettings)).toBe(expected);
   const access = businessMenuAccess(role, grants);
   for (const hasProfile of [false, true]) {
-    const rows = businessMenuSections(pl, access, hasProfile).flat();
+    const rows = businessMenuSections(pl, access, hasProfile, lookWords.pl).flat();
     expect(rows.some((row) => row.id === 'guard')).toBe(expected);
   }
 }

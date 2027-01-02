@@ -81,6 +81,7 @@ import { SalonPlace } from './SalonPlace';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import { locationCache } from './MessagesScreen';
 import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
+import { themedStyles } from '../theme';
 
 type SettingsSection =
   | 'accounting'
@@ -183,7 +184,7 @@ function SettingsHeading({ children }: { children: string }) {
       {Platform.OS === 'web' && (
         <Text
           aria-hidden
-          style={styles.measure}
+          style={[{ color: colors.text }, styles.measure]}
           onLayout={({ nativeEvent }) => setLargeText(nativeEvent.layout.height > 28)}
         >
           M
@@ -1144,7 +1145,7 @@ export function SalonScreen(props: {
                       height={105}
                     />
                     {i === 0 ? (
-                      <Text>{t.salonProfile.cover}</Text>
+                      <Text style={{ color: colors.text }}>{t.salonProfile.cover}</Text>
                     ) : (
                       <Button
                         kind="secondary"
@@ -1345,12 +1346,17 @@ export function SalonScreen(props: {
                     options={zones}
                     onChange={(timezone) => draft.change('timezone', timezone)}
                   />
-                  <Text accessibilityLabel={s.currency + ': ' + form.currency}>
+                  <Text
+                    style={{ color: colors.text }}
+                    accessibilityLabel={s.currency + ': ' + form.currency}
+                  >
                     {s.currency} · {currencyName(form.currency, locale)}
                   </Text>
                   <Text style={styles.small}>{s.currencyHint}</Text>
                   {form.timezone !== location?.timezone && (
-                    <Text>{s.phone + ' · +' + dialForTimeZone(form.timezone)}</Text>
+                    <Text style={{ color: colors.text }}>
+                      {s.phone + ' · +' + dialForTimeZone(form.timezone)}
+                    </Text>
                   )}
                 </Card>
               ),
@@ -1575,7 +1581,7 @@ function StateField(props: {
 
 const choiceGaps = listGap(2);
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   invalid: { borderColor: colors.danger },
   measure: { position: 'absolute', opacity: 0, fontSize: 16 },
   settingsRow: {
@@ -1632,9 +1638,9 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { fontSize: 15, color: colors.ink },
   picker: { flex: 1, gap: 8, padding: 20, backgroundColor: colors.background },
   option: { paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10 },
   optionOn: { backgroundColor: colors.soft },
-});
+}));

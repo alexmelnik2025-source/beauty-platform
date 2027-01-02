@@ -27,7 +27,6 @@ import {
   BackHandler,
   Image,
   Linking,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -69,6 +68,7 @@ import { bonusErrorText } from '../clientBonus';
 import { parseTip, tipInput } from '../tip';
 import type { NewVisitPreset } from '../waitlist';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 /**
  * One visit: time, client (contacts only with the permission — the server leaves them out),
@@ -1538,7 +1538,7 @@ const VisitHeader = memo(function VisitHeader({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   visitNote: { backgroundColor: colors.background, borderRadius: 14, padding: 12, gap: 4 },
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
   photo: { width: 88, height: 88, borderRadius: 10, backgroundColor: colors.line },
@@ -1571,7 +1571,7 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
   },
   statusChip: { borderWidth: 1 },
-  chipStrong: { backgroundColor: colors.ink, color: colors.card },
+  chipStrong: { backgroundColor: colors.accent, color: colors.onAccent },
   label: { marginTop: 8, fontSize: 12, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
   value: { fontSize: 17, color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
@@ -1601,4 +1601,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     color: colors.ink,
   },
-});
+}));

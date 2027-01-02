@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Location } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
@@ -7,6 +7,7 @@ import { bookableStaff, hasWeeklyHours, setupFinished, setupState, type SetupSte
 import { Button, Card, colors, ErrorText } from '../ui';
 import { SalonReadCache } from './HistoryScreen';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 // Each card has one reader for the selected salon. Keep completed reads for a return
 // visit, but detach an unfinished read as soon as its screen is left or refreshed.
@@ -173,8 +174,8 @@ export function SetupCard(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   title: { fontSize: 17, fontWeight: '700', color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
   skeleton: { height: 16, width: '75%', borderRadius: 4, backgroundColor: colors.soft },
-});
+}));

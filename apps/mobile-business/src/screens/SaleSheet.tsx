@@ -32,6 +32,7 @@ import { ProductPhoto, SheetHandle } from './SaleProductRow';
 import type { SalonChoice } from './SalonsScreen';
 import { saleProductsWords } from './saleProductsWords';
 import { usedProductsWords } from './usedProductsWords';
+import { themedStyles } from '../theme';
 
 /** Pieces put aside for clients are not free to sell. */
 function forSale(product: VisitSaleProduct): CounterProduct {
@@ -234,8 +235,8 @@ export function StepButton(props: {
   );
 }
 
-const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'flex-end' },
+const styles = themedStyles(() => ({
+  overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
   sheet: {
     maxHeight: '90%',
     backgroundColor: colors.card,
@@ -283,4 +284,4 @@ const styles = StyleSheet.create({
   },
   sign: { fontSize: 22, color: colors.ink },
   count: { minWidth: 20, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.ink },
-});
+}));

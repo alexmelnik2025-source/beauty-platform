@@ -3,7 +3,6 @@ import { useRef, useState, type ReactNode } from 'react';
 import {
   Modal,
   ScrollView,
-  StyleSheet,
   Text,
   View,
   type ScrollViewInstance,
@@ -22,6 +21,7 @@ import { dayReportWords } from './dayReportWords';
 import { byMethod, dayNetWords, methodName } from './dayNetWords';
 import { rateStepWords } from './rateStepWords';
 import { salesTaxWords } from './salesTaxWords';
+import { themedStyles } from '../theme';
 
 type Kind = 'services' | 'products';
 type Shared = { net: DayNet; locale: Locale; money: (amount: number) => string; t: Dictionary };
@@ -41,7 +41,7 @@ export function Rows({ children }: { children: ReactNode }) {
 /** An amount that breaks only between its parts; a screen reader gets it whole. */
 export function Amount({ style, children }: { style: StyleProp<TextStyle>; children: string }) {
   return (
-    <Text accessibilityLabel={children} style={style}>
+    <Text accessibilityLabel={children} style={[{ color: colors.text }, style]}>
       {wrapAmount(children)}
     </Text>
   );
@@ -339,7 +339,7 @@ function DayNetDetails(props: Shared & { kind: Kind; close: () => void }) {
   );
 }
 
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: colors.background },
   back: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, alignSelf: 'flex-start' },
   content: { padding: 12, paddingTop: 0, paddingBottom: 32, gap: 12 },
@@ -380,4 +380,4 @@ const s = StyleSheet.create({
   },
   right: { marginLeft: 'auto' },
   note: { paddingHorizontal: 4 },
-});
+}));

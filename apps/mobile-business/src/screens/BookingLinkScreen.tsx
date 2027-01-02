@@ -10,16 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  BackHandler,
-  Clipboard,
-  Platform,
-  ScrollView,
-  Share,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { BackHandler, Clipboard, Platform, ScrollView, Share, Text, View } from 'react-native';
 import type { BusinessApi, Location, StaffList } from '../api';
 import { WEB_URL } from '../config';
 import { errorText } from '../errors';
@@ -48,6 +39,7 @@ import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
 import { menuLocationCache } from './ClientsNowCard';
 import { locationCache } from './MessagesScreen';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 const noSubscription = () => () => {};
 
@@ -182,7 +174,9 @@ export function MenuBookingLink({
         style={styles.cardTitle}
       >
         <Text style={styles.qrTitle}>{t.businessMenu.booking}</Text>
-        <Text aria-hidden>›</Text>
+        <Text style={{ color: colors.text }} aria-hidden>
+          ›
+        </Text>
       </Pressable>
       {url ? (
         <Text selectable style={styles.link}>
@@ -706,7 +700,7 @@ const StaffChip = memo(function StaffChip({
       onPress={() => onSelect(id)}
       style={[styles.chip, selected && styles.chipOn]}
     >
-      <Text style={[styles.chipText, selected && { color: colors.card }]}>{name}</Text>
+      <Text style={[styles.chipText, selected && { color: colors.onAccent }]}>{name}</Text>
     </Pressable>
   );
 });
@@ -825,7 +819,7 @@ function codeShareTools(): TextShareTools {
   return { copy: nav ? (text) => nav.clipboard.writeText(text) : undefined };
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, gap: 12 },
   link: { fontSize: 16, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
@@ -840,7 +834,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 21,
   },
-  warn: { color: colors.accent, fontSize: 15, fontWeight: '600' },
+  warn: { color: colors.ink, fontSize: 15, fontWeight: '600' },
   info: { color: colors.success, fontSize: 15 },
   shareError: { color: colors.danger, fontSize: 15 },
   cardTitle: {
@@ -851,8 +845,8 @@ const styles = StyleSheet.create({
   },
   qrTitle: { flexShrink: 1, fontSize: 17, fontWeight: '700', color: colors.ink },
   qrCard: { alignItems: 'center', gap: 4, paddingVertical: 8 },
-  qr: { backgroundColor: colors.card, position: 'relative' },
-  module: { position: 'absolute', backgroundColor: colors.black },
+  qr: { backgroundColor: colors.qrPaper, position: 'relative' },
+  module: { position: 'absolute', backgroundColor: colors.qrInk },
   qrName: {
     maxWidth: '100%',
     textAlign: 'center',
@@ -874,7 +868,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { fontSize: 15, color: colors.ink },
   qrCaption: { maxWidth: '100%', textAlign: 'center' },
   qrScan: { maxWidth: '100%', textAlign: 'center', fontSize: 15, color: colors.ink },
@@ -883,4 +877,4 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
   },
-});
+}));

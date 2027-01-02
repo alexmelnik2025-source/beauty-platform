@@ -19,6 +19,7 @@ import {
 } from 'react-native';
 import { FormScrollView } from '../FormScrollView';
 import { Button, colors, Pressable } from '../ui';
+import { themedStyles } from '../theme';
 
 type CloseAction = ComponentProps<typeof Button>;
 const CloseContext = createContext<((action: CloseAction | null) => void) | null>(null);
@@ -132,7 +133,7 @@ export function DaySummaryScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: colors.background },
   footer: {
     padding: 12,
@@ -151,4 +152,4 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   subtitle: { fontSize: 15, color: colors.muted },
-});
+}));

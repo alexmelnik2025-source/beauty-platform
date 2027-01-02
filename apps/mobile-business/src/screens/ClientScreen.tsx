@@ -69,6 +69,7 @@ import { ClientContactsFields, useClientLayout } from './ClientContactsFields';
 import { csvTools } from './csvTools';
 import { eraseErrorText, shareExport } from '../clientPrivacy';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 const noSubscription = () => () => {};
 
@@ -1424,7 +1425,7 @@ const VisitRow = memo(function VisitRow({
     </View>
   );
 });
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   ruleOption: { minHeight: 44, paddingVertical: 7, justifyContent: 'center', gap: 3 },
   screen: { flexGrow: 1, backgroundColor: colors.background, padding: 16, gap: 12 },
   identity: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8 },
@@ -1437,9 +1438,9 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
   },
-  initials: { fontSize: 20, fontWeight: '700', color: colors.card },
+  initials: { fontSize: 20, fontWeight: '700', color: colors.onAccent },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   tagChip: {
     ...chipStyles.button,
@@ -1464,13 +1465,13 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   tag: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.accent },
-  chipBad: { backgroundColor: '#f6dcd9', color: colors.danger },
+  chipBad: { backgroundColor: colors.visitCancelled, color: colors.danger },
   label: { marginTop: 8, fontSize: 17, fontWeight: '700', color: colors.ink },
   section: { marginTop: 8, fontSize: 19, fontWeight: '700', color: colors.ink },
   value: { fontSize: 17, color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
   small: { color: colors.muted, fontSize: 13 },
-  info: { color: '#2e7d32', fontSize: 15 },
+  info: { color: colors.success, fontSize: 15 },
   form: { gap: 8 },
   input: {
     backgroundColor: colors.card,
@@ -1496,4 +1497,4 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-});
+}));

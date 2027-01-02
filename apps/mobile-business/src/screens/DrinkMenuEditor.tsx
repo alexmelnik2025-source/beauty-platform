@@ -1,6 +1,6 @@
 import { FormGroup } from '../FormScrollView';
 import { useEffect, useRef, useState } from 'react';
-import { Image, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Image, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import type { BusinessApi } from '../api';
 import { drinkEmoji } from '../drinkEmoji';
@@ -9,6 +9,7 @@ import type { DrinkDraft } from '../salon';
 import { Button, colors, ErrorText, Pressable } from '../ui';
 import { BottomSheet } from './SaveBar';
 import type { SalonDraft } from './SalonDraft';
+import { themedStyles } from '../theme';
 
 // The section can unmount between edits. Each save supplies a new errors object.
 const correctedPhotos = new WeakMap<Record<string, string>, Set<string>>();
@@ -163,11 +164,11 @@ export function DrinkMenuEditor({
                 {photo ? (
                   <Image source={{ uri: photo }} aria-hidden style={styles.photo} />
                 ) : (
-                  <Text aria-hidden style={styles.emoji}>
+                  <Text aria-hidden style={[{ color: colors.text }, styles.emoji]}>
                     {drinkEmoji(row.name)}
                   </Text>
                 )}
-                <Text style={nameStyle}>{name}</Text>
+                <Text style={[{ color: colors.text }, nameStyle]}>{name}</Text>
               </Pressable>
             </View>
           );
@@ -230,7 +231,7 @@ export function DrinkMenuEditor({
                   style={styles.previewPhoto}
                 />
               ) : (
-                <Text aria-hidden style={styles.emoji}>
+                <Text aria-hidden style={[{ color: colors.text }, styles.emoji]}>
                   {drinkEmoji(openRow.name)}
                 </Text>
               )}
@@ -294,7 +295,7 @@ export function DrinkMenuEditor({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   tiles: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4, rowGap: 8 },
   tile: { width: '33.333%', paddingHorizontal: 4 },
   wideTile: { width: '50%' },
@@ -346,4 +347,4 @@ const styles = StyleSheet.create({
   previewPhoto: { width: 64, height: 64 },
   remove: { minHeight: 46, alignItems: 'center', justifyContent: 'center' },
   removeText: { fontSize: 16, fontWeight: '600', color: colors.danger },
-});
+}));

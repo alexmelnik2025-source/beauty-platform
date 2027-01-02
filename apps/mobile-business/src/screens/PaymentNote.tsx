@@ -1,11 +1,12 @@
 import { clockText } from '../american';
 import { useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Text, TextInput, useWindowDimensions, View } from 'react-native';
 import type { DaySettlement } from '../api';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { currencySign } from '../money';
 import { Button, Card, colors, ErrorText } from '../ui';
+import { themedStyles } from '../theme';
 
 export const NOTE_MAX = 300;
 
@@ -171,7 +172,7 @@ export function DayNotes({
   );
 }
 
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   // The two fields share a row from about 340 points on, else they stack.
   fields: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tip: { flexGrow: 1, flexShrink: 1, flexBasis: 90, gap: 4 },
@@ -194,4 +195,4 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 6 },
   who: { fontSize: 16, color: colors.ink, flexShrink: 1 },
   amount: { fontSize: 16, fontWeight: '700', color: colors.ink },
-});
+}));

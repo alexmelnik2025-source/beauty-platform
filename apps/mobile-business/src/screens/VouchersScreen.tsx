@@ -8,7 +8,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler,
   Platform,
-  StyleSheet,
   Text,
   View,
   type ScrollViewInstance,
@@ -58,6 +57,7 @@ import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 import { SalonReadCache } from './HistoryScreen';
 import { findOrders, orderDone, orderWords } from '../voucherOrders';
 import { VoucherPayment, VoucherSelling, WaitingOrders } from './VoucherOrdersSection';
+import { themedStyles } from '../theme';
 
 export const voucherLists = new SalonReadCache<GiftVoucherList>();
 
@@ -1453,7 +1453,7 @@ const VoucherRow = memo(function VoucherRow({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, gap: 12 },
   field: { gap: 4 },
   label: { color: colors.muted, fontSize: 14 },
@@ -1487,4 +1487,4 @@ const styles = StyleSheet.create({
   use: { gap: 2 },
   undone: { textDecorationLine: 'line-through' },
   buttons: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-});
+}));

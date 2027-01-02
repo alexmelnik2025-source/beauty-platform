@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { offeredMethods } from '../payment';
 import type { BusinessApi, Checkout, Locale, VisitVoucherBalance } from '../api';
 import { splitVoucher, visitMoney } from '../checkout';
@@ -9,6 +9,7 @@ import { colors, Pressable } from '../ui';
 import { typedVoucher, voucherErrorText, voucherProblem } from '../vouchers';
 import type { SalonChoice } from './SalonsScreen';
 import { dayRead } from './TillCloseSection';
+import { themedStyles } from '../theme';
 
 export type RestMethod = NonNullable<Checkout['restMethod']>;
 type Answer = { key: string; balance?: VisitVoucherBalance; error?: string };
@@ -162,7 +163,7 @@ export function VoucherSplit({
   );
 }
 
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   box: { padding: 12, gap: 2, borderRadius: 12, backgroundColor: colors.soft },
   text: { fontSize: 15, color: colors.ink },
   bold: { fontWeight: '700' },
@@ -178,6 +179,6 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  active: { borderColor: colors.ink, backgroundColor: colors.soft },
+  active: { borderColor: colors.accent, backgroundColor: colors.soft },
   choice: { fontSize: 15, fontWeight: '600', color: colors.ink, textAlign: 'center' },
-});
+}));

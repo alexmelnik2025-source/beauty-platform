@@ -1,9 +1,10 @@
-import { Platform, StyleSheet, Switch, Text, View } from 'react-native';
+import { Platform, Switch, Text, View } from 'react-native';
 import type { BusinessApi } from '../api';
 import type { Dictionary } from '../i18n';
 import { Card, colors, switchTouchTarget } from '../ui';
 import { DrinkMenuEditor } from './DrinkMenuEditor';
 import { useSalonValue, type SalonDraft } from './SalonDraft';
+import { themedStyles } from '../theme';
 
 /** «Вопросы при записи»: three cards, each with its own switch; the drinks are tiles. */
 export function BookingQuestionsSection(props: {
@@ -27,7 +28,7 @@ export function BookingQuestionsSection(props: {
   ) => (
     <View style={styles.row}>
       <View aria-hidden style={styles.icon}>
-        <Text style={styles.emoji}>{icon}</Text>
+        <Text style={[{ color: colors.text }, styles.emoji]}>{icon}</Text>
       </View>
       <View style={styles.words}>
         <Text style={styles.title}>{title}</Text>
@@ -41,8 +42,8 @@ export function BookingQuestionsSection(props: {
         value={values[key]}
         onValueChange={(on) => draft.change(key, on)}
         trackColor={{ true: colors.accent, false: colors.line }}
-        thumbColor={colors.card}
-        {...Platform.select({ web: { activeThumbColor: colors.card } })}
+        thumbColor={values[key] ? colors.onAccent : colors.knob}
+        {...Platform.select({ web: { activeThumbColor: colors.onAccent } })}
       />
     </View>
   );
@@ -64,7 +65,7 @@ export function BookingQuestionsSection(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   lead: { fontSize: 15, color: colors.muted },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   icon: {
@@ -79,4 +80,4 @@ const styles = StyleSheet.create({
   words: { flex: 1, minWidth: 0 },
   title: { fontSize: 16, fontWeight: '700', color: colors.ink },
   hint: { fontSize: 14, color: colors.muted },
-});
+}));

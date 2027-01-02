@@ -6,7 +6,7 @@ import {
   FormScrollView as ScrollView,
 } from '../FormScrollView';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, Modal, Text, TextInput, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type TimeBlock } from '../api';
 import {
   blockRange,
@@ -28,6 +28,7 @@ import { fill, type Dictionary } from '../i18n';
 import { VisitsInTheWay } from '../VisitsInTheWay';
 import { Button, colors, ErrorText, Heading, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 const STEP = 15;
 type BlockField = 'staffId' | 'start' | 'end' | 'weeks' | 'reason';
@@ -439,7 +440,7 @@ export function BlockScreen(props: {
           disabled={busy}
           onPress={() => change(addDays(value, -1))}
         />
-        <Text style={styles.date}>{dayTitle(value, props.locale)}</Text>
+        <Text style={[{ color: colors.text }, styles.date]}>{dayTitle(value, props.locale)}</Text>
         <Button
           kind="secondary"
           compact
@@ -595,7 +596,7 @@ export function BlockScreen(props: {
           </View>
           {confirmRemove && (
             <View style={styles.stepper}>
-              <Text>{t.touch.irreversible}</Text>
+              <Text style={{ color: colors.text }}>{t.touch.irreversible}</Text>
               <Button label={t.schedule.yes} busy={busy} onPress={remove} />
               <Button
                 kind="secondary"
@@ -715,7 +716,7 @@ export function BlockScreen(props: {
         </>
       )}
       {!touch && props.targets.length === 1 && currentTarget && (
-        <Text>
+        <Text style={{ color: colors.text }}>
           {targetLabel} · {currentTarget.name ?? b.wholeSalon}
         </Text>
       )}
@@ -921,7 +922,7 @@ export function BlockScreen(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   content: { paddingHorizontal: 16, paddingBottom: 16, gap: 12 },
   summary: { flexGrow: 1, flexBasis: 155, justifyContent: 'center', maxWidth: '100%' },
   name: { fontSize: 17, fontWeight: '600', color: colors.ink },
@@ -943,7 +944,7 @@ const styles = StyleSheet.create({
   stepper: { gap: 6 },
   targetRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   segment: { flex: 1, minWidth: 0 },
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay },
   sheet: {
     maxHeight: '85%',
     padding: 20,
@@ -964,7 +965,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.card,
   },
-  selectedChoice: { backgroundColor: colors.ink, borderColor: colors.ink },
+  selectedChoice: { backgroundColor: colors.accent, borderColor: colors.accent },
   choiceLabel: {
     maxWidth: '100%',
     color: colors.ink,
@@ -972,7 +973,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textAlign: 'center',
   },
-  selectedLabel: { color: colors.card },
+  selectedLabel: { color: colors.onAccent },
   invalidRange: { borderWidth: 1, borderColor: colors.danger, borderRadius: 12 },
   invalidInput: { borderWidth: 1, borderColor: colors.danger },
   label: { marginTop: 8, fontSize: 12, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
@@ -998,4 +999,4 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.ink,
   },
-});
+}));

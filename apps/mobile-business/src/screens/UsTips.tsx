@@ -1,8 +1,9 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { Locale } from '../api';
 import { tipShare, US_TIPS } from '../checkout';
 import { colors, Pressable } from '../ui';
 import { usTipWords } from './usTipWords';
+import { themedStyles } from '../theme';
 
 export type UsTip = (typeof US_TIPS)[number] | 0 | 'custom';
 
@@ -52,7 +53,7 @@ export function UsTips(props: {
   );
 }
 
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   all: { gap: 8 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: {
@@ -71,7 +72,7 @@ const s = StyleSheet.create({
   share: { flexBasis: '28%', minHeight: 56 },
   half: { flexBasis: '45%' },
   whole: { flexBasis: '100%' },
-  active: { borderColor: colors.ink },
+  active: { borderColor: colors.accent },
   title: {
     maxWidth: '100%',
     fontSize: 16,
@@ -80,4 +81,4 @@ const s = StyleSheet.create({
     textAlign: 'center',
   },
   sum: { maxWidth: '100%', fontSize: 14, color: colors.muted, textAlign: 'center' },
-});
+}));

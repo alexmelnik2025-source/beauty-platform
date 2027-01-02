@@ -1,6 +1,6 @@
 import { intlLocale, weekOrder } from '../american';
 import { useState } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 import type { Locale } from '../api';
 import { addDays, isScheduleDate, monthTitle } from '../day';
 import type { Dictionary } from '../i18n';
@@ -8,6 +8,7 @@ import { monthWeeks, type DraftRange } from '../reportCalendar';
 import { Button, colors, Pressable } from '../ui';
 import { monthStart } from '../week';
 import { reportPeriodWords } from './reportPeriodWords';
+import { themedStyles } from '../theme';
 
 /** A month to pick the days of a report from; its name opens the twelve months of a year. */
 export function ReportCalendar({
@@ -87,7 +88,7 @@ export function ReportCalendar({
                   selected && styles.selected,
                 ]}
               >
-                <Text style={[styles.monthText, selected && { color: colors.card }]}>
+                <Text style={[styles.monthText, selected && { color: colors.onAccent }]}>
                   {name.slice(0, -5)}
                 </Text>
               </Pressable>
@@ -165,7 +166,7 @@ export function ReportCalendar({
                 <View style={[styles.circle, end && styles.selected]}>
                   <Text
                     maxFontSizeMultiplier={1.6}
-                    style={[styles.number, end && { color: colors.card, fontWeight: '700' }]}
+                    style={[styles.number, end && { color: colors.onAccent, fontWeight: '700' }]}
                   >
                     {Number(date.slice(-2))}
                   </Text>
@@ -179,7 +180,7 @@ export function ReportCalendar({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   titleButton: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center' },
   titleText: { color: colors.ink, fontSize: 17, fontWeight: '700', textAlign: 'center' },
@@ -226,7 +227,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  selected: { backgroundColor: colors.ink, borderColor: colors.ink },
+  selected: { backgroundColor: colors.accent, borderColor: colors.accent },
   number: { fontSize: 16, color: colors.ink },
   months: { gap: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -245,4 +246,4 @@ const styles = StyleSheet.create({
   },
   wideMonth: { flexBasis: '45%' },
   monthText: { color: colors.ink, fontSize: 15, fontWeight: '600', textAlign: 'center' },
-});
+}));

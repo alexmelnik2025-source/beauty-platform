@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import type { Dictionary } from '../i18n';
 import { Button, colors, ErrorText, Pressable } from '../ui';
+import { themedStyles } from '../theme';
 
 /** A card that slides up over the screen: title, ×, an optional grey line and the content. */
 export function BottomSheet(props: {
@@ -182,7 +183,7 @@ export function useBackButton(back: () => void, active = true) {
   }, [active]);
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
   sheet: {
     maxHeight: '90%',
@@ -213,4 +214,4 @@ const styles = StyleSheet.create({
   bar: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 14, gap: 8 },
   quiet: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   quietText: { fontSize: 16, fontWeight: '600', color: colors.muted, textAlign: 'center' },
-});
+}));

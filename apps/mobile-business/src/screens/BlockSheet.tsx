@@ -12,6 +12,7 @@ import {
 import { CalendarTimePicker, TimeWheels } from '../CalendarTimePicker';
 import type { Dictionary } from '../i18n';
 import { colors, Pressable } from '../ui';
+import { themedStyles } from '../theme';
 
 export function BlockSheet({
   children,
@@ -130,7 +131,7 @@ export function BlockTimes({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
   sheet: {
     maxHeight: '90%',
@@ -157,7 +158,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     paddingVertical: 8,
   },
-  active: { borderWidth: 1, borderColor: colors.ink },
+  active: { borderWidth: 1, borderColor: colors.accent },
   time: {
     fontSize: 32,
     textAlign: 'center',
@@ -166,4 +167,4 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   dash: { color: colors.muted, fontSize: 20, textAlign: 'center' },
-});
+}));

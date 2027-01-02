@@ -7,6 +7,7 @@ import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { Button, ErrorText } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
+import { colors } from '../colors';
 
 function section<T>(
   fetch: (signal: AbortSignal) => Promise<T>,
@@ -233,7 +234,7 @@ export function useLoyaltyLoad<T>(
       />
     </>
   ) : !data || refreshing ? (
-    <Text>{t.loading}</Text>
+    <Text style={{ color: colors.text }}>{t.loading}</Text>
   ) : null;
   return {
     data,

@@ -8,7 +8,6 @@ import {
   useWindowDimensions,
   Modal,
   Platform,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -35,6 +34,7 @@ import {
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { withNetworkTimeout } from './HistoryScreen';
 import { newSalonLabels } from './newSalonLabels';
+import { themedStyles } from '../theme';
 
 type TextKey = 'orgName' | 'locationName' | 'addressLine' | 'city' | 'postalCode';
 export type PendingOrganization = Pick<Organization, 'id' | 'name'> & {
@@ -161,7 +161,9 @@ export function NewSalonScreen(props: NewSalonProps) {
             />
           </>
         ) : (
-          <Text accessibilityRole="progressbar">{t.loading}</Text>
+          <Text style={{ color: colors.text }} accessibilityRole="progressbar">
+            {t.loading}
+          </Text>
         )}
       </View>
     );
@@ -507,7 +509,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
               {key === 'timezone' ? (value.match(/\(([^()]+)\)$/)?.[1] ?? value) : value}
             </Text>
             {(key === 'timezone' || key === 'state') && (
-              <Text accessibilityElementsHidden aria-hidden>
+              <Text style={{ color: colors.text }} accessibilityElementsHidden aria-hidden>
                 ›
               </Text>
             )}
@@ -574,7 +576,10 @@ function NewSalonFormScreen(props: NewSalonProps) {
           zones.find((z) => z.value === form.timezone)?.label ?? form.timezone,
           t.salon.timeZoneHint,
         )}
-        <Text accessibilityLabel={t.salon.currency + ': ' + form.currency}>
+        <Text
+          style={{ color: colors.text }}
+          accessibilityLabel={t.salon.currency + ': ' + form.currency}
+        >
           {t.salon.currency} · {form.currency ? currencyName(form.currency, locale) : '—'}
         </Text>
       </Card>
@@ -612,7 +617,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
               accessibilityRole="radiogroup"
               accessibilityLabel={pickerLabel}
               keyboardShouldPersistTaps="handled"
-              ListEmptyComponent={<Text>{t.salon.choiceNone}</Text>}
+              ListEmptyComponent={<Text style={{ color: colors.text }}>{t.salon.choiceNone}</Text>}
               renderItem={({ item }) => (
                 <Pressable
                   accessibilityRole="radio"
@@ -641,7 +646,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
                   }}
                   style={styles.option}
                 >
-                  <Text>
+                  <Text style={{ color: colors.text }}>
                     {form[picker] === item.value ? '✓ ' : ''}
                     {item.label}
                   </Text>
@@ -661,7 +666,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, gap: 12 },
   field: { gap: 4, marginBottom: 10 },
   label: { flexShrink: 1, fontSize: 12, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
@@ -702,4 +707,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     color: colors.ink,
   },
-});
+}));

@@ -1,11 +1,12 @@
 import { intlLocale, weekOrder } from '../american';
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 import type { Locale } from '../api';
 import { addDays, isScheduleDate, monthTitle, weekdayName } from '../day';
 import type { Dictionary } from '../i18n';
 import { Button, colors, Pressable } from '../ui';
 import { monthStart, weekStart } from '../week';
+import { themedStyles } from '../theme';
 
 /** One month to pick a day or a period from; days before `min` cannot be picked. */
 export function MonthCalendar(props: {
@@ -141,7 +142,7 @@ function CalendarLayout({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   title: {
     flex: 1,
@@ -168,10 +169,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  on: { backgroundColor: colors.ink },
+  on: { backgroundColor: colors.accent },
   first: { borderTopLeftRadius: 12, borderBottomLeftRadius: 12 },
   last: { borderTopRightRadius: 12, borderBottomRightRadius: 12 },
   number: { maxWidth: '100%', fontSize: 16, color: colors.ink },
-  numberOn: { color: colors.card, fontWeight: '700' },
+  numberOn: { color: colors.onAccent, fontWeight: '700' },
   past: { color: colors.muted, opacity: 0.5 },
-});
+}));

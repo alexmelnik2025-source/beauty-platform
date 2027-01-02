@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 import type { Locale } from '../api';
 import type { Dictionary } from '../i18n';
 import { languageNames } from '../languageNames';
 import { findLanguages, SPOKEN, type SpokenLanguage } from '../profile';
 import { Button, colors, Pressable } from '../ui';
+import { themedStyles } from '../theme';
 
 const COMMON: readonly SpokenLanguage[] = ['pl', 'uk', 'ru', 'be', 'en'];
 
@@ -58,7 +59,7 @@ export function LanguageChecklist(props: {
             onPress={() => props.onToggle(code)}
             style={[styles.option, on && styles.on]}
           >
-            <Text aria-hidden style={styles.flag}>
+            <Text aria-hidden style={[{ color: colors.text }, styles.flag]}>
               {flag}
             </Text>
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -83,7 +84,7 @@ export function LanguageChecklist(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   search: {
     minHeight: 48,
     borderWidth: 1,
@@ -110,4 +111,4 @@ const styles = StyleSheet.create({
   flag: { fontSize: 22 },
   name: { fontSize: 16, fontWeight: '600', color: colors.ink },
   small: { fontSize: 13, color: colors.muted },
-});
+}));

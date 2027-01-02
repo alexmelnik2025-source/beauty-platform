@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type Organization } from '../api';
 import { errorText } from '../errors';
 import { FormGroup, FormScrollView } from '../FormScrollView';
@@ -8,6 +8,7 @@ import { Button, Card, colors, ErrorText, Heading } from '../ui';
 import { companyNumberFields } from './companyNumberFields';
 import { withNetworkTimeout } from './HistoryScreen';
 import { SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
+import { themedStyles } from '../theme';
 
 const keys = ['name', 'address', 'nip', 'registryNumber'] as const;
 type Key = (typeof keys)[number];
@@ -184,7 +185,7 @@ export function CompanyDetailsScreen(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, gap: 12 },
   hint: { fontSize: 15, color: colors.muted },
   field: { gap: 4, marginBottom: 10 },
@@ -202,4 +203,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     color: colors.ink,
   },
-});
+}));

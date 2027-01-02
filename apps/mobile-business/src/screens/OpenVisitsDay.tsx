@@ -1,6 +1,6 @@
 import { clockText } from '../american';
 import { memo, useCallback, useRef, type RefObject } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 import type { Locale } from '../api';
 import { dateRange } from '../day';
 import { fill, type Dictionary } from '../i18n';
@@ -12,6 +12,7 @@ import { openVisitDays, type OpenVisit } from './openVisitDays';
 import { OpenVisitsFailure, OpenVisitsList } from './OpenVisitsScreen';
 import { openVisitsWords } from './openVisitsWords';
 import type { OpenVisitsState } from './useOpenVisits';
+import { themedStyles } from '../theme';
 
 /** One day of «Закрыть визиты»: a row opens the visit card, the button settles them in turn. */
 export function OpenVisitsDay({
@@ -217,7 +218,7 @@ export function OpenVisitsStep({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { flex: 1 },
   back: { alignItems: 'flex-start' },
   salon: { color: colors.ink, fontSize: 15, fontWeight: '600' },
@@ -250,4 +251,4 @@ const styles = StyleSheet.create({
   },
   stepClient: { width: '100%', color: colors.ink, fontSize: 16, fontWeight: '700' },
   stepText: { color: colors.muted, fontSize: 15, fontWeight: '600' },
-});
+}));

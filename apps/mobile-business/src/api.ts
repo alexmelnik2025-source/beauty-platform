@@ -37,6 +37,7 @@ import type { NewLocationBody } from './newSalon';
 import type { StaffChange } from './staffProfile';
 import type { PermissionMap } from './rights';
 import type { PublicHours } from './openNow';
+import type { BRAND_COLORS } from './palette';
 import type { ContactsChange, NewCustomer } from './clientContacts';
 import { paymentBody, type PaymentMethod } from './payment';
 
@@ -46,6 +47,8 @@ import { paymentBody, type PaymentMethod } from './payment';
  * so the same code is tested with Vitest (test/api.test.ts).
  */
 
+/** One of the nine presets; black means none. */
+export type BrandColor = (typeof BRAND_COLORS)[number];
 export type Seller = components['schemas']['Seller'];
 export type SellerProfile = components['schemas']['SellerProfile'];
 export type SubmitSellerProfile =
@@ -690,7 +693,12 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     version: number,
-    changes: SalonChanges | MessagesChanges | ShippingSettings | ShopPolicyChange,
+    changes:
+      | SalonChanges
+      | MessagesChanges
+      | ShippingSettings
+      | ShopPolicyChange
+      | { brandColor: BrandColor | null },
   ): Promise<Location> {
     return this.authed<Location>(
       'PATCH',

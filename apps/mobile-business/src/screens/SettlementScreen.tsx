@@ -1,7 +1,7 @@
 import { clockText, offersBlik } from '../american';
 import { memo, useMemo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { moneyLocale } from '../money';
-import { BackHandler, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { BackHandler, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { offeredMethods } from '../payment';
 import type {
   AppointmentDetail,
@@ -34,6 +34,7 @@ import { DayCloseButton } from './DaySummaryScreen';
 import { DayNotes, PaymentNote, TipAndNote } from './PaymentNote';
 import { VisitActionLayout } from './VisitActionLayout';
 import { type RestMethod, useVoucherBalance, VoucherSplit } from './VoucherSplit';
+import { themedStyles } from '../theme';
 
 type Props = { api: BusinessApi; salon: SalonChoice; date: string; t: Dictionary; locale: Locale };
 type VisitCustomer = NonNullable<AppointmentDetail['customer']>;
@@ -367,11 +368,11 @@ function VisitPayment({
       {!over ? (
         <Text style={s.muted}>{t.accounting.unfinished}</Text>
       ) : v.method === 'mixed' ? (
-        <Text>
+        <Text style={{ color: colors.text }}>
           {t.checkout.mixed} ({t.checkout.mixedHint})
         </Text>
       ) : v.method === 'transfer' || v.method === 'other' ? (
-        <Text>{labels[v.method]}</Text>
+        <Text style={{ color: colors.text }}>{labels[v.method]}</Text>
       ) : (
         v.dueGrosze > 0 && (
           <View style={s.methods}>
@@ -482,7 +483,7 @@ function VisitPayment({
             />
             {ask && (
               <>
-                <Text>{t.checkout.out}</Text>
+                <Text style={{ color: colors.text }}>{t.checkout.out}</Text>
                 <Button
                   kind="secondary"
                   label={t.checkout.now}
@@ -972,8 +973,8 @@ function SettlementDay(props: ScreenProps) {
         />
       </View>
       <Heading>{heading}</Heading>
-      {!day && !error && <Text>{t.loading}</Text>}
-      {day && !day.staff.length && <Text>{w.empty}</Text>}
+      {!day && !error && <Text style={{ color: colors.text }}>{t.loading}</Text>}
+      {day && !day.staff.length && <Text style={{ color: colors.text }}>{w.empty}</Text>}
       {row ? (
         <>
           <Text style={s.muted}>{row.missing ? w.mark : w.allMarked}</Text>
@@ -1172,7 +1173,7 @@ function SettlementDay(props: ScreenProps) {
   );
 }
 
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   body: { padding: 16, gap: 12, flexGrow: 1 },
   row: {
     flexDirection: 'row',
@@ -1202,8 +1203,8 @@ const s = StyleSheet.create({
     color: colors.ink,
     fontSize: 14,
   },
-  light: { color: colors.card },
-  active: { backgroundColor: colors.ink, borderColor: colors.ink },
+  light: { color: colors.onAccent },
+  active: { backgroundColor: colors.accent, borderColor: colors.accent },
   missing: { borderColor: colors.danger, borderStyle: 'dashed' },
   input: {
     fontSize: 16,
@@ -1215,4 +1216,4 @@ const s = StyleSheet.create({
     color: colors.ink,
   },
   note: { padding: 12, borderRadius: 12, backgroundColor: colors.soft },
-});
+}));

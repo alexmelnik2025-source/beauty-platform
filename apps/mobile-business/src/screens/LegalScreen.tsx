@@ -1,7 +1,7 @@
 import { cityLine } from '../american';
 import { usPhone } from '../phone';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 import type { BusinessApi, LegalTemplates, Locale, Location, Organization } from '../api';
 import { errorText } from '../errors';
 import { FormGroup, FormScrollView } from '../FormScrollView';
@@ -15,6 +15,7 @@ import { withNetworkTimeout } from './HistoryScreen';
 import { SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
 import { useSalonValue, type SalonDraft } from './SalonDraft';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 type Page = { kind: 'list' } | { kind: 'company' } | { kind: 'text' | 'edit'; key: LegalKey };
 
@@ -389,7 +390,7 @@ function LegalRow(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, gap: 12 },
   hint: { fontSize: 15, color: colors.muted },
   info: { fontSize: 15, color: colors.ink },
@@ -435,4 +436,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     textAlignVertical: 'top',
   },
-});
+}));

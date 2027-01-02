@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { BusinessApi, Locale, VisitProductSales } from '../api';
 import { visitMoney } from '../checkout';
 import { fill, type Dictionary } from '../i18n';
@@ -9,6 +9,7 @@ import { ProductPhoto } from './SaleProductRow';
 import type { SalonChoice } from './SalonsScreen';
 import { StepButton } from './SaleSheet';
 import { saleProductsWords } from './saleProductsWords';
+import { themedStyles } from '../theme';
 
 type Sale = VisitProductSales['sales'][number];
 
@@ -90,7 +91,7 @@ export function BillSales({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   line: { borderTopWidth: 1, borderTopColor: colors.line, paddingVertical: 8 },
   row: {
     flexDirection: 'row',
@@ -103,4 +104,4 @@ const styles = StyleSheet.create({
   name: { fontSize: 16, fontWeight: '700', color: colors.ink },
   muted: { fontSize: 14, color: colors.muted },
   amount: { marginLeft: 'auto', fontSize: 16, fontWeight: '700', color: colors.ink },
-});
+}));

@@ -11,7 +11,7 @@ import { chipStyles } from './chipStyles';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { memo, type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { AppState, BackHandler, StyleSheet, Text, View } from 'react-native';
+import { AppState, BackHandler, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type ServiceList, type StaffList } from '../api';
 import { errorText } from '../errors';
 import {
@@ -28,6 +28,7 @@ import {
 import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 // The promotion picker and price list read the same salon catalog.
 export const catalogServices = new SalonReadCache<ServiceList>();
@@ -389,7 +390,11 @@ export function HappyHoursScreen(props: {
       {error ? <ErrorText>{error}</ErrorText> : null}
       {loadError || (loadError === '' && rules) ? (
         <>
-          {loadError ? <ErrorText>{loadError}</ErrorText> : <Text>{t.error.network}</Text>}
+          {loadError ? (
+            <ErrorText>{loadError}</ErrorText>
+          ) : (
+            <Text style={{ color: colors.text }}>{t.error.network}</Text>
+          )}
           <Button
             kind="secondary"
             label={loadError ? t.offline.retry : t.day.refresh}
@@ -533,7 +538,9 @@ export function HappyHoursScreen(props: {
                     ? fill(staffCopy.selected, { count: String(form.staffIds.length) })
                     : staffCopy.everyone}
                 </Text>
-                <Text aria-hidden>{staffExpanded ? '▴' : '▾'}</Text>
+                <Text style={{ color: colors.text }} aria-hidden>
+                  {staffExpanded ? '▴' : '▾'}
+                </Text>
               </Pressable>
               {staffExpanded ? (
                 <>
@@ -727,12 +734,12 @@ function Chip(props: {
       onPress={props.onPress}
       style={[styles.chip, props.compact && styles.dayChip, props.on && styles.chipOn]}
     >
-      <Text style={[styles.chipText, props.on && { color: colors.card }]}>{props.label}</Text>
+      <Text style={[styles.chipText, props.on && { color: colors.onAccent }]}>{props.label}</Text>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, gap: 12 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   daysRow: { gap: 2 },
@@ -749,7 +756,7 @@ const styles = StyleSheet.create({
   timeField: { flexGrow: 1, flexBasis: 180, minWidth: 0 },
   invalidDays: { borderWidth: 1, borderColor: colors.danger, padding: 8, borderRadius: 12 },
   name: { fontSize: 17, fontWeight: '600', color: colors.ink },
-  discount: { fontSize: 22, fontWeight: '700', color: colors.accent },
+  discount: { fontSize: 22, fontWeight: '700', color: colors.ink },
   text: { fontSize: 15, color: colors.ink },
   label: { fontSize: 13, fontWeight: '700', color: colors.muted },
   muted: { color: colors.muted, fontSize: 15 },
@@ -774,6 +781,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { ...chipStyles.label, fontSize: 15, color: colors.ink },
-});
+}));

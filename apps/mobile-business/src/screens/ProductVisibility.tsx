@@ -4,12 +4,13 @@ import { useInlineError } from './SalonDraft';
 import { useScreenLifetime } from './HistoryScreen';
 import { FormGroup } from '../FormScrollView';
 import { type ReactNode, useEffect, useContext, useRef, useState } from 'react';
-import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Switch, Text, TextInput, View } from 'react-native';
 import { ApiError, type Locale, type BusinessApi, type CatalogProduct, type Product } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { BusinessNetworkContext, Button, Card, colors, ErrorText, switchTouchTarget } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 function hasText(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
@@ -163,7 +164,9 @@ export function ProductVisibility({
   if (written === product)
     return (
       <View style={styles.section}>
-        <Text role="status">{t.salon.saved}</Text>
+        <Text style={{ color: colors.text }} role="status">
+          {t.salon.saved}
+        </Text>
         {error ? <ErrorText>{inlineError(error)}</ErrorText> : null}
         {reloadFailed && <Button label={t.retry} disabled={busy} onPress={() => void run()} />}
       </View>
@@ -354,13 +357,13 @@ function VisibilitySwitch({
         onValueChange={onChange}
         trackColor={{ true: colors.accent, false: colors.line }}
         ios_backgroundColor={colors.line}
-        thumbColor={colors.card}
+        thumbColor={value ? colors.onAccent : colors.knob}
       />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   section: { gap: 8 },
   small: { color: colors.muted, fontSize: 14 },
   cardRow: { gap: 4 },
@@ -377,4 +380,4 @@ const styles = StyleSheet.create({
     color: colors.ink,
     backgroundColor: colors.card,
   },
-});
+}));
