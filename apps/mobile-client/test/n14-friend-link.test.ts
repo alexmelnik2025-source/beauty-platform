@@ -49,10 +49,16 @@ describe('the link of "refer a friend"', () => {
       slug: 'studio',
       preset: { serviceId: SERVICE, staffId: STAFF, promoCode: 'ANNA7K2M' },
     });
-    expect(parseDeepLink(`beauty-client://b/studio?staff=${STAFF}&ref=ANNA7K2M`)).toEqual({
-      slug: 'studio',
-      preset: { staffId: STAFF, promoCode: 'ANNA7K2M' },
-    });
+    // N21: a specialist's own link opens their page, and the code waits there for the booking.
+    for (const link of [`b/studio?staff=${STAFF}&ref=ANNA7K2M`, `b/studio/${STAFF}?ref=ANNA7K2M`])
+      expect(parseDeepLink('beauty-client://' + link)).toEqual({
+        slug: 'studio',
+        specialist: STAFF,
+        promoCode: 'ANNA7K2M',
+      });
+    expect(
+      parseDeepLink(`beauty-client://b/studio?step=service&staff=${STAFF}&ref=ANNA7K2M`),
+    ).toEqual({ slug: 'studio', preset: { staffId: STAFF, promoCode: 'ANNA7K2M' } });
   });
   it.each(['', 'ANNA', 'ANNA7K20', 'ab23cd4ſ', '<script>', 'ANNA7K2M&ref=JAN22222'])(
     'opens the salon without a code for ref=%s',
@@ -72,7 +78,8 @@ describe('the website', () => {
     expect(parseDeepLink(appDeepLink(place))).toEqual({ slug: 'studio', promoCode: 'ANNA7K2M' });
     expect(parseDeepLink(appDeepLink({ ...place, staffId: STAFF }))).toEqual({
       slug: 'studio',
-      preset: { staffId: STAFF, promoCode: 'ANNA7K2M' },
+      specialist: STAFF,
+      promoCode: 'ANNA7K2M',
     });
     expect(placeQuery(place)).toBe('?ref=ANNA7K2M');
     expect(
