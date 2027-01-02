@@ -1128,6 +1128,7 @@ export const pl = {
       'location.review_settings_set': 'Zmieniono ustawienia opinii',
       'location.staff_alert_settings_set': 'Zmieniono ustawienia powiadomień',
       'location.sales_tax_set': 'Zmieniono podatek od sprzedaży',
+      'location.plan_set': 'Zmieniono cele salonu',
       'location.vat_set': 'Zmieniono ustawienia VAT i procentów',
       'review.reply_set': 'Odpowiedziano na opinię',
       'review.reply_removed': 'Usunięto odpowiedź na opinię',

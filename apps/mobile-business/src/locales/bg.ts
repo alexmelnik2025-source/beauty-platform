@@ -2377,6 +2377,7 @@ export const bg: Dictionary = {
       'customer.guard_released': 'Свалено блокиране на клиент',
       'customer.guard_rule_set': 'Променено правило за защита за клиент',
       'staff.commission_set': 'Променена комисиона на специалист',
+      'location.plan_set': 'Променени цели на салона',
       'location.vat_set': 'Променени настройки за ДДС и комисиони',
       'loyalty.bonus_rules.replaced': 'Променени правила за бонуси',
       'location.sales_tax_set': 'Променен данък върху продажбите',

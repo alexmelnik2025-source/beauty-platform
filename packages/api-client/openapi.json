@@ -25094,6 +25094,209 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/plan": {
+      "get": {
+        "description": "The whole salon for owners, managers and staff with the reports. A specialist gets their own or the whole plan only when the owner allowed it; otherwise visible is false and there are no numbers.",
+        "operationId": "ReportsController_dayPlan",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2027-01-02"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonDayPlan"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Plan na dziś\": the target, what is booked and what is earned on a salon-local day",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/plan-settings": {
+      "get": {
+        "operationId": "ReportsController_planSettings",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonPlanSettings"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Cele\": what a full day should bring, by specialist (owner only)",
+        "tags": [
+          "reports"
+        ]
+      },
+      "put": {
+        "description": "Days before `from` keep their target. 409 VERSION_CONFLICT when somebody saved first.",
+        "operationId": "ReportsController_savePlan",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2000000000,
+                    "description": "0 before the first save, then the returned version"
+                  },
+                  "from": {
+                    "type": "string",
+                    "description": "The first day of the new amounts: today or later. Days before keep theirs"
+                  },
+                  "fullDayMinutes": {
+                    "type": "integer",
+                    "minimum": 60,
+                    "maximum": 1440
+                  },
+                  "amountGrosze": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100000000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "staff": {
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "amountGrosze": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 100000000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "amountGrosze"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "Specialists with an own amount; the others get the salon’s"
+                  },
+                  "staffSeesOwn": {
+                    "type": "boolean"
+                  },
+                  "staffSeesAll": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "version",
+                  "from",
+                  "fullDayMinutes",
+                  "amountGrosze",
+                  "staff",
+                  "staffSeesOwn",
+                  "staffSeesAll"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonPlanSettings"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save the salon’s plan from a day on (owner only)",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/reports/vat-settings": {
       "get": {
         "description": "Owners only (403 otherwise).",
@@ -52346,6 +52549,206 @@
           "configured",
           "servicePercent",
           "productPercent"
+        ],
+        "additionalProperties": false
+      },
+      "SalonDayPlan": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "today": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "location",
+              "own"
+            ]
+          },
+          "visible": {
+            "type": "boolean",
+            "description": "false: the owner did not allow it; no numbers follow"
+          },
+          "targetGrosze": {
+            "nullable": true,
+            "description": "null: the owner has set no plan",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "bookedGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Price minus discounts of the day’s booked and finished visits"
+          },
+          "earnedGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The part of them that took place and is paid, as in the reports"
+          },
+          "visits": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "staff": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "start": {
+                  "nullable": true,
+                  "description": "Minutes from local midnight; null: day off",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "end": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "targetGrosze": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "bookedGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "earnedGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "visits": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "displayName",
+                "start",
+                "end",
+                "targetGrosze",
+                "bookedGrosze",
+                "earnedGrosze",
+                "visits"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "date",
+          "today",
+          "currency",
+          "scope",
+          "visible",
+          "targetGrosze",
+          "bookedGrosze",
+          "earnedGrosze",
+          "visits",
+          "staff"
+        ],
+        "additionalProperties": false
+      },
+      "SalonPlanSettings": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "0 before the first save"
+          },
+          "today": {
+            "type": "string",
+            "description": "YYYY-MM-DD, in the salon’s time zone"
+          },
+          "from": {
+            "type": "string",
+            "description": "The day the shown amounts are from or will be from"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "fullDayMinutes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "amountGrosze": {
+            "nullable": true,
+            "description": "For everybody without an own amount; null: not set",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "staff": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "amountGrosze": {
+                  "nullable": true,
+                  "description": "null: the same as everybody",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "displayName",
+                "amountGrosze"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "staffSeesOwn": {
+            "type": "boolean"
+          },
+          "staffSeesAll": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "version",
+          "today",
+          "from",
+          "currency",
+          "fullDayMinutes",
+          "amountGrosze",
+          "staff",
+          "staffSeesOwn",
+          "staffSeesAll"
         ],
         "additionalProperties": false
       },

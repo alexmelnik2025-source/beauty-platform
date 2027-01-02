@@ -2488,6 +2488,7 @@ export const it: Dictionary = {
       'customer.guard_released': 'Restrizione alla prenotazione del cliente rimossa',
       'customer.guard_rule_set': 'Regola di protezione contro le disdette del cliente modificata',
       'staff.commission_set': 'Provvigione dello specialista modificata',
+      'location.plan_set': 'Obiettivi del salone modificati',
       'location.vat_set': 'Impostazioni IVA e provvigioni modificate',
       'loyalty.bonus_rules.replaced': 'Regole di accumulo bonus modificate',
       'location.sales_tax_set': 'Imposta sulle vendite modificata',

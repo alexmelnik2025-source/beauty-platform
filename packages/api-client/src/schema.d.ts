@@ -5877,6 +5877,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * "Plan na dziś": the target, what is booked and what is earned on a salon-local day
+         * @description The whole salon for owners, managers and staff with the reports. A specialist gets their own or the whole plan only when the owner allowed it; otherwise visible is false and there are no numbers.
+         */
+        get: operations["ReportsController_dayPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/plan-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** "Cele": what a full day should bring, by specialist (owner only) */
+        get: operations["ReportsController_planSettings"];
+        /**
+         * Save the salon’s plan from a day on (owner only)
+         * @description Days before `from` keep their target. 409 VERSION_CONFLICT when somebody saved first.
+         */
+        put: operations["ReportsController_savePlan"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/reports/vat-settings": {
         parameters: {
             query?: never;
@@ -12716,6 +12757,53 @@ export interface components {
             servicePercent: number;
             /** @description Added on top of products; 0 until set */
             productPercent: number;
+        };
+        SalonDayPlan: {
+            date: string;
+            today: string;
+            currency: string;
+            /** @enum {string} */
+            scope: "location" | "own";
+            /** @description false: the owner did not allow it; no numbers follow */
+            visible: boolean;
+            /** @description null: the owner has set no plan */
+            targetGrosze: number | null;
+            /** @description Price minus discounts of the day’s booked and finished visits */
+            bookedGrosze: number;
+            /** @description The part of them that took place and is paid, as in the reports */
+            earnedGrosze: number;
+            visits: number;
+            staff: {
+                id: string;
+                displayName: string;
+                /** @description Minutes from local midnight; null: day off */
+                start: number | null;
+                end: number | null;
+                targetGrosze: number | null;
+                bookedGrosze: number;
+                earnedGrosze: number;
+                visits: number;
+            }[];
+        };
+        SalonPlanSettings: {
+            /** @description 0 before the first save */
+            version: number;
+            /** @description YYYY-MM-DD, in the salon’s time zone */
+            today: string;
+            /** @description The day the shown amounts are from or will be from */
+            from: string;
+            currency: string;
+            fullDayMinutes: number;
+            /** @description For everybody without an own amount; null: not set */
+            amountGrosze: number | null;
+            staff: {
+                id: string;
+                displayName: string;
+                /** @description null: the same as everybody */
+                amountGrosze: number | null;
+            }[];
+            staffSeesOwn: boolean;
+            staffSeesAll: boolean;
         };
         SalonProfileSteps: {
             cover: boolean;
@@ -25523,6 +25611,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DayReport"];
+                };
+            };
+        };
+    };
+    ReportsController_dayPlan: {
+        parameters: {
+            query: {
+                date: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonDayPlan"];
+                };
+            };
+        };
+    };
+    ReportsController_planSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonPlanSettings"];
+                };
+            };
+        };
+    };
+    ReportsController_savePlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 0 before the first save, then the returned version */
+                    version: number;
+                    /** @description The first day of the new amounts: today or later. Days before keep theirs */
+                    from: string;
+                    fullDayMinutes: number;
+                    amountGrosze: number | null;
+                    /** @description Specialists with an own amount; the others get the salon’s */
+                    staff: {
+                        /** Format: uuid */
+                        id: string;
+                        amountGrosze: number | null;
+                    }[];
+                    staffSeesOwn: boolean;
+                    staffSeesAll: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonPlanSettings"];
                 };
             };
         };

@@ -132,6 +132,10 @@ export type VisitVoucherPayments = components['schemas']['VisitVoucherPayments']
 export type VisitVoucherBalance = components['schemas']['VisitVoucherBalance'];
 /** N16: what the bonus program gave and cost. */
 export type LoyaltyResults = components['schemas']['LoyaltyResults'];
+export type SalonDayPlan = components['schemas']['SalonDayPlan'];
+export type SalonPlanSettings = components['schemas']['SalonPlanSettings'];
+export type SavePlanSettings =
+  paths['/v1/organizations/{orgId}/locations/{locationId}/reports/plan-settings']['put']['requestBody']['content']['application/json'];
 export type LoyaltyTiers = components['schemas']['LoyaltyTiers'];
 export type LoyaltyBonusRules = components['schemas']['LoyaltyBonusRules'];
 /** Task 206: the salon's loyalty program, its rewards and operations. */
@@ -2369,7 +2373,6 @@ export class BusinessApi {
     return this.authed<LoyaltyProgram>('PUT', `${loyaltyPath(orgId)}/program`, body);
   }
 
-  /** Task 345, owner or manager only (the server checks): the salon's customer tiers. */
   /** N16 "Wyniki", owner and managers: the last 1, 3 or 12 months. */
   loyaltyResults(orgId: string, months: number, signal?: AbortSignal): Promise<LoyaltyResults> {
     return this.authed<LoyaltyResults>(
@@ -2380,6 +2383,48 @@ export class BusinessApi {
     );
   }
 
+  /** N34: the goal, the booked and the earned money of a day; `visible: false` without the right. */
+  dayPlan(
+    orgId: string,
+    locationId: string,
+    date: string,
+    signal?: AbortSignal,
+  ): Promise<SalonDayPlan> {
+    return this.authed<SalonDayPlan>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/plan?date=${date}`,
+      undefined,
+      signal,
+    );
+  }
+
+  /** N34, the owner only: the goals of a full day and who sees them. */
+  planSettings(
+    orgId: string,
+    locationId: string,
+    signal?: AbortSignal,
+  ): Promise<SalonPlanSettings> {
+    return this.authed<SalonPlanSettings>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/plan-settings`,
+      undefined,
+      signal,
+    );
+  }
+
+  savePlanSettings(
+    orgId: string,
+    locationId: string,
+    body: SavePlanSettings,
+  ): Promise<SalonPlanSettings> {
+    return this.authed<SalonPlanSettings>(
+      'PUT',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/plan-settings`,
+      body,
+    );
+  }
+
+  /** Task 345, owner or manager only (the server checks): the salon's customer tiers. */
   loyaltyTiers(orgId: string): Promise<LoyaltyTiers> {
     return this.authed<LoyaltyTiers>('GET', `${loyaltyPath(orgId)}/tiers`);
   }

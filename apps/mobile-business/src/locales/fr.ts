@@ -2493,6 +2493,7 @@ export const fr: Dictionary = {
       'customer.guard_released': 'Restriction de réservation du client levée',
       'customer.guard_rule_set': 'Règle de protection contre les annulations du client modifiée',
       'staff.commission_set': 'Commission du spécialiste modifiée',
+      'location.plan_set': 'Objectifs du salon modifiés',
       'location.vat_set': 'Paramètres de TVA et de commission modifiés',
       'loyalty.bonus_rules.replaced': 'Règles de cumul des bonus modifiées',
       'location.sales_tax_set': 'Taxe de vente modifiée',

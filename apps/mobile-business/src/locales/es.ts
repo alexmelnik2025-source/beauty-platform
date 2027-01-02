@@ -2512,6 +2512,7 @@ export const es: Dictionary = {
       'customer.guard_released': 'Restricción de reservas del cliente retirada',
       'customer.guard_rule_set': 'Regla de protección ante cancelaciones del cliente modificada',
       'staff.commission_set': 'Comisión del especialista modificada',
+      'location.plan_set': 'Objetivos del salón modificados',
       'location.vat_set': 'Ajustes de IVA y comisiones modificados',
       'loyalty.bonus_rules.replaced': 'Reglas de acumulación de bonus modificadas',
       'location.sales_tax_set': 'Impuesto sobre las ventas modificado',

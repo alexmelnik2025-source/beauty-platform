@@ -2367,6 +2367,7 @@ export const pl = {
       'customer.guard_released': 'Zdjęto blokadę klienta',
       'customer.guard_rule_set': 'Zmieniono zasadę ochrony dla klienta',
       'staff.commission_set': 'Zmieniono prowizję specjalisty',
+      'location.plan_set': 'Zmieniono cele salonu',
       'location.vat_set': 'Zmieniono ustawienia VAT i procentów',
       'loyalty.bonus_rules.replaced': 'Zmieniono zasady naliczania bonusów',
       'location.sales_tax_set': 'Zmieniono podatek od sprzedaży',

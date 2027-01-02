@@ -188,6 +188,8 @@ export type LoyaltyReward = Schemas['LoyaltyReward'];
 export type LoyaltyCoupon = Schemas['LoyaltyCoupon'];
 /** The salon's client tiers (`GET …/loyalty/tiers`). */
 export type LoyaltyResults = Schemas['LoyaltyResults'];
+export type SalonDayPlan = Schemas['SalonDayPlan'];
+export type SalonPlanSettings = Schemas['SalonPlanSettings'];
 export type LoyaltyTiers = Schemas['LoyaltyTiers'];
 /** Extra stamps or points by specialist and weekday (`GET …/loyalty/bonus-rules`, task 19). */
 export type LoyaltyBonusRules = Schemas['LoyaltyBonusRules'];

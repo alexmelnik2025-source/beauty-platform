@@ -725,6 +725,8 @@ model LocationDrink {
 /// A salon / branch. Booking settings live here.
 model Location {
   warehouse                   Warehouse?
+  plan                        SalonPlan?
+  planRates                   SalonPlanRate[]
   /// Kept in step with settlementMode for the previous server release; do not read it.
   controlledAccounting        Boolean           @default(false) @map("controlled_accounting")
   /// "Kto rozlicza dzień".
@@ -989,6 +991,7 @@ model StaffMember {
   reviews      VisitReview[]
   photo        Photo?
   monthlyGoal  StaffMonthlyGoal?
+  planRates    SalonPlanRate[]
   favoriteOf   ClientFavoriteStaff[]
   searchAlerts SearchAlertOffer[]
 
@@ -1011,6 +1014,42 @@ model StaffMonthlyGoal {
   staff StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
 
   @@map("staff_monthly_goal")
+}
+
+/// "Cele" (owner 02.01.2027): who sees the salon's plan. The version guards every change of it.
+model SalonPlan {
+  locationId   String   @id @map("location_id") @db.Uuid
+  staffSeesOwn Boolean  @default(false) @map("staff_sees_own")
+  staffSeesAll Boolean  @default(false) @map("staff_sees_all")
+  version      Int      @default(1)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@map("salon_plan")
+}
+
+/// What a full day should bring, from a date on. Rows are only added: for a day counts the last
+/// one saved that had begun by then. No staff = everyone without an amount of their own.
+model SalonPlanRate {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  locationId     String   @map("location_id") @db.Uuid
+  staffId        String?  @map("staff_id") @db.Uuid
+  fromDate       DateTime @map("from_date") @db.Date
+  /// null = nothing set; for a specialist: the same as everyone.
+  amountGrosze   Int?     @map("amount_grosze")
+  /// Only in the salon's own rows.
+  fullDayMinutes Int?     @map("full_day_minutes")
+  version        Int
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  location Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  staff    StaffMember? @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([locationId, fromDate])
+  @@index([staffId])
+  @@map("salon_plan_rate")
 }
 
 /// Photos for the booking page: the salon's gallery and one portrait per staff member.

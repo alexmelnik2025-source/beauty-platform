@@ -30,6 +30,7 @@ import type {
   Calendar,
   Locale,
   PermissionCatalog,
+  SalonDayPlan,
   SalonReport,
   StaffList,
   TillClose,
@@ -122,6 +123,10 @@ import { AnalysisScreen } from './AnalysisScreen';
 import { BusinessMenu, type MenuDestination } from './BusinessMenu';
 import { MenuDetail, type DetailPage } from './MenuDetail';
 import { themedStyles } from '../theme';
+import { planFigures, planProgress, validDayPlan } from '../salonPlan';
+import { salonPlanWords } from '../salonPlanWords';
+import { DayPlanRow, DayPlanScreen } from './DayPlanScreen';
+import { SalonGoalsScreen } from './SalonGoalsScreen';
 
 const REFRESH_MS = 30_000;
 
@@ -211,6 +216,9 @@ function SalonDay(props: DayScreenProps) {
   const [loyaltyOpen, setLoyaltyOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [vatOpen, setVatOpen] = useState(false);
+  /** N34: "Plan na dziś" or the owner's "Cele" over the day summary. */
+  const [planStep, setPlanStep] = useState<'plan' | 'goals' | null>(null);
+  const [dayPlan, setDayPlan] = useState<SalonDayPlan | null>(null);
   const calendarViewport = useRef<ComponentRef<typeof ScrollView>>(null);
   const headers = useColumnHeaders(calendarViewport);
   const pullStart = useRef<{ x: number; y: number } | null>(null);
@@ -540,6 +548,23 @@ function SalonDay(props: DayScreenProps) {
       controller.abort();
     };
   }, [api, salon, date, today, canReport, dayResponse, reportAttempt]);
+  const [planAttempt, retryPlan] = useState(0);
+  // N34: the plan is extra, so the calendar stays as it was when it cannot be read.
+  useEffect(() => {
+    if (dayResponse?.from !== date) return;
+    const controller = screenRead(() => retryPlan((n) => n + 1));
+    const { signal } = controller;
+    dayRead(signal, (async () => api.dayPlan(salon.orgId, salon.locationId, date, signal))()).then(
+      (plan) => {
+        if (!signal.aborted) setDayPlan(validDayPlan(plan, date) && plan.visible ? plan : null);
+      },
+      (e) => {
+        if (!signal.aborted && !(e instanceof OfflineError)) setDayPlan(null);
+      },
+    );
+    return () => controller.abort();
+  }, [api, salon, date, dayResponse, planAttempt]);
+  const shownPlan = dayPlan?.date === date ? dayPlan : null;
   // In simple mode today needs no count without receipts. Keep manual reconciliation
   // accessible when management revisits a past day, even before recording cash.
   const till =
@@ -602,7 +627,10 @@ function SalonDay(props: DayScreenProps) {
     );
     const parts = [visitCount(totals.visits, locale)];
     const report = dayReport?.report;
-    if (
+    const goal = shownPlan && planFigures(shownPlan, ownDay ? mineId : null);
+    if (goal) {
+      parts.push(planProgress(shownPlan, goal, today, locale));
+    } else if (
       canReport &&
       report?.from === date &&
       report.to === date &&
@@ -631,6 +659,7 @@ function SalonDay(props: DayScreenProps) {
     ownDay,
     mineId,
     dayReport,
+    shownPlan,
     till?.revenueGrosze,
     salon.currency,
   ]);
@@ -895,7 +924,7 @@ function SalonDay(props: DayScreenProps) {
   };
   let summaryDetail: ReactNode = null;
   // The report waits under a visit opened from one of its lists, at the same place.
-  const reportWaits = !!openId && !settlementDate && !vatOpen;
+  const reportWaits = !!openId && !settlementDate && !vatOpen && !planStep;
   if (settlementDate) {
     summaryDetail = (
       <SettlementScreen
@@ -924,6 +953,34 @@ function SalonDay(props: DayScreenProps) {
         backLabel={calendarHeaderWords[props.locale].title}
         onBack={() => setVatOpen(false)}
         onTeam={() => setTeamOpen(true)}
+      />
+    );
+  } else if (planStep === 'goals' && summaryOpen) {
+    const below = shownPlan && planFigures(shownPlan) ? 'plan' : null;
+    summaryDetail = (
+      <SalonGoalsScreen
+        api={api}
+        t={t}
+        locale={props.locale}
+        salon={salon}
+        back={
+          below
+            ? salonPlanWords[props.locale][date === today ? 'today' : 'day']
+            : calendarHeaderWords[props.locale].title
+        }
+        onSaved={() => retryPlan((n) => n + 1)}
+        onBack={() => setPlanStep(below)}
+      />
+    );
+  } else if (planStep === 'plan' && shownPlan && summaryOpen) {
+    summaryDetail = (
+      <DayPlanScreen
+        plan={shownPlan}
+        today={today}
+        locale={props.locale}
+        refreshProps={refreshProps}
+        onBack={() => setPlanStep(null)}
+        onGoals={salon.role === 'owner' ? () => setPlanStep('goals') : undefined}
       />
     );
   }
@@ -1705,6 +1762,16 @@ function SalonDay(props: DayScreenProps) {
           {error ? <ErrorText>{error}</ErrorText> : null}
           {!visits && loading && !error && <LoadingCards label={t.loading} />}
 
+          {shownPlan && (
+            <DayPlanRow
+              plan={shownPlan}
+              today={today}
+              locale={props.locale}
+              owner={salon.role === 'owner'}
+              onOpen={() => setPlanStep('plan')}
+              onGoals={() => setPlanStep('goals')}
+            />
+          )}
           {summaryCalendar?.from === date && date <= today && (
             <SettlementEntry
               key={date}

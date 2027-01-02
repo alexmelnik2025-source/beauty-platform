@@ -19,7 +19,7 @@ export interface Occupancy {
 }
 
 /** Sorted, non-overlapping ranges. */
-function merge(ranges: InstantRange[]): InstantRange[] {
+export function merge(ranges: InstantRange[]): InstantRange[] {
   const sorted = ranges.filter((r) => r.end > r.start).sort((a, b) => a.start - b.start);
   const result: InstantRange[] = [];
   for (const r of sorted) {
@@ -31,7 +31,7 @@ function merge(ranges: InstantRange[]): InstantRange[] {
 }
 
 /** `ranges` minus `cut` (both merged). */
-function subtract(ranges: InstantRange[], cut: InstantRange[]): InstantRange[] {
+export function subtract(ranges: InstantRange[], cut: InstantRange[]): InstantRange[] {
   const result: InstantRange[] = [];
   for (const r of ranges) {
     let pieces = [r];

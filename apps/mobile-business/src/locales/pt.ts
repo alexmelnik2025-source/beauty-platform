@@ -2543,6 +2543,7 @@ export const pt: Dictionary = {
       'customer.guard_released': 'Restrição de marcação do cliente removida',
       'customer.guard_rule_set': 'Regra de proteção contra cancelamentos do cliente alterada',
       'staff.commission_set': 'Comissão do especialista alterada',
+      'location.plan_set': 'Objetivos do salão alterados',
       'location.vat_set': 'Definições de IVA e comissões alteradas',
       'loyalty.bonus_rules.replaced': 'Regras de acumulação de bónus alteradas',
       'location.sales_tax_set': 'Imposto sobre vendas alterado',

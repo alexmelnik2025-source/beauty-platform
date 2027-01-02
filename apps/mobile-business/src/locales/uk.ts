@@ -2369,6 +2369,7 @@ export const uk: Dictionary = {
       'customer.guard_released': 'Знято обмеження на запис клієнта',
       'customer.guard_rule_set': 'Змінено правило захисту від скасувань для клієнта',
       'staff.commission_set': 'Змінено комісію майстра',
+      'location.plan_set': 'Змінено цілі салону',
       'location.vat_set': 'Змінено налаштування VAT і відсотків',
       'loyalty.bonus_rules.replaced': 'Змінено правила нарахування бонусів',
       'location.sales_tax_set': 'Змінено податок з продажу',

@@ -1129,6 +1129,7 @@ export const ru: Dict = {
       'location.review_settings_set': 'Изменены настройки отзывов',
       'location.staff_alert_settings_set': 'Изменены настройки уведомлений',
       'location.sales_tax_set': 'Изменён налог с продаж',
+      'location.plan_set': 'Изменены цели салона',
       'location.vat_set': 'Изменены настройки VAT и процентов',
       'review.reply_set': 'Дан ответ на отзыв',
       'review.reply_removed': 'Удалён ответ на отзыв',

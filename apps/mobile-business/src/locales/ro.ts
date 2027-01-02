@@ -2391,6 +2391,7 @@ export const ro: Dictionary = {
       'customer.guard_released': 'Blocarea clientului ridicată',
       'customer.guard_rule_set': 'Regula de protecție pentru client modificată',
       'staff.commission_set': 'Comisionul specialistului modificat',
+      'location.plan_set': 'Obiectivele salonului au fost modificate',
       'location.vat_set': 'Setările de TVA și procente modificate',
       'loyalty.bonus_rules.replaced': 'Regulile de acordare a bonusurilor modificate',
       'location.sales_tax_set': 'Taxa pe vânzări modificată',
