@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { GiftVoucher, GiftVoucherDetails } from '../../mobile-business/src/api';
+import { showFor } from '../../mobile-business/src/american';
 import { DICTIONARIES as SALON } from '../../mobile-business/src/i18n';
 import { usCardWords as salonWords } from '../../mobile-business/src/usGiftCards';
 import type { ClientVoucher } from '../../mobile-client/src/api';
@@ -123,10 +124,13 @@ test.describe('salon app', () => {
   };
 
   for (const [locale, words] of Object.entries(salonWords)) {
-    const t = SALON[locale as keyof typeof salonWords];
     test.describe(locale, () => {
       test.use({ ...phone, locale });
+      // The app reads American words in a salon in the USA: the test reads the same ones.
+      test.beforeEach(() => showFor('America/New_York', locale as keyof typeof salonWords, 'US'));
+      test.afterEach(() => showFor('Europe/Warsaw', 'pl', 'PL'));
       test('the rest is given in cash once, even when the answer is lost', async ({ page }) => {
+        const t = SALON[locale as keyof typeof salonWords];
         const keys = await open(page, t, 'owner');
         await button(page, t.vouchers.newTitle).click();
         await expect(page.getByRole('textbox', { name: t.vouchers.amount })).toBeVisible();
