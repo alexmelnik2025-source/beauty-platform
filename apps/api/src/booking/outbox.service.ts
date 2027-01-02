@@ -230,11 +230,13 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       version,
       change: { before, after },
     });
+    // Allow ten seconds to undo plus a margin for the response and return trip.
+    // Start at enqueue time, not the beginning of a potentially slow transaction.
     // The visit write serializes salon edits. Keep the first state until the worker
     // claims the email. A later edit then gets a fresh row and provider delivery key.
     await tx.$executeRaw`
       INSERT INTO notification_outbox AS q (id, type, payload, next_attempt_at, dedupe_key)
-      VALUES (gen_random_uuid(), 'client_changed', ${payload}::jsonb, now() + interval '2 seconds', ${'client_changed:' + previous.id})
+      VALUES (gen_random_uuid(), 'client_changed', ${payload}::jsonb, clock_timestamp() + interval '15 seconds', ${'client_changed:' + previous.id})
       ON CONFLICT (dedupe_key) DO UPDATE SET
         payload = CASE WHEN q.payload #> '{change,after}' = EXCLUDED.payload #> '{change,before}'
           THEN jsonb_set(EXCLUDED.payload, '{change,before}', q.payload #> '{change,before}')

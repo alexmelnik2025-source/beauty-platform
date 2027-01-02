@@ -654,7 +654,8 @@ export class AppointmentsService {
     await this.assertMayActFor(m, userId, locationId, staffId, 'changeOwnAppointments');
     assertCorrection(m, appointment);
     this.assertMayBookOutsideHours(m, input.allowOutsideHours);
-    if (appointment.status !== 'confirmed') throw versionConflict();
+    if (appointment.status !== 'confirmed' || appointment.version !== input.version)
+      throw versionConflict();
     if (staffId !== appointment.staffId) {
       const offers = await this.prisma.staffService.count({
         where: { staffId, serviceId: appointment.serviceId, staff: { locationId, active: true } },
@@ -669,13 +670,24 @@ export class AppointmentsService {
     }
     const now = Date.now();
     const durationMinutes = input.durationMinutes ?? appointment.durationMinutes;
-    const extendingInProgress =
-      input.start === appointment.startAt.getTime() &&
-      staffId === appointment.staffId &&
-      now < appointment.endAt.getTime() &&
-      durationMinutes > appointment.durationMinutes;
-    if (input.start < now && !extendingInProgress) {
-      throw new AppException(HttpStatus.BAD_REQUEST, 'IN_THE_PAST', 'This time has already passed');
+    if (input.start < now) {
+      const inProgress =
+        input.start === appointment.startAt.getTime() &&
+        staffId === appointment.staffId &&
+        now < appointment.endAt.getTime();
+      // A running visit can only grow, except for the exact reversal of one's own
+      // recent extension. The version check in writer.move also covers a concurrent edit.
+      const canResize =
+        inProgress &&
+        (durationMinutes > appointment.durationMinutes ||
+          (durationMinutes < appointment.durationMinutes &&
+            (await this.undoesExtension(appointment, userId, durationMinutes))));
+      if (!canResize)
+        throw new AppException(
+          HttpStatus.BAD_REQUEST,
+          'IN_THE_PAST',
+          'This time has already passed',
+        );
     }
     // Keep the service's current buffer, the same one the
     // free-time check below uses.
@@ -714,13 +726,30 @@ export class AppointmentsService {
         staffId,
         fromStaffId: appointment.staffId,
         ...(durationMinutes !== appointment.durationMinutes
-          ? { fromEnd: appointment.endAt.toISOString(), toEnd: times.endAt.toISOString() }
+          ? { fromEnd: appointment.endAt.toISOString(), toEnd: times.endAt.toISOString(), version }
           : {}),
       });
       await this.outbox.enqueueSalonChange(tx, appointment, version);
       await this.outbox.enqueueReminder(tx, appointment);
     });
     return this.get(m, userId, locationId, appointmentId);
+  }
+
+  private async undoesExtension(appointment: Appointment, userId: string, durationMinutes: number) {
+    const original = JSON.stringify({
+      version: appointment.version,
+      from: appointment.startAt.toISOString(),
+      fromStaffId: appointment.staffId,
+      fromEnd: new Date(appointment.startAt.getTime() + durationMinutes * 60_000).toISOString(),
+    });
+    const matches = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM appointment_event
+      WHERE appointment_id = ${appointment.id}::uuid AND actor_user_id = ${userId}::uuid
+        AND actor = 'staff' AND type = 'rescheduled'
+        AND created_at >= now() - interval '15 seconds'
+        AND data @> ${original}::jsonb
+      LIMIT 1`;
+    return matches.length > 0;
   }
 
   async cancel(

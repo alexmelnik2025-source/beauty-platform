@@ -1,4 +1,5 @@
 import { clockText } from '../american';
+import { MoveUndo, restoreMove, useMoveUndo } from '../MoveUndo';
 import { serverNow } from '../serverClock';
 import { PaymentNote } from './PaymentNote';
 import { VisitCheckout } from './VisitCheckout';
@@ -242,6 +243,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     action: 'no_show' | 'unpay';
   } | null>(null);
   const [askCancel, setAskCancel] = useState(false);
+  const undo = useMoveUndo(draftKey);
   const [notice, setNotice] = useState('');
   const { orgId, locationId } = salon;
   const scope = useRef<AbortController | null>(null);
@@ -395,7 +397,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   async function run(
     name: VisitAction,
     action: (v: AppointmentDetail) => Promise<AppointmentDetail>,
-    onSaved?: () => void,
+    onSaved?: (updated: AppointmentDetail) => void,
   ): Promise<boolean> {
     const signal = scope.current?.signal;
     if (!visit || locked.current || !signal || signal.aborted) return false;
@@ -406,7 +408,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     setNotice('');
     try {
       const updated = await pendingVisitWrites.track(salon, id, action(visit));
-      onSaved?.();
+      onSaved?.(updated);
       if (signal.aborted) return false;
       setCorrection(null);
       setVisit(updated);
@@ -843,7 +845,22 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       contentStyle={styles.screen}
       error={
         upcoming ? (
-          inlineError('approve')
+          <>
+            {inlineError('approve')}
+            {!mode && inlineError('move')}
+            {!busy && props.canChange && undo.move && undo.move.after.version === visit.version && (
+              <MoveUndo
+                key={undo.move.expires}
+                move={undo.move}
+                t={t}
+                timeZone={props.timeZone}
+                onUndo={() => {
+                  const move = undo.take();
+                  if (move) void run('move', () => restoreMove(api, salon, move));
+                }}
+              />
+            )}
+          </>
         ) : checkoutError ? (
           <ErrorText>{checkoutError}</ErrorText>
         ) : null
@@ -1366,7 +1383,10 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
                               a.version,
                               ask.start,
                             ),
-                          clearMove,
+                          (updated) => {
+                            clearMove();
+                            undo.offer(visit, updated);
+                          },
                         ).then((ok) => {
                           if (!ok) return;
                           setEditor(null);
