@@ -1,5 +1,16 @@
 import { wrapText } from './profile/text';
-import { memo, useMemo, useLayoutEffect, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  lazy,
+  memo,
+  Suspense,
+  useMemo,
+  useLayoutEffect,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { AppState, Linking, Platform, ScrollView, Text, View } from 'react-native';
 import { ApiError, type Locale } from '../api';
 import { formatInstant, formatPrice } from '../format';
@@ -11,6 +22,7 @@ import { directionsUrl } from '../salon';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { QrView } from '../QrView';
 import { withNetworkTimeout } from '../withNetworkTimeout';
+import { orderReturnWords } from './orderReturnWords';
 import { PickupPicker } from './PickupTime';
 import {
   invalidateOrders,
@@ -355,6 +367,8 @@ export function MarketOrders(
   );
 }
 
+// Opened seldom, and it brings the gallery with it.
+const OrderReturn = lazy(() => import('./OrderReturn').then((m) => ({ default: m.OrderReturn })));
 export function OrderTicket(props: Parameters<typeof TicketForm>[0]) {
   return <TicketForm key={String(props.signedIn) + ':' + props.order.id} {...props} />;
 }
@@ -367,11 +381,14 @@ function TicketForm({
   receipt = false,
   signedIn,
   onRefresh,
+  header,
 }: Copy & {
   order: Ticket;
   onChange: (o: Ticket) => void;
   receipt?: boolean;
   signedIn: boolean;
+  /** What stands above the order; hidden while "Anuluj lub zwróć" has its own way back. */
+  header?: ReactNode;
   onRefresh?: (force?: boolean) => void;
 }) {
   const w = orderWords[locale],
@@ -382,6 +399,7 @@ function TicketForm({
   const [failure, fail] = useState('');
   const [revision, reload] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [returning, setReturning] = useState(false);
   const active = useRef<AbortController | null>(null);
   const uncertain = useRef(false);
   useEffect(() => () => active.current?.abort(), []);
@@ -490,8 +508,21 @@ function TicketForm({
       }
     }
   }
+  if (returning)
+    return (
+      <Suspense fallback={<Text style={{ color: colors.plain }}>{t.loading}</Text>}>
+        <OrderReturn
+          order={o}
+          t={t}
+          locale={locale}
+          onChange={onChange}
+          onClose={() => setReturning(false)}
+        />
+      </Suspense>
+    );
   return (
     <View style={{ gap: 12 }}>
+      {header}
       <Card>
         <Text style={[s.caption, s.center]}>
           {o.pickupAt ? cart.pickup : marketWords[locale].courier} · {o.salonName}
@@ -666,6 +697,18 @@ function TicketForm({
           )}
         </View>
       )}
+      {!o.pickupAt &&
+        o.status !== 'cancelled' &&
+        // A link that follows the parcel never opens returns.
+        (signedIn ? (
+          <Button
+            kind="secondary"
+            label={orderReturnWords[locale].open}
+            onPress={() => setReturning(true)}
+          />
+        ) : (
+          <Text style={[s.muted, s.center]}>{orderReturnWords[locale].signIn}</Text>
+        ))}
       {!!failure && !(action && editable) && <ErrorText>{failure}</ErrorText>}
       {onRefresh && (
         <Button

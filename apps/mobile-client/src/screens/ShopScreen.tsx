@@ -446,14 +446,22 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
           </View>
         )}
         {ticket ? (
-          <ScrollView contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 48 }}>
-            <Button
-              kind="link"
-              label={'‹ ' + visitCopy[locale].ordersTab}
-              onPress={() => setTicketId('')}
-            />
-            {orders.failure && <ErrorText>{orders.failure}</ErrorText>}
+          <ScrollView
+            automaticallyAdjustKeyboardInsets
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 48 }}
+          >
             <OrderTicket
+              header={
+                <>
+                  <Button
+                    kind="link"
+                    label={'‹ ' + visitCopy[locale].ordersTab}
+                    onPress={() => setTicketId('')}
+                  />
+                  {orders.failure && <ErrorText>{orders.failure}</ErrorText>}
+                </>
+              }
               order={ticket}
               signedIn={props.signedIn}
               t={t}
