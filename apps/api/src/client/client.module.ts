@@ -1,3 +1,4 @@
+import { ClientReturnsController } from '../shop/order-returns.controller';
 import { ClientBasketController } from './client-basket.controller';
 import { ClientOrdersController } from './client-orders.controller';
 import { ClientMarketController } from './client-market.controller';
@@ -40,6 +41,7 @@ import { ClientVouchersService } from './client-vouchers.service';
     ClientOrdersController,
     ClientMarketController,
     ClientShippingController,
+    ClientReturnsController,
     ClientController,
     ClientCalendarController,
     ClientFavoritesController,

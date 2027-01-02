@@ -3046,6 +3046,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/client/shop/orders/{orderId}/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Courier order lines, remaining quantities, withdrawal deadline and requests. Guests sign in with their order email. */
+        get: operations["ClientReturnsController_get"];
+        put?: never;
+        post: operations["ClientReturnsController_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/shop/orders/{orderId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientReturnsController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/shop/orders/{orderId}/returns/{returnId}/photos/{slot}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientReturnsController_photo"];
+        put: operations["ClientReturnsController_upload"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/client/auth/code": {
         parameters: {
             query?: never;
@@ -4285,6 +4334,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["SalonShippingController_change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalonReturnsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/orders/{orderId}/returns/{returnId}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SalonReturnsController_change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/orders/{orderId}/returns/{returnId}/photos/{slot}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalonReturnsController_photo"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10562,6 +10659,78 @@ export interface components {
                 date: string;
             }[];
         };
+        OrderReturn: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            orderId: string;
+            /** @enum {string} */
+            kind: "withdrawal" | "damaged" | "wrong_item" | "complaint";
+            /** @enum {string} */
+            status: "submitted" | "accepted" | "received" | "refunded" | "rejected";
+            description: string | null;
+            rejectionReason: string | null;
+            submittedAt: string;
+            acceptedAt: string | null;
+            receivedAt: string | null;
+            rejectedAt: string | null;
+            refundDate: string | null;
+            refundGrosze: number | null;
+            photoSlots: number[];
+            items: {
+                /** Format: uuid */
+                orderItemId: string;
+                quantity: number;
+                resellable: number | null;
+            }[];
+        };
+        OrderReturns: {
+            /** Format: uuid */
+            orderId: string;
+            /** @enum {string} */
+            status: "new" | "accepted" | "shipped" | "delivered" | "cancelled";
+            currency: string;
+            shippingGrosze: number;
+            canCancel: boolean;
+            canWithdraw: boolean;
+            canComplain: boolean;
+            timezone: string;
+            /** @description Inclusive local date, available after delivery */
+            withdrawalThrough: string | null;
+            items: {
+                /** Format: uuid */
+                orderItemId: string;
+                quantity: number;
+                name: string;
+                unitPriceGrosze: number;
+                remaining: number;
+            }[];
+            returns: {
+                /** Format: uuid */
+                id: string;
+                /** Format: uuid */
+                orderId: string;
+                /** @enum {string} */
+                kind: "withdrawal" | "damaged" | "wrong_item" | "complaint";
+                /** @enum {string} */
+                status: "submitted" | "accepted" | "received" | "refunded" | "rejected";
+                description: string | null;
+                rejectionReason: string | null;
+                submittedAt: string;
+                acceptedAt: string | null;
+                receivedAt: string | null;
+                rejectedAt: string | null;
+                refundDate: string | null;
+                refundGrosze: number | null;
+                photoSlots: number[];
+                items: {
+                    /** Format: uuid */
+                    orderItemId: string;
+                    quantity: number;
+                    resellable: number | null;
+                }[];
+            }[];
+        };
         Organization: {
             id: string;
             name: string;
@@ -12131,6 +12300,55 @@ export interface components {
                     priceGrosze: number;
                 }[];
             };
+        };
+        SalonReturns: {
+            orders: {
+                /** Format: uuid */
+                orderId: string;
+                /** @enum {string} */
+                status: "new" | "accepted" | "shipped" | "delivered" | "cancelled";
+                currency: string;
+                shippingGrosze: number;
+                canCancel: boolean;
+                canWithdraw: boolean;
+                canComplain: boolean;
+                timezone: string;
+                /** @description Inclusive local date, available after delivery */
+                withdrawalThrough: string | null;
+                items: {
+                    /** Format: uuid */
+                    orderItemId: string;
+                    quantity: number;
+                    name: string;
+                    unitPriceGrosze: number;
+                    remaining: number;
+                }[];
+                returns: {
+                    /** Format: uuid */
+                    id: string;
+                    /** Format: uuid */
+                    orderId: string;
+                    /** @enum {string} */
+                    kind: "withdrawal" | "damaged" | "wrong_item" | "complaint";
+                    /** @enum {string} */
+                    status: "submitted" | "accepted" | "received" | "refunded" | "rejected";
+                    description: string | null;
+                    rejectionReason: string | null;
+                    submittedAt: string;
+                    acceptedAt: string | null;
+                    receivedAt: string | null;
+                    rejectedAt: string | null;
+                    refundDate: string | null;
+                    refundGrosze: number | null;
+                    photoSlots: number[];
+                    items: {
+                        /** Format: uuid */
+                        orderItemId: string;
+                        quantity: number;
+                        resellable: number | null;
+                    }[];
+                }[];
+            }[];
         };
         SalonReview: {
             id: string;
@@ -19299,6 +19517,155 @@ export interface operations {
             };
         };
     };
+    ClientReturnsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderReturns"];
+                };
+            };
+        };
+    };
+    ClientReturnsController_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description Generate once per submission and reuse on retry
+                     */
+                    requestId: string;
+                    items: {
+                        /** Format: uuid */
+                        orderItemId: string;
+                        quantity: number;
+                    }[];
+                    /** @constant */
+                    kind: "withdrawal";
+                } | {
+                    /**
+                     * Format: uuid
+                     * @description Generate once per submission and reuse on retry
+                     */
+                    requestId: string;
+                    items: {
+                        /** Format: uuid */
+                        orderItemId: string;
+                        quantity: number;
+                    }[];
+                    /** @enum {string} */
+                    kind: "damaged" | "wrong_item" | "complaint";
+                    description: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderReturn"];
+                };
+            };
+        };
+    };
+    ClientReturnsController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderReturns"];
+                };
+            };
+        };
+    };
+    ClientReturnsController_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+                returnId: string;
+                slot: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Private return photo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+        };
+    };
+    ClientReturnsController_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+                returnId: string;
+                slot: number;
+            };
+            cookie?: never;
+        };
+        /** @description Photo up to 3 MB, slot 1–4, only while a non-withdrawal request is submitted */
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            /** @description Photo stored */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ClientController_requestCode: {
         parameters: {
             query?: never;
@@ -21304,6 +21671,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShippingOrder"];
+                };
+            };
+        };
+    };
+    SalonReturnsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonReturns"];
+                };
+            };
+        };
+    };
+    SalonReturnsController_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                orderId: string;
+                returnId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @constant */
+                    status: "accepted";
+                } | {
+                    /** @constant */
+                    status: "rejected";
+                    rejectionReason: string;
+                } | {
+                    /** @constant */
+                    status: "received";
+                    /** @description Only the received pieces fit for resale. Send [] for none. */
+                    resellable: {
+                        /** Format: uuid */
+                        orderItemId: string;
+                        quantity: number;
+                    }[];
+                } | {
+                    /** @constant */
+                    status: "refunded";
+                    /** Format: date */
+                    refundDate: string;
+                    refundGrosze: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderReturn"];
+                };
+            };
+        };
+    };
+    SalonReturnsController_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                orderId: string;
+                returnId: string;
+                slot: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Private return photo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
                 };
             };
         };
