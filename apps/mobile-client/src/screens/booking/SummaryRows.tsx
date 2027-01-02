@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { themedStyles } from '../../theme';
 import { colors, Pressable } from '../../ui';
@@ -16,10 +17,16 @@ export interface SummaryRow {
 /** What can be added to a booking, or corrected in it: one line each. */
 export function SummaryRows({ rows, disabled }: { rows: SummaryRow[]; disabled: boolean }) {
   const large = useLargeText();
-  if (!rows.length) return null;
+  // The products may arrive during a tap: a new row waits for its end, so that nothing moves away.
+  const [pressedWith, setPressedWith] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (disabled) setPressedWith(null);
+  }, [disabled]);
+  const shown = pressedWith ? rows.filter((row) => pressedWith.includes(row.key)) : rows;
+  if (!shown.length) return null;
   return (
     <View style={styles.card}>
-      {rows.map((row, index) => (
+      {shown.map((row, index) => (
         <Pressable
           key={row.key}
           testID={`summary-${row.key}`}
@@ -28,6 +35,8 @@ export function SummaryRows({ rows, disabled }: { rows: SummaryRow[]; disabled: 
           accessibilityState={{ disabled, expanded: row.expanded }}
           aria-expanded={row.expanded}
           disabled={disabled}
+          onPressIn={() => setPressedWith(shown.map((each) => each.key))}
+          onPressOut={() => setPressedWith(null)}
           onPress={row.onPress}
           style={({ pressed }) => [
             styles.row,
@@ -38,7 +47,10 @@ export function SummaryRows({ rows, disabled }: { rows: SummaryRow[]; disabled: 
         >
           <Text style={styles.label}>{row.label}</Text>
           <View style={[styles.end, large && styles.stackedEnd]}>
-            <Text numberOfLines={large ? undefined : 1} style={styles.value}>
+            <Text
+              numberOfLines={large ? undefined : 2}
+              style={[styles.value, large && { lineHeight: undefined }]}
+            >
               {row.value}
             </Text>
             <Text aria-hidden style={styles.chevron}>
@@ -59,12 +71,29 @@ const styles = themedStyles(() => ({
     borderColor: colors.line,
     backgroundColor: colors.card,
   },
-  row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  // A value that does not fit next to its name goes under it: a phone number is never cut.
+  row: {
+    minHeight: 52,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 12,
+    rowGap: 4,
+    paddingVertical: 10,
+  },
   divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-  stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
+  stacked: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'flex-start' },
   label: { flexShrink: 1, maxWidth: '100%', color: colors.ink, fontSize: 15, fontWeight: '600' },
-  end: { flex: 1, minWidth: 0, flexDirection: 'row', justifyContent: 'flex-end', gap: 6 },
-  stackedEnd: { flex: 0, maxWidth: '100%', justifyContent: 'flex-start' },
-  value: { flexShrink: 1, color: colors.muted, fontSize: 15, textAlign: 'right' },
-  chevron: { color: colors.muted, fontSize: 18, lineHeight: 20 },
+  end: {
+    flexGrow: 1,
+    flexShrink: 1,
+    maxWidth: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 6,
+  },
+  stackedEnd: { flexGrow: 0, justifyContent: 'flex-start' },
+  value: { flexShrink: 1, color: colors.muted, fontSize: 15, lineHeight: 20, textAlign: 'right' },
+  chevron: { color: colors.muted, fontSize: 18, lineHeight: 24 },
 }));

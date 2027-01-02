@@ -326,6 +326,7 @@ function Profile(props: Shown & { profile: NonNullable<SpecialistPage['profile']
                 locale={locale}
                 t={t}
                 taxed={salon?.plusTax?.services}
+                exact
                 onPress={() => book({ serviceId: service.id, staffId: page.staffId })}
               />
             ))}

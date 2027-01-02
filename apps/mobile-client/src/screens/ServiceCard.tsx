@@ -19,6 +19,8 @@ type Props = {
   t: Dictionary;
   /** A salon in the USA that adds sales tax on services. */
   taxed?: boolean;
+  /** One specialist's own price: it does not start from anything. */
+  exact?: boolean;
   selected?: boolean;
   onPress: () => void;
 };
@@ -39,6 +41,7 @@ const ServiceRow = memo(function ServiceRow({
   locale,
   t,
   taxed,
+  exact,
   selected,
   onPress,
 }: Props) {
@@ -66,7 +69,7 @@ const ServiceRow = memo(function ServiceRow({
             { priceFromGrosze, priceToGrosze: s.priceToGrosze },
             currency,
             locale,
-            t.book.priceFrom,
+            exact ? '{price}' : t.book.priceFrom,
           ),
           taxed,
           locale,

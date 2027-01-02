@@ -461,6 +461,8 @@ export function BookingScreen(props: {
   const [ready, setReady] = useState(false);
   /** The account has no usable name or phone: the details are a step of this booking. */
   const [asksDetails, setAsksDetails] = useState(false);
+  // Read when the time is held: the profile may have come while the hold was on its way.
+  const asksNow = useRef(false);
   /** The details are open to be corrected, and lead back to the summary. */
   const [correcting, setCorrecting] = useState(false);
   // The wishes are a row of the summary; a guest opens them from the details, and goes back there.
@@ -509,7 +511,8 @@ export function BookingScreen(props: {
         setForm(known);
         formOwner.current = person.id;
         const incomplete = !checkContact({ ...known, acceptTerms: true }, dial).ok;
-        setAsksDetails((asked) => incomplete || (!!typed && asked));
+        asksNow.current = incomplete || (!!typed && asksNow.current);
+        setAsksDetails(asksNow.current);
         setCorrecting(false);
         // Another account signed in on a later step.
         if (incomplete)
@@ -936,7 +939,7 @@ export function BookingScreen(props: {
         setHold({ ...created, selection });
         setPhotoCount(0);
         setDay(created.date);
-        setStep(quick && !asksDetails ? 'summary' : 'details');
+        setStep(quick && !asksNow.current ? 'summary' : 'details');
       } catch (e) {
         if (!isNetworkError(e) && !(e instanceof ApiError && e.code === 'REQUEST_IN_PROGRESS')) {
           lastHoldAttempt.current = null;
@@ -980,7 +983,6 @@ export function BookingScreen(props: {
       hold,
       quick,
       firstTime,
-      asksDetails,
       reloadSlots,
       setError,
       setSubmitting,
