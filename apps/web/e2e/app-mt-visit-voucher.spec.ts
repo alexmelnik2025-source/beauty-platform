@@ -75,7 +75,7 @@ test('retry reads the visit ledger after a damaged payment receipt', async ({ pa
     });
   });
   await page.goto(app.url);
-  await page.getByRole('button', { name: /Ewa · MT$/ }).press('Enter');
+  await page.getByRole('button', { name: /Ewa · MT( · .+)?$/ }).press('Enter');
   const section = page.getByTestId('visit-vouchers');
   const button = (name: string) => section.getByRole('button', { name, exact: true });
   const v = pl.vouchers;

@@ -88,9 +88,10 @@ export async function uploadPhotos(db, origin, mail, salon, offline) {
         });
         const { id } = await uploaded.json();
         const publicFile = await call('/v1/public/photos/' + id);
+        // The server drops the metadata and may encode the picture again, so the bytes can differ.
         if (
           publicFile.headers.get('content-type') !== 'image/jpeg' ||
-          !bytes.equals(Buffer.from(await publicFile.arrayBuffer()))
+          detectImageType(Buffer.from(await publicFile.arrayBuffer())) !== 'image/jpeg'
         )
           throw new Error('Uploaded image did not round-trip for ' + name);
         results[name] = source;

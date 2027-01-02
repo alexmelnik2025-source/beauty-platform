@@ -66,6 +66,8 @@ async function salon(page: Page) {
     },
   });
   await page.goto('/pl/app/calendar?date=' + day);
+  // The first steps load after the visits and move the calendar down.
+  await expect(page.getByTestId('setup-steps')).toBeVisible();
   return { base, day, visit, staff, headers, clientEmail };
 }
 

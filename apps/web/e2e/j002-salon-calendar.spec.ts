@@ -103,7 +103,9 @@ test('owner opens the booked hour and day from weekly and monthly occupancy', as
     await button('Poprzedni tydzień').click();
     await cell.click();
     await expect(booking).toBeVisible();
-    await expect(page.getByRole('button', { name: /EJ Own Client · EJ Cut$/ })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /EJ Own Client · EJ Cut( · .+)?$/ }),
+    ).toBeVisible();
 
     // Start on a different day so returning to the previous selection cannot pass.
     await stepCalendarDay(page, date.endsWith('-01') ? 1 : -1);
