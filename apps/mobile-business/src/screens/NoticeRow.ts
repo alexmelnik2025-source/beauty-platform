@@ -153,6 +153,12 @@ function describeNotice(
           .join(' · '),
       };
     }
+    case 'review.new':
+    case 'review.private':
+      return {
+        title: notice.type === 'review.new' ? w.reviewNew : w.privateNew,
+        body: t.reviews.open,
+      };
     case 'voucher.order_new': {
       const order = data.voucherOrder;
       const words = orderWords[locale];

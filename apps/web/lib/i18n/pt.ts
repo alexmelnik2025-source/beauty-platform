@@ -422,6 +422,7 @@ export const pt: Dict = {
     keep: 'Não, manter',
   },
   reviews: {
+    disabled: 'O salão desativou as avaliações',
     yours: 'A sua avaliação',
     ask: 'Como correu a visita com {staff}?',
     rating: 'Avaliação',

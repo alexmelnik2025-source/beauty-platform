@@ -503,6 +503,7 @@ export const cs: Dictionary = {
     qrHint: 'Ať ho známý naskenuje fotoaparátem — otevře se stránka salonu a rezervuje si sám.',
   },
   salonReviews: {
+    disabled: 'Salon vypnul recenze',
     empty: 'Žádné recenze',
     title: 'Recenze',
     summary: '★ {average} · recenze: {count}',

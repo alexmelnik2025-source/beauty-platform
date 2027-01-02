@@ -944,6 +944,8 @@ export const ru: Dictionary = {
       mine: 'Ваш день',
       syncFailed: 'Ошибка синхронизации с Base',
       lowStock: 'Заканчивается товар',
+      reviewNew: 'Новый отзыв',
+      privateNew: 'Новое личное сообщение',
       orderNew: 'Новый заказ',
       orderCancelled: 'Клиент отменил заказ',
       approval: 'Ожидает подтверждения',

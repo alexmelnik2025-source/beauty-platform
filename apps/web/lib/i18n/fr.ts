@@ -431,6 +431,7 @@ export const fr: Dict = {
     keep: 'Non, garder',
   },
   reviews: {
+    disabled: 'Le salon a désactivé les avis',
     yours: 'Votre avis',
     ask: 'Comment s’est passé votre rendez-vous avec {staff} ?',
     rating: 'Note',

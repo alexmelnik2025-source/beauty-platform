@@ -500,6 +500,7 @@ export const es: Dictionary = {
       'Sus amigos lo escanean con la cámara, se abre la página del salón y reservan ellos mismos.',
   },
   salonReviews: {
+    disabled: 'El salón ha desactivado las opiniones',
     empty: 'Sin opiniones',
     title: 'Opiniones',
     summary: '★ {average} · opiniones: {count}',

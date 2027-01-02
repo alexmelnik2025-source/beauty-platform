@@ -504,6 +504,7 @@ export const sl: Dictionary = {
     qrHint: 'Naj jo prijatelj skenira s kamero — odpre se stran salona, kjer si rezervira termin.',
   },
   salonReviews: {
+    disabled: 'Salon je izklopil mnenja',
     empty: 'Ni mnenj',
     title: 'Mnenja',
     summary: '★ {average} · mnenja: {count}',

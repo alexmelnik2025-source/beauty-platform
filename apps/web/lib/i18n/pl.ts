@@ -839,6 +839,7 @@ export const pl = {
     keep: 'Nie, zostaw',
   },
   reviews: {
+    disabled: 'Salon wyłączył opinie',
     yours: 'Twoja opinia',
     ask: 'Jak oceniasz wizytę u {staff}?',
     rating: 'Ocena',
@@ -1885,6 +1886,8 @@ export const pl = {
       'visits.unclosed': 'Niezamknięte wizyty',
       'shop.sync_failed': 'Base: synchronizacja nie działa',
       'shop.low_stock': 'Kończy się produkt',
+      'review.new': 'Nowa opinia',
+      'review.private': 'Nowa prywatna wiadomość',
       'voucher.order_new': 'Nowa karta podarunkowa',
       'shop.order_new': 'Nowe zamówienie',
       'shop.order_cancelled': 'Klient anulował zamówienie',
@@ -1933,6 +1936,7 @@ export const pl = {
       after: 'Przypomnij po',
       hours: '{n} godz.',
       lowStock: 'Kończy się produkt (próg ustawiasz przy produkcie)',
+      newReviews: 'Nowe opinie i prywatne wiadomości dla właściciela i menedżera',
       shopOrders: 'Nowe zamówienie w sklepie i zamówienie anulowane przez klienta',
       syncFailure: 'Synchronizacja z Base nie działa 2 razy z rzędu (właściciel, także e-mail)',
       monthlySummary:

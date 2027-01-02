@@ -946,6 +946,8 @@ export const lt: Dictionary = {
       mine: 'Jūsų diena',
       syncFailed: 'Sinchronizavimo su Base klaida',
       lowStock: 'Baigiasi prekė',
+      reviewNew: 'Naujas atsiliepimas',
+      privateNew: 'Nauja privati žinutė',
       orderNew: 'Naujas užsakymas',
       orderCancelled: 'Klientas atšaukė užsakymą',
       approval: 'Laukia patvirtinimo',

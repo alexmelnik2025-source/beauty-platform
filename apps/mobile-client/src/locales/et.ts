@@ -508,6 +508,7 @@ export const et: Dictionary = {
       'Laske sõbral see kaameraga skannida – avaneb salongi leht ja ta saab ise aja broneerida.',
   },
   salonReviews: {
+    disabled: 'Salong on arvustused välja lülitanud',
     empty: 'Arvustusi pole',
     title: 'Arvustused',
     summary: '★ {average} · arvustused: {count}',

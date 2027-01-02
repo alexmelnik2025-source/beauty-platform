@@ -515,6 +515,7 @@ export const ro: Dictionary = {
       'Un prieten îl poate scana cu camera — se deschide pagina salonului și se programează singur.',
   },
   salonReviews: {
+    disabled: 'Salonul a dezactivat recenziile',
     empty: 'Nicio recenzie',
     title: 'Recenzii',
     summary: '★ {average} · recenzii: {count}',

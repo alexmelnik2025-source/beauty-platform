@@ -505,6 +505,7 @@ export const fi: Dictionary = {
       'Anna ystävän skannata se kameralla – salongin sivu avautuu ja hän voi varata ajan itse.',
   },
   salonReviews: {
+    disabled: 'Salonki on poistanut arvostelut käytöstä',
     empty: 'Ei arvosteluja',
     title: 'Arvostelut',
     summary: '★ {average} · arvostelut: {count}',

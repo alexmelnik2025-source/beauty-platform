@@ -421,6 +421,7 @@ export const sv: Dict = {
     keep: 'Nej, behåll',
   },
   reviews: {
+    disabled: 'Salongen har stängt av omdömen',
     yours: 'Ditt omdöme',
     ask: 'Hur var besöket hos {staff}?',
     rating: 'Betyg',

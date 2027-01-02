@@ -969,6 +969,8 @@ export const pt: Dictionary = {
       mine: 'O seu dia',
       syncFailed: 'Falha ao sincronizar com a Base',
       lowStock: 'Produto a esgotar',
+      reviewNew: 'Nova avaliação',
+      privateNew: 'Nova mensagem privada',
       orderNew: 'Nova encomenda',
       orderCancelled: 'O cliente cancelou uma encomenda',
       approval: 'Aguarda confirmação',

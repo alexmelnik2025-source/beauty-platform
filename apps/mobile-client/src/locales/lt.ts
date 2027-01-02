@@ -508,6 +508,7 @@ export const lt: Dictionary = {
       'Draugas nuskaitys jį telefono kamera – atsidarys salono puslapis ir jis galės rezervuoti pats.',
   },
   salonReviews: {
+    disabled: 'Salonas išjungė atsiliepimus',
     empty: 'Atsiliepimų nėra',
     title: 'Atsiliepimai',
     summary: '★ {average} · atsiliepimai: {count}',

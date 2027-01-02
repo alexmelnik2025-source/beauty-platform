@@ -844,6 +844,7 @@ export const ru: Dict = {
     keep: 'Нет, оставить',
   },
   reviews: {
+    disabled: 'Салон отключил отзывы',
     yours: 'Ваш отзыв',
     ask: 'Как вам визит к {staff}?',
     rating: 'Оценка',
@@ -1888,6 +1889,8 @@ export const ru: Dict = {
       'visits.unclosed': 'Незакрытые визиты',
       'shop.sync_failed': 'Base: синхронизация не работает',
       'shop.low_stock': 'Заканчивается товар',
+      'review.new': 'Новый отзыв',
+      'review.private': 'Новое личное сообщение',
       'voucher.order_new': 'Новый сертификат',
       'shop.order_new': 'Новый заказ',
       'shop.order_cancelled': 'Клиент отменил заказ',
@@ -1936,6 +1939,7 @@ export const ru: Dict = {
       after: 'Напомнить через',
       hours: '{n} ч.',
       lowStock: 'Заканчивается товар (порог задаётся в товаре)',
+      newReviews: 'Новые отзывы и личные сообщения для владельца и менеджера',
       shopOrders: 'Новый заказ в магазине и заказ, отменённый клиентом',
       syncFailure: 'Синхронизация с Base не удалась 2 раза подряд (владелец, также e-mail)',
       monthlySummary:

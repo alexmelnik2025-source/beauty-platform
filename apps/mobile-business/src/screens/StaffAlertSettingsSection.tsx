@@ -15,6 +15,7 @@ const switches = [
   'awaitingApproval',
   'lowStock',
   'shopOrders',
+  'newReviews',
   'syncFailure',
   'monthlySummary',
   'masterStatement',

@@ -502,6 +502,7 @@ export const pt: Dictionary = {
       'Os seus amigos leem-no com a câmara: abre-se a página do salão e fazem eles próprios a marcação.',
   },
   salonReviews: {
+    disabled: 'O salão desativou as avaliações',
     empty: 'Sem avaliações',
     title: 'Avaliações',
     summary: '★ {average} · avaliações: {count}',

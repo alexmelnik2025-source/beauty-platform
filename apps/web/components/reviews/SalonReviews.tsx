@@ -11,7 +11,7 @@ import { Stars } from './Stars';
 
 /**
  * Task 165b: reviews on the salon page — the average, the averages of the specialists and the
- * newest reviews (no client data). Nothing while the salon does not collect reviews or has none.
+ * newest reviews (no client data). An explicit message while reviews are disabled.
  * Task 380: "★ 5 (12)" chips — only the reviews with that many stars.
  */
 export function SalonReviews({ slug }: { slug: string }) {
@@ -41,7 +41,7 @@ export function SalonReviews({ slug }: { slug: string }) {
     })
       .then((res) => {
         if (!current) return;
-        if (!staffId && !rating) setPage(res);
+        if (!res.enabled || (!staffId && !rating)) setPage(res);
         setStars(res.stars);
         setItems(res.items);
         setNext(res.nextBefore);
@@ -54,7 +54,13 @@ export function SalonReviews({ slug }: { slug: string }) {
     };
   }, [slug, staffId, rating]);
 
-  if (!page?.enabled || page.count === 0 || page.average === null) return null;
+  if (page?.enabled === false)
+    return (
+      <p className="small muted" role="status">
+        {t.reviews.disabled}
+      </p>
+    );
+  if (!page || page.count === 0 || page.average === null) return null;
 
   async function more() {
     if (!next || loadingMore) return;
@@ -69,6 +75,10 @@ export function SalonReviews({ slug }: { slug: string }) {
           ...(rating ? { rating: String(rating) } : {}),
         },
       });
+      if (!res.enabled) {
+        setPage(res);
+        return;
+      }
       setItems((prev) => {
         const seen = new Set(prev.map((r) => r.id));
         return [...prev, ...res.items.filter((r) => !seen.has(r.id))];

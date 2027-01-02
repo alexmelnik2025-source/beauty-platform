@@ -418,6 +418,7 @@ export const et: Dict = {
     keep: 'Ei, jäta alles',
   },
   reviews: {
+    disabled: 'Salong on arvustused välja lülitanud',
     yours: 'Teie arvustus',
     ask: 'Kuidas jäite visiidiga rahule? Spetsialist: {staff}',
     rating: 'Hinnang',

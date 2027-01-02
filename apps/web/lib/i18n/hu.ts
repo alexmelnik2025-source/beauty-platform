@@ -423,6 +423,7 @@ export const hu: Dict = {
     keep: 'Nem, marad',
   },
   reviews: {
+    disabled: 'A szalon kikapcsolta az értékeléseket',
     yours: 'Az Ön véleménye',
     ask: 'Hogy tetszett a látogatás? Szakember: {staff}',
     rating: 'Értékelés',

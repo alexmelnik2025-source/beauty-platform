@@ -508,6 +508,7 @@ export const de: Dictionary = {
       'Ihre Freunde scannen ihn mit der Kamera. Dann öffnet sich die Seite des Salons und sie können selbst buchen.',
   },
   salonReviews: {
+    disabled: 'Der Salon hat Bewertungen deaktiviert',
     empty: 'Keine Bewertungen',
     title: 'Bewertungen',
     summary: '★ {average} · Bewertungen: {count}',

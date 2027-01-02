@@ -44,6 +44,28 @@ const bag: Outline = {
     ],
   ],
 };
+const message: Outline = {
+  lines: [
+    [
+      [3, 4],
+      [19, 4],
+      [19, 15],
+      [11, 15],
+      [6, 19],
+      [6, 15],
+      [3, 15],
+      [3, 4],
+    ],
+    [
+      [7, 8],
+      [15, 8],
+    ],
+    [
+      [7, 11],
+      [12, 11],
+    ],
+  ],
+};
 const chart: Outline = {
   lines: [
     [
@@ -206,6 +228,8 @@ export const noticeIcons: Record<Exclude<Notice['type'], 'visits.unclosed'>, Out
       ],
     ],
   },
+  'review.new': message,
+  'review.private': message,
   'shop.order_new': bag,
   'shop.order_cancelled': plus(bag, cross(11, 13)),
   // A gift card with a ribbon.

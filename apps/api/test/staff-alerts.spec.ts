@@ -159,6 +159,7 @@ describe('settings', () => {
       syncFailure: true,
       lowStock: true,
       shopOrders: true,
+      newReviews: true,
       awaitingApproval: true,
       awaitingApprovalHours: 2,
       tillDifferenceGrosze: 1000,

@@ -417,6 +417,7 @@ export const bg: Dict = {
     keep: 'Не, запазване',
   },
   reviews: {
+    disabled: 'Салонът изключи отзивите',
     yours: 'Вашият отзив',
     ask: 'Как беше посещението при {staff}?',
     rating: 'Оценка',

@@ -958,6 +958,8 @@ export const el: Dictionary = {
       mine: 'Η ημέρα σας',
       syncFailed: 'Σφάλμα συγχρονισμού με το Base',
       lowStock: 'Ένα προϊόν τελειώνει',
+      reviewNew: 'Νέα κριτική',
+      privateNew: 'Νέο ιδιωτικό μήνυμα',
       orderNew: 'Νέα παραγγελία',
       orderCancelled: 'Ο πελάτης ακύρωσε την παραγγελία',
       approval: 'Αναμένει επιβεβαίωση',

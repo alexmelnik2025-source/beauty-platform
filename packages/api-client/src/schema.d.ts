@@ -10246,10 +10246,10 @@ export interface components {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), review.new and review.private (new review or private message), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "shop.order_new" | "shop.order_cancelled" | "voucher.order_new" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "shop.order_new" | "shop.order_cancelled" | "voucher.order_new" | "review.new" | "review.private" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
@@ -10392,10 +10392,10 @@ export interface components {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), review.new and review.private (new review or private message), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "shop.order_new" | "shop.order_cancelled" | "voucher.order_new" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "shop.order_new" | "shop.order_cancelled" | "voucher.order_new" | "review.new" | "review.private" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
@@ -12641,6 +12641,7 @@ export interface components {
             syncFailure: boolean;
             lowStock: boolean;
             shopOrders: boolean;
+            newReviews: boolean;
             awaitingApproval: boolean;
             awaitingApprovalHours: number;
             tillDifferenceGrosze: number;
@@ -23775,6 +23776,8 @@ export interface operations {
                     lowStock?: boolean;
                     /** @description A new shop order, or one its client cancelled: to those who may see the orders */
                     shopOrders?: boolean;
+                    /** @description New reviews and private messages for owners and location managers */
+                    newReviews?: boolean;
                     /** @description AU-C9: an online booking waits for approval longer than the hours below */
                     awaitingApproval?: boolean;
                     awaitingApprovalHours?: number;

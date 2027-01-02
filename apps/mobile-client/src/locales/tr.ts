@@ -509,6 +509,7 @@ export const tr: Dictionary = {
     qrHint: 'Arkadaşınız kamerasıyla tarasın — salon sayfası açılır ve kendisi randevu alır.',
   },
   salonReviews: {
+    disabled: 'Salon yorumları kapattı',
     empty: 'Henüz yorum yok',
     title: 'Yorumlar',
     summary: '★ {average} · yorum: {count}',

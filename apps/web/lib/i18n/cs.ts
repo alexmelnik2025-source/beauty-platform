@@ -416,6 +416,7 @@ export const cs: Dict = {
     keep: 'Ne, ponechat',
   },
   reviews: {
+    disabled: 'Salon vypnul recenze',
     yours: 'Vaše recenze',
     ask: 'Jak se vám návštěva líbila? Specialista: {staff}',
     rating: 'Hodnocení',

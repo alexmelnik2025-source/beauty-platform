@@ -2091,6 +2091,8 @@ model StaffAlertSettings {
   lowStock              Boolean  @default(true) @map("low_stock")
   /// A new shop order, or one its client cancelled.
   shopOrders            Boolean  @default(true) @map("shop_orders")
+  /// New reviews and private messages for the owner and location managers.
+  newReviews            Boolean  @default(true) @map("new_reviews")
   /// AU-C9: an online booking waits for approval longer than awaitingApprovalHours.
   awaitingApproval      Boolean  @default(true) @map("awaiting_approval")
   awaitingApprovalHours Int      @default(2) @map("awaiting_approval_hours")

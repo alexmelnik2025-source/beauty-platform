@@ -420,6 +420,7 @@ export const lt: Dict = {
     keep: 'Ne, palikti',
   },
   reviews: {
+    disabled: 'Salonas išjungė atsiliepimus',
     yours: 'Jūsų atsiliepimas',
     ask: 'Kaip vertinate vizitą? Specialistas: {staff}',
     rating: 'Įvertinimas',

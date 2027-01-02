@@ -947,6 +947,8 @@ export const sv: Dictionary = {
       mine: 'Din dag',
       syncFailed: 'Synkroniseringen med Base misslyckades',
       lowStock: 'Produkt håller på att ta slut',
+      reviewNew: 'Nytt omdöme',
+      privateNew: 'Nytt privat meddelande',
       orderNew: 'Ny beställning',
       orderCancelled: 'Kunden avbröt en beställning',
       approval: 'Väntar på bekräftelse',

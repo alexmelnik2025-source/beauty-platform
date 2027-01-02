@@ -983,6 +983,8 @@ export const de: Dictionary = {
       mine: 'Ihr Tag',
       syncFailed: 'Abgleich mit Base fehlgeschlagen',
       lowStock: 'Produktbestand knapp',
+      reviewNew: 'Neue Bewertung',
+      privateNew: 'Neue private Nachricht',
       orderNew: 'Neue Bestellung',
       orderCancelled: 'Kunde hat eine Bestellung storniert',
       approval: 'Bestätigung ausstehend',

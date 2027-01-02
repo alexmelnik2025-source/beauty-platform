@@ -510,6 +510,7 @@ export const sv: Dictionary = {
     qrHint: 'Låt en vän skanna den med kameran – salongens sida öppnas och vännen kan boka själv.',
   },
   salonReviews: {
+    disabled: 'Salongen har stängt av omdömen',
     empty: 'Inga omdömen',
     title: 'Omdömen',
     summary: '★ {average} · omdömen: {count}',

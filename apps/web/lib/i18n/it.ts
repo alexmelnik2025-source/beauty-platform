@@ -424,6 +424,7 @@ export const it: Dict = {
     keep: 'No, mantieni',
   },
   reviews: {
+    disabled: 'Il salone ha disattivato le recensioni',
     yours: 'La Sua recensione',
     ask: 'Com’è andato l’appuntamento con {staff}?',
     rating: 'Voto',

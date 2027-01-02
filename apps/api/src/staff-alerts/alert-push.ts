@@ -9,6 +9,7 @@ import {
   fill,
   MONTHLY_WORDS,
   ORDER_WORDS,
+  REVIEW_WORDS,
   VOUCHER_ORDER_WORDS,
 } from './staff-alert-texts';
 
@@ -22,6 +23,8 @@ export const ALERT_TYPES = [
   'shop.order_new',
   'shop.order_cancelled',
   'voucher.order_new',
+  'review.new',
+  'review.private',
   'appointment.awaiting_approval',
   'summary.monthly',
   'statement.monthly',
@@ -112,6 +115,15 @@ export function alertPushMessage(
         url: `/${locale}/app/shop/settings`,
         tag: `${notification.type}:${data.locationId ?? ''}`,
       };
+    case 'review.new':
+    case 'review.private': {
+      const words = REVIEW_WORDS[locale];
+      return {
+        title: notification.type === 'review.new' ? words.review : words.message,
+        body: words.open,
+        url: `/${locale}/app/reviews`,
+      };
+    }
     case 'shop.low_stock':
       return {
         title: pushTitle((name) => fill(w.lowStockTitle, { name }), data.productName ?? ''),

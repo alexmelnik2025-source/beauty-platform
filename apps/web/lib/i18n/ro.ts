@@ -423,6 +423,7 @@ export const ro: Dict = {
     keep: 'Nu, o păstrez',
   },
   reviews: {
+    disabled: 'Salonul a dezactivat recenziile',
     yours: 'Recenzia dvs.',
     ask: 'Cum a fost programarea la {staff}?',
     rating: 'Notă',

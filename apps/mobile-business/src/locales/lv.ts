@@ -947,6 +947,8 @@ export const lv: Dictionary = {
       mine: 'Jūsu diena',
       syncFailed: 'Base sinhronizācijas kļūda',
       lowStock: 'Prece iet uz beigām',
+      reviewNew: 'Jauna atsauksme',
+      privateNew: 'Jauna privāta ziņa',
       orderNew: 'Jauns pasūtījums',
       orderCancelled: 'Klients atcēla pasūtījumu',
       approval: 'Gaida apstiprinājumu',

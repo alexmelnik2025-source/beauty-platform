@@ -36,6 +36,8 @@ export async function mayStillBeTold(
     case 'summary.monthly':
     case 'shop.sync_failed':
       return false;
+    case 'review.new':
+    case 'review.private':
     case 'shop.low_stock':
     case 'appointment.awaiting_approval':
       return manager;

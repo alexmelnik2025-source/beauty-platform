@@ -955,6 +955,8 @@ export const nl: Dictionary = {
       mine: 'Jouw dag',
       syncFailed: 'Synchronisatie met Base mislukt',
       lowStock: 'Product bijna op',
+      reviewNew: 'Nieuwe review',
+      privateNew: 'Nieuw privébericht',
       orderNew: 'Nieuwe bestelling',
       orderCancelled: 'Klant heeft een bestelling geannuleerd',
       approval: 'Wacht op bevestiging',
