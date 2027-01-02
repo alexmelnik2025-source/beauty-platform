@@ -113,7 +113,7 @@ function rateSinceTheVisits(staffId: string) {
     '-v',
     'ON_ERROR_STOP=1',
     '-c',
-    `UPDATE payroll.staff_rate_step SET from_month = to_char((now() AT TIME ZONE 'Europe/Warsaw') - interval '1 day', 'YYYY-MM') WHERE staff_id = '${staffId}' AND from_month = to_char(now() AT TIME ZONE 'Europe/Warsaw', 'YYYY-MM')`,
+    `UPDATE payroll.staff_rate_step SET from_month = to_char((now() AT TIME ZONE 'UTC') - interval '1 day', 'YYYY-MM') WHERE staff_id = '${staffId}' AND from_month = to_char(now() AT TIME ZONE 'Europe/Warsaw', 'YYYY-MM')`,
   ]);
 }
 
