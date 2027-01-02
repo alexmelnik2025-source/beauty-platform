@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { registeredResponseSchema } from '../src/common/openapi';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
@@ -5,6 +6,7 @@ import {
   createOrgWithLocation,
   createTestApp,
   expectError,
+  LOCATION,
   resetState,
   signUp,
   type SignedInUser,
@@ -98,6 +100,121 @@ beforeEach(async () => {
   });
 });
 
+const history = (auth = owner.auth, date = DAY) =>
+  ctx.http().get(`${base}/reports/till-history`).query({ date }).set(auth);
+
+describe('N41 till history', () => {
+  const movement = { date: DAY, kind: 'in', amountGrosze: 2501, note: 'Change' };
+  const submit = () =>
+    ctx.http().post(`${base}/reports/till-movements`).set(owner.auth).send(movement);
+
+  it('rejects a 2501 movement without a retry key before writing anything', async () => {
+    expectError((await submit().expect(400)).body, 'VALIDATION_ERROR');
+    expect((await till().expect(200)).body.expectedCashGrosze).toBe(0);
+  });
+
+  it('keeps the original 2400 count and the 2501 recount with both cashiers', async () => {
+    const manager = await signUp(ctx, 'manager41@example.com', 'Ewa');
+    await ctx.prisma.membership.create({
+      data: {
+        userId: manager.userId,
+        organizationId: orgId,
+        role: 'manager',
+        locations: { create: { locationId } },
+      },
+    });
+    const first = (
+      await close({
+        date: DAY,
+        countedCashGrosze: 2400,
+        note: 'First',
+        nonCashChecked: true,
+      }).expect(200)
+    ).body.close;
+    await submit().set('Idempotency-Key', 'change-2501').expect(201);
+    const second = (
+      await close(
+        { date: DAY, countedCashGrosze: 2501, expectedClosedAt: first.closedAt },
+        manager.auth,
+      ).expect(200)
+    ).body.close;
+    expect(first).toMatchObject({
+      countedCashGrosze: 2400,
+      expectedCashGrosze: 0,
+      closedByName: 'Anna Właścicielka',
+    });
+    expect(second).toMatchObject({
+      countedCashGrosze: 2501,
+      expectedCashGrosze: 2501,
+      closedByName: 'Ewa',
+    });
+    const result = (await history(manager.auth).expect(200)).body;
+    expect(result.closes).toEqual([
+      { before: null, after: first },
+      { before: first, after: second },
+    ]);
+    expect((await history().expect(200)).body).toEqual(result);
+    expect(await ctx.prisma.tillCloseRevision.findMany()).toMatchObject([
+      {
+        closedByUserId: owner.userId,
+        countedCashGrosze: 2400,
+        nonCashChecked: true,
+        note: 'First',
+      },
+    ]);
+    const other = await ctx
+      .http()
+      .post(`/v1/organizations/${orgId}/locations`)
+      .set(owner.auth)
+      .send({ ...LOCATION, name: 'Other branch' })
+      .expect(201);
+    const path = `/v1/organizations/${orgId}/locations/${other.body.id}/reports/till-history`;
+    await ctx.http().get(path).query({ date: DAY }).set(manager.auth).expect(404);
+    expect(
+      (await ctx.http().get(path).query({ date: DAY }).set(owner.auth).expect(200)).body.closes,
+    ).toEqual([]);
+    await ctx.prisma.membership.deleteMany({
+      where: { userId: manager.userId, organizationId: orgId },
+    });
+    await history(manager.auth).expect(404);
+    expect((await history().expect(200)).body).toEqual(result);
+    expect((await history(owner.auth, addDays(DAY, -1)).expect(200)).body.closes).toEqual([]);
+  });
+
+  it('retains the removed 2501 movement but excludes it from cash and reminders', async () => {
+    const original = (await submit().set('Idempotency-Key', 'change-2501').expect(201)).body
+      .movements[0];
+    const removed = await ctx
+      .http()
+      .delete(`${base}/reports/till-movements/${original.id}`)
+      .set(owner.auth)
+      .expect(200);
+    expect(removed.body).toMatchObject({ expectedCashGrosze: 0, movements: [] });
+    expect((await till(addDays(DAY, 1)).expect(200)).body.unclosedDay).toBeNull();
+    expect(await ctx.prisma.tillMovement.findUnique({ where: { id: original.id } })).toMatchObject({
+      amountGrosze: 2501,
+      removedByUserId: owner.userId,
+      removedAt: expect.any(Date),
+    });
+    await close({ date: DAY, countedCashGrosze: 0 }).expect(200);
+    const report = await ctx
+      .http()
+      .get(`${base}/reports`)
+      .set(owner.auth)
+      .query({ from: DAY, to: DAY })
+      .expect(200);
+    expect(report.body.tillCloses.days).toMatchObject([{ cashInGrosze: 0, expectedCashGrosze: 0 }]);
+    expect((await history().expect(200)).body.removedMovements).toEqual([
+      {
+        before: original,
+        after: null,
+        removedByName: 'Anna Właścicielka',
+        removedAt: expect.any(String),
+      },
+    ]);
+  });
+});
+
 describe('till close (task 232)', () => {
   it('puts the counted cash beside what the cash visits of the day brought', async () => {
     await walkIn(at(10), { paid: true, paymentMethod: 'cash' }).expect(201);
@@ -171,6 +288,10 @@ describe('till close (task 232)', () => {
       const saved = results[winner]!.body.close;
       expect(saved).toMatchObject(counts[winner]!);
       expect(saved.closedAt).not.toBe(expectedClosedAt);
+      expect((await history().expect(200)).body.closes).toEqual([
+        ...(seen ? [{ before: null, after: seen }] : []),
+        { before: seen, after: saved },
+      ]);
       expect(await ctx.prisma.tillClose.findMany({ where: { locationId } })).toMatchObject([
         {
           ...counts[winner],
@@ -265,6 +386,7 @@ describe('till close (task 232)', () => {
       await ctx
         .http()
         .post(`${base}/reports/till-movements`)
+        .set('Idempotency-Key', randomUUID())
         .set(owner.auth)
         .send({ date: DAY, kind, amountGrosze, note: 'Ruch' })
         .expect(201);
@@ -332,7 +454,12 @@ describe('till close (task 232)', () => {
 
 describe('cash put into or taken out of the till (task 236)', () => {
   const move = (body: Record<string, unknown>, auth = owner.auth) =>
-    ctx.http().post(`${base}/reports/till-movements`).set(auth).send(body);
+    ctx
+      .http()
+      .post(`${base}/reports/till-movements`)
+      .set('Idempotency-Key', randomUUID())
+      .set(auth)
+      .send(body);
 
   it("includes movements posted after reading yesterday's close in the salon time zone", async () => {
     await close({ date: DAY, countedCashGrosze: 0, expectedClosedAt: null }).expect(200);
@@ -374,7 +501,8 @@ describe('cash put into or taken out of the till (task 236)', () => {
     expect((await submit()).body.movements).toEqual([]);
     await move(body).set('Idempotency-Key', 'another-action').expect(201);
     await move(body).expect(201);
-    expect(await ctx.prisma.tillMovement.count({ where: { locationId } })).toBe(2);
+    expect(await ctx.prisma.tillMovement.count({ where: { locationId, removedAt: null } })).toBe(2);
+    expect(await ctx.prisma.tillMovement.count({ where: { locationId } })).toBe(3);
   });
 
   it('keeps retry keys separate across salons and accepts a new action after expiry', async () => {
@@ -424,6 +552,9 @@ describe('cash put into or taken out of the till (task 236)', () => {
         .toBe(2);
     });
     expect((await requests).map((r) => r.status).sort()).toEqual([200, 404]);
+    expect((await history().expect(200)).body.removedMovements).toMatchObject([
+      { before: { id, amountGrosze: 2000 }, after: null },
+    ]);
     expect((await till().expect(200)).body.expectedCashGrosze).toBe(0);
   });
 
@@ -561,9 +692,16 @@ describe('the till as a CSV cash journal (task 238)', () => {
       ctx
         .http()
         .post(`${base}/reports/till-movements`)
+        .set('Idempotency-Key', randomUUID())
         .set(owner.auth)
         .send({ date: DAY, ...body })
         .expect(201);
+    const mistake = await move({ kind: 'out', amountGrosze: 1234, note: 'Removed' });
+    await ctx
+      .http()
+      .delete(`${base}/reports/till-movements/${mistake.body.movements[0].id}`)
+      .set(owner.auth)
+      .expect(200);
     await move({ kind: 'in', amountGrosze: 10_000, note: 'Reszta na początek' });
     await move({ kind: 'out', amountGrosze: 1550, note: '=Ręczniki; "Biedronka"' });
     await close({ date: DAY, countedCashGrosze: 15_000, note: 'Brak' }).expect(200);
@@ -641,6 +779,7 @@ describe('"Kasa nie została zamknięta" (task 239)', () => {
     await ctx
       .http()
       .post(`${base}/reports/till-movements`)
+      .set('Idempotency-Key', randomUUID())
       .set(owner.auth)
       .send({ date: addDays(DAY, -3), kind: 'in', amountGrosze: 5000, note: 'Reszta' })
       .expect(201);

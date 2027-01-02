@@ -56,12 +56,19 @@ async function request(run: (api: BusinessApi) => Promise<unknown>) {
   return calls[0]!;
 }
 
+it('always sends the same retry key for the same till movement', async () => {
+  const send = (api: BusinessApi) => api.addTillMovement('o', 'l', movement, key);
+  const original = await request(send);
+  expect(original).toMatchObject({
+    method: 'POST',
+    path: salon + '/reports/till-movements',
+    body: movement,
+    key,
+  });
+  expect(await request(send)).toEqual(original);
+});
+
 const posts: [string, unknown, (api: BusinessApi, ...args: [string?]) => Promise<unknown>][] = [
-  [
-    salon + '/reports/till-movements',
-    movement,
-    (a, ...k) => a.addTillMovement('o', 'l', movement, ...k),
-  ],
   [salon + '/gift-vouchers', voucher, (a, ...k) => a.sellGiftVoucher('o', 'l', voucher, ...k)],
   [
     salon + '/gift-vouchers/v/redeem',

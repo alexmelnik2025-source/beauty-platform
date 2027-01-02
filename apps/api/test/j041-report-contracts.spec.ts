@@ -53,6 +53,7 @@ function request(method: Method, path: string, input: object, other = false) {
   const url = (other ? foreign : base) + path;
   const http = ctx.http();
   const req = http[method](url).set((other ? outsider : owner).auth);
+  if (path === 'till-movements') req.set('Idempotency-Key', 'j041-movement');
   return method === 'get' ? req.query(input) : method === 'delete' ? req : req.send(input);
 }
 
@@ -169,6 +170,15 @@ it('returns the till before and after movements and counts, protecting the origi
     expectedClosedAt: closed.close.closedAt,
   });
   expect(recount.close).toMatchObject({ note: 'Recount', countedCashGrosze: 0 });
+  await foreignDenied('get', 'till-history', { date });
+  expect(await report('get', 'till-history', { date })).toMatchObject({
+    date,
+    closes: [
+      { before: null, after: closed.close },
+      { before: closed.close, after: recount.close },
+    ],
+    removedMovements: [{ before: added.movements[0], after: null }],
+  });
 });
 
 it('unlocks yesterday once and settles only the reviewed shift', async () => {

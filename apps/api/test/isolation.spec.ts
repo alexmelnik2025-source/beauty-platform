@@ -342,6 +342,7 @@ function urlFor(route: Route, ids: Ids): string {
   }
   if (
     path.endsWith('/till-close') ||
+    path.endsWith('/till-history') ||
     path.endsWith('/reports/settlement') ||
     path.endsWith('/reports/day-summary') ||
     path.endsWith('/reports/day-net') ||
