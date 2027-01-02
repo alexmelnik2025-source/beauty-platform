@@ -4,6 +4,7 @@ import { AppException } from '../common/app-exception';
 import { daysBetween, instantToLocal, isoWeekday } from '../scheduling/time';
 import { bonusAllocation, bonusExpiry, couponExpiry, type BonusVisit } from './salon-bonuses';
 import { withBonus } from './loyalty-bonus';
+import { tierBonus, tierStatus } from './loyalty-tiers';
 import type {
   LoyaltyCoupon,
   LoyaltyProgram,
@@ -227,7 +228,11 @@ export class LoyaltyLedger {
     if (!earnsLoyalty(booked)) return 0;
     const program = await tx.loyaltyProgram.findUnique({
       where: { organizationId: visit.organizationId },
-      include: { earnRules: { where: { serviceId: visit.serviceId } }, bonusRules: true },
+      include: {
+        earnRules: { where: { serviceId: visit.serviceId } },
+        bonusRules: true,
+        tiers: true,
+      },
     });
     if (!program?.enabled) return 0;
     const base = earnAmount(
@@ -282,6 +287,18 @@ export class LoyaltyLedger {
     if (points <= 0) return 0;
 
     const { currency } = booked.location;
+    // Owner 16.12.2026: a tier may give more bonuses. It never adds to a bonus rule: the client
+    // gets the better of the two. The tier is the one held before this visit.
+    if (program.tiers.some((tier) => tier.bonusTenths > 10)) {
+      const now = new Date();
+      const tier = (await tierStatus(tx, program, visit.customerId, now, currency, visit.id))
+        ?.current;
+      const more = tierBonus(base, tier?.bonusTenths ?? 10);
+      if (tier && more > points) {
+        points = more;
+        bonusNote = `${tier.name}: ${base} → ${points}`;
+      }
+    }
     const account = await this.lockedAccount(tx, program.id, visit.customerId, currency);
     // Earned again after a refund: a new key, but never two earns for one payment.
     const earlier = await tx.loyaltyTransaction.count({

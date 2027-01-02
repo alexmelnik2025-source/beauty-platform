@@ -167,6 +167,17 @@ export class ClientLoyaltyService {
         mode: p.mode,
         balance: main.balance,
         tier,
+        tiers:
+          p.enabled && tier
+            ? [...p.tiers]
+                .sort((a, b) => a.threshold - b.threshold)
+                .map(({ name, threshold, discountPercent, bonusTenths }) => ({
+                  name,
+                  threshold,
+                  discountPercent,
+                  bonusTenths,
+                }))
+            : [],
         lifetimeEarned: main.lifetimeEarned,
         // The same rules as when a visit is paid (bonusAllocation).
         spending: p.enabled

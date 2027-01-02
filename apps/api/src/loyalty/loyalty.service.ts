@@ -293,6 +293,7 @@ export class LoyaltyService {
         name: t.name,
         threshold: t.threshold,
         discountPercent: t.discountPercent,
+        bonusTenths: t.bonusTenths,
       })),
     };
   }
@@ -313,9 +314,19 @@ export class LoyaltyService {
         },
         update: { tierBasis: input.basis, tierPeriodDays: input.periodDays },
       });
+      // An app from before "more bonuses" does not know them: a tier it sends back keeps its own.
+      const before = await tx.loyaltyTier.findMany({ where: { programId: program.id } });
+      const kept = (t: { name: string; threshold: number }) =>
+        before.find((b) => b.name === t.name && b.threshold === t.threshold) ??
+        before.find((b) => b.name === t.name) ??
+        before.find((b) => b.threshold === t.threshold);
       await tx.loyaltyTier.deleteMany({ where: { programId: program.id } });
       await tx.loyaltyTier.createMany({
-        data: input.tiers.map((t) => ({ programId: program.id, ...t })),
+        data: input.tiers.map((t) => ({
+          programId: program.id,
+          ...t,
+          bonusTenths: t.bonusTenths ?? kept(t)?.bonusTenths ?? 10,
+        })),
       });
       await this.audit.record(
         {
