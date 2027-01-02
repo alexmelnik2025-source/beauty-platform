@@ -1,11 +1,20 @@
 import { useEffect, useEffectEvent, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Platform, ScrollView, Switch, Text, View } from 'react-native';
 import { ApiError, type ClientApi, type Locale, type MyCosmetics as Mine } from '../../api';
 import { errorText } from '../../errors';
 import { fill, type Dictionary } from '../../i18n';
-import { Button, Chip, colors, ErrorText, Heading, LoadingCards } from '../../ui';
+import {
+  Button,
+  Chip,
+  colors,
+  ErrorText,
+  Heading,
+  LoadingCards,
+  switchTouchTarget,
+} from '../../ui';
 import { withNetworkTimeout } from '../../withNetworkTimeout';
-import { themedStyles, useTheme } from '../../theme';
+import { switchPaint, themedStyles, useTheme } from '../../theme';
+import { buyAgainReminderWords } from '../buyAgainWords';
 import { marketHomeWords } from '../marketHomeWords';
 import { usedLabels } from '../usedLabels';
 import { AddButton, ProductRow, type HomeActions } from './MarketHome';
@@ -109,10 +118,19 @@ export function MyCosmetics({
         <LoadingCards label={t.loading} />
       ) : tab === 'bought' ? (
         mine.bought.length ? (
-          list(
-            mine.bought,
-            (line) => fill(words.boughtOn, { date: date(line) }) + ' · ' + line.salon.name,
-          )
+          <>
+            {list(
+              mine.bought,
+              (line) => fill(words.boughtOn, { date: date(line) }) + ' · ' + line.salon.name,
+            )}
+            <Reminders
+              api={api}
+              t={t}
+              locale={locale}
+              on={mine.reminders}
+              onChange={(reminders) => setMine((old) => old && { ...old, reminders })}
+            />
+          </>
         ) : (
           empty
         )
@@ -145,6 +163,58 @@ export function MyCosmetics({
   );
 }
 
+/** N65: the reminder is advertising; the client turns it off here. */
+function Reminders({
+  api,
+  t,
+  locale,
+  on,
+  onChange,
+}: {
+  api: ClientApi;
+  t: Dictionary;
+  locale: Locale;
+  on: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  const words = buyAgainReminderWords[locale];
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<unknown>();
+  async function change(next: boolean) {
+    setBusy(true);
+    setFailure(undefined);
+    try {
+      const saved = await withNetworkTimeout(api.buyAgainReminders(next));
+      if (saved?.reminders !== next) throw new TypeError('Unconfirmed reminder setting');
+      onChange(next);
+    } catch (error) {
+      setFailure(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <View style={{ gap: 4 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Text style={[styles.label, { flex: 1 }]}>{words.remind}</Text>
+        <Switch
+          accessibilityLabel={words.remind}
+          value={on}
+          disabled={busy}
+          onValueChange={(next) => void change(next)}
+          style={switchTouchTarget}
+          trackColor={{ true: colors.ink, false: colors.line }}
+          thumbColor={colors.card}
+          {...(Platform.OS === 'web' ? { activeThumbColor: colors.card } : {})}
+          {...switchPaint(colors, on)}
+        />
+      </View>
+      <Text style={styles.muted}>{words.hint}</Text>
+      {failure ? <ErrorText>{errorText(failure, t)}</ErrorText> : null}
+    </View>
+  );
+}
+
 const styles = themedStyles(() => ({
   card: {
     borderWidth: 1,
@@ -155,4 +225,5 @@ const styles = themedStyles(() => ({
     paddingVertical: 4,
   },
   muted: { fontSize: 14, color: colors.muted },
+  label: { fontSize: 16, fontWeight: '600', color: colors.ink },
 }));

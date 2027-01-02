@@ -3519,6 +3519,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/client/cosmetics/reminders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turn the reminder to buy a product again on or off
+         * @description Task N65. From the third purchase, after the client’s own usual break. Advertising: it also needs the salon’s marketing consent and counts towards one such message in 30 days.
+         */
+        put: operations["ClientCosmeticsController_reminders"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/client/market/favorites": {
         parameters: {
             query?: never;
@@ -7687,6 +7707,9 @@ export interface components {
                 /** @description From the first step to booked */
                 averageBookingSeconds: number | null;
             }[];
+        };
+        BuyAgainReminders: {
+            reminders: boolean;
         };
         Calendar: {
             location: {
@@ -12255,6 +12278,8 @@ export interface components {
                     };
                 } | null;
             }[];
+            /** @description N65: false = the client turned off the reminder to buy a product again. */
+            reminders: boolean;
         };
         MyWaitlist: {
             items: {
@@ -23289,6 +23314,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MyCosmetics"];
+                };
+            };
+        };
+    };
+    ClientCosmeticsController_reminders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reminders: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuyAgainReminders"];
                 };
             };
         };

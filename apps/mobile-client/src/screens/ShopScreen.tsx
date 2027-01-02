@@ -77,7 +77,8 @@ import type { AccountProducts } from './market/useAccountProducts';
 import { useSavedProducts } from './market/useSavedProducts';
 import { ShippingCheckout } from './ShippingCheckout';
 import { themedStyles, useTheme } from '../theme';
-import type { BoughtAgain } from '../buyAgain';
+import { canBuyAgain, type BoughtAgain } from '../buyAgain';
+import { BuyAgain } from './BuyAgain';
 
 const photoUri = (id: string) => `${API_URL}/v1/public/photos/${encodeURIComponent(id)}`;
 
@@ -495,6 +496,23 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
                 </>
               }
               order={ticket}
+              footer={
+                canBuyAgain(ticket) && (
+                  <BuyAgain
+                    outline
+                    api={api}
+                    t={t}
+                    locale={locale}
+                    order={ticket}
+                    onBought={(again) => {
+                      setTicketId('');
+                      setShowOrders(false);
+                      void repeat(again);
+                    }}
+                    onSessionEnded={props.onSessionEnded}
+                  />
+                )
+              }
               signedIn={props.signedIn}
               t={t}
               locale={locale}

@@ -1789,6 +1789,8 @@ model Person {
   /// «Czym Cię stylizowaliśmy» (owner 08.12.2026): false = no list of the products used at a
   /// visit, neither by email nor by push ("Otrzymuj listę produktów użytych podczas wizyty").
   receiveVisitSummary Boolean  @default(true) @map("receive_visit_summary")
+  /// N65: false = no reminder about a product the client buys regularly.
+  buyAgainReminders   Boolean  @default(true) @map("buy_again_reminders")
   /// Owner 26.12.2026: "Mój dzień urodzin" typed by the client ("MM-DD", no year); copied to the
   /// client's salon cards (Customer.birthday), where the salon may still change its own card.
   birthday            String?  @db.Char(5)

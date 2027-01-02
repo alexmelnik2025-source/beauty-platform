@@ -121,7 +121,7 @@ it('shows nothing of another person, and nothing without signing in', async () =
   await use(last.id, paste.id);
   await advise(last.id, paste.marketOfferId);
   await buy(last.id, paste.id);
-  const nothing = { used: [], recommended: [], bought: [] };
+  const nothing = { used: [], recommended: [], bought: [], reminders: true };
   expect(await read(await clientLogin(ctx, 'other@example.com'))).toEqual(nothing);
   await ctx.http().get(path).expect(401);
   await ctx.http().get(path).set(salon.owner.auth).expect(401);

@@ -32,8 +32,12 @@ export async function myCosmetics(
   token?: string,
 ): Promise<MyCosmetics> {
   const { client, market } = await buyerContext(db, { country: query.country, token });
-  if (!client) return { used: [], recommended: [], bought: [] };
+  if (!client) return { used: [], recommended: [], bought: [], reminders: false };
   const { email } = client;
+  const { buyAgainReminders } = await db.person.findUniqueOrThrow({
+    where: { id: client.id },
+    select: { buyAgainReminders: true },
+  });
   const visits = await db.appointment.findMany({
     where: {
       customer: { email, anonymizedAt: null },
@@ -144,5 +148,6 @@ export async function myCosmetics(
     used: used.map(visitView),
     recommended: recommended.map(visitView),
     bought: bought.map(view),
+    reminders: buyAgainReminders,
   };
 }

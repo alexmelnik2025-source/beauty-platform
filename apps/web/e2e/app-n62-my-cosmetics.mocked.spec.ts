@@ -2,12 +2,13 @@ import { expect, test, type Page } from '@playwright/test';
 import { fill } from '../../mobile-client/src/i18n';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
+import { buyAgainReminderWords } from '../../mobile-client/src/screens/buyAgainWords';
 import { marketHomeWords } from '../../mobile-client/src/screens/marketHomeWords';
 import { marketWords } from '../../mobile-client/src/screens/marketWords';
 import { usedLabels } from '../../mobile-client/src/screens/usedLabels';
 import { enlargeText } from './app-audit-client-fixture';
 import { openClientTab } from './client-tabs';
-import { mockClientMarket, mockStoredBasket } from './market-fixture';
+import { mockClientMarket, mockStoredBasket, salonStock } from './market-fixture';
 import { serveApp } from './mobile-app';
 
 const w = marketHomeWords.pl;
@@ -50,6 +51,7 @@ const cosmetics = {
   used: [line(paste, fromVisit)],
   recommended: [line(shampoo, fromVisit), line(oil, { ...fromVisit, offer: null })],
   bought: [line(oil, { at: '2026-11-02T12:00:00.000Z' })],
+  reminders: true,
 };
 const visit = {
   id: 'past',
@@ -83,7 +85,7 @@ const next = {
   end: '2099-01-09T15:15:00Z',
 };
 
-async function open(page: Page, upcoming: object[] = []) {
+async function open(page: Page, upcoming: object[] = [], orders: object[] = []) {
   const reserved: string[] = [];
   const server = { soldOut: '', reserved };
   await page.route('**/v1/**', (r) => r.fulfill({ status: 404, json: {} }));
@@ -98,7 +100,7 @@ async function open(page: Page, upcoming: object[] = []) {
   await reply('favorites', { items: [] });
   await reply('waitlist', { items: [] });
   await reply('market/favorites', { ids: [] });
-  await reply('shop/orders', { orders: [] });
+  await reply('shop/orders', { orders });
   await reply('appointments?scope=upcoming*', { items: upcoming });
   await reply('appointments?scope=past*', { items: [visit] });
   await reply('appointments/past', visit);
@@ -221,4 +223,89 @@ test('without a next visit the advice goes to the basket', async ({ page }) => {
   const basket = page.getByRole('dialog');
   await expect(basket).toContainText('Szampon');
   await expect(basket).not.toContainText('Pasta matowa');
+});
+
+test('the reminder to buy again is turned off where the purchases are', async ({ page }, info) => {
+  await open(page);
+  const asked: unknown[] = [];
+  let fail = true;
+  await page.route('**/v1/client/cosmetics/reminders', (r) => {
+    const body = r.request().postDataJSON();
+    asked.push(body);
+    return fail ? r.fulfill({ status: 503, json: {} }) : r.fulfill({ json: body });
+  });
+  await page.getByRole('tab', { name: pl.navigation.market, exact: true }).click();
+  await button(page, w.mine).click();
+  await button(page, w.bought).click();
+  const reminder = page.getByRole('switch', { name: buyAgainReminderWords.pl.remind });
+  await expect(reminder).toBeChecked();
+  await page.screenshot({ path: info.outputPath('reminder.png') });
+  await reminder.click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(reminder).toBeChecked();
+  fail = false;
+  await reminder.click();
+  await expect(reminder).not.toBeChecked();
+  expect(asked).toEqual([{ reminders: false }, { reminders: false }]);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await enlargeText(page.getByText(buyAgainReminderWords.pl.hint));
+  expect(await fits(page)).toBe(true);
+});
+
+test('a finished Market order is bought again at today’s price, into the basket only', async ({
+  page,
+}, info) => {
+  const item = { name: 'Szampon', quantity: 2, unitPriceGrosze: 3000 };
+  const order = {
+    id: '0f0f0f0f-0000-4000-8000-000000000065',
+    salonName: 'Studio L',
+    salonSlug: 'studio',
+    salonAddress: 'Prosta 1, Warszawa',
+    status: 'delivered',
+    paymentMethod: 'at_salon',
+    pickupAt: '2026-12-04T12:00:00Z',
+    pickupTimezone: 'Europe/Warsaw',
+    currency: 'PLN',
+    items: [
+      { ...item, productId: shampoo.productId },
+      { ...item, name: 'Wosk', quantity: 1, productId: 'gone' },
+    ],
+    totalGrosze: 9000,
+    shippingGrosze: 0,
+    createdAt: '2026-12-01T12:00:00Z',
+  };
+  await open(page, [], [order]);
+  const writes: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && /orders|shop/.test(r.url())) writes.push(r.url());
+  });
+  await page.route('**/v1/public/locations/studio/products*', (r) =>
+    r.fulfill({
+      json: salonStock([
+        {
+          id: shampoo.productId,
+          marketOfferId: shampoo.marketOfferId,
+          name: shampoo.name,
+          brand: shampoo.brand,
+          category: 'hair_care',
+          available: true,
+          priceGrosze: shampoo.priceGrosze,
+        },
+      ]),
+    }),
+  );
+  await page.getByRole('tab', { name: pl.navigation.market, exact: true }).click();
+  await button(page, /^Zamówienia/).click();
+  await button(page, /0F0F0F0F|Szampon|Studio L/)
+    .first()
+    .click();
+  const again = button(page, /^Kup ponownie/);
+  await again.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('order-again.png') });
+  await again.click();
+  const basket = page.getByRole('dialog');
+  await expect(basket).toContainText('Szampon');
+  await expect(basket).toContainText(/49,90/);
+  await expect(basket).toContainText('Nie ma już w sprzedaży: Wosk.');
+  expect(writes).toEqual([]);
 });

@@ -73,6 +73,7 @@ PUT /v1/client/appointments/:id/bonus
 PUT /v1/client/appointments/:id/promo-code
 PUT /v1/client/appointments/:id/review
 PUT /v1/client/appointments/:id/wishes
+PUT /v1/client/cosmetics/reminders
 PUT /v1/client/favorite-specialists/:staffId
 PUT /v1/client/favorites/:slug
 PUT /v1/client/market

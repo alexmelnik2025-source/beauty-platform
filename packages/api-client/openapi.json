@@ -16424,6 +16424,53 @@
         ]
       }
     },
+    "/v1/client/cosmetics/reminders": {
+      "put": {
+        "description": "Task N65. From the third purchase, after the client’s own usual break. Advertising: it also needs the salon’s marketing consent and counts towards one such message in 30 days.",
+        "operationId": "ClientCosmeticsController_reminders",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reminders": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "reminders"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyAgainReminders"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Turn the reminder to buy a product again on or off",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
     "/v1/client/market/favorites": {
       "get": {
         "operationId": "MarketFavoritesController_list",
@@ -32846,6 +32893,18 @@
           "from",
           "to",
           "items"
+        ],
+        "additionalProperties": false
+      },
+      "BuyAgainReminders": {
+        "type": "object",
+        "properties": {
+          "reminders": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reminders"
         ],
         "additionalProperties": false
       },
@@ -51129,12 +51188,17 @@
               ],
               "additionalProperties": false
             }
+          },
+          "reminders": {
+            "type": "boolean",
+            "description": "N65: false = the client turned off the reminder to buy a product again."
           }
         },
         "required": [
           "used",
           "recommended",
-          "bought"
+          "bought",
+          "reminders"
         ],
         "additionalProperties": false
       },

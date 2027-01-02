@@ -7,13 +7,14 @@ import { BIRTHDAY, nextBirthdayGift, WINBACK } from './rebook-reminder-campaigns
 /**
  * N13: a client gets at most one advertising message from a salon (all branches of the
  * organization) in 30 days — counting "Pora wrócić", "Pora na kolejną wizytę", "Dawno Cię nie
- * było", the products a specialist recommends and the birthday gift. The gift always goes; the
+ * było", the products a specialist recommends, "Kup ponownie" and the birthday gift. The gift always goes; the
  * others wait for it when it is nearer than 30 days. A message in the way is sent later, never
  * lost. Messages about a visit, the bonus balance or a reply are not advertising.
  */
 export const MARKETING_EVERY_DAYS = 30;
 export const COMEBACK = 'client_comeback';
-const WAITING = [COMEBACK, REBOOK_REMINDER, WINBACK, MASTER_PICKS];
+export const BUY_AGAIN = 'buy_again';
+const WAITING = [COMEBACK, REBOOK_REMINDER, WINBACK, MASTER_PICKS, BUY_AGAIN];
 const EVERY_MS = MARKETING_EVERY_DAYS * 86_400_000;
 
 export const isMarketing = (type: string) => type === BIRTHDAY || WAITING.includes(type);
@@ -97,24 +98,34 @@ export async function takeMarketingTurn(
   row: { id: string; type: string; payload: unknown },
   now = new Date(),
 ): Promise<Date | null> {
-  const payload = row.payload as { appointmentId?: string; customerId?: string };
+  const payload = row.payload as {
+    appointmentId?: string;
+    customerId?: string;
+    locationId?: string;
+  };
   const always = row.type === BIRTHDAY;
-  const visit = always
-    ? null
-    : await db.appointment.findUnique({
-        where: { id: payload.appointmentId },
-        include: { location: true },
-      });
+  // N65 has no visit: a product is bought without one too.
+  const visit =
+    always || row.type === BUY_AGAIN
+      ? null
+      : await db.appointment.findUnique({
+          where: { id: payload.appointmentId },
+          include: { location: true },
+        });
   const customerId = visit?.customerId ?? payload.customerId;
   if (!customerId) return null;
-  const limited = visit && (await hasLimit(db, visit.location));
+  const location =
+    row.type === BUY_AGAIN
+      ? await db.location.findUnique({ where: { id: payload.locationId } })
+      : visit?.location;
+  const limited = location && (await hasLimit(db, location));
   if (!limited) {
     await db.$executeRaw`
       UPDATE customer SET last_marketing_at = ${now}, last_marketing_id = ${row.id}::uuid
       WHERE id = ${customerId}::uuid AND last_marketing_id IS DISTINCT FROM ${row.id}::uuid`;
     return null;
   }
-  const at = await earliestMarketing(db, customerId, visit.location, now, row.id);
+  const at = await earliestMarketing(db, customerId, location, now, row.id);
   if (at > now) return at;
   const taken = await db.$executeRaw`
     UPDATE customer SET last_marketing_at = ${now}, last_marketing_id = ${row.id}::uuid
@@ -122,6 +133,6 @@ export async function takeMarketingTurn(
       OR last_marketing_at IS NULL OR last_marketing_at <= ${new Date(now.getTime() - EVERY_MS)})`;
   if (taken) return null;
   // Another message took the turn this very moment.
-  const next = await earliestMarketing(db, customerId, visit.location, now, row.id);
+  const next = await earliestMarketing(db, customerId, location, now, row.id);
   return next > now ? next : new Date(now.getTime() + 60_000);
 }

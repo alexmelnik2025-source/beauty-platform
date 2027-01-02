@@ -573,6 +573,11 @@ export class ClientApi {
     return this.authed<MyCosmetics>('GET', '/v1/client/cosmetics' + query, undefined, {}, signal);
   }
 
+  /** N65: the reminder to buy a product again, on or off. */
+  buyAgainReminders(reminders: boolean): Promise<{ reminders: boolean }> {
+    return this.authed('PUT', '/v1/client/cosmetics/reminders', { reminders });
+  }
+
   /** Task Q3 (screen C): products used at my visit, and my next visit in that salon. */
   usedProducts(id: string): Promise<UsedProducts> {
     return this.authed<UsedProducts>(

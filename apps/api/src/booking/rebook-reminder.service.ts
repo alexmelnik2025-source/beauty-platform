@@ -1,6 +1,7 @@
 import { notQueuedYet } from './queued';
 import { queueMarketingAt } from './marketing-limit';
 import { queueComebacks } from './comeback';
+import { queueBuyAgain } from '../shop/buy-again-reminder';
 import { queueCampaigns } from './rebook-reminder-campaigns';
 import { safeError } from '../common/safe-error';
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
@@ -119,7 +120,10 @@ export class RebookReminderService implements OnModuleInit, OnModuleDestroy {
       }
     }
     return (
-      queued + (await queueCampaigns(this.prisma, now)) + (await queueComebacks(this.prisma, now))
+      queued +
+      (await queueCampaigns(this.prisma, now)) +
+      (await queueComebacks(this.prisma, now)) +
+      (await queueBuyAgain(this.prisma, now))
     );
   }
 

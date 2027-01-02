@@ -371,6 +371,7 @@ function TicketForm({
   signedIn,
   onRefresh,
   header,
+  footer,
 }: Copy & {
   order: Ticket;
   onChange: (o: Ticket) => void;
@@ -378,6 +379,8 @@ function TicketForm({
   signedIn: boolean;
   /** What stands above the order; hidden while "Anuluj lub zwróć" has its own way back. */
   header?: ReactNode;
+  /** What can be done with a finished order. */
+  footer?: ReactNode;
   onRefresh?: (force?: boolean) => void;
 }) {
   const w = orderWords[locale],
@@ -686,6 +689,7 @@ function TicketForm({
           )}
         </View>
       )}
+      {footer}
       {!o.pickupAt &&
         o.status !== 'cancelled' &&
         // A link that follows the parcel never opens returns.

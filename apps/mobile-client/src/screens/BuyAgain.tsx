@@ -17,6 +17,8 @@ export function BuyAgain(props: {
   order: ShippingOrder;
   onBought: (again: BoughtAgain) => void;
   onSessionEnded: () => void;
+  /** Not inside a card: with a border. */
+  outline?: boolean;
 }) {
   const { api, t, locale, order } = props;
   const words = buyAgainWords[locale];
@@ -53,6 +55,7 @@ export function BuyAgain(props: {
   return (
     <View style={{ gap: 6 }}>
       <SoftButton
+        outline={props.outline}
         label={words.again}
         a11yLabel={`${words.again}: ${order.items.map((item) => item.name).join(', ')}`}
         busy={busy}

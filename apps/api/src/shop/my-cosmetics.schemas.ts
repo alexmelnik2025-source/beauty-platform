@@ -21,6 +21,14 @@ export const myCosmeticsSchema = responseSchema(
     used: z.array(fromVisit).max(COSMETICS_LIMIT),
     recommended: z.array(fromVisit).max(COSMETICS_LIMIT),
     bought: z.array(product).max(COSMETICS_LIMIT),
+    reminders: z
+      .boolean()
+      .describe('N65: false = the client turned off the reminder to buy a product again.'),
   }),
 );
+export const buyAgainSwitch = responseSchema(
+  'BuyAgainReminders',
+  z.strictObject({ reminders: z.boolean() }),
+);
+export type BuyAgainSwitch = z.infer<typeof buyAgainSwitch>;
 export type MyCosmetics = z.infer<typeof myCosmeticsSchema>;
