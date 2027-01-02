@@ -532,6 +532,12 @@ fieldset.field > legend {
   min-width: 0;
 }
 
+/* The bell and the language stand beside it: the name stays on one line. */
+.sidebar .wordmark {
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+
 .sidebar .menu {
   display: grid;
   gap: 2px;

@@ -468,6 +468,7 @@ export const enUS: American<Dictionary> = {
     removeConfirm: 'Remove {name}? Access ends at once; appointments stay in the calendar.',
   },
   clientPrivacy: {
+    title: 'Privacy',
     confirm:
       'Name, phone, email, notes and tags will be erased for good. Appointments and prices stay in the statistics — without personal data. Erase?',
     erased: 'Client data erased. Appointments kept in the statistics: {n}.',
@@ -486,6 +487,9 @@ export const enUS: American<Dictionary> = {
     badPostalCode: 'Enter the ZIP code.',
     lead: 'Minimum notice: minutes before the appointment',
     map: 'Place on the catalog map',
+    mapHint:
+      'Optional. In Google Maps, press and hold on the salon — the coordinates appear in the search box (e.g. 30.26720, -97.74310). Copy them here.',
+    badCoordinates: 'Enter two numbers separated by a comma, e.g. 30.26720, -97.74310.',
     notOnMap:
       'The salon is not on the catalog map yet — without coordinates clients see it only in the list.',
     timeZoneHint: 'Working hours, appointments and emails use the time of this zone.',

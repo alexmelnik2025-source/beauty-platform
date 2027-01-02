@@ -13,7 +13,7 @@ import {
 import type { AccessLevel } from '@/lib/access';
 import { api, ApiError, hasAccessToken, restoreSession, setAccessToken } from '@/lib/api';
 import { errorText, I18nProvider, useI18n } from '@/lib/i18n';
-import { americanWords } from '@/lib/i18n/american';
+import { americanWords, withoutGdpr } from '@/lib/i18n/american';
 import type { Dict } from '@/lib/i18n/pl';
 import type { Location, Me, PermissionCatalog, Role } from '@/lib/types';
 import { clockText, isTwelveHour, isUsTimeZone, salonTag } from '@/lib/us';
@@ -61,8 +61,10 @@ export function useClock(): (time: string) => string {
 
 /** The words of the open salon: American ones in the USA; null while they are on their way. */
 function useSalonWords(timeZone: string | undefined): Dict | null {
-  const { locale, t } = useI18n();
-  const wanted = locale === 'en' && isUsTimeZone(timeZone);
+  const { locale, t: usual } = useI18n();
+  const american = isUsTimeZone(timeZone);
+  const t = useMemo(() => (american ? withoutGdpr(usual) : usual), [american, usual]);
+  const wanted = locale === 'en' && american;
   const [own, setOwn] = useState<{ t: Dict; words: Dict }>();
   useEffect(() => {
     if (!wanted) return;

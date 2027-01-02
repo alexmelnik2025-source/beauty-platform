@@ -81,6 +81,14 @@ export const enUS: American<Dict> = {
     waitingList: 'Waitlist',
     vouchers: 'Gift cards',
   },
+  directory: {
+    notOnMap:
+      'Your salon is not on the catalog map yet. Paste the coordinates from Google Maps below — clients will see the salon on the map (without them it is only in the list).',
+    coordinates: 'Place on the catalog map',
+    coordinatesHint:
+      'Optional. In Google Maps, right-click the salon and copy the first line (e.g. 30.26720, -97.74310).',
+    coordinatesInvalid: 'Enter two numbers separated by a comma, e.g. 30.26720, -97.74310.',
+  },
   firstSteps: {
     steps: {
       online: 'Turn on online booking',
@@ -302,6 +310,7 @@ export const enUS: American<Dict> = {
     },
   },
   clients: {
+    privacy: 'Privacy',
     newcomersHint:
       'Clients whose first appointment at the salon was in the last 30 days — newest first. Worth making sure they come back.',
     overdueHint:
@@ -630,6 +639,7 @@ export const enUS: American<Dict> = {
     headerLink: 'Orders ready for pickup: {count} ›',
   },
   shopIntegrations: {
+    feedHint: 'Send your product file: CSV (e.g. from Excel) or XML for Google Merchant.',
     nothingAutomatic: 'Nothing is shown to clients by itself — only the products you check.',
     inventory: 'Catalog',
     noInventory: 'Your Base has no catalog yet — add one in Base and open this again.',

@@ -10,6 +10,7 @@ import {
   runFailed,
   runResultText,
 } from '../baseStatus';
+import { inUsa } from '../american';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { Button, colors, ErrorText, Pressable } from '../ui';
@@ -147,6 +148,8 @@ export function BaseStatusCard(props: {
       <SourceMark checked={props.selected} />
     </Pressable>
   );
+  // Base works with Polish marketplaces: a salon in the USA sees it only when it is connected.
+  if (inUsa() && !readFailure && (!status || baseCardState(status).kind === 'off')) return null;
   if (!status) {
     return (
       <View style={{ gap: 4 }}>

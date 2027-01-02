@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import styles from './ProfileSteps.module.css';
+import { useSession } from '@/components/Session';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 
@@ -26,6 +27,7 @@ export function ProfileSteps({
   version?: number;
 }) {
   const { t, locale } = useI18n();
+  const { country } = useSession().location;
   const [steps, setSteps] = useState<Record<Step, boolean> | null>(null);
   useEffect(() => {
     let latest = 0;
@@ -53,7 +55,7 @@ export function ProfileSteps({
   const completed = keys.filter((key) => steps[key]);
   const percent = Math.round((100 * completed.length) / keys.length);
   const labels = t.salonProfile;
-  const heading = `${labels.profileLabel}: ${percent} %`;
+  const heading = `${labels.profileLabel}: ${percent}${country === 'US' ? '%' : ' %'}`;
   const progress = <progress aria-label={labels.profileLabel} value={percent} max={100} />;
   const list = (
     <>

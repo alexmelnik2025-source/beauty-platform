@@ -39,6 +39,8 @@ export const ES_US: WordChanges<Dict> = {
     addToCalendar: 'Agregar al calendario',
   },
   visits: {
+    downloadDataHint:
+      'Un archivo con los datos que los salones guardan sobre usted: ficha de cliente, consentimientos, citas y bonus.',
     couponProblem: {
       EXPIRED: 'vencido',
     },

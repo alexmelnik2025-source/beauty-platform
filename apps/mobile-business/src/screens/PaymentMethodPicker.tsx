@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Dictionary } from '../i18n';
-import { PAYMENT_METHODS, toggleMethod, type PaymentMethod } from '../payment';
+import { offeredMethods, PAYMENT_METHODS, toggleMethod, type PaymentMethod } from '../payment';
 import { Button, colors, Pressable } from '../ui';
 
 /** Task 227: Gotówka / Karta / BLIK / Przelew / Inna — only a mark for the report and the till. */
@@ -29,6 +29,8 @@ export const PaymentMethodPicker = memo(function PaymentMethodPicker({
   const changing = useRef(false);
   const lastTap = useRef<{ action: PaymentMethod | 'retry'; time: number } | null>(null);
   const selected = draft ? draft.method : value;
+  // BLIK of an earlier payment stays while another way is tried.
+  const [first] = useState(value);
   useEffect(() => {
     if (!disabled) changing.current = false;
     if (draft && draft.method === value) setDraft(null);
@@ -53,7 +55,7 @@ export const PaymentMethodPicker = memo(function PaymentMethodPicker({
         accessibilityRole="radiogroup"
         accessibilityLabel={title}
       >
-        {PAYMENT_METHODS.map((method) => (
+        {offeredMethods(PAYMENT_METHODS, first, value, selected).map((method) => (
           <Pressable
             accessibilityLabel={v.paymentMethods[method]}
             key={method}

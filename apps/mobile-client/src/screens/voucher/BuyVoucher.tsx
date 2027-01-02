@@ -35,7 +35,7 @@ import { withNetworkTimeout } from '../../withNetworkTimeout';
 import { wrapText } from '../profile/text';
 import { SignInForm } from '../SignInScreen';
 import { useLargeText } from '../useLargeText';
-import { buyWords } from './buyWords';
+import { waysToPay, buyWords } from './buyWords';
 import { usCardWords } from './usCardWords';
 import { GiftCard } from './GiftCard';
 
@@ -379,7 +379,7 @@ export function BuyVoucher(props: {
                   <View aria-hidden style={styles.radio} />
                   <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                     <Text style={styles.strong}>{words.inSalon}</Text>
-                    <Text style={styles.muted}>{words.inSalonHint}</Text>
+                    <Text style={styles.muted}>{waysToPay(words.inSalonHint, salon.currency)}</Text>
                   </View>
                 </View>
               </Card>

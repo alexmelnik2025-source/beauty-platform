@@ -37,6 +37,7 @@ import {
   type OrderWords,
   type SellingForm,
 } from '../voucherOrders';
+import { offeredMethods } from '../payment';
 import type { SalonChoice } from './SalonsScreen';
 
 /** "Bony czekają na zapłatę": every card says that it is a gift voucher. */
@@ -188,7 +189,7 @@ export function VoucherPayment(props: {
         accessibilityRole="radiogroup"
         accessibilityLabel={w.method}
       >
-        {ORDER_METHODS.map((value) => (
+        {offeredMethods(ORDER_METHODS).map((value) => (
           <Pressable
             key={value}
             accessibilityRole="radio"

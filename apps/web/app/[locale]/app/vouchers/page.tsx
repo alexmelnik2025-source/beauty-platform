@@ -12,6 +12,7 @@ import type { Dict } from '@/lib/i18n/pl';
 import { encodeQr, qrSvg } from '@/lib/qr';
 import { formatDay, formatPrice } from '@/lib/time';
 import {
+  offeredMethods,
   PAYMENT_METHODS,
   type GiftVoucher,
   type GiftVoucherDetails,
@@ -69,12 +70,15 @@ function PaymentSelect({
   onChange: (value: PaymentMethod | '') => void;
 }) {
   const { t } = useI18n();
+  const { location } = useSession();
+  // BLIK of an earlier payment stays while another way is tried.
+  const [first] = useState(value);
   return (
     <label className="field">
       <span>{t.vouchers.paymentLabel}</span>
       <select value={value} onChange={(e) => onChange(e.target.value as PaymentMethod | '')}>
         <option value="">{t.vouchers.paymentUnknown}</option>
-        {PAYMENT_METHODS.map((method) => (
+        {offeredMethods(PAYMENT_METHODS, location.country, first, value).map((method) => (
           <option key={method} value={method}>
             {t.appointment.paymentMethods[method]}
           </option>

@@ -78,6 +78,17 @@ export const PAYMENT_METHODS = [
   'transfer',
   'other',
 ] as const satisfies readonly PaymentMethod[];
+/**
+ * The ways to pay this salon offers: BLIK works only in Poland. One already in use stays, so an
+ * earlier payment can be read and changed.
+ */
+export function offeredMethods<T extends string>(
+  methods: readonly T[],
+  country: string,
+  ...used: (string | null | undefined)[]
+): T[] {
+  return methods.filter((method) => method !== 'blik' || country === 'PL' || used.includes(method));
+}
 const _everyPaymentMethod: Exclude<PaymentMethod, (typeof PAYMENT_METHODS)[number]> extends never
   ? true
   : never = true;

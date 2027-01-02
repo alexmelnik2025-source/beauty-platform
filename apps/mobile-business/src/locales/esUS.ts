@@ -203,7 +203,8 @@ export const esUS: American<Dictionary> = {
     badHorizon: 'Ingrese entre 1 y 365 días.',
     badDeadline: 'Ingrese entre 0 y 10,080 minutos (una semana).',
     mapHint:
-      'Opcional. En Google Maps, mantenga presionada la ubicación del salón. Copie aquí las coordenadas del cuadro de búsqueda (p. ej., 52.23251, 20.95634).',
+      'Opcional. En Google Maps, mantenga presionada la ubicación del salón. Copie aquí las coordenadas del cuadro de búsqueda (p. ej., 30.26720, -97.74310).',
+    badCoordinates: 'Ingrese dos números separados por una coma, p. ej., 30.26720, -97.74310.',
     photoAdd: '+ Agregar foto',
     photoAdded: 'Foto agregada. Los clientes la ven en la página de reservas.',
     photosFull: 'El salón ya tiene 10 fotos. Elimine una para agregar otra.',

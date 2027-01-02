@@ -6,7 +6,7 @@ import { api, ApiError } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
 import { useSubmitLock } from '@/lib/submit-lock';
 import { formatDay, formatPrice } from '@/lib/time';
-import type { GiftVoucherOrder, GiftVoucherOrderList } from '@/lib/types';
+import { offeredMethods, type GiftVoucherOrder, type GiftVoucherOrderList } from '@/lib/types';
 import { ErrorBox, FieldError } from '../ui';
 import { useVoucherPost } from './VisitVouchers';
 
@@ -103,7 +103,7 @@ export function WaitingVoucherOrders({ onPaid }: { onPaid: () => void }) {
               </span>
               {open === order.id ? (
                 <span className="row" role="radiogroup" aria-label={w.method}>
-                  {METHODS.map((value) => (
+                  {offeredMethods(METHODS, location.country).map((value) => (
                     <label key={value} className="row">
                       <input
                         type="radio"
