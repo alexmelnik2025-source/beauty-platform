@@ -1,3 +1,4 @@
+import { checkoutCopy } from '@beauty/api-client/checkout';
 import { expect, test, type Locator } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
@@ -183,7 +184,7 @@ for (const locale of auditLocales)
         await expect(page.getByRole('heading', { name: products.title })).toBeVisible();
         await target(putAside(page, 'Krem', locale));
         await putAside(page, 'Krem', locale).click();
-        await target(button(products.pickup + ': Krem'));
+        await target(button(checkoutCopy[locale].order + ': Krem'));
         await target(button(t.visitProducts.saveForNext + ': Krem'));
         const delivery = button(bookingProductsWords[locale].delivery + ': Krem');
         if (shipping) await target(delivery);
