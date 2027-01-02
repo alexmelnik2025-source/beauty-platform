@@ -1,3 +1,4 @@
+import { serverNow } from './serverClock';
 import type { BusinessApi, TimeBlock, PermissionCatalog, StaffList, TimeBlockList } from './api';
 import { addDays, forLastTimeZone, isScheduleDate, salonFormatter, timeIn, todayIn } from './day';
 import { fill, type Dictionary } from './i18n';
@@ -83,7 +84,7 @@ export function shiftTime(time: string, minutes: number): string {
 }
 
 /** The next full hour after now in the salon, as "HH:00" (at most 23:00): where a new block starts. */
-export function nextFullHour(timeZone: string, now = new Date()): string {
+export function nextFullHour(timeZone: string, now = new Date(serverNow())): string {
   const [hour, minute] = timeIn(now.toISOString(), timeZone).split(':').map(Number) as [
     number,
     number,

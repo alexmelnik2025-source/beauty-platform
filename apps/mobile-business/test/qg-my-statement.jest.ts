@@ -2,6 +2,7 @@ import { OfflineError } from '../src/network';
 import { expect, it, jest } from '@jest/globals';
 import { createElement, type ReactNode } from 'react';
 import { ApiError, BusinessApi, type StaffStatement } from '../src/api';
+import { INTL_LOCALE } from '../src/day';
 import { DICTIONARIES, LOCALES } from '../src/i18n';
 import { statementLabels } from '../src/screens/myStatementLabels';
 import { pl } from '../src/locales/pl';
@@ -146,7 +147,7 @@ it.each(LOCALES)('formats the statement in %s and announces an empty month', (lo
       }),
     );
   const labels = statementLabels[locale];
-  const amount = new Intl.NumberFormat(locale === 'en' ? 'en-GB' : locale, {
+  const amount = new Intl.NumberFormat(INTL_LOCALE[locale], {
     style: 'currency',
     currency: 'EUR',
   }).format(1234567.89);

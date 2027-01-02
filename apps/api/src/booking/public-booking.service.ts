@@ -7,13 +7,13 @@ import { createClientSession, type NewClientSession } from '../client/client-ses
 import { AppException, notFound } from '../common/app-exception';
 import { generateToken, hashToken } from '../common/crypto';
 import { RateLimiterService } from '../common/rate-limiter.service';
-import type {
-  Appointment,
-  Locale,
-  Location,
+import {
   Prisma,
-  Service,
-  VerificationCode,
+  type Appointment,
+  type Locale,
+  type Location,
+  type Service,
+  type VerificationCode,
 } from '../generated/prisma/client';
 import { CancellationGuardService } from '../cancellation-guard/cancellation-guard.service';
 import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
@@ -369,9 +369,17 @@ export class PublicBookingService {
       codeChannel: channel,
     };
 
-    await this.prisma.$transaction(async (tx) => {
+    const codeHash = this.codeHash(hold.id, code);
+    const before = await this.prisma.$transaction(async (tx) => {
       // Serialize resends on the hold, including the first send (no code row yet).
       await this.lockHold(tx, hold.id);
+      // A wrong guess counted right now must not be lost if this code is taken back.
+      await tx.$queryRaw`
+        SELECT id FROM verification_code WHERE appointment_id = ${hold.id}::uuid FOR UPDATE`;
+      const { holdContact, locale } = await tx.appointment.findUniqueOrThrow({
+        where: { id: hold.id },
+        select: { holdContact: true, locale: true },
+      });
       const existing = await tx.verificationCode.findUnique({
         where: { appointmentId: hold.id },
       });
@@ -396,36 +404,76 @@ export class PublicBookingService {
         create: {
           appointmentId: hold.id,
           email: input.email,
-          codeHash: this.codeHash(hold.id, code),
+          codeHash,
           expiresAt,
         },
         update: {
           email: input.email,
-          codeHash: this.codeHash(hold.id, code),
+          codeHash,
           expiresAt,
           attempts: 0,
           sendCount: { increment: 1 },
         },
       });
+      return { holdContact, locale, code: existing };
     });
 
-    if (channel === 'sms') {
-      await this.sms.send({
-        to: input.phone,
-        text: renderCodeSms(input.locale, code, hold.location.name),
-      });
-    } else {
-      const { subject, text } = renderCodeEmail(input.locale, code, hold.location.name);
-      await this.mail.send({
-        to: input.email,
-        subject,
-        text,
-        lang: input.locale,
-        senderName: hold.location.name,
-        ...(hold.location.email ? { replyTo: hold.location.email } : {}),
-      });
+    // Sent after the commit: a slow provider must not hold the row and a connection.
+    try {
+      if (channel === 'sms') {
+        await this.sms.sendCode(input.phone, renderCodeSms(input.locale, code, hold.location.name));
+      } else {
+        const { subject, text } = renderCodeEmail(input.locale, code, hold.location.name);
+        await this.mail.sendCode({
+          to: input.email,
+          subject,
+          text,
+          lang: input.locale,
+          senderName: hold.location.name,
+          ...(hold.location.email ? { replyTo: hold.location.email } : {}),
+        });
+      }
+    } catch (error) {
+      // The sending error is what the client has to see, also when the code stays as it is.
+      await this.takeBackCode(hold.id, codeHash, before).catch(() => undefined);
+      throw error;
     }
     return { codeExpiresAt: expiresAt.toISOString(), channel };
+  }
+
+  /**
+   * A code that was not delivered: the previous one works again and the send is not counted.
+   * Nothing changes when a newer code replaced it or the visit was booked meanwhile. How often
+   * a client may try stays limited by the hourly limits, which are never given back.
+   */
+  private async takeBackCode(
+    holdId: string,
+    codeHash: string,
+    before: Pick<Appointment, 'holdContact' | 'locale'> & { code: VerificationCode | null },
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      // The same order of locks as in `sendCode`; an expired or booked hold is left alone.
+      await this.lockHold(tx, holdId);
+      const where = { appointmentId: holdId, codeHash };
+      const { code } = before;
+      const { count } = code
+        ? await tx.verificationCode.updateMany({
+            where,
+            data: {
+              email: code.email,
+              codeHash: code.codeHash,
+              expiresAt: code.expiresAt,
+              attempts: code.attempts,
+              sendCount: code.sendCount,
+            },
+          })
+        : await tx.verificationCode.deleteMany({ where });
+      if (count !== 1) return;
+      await tx.appointment.update({
+        where: { id: holdId },
+        data: { holdContact: before.holdContact ?? Prisma.DbNull, locale: before.locale },
+      });
+    });
   }
 
   // ── 3. Confirm ────────────────────────────────────────

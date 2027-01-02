@@ -10,6 +10,7 @@ import type { MembershipContext } from '../common/request-context';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal } from '../scheduling/time';
+import { bonusCurrencies } from './bonus-currency';
 import { CODE_ALPHABET, REFERRAL_KEY, uuidV7, type ReferralRewardPayload } from './loyalty-ledger';
 
 /**
@@ -45,15 +46,27 @@ export const referralSettingsSchema = responseSchema(
     loyaltyEnabled: z
       .boolean()
       .describe('false: salon bonuses are off, so nothing works until they are switched on'),
-    currency: z.string().describe('ISO 4217 of the reward and of bonusesGivenGrosze'),
+    currency: z.string().describe('ISO 4217 of bonusesGivenGrosze: the first of `currencies`'),
+    currencies: z
+      .array(z.string())
+      .optional()
+      .describe('Of the branches: the reward is the same number of any of them'),
     friendsCame: z.number().int().describe('Paid visits booked with a client’s personal code'),
     bonusesGivenGrosze: z.number().int().describe('Rewards credited and not taken back'),
+    bonusesGiven: z
+      .array(z.strictObject({ currency: z.string(), amountGrosze: z.number().int() }))
+      .optional()
+      .describe('The same for every currency: they are never added up'),
   }),
 );
 export type ReferralSettingsResponse = z.infer<typeof referralSettingsSchema>;
 
 export const clientReferralSchema = z.strictObject({
   code: z.string().describe('My personal code in this salon'),
+  currencies: z
+    .array(z.string())
+    .optional()
+    .describe('Of the salon’s branches: the reward is in that of the branch the friend visits'),
   friendPercent: z.number().int(),
   rewardGrosze: z.number().int(),
   friends: z
@@ -63,6 +76,7 @@ export const clientReferralSchema = z.strictObject({
         date: z.string().describe('The visit’s day in the salon’s time zone, YYYY-MM-DD'),
         status: z.enum(['waiting', 'rewarded']).describe('waiting = the visit is not paid yet'),
         rewardGrosze: z.number().int(),
+        currency: z.string().optional().describe('ISO 4217 of the reward: of the friend’s branch'),
       }),
     )
     .describe('Who booked with my code, newest first, at most 50; cancelled visits are not here'),
@@ -112,7 +126,7 @@ export async function clientReferral(
   db: Db,
   organizationId: string,
   customerId: string,
-  accountId: string | undefined,
+  programId: string,
 ): Promise<ClientReferral | null> {
   const terms = await activeReferral(db, organizationId);
   if (!terms) return null;
@@ -128,16 +142,18 @@ export async function clientReferral(
       paidAt: true,
       referralRewardGrosze: true,
       customer: { select: { name: true, anonymizedAt: true } },
-      location: { select: { timezone: true } },
+      location: { select: { timezone: true, currency: true } },
     },
   });
-  const rewards = accountId
-    ? await db.loyaltyTransaction.findMany({
-        where: { accountId, dedupeKey: { startsWith: REFERRAL_KEY }, reversedBy: null },
-        select: { dedupeKey: true, points: true },
-      })
-    : [];
-  const credited = new Map(rewards.map((r) => [r.dedupeKey.split(':')[1]!, r.points]));
+  const rewards = await db.loyaltyTransaction.findMany({
+    where: {
+      account: { programId, customerId },
+      dedupeKey: { startsWith: REFERRAL_KEY },
+      reversedBy: null,
+    },
+    select: { dedupeKey: true, points: true, account: { select: { currency: true } } },
+  });
+  const credited = new Map(rewards.map((r) => [r.dedupeKey.split(':')[1]!, r]));
   const friends: ClientReferral['friends'] = [];
   for (const visit of visits) {
     const reward = credited.get(visit.id);
@@ -148,10 +164,12 @@ export async function clientReferral(
         visit.customer && !visit.customer.anonymizedAt ? firstName(visit.customer.name) : null,
       date: instantToLocal(visit.startAt.getTime(), visit.location.timezone).date,
       status: reward === undefined ? 'waiting' : 'rewarded',
-      rewardGrosze: reward ?? visit.referralRewardGrosze ?? terms.rewardGrosze,
+      rewardGrosze: reward?.points ?? visit.referralRewardGrosze ?? terms.rewardGrosze,
+      currency: reward?.account.currency ?? visit.location.currency,
     });
   }
-  return { code: mine.code, ...terms, friends };
+  const currencies = await bonusCurrencies(db, organizationId);
+  return { code: mine.code, ...terms, currencies, friends };
 }
 
 /**
@@ -172,6 +190,7 @@ export async function referralRewardPush(
         reversedBy: { select: { id: true } },
         account: {
           select: {
+            currency: true,
             program: { select: { organizationId: true } },
             customer: { select: { email: true, locale: true, anonymizedAt: true } },
           },
@@ -180,7 +199,7 @@ export async function referralRewardPush(
     }),
     db.location.findUnique({
       where: { id: payload.locationId },
-      select: { name: true, currency: true },
+      select: { name: true },
     }),
   ]);
   const customer = reward?.account.customer;
@@ -196,7 +215,7 @@ export async function referralRewardPush(
       referralRewardPushText(locale, {
         salonName: location.name,
         rewardGrosze: points,
-        currency: location.currency,
+        currency: reward.account.currency,
       }),
   };
 }
@@ -224,14 +243,10 @@ export class ReferralService {
 
   async get(m: MembershipContext): Promise<ReferralSettingsResponse> {
     const organizationId = m.organizationId;
-    const [settings, program, place, friendsCame] = await Promise.all([
+    const [settings, program, currencies, friendsCame] = await Promise.all([
       this.prisma.referralSettings.findUnique({ where: { organizationId } }),
       this.prisma.loyaltyProgram.findUnique({ where: { organizationId } }),
-      this.prisma.location.findFirst({
-        where: { organizationId },
-        orderBy: { createdAt: 'asc' },
-        select: { currency: true },
-      }),
+      bonusCurrencies(this.prisma, organizationId),
       this.prisma.appointment.count({
         where: {
           location: { organizationId },
@@ -241,8 +256,9 @@ export class ReferralService {
         },
       }),
     ]);
-    const given = program
-      ? await this.prisma.loyaltyTransaction.aggregate({
+    const rewards = program
+      ? await this.prisma.loyaltyTransaction.groupBy({
+          by: ['accountId'],
           where: {
             account: { programId: program.id },
             type: 'earn',
@@ -251,16 +267,28 @@ export class ReferralService {
           },
           _sum: { points: true },
         })
-      : null;
+      : [];
+    const accounts = await this.prisma.loyaltyAccount.findMany({
+      where: { id: { in: rewards.map((r) => r.accountId) } },
+      select: { id: true, currency: true },
+    });
+    const currencyOf = new Map(accounts.map((a) => [a.id, a.currency]));
+    const given = new Map(currencies.map((currency) => [currency, 0]));
+    for (const { accountId, _sum } of rewards) {
+      const currency = currencyOf.get(accountId)!;
+      given.set(currency, (given.get(currency) ?? 0) + (_sum.points ?? 0));
+    }
     return {
       version: settings?.version ?? 0,
       enabled: settings?.enabled ?? false,
       friendPercent: settings?.friendPercent ?? DEFAULT_REFERRAL.friendPercent,
       rewardGrosze: settings?.rewardGrosze ?? DEFAULT_REFERRAL.rewardGrosze,
       loyaltyEnabled: program?.enabled ?? false,
-      currency: place?.currency ?? 'PLN',
+      currency: currencies[0]!,
+      currencies,
       friendsCame,
-      bonusesGivenGrosze: given?._sum.points ?? 0,
+      bonusesGivenGrosze: given.get(currencies[0]!)!,
+      bonusesGiven: [...given].map(([currency, amountGrosze]) => ({ currency, amountGrosze })),
     };
   }
 

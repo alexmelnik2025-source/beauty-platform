@@ -2,12 +2,12 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type FormEvent, type MouseEvent } from 'react';
+import { use, useEffect, useState, type FormEvent, type MouseEvent } from 'react';
 import { AuthPage } from '@/components/AuthPage';
 import { ErrorBox, FieldError } from '@/components/ui';
 import { api, ApiError, setAccessToken } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
-import { loginReturn, useLoginQuery } from '@/lib/login-return';
+import { loginQueryFor, loginReturn } from '@/lib/login-return';
 
 type Field = 'email' | 'password' | 'code';
 
@@ -61,15 +61,23 @@ let typedBefore: {
   code: string;
 } | null = null;
 
-export default function LoginPage() {
+export default function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string | string[]; via?: string | string[] }>;
+}) {
+  // The language menu works before hydration, so its initial links need the return path too.
+  const { next, via } = use(searchParams);
+  const destination = loginReturn((Array.isArray(next) ? next[0] : next) ?? null);
+  const byCode = (Array.isArray(via) ? via[0] : via) === 'code';
   const { t, locale } = useI18n();
-  const loginQuery = useLoginQuery();
+  const loginQuery = loginQueryFor(destination);
   const router = useRouter();
   /**
    * B2 (QA 30.11.2026): people invited to a team join with a code and have no password, so the
    * page also signs in with a one-time code from the e-mail — the same one the business app uses.
    */
-  const [mode, setMode] = useState(typedBefore?.mode ?? 'password');
+  const [mode, setMode] = useState(typedBefore?.mode ?? (byCode ? 'code' : 'password'));
   const [email, setEmail] = useState(typedBefore?.email ?? '');
   const [password, setPassword] = useState(typedBefore?.password ?? '');
   const [codeSent, setCodeSent] = useState(typedBefore?.codeSent ?? false);
@@ -83,13 +91,8 @@ export default function LoginPage() {
   );
   const [busy, setBusy] = useState(false);
 
-  // A link to "/pl/login?via=code" opens the code sign-in straight away.
-  /** The page's query ("next", "via"), read after the first render so it matches the server's. */
-  const [search, setSearch] = useState('');
   useEffect(() => {
     typedBefore = null;
-    setSearch(window.location.search);
-    if (new URLSearchParams(window.location.search).get('via') === 'code') setMode('code');
   }, []);
 
   /** The text for an answer said at a field: a used-up code asks for a new one. */
@@ -105,7 +108,7 @@ export default function LoginPage() {
     setAccessToken(accessToken);
     // Only paths inside this site: never redirect to another address. Without one — straight to
     // the calendar (task 428: no extra hop through /app).
-    router.push(loginReturn(window.location.search) ?? `/${locale}/app/calendar`);
+    router.push(destination ?? `/${locale}/app/calendar`);
   }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -198,11 +201,7 @@ export default function LoginPage() {
 
   /** The other way of signing in; the address (and "next") stays in the link. */
   function otherWay(): string {
-    const query = new URLSearchParams(search);
-    if (mode === 'password') query.set('via', 'code');
-    else query.delete('via');
-    const text = query.toString();
-    return `/${locale}/login${text ? `?${text}` : ''}`;
+    return `/${locale}/login${loginQuery(mode === 'password' ? { via: 'code' } : undefined)}`;
   }
 
   function switchTo(e: MouseEvent<HTMLAnchorElement>) {
@@ -210,7 +209,6 @@ export default function LoginPage() {
     const next = mode === 'password' ? 'code' : 'password';
     const href = e.currentTarget.getAttribute('href') ?? '';
     window.history.replaceState(null, '', href);
-    setSearch(href.includes('?') ? href.slice(href.indexOf('?')) : '');
     setMode(next);
     setProblem(null);
     setError('');

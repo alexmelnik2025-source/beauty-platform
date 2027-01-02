@@ -46,7 +46,9 @@ const isZloty = (currency: string) => currency.toUpperCase() === 'PLN';
  * written the Polish way; other currencies keep the reader's own format.
  */
 export function formatMoney(hundredths: number, currency: string, localeTag: string): string {
-  return new Intl.NumberFormat(isZloty(currency) ? 'pl-PL' : localeTag, {
+  // A bare "pt" is Brazilian to Intl ("€ 45,00"); our Portuguese is European ("45,00 €").
+  const reader = localeTag === 'pt' ? 'pt-PT' : localeTag;
+  return new Intl.NumberFormat(isZloty(currency) ? 'pl-PL' : reader, {
     style: 'currency',
     currency,
     // Intl can round HUF and ALL to whole units, but salon prices are always in hundredths.

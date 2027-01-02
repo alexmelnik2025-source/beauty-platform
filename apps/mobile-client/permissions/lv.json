@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Parādīsim tuvumā esošos salonus.",
+    "NSPhotoLibraryUsageDescription": "Pievienojiet rezervācijai fotoattēlus, lai parādītu salonam vēlamo rezultātu."
+  }
+}

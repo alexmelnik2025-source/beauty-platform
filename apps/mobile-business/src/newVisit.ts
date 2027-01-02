@@ -1,3 +1,4 @@
+import { serverNow } from './serverClock';
 import {
   ApiError,
   type Availability,
@@ -77,7 +78,7 @@ export function activeServices(services: ServiceList): ServiceList {
 
 /** Zloty prices read "120 zł" in every language, as in the client app. */
 export function priceLocale(currency: string, locale: Locale): Locale {
-  return moneyLocale(currency, locale) === locale ? locale : 'pl';
+  return moneyLocale(currency, 'en') === 'en' ? locale : 'pl';
 }
 
 /** "120 zł" in the list of services: whole amounts without the cents. */
@@ -385,7 +386,7 @@ export function createProblem(error: unknown): CreateProblem {
 export function mayMoveOrCancel(
   visit: { status: string; start: string },
   canChange: boolean,
-  now = Date.now(),
+  now = serverNow(),
 ): boolean {
   return canChange && visit.status === 'confirmed' && Date.parse(visit.start) > now;
 }

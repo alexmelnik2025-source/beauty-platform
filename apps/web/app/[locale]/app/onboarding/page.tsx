@@ -5,7 +5,7 @@ import { AuthPage } from '@/components/AuthPage';
 import { FieldError } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { CountryField, useSalonCountries } from '@/components/SalonCountry';
-import { salonTimeZones } from '@/lib/country';
+import { browserCountry, salonTimeZones } from '@/lib/country';
 import { errorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 
 type Field = 'orgName' | 'locationName' | 'addressLine' | 'city' | 'postalCode';
@@ -44,7 +44,9 @@ export default function OnboardingPage() {
   const [zone, setZone] = useState('');
   const [countryError, setCountryError] = useState<'company' | 'location' | null>(null);
   const choices = options.countries ?? [];
-  const sole = choices.length === 1 ? choices[0] : undefined;
+  // A salon is usually where its owner is; both countries can still be changed.
+  const sole =
+    choices.length === 1 ? choices[0] : choices.find((c) => c.country === browserCountry());
   const market = country ? choices.find((c) => c.country === country) : sole;
   const registration = company || sole?.country || '';
   const timeZone = zone || market?.timezone || '';

@@ -14,6 +14,7 @@ import { screenRead } from '../network';
 import { amountDigits, formatPrice } from '../day';
 import { normalizeAmount, parseTillAmount } from '../tillCheck';
 import { errorText } from '../errors';
+import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
 import { fiscalReport, settlementFailure, shiftLabel } from '../settlement';
 import { cashInput } from '../tillClose';
@@ -36,6 +37,44 @@ type VisitCustomer = NonNullable<AppointmentDetail['customer']>;
 type Money = (value: number) => string;
 type Visit = Shift['visits'][number];
 type Method = Exclude<Checkout['method'], 'mixed'>;
+/** What is typed for one visit. The choices belong to the visit as it was when they were made. */
+type PaymentDraft = {
+  version: number;
+  method?: Method;
+  payout?: boolean;
+  restMethod?: RestMethod;
+  tip?: string;
+  note?: string;
+  code?: string;
+};
+type TillForm = {
+  counted: string;
+  total: string;
+  split: boolean;
+  services: string;
+  products: string;
+};
+/** One day at a time: the saved draft stays small and never fills another day. */
+type SettlementDraft = {
+  date: string;
+  visits: Record<string, PaymentDraft>;
+  /** `closedAt`: the close these amounts started from. */
+  till?: TillForm & { closedAt?: string };
+};
+const emptyTill: TillForm = { counted: '', total: '', split: false, services: '', products: '' };
+
+function closedTill(close: NonNullable<TillClose['close']>): TillForm {
+  const f = close.fiscal;
+  const split = f?.servicesGrosze != null && f.productsGrosze != null;
+  return {
+    counted: cashInput(close.countedCashGrosze),
+    total: f ? cashInput(f.totalGrosze) : '',
+    split,
+    services: split ? cashInput(f.servicesGrosze!) : '',
+    products: split ? cashInput(f.productsGrosze!) : '',
+  };
+}
+
 /** Without counting there is no till on the screen of an owner or a manager, only the shifts. */
 const title = (p: Props, countCash: boolean) => {
   const w = p.t.accounting;
@@ -269,6 +308,8 @@ function VisitPayment({
   note,
   saveNote,
   toHand,
+  draft,
+  edit,
 }: Pick<Props, 'api' | 'salon' | 'locale'> & {
   failure?: Failure;
   clearFailure: () => void;
@@ -283,18 +324,19 @@ function VisitPayment({
   saveNote: (note: string | null) => Promise<unknown>;
   /** Products the client put aside: handed over before the payment, so the sum has them. */
   toHand?: ReactNode;
+  /** Kept on the phone until the visit is settled, so closing the app does not lose it. */
+  draft?: PaymentDraft;
+  edit: (change: Partial<PaymentDraft>) => void;
 }) {
   const { currency } = salon;
   const { width, fontScale } = useWindowDimensions();
-  const [method, choose] = useState<Method>();
-  const [tip, setTip] = useState(tipInput(v.tipGrosze));
-  const [noteText, setNote] = useState(note);
-  const [code, setCode] = useState('');
-  const [payout, setPayout] = useState<boolean>();
+  const { method, payout, restMethod } = draft?.version === v.version ? draft : {};
+  const tip = (v.paid ? undefined : draft?.tip) ?? tipInput(v.tipGrosze);
+  const noteText = draft?.note ?? note;
+  const code = draft?.code ?? '';
   const tipGrosze = parseTip(normalizeAmount(tip));
   const refusal = failure?.kind === 'voucher' ? failure : undefined;
   const voucher = useVoucherBalance({ api, salon, visitId: v.id, code, t, refusal });
-  const [restMethod, setRestMethod] = useState<RestMethod>();
   const total = v.dueGrosze + (v.paid ? 0 : (tipGrosze ?? 0));
   const split =
     method === 'voucher' && voucher.balanceGrosze !== undefined
@@ -340,8 +382,7 @@ function VisitPayment({
                   disabled={busy || !canPay}
                   onPress={() => {
                     clearFailure();
-                    choose(m);
-                    setPayout(undefined);
+                    edit({ method: m, payout: undefined });
                   }}
                   style={[
                     s.method,
@@ -403,7 +444,7 @@ function VisitPayment({
                   invalid={voucher.error || refusal?.message}
                   set={(value) => {
                     clearFailure();
-                    setCode(value);
+                    edit({ code: value });
                   }}
                   numeric={false}
                 />
@@ -416,7 +457,7 @@ function VisitPayment({
                     balanceGrosze={voucher.balanceGrosze!}
                     split={split}
                     method={restMethod}
-                    setMethod={setRestMethod}
+                    setMethod={(restMethod) => edit({ restMethod })}
                     disabled={busy}
                   />
                 )}
@@ -428,11 +469,11 @@ function VisitPayment({
               tip={v.paid ? undefined : tip}
               setTip={(value) => {
                 if (failure?.kind === 'input') clearFailure();
-                setTip(value);
+                edit({ tip: value });
               }}
               badTip={tipGrosze === null}
               note={noteText}
-              setNote={setNote}
+              setNote={(note) => edit({ note })}
             />
             {ask && (
               <>
@@ -441,13 +482,13 @@ function VisitPayment({
                   kind="secondary"
                   label={t.checkout.now}
                   selected={payout === true}
-                  onPress={() => setPayout(true)}
+                  onPress={() => edit({ payout: true })}
                 />
                 <Button
                   kind="secondary"
                   label={t.checkout.later}
                   selected={payout === false}
-                  onPress={() => setPayout(false)}
+                  onPress={() => edit({ payout: false })}
                 />
               </>
             )}
@@ -607,11 +648,17 @@ function SettlementDay(props: ScreenProps) {
   function clearFailure() {
     setFailure((current) => (current?.kind === 'refresh' ? current : undefined));
   }
-  const [counted, setCounted] = useState('');
-  const [total, setTotal] = useState('');
-  const [split, setSplit] = useState(false);
-  const [services, setServices] = useState('');
-  const [products, setProducts] = useState('');
+  const [kept, setDraft] = useFormDraft<SettlementDraft | null>('settlement', null);
+  const draft = kept?.date === date ? kept : undefined;
+  const restored = useRef(draft);
+  const change = useCallback(
+    (next: (draft: SettlementDraft) => SettlementDraft) =>
+      setDraft((prev) => next(prev?.date === date ? prev : { date, visits: {} })),
+    [setDraft, date],
+  );
+  /** The amounts of the last close: shown until somebody types over them. */
+  const [closedForm, setClosedForm] = useState(emptyTill);
+  const { counted, total, split, services, products } = draft?.till ?? closedForm;
   const [saved, setSaved] = useState(false);
   const submitted = useRef<CloseInput | null>(null);
   const begin = useDayRead();
@@ -659,27 +706,27 @@ function SettlementDay(props: ScreenProps) {
       // The till is counted only with "Count the cash" on.
       const count = view?.controlled === false ? undefined : view;
       if (submitted.current && count) {
-        setSaved(matchesClose(count.close, submitted.current));
+        const matches = matchesClose(count.close, submitted.current);
+        setSaved(matches);
+        if (matches && count.close) {
+          setClosedForm(closedTill(count.close));
+          change(({ date, visits }) => ({ date, visits }));
+        }
       }
       setDay(data);
       if (Array.isArray(orders?.orders))
         setWaitingFor(new Set(orders.orders.map((order) => order?.appointmentId)));
       setTill(count);
-      if (initial && count?.close) {
-        const f = count.close.fiscal;
-        setCounted(cashInput(count.close.countedCashGrosze));
-        if (f) {
-          setTotal(cashInput(f.totalGrosze));
-          if (f.servicesGrosze != null && f.productsGrosze != null) {
-            setSplit(true);
-            setServices(cashInput(f.servicesGrosze));
-            setProducts(cashInput(f.productsGrosze));
-          }
-        }
+      if (initial && count) {
+        if (count.close) setClosedForm(closedTill(count.close));
+        // Somebody closed the till after these amounts were typed: the newer numbers win.
+        const typed = restored.current?.till;
+        if (typed && typed.closedAt !== count.close?.closedAt)
+          change(({ date, visits }) => ({ date, visits }));
       }
       return data;
     },
-    [api, date, locationId, orgId, manager, begin, beginTill],
+    [api, date, locationId, orgId, manager, begin, beginTill, change],
   );
   const run = useCallback(
     async (
@@ -737,6 +784,17 @@ function SettlementDay(props: ScreenProps) {
   useEffect(() => {
     void run(undefined, { initial: !loaded.current });
   }, [run, revision]);
+  // A settled visit needs no draft, also when another person settled it.
+  useEffect(() => {
+    if (!day || !draft) return;
+    const open = new Set(
+      day.staff.flatMap((r) => (r.visits ?? []).filter((v) => !v.marked).map((v) => v.id)),
+    );
+    const visits = Object.entries(draft.visits);
+    const left = visits.filter(([id]) => open.has(id));
+    if (left.length < visits.length)
+      change((current) => ({ ...current, visits: Object.fromEntries(left) }));
+  }, [day, draft, change]);
   const row = selected
     ? day?.staff.find((r) => r.id === selected)
     : !manager && day?.staff.length === 1
@@ -791,9 +849,24 @@ function SettlementDay(props: ScreenProps) {
         setTill(result);
         // Editing any amount or toggling the split invalidates the submitted draft.
         setSaved(submitted.current === input);
+        if (submitted.current === input) {
+          setClosedForm({ counted, total, split, services, products });
+          change(({ date, visits }) => ({ date, visits }));
+        }
       },
       { close: true },
     );
+  function editTill(next: Partial<TillForm>) {
+    submitted.current = null;
+    setSaved(false);
+    change((current) => ({
+      ...current,
+      till: {
+        ...(current.till ?? { ...closedForm, closedAt: till?.close?.closedAt }),
+        ...next,
+      },
+    }));
+  }
   function amountField(label: string, text: string, set: (v: string) => void) {
     return (
       <Field
@@ -801,8 +874,6 @@ function SettlementDay(props: ScreenProps) {
         label={label}
         value={text}
         set={(v) => {
-          submitted.current = null;
-          setSaved(false);
           clearFailure();
           set(v);
         }}
@@ -909,6 +980,27 @@ function SettlementDay(props: ScreenProps) {
               clearFailure={() => {
                 if (failure?.visitId === v.id) clearFailure();
               }}
+              draft={draft?.visits[v.id]}
+              edit={(typed) =>
+                change((current) => {
+                  const before = current.visits[v.id];
+                  return {
+                    ...current,
+                    visits: {
+                      ...current.visits,
+                      [v.id]: {
+                        ...before,
+                        // A choice made for an older version of the visit is not carried over.
+                        ...(before?.version === v.version
+                          ? {}
+                          : { method: undefined, payout: undefined, restMethod: undefined }),
+                        ...typed,
+                        version: v.version,
+                      },
+                    },
+                  };
+                })
+              }
               note={day!.notes?.find((n) => n.visitId === v.id)?.note ?? ''}
               saveNote={async (note) => {
                 await api.setPaymentNote(orgId, locationId, v.id, note);
@@ -1001,28 +1093,34 @@ function SettlementDay(props: ScreenProps) {
             {till && (
               <>
                 <Card>
-                  {amountField(w.counted, counted, setCounted)}
+                  {amountField(w.counted, counted, (counted) => editTill({ counted }))}
                   <Line label={w.expected} value={money(till.expectedCashGrosze)} />
                   {result(counted, till.expectedCashGrosze)}
                 </Card>
                 <Card>
-                  {amountField(w.fiscal, total, setTotal)}
+                  {amountField(w.fiscal, total, (total) => editTill({ total }))}
                   <Line label={w.app} value={money(day.servicesGrosze + day.productsGrosze)} />
                   {result(total, day.servicesGrosze + day.productsGrosze, w.report)}
                   <Button
                     label={w.split}
                     kind="link"
                     expanded={split}
-                    onPress={() => {
-                      setSplit(!split);
-                      submitted.current = null;
-                      setSaved(false);
-                    }}
+                    onPress={() => editTill({ split: !split })}
                   />
                   {split && (
                     <>
-                      {splitPart(w.services, services, setServices, day.servicesGrosze)}
-                      {splitPart(w.products, products, setProducts, day.productsGrosze)}
+                      {splitPart(
+                        w.services,
+                        services,
+                        (services) => editTill({ services }),
+                        day.servicesGrosze,
+                      )}
+                      {splitPart(
+                        w.products,
+                        products,
+                        (products) => editTill({ products }),
+                        day.productsGrosze,
+                      )}
                       {parseTillAmount(total) !== null &&
                         parseTillAmount(services) !== null &&
                         parseTillAmount(products) !== null &&

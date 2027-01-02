@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Pokazat ćemo vam salone u blizini.",
+    "NSPhotoLibraryUsageDescription": "Dodajte fotografije uz rezervaciju i pokažite salonu kakav rezultat želite."
+  }
+}

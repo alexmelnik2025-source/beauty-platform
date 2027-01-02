@@ -1155,7 +1155,7 @@ export function BookingScreen(props: {
 
         <FormFeedback
           failure={
-            (step === 'staff' || step === 'time') && result?.error
+            !failure?.retry && (step === 'staff' || step === 'time') && result?.error
               ? formFailure(result.error, t, reloadSlots, bookingErrorText(result.error, t))
               : failure
           }
@@ -1485,6 +1485,7 @@ export function BookingScreen(props: {
             locale={locale}
             t={t}
             hold={hold}
+            currency={hold.currency}
             selected={bonus?.id === hold.holdId ? bonus.amount : 0}
             disabled={busy || promo.checking}
             fit={fitBonus}
@@ -1527,7 +1528,8 @@ export function BookingScreen(props: {
           </Card>
         ) : null}
 
-        {(step === 'details' || step === 'summary') && !ready ? (
+        {(step === 'details' || step === 'summary' || (step === 'wishes' && profileError)) &&
+        !ready ? (
           profileError ? (
             <View>
               <ErrorText>{errorText(profileError, t)}</ErrorText>

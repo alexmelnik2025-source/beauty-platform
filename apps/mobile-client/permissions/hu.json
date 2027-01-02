@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Megmutatjuk a közeli szalonokat.",
+    "NSPhotoLibraryUsageDescription": "Csatoljon fotókat a foglaláshoz, hogy a szalon lássa, milyen eredményt szeretne."
+  }
+}

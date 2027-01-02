@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { queryInt } from '../common/query.schemas';
+import { CSV_LOCALES } from '../reports/visits-csv';
 
 /** Task 165b: the salon's review settings. */
 export const updateReviewSettingsSchema = z
@@ -91,5 +92,5 @@ export type SalonReviewsQuery = z.infer<typeof salonReviewsQuerySchema>;
 /** Task 385: "Pobierz CSV" of the reviews — the same filters, without paging. */
 export const exportReviewsQuerySchema = salonReviewsQuerySchema
   .omit({ before: true })
-  .extend({ lang: z.enum(['pl', 'uk', 'ru', 'en']).default('pl') });
+  .extend({ lang: z.enum(CSV_LOCALES).default('pl') });
 export type ExportReviewsQuery = z.infer<typeof exportReviewsQuerySchema>;

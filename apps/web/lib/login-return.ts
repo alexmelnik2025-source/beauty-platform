@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 
 /** Only a local, language-prefixed path can be used after sign-in. */
-export function loginReturn(search: string): string | null {
-  const next = new URLSearchParams(search).get('next');
+export function loginReturn(next: string | null): string | null {
   return next && /^\/[a-z]{2}\//.test(next) ? next : null;
 }
 
@@ -10,9 +9,13 @@ export function loginReturn(search: string): string | null {
 export function useLoginQuery() {
   const [next, setNext] = useState<string | null>(null);
   useEffect(() => {
-    setNext(loginReturn(window.location.search));
+    setNext(loginReturn(new URLSearchParams(window.location.search).get('next')));
   }, []);
 
+  return loginQueryFor(next);
+}
+
+export function loginQueryFor(next: string | null) {
   return (fields?: Record<string, string>) => {
     const query = new URLSearchParams(fields);
     if (next) query.set('next', next);

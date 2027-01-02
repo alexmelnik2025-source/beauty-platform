@@ -70,7 +70,7 @@ for (const locale of LOCALES) {
       await expect(card).toContainText(
         labels.payout + ' · ' + reportMoney('PLN', locale)(617283947561),
       );
-      await expect(card).toContainText('25%');
+      await expect(card).toContainText(/25[\s\u00a0\u202f]?%/);
       const splitGroups = await card.evaluate((element) => {
         const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
         const range = document.createRange();

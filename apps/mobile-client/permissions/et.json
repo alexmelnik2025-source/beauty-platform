@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Näitame teile läheduses olevaid salonge.",
+    "NSPhotoLibraryUsageDescription": "Lisage broneeringule fotosid, et näidata salongile soovitud tulemust."
+  }
+}

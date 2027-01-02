@@ -190,7 +190,9 @@ test('guard, reviews and salon controls stay accessible at 320 px and 130% text'
     const release = fill(g.releaseOne, { name: customer });
     await button(release).click();
     const confirm = page.getByRole('group', { name: release, exact: true });
-    await expect(confirm.getByRole('textbox', { name: g.note })).toBeVisible();
+    await expect(
+      confirm.getByRole('textbox', { name: fill(g.note, { currency: 'zł' }) }),
+    ).toBeVisible();
     await expect(confirm.getByRole('button', { name: g.releaseYes })).toBeEnabled();
     await expectLayout(page);
     await confirm.getByRole('button', { name: g.no, exact: true }).click();

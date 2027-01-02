@@ -1,0 +1,7 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Приложение найдёт салон на карте по адресу.",
+    "NSCameraUsageDescription": "Сканируйте штрихкоды товаров и QR-коды при выдаче заказов.",
+    "NSPhotoLibraryUsageDescription": "Выбирайте фото для страницы записи, профилей команды, портфолио, услуг, товаров и меню напитков."
+  }
+}

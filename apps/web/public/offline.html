@@ -50,5 +50,53 @@
       <p lang="en">No connection. Check your internet.</p>
       <button type="button" onclick="location.reload()">Spróbuj ponownie</button>
     </main>
+    <script>
+      // The page that did not open keeps its address, so its language is known.
+      var TEXT = {
+        lt: ['Nėra ryšio', 'Patikrinkite internetą ir bandykite dar kartą.', 'Bandyti dar kartą'],
+        de: [
+          'Keine Verbindung',
+          'Prüfen Sie das Internet und versuchen Sie es noch einmal.',
+          'Nochmal versuchen',
+        ],
+        fr: ['Pas de connexion', 'Vérifiez votre connexion et réessayez.', 'Réessayer'],
+        es: ['Sin conexión', 'Compruebe internet e inténtelo de nuevo.', 'Reintentar'],
+        it: ['Nessuna connessione', 'Controlli la connessione e riprovi.', 'Riprova'],
+        lv: ['Nav savienojuma', 'Pārbaudiet internetu un mēģiniet vēlreiz.', 'Mēģināt vēlreiz'],
+        et: [
+          'Ühendus puudub',
+          'Kontrollige internetiühendust ja proovige uuesti.',
+          'Proovi uuesti',
+        ],
+        cs: ['Bez připojení', 'Zkontrolujte internet a zkuste to znovu.', 'Zkusit znovu'],
+        sk: ['Bez pripojenia', 'Skontrolujte internet a skúste to znova.', 'Skúsiť znova'],
+        nl: [
+          'Geen verbinding',
+          'Controleer je internet en probeer het opnieuw.',
+          'Opnieuw proberen',
+        ],
+        ro: ['Fără conexiune', 'Verificați internetul și încercați din nou.', 'Încearcă din nou'],
+        bg: ['Няма връзка', 'Проверете интернета и опитайте отново.', 'Опитайте отново'],
+        hr: ['Nema veze', 'Provjerite internet i pokušajte ponovno.', 'Pokušaj ponovno'],
+        sl: ['Ni povezave', 'Preverite internet in poskusite znova.', 'Poskusi znova'],
+        da: ['Ingen forbindelse', 'Tjek internettet, og prøv igen.', 'Prøv igen'],
+        sv: ['Ingen anslutning', 'Kontrollera internet och försök igen.', 'Försök igen'],
+        fi: ['Ei yhteyttä', 'Tarkista internetyhteys ja yritä uudelleen.', 'Yritä uudelleen'],
+        el: ['Δεν υπάρχει σύνδεση', 'Ελέγξτε το ίντερνετ και δοκιμάστε ξανά.', 'Δοκιμάστε ξανά'],
+        hu: ['Nincs kapcsolat', 'Ellenőrizze az internetet, és próbálja újra.', 'Újra'],
+        pt: ['Sem ligação', 'Verifique a internet e tente novamente.', 'Tentar novamente'],
+      };
+      var lang = location.pathname.split('/')[1];
+      if (Object.prototype.hasOwnProperty.call(TEXT, lang)) {
+        document.documentElement.lang = lang;
+        document.title = 'GESTALT — ' + TEXT[lang][0];
+        document.querySelector('h1').textContent = TEXT[lang][0];
+        document.querySelectorAll('p').forEach(function (p, i) {
+          if (i) p.remove();
+          else p.textContent = TEXT[lang][1];
+        });
+        document.querySelector('button').textContent = TEXT[lang][2];
+      }
+    </script>
   </body>
 </html>

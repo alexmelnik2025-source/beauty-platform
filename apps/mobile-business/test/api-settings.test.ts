@@ -461,7 +461,7 @@ checkRequests('business settings', 'ru', [
   {
     name: 'loyaltyTransactions',
     method: 'GET',
-    path: `${loyalty}/transactions?limit=7`,
+    path: `${loyalty}/transactions?limit=7&currencies=all`,
     call: (api) => api.loyaltyTransactions(orgId, 7),
   },
   {

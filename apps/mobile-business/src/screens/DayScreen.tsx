@@ -252,6 +252,10 @@ function SalonDay(props: DayScreenProps) {
     () => dayResponse && calendarForTeam(dayResponse, staffList, salon, mineId, canBrowse),
     [dayResponse, staffList, salon, mineId, canBrowse],
   );
+  const targets = useMemo(
+    () => (myPerms ? blockTargets(myPerms, staffList, mineId) : []),
+    [myPerms, staffList, mineId],
+  );
   const [rights, setRights] = useState<MyRights | null>(null);
   const [adding, setAdding] = useState(false);
   const [canReport, setCanReport] = useState(salon.role !== 'staff');
@@ -757,7 +761,6 @@ function SalonDay(props: DayScreenProps) {
     );
   }
 
-  const targets = myPerms ? blockTargets(myPerms, staffList, mineId) : [];
   async function calendarAction(
     action: CalendarAction,
     selection: CalendarSelection,

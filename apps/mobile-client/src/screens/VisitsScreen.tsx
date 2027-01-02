@@ -47,7 +47,7 @@ import {
 } from '../api';
 import type { BookingPreset } from '../booking';
 import { errorText } from '../errors';
-import { formatDay, LOCALE_TAGS, salonsOf, visitSummaryLines } from '../format';
+import { formatDay, salonsOf, shortMonth, visitSummaryLines } from '../format';
 import { recentSpecialists } from '../favorite';
 import { fill, type Dictionary } from '../i18n';
 import { ProfileIcon } from './profile/ProfileIcon';
@@ -187,7 +187,11 @@ async function loadTab(
     return { tab, items };
   }
   if (tab === 'vouchers') return readVouchers(api);
-  if (tab === 'favorites') return { tab, items: (await api.favorites()).items };
+  if (tab === 'favorites') {
+    const { items } = await api.favorites();
+    if (!Array.isArray(items)) throw new TypeError('Incomplete favorites');
+    return { tab, items };
+  }
   if (tab === 'past') {
     const [visits, summary] = await Promise.all([past(), api.visitSummary()]);
     if (!Array.isArray(visits.items) || (summary.completed > 0 && !Array.isArray(summary.spent))) {
@@ -1231,11 +1235,7 @@ export const VisitCard = memo(function VisitCard({
   const description = [day, staffName, status].filter(Boolean).join('. ');
   const nativeLabel = `${title}. ${description}`;
   const date = new Date(visit.date);
-  const month = Number.isFinite(date.getTime())
-    ? new Intl.DateTimeFormat(LOCALE_TAGS[locale], { month: 'short', timeZone: 'UTC' })
-        .format(date)
-        .replace(/\.$/, '')
-    : '';
+  const month = Number.isFinite(date.getTime()) ? shortMonth(date, locale) : '';
   return (
     <View style={[styles.visit, large && { flexDirection: 'column', alignItems: 'stretch' }]}>
       <Pressable

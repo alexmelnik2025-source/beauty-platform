@@ -1,3 +1,4 @@
+import { listGap } from '../listGap';
 import { renderFormScroll } from '../FormScrollView';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { BackHandler, RefreshControl, FlatList, StyleSheet, Text, View } from 'react-native';
@@ -1775,6 +1776,8 @@ export function ReportsScreen(props: {
         contentContainerStyle={styles.screen}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={reload} />}
         ListHeaderComponent={header}
+        ListHeaderComponentStyle={sections.length ? gaps.header : undefined}
+        ItemSeparatorComponent={gaps.row}
         style={{ backgroundColor: colors.background }}
         data={sections}
         initialNumToRender={sections.length}
@@ -1986,8 +1989,10 @@ const renderReportSection = ({ item }: { item: ReportSection }) => (
   </Card>
 );
 
+const gaps = listGap(12);
+
 const styles = StyleSheet.create({
-  screen: { padding: 16, gap: 12 },
+  screen: { padding: 16 },
   header: { gap: 12 },
   row: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   period: {

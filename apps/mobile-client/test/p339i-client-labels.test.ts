@@ -12,13 +12,27 @@ it.each(LOCALES)('handles signs, hundreds and teen boundaries in %s', (locale) =
     uk: eastern,
     ru: eastern,
     en: ['other', 'one', 'other', 'other', 'other', 'other', 'other', 'other'],
+    fr: ['one', 'one', 'other', 'other', 'other', 'other', 'other', 'other'],
+    lt: ['other', 'one', 'few', 'few', 'other', 'other', 'one', 'few'],
+    hr: ['other', 'one', 'few', 'other', 'other', 'other', 'one', 'few'],
+    sl: ['other', 'one', 'few', 'other', 'other', 'other', 'other', 'other'],
+    ro: ['few', 'one', 'few', 'few', 'few', 'few', 'other', 'other'],
+    lv: ['other', 'one', 'other', 'other', 'other', 'other', 'one', 'other'],
   };
-  const expected = locale === 'tr' || locale === 'sq' ? forms.en : forms[locale];
+  const expected = locale in forms ? forms[locale as keyof typeof forms] : forms.en;
   for (const sign of [-1, 1]) {
     expect(counts.map((n) => pluralForm(locale, sign * n))).toEqual(expected);
   }
   for (const n of [1.5, -2.1, NaN, Infinity, -Infinity])
-    expect(pluralForm(locale, n)).toBe('other');
+    expect(pluralForm(locale, n)).toBe(
+      ['lt', 'cs', 'sk'].includes(locale)
+        ? 'many'
+        : ['ro', 'sl'].includes(locale)
+          ? 'few'
+          : ['fr', 'da'].includes(locale) && Math.abs(n) < 2
+            ? 'one'
+            : 'other',
+    );
 });
 
 it.each(LOCALES)('reads only supported staff languages once in %s', (locale) => {
