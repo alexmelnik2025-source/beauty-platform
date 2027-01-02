@@ -38,7 +38,7 @@ import {
   type Locale,
   type VisitPhotoList,
 } from '../api';
-import { addDays, dayTitle, timeIn, todayIn } from '../day';
+import { addDays, dayTitle, timeIn, todayIn, visitTimeRange } from '../day';
 import { errorText } from '../errors';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
@@ -1479,9 +1479,7 @@ const VisitHeader = memo(function VisitHeader({
   const method = visit.paymentMethod && v.paymentMethods[visit.paymentMethod];
   return (
     <View style={styles.summary}>
-      <Heading>
-        {visit.time}–{timeIn(visit.end, timeZone)}
-      </Heading>
+      <Heading>{visitTimeRange(visit, timeZone)}</Heading>
       <Text style={styles.muted}>{dayTitle(visit.date, locale)}</Text>
 
       <View style={styles.chips}>
