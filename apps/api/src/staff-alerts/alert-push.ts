@@ -6,6 +6,7 @@ import { formatMoney, formatWholeMoney } from '../common/currency';
 import {
   SETTLEMENT_WORDS,
   ALERT_WORDS,
+  DAILY_WORDS,
   fill,
   MONTHLY_WORDS,
   ORDER_WORDS,
@@ -15,6 +16,7 @@ import {
 /** The automation kinds (owner 08.12.2026); see NOTIFICATION_TYPES. */
 export const ALERT_TYPES = [
   'summary.morning',
+  'summary.daily',
   'visits.unclosed',
   'settlement.reminder',
   'shop.sync_failed',
@@ -69,6 +71,13 @@ export function alertPushMessage(
         tag: tag + ':' + (shift?.staffId ?? ''),
       };
     }
+    case 'summary.daily':
+      return {
+        title: DAILY_WORDS[locale].ready,
+        body: data.date ?? '',
+        url: `/${locale}/app/notifications`,
+        tag,
+      };
     case 'summary.morning': {
       const s = data.summary;
       const body = pushBody([

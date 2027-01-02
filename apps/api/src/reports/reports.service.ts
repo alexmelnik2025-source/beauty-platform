@@ -1273,7 +1273,7 @@ export class ReportsService {
    * special days, minus vacations and blocked time, the same as free times) and the part of it
    * visits took (booked, came or did not come — the time was reserved either way).
    */
-  private async occupancy(
+  async occupancy(
     locationId: string,
     staffIds: string[] | null,
     tz: string,

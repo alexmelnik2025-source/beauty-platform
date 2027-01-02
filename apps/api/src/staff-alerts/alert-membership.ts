@@ -1,5 +1,6 @@
+import { sections, type DailySettings } from './daily-report.schemas';
 import type { NotificationData } from '../common/system.responses';
-import type { Prisma } from '../generated/prisma/client';
+import type { DailyReportSettings, Prisma } from '../generated/prisma/client';
 import { membershipPermissions } from '../organizations/permissions';
 
 /** Same location scope as LocationAccessService.readable, including for queued mail. */
@@ -23,6 +24,14 @@ export async function mayStillBeTold(
   row: { userId: string; organizationId: string; type: string; data: unknown },
 ): Promise<boolean> {
   const { locationId, staffName } = (row.data ?? {}) as Partial<NotificationData>;
+  if (row.type === 'summary.daily') {
+    if (!locationId) return false;
+    const recipients = await dailyMembers(db, row.organizationId, locationId, {
+      userId: row.userId,
+      subscribed: true,
+    });
+    return recipients.length > 0;
+  }
   const member = await db.membership.findFirst({
     where: { userId: row.userId, organizationId: row.organizationId, status: 'active' },
     include: { staffCategory: true, locations: { select: { locationId: true } } },
@@ -62,4 +71,55 @@ export async function mayStillBeTold(
     select: { id: true },
   });
   return profile !== null;
+}
+
+export function dailySettings(row: DailyReportSettings | null, owner: boolean): DailySettings {
+  return {
+    version: row?.version ?? 0,
+    granted: owner || !!row?.granted,
+    enabled: row?.enabled ?? false,
+    email: row?.email ?? false,
+    sendTime: row?.sendTime ?? null,
+    sections: sections.filter((section) => !row || row.sections.includes(section)),
+  };
+}
+
+/** Re-evaluate the owner's grant, team membership and report rights even after enqueue. */
+export async function dailyMembers(
+  db: Prisma.TransactionClient,
+  organizationId: string,
+  locationId: string,
+  filter: { id?: string; userId?: string; subscribed?: boolean },
+) {
+  const members = await db.membership.findMany({
+    where: {
+      ...alertMembership(organizationId, locationId),
+      id: filter.id,
+      userId: filter.userId,
+      ...(filter.subscribed ? { dailyReports: { some: { locationId, enabled: true } } } : {}),
+    },
+    include: {
+      staffCategory: true,
+      dailyReports: { where: { locationId } },
+      user: {
+        select: {
+          email: true,
+          locale: true,
+          staffMembers: {
+            where: { locationId },
+            select: { active: true },
+          },
+        },
+      },
+    },
+  });
+  return members
+    .map((member) => {
+      const settings = dailySettings(member.dailyReports[0] ?? null, member.role === 'owner');
+      const eligible =
+        membershipPermissions(member).viewReports &&
+        (member.role !== 'staff' || !member.user.staffMembers.some((s) => !s.active));
+      return { member, settings, eligible };
+    })
+    .filter(({ settings, eligible }) => !filter.subscribed || (eligible && settings.granted));
 }
