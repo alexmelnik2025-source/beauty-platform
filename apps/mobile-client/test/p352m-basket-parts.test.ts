@@ -25,7 +25,11 @@ vi.mock('react-native', () => {
   };
 });
 vi.mock('../src/screens/useLargeText', () => import('../src/screens/useLargeText.native'));
-vi.mock('../src/ui', () => ({ colors: {}, Pressable: (props: Action) => press(props) }));
+vi.mock('../src/ui', () => ({
+  colors: {},
+  Button: ({ label }: { label: string }) => label,
+  Pressable: (props: Action) => press(props),
+}));
 vi.mock('../src/screens/PickupTime', () => ({ PickupPicker: () => null }));
 vi.mock('../src/screens/market/ProductCard', () => ({ ProductPhoto: () => null }));
 
@@ -97,6 +101,8 @@ it('removes the last unlinked item without leaving a price or controls at 320px 
   await actions.load();
   const html = draw();
   expect(html).toContain('1,01 zł');
+  expect(html).toContain('Zwrot w 14 dni');
+  expect(html).toContain('Regulamin Market');
   expect(html).not.toContain(words.due);
   expect(
     view.mock.calls.find(([p]) => p.accessibilityLabel === 'Oil, West, 1,01 zł')?.[0].style,

@@ -199,7 +199,18 @@ test('After-visit purchase keeps pickup and opens the prefilled courier form', a
     addressLine: 'Polna 2',
     postalCode: '00-001',
   };
-  const product = { id: randomUUID(), name: 'Serum', priceGrosze: 4500, available: true };
+  const product = {
+    id: randomUUID(),
+    name: 'Serum',
+    priceGrosze: 4500,
+    checkoutSeller: {
+      legalName: 'Pracownia Próbna sp. z o.o.',
+      registrationCountry: 'PL',
+      registrationNumber: 'TEST-451',
+      legalAddress: 'Przykładowa 54, 00-001 Warszawa',
+    },
+    available: true,
+  };
   await page.route(endpoint, (route) =>
     route.fulfill({
       json: {
@@ -255,10 +266,15 @@ test('After-visit purchase keeps pickup and opens the prefilled courier form', a
   const used = page.getByTestId('used-products');
   await used.getByRole('button', { name: /Kup/ }).click();
   await expect(used.getByRole('radio', { name: 'Odbiór w salonie' })).toBeChecked();
-  await expect(
-    used.getByRole('button', { name: 'Zamów z płatnością przy odbiorze w salonie' }),
-  ).toBeVisible();
+  await expect(used.getByRole('button', { name: 'Zamawiam i płacę przy odbiorze' })).toBeVisible();
+  await expect(used.getByText(/Pracownia Próbna/)).toBeVisible();
+  await expect(used.getByText(/TEST-451/)).toBeVisible();
+  await used.getByText('Zwrot w 14 dni', { exact: true }).click();
+  await expect(used.getByText(/po zdjęciu plomby/)).toBeVisible();
   await used.getByRole('radio', { name: /Dostawa kurierem/ }).check();
+  await expect(used.getByText(/Przykładowa 54/)).toBeVisible();
+  await used.getByText('Regulamin Market', { exact: true }).click();
+  await expect(used.getByText(/VIBNI pośredniczy/)).toBeVisible();
   await expect(used.getByLabel('Imię i nazwisko')).toHaveValue('Anna');
   await expect(used.getByLabel('Telefon')).toHaveValue('+48600100200');
   await expect(used.getByLabel('Ulica i numer domu lub mieszkania')).toHaveValue('Polna 2');

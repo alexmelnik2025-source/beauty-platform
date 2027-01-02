@@ -1,3 +1,4 @@
+import { checkoutOffer, sellerForCheckout } from './checkout-seller';
 import { hashToken } from '../common/crypto';
 import { notFound } from '../common/app-exception';
 import type { Prisma, Recommendation, RecommendationItem } from '../generated/prisma/client';
@@ -131,13 +132,7 @@ async function offers(db: Db, ctx: Context, filter: Prisma.ProductWhereInput) {
       priceGrosze: true,
       stockQuantity: true,
       location: { select: { name: true, city: true } },
-      sellerOffer: {
-        select: {
-          sellerId: true,
-          variantId: true,
-          sellerLocation: { select: { seller: { select: { name: true } } } },
-        },
-      },
+      sellerOffer: checkoutOffer,
     },
     orderBy: [{ priceGrosze: 'asc' }, { id: 'asc' }],
   });
@@ -213,6 +208,7 @@ export async function clientPicks(db: Db, id: string, email: string) {
       currency: ctx.market.currency,
       items: rows.map((p) => ({
         ...pickView(p),
+        checkoutSeller: sellerForCheckout(p.sellerOffer),
         comparisons: others
           .filter((o) => o.sellerOffer?.variantId === p.sellerOffer?.variantId)
           .map(price),

@@ -1,3 +1,5 @@
+import { checkoutCopy } from '@beauty/api-client/checkout';
+import { CheckoutInfo } from './market/CheckoutInfo';
 import { memo, useEffect, useRef, useState } from 'react';
 import {
   FlatList,
@@ -865,19 +867,22 @@ export function CompletedVisitProducts({
               <View style={styles.choices}>
                 {p.description ? <Text style={styles.muted}>{p.description}</Text> : null}
                 {p.pickupStatus ? null : (
-                  <ProductActionButton
-                    kind="soft"
-                    lock={lock}
-                    api={api}
-                    t={t}
-                    refresh={refresh}
-                    label={words.pickup}
-                    a11yLabel={`${words.pickup}: ${p.name}`}
-                    action={async () => {
-                      await update(p.id, order(p.id, 'orderPickup'));
-                      setChoosing('');
-                    }}
-                  />
+                  <>
+                    <CheckoutInfo locale={locale} items={[p]} />
+                    <ProductActionButton
+                      kind="soft"
+                      lock={lock}
+                      api={api}
+                      t={t}
+                      refresh={refresh}
+                      label={checkoutCopy[locale].order}
+                      a11yLabel={`${checkoutCopy[locale].order}: ${p.name}`}
+                      action={async () => {
+                        await update(p.id, order(p.id, 'orderPickup'));
+                        setChoosing('');
+                      }}
+                    />
+                  </>
                 )}
                 {p.reservedForNext ? null : (
                   <ProductActionButton

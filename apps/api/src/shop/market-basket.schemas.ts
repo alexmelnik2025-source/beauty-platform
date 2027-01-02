@@ -1,3 +1,4 @@
+import { checkoutSeller } from './checkout-seller';
 import { z } from 'zod';
 import { localeSchema } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
@@ -51,6 +52,7 @@ const reason = z.enum([
 export type UnavailableReason = z.infer<typeof reason>;
 
 const line = z.strictObject({
+  checkoutSeller,
   marketOfferId: z.uuid(),
   catalogProductId: z.uuid().nullable(),
   name: z.string(),

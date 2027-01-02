@@ -33527,6 +33527,30 @@
         ],
         "additionalProperties": false
       },
+      "CheckoutSeller": {
+        "type": "object",
+        "properties": {
+          "legalName": {
+            "type": "string"
+          },
+          "registrationNumber": {
+            "type": "string"
+          },
+          "registrationCountry": {
+            "type": "string"
+          },
+          "legalAddress": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "legalName",
+          "registrationNumber",
+          "registrationCountry",
+          "legalAddress"
+        ],
+        "additionalProperties": false
+      },
       "ClientAccountDeleted": {
         "type": "object",
         "properties": {
@@ -47678,6 +47702,30 @@
                   "items": {
                     "type": "object",
                     "properties": {
+                      "checkoutSeller": {
+                        "type": "object",
+                        "properties": {
+                          "legalName": {
+                            "type": "string"
+                          },
+                          "registrationNumber": {
+                            "type": "string"
+                          },
+                          "registrationCountry": {
+                            "type": "string"
+                          },
+                          "legalAddress": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "legalName",
+                          "registrationNumber",
+                          "registrationCountry",
+                          "legalAddress"
+                        ],
+                        "additionalProperties": false
+                      },
                       "marketOfferId": {
                         "type": "string",
                         "format": "uuid",
@@ -47950,6 +47998,30 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "checkoutSeller": {
+                            "type": "object",
+                            "properties": {
+                              "legalName": {
+                                "type": "string"
+                              },
+                              "registrationNumber": {
+                                "type": "string"
+                              },
+                              "registrationCountry": {
+                                "type": "string"
+                              },
+                              "legalAddress": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "legalName",
+                              "registrationNumber",
+                              "registrationCountry",
+                              "legalAddress"
+                            ],
+                            "additionalProperties": false
+                          },
                           "marketOfferId": {
                             "type": "string",
                             "format": "uuid",
@@ -48257,6 +48329,30 @@
                     "variantLabel": {
                       "nullable": true,
                       "type": "string"
+                    },
+                    "checkoutSeller": {
+                      "type": "object",
+                      "properties": {
+                        "legalName": {
+                          "type": "string"
+                        },
+                        "registrationNumber": {
+                          "type": "string"
+                        },
+                        "registrationCountry": {
+                          "type": "string"
+                        },
+                        "legalAddress": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "legalName",
+                        "registrationNumber",
+                        "registrationCountry",
+                        "legalAddress"
+                      ],
+                      "additionalProperties": false
                     },
                     "comparisons": {
                       "type": "array",
@@ -48944,6 +49040,30 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "checkoutSeller": {
+                            "type": "object",
+                            "properties": {
+                              "legalName": {
+                                "type": "string"
+                              },
+                              "registrationNumber": {
+                                "type": "string"
+                              },
+                              "registrationCountry": {
+                                "type": "string"
+                              },
+                              "legalAddress": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "legalName",
+                              "registrationNumber",
+                              "registrationCountry",
+                              "legalAddress"
+                            ],
+                            "additionalProperties": false
+                          },
                           "marketOfferId": {
                             "type": "string",
                             "format": "uuid",
@@ -52710,6 +52830,30 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "checkoutSeller": {
+                            "type": "object",
+                            "properties": {
+                              "legalName": {
+                                "type": "string"
+                              },
+                              "registrationNumber": {
+                                "type": "string"
+                              },
+                              "registrationCountry": {
+                                "type": "string"
+                              },
+                              "legalAddress": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "legalName",
+                              "registrationNumber",
+                              "registrationCountry",
+                              "legalAddress"
+                            ],
+                            "additionalProperties": false
+                          },
                           "marketOfferId": {
                             "type": "string",
                             "format": "uuid",
@@ -55385,6 +55529,30 @@
                 "inMarketplace": {
                   "type": "boolean"
                 },
+                "checkoutSeller": {
+                  "type": "object",
+                  "properties": {
+                    "legalName": {
+                      "type": "string"
+                    },
+                    "registrationNumber": {
+                      "type": "string"
+                    },
+                    "registrationCountry": {
+                      "type": "string"
+                    },
+                    "legalAddress": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "legalName",
+                    "registrationNumber",
+                    "registrationCountry",
+                    "legalAddress"
+                  ],
+                  "additionalProperties": false
+                },
                 "marketOfferId": {
                   "description": "Use instead of the salon product ID for Market checkout",
                   "type": "string",
@@ -55599,6 +55767,30 @@
                           "instructions",
                           "manufacturer",
                           "responsiblePersonEU"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "checkoutSeller": {
+                        "type": "object",
+                        "properties": {
+                          "legalName": {
+                            "type": "string"
+                          },
+                          "registrationNumber": {
+                            "type": "string"
+                          },
+                          "registrationCountry": {
+                            "type": "string"
+                          },
+                          "legalAddress": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "legalName",
+                          "registrationNumber",
+                          "registrationCountry",
+                          "legalAddress"
                         ],
                         "additionalProperties": false
                       },
@@ -55973,6 +56165,30 @@
                     "instructions",
                     "manufacturer",
                     "responsiblePersonEU"
+                  ],
+                  "additionalProperties": false
+                },
+                "checkoutSeller": {
+                  "type": "object",
+                  "properties": {
+                    "legalName": {
+                      "type": "string"
+                    },
+                    "registrationNumber": {
+                      "type": "string"
+                    },
+                    "registrationCountry": {
+                      "type": "string"
+                    },
+                    "legalAddress": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "legalName",
+                    "registrationNumber",
+                    "registrationCountry",
+                    "legalAddress"
                   ],
                   "additionalProperties": false
                 },
@@ -65305,6 +65521,30 @@
                 },
                 "description": {
                   "type": "string"
+                },
+                "checkoutSeller": {
+                  "type": "object",
+                  "properties": {
+                    "legalName": {
+                      "type": "string"
+                    },
+                    "registrationNumber": {
+                      "type": "string"
+                    },
+                    "registrationCountry": {
+                      "type": "string"
+                    },
+                    "legalAddress": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "legalName",
+                    "registrationNumber",
+                    "registrationCountry",
+                    "legalAddress"
+                  ],
+                  "additionalProperties": false
                 },
                 "pickupStatus": {
                   "type": "string",

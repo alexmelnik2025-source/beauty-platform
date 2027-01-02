@@ -271,7 +271,7 @@ test('"Czym Cię stylizowaliśmy" in the client app (task Q3, screen C)', async 
     await putAside(used, 'Wosk matowy').click();
     await expect(used.getByText(description)).toBeVisible();
     await used
-      .getByRole('button', { name: 'Odłóż do odbioru w salonie: Wosk matowy', exact: true })
+      .getByRole('button', { name: 'Zamawiam i płacę przy odbiorze: Wosk matowy', exact: true })
       .click();
     await expect(used.getByText('Zamówiono. Odbiór i płatność w salonie.')).toBeVisible();
     await putAside(used, 'Pomada Reuzel różowa').click();

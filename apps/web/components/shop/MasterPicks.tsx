@@ -6,6 +6,8 @@ import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
 import { FieldError } from '../ui';
+import { checkoutCopy } from '@beauty/api-client/checkout';
+import { CheckoutInfo } from './CheckoutInfo';
 import { masterPicksWords } from './masterPicksWords';
 import { clockText, salonTag } from '@/lib/us';
 import { useSalonTag } from '../Session';
@@ -254,13 +256,14 @@ function PickOrder({ selection }: { selection: NonNullable<Picks['selection']> }
           ) : (
             (fallback ?? <p>{t.common.loading}</p>)
           )}
+          <CheckoutInfo items={chosen} />
           <button
             type="button"
             className="btn"
             disabled={busy || !slot}
             onClick={() => void order()}
           >
-            {w.order}
+            {checkoutCopy[locale].order}
           </button>
           <FieldError id="pick-order-error" text={error} />
         </>

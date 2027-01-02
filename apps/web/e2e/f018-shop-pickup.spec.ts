@@ -110,7 +110,7 @@ test('F018: client cancels a salon pickup and releases the last piece', async ({
     await button(date).click();
     const slot = day.slots[0];
     await button(slot.time).click();
-    await button('Zamów').click();
+    await button('Zamawiam i płacę przy odbiorze').click();
     await expect(page.getByRole('heading', { name: 'Zamówienie przyjęte' })).toBeVisible();
     await button('Moje zamówienia').click();
     await button(new RegExp('^' + location.name + ',')).click();
