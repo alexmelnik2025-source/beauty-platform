@@ -5,6 +5,7 @@ import { api, ApiError } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
 import { useSession, useSalonTag } from '../Session';
+import { BaseStockPanel } from './BaseStockPanel';
 import { useProductImport } from './useProductImport';
 import { ErrorBox, FieldError, Spinner } from '../ui';
 
@@ -523,6 +524,13 @@ function BaseCard({ base, onError }: { base: string; onError: (text: string) => 
           ) : null}
         </>
       )}
+      {configured && !editing ? (
+        <BaseStockPanel
+          key={`${status.lastSyncAt}.${status.lastImportAt}`}
+          base={base}
+          products={status.importedProducts}
+        />
+      ) : null}
       {configured && !editing ? (
         <OrdersToBase base={base} orders={status.orders} onSaved={load} />
       ) : null}

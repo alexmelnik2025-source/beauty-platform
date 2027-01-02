@@ -1319,6 +1319,8 @@ export const en: Dictionary = {
       correction: 'Changed by hand',
       write_off: 'Write-off',
       stocktake: 'Stocktake',
+      internal_use: 'Salon use',
+      internal_use_removed: 'Salon use undone',
     },
     historyRow: '{change} pcs → {after}',
     historyNotCounted: 'not counted',

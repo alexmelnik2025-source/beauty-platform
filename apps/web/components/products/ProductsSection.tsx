@@ -1,17 +1,21 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
 import { api, ApiError, apiResponse, newIdempotencyKey } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
 import { currencyLabel, formatPrice } from '@/lib/time';
 import { forOrder, orderText, toOrderNames } from '@/lib/to-order';
 import { parseBarcode } from '@/lib/barcode';
-import type { Product, ProductList, StockHistory } from '@/lib/types';
+import type { Product, ProductList, StockHistory, StockOrders } from '@/lib/types';
+import { orderedProducts, orderSuppliers, type OrderEdit } from '../../../shared/orderDraft';
 import { useSession, useClock, decimalMark, useSalonTag } from '../Session';
 import { ErrorBox, FieldError } from '../ui';
 import { parseTip as parseAmount } from '../calendar/TipField';
+import { DeliveryPrices } from './DeliveryDetails';
 import { DeliveryPanel } from './DeliveryPanel';
+import { InternalUsePanel, StockNumbers } from './InternalUsePanel';
+import { OrderPanel } from './OrderPanel';
 import { StocktakePanel } from './StocktakePanel';
 
 /** "" → null (not counted), "12" → 12; anything else → undefined (wrong). Task 430. */
@@ -100,6 +104,9 @@ export function useShopInventory(base: string) {
   const { location, role } = useSession();
   const [products, setProducts] = useState<Product[] | null>(null);
   const [held, setHeld] = useState(new Map<string, number>());
+  /** N71: pieces taken for work in the last 30 days, by product; whose "Do pracy" is open. */
+  const [inWork, setInWork] = useState(new Map<string, number>());
+  const [workOf, setWorkOf] = useState<string | null>(null);
   const pieceKeys = useRef(new Map<string, string>());
   const [adding, setAdding] = useState(false);
   const [inSalonShop, setInSalonShop] = useState(true);
@@ -175,6 +182,33 @@ export function useShopInventory(base: string) {
   /** Task 473: the order text being prepared (null = closed) and what copying it said. */
   const [order, setOrder] = useState<string | null>(null);
   const [orderStatus, setOrderStatus] = useState('');
+  /** N75: the order drafts and what is on the way, read when they are needed. */
+  const [orderPanel, setOrderPanel] = useState(false);
+  const [book, setBook] = useState<StockOrders | null>(null);
+  const [bookError, setBookError] = useState('');
+  const [bookAttempt, readBook] = useState(0);
+  const [orderEdits, setOrderEdits] = useState<Record<string, OrderEdit>>({});
+  const [receiving, setReceiving] = useState<string>();
+  const needsBook = orderPanel || delivery;
+  useEffect(() => {
+    if (!needsBook) return;
+    let live = true;
+    setBookError('');
+    api<StockOrders>(`${base}/stock-orders`).then(
+      (next) => live && setBook(next),
+      (cause) => live && setBookError(errorText(t, cause)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [base, needsBook, bookAttempt, t]);
+  const orderPlans = useMemo(
+    () =>
+      book && products
+        ? orderSuppliers(products, { sold30, work30: inWork, held }, book, orderEdits)
+        : [],
+    [book, products, sold30, inWork, held, orderEdits],
+  );
 
   const show = (list: Product[]) => {
     setProducts(list);
@@ -226,6 +260,7 @@ export function useShopInventory(base: string) {
       setSold30(new Map(list.sold30Days.map((x) => [x.productId, x.quantity])));
       setVat(list.productVatPercent ?? null);
       setHeld(new Map(list.reserved?.map((row) => [row.productId, row.quantity])));
+      setInWork(new Map(list.inWork30Days?.map((row) => [row.productId, row.quantity])));
       show(list.products);
     } catch (err) {
       setError(errorText(t, err));
@@ -402,6 +437,7 @@ export function useShopInventory(base: string) {
     ).values(),
   ].sort((a, b) => a.localeCompare(b));
   const csvFor = suppliers.includes(csvSupplier) ? csvSupplier : '';
+  const allOrdered = orderedProducts(orderPlans.map((x) => x.plan));
   const toOrder = (products ?? [])
     .map((x) => forOrder(x, held))
     .filter((x) => x.active && (x.lowStock || x.stockQuantity === 0));
@@ -727,6 +763,13 @@ export function useShopInventory(base: string) {
             {p.lowBadge}
           </span>
         ) : null}
+        {x.stockQuantity !== null ? (
+          <StockNumbers
+            toSell={forOrder(x, held).stockQuantity}
+            aside={held.get(x.id) ?? 0}
+            work={inWork.get(x.id) ?? 0}
+          />
+        ) : null}
         {pace(x) ? (
           <span className="small muted" data-testid="product-pace">
             {pace(x)}
@@ -848,6 +891,27 @@ export function useShopInventory(base: string) {
             <button
               type="button"
               className="link-btn small"
+              aria-expanded={workOf === x.id}
+              aria-label={`${p.atWork.give} — ${x.name}`}
+              onClick={() => setWorkOf(workOf === x.id ? null : x.id)}
+            >
+              {p.atWork.give}
+            </button>
+            {workOf === x.id ? (
+              <InternalUsePanel
+                base={base}
+                product={x}
+                toSell={forOrder(x, held).stockQuantity ?? 0}
+                work={inWork.get(x.id) ?? 0}
+                onSaved={() => {
+                  setWorkOf(null);
+                  void run(() => Promise.resolve());
+                }}
+              />
+            ) : null}
+            <button
+              type="button"
+              className="link-btn small"
               aria-expanded={writeOff.id === x.id}
               onClick={() =>
                 setWriteOff({ id: writeOff.id === x.id ? null : x.id, quantity: '', note: '' })
@@ -911,27 +975,60 @@ export function useShopInventory(base: string) {
           </>
         ) : null}
         {historyOf?.id === x.id ? (
-          <div style={{ flexBasis: '100%' }} data-testid="stock-history">
-            <h3 className="small">{p.historyFor.replace('{name}', x.name)}</h3>
-            {historyOf.rows.length === 0 ? (
-              <p className="small muted">{p.historyEmpty}</p>
-            ) : (
-              <ul className="small" style={{ margin: 0, paddingLeft: '1.2rem' }}>
-                {historyOf.rows.map((r) => (
-                  <li key={r.id}>
-                    {r.date} {clock(r.time)} · {p.historyKinds[r.kind]} ·{' '}
-                    {p.historyRow
-                      .replace('{change}', r.change > 0 ? `+${r.change}` : String(r.change))
-                      .replace(
-                        '{after}',
-                        r.quantityAfter === null ? p.historyNotCounted : String(r.quantityAfter),
-                      )}
-                    {r.byName ? ` · ${r.byName}` : ''}
-                    {r.note ? ` · ${r.note}` : ''}
-                  </li>
-                ))}
-              </ul>
-            )}
+          <div style={{ flexBasis: '100%' }}>
+            <DeliveryPrices key={x.purchasePriceGrosze} base={base} productId={x.id} />
+            <div data-testid="stock-history">
+              <h3 className="small">{p.historyFor.replace('{name}', x.name)}</h3>
+              {historyOf.rows.length === 0 ? (
+                <p className="small muted">{p.historyEmpty}</p>
+              ) : (
+                <ul className="small" style={{ margin: 0, paddingLeft: '1.2rem' }}>
+                  {historyOf.rows.map((r) => (
+                    <li key={r.id}>
+                      {r.date} {clock(r.time)} · {p.historyKinds[r.kind]} ·{' '}
+                      {p.historyRow
+                        .replace('{change}', r.change > 0 ? `+${r.change}` : String(r.change))
+                        .replace(
+                          '{after}',
+                          r.quantityAfter === null ? p.historyNotCounted : String(r.quantityAfter),
+                        )}
+                      {r.byName ? ` · ${r.byName}` : ''}
+                      {r.note ? ` · ${r.note}` : ''}
+                      {r.internalUse
+                        ? ` · ${p.atWork.forWhom}: ${r.internalUse.staffName ?? p.atWork.everyone}`
+                        : ''}
+                      {r.internalUse?.cancelled ? ` · ${p.atWork.undone}` : null}
+                      {r.internalUse && !r.internalUse.cancelled ? (
+                        <>
+                          {' '}
+                          <button
+                            type="button"
+                            className="link-btn small"
+                            disabled={busy}
+                            aria-label={`${p.atWork.undo} — ${p.atWork.give}, ${r.date} ${clock(r.time)}`}
+                            onClick={() => {
+                              const id = r.internalUse!.id;
+                              if (!window.confirm(fill(p.atWork.undoAsk, { n: String(-r.change) })))
+                                return;
+                              setRowError(null);
+                              void run(
+                                () =>
+                                  api(`${base}/products/internal-use/${id}/cancel`, {
+                                    method: 'POST',
+                                  }),
+                                (text) => setRowError({ id: x.id, text }),
+                              );
+                            }}
+                          >
+                            {p.atWork.undo}
+                          </button>
+                        </>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>{' '}
           </div>
         ) : null}
       </div>
@@ -952,6 +1049,13 @@ export function useShopInventory(base: string) {
   const tools = (
     <>
       <ErrorBox>{error}</ErrorBox>
+      {counted.length > 0 ? (
+        <StockNumbers
+          toSell={counted.reduce((n, x) => n + (forOrder(x, held).stockQuantity ?? 0), 0)}
+          aside={[...held.values()].reduce((n, pieces) => n + pieces, 0)}
+          work={[...inWork.values()].reduce((n, pieces) => n + pieces, 0)}
+        />
+      ) : null}
       {/* An opened list beside the buttons does not stretch them to its height. */}
       <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
         {products?.length ? (
@@ -963,6 +1067,7 @@ export function useShopInventory(base: string) {
               disabled={busy}
               onClick={() => {
                 setDelivery(!delivery);
+                setReceiving(undefined);
                 setDeliveryDone('');
               }}
             >
@@ -982,7 +1087,11 @@ export function useShopInventory(base: string) {
             </button>
           </>
         ) : null}
-        <details data-testid="products-order-panel">
+        <details
+          data-testid="products-order-panel"
+          style={orderPanel ? { flexBasis: '100%' } : undefined}
+          onToggle={(e) => e.target === e.currentTarget && setOrderPanel(e.currentTarget.open)}
+        >
           <summary>{p.orderList}</summary>
           {toOrder.length > 0 ? (
             <p className="note" role="status" data-testid="products-to-order">
@@ -999,7 +1108,34 @@ export function useShopInventory(base: string) {
               )}
             </p>
           ) : null}
-          {toOrder.length > 0 ? (
+          {book && products ? (
+            <OrderPanel
+              base={base}
+              suppliers={orderPlans}
+              sold30={sold30}
+              book={book}
+              edits={orderEdits}
+              onEdits={setOrderEdits}
+              onBook={setBook}
+              onReceive={(sent) => {
+                setReceiving(sent.id);
+                setDeliveryDone('');
+                setDelivery(true);
+              }}
+            />
+          ) : bookError ? (
+            <p>
+              <span className="field-error">{bookError}</span>{' '}
+              <button
+                type="button"
+                className="btn btn--quiet btn--small"
+                onClick={() => readBook((n) => n + 1)}
+              >
+                {t.common.retry}
+              </button>
+            </p>
+          ) : null}
+          {toOrder.length > 0 || allOrdered.products.length > 0 ? (
             <div data-testid="products-order">
               <button
                 type="button"
@@ -1010,11 +1146,16 @@ export function useShopInventory(base: string) {
                   setOrder(
                     order !== null
                       ? null
-                      : orderText(toOrder, sold30, {
-                          title: p.orderTitle,
-                          noSupplier: p.toOrderNoSupplier,
-                          pieces: p.orderPieces,
-                        }),
+                      : orderText(
+                          book ? allOrdered.products : toOrder,
+                          sold30,
+                          {
+                            title: p.orderTitle,
+                            noSupplier: p.toOrderNoSupplier,
+                            pieces: p.orderPieces,
+                          },
+                          allOrdered.pieces,
+                        ),
                   );
                 }}
               >
@@ -1138,6 +1279,9 @@ export function useShopInventory(base: string) {
       ) : null}
       {delivery && products && products.length > 0 ? (
         <DeliveryPanel
+          key={receiving ?? ''}
+          orders={book?.orders}
+          receive={receiving}
           held={held}
           base={base}
           products={products}
@@ -1145,6 +1289,8 @@ export function useShopInventory(base: string) {
           onSaved={(result) => {
             show(result.list);
             setDelivery(false);
+            setReceiving(undefined);
+            readBook((n) => n + 1);
             setOrder(null);
             setHistoryOf(null);
             setDeliveryDone(

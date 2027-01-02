@@ -1318,6 +1318,8 @@ export const et: Dictionary = {
       correction: 'Käsitsi muudatus',
       write_off: 'Mahakandmine',
       stocktake: 'Inventuur',
+      internal_use: 'Salongi tarbeks',
+      internal_use_removed: 'Salongi tarbeks – tühistatud',
     },
     historyRow: '{change} tk → {after}',
     historyNotCounted: 'ei arvestata',

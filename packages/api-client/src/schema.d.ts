@@ -2698,6 +2698,140 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/products/internal-use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** "Do pracy": what was taken for work in a month and what it cost */
+        get: operations["InternalUseController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/products/{productId}/internal-use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Do pracy": take pieces from the shelf for work
+         * @description N70. They leave the stock at once, so no shop sells them, and their purchase price of that day becomes the cost of materials. More than in stock → 409 OUT_OF_STOCK; put aside for clients → 409 PRODUCT_RESERVED; not counted → 409 NOT_COUNTED; an expired batch in stock → 409 LOT_EXPIRED.
+         */
+        post: operations["InternalUseController_take"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/products/internal-use/{useId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Do pracy": undo it — the pieces are back on the shelf
+         * @description Repeating is fine: they come back once. A product removed from the list since → 404.
+         */
+        post: operations["InternalUseController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/stock-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** "Zamówienie": the drafts and what is on the way */
+        get: operations["StockOrdersController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/stock-orders/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * "Zapisz": keep the draft for a supplier
+         * @description N75. One draft for each supplier. Saving the same again changes nothing. Somebody saved another one meanwhile → 409 STOCK_ORDER_CHANGED.
+         */
+        put: operations["StockOrdersController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/stock-orders/{orderId}/sent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Wysłane": a person says the order was sent to the supplier
+         * @description N75. Only a mark: the platform sends nothing. The pieces are on the way from now on. Repeating is fine. Nothing ordered → 409 STOCK_ORDER_EMPTY; another version → 409 STOCK_ORDER_CHANGED.
+         */
+        post: operations["StockOrdersController_sent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/stock-orders/{orderId}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A draft nobody needs, or the rest of an order that will not come
+         * @description Repeating is fine.
+         */
+        post: operations["StockOrdersController_close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/products": {
         parameters: {
             query?: never;
@@ -2794,9 +2928,29 @@ export interface paths {
         put?: never;
         /**
          * "Przyjmij dostawę": add the pieces that arrived, for many products at once
-         * @description Task 475. Owners and managers. Each number is added to what is in stock and written to "Historia magazynu" as a delivery, in one transaction. A product that did not count its pieces starts counting with these. More than 100000 in stock → 409 STOCK_LIMIT; a product of another salon or a missing one → 404; nothing is changed then.
+         * @description Task 475. Owners and managers. Each number is added to what is in stock and written to "Historia magazynu" as a delivery, in one transaction. A product that did not count its pieces starts counting with these. More than 100000 in stock → 409 STOCK_LIMIT; a product of another salon or a missing one → 404; nothing is changed then. N72: the supplier, prices, currency with its rate, transport, batch and expiry date may be added; a written price, with its part of the transport, becomes the purchase price of the product, and the delivery keeps it. N75: with `orderId` the pieces are taken off what is on the way; an order that is not on the way → 409 STOCK_ORDER_CHANGED.
          */
         post: operations["ProductsController_delivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/products/{productId}/purchase-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What one piece cost in the last deliveries
+         * @description N72. Owners, managers and whoever manages the shop. Only deliveries with a written price, newest first, at most 50; the cost includes the part of the transport and the rate of that day.
+         */
+        get: operations["ProductsController_purchasePrices"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5956,6 +6110,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/integrations/base/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * N67: who counts the goods, what waits for Base and which counts differ
+         * @description Reads only the salon’s own records, never Base. 409 BASE_NOT_CONNECTED.
+         */
+        get: operations["BaseCountsController_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/integrations/base/stock/master": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * "Kto liczy towar": Base or VIBNI
+         * @description base: a renewal takes over the count of Base with the movements it does not know yet. vibni: the count of the salon stays and a different one in Base waits for a person. Changes no count. 409 BASE_STOCK_DIFFERENCES when going back to base with counts still to choose.
+         */
+        put: operations["BaseCountsController_master"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/integrations/base/stock/{productId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Wybierz": whose count of this product is right
+         * @description base: the salon takes the count of Base (a "correction" in the history). vibni: the salon keeps its own and the difference joins the queue for Base. 409 STOCK_CHANGED when the counts are not the ones sent. Nothing happens when the counts agree, so a repeat is safe.
+         */
+        post: operations["BaseCountsController_resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/shop/integrations/feed": {
         parameters: {
             query?: never;
@@ -7790,6 +8004,49 @@ export interface components {
                 importedProductId: string | null;
                 /** @description The platform card with the same EAN; null = a new card will be made */
                 catalogProductId: string | null;
+            }[];
+        };
+        BaseStock: {
+            /**
+             * @description "Kto liczy towar": whose count wins when they differ
+             * @enum {string}
+             */
+            master: "base" | "vibni";
+            /** @description false = nothing is sent to Base yet, the queue only shows what would be */
+            sending: boolean;
+            /** @description Movements Base does not know yet */
+            waiting: number;
+            /** @description At most 50 that wait and the last 10 that are done, newest first */
+            queue: {
+                id: string;
+                productId: string;
+                name: string;
+                /** @enum {string} */
+                kind: "sale" | "sale_removed" | "delivery" | "correction" | "write_off" | "stocktake" | "internal_use" | "internal_use_removed";
+                change: number;
+                /** Format: date-time */
+                at: string;
+                /**
+                 * @description inBase = the count of Base already had it, nothing was sent
+                 * @enum {string}
+                 */
+                status: "waiting" | "sent" | "inBase";
+                attempts: number;
+                /** @description What Base said at the last renewal; null = not compared yet */
+                baseBefore: number | null;
+                /** @description What Base is to have afterwards */
+                target: number | null;
+            }[];
+            /** @description "Nie zgadza się": nothing changes until a person chooses */
+            differences: {
+                productId: string;
+                name: string;
+                /** @description On the shelf by the salon */
+                vibni: number;
+                /** @description On the shelf by Base, with what it does not know yet counted in */
+                base: number;
+                /** Format: date-time */
+                checkedAt: string;
             }[];
         };
         BaseSyncRun: {
@@ -11243,6 +11500,115 @@ export interface components {
                 endAt: string;
             }[];
         };
+        InternalUseResult: {
+            use: {
+                id: string;
+                /** @description null when the product was removed later */
+                productId: string | null;
+                /** @description The name at that time */
+                name: string;
+                quantity: number;
+                /** @description For whom; null = for everybody */
+                staffId: string | null;
+                staffName: string | null;
+                /** @description quantity × the purchase price of that day; null = it was not written then */
+                costGrosze: number | null;
+                currency: string | null;
+                /** Format: date-time */
+                at: string;
+                /** @description The day in the salon’s own time, YYYY-MM-DD */
+                date: string;
+                /** @description HH:MM in the salon’s own time */
+                time: string;
+                /** @description Who took them; null when unknown */
+                byName: string | null;
+                /**
+                 * Format: date-time
+                 * @description When it was undone; null = it stands
+                 */
+                cancelledAt: string | null;
+            };
+            /** @description The product after the change */
+            product: {
+                /** @enum {string} */
+                status?: "draft" | "active";
+                canPublishToMarket?: boolean;
+                /**
+                 * @description Stock source for Base products in the shop manager’s product list
+                 * @enum {string}
+                 */
+                baseStockMode?: "manual" | "base";
+                variantLabel?: string | null;
+                sku?: string | null;
+                weightGrams?: number | null;
+                compareAtPriceGrosze?: number | null;
+                courier?: boolean | null;
+                id: string;
+                name: string;
+                /** @description Price of one, in hundredths of the salon currency */
+                priceGrosze: number;
+                /** @description false = no longer sold; kept for the history of sales */
+                active: boolean;
+                /** @description Pieces in stock (task 429); null = the salon does not count them */
+                stockQuantity: number | null;
+                /** @description "Kończy się" at this many pieces or fewer (task 433); null = the product has no level of its own */
+                lowStockAt: number | null;
+                /** @description The level in use: the product’s own lowStockAt, or else the one of the salon; null = no warning. Read only */
+                effectiveLowStockAt: number | null;
+                /** @description The salon counts the pieces and there are effectiveLowStockAt or fewer left (task 433) */
+                lowStock: boolean;
+                /** @description "Cena zakupu" — what the salon pays for one, without VAT when the salon pays VAT (task 448); null = not written, and always null for a specialist */
+                purchasePriceGrosze: number | null;
+                /** @description "Dostawca" — whom the salon orders it from (task 462); null = not written */
+                supplier: string | null;
+                /** @description "Kod kreskowy" — the code on the package, capital letters (task 520); null = not written */
+                barcode: string | null;
+                /** @description Task Q3: the card of this product in the platform catalogue ("Sklep"); null = not in the catalogue */
+                catalogProductId: string | null;
+                /** @description Task Q3: "Produkty salonu" — clients see it on the salon’s booking page */
+                inSalonShop: boolean;
+                /** @description Task Q3: "Sprzedawaj też online w Sklepie" — every client of the platform sees it in the "Sklep" tab */
+                inMarketplace: boolean;
+            };
+        };
+        InternalUses: {
+            /** @description YYYY-MM */
+            month: string;
+            /** @description The currency of `costGrosze` */
+            currency: string;
+            /** @description Cost of materials of the month: every piece once, on the day it was taken for work. Undone in the same month it disappears; undone later it lowers the month it was undone in */
+            costGrosze: number;
+            /** @description Pieces that stand, but had no purchase price (or one in another currency) */
+            piecesWithoutCost: number;
+            /** @description Taken or undone in the month, newest first */
+            uses: {
+                id: string;
+                /** @description null when the product was removed later */
+                productId: string | null;
+                /** @description The name at that time */
+                name: string;
+                quantity: number;
+                /** @description For whom; null = for everybody */
+                staffId: string | null;
+                staffName: string | null;
+                /** @description quantity × the purchase price of that day; null = it was not written then */
+                costGrosze: number | null;
+                currency: string | null;
+                /** Format: date-time */
+                at: string;
+                /** @description The day in the salon’s own time, YYYY-MM-DD */
+                date: string;
+                /** @description HH:MM in the salon’s own time */
+                time: string;
+                /** @description Who took them; null when unknown */
+                byName: string | null;
+                /**
+                 * Format: date-time
+                 * @description When it was undone; null = it stands
+                 */
+                cancelledAt: string | null;
+            }[];
+        };
         InvibFeed: {
             items: {
                 id: string;
@@ -13790,6 +14156,12 @@ export interface components {
                 /** @description Pieces sold */
                 quantity: number;
             }[];
+            /** @description N70 "W pracy": pieces taken for work in the last 30 days and not taken back, by product; products with none are left out */
+            inWork30Days?: {
+                productId: string;
+                /** @description Pieces taken for work */
+                quantity: number;
+            }[];
             /** @description Pieces clients put aside for visits that still count (confirmed or came), by product — the same pieces the reservations keep from others; products with none are left out */
             reserved: {
                 productId: string;
@@ -14427,6 +14799,27 @@ export interface components {
             windowFrom: string | null;
             /** @description HH:MM in the salon time zone; null = whole day */
             windowTo: string | null;
+        };
+        PurchasePrices: {
+            /** @description The salon’s currency, of `unitCostGrosze` */
+            currency: string;
+            prices: {
+                id: string;
+                /** Format: date-time */
+                at: string;
+                /** @description The day in the salon’s own time, YYYY-MM-DD */
+                date: string;
+                supplier: string | null;
+                quantity: number;
+                /** @description As on the invoice, in `priceCurrency` */
+                unitPriceGrosze: number;
+                priceCurrency: string;
+                exchangeRate: number | null;
+                /** @description One piece with its part of the transport, in the salon’s currency */
+                unitCostGrosze: number;
+                /** @description Against the delivery before; null for the first one */
+                changePercent: number | null;
+            }[];
         };
         PushPublicKey: {
             /** @description null: push messages are off on this server */
@@ -16299,10 +16692,10 @@ export interface components {
             movements: {
                 id: string;
                 /**
-                 * @description sale — sold at a visit; sale_removed — a sale removed, pieces back; delivery — "Dostawa"; correction — the number written by hand; write_off — "Odpis" (task 443); stocktake — "Inwentaryzacja", the pieces counted on the shelf (task 456)
+                 * @description sale — sold at a visit; sale_removed — a sale removed, pieces back; delivery — "Dostawa"; correction — the number written by hand; write_off — "Odpis" (task 443); stocktake — "Inwentaryzacja", the pieces counted on the shelf (task 456); internal_use — "Do pracy", pieces taken for work; internal_use_removed — taken back (N70)
                  * @enum {string}
                  */
-                kind: "sale" | "sale_removed" | "delivery" | "correction" | "write_off" | "stocktake";
+                kind: "sale" | "sale_removed" | "delivery" | "correction" | "write_off" | "stocktake" | "internal_use" | "internal_use_removed";
                 /** @description Pieces added (+) or taken (−) */
                 change: number;
                 /** @description Pieces in stock after the change; null = the salon stopped counting */
@@ -16317,6 +16710,51 @@ export interface components {
                 byName: string | null;
                 /** @description Why — for a write-off (task 443); otherwise null */
                 note: string | null;
+                /** @description "Do pracy" (N70): only at internal_use; its id undoes it */
+                internalUse?: {
+                    id: string;
+                    /** @description For whom; null = for everybody */
+                    staffName: string | null;
+                    cancelled: boolean;
+                };
+            }[];
+        };
+        StockOrders: {
+            /** @description The drafts (one for each supplier) and the orders on the way, newest first */
+            orders: {
+                id: string;
+                supplier: string | null;
+                /** @enum {string} */
+                status: "draft" | "sent";
+                version: number;
+                leadDays: number;
+                reserveWeeks: number;
+                /** Format: date-time */
+                updatedAt: string;
+                /**
+                 * Format: date-time
+                 * @description When a person said it was sent
+                 */
+                sentAt: string | null;
+                items: {
+                    /** @description null when the product was removed later */
+                    productId: string | null;
+                    name: string;
+                    quantity: number;
+                    /** @description Pieces that already came with deliveries of this order */
+                    received: number;
+                }[];
+            }[];
+            /** @description Products that come in boxes */
+            packs: {
+                productId: string;
+                packSize: number;
+            }[];
+            /** @description As in the last order of each supplier */
+            terms: {
+                supplier: string | null;
+                leadDays: number;
+                reserveWeeks: number;
             }[];
         };
         Stocktake: {
@@ -22332,6 +22770,200 @@ export interface operations {
             };
         };
     };
+    InternalUseController_list: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalUses"];
+                };
+            };
+        };
+    };
+    InternalUseController_take: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                locationId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    quantity: number;
+                    staffId?: string | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalUseResult"];
+                };
+            };
+        };
+    };
+    InternalUseController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                useId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalUseResult"];
+                };
+            };
+        };
+    };
+    StockOrdersController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockOrders"];
+                };
+            };
+        };
+    };
+    StockOrdersController_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The version of the draft on the screen; null = there was no draft yet */
+                    version: number | null;
+                    /** @description null = products without one */
+                    supplier: string | null;
+                    /** @description How many days a delivery takes */
+                    leadDays: number;
+                    /** @description For how many weeks more */
+                    reserveWeeks: number;
+                    items: {
+                        /** Format: uuid */
+                        productId: string;
+                        /** @description 0 = the person does not want it, whatever is suggested */
+                        quantity: number;
+                    }[];
+                    /** @description Pieces in a box of a product; null = sold to the salon one by one */
+                    packs?: {
+                        /** Format: uuid */
+                        productId: string;
+                        packSize: number | null;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockOrders"];
+                };
+            };
+        };
+    };
+    StockOrdersController_sent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The version on the screen; another one in the salon → 409 STOCK_ORDER_CHANGED */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockOrders"];
+                };
+            };
+        };
+    };
+    StockOrdersController_close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockOrders"];
+                };
+            };
+        };
+    };
     ProductsController_list: {
         parameters: {
             query?: never;
@@ -22549,7 +23181,26 @@ export interface operations {
                         /** Format: uuid */
                         productId: string;
                         quantity: number;
+                        /** @description One piece as on the invoice, without VAT, in `currency` */
+                        unitPriceGrosze?: number | null;
+                        lotCode?: string | null;
+                        expiresOn?: string | null;
                     }[];
+                    /**
+                     * Format: uuid
+                     * @description N75: the order it came from: these pieces are no longer on the way
+                     */
+                    orderId?: string;
+                    supplier?: string | null;
+                    /**
+                     * @description Of the prices and the transport; left out = the salon’s own
+                     * @enum {string}
+                     */
+                    currency?: "PLN" | "EUR" | "CZK" | "HUF" | "RON" | "SEK" | "DKK" | "NOK" | "CHF" | "GBP" | "ALL" | "TRY" | "MKD" | "RSD" | "BAM" | "MDL" | "UAH" | "GEL" | "AMD" | "AZN" | "KZT" | "KGS" | "UZS" | "TJS" | "TMT" | "BYN" | "RUB" | "USD";
+                    /** @description The salon’s currency for one unit of `currency`, as written that day */
+                    exchangeRate?: number;
+                    /** @description The transport of the whole delivery, shared by the pieces that have a price */
+                    shippingGrosze?: number | null;
                 };
             };
         };
@@ -22560,6 +23211,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockDelivery"];
+                };
+            };
+        };
+    };
+    ProductsController_purchasePrices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchasePrices"];
                 };
             };
         };
@@ -28108,6 +28781,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BaseIntegration"];
+                };
+            };
+        };
+    };
+    BaseCountsController_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseStock"];
+                };
+            };
+        };
+    };
+    BaseCountsController_master: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    master: "base" | "vibni";
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseStock"];
+                };
+            };
+        };
+    };
+    BaseCountsController_resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    use: "base" | "vibni";
+                    vibni: number;
+                    base: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseStock"];
                 };
             };
         };

@@ -1312,6 +1312,8 @@ export const cs: Dictionary = {
       correction: 'Ruční změna',
       write_off: 'Odpis',
       stocktake: 'Inventura',
+      internal_use: 'Do provozu',
+      internal_use_removed: 'Do provozu – zrušeno',
     },
     historyRow: '{change} ks → {after}',
     historyNotCounted: 'nepočítáme',

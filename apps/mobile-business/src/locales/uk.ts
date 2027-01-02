@@ -1317,6 +1317,8 @@ export const uk: Dictionary = {
       correction: 'Зміна вручну',
       write_off: 'Списання',
       stocktake: 'Інвентаризація',
+      internal_use: 'У роботу',
+      internal_use_removed: 'У роботу – скасовано',
     },
     historyRow: '{change} шт. → {after}',
     historyNotCounted: 'не рахуємо',

@@ -1315,6 +1315,8 @@ export const sl: Dictionary = {
       correction: 'Ročna sprememba',
       write_off: 'Odpis',
       stocktake: 'Inventura',
+      internal_use: 'Za delo',
+      internal_use_removed: 'Za delo – preklicano',
     },
     historyRow: '{change} kos. → {after}',
     historyNotCounted: 'ne štejemo',

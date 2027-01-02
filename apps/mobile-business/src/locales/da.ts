@@ -1317,6 +1317,8 @@ export const da: Dictionary = {
       correction: 'Rettet manuelt',
       write_off: 'Afskrivning',
       stocktake: 'Optælling',
+      internal_use: 'Til brug i salonen',
+      internal_use_removed: 'Brug i salonen fortrudt',
     },
     historyRow: '{change} stk. → {after}',
     historyNotCounted: 'tælles ikke',

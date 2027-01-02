@@ -182,7 +182,7 @@ it('removes checkout when the last piece is taken out of the cart', async () => 
   const labels = [...controls]
     .filter((c) => c.accessibilityRole === 'button')
     .map((c) => c.accessibilityLabel);
-  expect(labels.sort()).toEqual(['‹ ' + t.shop.title, addWax, addOil].sort());
+  expect(labels.sort()).toEqual(['‹ ' + t.shop.title, 'Skanuj', addWax, addOil].sort());
   expect(button(addOil)?.accessibilityState?.disabled).toBe(false);
   expect(sell).not.toHaveBeenCalled();
 });

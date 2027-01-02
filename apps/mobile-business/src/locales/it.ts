@@ -1321,6 +1321,8 @@ export const it: Dictionary = {
       correction: 'Modifica manuale',
       write_off: 'Scarico',
       stocktake: 'Inventario',
+      internal_use: 'Uso in salone',
+      internal_use_removed: 'Uso in salone annullato',
     },
     historyRow: '{change} pz → {after}',
     historyNotCounted: 'non conteggiato',

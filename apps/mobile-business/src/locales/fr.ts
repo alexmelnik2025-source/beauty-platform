@@ -1327,6 +1327,8 @@ export const fr: Dictionary = {
       correction: 'Modification manuelle',
       write_off: 'Sortie de stock',
       stocktake: 'Inventaire',
+      internal_use: 'Usage au salon',
+      internal_use_removed: 'Usage au salon annulé',
     },
     historyRow: '{change} u. → {after}',
     historyNotCounted: 'non suivi',

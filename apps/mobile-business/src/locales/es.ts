@@ -1335,6 +1335,8 @@ export const es: Dictionary = {
       correction: 'Ajuste manual',
       write_off: 'Baja',
       stocktake: 'Recuento',
+      internal_use: 'Para uso del salón',
+      internal_use_removed: 'Uso del salón anulado',
     },
     historyRow: '{change} uds. → {after}',
     historyNotCounted: 'sin contar',

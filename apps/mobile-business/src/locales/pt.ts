@@ -1350,6 +1350,8 @@ export const pt: Dictionary = {
       correction: 'Ajuste manual',
       write_off: 'Abate',
       stocktake: 'Inventário',
+      internal_use: 'Para uso no salão',
+      internal_use_removed: 'Uso no salão anulado',
     },
     historyRow: '{change} un. → {after}',
     historyNotCounted: 'sem contagem',

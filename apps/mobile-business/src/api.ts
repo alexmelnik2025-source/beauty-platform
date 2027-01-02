@@ -19,9 +19,13 @@ import type {
   CatalogSearch,
   Product,
   ProductList,
+  PurchasePrices,
+  StockOrders,
+  BaseStock,
   SalonReport,
   StockHistory,
   Stocktake,
+  InternalUseResult,
   StockDelivery,
   StaffCommissions,
   TillCheck,
@@ -312,9 +316,13 @@ export type {
   CatalogSearch,
   Product,
   ProductList,
+  PurchasePrices,
+  StockOrders,
+  BaseStock,
   SalonReport,
   StockHistory,
   Stocktake,
+  InternalUseResult,
   StockDelivery,
   StaffCommissions,
   TillCheck,
@@ -416,6 +424,15 @@ interface ApiSession {
   refreshing?: Promise<boolean>;
   /** The phone could not save this refresh token: it works until the app is closed. */
   unsavedToken?: string;
+}
+
+/** One line of a delivery; the price, batch and expiry date only when written. */
+export interface DeliveryItem {
+  productId: string;
+  quantity: number;
+  unitPriceGrosze?: number;
+  lotCode?: string;
+  expiresOn?: string;
 }
 
 export class BusinessApi {
@@ -1407,6 +1424,39 @@ export class BusinessApi {
     );
   }
 
+  /** N67: who counts the goods, what waits for Base and which counts differ. */
+  baseStock(orgId: string, locationId: string): Promise<BaseStock> {
+    return this.authed<BaseStock>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/shop/integrations/base/stock`,
+    );
+  }
+
+  baseStockMaster(
+    orgId: string,
+    locationId: string,
+    master: BaseStock['master'],
+  ): Promise<BaseStock> {
+    return this.authed<BaseStock>(
+      'PUT',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/shop/integrations/base/stock/master`,
+      { master },
+    );
+  }
+
+  resolveBaseStock(
+    orgId: string,
+    locationId: string,
+    productId: string,
+    choice: { use: 'base' | 'vibni'; vibni: number; base: number },
+  ): Promise<BaseStock> {
+    return this.authed<BaseStock>(
+      'POST',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/shop/integrations/base/stock/${enc(productId)}/resolve`,
+      choice,
+    );
+  }
+
   /**
    * Task 439: "Dostawa" — the pieces that arrived are added to the stock by the server in one
    * step (a product that did not count its pieces starts counting). Owners and managers.
@@ -1459,6 +1509,33 @@ export class BusinessApi {
     });
   }
 
+  /** N71 "Do pracy": pieces leave the shelf for work; `staffId` null = for everybody. */
+  internalUse(
+    orgId: string,
+    locationId: string,
+    productId: string,
+    use: { quantity: number; staffId: string | null },
+    idempotencyKey: string,
+  ): Promise<InternalUseResult> {
+    return this.withSession(() => {
+      const init = this.requestInit('POST', use, true);
+      init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/${enc(productId)}/internal-use`,
+        init,
+        readJson<InternalUseResult>,
+      );
+    });
+  }
+
+  /** N71: taken by mistake; the pieces come back once, however often it is asked. */
+  cancelInternalUse(orgId: string, locationId: string, useId: string): Promise<InternalUseResult> {
+    return this.authed<InternalUseResult>(
+      'POST',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/internal-use/${enc(useId)}/cancel`,
+    );
+  }
+
   /** Task 458: "Inwentaryzacja" — the pieces counted on the shelf replace what was written. */
   stocktake(
     orgId: string,
@@ -1481,11 +1558,13 @@ export class BusinessApi {
   delivery(
     orgId: string,
     locationId: string,
-    items: { productId: string; quantity: number }[],
+    items: DeliveryItem[],
     idempotencyKey?: string,
+    /** N73: the supplier, the currency with its rate and the transport, when written. */
+    extra?: object,
   ): Promise<StockDelivery> {
     return this.withSession(() => {
-      const init = this.requestInit('POST', { items }, true);
+      const init = this.requestInit('POST', { items, ...extra }, true);
       if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
       return this.receive(
         `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/delivery`,
@@ -1493,6 +1572,45 @@ export class BusinessApi {
         readJson<StockDelivery>,
       );
     });
+  }
+
+  /** N75: the order drafts and what is on the way. */
+  stockOrders(orgId: string, locationId: string, signal?: AbortSignal): Promise<StockOrders> {
+    return this.authed<StockOrders>('GET', stockOrdersPath(orgId, locationId), undefined, signal);
+  }
+
+  saveStockOrder(orgId: string, locationId: string, order: object): Promise<StockOrders> {
+    return this.authed<StockOrders>('PUT', stockOrdersPath(orgId, locationId) + '/draft', order);
+  }
+
+  /** Only a mark: a person sent the order to the supplier. */
+  stockOrderSent(
+    orgId: string,
+    locationId: string,
+    orderId: string,
+    version: number,
+  ): Promise<StockOrders> {
+    return this.authed<StockOrders>(
+      'POST',
+      `${stockOrdersPath(orgId, locationId)}/${enc(orderId)}/sent`,
+      { version },
+    );
+  }
+
+  closeStockOrder(orgId: string, locationId: string, orderId: string): Promise<StockOrders> {
+    return this.authed<StockOrders>(
+      'POST',
+      `${stockOrdersPath(orgId, locationId)}/${enc(orderId)}/close`,
+      {},
+    );
+  }
+
+  /** N73: what one piece cost in the last deliveries with a price. */
+  purchasePrices(orgId: string, locationId: string, productId: string): Promise<PurchasePrices> {
+    return this.authed<PurchasePrices>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/${enc(productId)}/purchase-prices`,
+    );
   }
 
   stockHistory(orgId: string, locationId: string, productId: string): Promise<StockHistory> {
@@ -3771,6 +3889,8 @@ function apiError(status: number, data: unknown): ApiError {
 }
 
 const enc = encodeURIComponent;
+const stockOrdersPath = (org: string, loc: string) =>
+  `/v1/organizations/${enc(org)}/locations/${enc(loc)}/stock-orders`;
 const promoPath = (org: string, loc: string) =>
   `/v1/organizations/${enc(org)}/locations/${enc(loc)}/promo-codes`;
 const shippingOrdersPath = (org: string, loc: string) =>

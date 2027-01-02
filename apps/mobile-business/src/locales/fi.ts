@@ -1323,6 +1323,8 @@ export const fi: Dictionary = {
       correction: 'Muutettu käsin',
       write_off: 'Poisto',
       stocktake: 'Inventaario',
+      internal_use: 'Liikkeen käyttöön',
+      internal_use_removed: 'Liikkeen käyttöön – peruttu',
     },
     historyRow: '{change} kpl → {after}',
     historyNotCounted: 'ei lasketa',

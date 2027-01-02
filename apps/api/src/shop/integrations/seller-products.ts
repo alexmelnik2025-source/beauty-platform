@@ -14,7 +14,7 @@ import {
 } from '../catalog-ean';
 import { offerFields } from '../import-fields';
 import { clientShopOpened, productMarket } from '../country-settings';
-import { confirmStock, stockInputs, stockPlan, type StockInputs } from './base-stock';
+import { confirmStock, recordGap, stockInputs, stockPlan, type StockInputs } from './base-stock';
 import { lockConnection } from './sync-runs';
 
 /**
@@ -195,7 +195,7 @@ export async function upsertSellerProduct(
   const p = { ...input, ean };
   // Another import may make the same card or product at this moment: the next try finds it.
   return serializable(prisma, async (tx) => {
-    if (base) await lockConnection(tx, base.id);
+    const connection = base && (await lockConnection(tx, base.id));
     const codes = p.ean ? gtinCodes(p.ean) : [];
     // A different source can already own this barcode in the same salon.
     const existing =
@@ -273,6 +273,11 @@ export async function upsertSellerProduct(
       await rememberEan(tx, catalogProductId, found?.matchedEan ?? p.ean, p);
     // A repeat import uses the same adjustments as the scheduler, without sending.
     let stockQuantity = p.stockQuantity;
+    let expected: number | undefined;
+    const salonCounts = connection?.stockMaster === 'vibni';
+    // Where the salon counts, joining its own product to Base keeps its count.
+    if (salonCounts && existing && existing.stockQuantity !== null)
+      stockQuantity = existing.stockQuantity;
     if (base && existing?.externalRef === p.externalRef) {
       const current = await tx.product.findUniqueOrThrow({
         where: { id: existing.id },
@@ -281,11 +286,12 @@ export async function upsertSellerProduct(
       const plan = stockPlan(
         base.stockBefore.get(existing.id),
         current,
-        base,
+        { ...base, stockMaster: connection?.stockMaster },
         p.stockQuantity,
         base.writesEnabled,
       );
       stockQuantity = plan.stock;
+      expected = plan.expected;
       if (plan.covered) await confirmStock(tx, plan.covered);
     }
     const data = {
@@ -320,6 +326,15 @@ export async function upsertSellerProduct(
         await tx.product.update({ where: { id: existing.id }, data: changes });
       }
       await managed.record(existing.id, data);
+      if (base && p.stockQuantity !== null)
+        await recordGap(
+          tx,
+          existing.id,
+          base.id,
+          p.stockQuantity,
+          changes.stockQuantity === undefined ? existing.stockQuantity : changes.stockQuantity,
+          expected ?? (salonCounts ? p.stockQuantity : undefined),
+        );
       if (changes.stockQuantity !== undefined && existing.stockQuantity !== changes.stockQuantity) {
         await stockMoved(
           tx,

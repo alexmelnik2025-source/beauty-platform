@@ -149,7 +149,11 @@ function mount(products: Partial<Product>[], expandedId: string | null = null) {
   act(() =>
     root.render(
       createElement(ProductListSection, {
-        api: { updateProduct, products: read } as unknown as BusinessApi,
+        api: {
+          updateProduct,
+          products: read,
+          stockHistory: () => Promise.resolve({ movements: [] }),
+        } as unknown as BusinessApi,
         t,
         locale: 'pl',
         salon,
@@ -239,14 +243,14 @@ it('does not present a partial valuation as the stock value', () => {
 it('requires an explicit price when editing an incomplete response', () => {
   const { priceGrosze: _price, ...partial } = wax;
   mount([partial], wax.id);
-  act(() => press(t.products.change));
+  act(() => press(fill(t.products.changeFor, { name: wax.name })));
   expect(find(t.products.save)?.disabled).toBe(true);
 });
 
 it('preserves a real zero price, submits once per double tap and allows retry after rejection', async () => {
   const { updateProduct, onReload } = mount([{ ...wax, priceGrosze: 0 }], wax.id);
   updateProduct.mockRejectedValueOnce(new ApiError(400, 'Invalid'));
-  act(() => press(t.products.change));
+  act(() => press(fill(t.products.changeFor, { name: wax.name })));
   await act(async () => {
     press(t.products.save);
     press(t.products.save);
@@ -272,7 +276,7 @@ it('does not publish a late verification after leaving an uncertain save', async
       resolve = done;
     }),
   );
-  act(() => press(t.products.change));
+  act(() => press(fill(t.products.changeFor, { name: wax.name })));
   await act(async () => press(t.products.save));
   expect(find(t.products.save)?.disabled).toBe(true);
   act(() => press(t.day.refresh));
@@ -288,7 +292,7 @@ const stockField = () =>
 
 it('changes the number of pieces with − and +, and sends it only when it was changed', async () => {
   const { updateProduct } = mount([{ ...wax, stockQuantity: 1 }], wax.id);
-  act(() => press(t.products.change));
+  act(() => press(fill(t.products.changeFor, { name: wax.name })));
   expect(stockField().value).toBe('1');
   await act(async () => press(t.products.save));
   expect(updateProduct).toHaveBeenLastCalledWith(
@@ -297,7 +301,7 @@ it('changes the number of pieces with − and +, and sends it only when it was c
     'wax',
     expect.not.objectContaining({ stockQuantity: expect.anything() }),
   );
-  act(() => press(t.products.change));
+  act(() => press(fill(t.products.changeFor, { name: wax.name })));
   act(() => press(words.fewer));
   expect(stockField().value).toBe('0');
   expect(find(words.fewer)?.disabled).toBe(true);
@@ -314,7 +318,7 @@ it('changes the number of pieces with − and +, and sends it only when it was c
 
 it('starts counting a product that was not counted and does not go past the limit', () => {
   mount([{ ...wax, stockQuantity: null }], wax.id);
-  act(() => press(t.products.change));
+  act(() => press(fill(t.products.changeFor, { name: wax.name })));
   expect(stockField().value).toBe('');
   expect(find(words.fewer)?.disabled).toBe(true);
   act(() => press(words.moreStock));

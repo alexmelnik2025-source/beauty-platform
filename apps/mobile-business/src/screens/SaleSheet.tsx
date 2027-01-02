@@ -23,11 +23,13 @@ import {
   type CartLine,
 } from '../counterSale';
 import { fill, type Dictionary } from '../i18n';
+import { byCode } from '../scan';
 import { splitVolume } from '../productVolume';
 import { saleStockNote, type VisitSaleProduct } from '../stock';
 import { Button, colors, ErrorText, Pressable } from '../ui';
 import { selectableProducts } from './CounterProductList';
 import { counterSaleWords } from './counterSaleWords';
+import { ProductScanner } from './ProductScanner';
 import { ProductPhoto, SheetHandle } from './SaleProductRow';
 import type { SalonChoice } from './SalonsScreen';
 import { saleProductsWords } from './saleProductsWords';
@@ -63,6 +65,7 @@ export function SaleSheet({
   error,
   onClose,
   onAdd,
+  onAdded,
 }: {
   api: BusinessApi;
   t: Dictionary;
@@ -75,6 +78,8 @@ export function SaleSheet({
   error: string;
   onClose: () => void;
   onAdd: (lines: CartLine[]) => void;
+  /** A product with a scanned code was added to the shop: read the list again. */
+  onAdded?: () => void;
 }) {
   const [query, setQuery] = useState('');
   const words = saleProductsWords[locale];
@@ -139,6 +144,21 @@ export function SaleSheet({
               change(found, 1);
               setQuery('');
             }}
+          />
+          <ProductScanner
+            t={t}
+            locale={locale}
+            height={150}
+            disabled={busy}
+            onScan={(scanned) => {
+              const product = byCode(goods, scanned);
+              if (!product) return 'unknown';
+              if (!mayAdd(cart, product))
+                return { text: `${product.name}: ${t.products.outOfStock}`, problem: true };
+              change(product, 1);
+              return { text: `${product.name}: ${(pieces.get(product.id) ?? 0) + 1}` };
+            }}
+            add={salon.role !== 'staff' && onAdded ? { api, salon, onSaved: onAdded } : undefined}
           />
           {error ? <ErrorText>{error}</ErrorText> : null}
           <FlatList

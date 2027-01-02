@@ -12921,6 +12921,482 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/products/internal-use": {
+      "get": {
+        "operationId": "InternalUseController_list",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalUses"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Do pracy\": what was taken for work in a month and what it cost",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/products/{productId}/internal-use": {
+      "post": {
+        "description": "N70. They leave the stock at once, so no shop sells them, and their purchase price of that day becomes the cost of materials. More than in stock → 409 OUT_OF_STOCK; put aside for clients → 409 PRODUCT_RESERVED; not counted → 409 NOT_COUNTED; an expired batch in stock → 409 LOT_EXPIRED.",
+        "operationId": "InternalUseController_take",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000
+                  },
+                  "staffId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "quantity"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalUseResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Do pracy\": take pieces from the shelf for work",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/products/internal-use/{useId}/cancel": {
+      "post": {
+        "description": "Repeating is fine: they come back once. A product removed from the list since → 404.",
+        "operationId": "InternalUseController_cancel",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "useId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalUseResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Do pracy\": undo it — the pieces are back on the shelf",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/stock-orders": {
+      "get": {
+        "operationId": "StockOrdersController_list",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockOrders"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Zamówienie\": the drafts and what is on the way",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/stock-orders/draft": {
+      "put": {
+        "description": "N75. One draft for each supplier. Saving the same again changes nothing. Somebody saved another one meanwhile → 409 STOCK_ORDER_CHANGED.",
+        "operationId": "StockOrdersController_save",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991,
+                        "description": "The version on the screen; another one in the salon → 409 STOCK_ORDER_CHANGED"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The version of the draft on the screen; null = there was no draft yet"
+                  },
+                  "supplier": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "null = products without one"
+                  },
+                  "leadDays": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 365,
+                    "description": "How many days a delivery takes"
+                  },
+                  "reserveWeeks": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 52,
+                    "description": "For how many weeks more"
+                  },
+                  "items": {
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "productId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 100000,
+                          "description": "0 = the person does not want it, whatever is suggested"
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "quantity"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "packs": {
+                    "description": "Pieces in a box of a product; null = sold to the salon one by one",
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "productId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "packSize": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 100000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "packSize"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "version",
+                  "supplier",
+                  "leadDays",
+                  "reserveWeeks",
+                  "items"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockOrders"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Zapisz\": keep the draft for a supplier",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/stock-orders/{orderId}/sent": {
+      "post": {
+        "description": "N75. Only a mark: the platform sends nothing. The pieces are on the way from now on. Repeating is fine. Nothing ordered → 409 STOCK_ORDER_EMPTY; another version → 409 STOCK_ORDER_CHANGED.",
+        "operationId": "StockOrdersController_sent",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991,
+                    "description": "The version on the screen; another one in the salon → 409 STOCK_ORDER_CHANGED"
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockOrders"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Wysłane\": a person says the order was sent to the supplier",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/stock-orders/{orderId}/close": {
+      "post": {
+        "description": "Repeating is fine.",
+        "operationId": "StockOrdersController_close",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockOrders"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A draft nobody needs, or the rest of an order that will not come",
+        "tags": [
+          "products"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/products": {
       "get": {
         "operationId": "ProductsController_list",
@@ -13499,7 +13975,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/products/delivery": {
       "post": {
-        "description": "Task 475. Owners and managers. Each number is added to what is in stock and written to \"Historia magazynu\" as a delivery, in one transaction. A product that did not count its pieces starts counting with these. More than 100000 in stock → 409 STOCK_LIMIT; a product of another salon or a missing one → 404; nothing is changed then.",
+        "description": "Task 475. Owners and managers. Each number is added to what is in stock and written to \"Historia magazynu\" as a delivery, in one transaction. A product that did not count its pieces starts counting with these. More than 100000 in stock → 409 STOCK_LIMIT; a product of another salon or a missing one → 404; nothing is changed then. N72: the supplier, prices, currency with its rate, transport, batch and expiry date may be added; a written price, with its part of the transport, becomes the purchase price of the product, and the delivery keeps it. N75: with `orderId` the pieces are taken off what is on the way; an order that is not on the way → 409 STOCK_ORDER_CHANGED.",
         "operationId": "ProductsController_delivery",
         "parameters": [
           {
@@ -13542,6 +14018,43 @@
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 100000
+                        },
+                        "unitPriceGrosze": {
+                          "description": "One piece as on the invoice, without VAT, in `currency`",
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "lotCode": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "expiresOn": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -13549,6 +14062,77 @@
                         "quantity"
                       ]
                     }
+                  },
+                  "orderId": {
+                    "description": "N75: the order it came from: these pieces are no longer on the way",
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "supplier": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "currency": {
+                    "description": "Of the prices and the transport; left out = the salon’s own",
+                    "type": "string",
+                    "enum": [
+                      "PLN",
+                      "EUR",
+                      "CZK",
+                      "HUF",
+                      "RON",
+                      "SEK",
+                      "DKK",
+                      "NOK",
+                      "CHF",
+                      "GBP",
+                      "ALL",
+                      "TRY",
+                      "MKD",
+                      "RSD",
+                      "BAM",
+                      "MDL",
+                      "UAH",
+                      "GEL",
+                      "AMD",
+                      "AZN",
+                      "KZT",
+                      "KGS",
+                      "UZS",
+                      "TJS",
+                      "TMT",
+                      "BYN",
+                      "RUB",
+                      "USD"
+                    ]
+                  },
+                  "exchangeRate": {
+                    "description": "The salon’s currency for one unit of `currency`, as written that day",
+                    "type": "number",
+                    "minimum": 0.000001,
+                    "maximum": 1000000
+                  },
+                  "shippingGrosze": {
+                    "description": "The transport of the whole delivery, shared by the pieces that have a price",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -13576,6 +14160,51 @@
           }
         ],
         "summary": "\"Przyjmij dostawę\": add the pieces that arrived, for many products at once",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/products/{productId}/purchase-prices": {
+      "get": {
+        "description": "N72. Owners, managers and whoever manages the shop. Only deliveries with a written price, newest first, at most 50; the cost includes the part of the transport and the rate of that day.",
+        "operationId": "ProductsController_purchasePrices",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchasePrices"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What one piece cost in the last deliveries",
         "tags": [
           "products"
         ]
@@ -26311,6 +26940,181 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/integrations/base/stock": {
+      "get": {
+        "description": "Reads only the salon’s own records, never Base. 409 BASE_NOT_CONNECTED.",
+        "operationId": "BaseCountsController_read",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseStock"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "N67: who counts the goods, what waits for Base and which counts differ",
+        "tags": [
+          "shop"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/integrations/base/stock/master": {
+      "put": {
+        "description": "base: a renewal takes over the count of Base with the movements it does not know yet. vibni: the count of the salon stays and a different one in Base waits for a person. Changes no count. 409 BASE_STOCK_DIFFERENCES when going back to base with counts still to choose.",
+        "operationId": "BaseCountsController_master",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "master": {
+                    "type": "string",
+                    "enum": [
+                      "base",
+                      "vibni"
+                    ]
+                  }
+                },
+                "required": [
+                  "master"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseStock"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Kto liczy towar\": Base or VIBNI",
+        "tags": [
+          "shop"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/integrations/base/stock/{productId}/resolve": {
+      "post": {
+        "description": "base: the salon takes the count of Base (a \"correction\" in the history). vibni: the salon keeps its own and the difference joins the queue for Base. 409 STOCK_CHANGED when the counts are not the ones sent. Nothing happens when the counts agree, so a repeat is safe.",
+        "operationId": "BaseCountsController_resolve",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "use": {
+                    "type": "string",
+                    "enum": [
+                      "base",
+                      "vibni"
+                    ]
+                  },
+                  "vibni": {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  },
+                  "base": {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  }
+                },
+                "required": [
+                  "use",
+                  "vibni",
+                  "base"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseStock"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Wybierz\": whose count of this product is right",
+        "tags": [
+          "shop"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/shop/integrations/feed": {
       "post": {
         "description": "Columns of a CSV are found by their names (nazwa/name, ean/gtin, sku/symbol, cena/price, stan/ilość/stock, marka/producent, opis, zdjęcie/image, id). 413 FEED_TOO_LARGE, 415 UNSUPPORTED_FEED, 422 FEED_EMPTY. The file is kept for a day.",
@@ -33248,6 +34052,159 @@
           "page",
           "hasMore",
           "products"
+        ],
+        "additionalProperties": false
+      },
+      "BaseStock": {
+        "type": "object",
+        "properties": {
+          "master": {
+            "type": "string",
+            "enum": [
+              "base",
+              "vibni"
+            ],
+            "description": "\"Kto liczy towar\": whose count wins when they differ"
+          },
+          "sending": {
+            "type": "boolean",
+            "description": "false = nothing is sent to Base yet, the queue only shows what would be"
+          },
+          "waiting": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Movements Base does not know yet"
+          },
+          "queue": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "productId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "sale",
+                    "sale_removed",
+                    "delivery",
+                    "correction",
+                    "write_off",
+                    "stocktake",
+                    "internal_use",
+                    "internal_use_removed"
+                  ]
+                },
+                "change": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "waiting",
+                    "sent",
+                    "inBase"
+                  ],
+                  "description": "inBase = the count of Base already had it, nothing was sent"
+                },
+                "attempts": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "baseBefore": {
+                  "nullable": true,
+                  "description": "What Base said at the last renewal; null = not compared yet",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "target": {
+                  "nullable": true,
+                  "description": "What Base is to have afterwards",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "productId",
+                "name",
+                "kind",
+                "change",
+                "at",
+                "status",
+                "attempts",
+                "baseBefore",
+                "target"
+              ],
+              "additionalProperties": false
+            },
+            "description": "At most 50 that wait and the last 10 that are done, newest first"
+          },
+          "differences": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "vibni": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "On the shelf by the salon"
+                },
+                "base": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "On the shelf by Base, with what it does not know yet counted in"
+                },
+                "checkedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": [
+                "productId",
+                "name",
+                "vibni",
+                "base",
+                "checkedAt"
+              ],
+              "additionalProperties": false
+            },
+            "description": "\"Nie zgadza się\": nothing changes until a person chooses"
+          }
+        },
+        "required": [
+          "master",
+          "sending",
+          "waiting",
+          "queue",
+          "differences"
         ],
         "additionalProperties": false
       },
@@ -47031,6 +47988,355 @@
         ],
         "additionalProperties": false
       },
+      "InternalUseResult": {
+        "type": "object",
+        "properties": {
+          "use": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "productId": {
+                "nullable": true,
+                "description": "null when the product was removed later",
+                "type": "string"
+              },
+              "name": {
+                "type": "string",
+                "description": "The name at that time"
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "staffId": {
+                "nullable": true,
+                "description": "For whom; null = for everybody",
+                "type": "string"
+              },
+              "staffName": {
+                "nullable": true,
+                "type": "string"
+              },
+              "costGrosze": {
+                "nullable": true,
+                "description": "quantity × the purchase price of that day; null = it was not written then",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "currency": {
+                "nullable": true,
+                "type": "string"
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "date": {
+                "type": "string",
+                "description": "The day in the salon’s own time, YYYY-MM-DD"
+              },
+              "time": {
+                "type": "string",
+                "description": "HH:MM in the salon’s own time"
+              },
+              "byName": {
+                "nullable": true,
+                "description": "Who took them; null when unknown",
+                "type": "string"
+              },
+              "cancelledAt": {
+                "nullable": true,
+                "description": "When it was undone; null = it stands",
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": [
+              "id",
+              "productId",
+              "name",
+              "quantity",
+              "staffId",
+              "staffName",
+              "costGrosze",
+              "currency",
+              "at",
+              "date",
+              "time",
+              "byName",
+              "cancelledAt"
+            ],
+            "additionalProperties": false
+          },
+          "product": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "draft",
+                  "active"
+                ]
+              },
+              "canPublishToMarket": {
+                "type": "boolean"
+              },
+              "baseStockMode": {
+                "description": "Stock source for Base products in the shop manager’s product list",
+                "type": "string",
+                "enum": [
+                  "manual",
+                  "base"
+                ]
+              },
+              "variantLabel": {
+                "nullable": true,
+                "type": "string"
+              },
+              "sku": {
+                "nullable": true,
+                "type": "string"
+              },
+              "weightGrams": {
+                "nullable": true,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "compareAtPriceGrosze": {
+                "nullable": true,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "courier": {
+                "nullable": true,
+                "type": "boolean"
+              },
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "priceGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Price of one, in hundredths of the salon currency"
+              },
+              "active": {
+                "type": "boolean",
+                "description": "false = no longer sold; kept for the history of sales"
+              },
+              "stockQuantity": {
+                "nullable": true,
+                "description": "Pieces in stock (task 429); null = the salon does not count them",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "lowStockAt": {
+                "nullable": true,
+                "description": "\"Kończy się\" at this many pieces or fewer (task 433); null = the product has no level of its own",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "effectiveLowStockAt": {
+                "nullable": true,
+                "description": "The level in use: the product’s own lowStockAt, or else the one of the salon; null = no warning. Read only",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "lowStock": {
+                "type": "boolean",
+                "description": "The salon counts the pieces and there are effectiveLowStockAt or fewer left (task 433)"
+              },
+              "purchasePriceGrosze": {
+                "nullable": true,
+                "description": "\"Cena zakupu\" — what the salon pays for one, without VAT when the salon pays VAT (task 448); null = not written, and always null for a specialist",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "supplier": {
+                "nullable": true,
+                "description": "\"Dostawca\" — whom the salon orders it from (task 462); null = not written",
+                "type": "string"
+              },
+              "barcode": {
+                "nullable": true,
+                "description": "\"Kod kreskowy\" — the code on the package, capital letters (task 520); null = not written",
+                "type": "string"
+              },
+              "catalogProductId": {
+                "nullable": true,
+                "description": "Task Q3: the card of this product in the platform catalogue (\"Sklep\"); null = not in the catalogue",
+                "type": "string"
+              },
+              "inSalonShop": {
+                "type": "boolean",
+                "description": "Task Q3: \"Produkty salonu\" — clients see it on the salon’s booking page"
+              },
+              "inMarketplace": {
+                "type": "boolean",
+                "description": "Task Q3: \"Sprzedawaj też online w Sklepie\" — every client of the platform sees it in the \"Sklep\" tab"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "priceGrosze",
+              "active",
+              "stockQuantity",
+              "lowStockAt",
+              "effectiveLowStockAt",
+              "lowStock",
+              "purchasePriceGrosze",
+              "supplier",
+              "barcode",
+              "catalogProductId",
+              "inSalonShop",
+              "inMarketplace"
+            ],
+            "additionalProperties": false,
+            "description": "The product after the change"
+          }
+        },
+        "required": [
+          "use",
+          "product"
+        ],
+        "additionalProperties": false
+      },
+      "InternalUses": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "description": "YYYY-MM"
+          },
+          "currency": {
+            "type": "string",
+            "description": "The currency of `costGrosze`"
+          },
+          "costGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Cost of materials of the month: every piece once, on the day it was taken for work. Undone in the same month it disappears; undone later it lowers the month it was undone in"
+          },
+          "piecesWithoutCost": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Pieces that stand, but had no purchase price (or one in another currency)"
+          },
+          "uses": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "productId": {
+                  "nullable": true,
+                  "description": "null when the product was removed later",
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The name at that time"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "staffId": {
+                  "nullable": true,
+                  "description": "For whom; null = for everybody",
+                  "type": "string"
+                },
+                "staffName": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "costGrosze": {
+                  "nullable": true,
+                  "description": "quantity × the purchase price of that day; null = it was not written then",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "currency": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "date": {
+                  "type": "string",
+                  "description": "The day in the salon’s own time, YYYY-MM-DD"
+                },
+                "time": {
+                  "type": "string",
+                  "description": "HH:MM in the salon’s own time"
+                },
+                "byName": {
+                  "nullable": true,
+                  "description": "Who took them; null when unknown",
+                  "type": "string"
+                },
+                "cancelledAt": {
+                  "nullable": true,
+                  "description": "When it was undone; null = it stands",
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": [
+                "id",
+                "productId",
+                "name",
+                "quantity",
+                "staffId",
+                "staffName",
+                "costGrosze",
+                "currency",
+                "at",
+                "date",
+                "time",
+                "byName",
+                "cancelledAt"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Taken or undone in the month, newest first"
+          }
+        },
+        "required": [
+          "month",
+          "currency",
+          "costGrosze",
+          "piecesWithoutCost",
+          "uses"
+        ],
+        "additionalProperties": false
+      },
       "InvibFeed": {
         "type": "object",
         "properties": {
@@ -57217,6 +58523,29 @@
             },
             "description": "Task 461: pieces sold at the visits of the last 30 days, by product (for \"Starczy na ~N dni\"); products without sales are left out"
           },
+          "inWork30Days": {
+            "description": "N70 \"W pracy\": pieces taken for work in the last 30 days and not taken back, by product; products with none are left out",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productId": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Pieces taken for work"
+                }
+              },
+              "required": [
+                "productId",
+                "quantity"
+              ],
+              "additionalProperties": false
+            }
+          },
           "reserved": {
             "type": "array",
             "items": {
@@ -59913,6 +61242,86 @@
           "status",
           "windowFrom",
           "windowTo"
+        ],
+        "additionalProperties": false
+      },
+      "PurchasePrices": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string",
+            "description": "The salon’s currency, of `unitCostGrosze`"
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "date": {
+                  "type": "string",
+                  "description": "The day in the salon’s own time, YYYY-MM-DD"
+                },
+                "supplier": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "unitPriceGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "As on the invoice, in `priceCurrency`"
+                },
+                "priceCurrency": {
+                  "type": "string"
+                },
+                "exchangeRate": {
+                  "nullable": true,
+                  "type": "number"
+                },
+                "unitCostGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "One piece with its part of the transport, in the salon’s currency"
+                },
+                "changePercent": {
+                  "nullable": true,
+                  "description": "Against the delivery before; null for the first one",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "id",
+                "at",
+                "date",
+                "supplier",
+                "quantity",
+                "unitPriceGrosze",
+                "priceCurrency",
+                "exchangeRate",
+                "unitCostGrosze",
+                "changePercent"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "currency",
+          "prices"
         ],
         "additionalProperties": false
       },
@@ -67558,9 +68967,11 @@
                     "delivery",
                     "correction",
                     "write_off",
-                    "stocktake"
+                    "stocktake",
+                    "internal_use",
+                    "internal_use_removed"
                   ],
-                  "description": "sale — sold at a visit; sale_removed — a sale removed, pieces back; delivery — \"Dostawa\"; correction — the number written by hand; write_off — \"Odpis\" (task 443); stocktake — \"Inwentaryzacja\", the pieces counted on the shelf (task 456)"
+                  "description": "sale — sold at a visit; sale_removed — a sale removed, pieces back; delivery — \"Dostawa\"; correction — the number written by hand; write_off — \"Odpis\" (task 443); stocktake — \"Inwentaryzacja\", the pieces counted on the shelf (task 456); internal_use — \"Do pracy\", pieces taken for work; internal_use_removed — taken back (N70)"
                 },
                 "change": {
                   "type": "integer",
@@ -67597,6 +69008,29 @@
                   "nullable": true,
                   "description": "Why — for a write-off (task 443); otherwise null",
                   "type": "string"
+                },
+                "internalUse": {
+                  "description": "\"Do pracy\" (N70): only at internal_use; its id undoes it",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "staffName": {
+                      "nullable": true,
+                      "description": "For whom; null = for everybody",
+                      "type": "string"
+                    },
+                    "cancelled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "staffName",
+                    "cancelled"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -67617,6 +69051,164 @@
         },
         "required": [
           "movements"
+        ],
+        "additionalProperties": false
+      },
+      "StockOrders": {
+        "type": "object",
+        "properties": {
+          "orders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "supplier": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "sent"
+                  ]
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "leadDays": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "reserveWeeks": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "sentAt": {
+                  "nullable": true,
+                  "description": "When a person said it was sent",
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "productId": {
+                        "nullable": true,
+                        "description": "null when the product was removed later",
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "received": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "Pieces that already came with deliveries of this order"
+                      }
+                    },
+                    "required": [
+                      "productId",
+                      "name",
+                      "quantity",
+                      "received"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "supplier",
+                "status",
+                "version",
+                "leadDays",
+                "reserveWeeks",
+                "updatedAt",
+                "sentAt",
+                "items"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The drafts (one for each supplier) and the orders on the way, newest first"
+          },
+          "packs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productId": {
+                  "type": "string"
+                },
+                "packSize": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "productId",
+                "packSize"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Products that come in boxes"
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "supplier": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "leadDays": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "reserveWeeks": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "supplier",
+                "leadDays",
+                "reserveWeeks"
+              ],
+              "additionalProperties": false
+            },
+            "description": "As in the last order of each supplier"
+          }
+        },
+        "required": [
+          "orders",
+          "packs",
+          "terms"
         ],
         "additionalProperties": false
       },

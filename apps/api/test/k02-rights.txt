@@ -168,8 +168,10 @@ GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers
 GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers/export.csv
 GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers/uses.csv
 GET /v1/organizations/:orgId/locations/:locationId/legal-templates
+GET /v1/organizations/:orgId/locations/:locationId/products/:productId/purchase-prices
 GET /v1/organizations/:orgId/locations/:locationId/products/:productId/stock-history
 GET /v1/organizations/:orgId/locations/:locationId/products/export.csv
+GET /v1/organizations/:orgId/locations/:locationId/products/internal-use
 GET /v1/organizations/:orgId/locations/:locationId/promo-codes
 GET /v1/organizations/:orgId/locations/:locationId/review-settings
 GET /v1/organizations/:orgId/locations/:locationId/reviews/export.csv
@@ -180,6 +182,7 @@ GET /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/option
 GET /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/order-statuses
 GET /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/products
 GET /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/runs
+GET /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/stock
 GET /v1/organizations/:orgId/locations/:locationId/shop/orders
 GET /v1/organizations/:orgId/locations/:locationId/shop/orders/:orderId/returns/:returnId/photos/:slot
 GET /v1/organizations/:orgId/locations/:locationId/shop/returns
@@ -187,6 +190,7 @@ GET /v1/organizations/:orgId/locations/:locationId/shop/stock/products/:productI
 GET /v1/organizations/:orgId/locations/:locationId/staff-alert-settings
 GET /v1/organizations/:orgId/locations/:locationId/staff/:staffId/calendar-link
 GET /v1/organizations/:orgId/locations/:locationId/staff/:staffId/leaving
+GET /v1/organizations/:orgId/locations/:locationId/stock-orders
 GET /v1/organizations/:orgId/locations/:locationId/waitlist
 GET /v1/organizations/:orgId/loyalty/accounts/:customerId
 GET /v1/organizations/:orgId/loyalty/bonus-rules
@@ -220,9 +224,11 @@ POST /v1/organizations/:orgId/locations/:locationId/gift-vouchers/:voucherId/use
 POST /v1/organizations/:orgId/locations/:locationId/notification-preview
 POST /v1/organizations/:orgId/locations/:locationId/photos
 POST /v1/organizations/:orgId/locations/:locationId/products
+POST /v1/organizations/:orgId/locations/:locationId/products/:productId/internal-use
 POST /v1/organizations/:orgId/locations/:locationId/products/:productId/restock
 POST /v1/organizations/:orgId/locations/:locationId/products/:productId/write-off
 POST /v1/organizations/:orgId/locations/:locationId/products/delivery
+POST /v1/organizations/:orgId/locations/:locationId/products/internal-use/:useId/cancel
 POST /v1/organizations/:orgId/locations/:locationId/products/stocktake
 POST /v1/organizations/:orgId/locations/:locationId/promo-codes
 POST /v1/organizations/:orgId/locations/:locationId/reports
@@ -232,6 +238,7 @@ POST /v1/organizations/:orgId/locations/:locationId/shop/catalog
 POST /v1/organizations/:orgId/locations/:locationId/shop/catalog/form
 POST /v1/organizations/:orgId/locations/:locationId/shop/catalog/form/photos
 POST /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/import
+POST /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/stock/:productId/resolve
 POST /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/sync
 POST /v1/organizations/:orgId/locations/:locationId/shop/integrations/feed
 POST /v1/organizations/:orgId/locations/:locationId/shop/integrations/feed/:feedId/import
@@ -241,6 +248,8 @@ POST /v1/organizations/:orgId/locations/:locationId/staff
 POST /v1/organizations/:orgId/locations/:locationId/staff/:staffId/leaving
 POST /v1/organizations/:orgId/locations/:locationId/staff/:staffId/leaving/appointments/:appointmentId/transfer
 POST /v1/organizations/:orgId/locations/:locationId/staff/:staffId/time-off
+POST /v1/organizations/:orgId/locations/:locationId/stock-orders/:orderId/close
+POST /v1/organizations/:orgId/locations/:locationId/stock-orders/:orderId/sent
 POST /v1/organizations/:orgId/locations/:locationId/waitlist/:entryId/remove
 POST /v1/organizations/:orgId/loyalty/accounts/:customerId/adjustments
 POST /v1/organizations/:orgId/loyalty/accounts/:customerId/redemptions
@@ -264,6 +273,7 @@ PUT /v1/organizations/:orgId/locations/:locationId/services/order
 PUT /v1/organizations/:orgId/locations/:locationId/shop/catalog/:cardId/photo
 PUT /v1/organizations/:orgId/locations/:locationId/shop/integrations/base
 PUT /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/orders
+PUT /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/stock/master
 PUT /v1/organizations/:orgId/locations/:locationId/staff-alert-settings
 PUT /v1/organizations/:orgId/locations/:locationId/staff/:staffId/calendar-link
 PUT /v1/organizations/:orgId/locations/:locationId/staff/:staffId/link-me
@@ -272,6 +282,7 @@ PUT /v1/organizations/:orgId/locations/:locationId/staff/:staffId/services
 PUT /v1/organizations/:orgId/locations/:locationId/staff/:staffId/working-hours
 PUT /v1/organizations/:orgId/locations/:locationId/staff/:staffId/working-hours/overrides/:date
 PUT /v1/organizations/:orgId/locations/:locationId/staff/order
+PUT /v1/organizations/:orgId/locations/:locationId/stock-orders/draft
 PUT /v1/organizations/:orgId/loyalty/bonus-rules
 PUT /v1/organizations/:orgId/loyalty/program
 PUT /v1/organizations/:orgId/loyalty/referral

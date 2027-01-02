@@ -600,6 +600,10 @@ function VisitSales(props: ProductSalesProps) {
           products={products}
           cart={cart}
           onCart={setCart}
+          onAdded={() => {
+            invalidateSaleStock(salon, false);
+            setCatalogueAttempt((n) => n + 1);
+          }}
           busy={busy}
           error={error}
           onClose={() => {

@@ -1335,6 +1335,8 @@ export const nl: Dictionary = {
       correction: 'Handmatig gewijzigd',
       write_off: 'Afboeking',
       stocktake: 'Inventarisatie',
+      internal_use: 'Voor gebruik in de salon',
+      internal_use_removed: 'Gebruik in de salon ongedaan gemaakt',
     },
     historyRow: '{change} st. → {after}',
     historyNotCounted: 'niet bijgehouden',

@@ -1,11 +1,17 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
 import { forOrder, orderQuantity } from '@/lib/to-order';
 import type { Product, ProductList, StockDelivery } from '@/lib/types';
+import { deliveryRequest, EMPTY_DELIVERY_TEXT } from '../../../shared/deliveryDetails';
+import { missingPieces, type SentOrder } from '../../../shared/orderDraft';
+import { orderWords } from '../../../shared/orderWords';
+import { useSalonTag, useSession } from '../Session';
 import { FieldError } from '../ui';
+import { DeliveryDetails } from './DeliveryDetails';
+import { sentOn } from './OrderPanel';
 
 /** "" → null (nothing came), "12" → 12; anything else (0 too) → undefined (wrong). */
 function parsePieces(value: string): number | null | undefined {
@@ -38,18 +44,27 @@ export function DeliveryPanel({
   products,
   held,
   sold30,
+  orders,
+  receive,
   onSaved,
 }: {
   base: string;
   products: Product[];
   held: ReadonlyMap<string, number>;
   sold30: ReadonlyMap<string, number>;
+  /** N75: what is on the way, and the order to start with. */
+  orders?: readonly SentOrder[];
+  receive?: string;
   onSaved: (result: StockDelivery) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const w = orderWords[locale];
+  const tag = useSalonTag();
   const p = t.products;
+  const { currency } = useSession().location;
+  const [text, setText] = useState(EMPTY_DELIVERY_TEXT);
   const active = products.filter((x) => x.active);
-  const [pieces, setPieces] = useState<Record<string, string>>(() =>
+  const suggested = () =>
     Object.fromEntries(
       active
         .map((x) => forOrder(x, held))
@@ -59,8 +74,26 @@ export function DeliveryPanel({
             ? String(orderQuantity(x, sold30.get(x.id) ?? 0))
             : '',
         ]),
-    ),
+    );
+  const sentOrders = orders?.filter((x) => x.status === 'sent') ?? [];
+  const missingOf = (id: string) => {
+    const found = sentOrders.find((x) => x.id === id);
+    return found ? missingPieces(found) : undefined;
+  };
+  const cameFrom = (id: string) =>
+    Object.fromEntries([...(missingOf(id) ?? [])].map(([product, n]) => [product, String(n)]));
+  const [orderId, setOrderId] = useState(receive ?? '');
+  const [allRows, setAllRows] = useState(false);
+  const [pieces, setPieces] = useState<Record<string, string>>(() =>
+    receive ? cameFrom(receive) : suggested(),
   );
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Opened from the order above: the button does not seem dead.
+    if (receive) box.current?.scrollIntoView({ block: 'start' });
+  }, [receive]);
+  const order = sentOrders.find((x) => x.id === orderId);
+  const missing = order && missingPieces(order);
   /** "" = all suppliers. */
   const [supplier, setSupplier] = useState('');
   // Keep the previous stock for edits that would start a different receipt.
@@ -88,8 +121,10 @@ export function DeliveryPanel({
         .map((x) => [x.supplier!.toLocaleLowerCase(), x.supplier!]),
     ).values(),
   ].sort((a, b) => a.localeCompare(b));
-  const shown = active.filter(
-    (x) => supplier === '' || x.supplier?.toLocaleLowerCase() === supplier.toLocaleLowerCase(),
+  const shown = active.filter((x) =>
+    order
+      ? allRows || missing?.has(x.id) || pieces[x.id]
+      : supplier === '' || x.supplier?.toLocaleLowerCase() === supplier.toLocaleLowerCase(),
   );
   const parsed = shown.map((x) => ({
     product: pending.has(x.id) ? { ...x, stockQuantity: pending.get(x.id) ?? null } : x,
@@ -98,6 +133,15 @@ export function DeliveryPanel({
   const items = parsed.flatMap(({ product, n }) =>
     typeof n === 'number' ? [{ productId: product.id, quantity: n }] : [],
   );
+  const request = deliveryRequest(text, items, currency);
+  const extra = {
+    ...(order?.supplier ? { supplier: order.supplier } : {}),
+    ...request.extra,
+    ...(orderId ? { orderId } : {}),
+  };
+  const came = new Map(items.map((x) => [x.productId, x.quantity]));
+  const lacks = (id: string) => Math.max(0, (missing?.get(id) ?? 0) - (came.get(id) ?? 0));
+  const stillMissing = [...(missing?.keys() ?? [])].reduce((sum, id) => sum + lacks(id), 0);
   const emptyId = empty && items.length === 0 ? parsed[0]?.product.id : undefined;
   const bad = (id: string, value: number | null | undefined) =>
     value === undefined || conflicts.includes(id) || serverWrong.includes(id) || id === emptyId;
@@ -114,12 +158,18 @@ export function DeliveryPanel({
       document.getElementById(`delivery-${first.product.id}`)?.focus();
       return;
     }
+    if (request.wrong) {
+      document
+        .querySelector<HTMLInputElement>('[data-testid="delivery-details"] [aria-invalid="true"]')
+        ?.focus();
+      return;
+    }
     setBusy(true);
     setError('');
     setServerWrong([]);
     try {
       const { products: latest } = await api<ProductList>(base + '/products');
-      const signature = JSON.stringify([base, items]);
+      const signature = JSON.stringify([base, request.items, extra]);
       const stock = new Map(latest.map((x) => [x.id, x]));
       const next = new Map(pending);
       const stale: string[] = [];
@@ -144,7 +194,7 @@ export function DeliveryPanel({
         await api<StockDelivery>(`${base}/products/delivery`, {
           method: 'POST',
           idempotencyKey: retry.current.key,
-          body: { items },
+          body: { items: request.items, ...extra },
         }),
       );
     } catch (err) {
@@ -153,7 +203,12 @@ export function DeliveryPanel({
         items.map((i) => i.productId),
       );
       setServerWrong(ids);
-      if (ids.length === 0) setError(errorText(t, err));
+      if (err instanceof ApiError && err.code === 'STOCK_ORDER_CHANGED') {
+        // Somebody received or closed it meanwhile: nothing is added twice.
+        setOrderId('');
+        setPieces({});
+        setError(w.changed);
+      } else if (ids.length === 0) setError(errorText(t, err));
     } finally {
       setBusy(false);
     }
@@ -161,6 +216,7 @@ export function DeliveryPanel({
 
   return (
     <div
+      ref={box}
       data-testid="delivery"
       style={{
         border: '1px solid var(--line)',
@@ -171,7 +227,31 @@ export function DeliveryPanel({
     >
       <h3>{p.deliveryTitle}</h3>
       <p className="small muted">{p.deliveryHint}</p>
-      {suppliers.length > 0 ? (
+      {sentOrders.length > 0 ? (
+        <p>
+          <select
+            aria-label={p.orderTitle}
+            disabled={busy}
+            value={order ? orderId : ''}
+            onChange={(e) => {
+              setOrderId(e.target.value);
+              setPieces(e.target.value ? cameFrom(e.target.value) : suggested());
+              setAllRows(false);
+              setError('');
+            }}
+          >
+            <option value="">{p.orderTitle}: —</option>
+            {sentOrders.map((x) => (
+              <option key={x.id} value={x.id}>
+                {[fill(w.orderOf, { date: sentOn(x, tag) }), x.supplier]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </option>
+            ))}
+          </select>
+        </p>
+      ) : null}
+      {!order && suppliers.length > 0 ? (
         <p>
           <select
             aria-label={p.deliverySupplier}
@@ -196,6 +276,10 @@ export function DeliveryPanel({
               {x.stockQuantity === null
                 ? p.stocktakeWasNone
                 : p.stocktakeWas.replace('{n}', String(x.stockQuantity))}
+              {missing?.has(x.id) ? ` · ${fill(w.ordered, { n: String(missing.get(x.id)) })}` : ''}
+              {lacks(x.id) ? (
+                <strong> · {fill(w.missing, { n: String(lacks(x.id)) })}</strong>
+              ) : null}
             </span>
             <span className="commission-row__input">
               <input
@@ -232,6 +316,32 @@ export function DeliveryPanel({
           </li>
         ))}
       </ul>
+      {order && !allRows && shown.length < active.length ? (
+        <p>
+          <button
+            type="button"
+            className="btn btn--quiet btn--small"
+            onClick={() => setAllRows(true)}
+          >
+            {w.showAll}
+          </button>
+        </p>
+      ) : null}
+      {stillMissing ? (
+        <p className="small muted" data-testid="delivery-missing">
+          {fill(w.stays, { n: String(stillMissing) })}
+        </p>
+      ) : null}
+      <DeliveryDetails
+        salonCurrency={currency}
+        products={parsed.filter((r) => typeof r.n === 'number').map((r) => r.product)}
+        supplier={order?.supplier ?? supplier}
+        text={text}
+        errors={request.errors}
+        wrong={request.wrong}
+        busy={busy}
+        onChange={setText}
+      />
       <p>
         <button
           type="button"

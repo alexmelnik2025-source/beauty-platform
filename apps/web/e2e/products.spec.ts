@@ -800,12 +800,14 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await expect(appList.getByText('Wosk', { exact: true })).toBeVisible();
     await productDetails('Wosk');
     await expect(appList.getByText('zostało 5 szt. · Kończy się')).toBeVisible();
-    await expect(appList.getByText(/^Cena zakupu: 10,00\s*zł$/)).toBeVisible();
-    await expect(appList.getByText('Dostawca: Barber Hurt', { exact: true })).toBeVisible();
+    await expect(appList.getByTestId('product-cost')).toHaveText(/^Cena zakupu\s*10,00\s*zł\s*›$/);
+    await expect(appList.getByTestId('product-supplier')).toHaveText(
+      /^Dostawca\s*Barber Hurt\s*›$/,
+    );
     await backToProducts();
     await productDetails('Pomada matowa');
-    await expect(appList.getByText(/^Cena zakupu: 20,00\s*zł$/)).toBeVisible();
-    await expect(appList.getByText('Dostawca: Hairgum', { exact: true })).toBeVisible();
+    await expect(appList.getByTestId('product-cost')).toHaveText(/^Cena zakupu\s*20,00\s*zł\s*›$/);
+    await expect(appList.getByTestId('product-supplier')).toHaveText(/^Dostawca\s*Hairgum\s*›$/);
     await backToProducts();
     await appList.getByRole('button', { name: 'Dodaj produkt' }).scrollIntoViewIfNeeded();
     await shot(app, '397-business-app-products');

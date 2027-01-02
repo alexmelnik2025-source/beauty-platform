@@ -1240,6 +1240,215 @@ describe('Renewing prices and stock from Base (part 2)', () => {
       await send(manager).expect(200);
       expect(writes()).toHaveLength(1);
     });
+
+    describe('"Kto liczy towar" and "Nie zgadza się" (N67)', () => {
+      const screen = async (user = owner) =>
+        (await ctx.http().get(`${base}/stock`).set(user.auth).expect(200)).body;
+      const master = (value: string, user = owner) =>
+        ctx.http().put(`${base}/stock/master`).set(user.auth).send({ master: value });
+      const choose = (body: object, user = owner, id = productId) =>
+        ctx.http().post(`${base}/stock/${id}/resolve`).set(user.auth).send(body);
+      const count = async () =>
+        (await ctx.prisma.product.findUniqueOrThrow({ where: { id: productId } })).stockQuantity;
+
+      it('shows what waits for Base and what it already has, and sends nothing', async () => {
+        shape('BaseStock', await screen());
+        await writeOff().expect(200);
+        expect(await screen()).toMatchObject({
+          master: 'base',
+          sending: false,
+          waiting: 1,
+          queue: [{ kind: 'write_off', change: -1, status: 'waiting', attempts: 0, target: null }],
+          differences: [],
+        });
+        await renew();
+        expect((await screen()).queue).toMatchObject([{ baseBefore: 12, target: 11 }]);
+        reported(11);
+        await renew();
+        expect(await screen()).toMatchObject({
+          waiting: 0,
+          queue: [{ status: 'inBase', attempts: 0 }],
+          differences: [],
+        });
+        expect(writes()).toEqual([]);
+      });
+
+      it('keeps the salon’s count where VIBNI counts, also at a repeated import', async () => {
+        expect((await master('vibni').expect(200)).body).toMatchObject({ master: 'vibni' });
+        await writeOff().expect(200);
+        reported(9);
+        await renew();
+        const data = fakeBase.getInventoryProductsData!.products as Record<
+          string,
+          { stock: object }
+        >;
+        data['9001']!.stock = { bl_201: 9 };
+        await importBoth();
+        // Base has 9 and does not know of the one written off.
+        expect(await count()).toBe(11);
+        expect((await screen()).differences).toMatchObject([{ productId, vibni: 11, base: 8 }]);
+        // The price still comes from Base, and a later sale changes both sides alike.
+        await writeOff().expect(200);
+        expect((await screen()).differences).toMatchObject([{ vibni: 10, base: 7 }]);
+        // A product that left the catalogue keeps its pieces.
+        changeBase();
+        await renew();
+        expect((await stock())[1]?.stockQuantity).toBe(3);
+        expect(writes()).toEqual([]);
+      });
+
+      it('takes the count of Base once, on a person’s word', async () => {
+        await master('vibni').expect(200);
+        await writeOff().expect(200);
+        reported(9);
+        await renew();
+        await fails(choose({ use: 'base', vibni: 11, base: 9 }), 409, 'STOCK_CHANGED');
+        // It would be taken over silently at the next renewal.
+        await fails(master('base'), 409, 'BASE_STOCK_DIFFERENCES');
+        expect((await screen()).master).toBe('vibni');
+        const body = { use: 'base', vibni: 11, base: 8 };
+        const both = await Promise.all([choose(body), choose(body)]);
+        expect(both.map((r) => r.status)).toEqual([200, 200]);
+        shape('BaseStock', both[0]!.body);
+        expect(await count()).toBe(8);
+        expect(
+          await ctx.prisma.stockMovement.findMany({
+            where: { productId, kind: 'correction', change: -3 },
+            select: { quantityAfter: true, createdByUserId: true },
+          }),
+        ).toEqual([{ quantityAfter: 8, createdByUserId: owner.userId }]);
+        await renew();
+        expect(await count()).toBe(8);
+        expect((await screen()).differences).toEqual([]);
+        await master('base').expect(200);
+      });
+
+      it('queues the salon’s count for Base once and sends it as one absolute number', async () => {
+        await master('vibni').expect(200);
+        reported(9);
+        await renew();
+        const body = { use: 'vibni', vibni: 12, base: 9 };
+        await Promise.all([choose(body).expect(200), choose(body).expect(200)]);
+        expect(await count()).toBe(12);
+        expect(await screen()).toMatchObject({
+          waiting: 1,
+          queue: [{ kind: 'correction', change: 3, status: 'waiting' }],
+          differences: [],
+        });
+        await renew();
+        expect((await screen()).differences).toEqual([]);
+        expect(writes()).toEqual([]);
+        enableWrites();
+        await writeOff().expect(200);
+        await renew();
+        expect(writes()).toEqual([{ inventory_id: 307, products: { '9001': { bl_201: 11 } } }]);
+        expect(await screen()).toMatchObject({
+          sending: true,
+          waiting: 0,
+          queue: [
+            { change: -1, status: 'sent', attempts: 1 },
+            { change: 3, status: 'sent', attempts: 1 },
+          ],
+        });
+        reported(11);
+        await renew();
+        expect(await count()).toBe(11);
+        expect(writes()).toHaveLength(1);
+      });
+
+      it.each(['base', 'vibni'] as const)('lets a person settle a lost reply (%s)', async (use) => {
+        enableWrites();
+        await writeOff().expect(200);
+        duringBaseReply(method, async () => {
+          throw new Error('lost reply');
+        });
+        await renew();
+        reported(8);
+        await renew();
+        expect(await screen()).toMatchObject({
+          waiting: 1,
+          differences: [{ vibni: 11, base: 8 }],
+        });
+        await choose({ use, vibni: 11, base: 8 }).expect(200);
+        await renew();
+        expect(await count()).toBe(use === 'base' ? 8 : 11);
+        expect(writes()).toHaveLength(use === 'base' ? 1 : 2);
+        if (use === 'vibni')
+          expect(writes().at(-1)).toEqual({
+            inventory_id: 307,
+            products: { '9001': { bl_201: 11 } },
+          });
+        expect(await screen()).toMatchObject({ waiting: 0, differences: [] });
+      });
+
+      it('settles a sale written for the account before, and forgets its differences', async () => {
+        await master('vibni').expect(200);
+        reported(9);
+        await renew();
+        expect((await screen()).differences).toHaveLength(1);
+        await writeOff().expect(200);
+        await connect(OTHER_TOKEN);
+        expect((await screen()).differences).toEqual([]);
+        reported(5);
+        await renew();
+        // Whether the old account counted the write-off nobody knows.
+        expect((await screen()).differences).toMatchObject([{ vibni: 11, base: 5 }]);
+        await choose({ use: 'base', vibni: 11, base: 5 }).expect(200);
+        await master('base').expect(200);
+        reported(4);
+        await renew();
+        expect(await count()).toBe(4);
+      });
+
+      it('shows a count that differs from a product corrected by hand', async () => {
+        await ctx
+          .http()
+          .patch(`${salon()}/products/${productId}`)
+          .set(owner.auth)
+          .send({ stockQuantity: 10, expectedStockQuantity: 12, baseStockMode: 'manual' })
+          .expect(200);
+        reported(7);
+        await renew();
+        expect(await count()).toBe(10);
+        // −2 by hand is not in Base yet.
+        expect((await screen()).differences).toMatchObject([{ vibni: 10, base: 5 }]);
+      });
+
+      it('is for the owner and the manager of this salon', async () => {
+        const body = { use: 'base', vibni: 1, base: 1 };
+        await choose(body).expect(200);
+        const manager = await addManager();
+        await screen(manager);
+        await master('vibni', manager).expect(200);
+        const member = { userId: staffUser.userId, organizationId: orgId };
+        const refused = async (user: SignedInUser, status: number) => {
+          await ctx.http().get(`${base}/stock`).set(user.auth).expect(status);
+          await master('base', user).expect(status);
+          await choose(body, user).expect(status);
+        };
+        for (const staffAccess of ['specialist_pro', 'reception'] as const) {
+          await ctx.prisma.membership.updateMany({
+            where: member,
+            data: { staffAccess, permissionOverrides: { manageShop: true } },
+          });
+          await refused(staffUser, 403);
+        }
+        await ctx.prisma.membership.deleteMany({ where: member });
+        await refused(staffUser, 404);
+        const stranger = await signUp(ctx, 'other@example.com');
+        const other = await createOrgWithLocation(ctx, stranger, 'Other');
+        await refused(stranger, 404);
+        const otherBase = `/v1/organizations/${other.orgId}/locations/${other.locationId}/shop/integrations/base/stock`;
+        await fails(ctx.http().get(otherBase).set(stranger.auth), 409, 'BASE_NOT_CONNECTED');
+        await ctx
+          .http()
+          .post(`${otherBase}/${productId}/resolve`)
+          .set(stranger.auth)
+          .send(body)
+          .expect(404);
+        expect((await screen()).master).toBe('vibni');
+      });
+    });
   });
 
   it('refuses another salon’s location without touching its Base or stock', async () => {

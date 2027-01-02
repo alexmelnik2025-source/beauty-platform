@@ -7,6 +7,8 @@ import { FormScrollView as ScrollView } from '../FormScrollView';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import type { BusinessApi, Location, Locale } from '../api';
+import { baseStockWords } from '../../../shared/baseStockWords';
+import { inUsa } from '../american';
 import { canSeeBase } from '../baseStatus';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
@@ -18,6 +20,7 @@ import { importWords } from './importWords';
 import type { SalonChoice } from './SalonsScreen';
 
 const ProductImportScreen = lazy(() => import('./ProductImportScreen'));
+const BaseScreen = lazy(() => import('./BaseScreen'));
 
 function inRange(value: number, min: number, max: number) {
   return Number.isSafeInteger(value) && value >= min && value <= max;
@@ -116,6 +119,9 @@ export function ShopSettingsScreen({
   onSynced?: () => void;
 }) {
   const [importing, setImporting] = useState(openImport);
+  const [base, setBase] = useState(false);
+  // Base works with Polish marketplaces; a connected salon in the USA sees it under the import.
+  const showBase = canSeeBase(salon.role) && !inUsa();
   const w = importWords[locale];
   const words = simpleShopWords[locale];
   const m = t.businessMenu;
@@ -191,6 +197,16 @@ export function ShopSettingsScreen({
           {canSeeBase(salon.role) && (
             <SettingsRow title={w.entry} hint={w.hint} onPress={() => setImporting(true)} />
           )}
+          {showBase && (
+            <>
+              <Divider />
+              <SettingsRow
+                title={t.shop.base.title}
+                hint={baseStockWords[locale].who}
+                onPress={() => setBase(true)}
+              />
+            </>
+          )}
           {canSeeBase(salon.role) && onStock && <Divider />}
           {onStock && <SettingsRow title={words.stock} hint={words.stockHint} onPress={onStock} />}
         </Card>
@@ -241,6 +257,26 @@ export function ShopSettingsScreen({
   return (
     <>
       {content}
+      {base && showBase && (
+        <Suspense
+          fallback={
+            <Text style={{ color: colors.text }} role="status">
+              {t.loading}
+            </Text>
+          }
+        >
+          <BaseScreen
+            key={key}
+            api={api}
+            salon={salon}
+            t={t}
+            locale={locale}
+            timeZone={location?.timezone}
+            onClose={() => setBase(false)}
+            onSynced={onSynced}
+          />
+        </Suspense>
+      )}
       {importing && canSeeBase(salon.role) && (
         <Suspense
           fallback={

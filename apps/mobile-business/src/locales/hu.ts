@@ -1339,6 +1339,8 @@ export const hu: Dictionary = {
       correction: 'Kézi módosítás',
       write_off: 'Selejtezés',
       stocktake: 'Leltár',
+      internal_use: 'Munkához',
+      internal_use_removed: 'Munkához – visszavonva',
     },
     historyRow: '{change} db → {after}',
     historyNotCounted: 'nem számoljuk',
