@@ -31,7 +31,7 @@ for (const width of [320, 390]) {
       await page.goto(app.url + path);
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       const heading = (name: string) => page.getByRole('heading', { name, exact: true });
-      await enlargeText(heading('Wybierz mistrza'), width);
+      await enlargeText(heading('Wybierz specjalistę'), width);
       await button('Dalej').click();
       await button('11:00').click();
       await page.getByLabel('Imię i nazwisko', { exact: true }).fill('Anna Nowak');
