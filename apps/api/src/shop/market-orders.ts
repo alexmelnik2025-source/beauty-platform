@@ -11,6 +11,7 @@ import type {
   ClientOrderResponse,
   PlacedMarketOrderResponse,
 } from './market-basket.schemas';
+import { markHeld } from './put-aside';
 import { queueClientOrderMail } from './shipping-mail';
 import {
   orderNumber,
@@ -178,6 +179,10 @@ export class MarketOrdersService {
         });
         parts.push({ id, salon: location, statusUrl: this.shipping.url(id) });
       }
+      await markHeld(
+        tx,
+        lines.map(({ offer }) => offer.id),
+      );
       await queueClientOrderMail(tx, { email, locale }, parts);
 
       // What could not be ordered stays, with the pickup time of its salon.
