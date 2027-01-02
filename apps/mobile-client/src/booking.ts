@@ -2,6 +2,7 @@ import { SPOKEN_ORDER } from './staffLanguageCodes';
 import { ApiError, parseEmail, type BookingContact, type PublicLocation, type Slot } from './api';
 import { parseInstant } from './format';
 import { normalizePhone } from './phone';
+import type { VisitWishes } from './wishes';
 
 /**
  * Booking in the app (service → specialist → time → details → code), the same steps and rules
@@ -151,6 +152,13 @@ export interface BookingPreset {
   productIds?: string[];
   /** A choice saved on the completed visit is transferred by the server on confirmation. */
   productsSavedForNext?: boolean;
+  /**
+   * A free time chosen before the booking opens (RebookTimes): it is held at once and only the
+   * summary is left. Needs `serviceId` and `staffId`; otherwise the booking opens as usual.
+   */
+  at?: Slot;
+  /** With `at`: the wishes of the last visit, to be sent again unless the client changes them. */
+  wishes?: VisitWishes;
 }
 
 /**
@@ -194,6 +202,20 @@ export function bookingStart(
     };
   }
   return { step: 'staff', serviceId: preset.serviceId, ...(gone && { gone }) };
+}
+
+/**
+ * The time chosen in advance, if this client can go straight to the summary with it: signed in,
+ * and the same specialist still does the service. Anything else is booked the ordinary way.
+ */
+export function quickTime(
+  start: ReturnType<typeof bookingStart>,
+  preset: BookingPreset | undefined,
+  signedIn: boolean,
+): Slot | undefined {
+  const chosen =
+    signedIn && start.step === 'time' && !start.gone && start.staffId === preset?.staffId;
+  return chosen ? preset?.at : undefined;
 }
 
 /** Group the salon’s local slot times, omitting empty parts. */

@@ -86,6 +86,22 @@ export function shortMonth(date: Date, locale: Locale, timeZone?: string | null)
   return month.replace(/\.$/, '');
 }
 
+/** "вт, 5 янв" on a button with a time: the weekday and the day of a salon-local date. */
+export function shortDay(date: string, locale: Locale, timeZone?: string | null): string {
+  const day = calendarDay(date);
+  if (!day) return '—';
+  if (SHORT_MONTHS[locale])
+    return `${dayChip(date, locale).weekday}, ${day.getUTCDate()} ${shortMonth(day, locale)}`;
+  return new Intl.DateTimeFormat(salonTag(locale, timeZone), {
+    timeZone: 'UTC',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  })
+    .format(day)
+    .replace(/\.$/, '');
+}
+
 /** Salon currencies Intl rounds to whole units, though their prices are kept in hundredths. */
 const ROUNDED_BY_INTL = new Set(['HUF', 'ALL']);
 
