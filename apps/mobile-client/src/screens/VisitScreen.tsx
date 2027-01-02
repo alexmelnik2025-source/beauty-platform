@@ -49,6 +49,9 @@ import {
 import { visitDue } from '../visitDue';
 import { formatPhone } from '../phone';
 import { clockText } from '../us';
+import { useVisitMemory } from '../useVisitMemory';
+import { noConnection, visitMemory } from '../visitMemory';
+import { OfflineVisit } from './OfflineVisit';
 
 export { visitChangeRetry } from './visitChanges';
 
@@ -172,10 +175,35 @@ type VisitScreenProps = {
 };
 
 export function VisitScreen(props: VisitScreenProps) {
-  return <VisitDetails key={JSON.stringify([props.api.sessionId, props.visit.id])} {...props} />;
+  const { api, visit } = props;
+  const { visits, offline, readAt } = useVisitMemory(api);
+  // Only a visit that could not be opened gives way to the phone's copy: a connection lost later
+  // must not take away what the client is typing.
+  const [unread, setUnread] = useState(offline);
+  if (unread && !offline) setUnread(false);
+  const copy = unread && offline ? visits?.find((saved) => saved.id === visit.id) : undefined;
+  if (copy)
+    return (
+      <OfflineVisit
+        api={api}
+        t={props.t}
+        locale={props.locale}
+        visit={copy}
+        readAt={readAt}
+        onBack={props.onBack}
+        onSessionEnded={props.onSessionEnded}
+      />
+    );
+  return (
+    <VisitDetails
+      key={JSON.stringify([api.sessionId, visit.id])}
+      {...props}
+      onUnread={() => setUnread(true)}
+    />
+  );
 }
 
-function VisitDetails(props: VisitScreenProps) {
+function VisitDetails(props: VisitScreenProps & { onUnread: () => void }) {
   const large = useLargeText();
   const mutedStyle = [styles.muted, large && { lineHeight: undefined }];
   const { api, t, locale, onBack, onSessionEnded } = props;
@@ -195,7 +223,13 @@ function VisitDetails(props: VisitScreenProps) {
   // A late read can remove all questions while the client is typing.
   const [wishSource, setWishSource] = useState<ClientAppointment | null>(null);
   const [productsGrosze, setProductsGrosze] = useState(0);
-  const productsTotal = useCallback((grosze: number) => setProductsGrosze(grosze), []);
+  const productsTotal = useCallback(
+    (grosze: number) => {
+      setProductsGrosze(grosze);
+      visitMemory(api)?.products(visitId, grosze);
+    },
+    [api, visitId],
+  );
 
   const [delivery, setDelivery] = useState<{ offer: ShopOffer; productName: string } | null>(null);
   const tRef = useRef(t);
@@ -279,6 +313,10 @@ function VisitDetails(props: VisitScreenProps) {
   const openingFailed = useEffectEvent((e: unknown) => {
     if (!api.signedIn) return onSessionEnded();
     if (details) return; // A later mutation already supplied authoritative details.
+    if (noConnection(e)) {
+      visitMemory(api)?.failed(e);
+      props.onUnread();
+    }
     visitError(e);
     // The list snapshot still supports the secondary cards when revalidation fails.
     setVisit((current) => current ?? props.visit);

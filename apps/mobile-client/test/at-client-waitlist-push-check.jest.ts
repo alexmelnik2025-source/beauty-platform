@@ -13,6 +13,7 @@ jest.mock('react-native', () => ({
   Text: () => null,
 }));
 jest.mock('../src/screens/VisitScreen', () => ({ VisitScreen: jest.fn(() => null) }));
+jest.mock('../src/screens/OfflineVisit', () => ({ OfflineVisit: () => null }));
 jest.mock('../src/ui', () => ({
   Button: jest.fn(() => null),
   LoadingCards: () => null,

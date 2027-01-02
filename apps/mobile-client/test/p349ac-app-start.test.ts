@@ -35,6 +35,9 @@ vi.mock('../src/storage', () => ({
   tokenStore: { get: vi.fn(async () => null), set: vi.fn() },
   recentSalonsStore: { get: async () => [] },
 }));
+vi.mock('../src/visitCopyStore', () => ({
+  visitCopyStore: { get: async () => null, set: vi.fn(), clear: vi.fn() },
+}));
 vi.mock('../src/ui', async () => ({
   colors: {},
   Button: vi.fn(() => null),

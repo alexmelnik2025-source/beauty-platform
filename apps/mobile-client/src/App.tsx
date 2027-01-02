@@ -19,6 +19,8 @@ import {
 import {
   ApiError,
   ClientApi,
+  setRequestLocale,
+  type ClientAppointment,
   type ClientPerson,
   type ClientVoucherOrder,
   type Locale,
@@ -53,6 +55,10 @@ import type { VoucherSalon } from './voucherBuy';
 import { ProfileCatalogContext } from './screens/ProfileEmpty';
 import { rememberViewed, type RecentSalon } from './recent';
 import { recentOwner } from './recentOwner';
+import { HomeVisit } from './screens/home/HomeVisit';
+import { useVisitMemory } from './useVisitMemory';
+import { visitCopyStore } from './visitCopyStore';
+import { attachVisitMemory, noConnection } from './visitMemory';
 import { recentSalonsStore, tokenStore } from './storage';
 import { Button, colors, ErrorText, LoadingCards, MarketRootContext } from './ui';
 
@@ -60,7 +66,8 @@ type Stage =
   | { kind: 'loading' }
   | { kind: 'failed'; error: unknown }
   | { kind: 'signIn' }
-  | { kind: 'visits'; person: ClientPerson };
+  /** `unchecked`: opened without internet from the phone's copy; the session is checked later. */
+  | { kind: 'visits'; person: ClientPerson; unchecked?: true };
 
 /** Screens opened over sign-in or "My visits". Back reveals the preceding screen. */
 type Finder =
@@ -113,6 +120,23 @@ function DataTab({
   );
 }
 
+/** Every 5 seconds while the app is in use, when it is opened again and on the browser's event. */
+function whileOffline(ask: () => void) {
+  const retry = () => {
+    if (AppState.currentState !== 'background') ask();
+  };
+  const timer = setInterval(retry, 5000);
+  const subscription = AppState.addEventListener('change', (state) => {
+    if (state === 'active') ask();
+  });
+  if (Platform.OS === 'web') window.addEventListener('online', retry);
+  return () => {
+    clearInterval(timer);
+    subscription.remove();
+    if (Platform.OS === 'web') window.removeEventListener('online', retry);
+  };
+}
+
 /**
  * Client app: sign-in with an emailed code → my visits in every salon; the catalogue of
  * salons and a salon's page, with or without signing in.
@@ -130,6 +154,9 @@ export default function App() {
       }),
     [],
   );
+  // The upcoming visits, kept on the phone for the times without internet.
+  const memory = useMemo(() => attachVisitMemory(api, visitCopyStore), [api]);
+  const { offline } = useVisitMemory(api);
   const [locale, setLocale] = useState<Locale>(deviceLocale);
   const [stage, setStage] = useState<Stage>({ kind: 'loading' });
   const [finderPath, setFinderPath] = useState<Finder[]>([]);
@@ -211,7 +238,10 @@ export default function App() {
   }, [back, baseTab, closeMarket, finder, openWallet, visitsLogin]);
   const openSalon = ({ slug, name }: { slug: string; name: string }) =>
     setFinderPath([...finderPath, { kind: 'salon', slug, name }]);
-  const reloadVisits = () => setVisitsPage(({ key }) => ({ key: key + 1 }));
+  const reloadVisits = (visit?: ClientAppointment) => {
+    memory.changed(visit);
+    setVisitsPage(({ key }) => ({ key: key + 1 }));
+  };
 
   // Grows when a salon is saved to or removed from "Favourites" on its page.
   const [favoritesVersion, setFavoritesVersion] = useState(0);
@@ -327,8 +357,12 @@ export default function App() {
   }, [openLink]);
 
   const lastPersonId = useRef<string | undefined>(undefined);
+  // The app was opened without internet: whose copy it shows is known, the session is not checked.
+  const unchecked = useRef(false);
   const signedIn = useCallback(
     (person: ClientPerson) => {
+      unchecked.current = false;
+      void memory.own(person);
       // The previous session ended on its own, and somebody else signed in.
       if (lastPersonId.current && lastPersonId.current !== person.id) forgetRecent();
       lastPersonId.current = person.id;
@@ -348,7 +382,7 @@ export default function App() {
       }
       setStage({ kind: 'visits', person });
     },
-    [forgetRecent],
+    [forgetRecent, memory],
   );
 
   const restoring = useRef(false);
@@ -362,6 +396,7 @@ export default function App() {
       if (!automatic)
         setStage((current) => (current.kind === 'loading' ? current : { kind: 'loading' }));
       try {
+        void memory.load();
         const person = await withNetworkTimeout(api.restore());
         if (version !== sessionVersion.current) return;
         if (
@@ -369,14 +404,39 @@ export default function App() {
           typeof person === 'object' &&
           !Array.isArray(person) &&
           Object.keys(person).length
-        )
+        ) {
+          const wasOffline = unchecked.current;
           signedIn(person);
-        else if (person != null || api.signedIn) {
+          if (wasOffline) void memory.read().catch(() => undefined);
+        } else if (person != null || api.signedIn) {
           // A saved token survived, but the profile response body could not be read.
           setStage({ kind: 'failed', error: new TypeError('Incomplete profile response') });
-        } else setStage({ kind: 'signIn' });
+        } else {
+          unchecked.current = false;
+          void memory.forget();
+          setStage({ kind: 'signIn' });
+        }
       } catch (error) {
         if (version !== sessionVersion.current) return;
+        // Already showing the copy: keep it until the server says something about the session.
+        if (unchecked.current && isNetworkError(error)) return;
+        if (api.signedIn && noConnection(error)) {
+          const owner = await memory.openOffline();
+          if (version !== sessionVersion.current) return;
+          if (owner) {
+            unchecked.current = true;
+            setLocale(appLocale(owner.locale));
+            setRequestLocale(appLocale(owner.locale));
+            setStage({
+              kind: 'visits',
+              unchecked: true,
+              person: { ...owner, email: '', receiveVisitSummary: false, birthday: null },
+            });
+            return;
+          }
+        }
+        unchecked.current = false;
+        memory.failed(error);
         // The phone's storage may be locked for a moment. If it stays unreadable, sign in again.
         const unreadable = !(error instanceof ApiError || isNetworkError(error));
         setStage(
@@ -387,7 +447,7 @@ export default function App() {
         restoring.current = false;
       }
     },
-    [api, signedIn],
+    [api, memory, signedIn],
   );
 
   useEffect(() => {
@@ -397,30 +457,19 @@ export default function App() {
   // Native platforms have no browser online event. Retry while the app is in use.
   useEffect(() => {
     if (stage.kind !== 'failed' || !isNetworkError(stage.error)) return;
-    const retry = () => {
-      if (AppState.currentState !== 'background') void start(true);
-    };
-    const timer = setTimeout(retry, 5000);
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void start(true);
-    });
-    if (Platform.OS === 'web') window.addEventListener('online', retry);
-    return () => {
-      clearTimeout(timer);
-      subscription.remove();
-      if (Platform.OS === 'web') window.removeEventListener('online', retry);
-    };
+    return whileOffline(() => void start(true));
   }, [stage, start]);
 
   const signedOut = useCallback(() => {
     resumeVisit.current = null;
     lastPersonId.current = undefined;
     void recentOwner.release();
+    void memory.forget();
     forgetRecent();
     setVisitsPage({ key: 0 });
     setFinderPath((path) => path.filter((screen) => !isPrivate(screen)));
     setStage({ kind: 'signIn' });
-  }, [forgetRecent]);
+  }, [forgetRecent, memory]);
   const accountDeleted = useCallback(() => {
     sessionVersion.current++;
     signedOut();
@@ -448,10 +497,11 @@ export default function App() {
       resumeVisit.current = { personId, id: pushId };
       setVisitsLogin(true);
     }
+    void memory.forget();
     setVisitsPage({ key: 0 });
     setFinderPath((path) => path.filter((screen) => !isPrivate(screen)));
     setStage({ kind: 'signIn' });
-  }, [api, personId, pushId]);
+  }, [api, memory, personId, pushId]);
 
   // The tabs stay mounted in the background, including any private visit details.
   useEffect(() => {
@@ -465,9 +515,21 @@ export default function App() {
         // ClientApi clears only the rejected session. Keep it on network failures.
         if (!api.signedIn) sessionEnded();
       });
+      if (memory.isStale()) void memory.read().catch(() => undefined);
     });
     return () => subscription.remove();
-  }, [api, stage.kind, sessionEnded]);
+  }, [api, memory, stage.kind, sessionEnded]);
+
+  // Without internet the saved visits are shown. Ask again until the server answers.
+  useEffect(() => {
+    if (stage.kind !== 'visits' || !(offline || stage.unchecked)) return;
+    // A read got through first: the session can be checked at once.
+    if (!offline) void start(true);
+    return whileOffline(() => {
+      if (unchecked.current) void start(true);
+      else void memory.read().catch(() => !api.signedIn && sessionEnded());
+    });
+  }, [api, memory, offline, stage, start, sessionEnded]);
 
   const market = useClientMarket(
     api,
@@ -565,6 +627,18 @@ export default function App() {
                       onBestRated={openCatalogBestRated}
                       onClear={clearRecent}
                       clearFailed={clearFailed}
+                      visit={
+                        stage.kind === 'visits' ? (
+                          <HomeVisit
+                            api={api}
+                            t={t}
+                            locale={locale}
+                            visible={!finder && baseTab === 'home'}
+                            onOpen={(id) => setFinderPath([{ kind: 'pushVisit', id }])}
+                            onSessionEnded={sessionEnded}
+                          />
+                        ) : undefined
+                      }
                     />
                   ),
                   market: (
@@ -738,7 +812,7 @@ export default function App() {
               onSessionEnded={sessionEnded}
               preset={finder.preset}
               onBack={back}
-              onChanged={reloadVisits}
+              onChanged={() => reloadVisits()}
               onFinished={() => {
                 setFinderPath([]);
                 setBaseTab('visits');

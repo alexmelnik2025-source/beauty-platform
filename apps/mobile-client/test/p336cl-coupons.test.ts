@@ -39,6 +39,8 @@ it('ignores a late coupon list after leaving and sends a double tap only once', 
   const setCoupons = vi.fn();
   const react = await vi.importActual<typeof import('react')>('react');
   vi.mocked(useState)
+    // The first state says whether the visit could not be opened without internet.
+    .mockImplementationOnce((initial?: unknown) => react.useState(initial))
     .mockImplementationOnce(() => [visit, vi.fn()])
     .mockImplementation((initial?: unknown) => {
       if (initial && typeof initial === 'object' && 'ready' in initial)
