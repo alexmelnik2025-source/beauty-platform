@@ -60,7 +60,7 @@ beforeEach(async () => {
 async function paidVisit(date: string, hour = 12) {
   const startAt = new Date(zonedToInstant(date, hour * 60, tz));
   const endAt = new Date(+startAt + 30 * 60_000);
-  await ctx.prisma.appointment.create({
+  return ctx.prisma.appointment.create({
     data: {
       locationId,
       staffId,
@@ -255,5 +255,107 @@ describe('shop orders in the total of the day', () => {
     await handedAt(id, new Date(zonedToInstant(yesterday, 12 * 60, tz)));
     expect((await get('/settlement', { date: yesterday })).productsGrosze).toBe(11470);
     expect(await get('/settlement', { date: today })).toEqual(before);
+  });
+});
+
+it('N42: agrees on paid turnover and outstanding payouts for the day, month, cabinet and statement', async () => {
+  const cash = await paidVisit(today, 10);
+  const card = await paidVisit(today, 11);
+  const open = await paidVisit(today, 12);
+  await ctx.prisma.appointment.update({
+    where: { id: cash.id },
+    data: { discountGrosze: 1000, bonusServiceGrosze: 500, tipMethod: 'cash', tipGrosze: 2000 },
+  });
+  await ctx.prisma.appointment.update({
+    where: { id: card.id },
+    data: { paymentMethod: 'card', tipMethod: 'card', tipGrosze: 750 },
+  });
+  await ctx.prisma.giftVoucher.create({
+    data: {
+      locationId,
+      code: 'TESTCARD',
+      amountGrosze: 5000,
+      balanceGrosze: 3000,
+      uses: { create: { appointmentId: card.id, amountGrosze: 2000 } },
+    },
+  });
+  await ctx.prisma.appointment.update({
+    where: { id: open.id },
+    data: { paidAt: null, paymentMethod: null },
+  });
+  await change((await order(true)).id, 'delivered').expect(200);
+
+  const day = await get('/day-report', { date: today });
+  // Two paid services, two products and one order. No shipping, voucher sale or tips.
+  expect(day).toMatchObject({
+    revenueGrosze: 40470,
+    servicesGrosze: 23000,
+    productsGrosze: 17470,
+    staff: [{ id: staffId, commissionGrosze: 12100, tipsGrosze: 2750, payoutGrosze: 12850 }],
+  });
+  const month = today.slice(0, 7);
+  const period = { from: month + '-01', to: today };
+  const report = await get('', period);
+  expect(report.tips.totalGrosze).toBe(2750);
+  expect(report.bonusPayment).toMatchObject({ serviceGrosze: 500 });
+  expect(report.giftVouchers).toMatchObject({
+    sold: 1,
+    paidGrosze: 2000,
+    activeBalanceGrosze: 3000,
+  });
+  expect.soft(report.products.totalGrosze).toBe(17470);
+  const csv = await ctx
+    .http()
+    .get(base + '/reports/products-csv')
+    .query({ ...period, locale: 'en' })
+    .set(owner.auth)
+    .expect(200);
+  expect(csv.text).toContain(';4;;174.70;');
+  expect.soft(report.amounts).toEqual({
+    turnoverGrosze: day.revenueGrosze,
+    commissionsGrosze: 12100,
+    tipsDueGrosze: 750,
+    payoutGrosze: day.staff[0].payoutGrosze,
+  });
+  const expected = {
+    revenueGrosze: 23000,
+    commissionGrosze: 11500,
+    productsGrosze: 6000,
+    productCommissionGrosze: 600,
+    tipsGrosze: 750,
+    payoutGrosze: 12850,
+  };
+  expect.soft(report.payouts).toMatchObject([expected]);
+  const own = await get('', period, staff.auth);
+  expect.soft(own.payouts).toMatchObject([expected]);
+  expect(own.amounts).toEqual({ ...report.amounts, turnoverGrosze: 29000 });
+  const statement = await ctx
+    .http()
+    .get(base + '/my-statement')
+    .query({ month })
+    .set(staff.auth)
+    .expect(200);
+  expect.soft(statement.body).toMatchObject(expected);
+});
+
+it('N42: the cabinet payout breakdown excludes cash and tips already handed over', async () => {
+  for (const [hour, tipMethod, tipPaidOut, tipGrosze] of [
+    [10, 'cash', false, 2000],
+    [11, 'card', true, 500],
+    [12, 'card', false, 750],
+  ] as const) {
+    const { id } = await paidVisit(today, hour);
+    await ctx.prisma.appointment.update({
+      where: { id },
+      data: { tipMethod, tipPaidOut, tipGrosze },
+    });
+  }
+  const report = await get('', { from: today, to: today });
+  expect(report.tips.totalGrosze).toBe(3250);
+  expect(report.payouts[0].payoutGrosze).toBe(19650);
+  expect(report.amounts).toMatchObject({
+    commissionsGrosze: 18900,
+    tipsDueGrosze: 750,
+    payoutGrosze: 19650,
   });
 });

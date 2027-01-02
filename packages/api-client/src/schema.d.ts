@@ -5805,7 +5805,7 @@ export interface paths {
         };
         /**
          * A specialist’s statement of one month
-         * @description Without staffId: the caller’s own. staffId (another specialist) only for owners, managers and staff who see «Raporty»; anyone else gets 403.
+         * @description Without staffId: the caller’s own, with viewOwnEarnings or access to all reports (403 otherwise). staffId (another specialist) only for owners, managers and staff who see «Raporty»; anyone else gets 403.
          */
         get: operations["StatementController_get"];
         put?: never;
@@ -12067,6 +12067,16 @@ export interface components {
                 /** @description What paid visits brought (price minus discounts), in hundredths of the salon currency */
                 revenueGrosze: number;
             }[];
+            amounts: {
+                /** @description Paid services after discounts and products sold, excluding delivery and tips, in hundredths of the salon currency */
+                turnoverGrosze: number;
+                /** @description Service and product commissions for the visible specialists, in hundredths of the salon currency */
+                commissionsGrosze: number;
+                /** @description Tips still due, excluding cash and tips already handed over, in hundredths of the salon currency */
+                tipsDueGrosze: number;
+                /** @description Commissions plus tips still due, in hundredths of the salon currency */
+                payoutGrosze: number;
+            };
             /** @description null in a specialist’s own report */
             ownerEarningsGrosze: number | null;
             /** @description RP (08.12): "Wypłaty dla zespołu" — each specialist with a visit or sale in the period, in the order of `staff`; only the own row in a specialist’s own report */
@@ -12097,9 +12107,9 @@ export interface components {
                 productCommissionBase?: "net" | "mixed";
                 /** @description products × product commission, rounded once to whole hundredths for the period, in hundredths of the salon currency */
                 productCommissionGrosze: number;
-                /** @description Tips of their visits that took place, in hundredths of the salon currency */
+                /** @description Tips still due to the specialist, in hundredths of the salon currency */
                 tipsGrosze: number;
-                /** @description "Do wypłaty" = commission + product commission + tips, in hundredths of the salon currency */
+                /** @description "Do wypłaty" = commission + product commission + tips still due, in hundredths of the salon currency */
                 payoutGrosze: number;
             }[];
             /** @description RP (08.12): "Najlepsze / Najsłabsze usługi" */

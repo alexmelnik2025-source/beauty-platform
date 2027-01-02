@@ -1,6 +1,6 @@
 import type { NotificationData } from '../common/system.responses';
 import type { Prisma } from '../generated/prisma/client';
-import { membershipPermissions } from '../organizations/permissions';
+import { mayViewEarnings, membershipPermissions } from '../organizations/permissions';
 
 /** Same location scope as LocationAccessService.readable, including for queued mail. */
 export function alertMembership(
@@ -49,7 +49,7 @@ export async function mayStillBeTold(
     case 'voucher.order_new':
       return here && membershipPermissions(member).sellVouchers;
     case 'statement.monthly':
-      return here;
+      return here && mayViewEarnings(member.role, membershipPermissions(member));
     // Checked in full, with the shift itself, by reminderStillPending.
     case 'settlement.reminder':
       return true;

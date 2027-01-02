@@ -14,6 +14,7 @@ it('keeps zero owner earnings distinct from hidden earnings in an empty period',
     totals: { revenueGrosze: 0 },
     products: { totalGrosze: 0 },
     payouts: [],
+    amounts: { turnoverGrosze: 0, commissionsGrosze: 0, tipsDueGrosze: 0, payoutGrosze: 0 },
     ownerEarningsGrosze: 0,
   };
   expect(reportAmounts({ ...empty, scope: 'location' })).toEqual({

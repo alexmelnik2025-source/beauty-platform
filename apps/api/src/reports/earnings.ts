@@ -10,7 +10,7 @@ import { payBase } from './vat';
  * - The commission is a share of what the specialist's paid visits brought (price minus
  *   discounts), rounded once to whole hundredths for the whole period (as in "Prowizje" and the
  *   payout CSV). No commission set → 0, everything stays with the owner.
- * - Tips are the specialist's: they are added to the payout and never to the owner.
+ * - Only tips still owed are added to the payout. No tips go to the owner.
  * - Owner's decision 08.12.2026: a separate "% od sprzedaży produktów" per specialist — the
  *   products sold at their visits in the period × that percent, rounded once for the period
  *   like the services' commission. 0 (the default) = none, the products stay with the owner.

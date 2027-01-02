@@ -63,6 +63,12 @@ it.each(LOCALES)('labels personal totals and skips a missing chart in %s', (loca
     deliveries: { quantity: 0 },
     stocktakes: { extraQuantity: 0, missingQuantity: 0 },
     products: { totalGrosze: 0 },
+    amounts: {
+      turnoverGrosze: 1234567891,
+      commissionsGrosze: 0,
+      tipsDueGrosze: 0,
+      payoutGrosze: 0,
+    },
     ownerEarningsGrosze: 772200,
     payouts: [],
     series: [],
