@@ -6,13 +6,29 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
-    "ios": { "bundleIdentifier": "dev.beautyplatform.client", "supportsTablet": true },
-    "android": { "package": "dev.beautyplatform.client" },
-    "web": { "output": "single", "bundler": "metro" },
+    "ios": {
+      "bundleIdentifier": "dev.beautyplatform.client",
+      "supportsTablet": true,
+      "infoPlist": {
+        "CFBundleAllowMixedLocalizations": true
+      }
+    },
+    "android": {
+      "package": "dev.beautyplatform.client"
+    },
+    "web": {
+      "output": "single",
+      "bundler": "metro"
+    },
     "plugins": [
       "expo-secure-store",
       "expo-notifications",
-      ["expo-location", { "locationWhenInUsePermission": "Pokażemy salony w pobliżu." }],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "We'll show salons near you."
+        }
+      ],
       [
         "expo-image-picker",
         {
@@ -21,6 +37,34 @@
           "microphonePermission": false
         }
       ]
-    ]
+    ],
+    "locales": {
+      "pl": "./permissions/pl.json",
+      "en": "./permissions/en.json",
+      "uk": "./permissions/uk.json",
+      "ru": "./permissions/ru.json",
+      "tr": "./permissions/tr.json",
+      "sq": "./permissions/sq.json",
+      "lt": "./permissions/lt.json",
+      "de": "./permissions/de.json",
+      "fr": "./permissions/fr.json",
+      "es": "./permissions/es.json",
+      "it": "./permissions/it.json",
+      "pt": "./permissions/pt.json",
+      "lv": "./permissions/lv.json",
+      "et": "./permissions/et.json",
+      "cs": "./permissions/cs.json",
+      "sk": "./permissions/sk.json",
+      "nl": "./permissions/nl.json",
+      "ro": "./permissions/ro.json",
+      "bg": "./permissions/bg.json",
+      "hr": "./permissions/hr.json",
+      "sl": "./permissions/sl.json",
+      "da": "./permissions/da.json",
+      "sv": "./permissions/sv.json",
+      "fi": "./permissions/fi.json",
+      "el": "./permissions/el.json",
+      "hu": "./permissions/hu.json"
+    }
   }
 }

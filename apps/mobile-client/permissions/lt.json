@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Parodysime netoliese esančius salonus.",
+    "NSPhotoLibraryUsageDescription": "Pridėkite nuotraukų prie vizito, kad salonas matytų norimą rezultatą."
+  }
+}

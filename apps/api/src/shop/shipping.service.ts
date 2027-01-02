@@ -18,7 +18,7 @@ import {
   requireMatchingMarket,
   requirePurchaseMarket,
 } from './country-settings';
-import { heldQuantities } from './put-aside';
+import { heldQuantities, markHeld } from './put-aside';
 import { expiresAt } from './reservations.service';
 import { codeSubject, queueOrderMail } from './shipping-mail';
 import { alertAboutOrder } from '../staff-alerts/order-alerts';
@@ -182,18 +182,33 @@ export class ShippingService {
     const expiresAt = new Date(Date.now() + 600000);
     const digest = this.digest(JSON.stringify([location.id, input.email, code]));
     await this.db.shopOrderCode.deleteMany({ where: { expiresAt: { lte: new Date() } } });
+    const replaced = await this.db.shopOrderCode.findUnique({ where: { locationId_email: key } });
     await this.db.shopOrderCode.upsert({
       where: { locationId_email: key },
       create: { ...key, digest, expiresAt },
       update: { digest, expiresAt },
     });
     const subject = codeSubject(input.locale);
-    await this.mail.send({
-      to: input.email,
-      subject,
-      text: subject + ': ' + code,
-      lang: input.locale,
-    });
+    try {
+      await this.mail.sendCode({
+        to: input.email,
+        subject,
+        text: subject + ': ' + code,
+        lang: input.locale,
+      });
+    } catch (error) {
+      // An undelivered code gives way to the previous one, unless a newer code came meanwhile.
+      const where = { ...key, digest };
+      await (
+        replaced
+          ? this.db.shopOrderCode.updateMany({
+              where,
+              data: { digest: replaced.digest, expiresAt: replaced.expiresAt },
+            })
+          : this.db.shopOrderCode.deleteMany({ where })
+      ).catch(() => undefined);
+      throw error;
+    }
     return { expiresAt: expiresAt.toISOString() };
   }
   async create(
@@ -354,6 +369,7 @@ export class ShippingService {
         totalGrosze,
         items: { create: items },
       });
+      await markHeld(tx, productIds);
       await queueOrderMail(tx, created, location, this.url(id));
       return created;
     });

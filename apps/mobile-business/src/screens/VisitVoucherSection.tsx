@@ -242,6 +242,9 @@ function VoucherPayments(props: Props) {
         });
         return;
       }
+      if (found.voucher.status !== 'active' || !validAmount(found.voucher.balanceGrosze)) {
+        throw new Error('Incomplete voucher lookup');
+      }
       field = 'amount';
       if (grosze > found.voucher.balanceGrosze) {
         setError({

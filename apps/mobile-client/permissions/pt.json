@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Mostraremos os salões perto de si.",
+    "NSPhotoLibraryUsageDescription": "Adicione fotos à marcação para mostrar ao salão o resultado pretendido."
+  }
+}

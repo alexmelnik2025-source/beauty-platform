@@ -52,6 +52,7 @@ import {
 import type { ClientProblem } from '../newVisit';
 import { dialForTimeZone } from '../phone';
 import { fill, type Dictionary } from '../i18n';
+import { currencySign } from '../money';
 import {
   BusinessNetworkContext,
   Button,
@@ -1104,8 +1105,10 @@ function ClientCard(props: ClientScreenProps) {
                     <View style={styles.form}>
                       <Text style={styles.muted}>{c.guard.releaseAsk}</Text>
                       <TextInput
-                        accessibilityLabel={c.guard.note}
-                        placeholder={c.guard.note}
+                        accessibilityLabel={fill(c.guard.note, {
+                          currency: currencySign(guard.currency),
+                        })}
+                        placeholder={fill(c.guard.note, { currency: currencySign(guard.currency) })}
                         editable={!busy}
                         value={releaseNote}
                         maxLength={300}

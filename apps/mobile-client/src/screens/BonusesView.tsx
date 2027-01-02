@@ -7,6 +7,8 @@ import { memo, useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, ClientLoyaltyCard, Locale } from '../api';
 import {
+  type BonusAccount,
+  bonusAccounts,
   bonusMoney,
   couponLastDay,
   extraBadge,
@@ -127,12 +129,22 @@ const BonusCard = memo(function BonusCard({
             </Text>
           ) : null}
         </View>
-        <Text style={styles.balance}>{bonusMoney(card.balance, locale, false, card.currency)}</Text>
-        {card.enabled ? (
-          <Spending card={card} locale={locale} />
-        ) : (
-          <Text style={styles.muted}>{t.bonuses.programOff}</Text>
-        )}
+        {bonusAccounts(card).map((account, i, all) => (
+          <View key={account.currency}>
+            <Text style={styles.balance}>
+              {bonusMoney(account.balance, locale, false, account.currency)}
+            </Text>
+            {card.enabled ? (
+              <Spending
+                card={card}
+                account={account}
+                rules={i === all.length - 1}
+                locale={locale}
+              />
+            ) : null}
+          </View>
+        ))}
+        {card.enabled ? null : <Text style={styles.muted}>{t.bonuses.programOff}</Text>}
 
         {coupons.length ? (
           <View style={{ gap: 6, marginTop: 10 }}>
@@ -203,10 +215,21 @@ const BonusCard = memo(function BonusCard({
 });
 
 /** May the bonuses be used now, how much is missing, and the salon's own two percentages. */
-function Spending({ card, locale }: { card: ClientLoyaltyCard; locale: Locale }) {
+function Spending({
+  card,
+  account,
+  rules: showRules,
+  locale,
+}: {
+  card: ClientLoyaltyCard;
+  account: BonusAccount;
+  /** The percentages are the same for every currency: said once, under the last balance. */
+  rules: boolean;
+  locale: Locale;
+}) {
   const words = walletWords[locale];
   const { spending, earning } = card;
-  const money = (amount: number) => bonusMoney(amount, locale, false, card.currency);
+  const money = (amount: number) => bonusMoney(amount, locale, false, account.currency);
   // Older answers have no rules: then nothing is said about them.
   const back = earning?.cashbackPercent ?? 0;
   const share = spending?.percent ?? 0;
@@ -220,26 +243,38 @@ function Spending({ card, locale }: { card: ClientLoyaltyCard; locale: Locale })
   ].filter(Boolean);
   return (
     <>
-      {spending && share > 0 && spending.missing > 0 ? (
+      {spending && share > 0 && account.missing && account.missing > 0 ? (
         <View style={{ gap: 10 }}>
           <Text style={styles.muted}>
-            {fill(words.missing, { amount: money(spending.missing) })}
+            {fill(words.missing, { amount: money(account.missing) })}
           </Text>
           <WalletProgress
-            value={card.balance}
+            value={account.balance}
             total={spending.minimumBalance}
             label={fill(words.progress, {
-              amount: money(card.balance),
+              amount: money(account.balance),
               total: money(spending.minimumBalance),
             })}
           />
         </View>
-      ) : spending?.missing === 0 && share > 0 && card.balance > 0 ? (
+      ) : spending && account.missing === 0 && share > 0 && account.balance > 0 ? (
         <Text style={styles.muted}>{words.canSpend}</Text>
       ) : null}
-      {rules.length ? <Text style={styles.rules}>{rules.join(' ')}</Text> : null}
+      {showRules && rules.length ? <Text style={styles.rules}>{rules.join(' ')}</Text> : null}
     </>
   );
+}
+
+/** Newest first over all balances, each line in its own currency. */
+function bonusHistory(card: ClientLoyaltyCard) {
+  const rows = bonusAccounts(card).flatMap(({ history, currency }) =>
+    (Array.isArray(history) ? history : [])
+      .filter((entry) => entry?.id)
+      .map((entry) => ({ entry, currency })),
+  );
+  return Array.isArray(card.accounts) && card.accounts.length > 1
+    ? rows.sort((a, b) => Date.parse(b.entry.createdAt) - Date.parse(a.entry.createdAt))
+    : rows;
 }
 
 function CouponStatus({
@@ -276,7 +311,7 @@ function BonusHistory({
   locale: Locale;
 }) {
   const [showHistory, setShowHistory] = useState(false);
-  if (!Array.isArray(card.history) || !card.history.some((entry) => entry?.id)) return null;
+  if (!bonusHistory(card).length) return null;
   const label = showHistory ? t.bonuses.hideHistory : t.bonuses.showHistory;
   return (
     <View style={{ gap: 6, marginTop: 10 }}>
@@ -294,7 +329,9 @@ function BonusHistory({
           </View>
           <Text style={styles.muted}>
             {fill(t.bonuses.lifetime, {
-              count: bonusMoney(card.lifetimeEarned, locale, false, card.currency),
+              count: bonusAccounts(card)
+                .map((a) => bonusMoney(a.lifetimeEarned, locale, false, a.currency))
+                .join(' · '),
             })}
           </Text>
         </>
@@ -312,8 +349,8 @@ function HistoryRows({
   t: Dictionary;
   locale: Locale;
 }) {
-  return useBatchedRows(card.history.filter((entry) => entry?.id)).map((entry) => (
-    <HistoryRow key={entry.id} entry={entry} currency={card.currency} t={t} locale={locale} />
+  return useBatchedRows(bonusHistory(card)).map(({ entry, currency }) => (
+    <HistoryRow key={entry.id} entry={entry} currency={currency} t={t} locale={locale} />
   ));
 }
 
@@ -385,7 +422,7 @@ function BonusDetails({
                     <Text style={styles.muted}>{extraText(t, b, locale)}</Text>
                   </View>
                   <Text style={[styles.chip, styles.chipReady]}>
-                    {extraBadge(b, locale, card.currency)}
+                    {extraBadge(b, locale, ...bonusAccounts(card).map((a) => a.currency))}
                   </Text>
                 </View>
               ))}

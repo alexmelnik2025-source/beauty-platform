@@ -15,6 +15,19 @@ const countsByForm = {
   en: [[1], [0, 2, 5, 11, 12, 13, 14, 21, 22]],
   uk: slavicCounts,
   ru: slavicCounts,
+  lt: [
+    [1, 21],
+    [2, 5, 22],
+    [0, 11, 12, 13, 14],
+  ],
+  de: [[1], [0, 2, 5, 11, 12, 13, 14, 21, 22]],
+  fr: [
+    [0, 1],
+    [2, 5, 11, 12, 13, 14, 21, 22],
+  ],
+  es: [[1], [0, 2, 5, 11, 12, 13, 14, 21, 22]],
+  it: [[1], [0, 2, 5, 11, 12, 13, 14, 21, 22]],
+  pt: [[1], [0, 2, 5, 11, 12, 13, 14, 21, 22]],
 };
 const expectedForms = {
   pl: {
@@ -37,7 +50,52 @@ const expectedForms = {
     paid: ['оплаченный визит', 'оплаченных визита', 'оплаченных визитов'],
     visits: ['визит', 'визита', 'визитов'],
   },
+  lt: {
+    staff: ['specialistas', 'specialistai', 'specialistų'],
+    paid: ['apmokėtas vizitas', 'apmokėti vizitai', 'apmokėtų vizitų'],
+    visits: ['vizitas', 'vizitai', 'vizitų'],
+  },
+  de: {
+    staff: ['Fachkraft', 'Fachkräfte'],
+    paid: ['bezahlter Termin', 'bezahlte Termine'],
+    visits: ['Termin', 'Termine'],
+  },
+  fr: {
+    staff: ['spécialiste', 'spécialistes'],
+    paid: ['rendez-vous réglé', 'rendez-vous réglés'],
+    visits: ['rendez-vous', 'rendez-vous'],
+  },
+  es: {
+    staff: ['especialista', 'especialistas'],
+    paid: ['cita pagada', 'citas pagadas'],
+    visits: ['cita', 'citas'],
+  },
+  it: {
+    staff: ['specialista', 'specialisti'],
+    paid: ['appuntamento pagato', 'appuntamenti pagati'],
+    visits: ['appuntamento', 'appuntamenti'],
+  },
+  pt: {
+    staff: ['especialista', 'especialistas'],
+    paid: ['marcação paga', 'marcações pagas'],
+    visits: ['marcação', 'marcações'],
+  },
 };
+
+describe.each(Object.keys(countsByForm) as (keyof typeof countsByForm)[])(
+  'salon report counts (%s)',
+  (locale) => {
+    it.each(['staff', 'paid', 'visits'] as const)('selects the correct %s form', (key) => {
+      for (const [form, counts] of countsByForm[locale].entries()) {
+        for (const count of counts) {
+          expect(reportCount(locale, key, count)).toBe(
+            count + ' ' + expectedForms[locale][key][form],
+          );
+        }
+      }
+    });
+  },
+);
 
 describe.each(LOCALES)('salon labels (%s)', (locale) => {
   const t = DICTIONARIES[locale];
@@ -57,21 +115,11 @@ describe.each(LOCALES)('salon labels (%s)', (locale) => {
     }
   });
 
-  it.each(['staff', 'paid', 'visits'] as const)('selects the correct %s form', (key) => {
-    for (const [form, counts] of countsByForm[locale].entries()) {
-      for (const count of counts) {
-        expect(reportCount(locale, key, count)).toBe(
-          count + ' ' + expectedForms[locale][key][form],
-        );
-      }
-    }
-  });
-
   it.each(['commissionPercent', 'productCommission'] as const)(
     'renders %s with one percentage',
     (key) => {
       const text = fill(statementLabels[locale][key], { percent: '12.5' });
-      expect(text).toMatch(/^[^{}%]+\(12\.5%\)$/);
+      expect(text).toMatch(/^[^{}%]+\(12\.5\s?%\)$/);
     },
   );
 

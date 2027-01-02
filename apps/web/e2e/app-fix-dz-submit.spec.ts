@@ -196,7 +196,7 @@ test.describe('cashback settings', () => {
     await openScreen(page, t, 'loyalty');
     await button(page, loyaltyWords.uk.cap).click();
     const rate = page.getByLabel(l.cashback, { exact: true });
-    const minimum = page.getByLabel(l.minBalance, { exact: true });
+    const minimum = page.getByLabel(fill(l.minBalance, { currency: 'zł' }), { exact: true });
     const cap = page.getByLabel(l.spendCap, { exact: true });
     await rate.fill('51');
     await minimum.fill('25');

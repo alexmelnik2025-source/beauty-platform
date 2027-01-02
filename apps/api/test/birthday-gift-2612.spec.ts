@@ -417,10 +417,39 @@ describe('push next to the email', () => {
       { body: 'Wszystkiego najlepszego! Dajemy 10% zniżki na wizytę do 16 stycznia.' },
     ]);
     const gift = { salonName: 'Barber', percent: 20, validThrough: '2027-03-05' };
-    const texts = (['pl', 'en', 'uk', 'ru', 'tr', 'sq'] as const).flatMap((locale) =>
+    const texts = (
+      [
+        'pl',
+        'en',
+        'uk',
+        'ru',
+        'tr',
+        'sq',
+        'lt',
+        'de',
+        'fr',
+        'es',
+        'it',
+        'pt',
+        'lv',
+        'et',
+        'cs',
+        'sk',
+        'nl',
+        'ro',
+        'bg',
+        'hr',
+        'sl',
+        'da',
+        'sv',
+        'fi',
+        'el',
+        'hu',
+      ] as const
+    ).flatMap((locale) =>
       [true, false].map((early) => birthdayGiftPushText(locale, { ...gift, early }).body),
     );
-    expect(new Set(texts).size).toBe(12);
+    expect(new Set(texts).size).toBe(52);
     for (const text of texts) expect(text).toMatch(/20/);
     expect(birthdayGiftPushText('en', { ...gift, early: true })).toEqual({
       title: 'Barber',

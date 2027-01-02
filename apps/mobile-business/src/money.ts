@@ -12,7 +12,11 @@ function currencyCode(currency: Currency) {
 
 /** The Intl locale for an amount of money: Polish for zloty, otherwise the reader's own. */
 export function moneyLocale(currency: Currency, locale: string): string {
-  return currencyCode(currency).toUpperCase() === 'PLN' ? ZLOTY_LOCALE : locale;
+  return currencyCode(currency).toUpperCase() === 'PLN'
+    ? ZLOTY_LOCALE
+    : locale === 'pt'
+      ? 'pt-PT'
+      : locale;
 }
 
 /** The currency in a field label or next to a bare number: "zł" for zloty, otherwise the code. */

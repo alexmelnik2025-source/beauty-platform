@@ -3,6 +3,7 @@ import { act, createElement as h, isValidElement, type ReactNode } from 'react';
 import { ApiError, type BusinessApi, type Location, type SellerProfile } from '../src/api';
 import { DICTIONARIES, fill } from '../src/i18n';
 import { OfflineError } from '../src/network';
+import { locationCache } from '../src/salonReadCache';
 import { ShippingSettingsCard } from '../src/screens/ShippingSettingsCard';
 import { simpleShopWords } from '../src/screens/simpleShopWords';
 import { SellerProfileCard } from '../src/screens/SellerProfileCard';
@@ -435,4 +436,52 @@ it('keeps the selected custom period visible after a conflict refresh', async ()
   expect(texts()).toContain('10 days');
   await press(w.done);
   expect(retry.updateLocation).toHaveBeenCalledWith('org', 'loc', 8, { shopReservationDays: 10 });
+});
+
+it('makes the other settings screens read the salon again after a change here', async () => {
+  // Opened a moment ago in "Messages": that version is old once the shop rules are saved.
+  locationCache.set(salon, { id: 'loc', version: 7 } as Location);
+  const { updateLocation } = showPolicy({ shopPaused: false });
+  await act(async () => {
+    control(w.pause).onValueChange!(true);
+  });
+  expect(updateLocation).toHaveBeenCalledTimes(1);
+  expect(locationCache.peek(salon)).toBeUndefined();
+
+  // A lost answer may have been saved too.
+  locationCache.set(salon, { id: 'loc', version: 7 } as Location);
+  updateLocation.mockRejectedValueOnce(new OfflineError());
+  await act(async () => {
+    control(w.pause).onValueChange!(true);
+  });
+  expect(locationCache.peek(salon)).toBeUndefined();
+});
+
+it('makes the other settings screens read the salon again after a delivery change', async () => {
+  locationCache.set(salon, { id: 'loc', version: 7 } as Location);
+  const updateLocation = jest
+    .fn<BusinessApi['updateLocation']>()
+    .mockResolvedValue({ version: 8 } as Location);
+  act(() =>
+    root.render(
+      h(ShippingSettingsCard, {
+        api: { updateLocation } as unknown as BusinessApi,
+        salon,
+        t,
+        locale: 'en',
+        canEdit: true,
+        initiallyOpen: true,
+        location: {
+          version: 7,
+          shopFulfillment: ['shipping'],
+          shippingPriceGrosze: 1500,
+        } as Location,
+        onSaved: jest.fn(),
+        onRefresh: jest.fn(),
+      }),
+    ),
+  );
+  await press(t.shipping.save);
+  expect(updateLocation).toHaveBeenCalledTimes(1);
+  expect(locationCache.peek(salon)).toBeUndefined();
 });

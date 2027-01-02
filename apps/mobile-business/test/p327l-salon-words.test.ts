@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DICTIONARIES, LOCALES } from '../src/i18n';
+import { DICTIONARIES } from '../src/i18n';
 import { pickupDesk, pickupLabel, pickupWords } from '../src/pickupWords';
 import { referralWords } from '../src/referralWords';
 import { alertSettingsWords } from '../src/screens/staffAlertSettingsWords';
@@ -34,9 +34,51 @@ const expected = {
     pickup: 'Самовывоз',
     code: 'Код заказа',
   },
+  lt: {
+    hour: 'val.',
+    reward: 'Dovana (EUR)',
+    slot: 'Laikas 14:30 laikomas iki 12:00',
+    pickup: 'Atsiėmimas',
+    code: 'Užsakymo kodas',
+  },
+  de: {
+    hour: 'Std.',
+    reward: 'Prämie (EUR)',
+    slot: 'Termin 14:30 reserviert bis 12:00',
+    pickup: 'Abholung',
+    code: 'Bestellcode',
+  },
+  fr: {
+    hour: 'h',
+    reward: 'Récompense (EUR)',
+    slot: 'Créneau 14:30 réservé jusqu’à 12:00',
+    pickup: 'Retrait',
+    code: 'Code de commande',
+  },
+  es: {
+    hour: 'h',
+    reward: 'Recompensa (EUR)',
+    slot: 'Hora 14:30 reservada hasta 12:00',
+    pickup: 'Recogida',
+    code: 'Código del pedido',
+  },
+  it: {
+    hour: 'h',
+    reward: 'Premio (EUR)',
+    slot: 'Orario 14:30 riservato fino a 12:00',
+    pickup: 'Ritiro',
+    code: 'Codice ordine',
+  },
+  pt: {
+    hour: 'h',
+    reward: 'Recompensa (EUR)',
+    slot: 'Horário 14:30 reservado até 12:00',
+    pickup: 'Levantamento',
+    code: 'Código da encomenda',
+  },
 };
 
-describe.each(LOCALES)('salon words in %s', (locale) => {
+describe.each(Object.keys(expected) as (keyof typeof expected)[])('salon words in %s', (locale) => {
   const t = DICTIONARIES[locale];
   const alerts = alertSettingsWords[locale];
   const words = expected[locale];
@@ -46,7 +88,9 @@ describe.each(LOCALES)('salon words in %s', (locale) => {
   });
 
   it('preserves amount, currency and both waitlist times', () => {
-    expect(alerts.tillDifferenceValue.replace('{amount}', '50')).toBe('50 zł');
+    expect(alerts.tillDifferenceValue.replace('{amount}', '50').replace('{currency}', 'zł')).toBe(
+      '50 zł',
+    );
     expect(referralWords[locale].otherReward.replace('{currency}', 'EUR')).toBe(words.reward);
     expect(waitlistWords(t).offered.replace('{time}', '14:30').replace('{until}', '12:00')).toBe(
       words.slot,

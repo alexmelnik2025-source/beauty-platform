@@ -431,3 +431,53 @@ it.each(discountHints)(
     expect(save).toHaveBeenCalledTimes(1);
   },
 );
+
+it('keeps everything typed when another person changed the code meanwhile', async () => {
+  const { read, save } = await open([active]);
+  await press('LATO');
+  await enter(w.code, 'LATO20');
+  await enter(w.discount, '20');
+  const newer = { ...active, version: 4, oncePerClient: false, validUntil: '2031-01-31' };
+  read.mockResolvedValue([newer]);
+  save.mockRejectedValueOnce(new ApiError(409, 'conflict', 'VERSION_CONFLICT'));
+  await press(saveLabel);
+  expect(field(w.code).value).toBe('LATO20');
+  expect(field(w.discount).value).toBe('20');
+  await press(saveLabel);
+  expect(save).toHaveBeenLastCalledWith(
+    'org',
+    'loc',
+    expect.objectContaining({
+      code: 'LATO20',
+      percent: 20,
+      oncePerClient: false,
+      validUntil: '2031-01-31',
+    }),
+    newer,
+  );
+});
+
+it('keeps the typed code when the list cannot be read after a conflict', async () => {
+  const { read, save } = await open([active]);
+  await press('LATO');
+  await enter(w.code, 'LATO20');
+  read.mockRejectedValueOnce(new OfflineError());
+  save.mockRejectedValueOnce(new ApiError(409, 'conflict', 'VERSION_CONFLICT'));
+  await press(saveLabel);
+  read.mockResolvedValue([{ ...active, version: 4 }]);
+  await press(t.retry);
+  expect(field(w.code).value).toBe('LATO20');
+});
+
+it('compares with the other version without replacing what was typed', async () => {
+  const { read, save } = await open([active]);
+  await press('LATO');
+  await enter(w.code, 'LATO20');
+  read.mockResolvedValue([{ ...active, version: 4 }]);
+  save.mockRejectedValueOnce(new ApiError(409, 'conflict', 'VERSION_CONFLICT'));
+  await press(saveLabel);
+  // The card of the other version is there to be read: a stray tap must not wipe the form.
+  const card = button('LATO');
+  if (!card.disabled) await act(async () => card.onPress!());
+  expect(field(w.code).value).toBe('LATO20');
+});

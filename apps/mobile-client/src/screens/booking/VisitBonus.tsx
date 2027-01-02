@@ -21,6 +21,58 @@ const words = {
   ru: { pay: 'Заплатить бонусами', cancel: 'Отменить выбор бонусов', paid: 'Оплачено бонусами' },
   tr: { pay: 'Bonuslarla öde', cancel: 'Bonusları kaldır', paid: 'Bonuslarla ödendi' },
   sq: { pay: 'Paguaj me bonuse', cancel: 'Hiq bonuset', paid: 'Paguar me bonuse' },
+  lt: {
+    pay: 'Mokėti bonusais',
+    cancel: 'Nenaudoti bonusų',
+    paid: 'Sumokėta bonusais',
+  },
+  de: {
+    pay: 'Mit Bonus bezahlen',
+    cancel: 'Bonus nicht nutzen',
+    paid: 'Mit Bonus bezahlt',
+  },
+  fr: {
+    pay: 'Payer avec les bonus',
+    cancel: 'Ne pas utiliser les bonus',
+    paid: 'Payé avec les bonus',
+  },
+  es: {
+    pay: 'Pagar con bonus',
+    cancel: 'No usar los bonus',
+    paid: 'Pagado con bonus',
+  },
+  it: {
+    pay: 'Paga con i bonus',
+    cancel: 'Non usare i bonus',
+    paid: 'Pagato con i bonus',
+  },
+  pt: {
+    pay: 'Pagar com bónus',
+    cancel: 'Não usar o bónus',
+    paid: 'Pago com bónus',
+  },
+  lv: { pay: 'Maksāt ar bonusiem', cancel: 'Neizmantot bonusus', paid: 'Apmaksāts ar bonusiem' },
+  et: { pay: 'Maksa boonustega', cancel: 'Ära kasuta boonuseid', paid: 'Makstud boonustega' },
+  cs: { pay: 'Zaplatit bonusy', cancel: 'Nepoužít bonusy', paid: 'Zaplaceno bonusy' },
+  sk: { pay: 'Zaplatiť bonusmi', cancel: 'Nepoužiť bonusy', paid: 'Zaplatené bonusmi' },
+  nl: { pay: 'Betalen met bonus', cancel: 'Bonus niet gebruiken', paid: 'Betaald met bonus' },
+  ro: {
+    pay: 'Plătește cu bonusuri',
+    cancel: 'Nu folosi bonusurile',
+    paid: 'Plătit cu bonusuri',
+  },
+  bg: { pay: 'Плащане с бонуси', cancel: 'Без бонуси', paid: 'Платено с бонуси' },
+  hr: { pay: 'Plati bonusima', cancel: 'Nemoj koristiti bonuse', paid: 'Plaćeno bonusima' },
+  sl: { pay: 'Plačaj z bonusi', cancel: 'Ne uporabi bonusov', paid: 'Plačano z bonusi' },
+  da: { pay: 'Betal med bonus', cancel: 'Brug ikke bonus', paid: 'Betalt med bonus' },
+  sv: { pay: 'Betala med bonus', cancel: 'Ångra bonusvalet', paid: 'Betalt med bonus' },
+  fi: { pay: 'Maksa bonuksilla', cancel: 'Älä käytä bonuksia', paid: 'Maksettu bonuksilla' },
+  el: {
+    pay: 'Πληρωμή με μπόνους',
+    cancel: 'Χωρίς μπόνους',
+    paid: 'Πληρώθηκε με μπόνους',
+  },
+  hu: { pay: 'Fizetés bónusszal', cancel: 'Bónusz nélkül fizetek', paid: 'Bónusszal fizetve' },
 };
 
 function validAmount(value: number | undefined): value is number {
@@ -70,6 +122,7 @@ export async function selectVisitBonus(
 export function VisitBonus({
   api,
   hold,
+  currency = 'PLN',
   quoted,
   t,
   locale,
@@ -83,6 +136,7 @@ export function VisitBonus({
 }: {
   api: ClientApi;
   hold?: Hold;
+  currency?: string;
   quoted?: number;
   t: Dictionary;
   locale: Locale;
@@ -153,7 +207,7 @@ export function VisitBonus({
   if (paid)
     return (
       <Text>
-        {label.paid} {formatPrice(paid, 'PLN', locale)}
+        {label.paid} {formatPrice(paid, currency, locale)}
       </Text>
     );
   const full = selected || (quoted ?? available);
@@ -166,7 +220,7 @@ export function VisitBonus({
       />
     );
   if (!validAmount(amount) || !amount) return null;
-  const sum = formatPrice(amount, 'PLN', locale);
+  const sum = formatPrice(amount, currency, locale);
   async function toggle() {
     if (saving.current || disabled) return;
     saving.current = true;

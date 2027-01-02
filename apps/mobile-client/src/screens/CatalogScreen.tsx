@@ -354,7 +354,9 @@ export function CatalogScreen(props: {
   const shown = showResults ? items : [];
   const renderSalon = useCallback(
     ({ item: s }: { item: DirectorySalon }) => (
-      <SalonRow s={s} chosen={chosen} t={t} locale={locale} openSalon={openSalon} />
+      <View style={styles.row}>
+        <SalonRow s={s} chosen={chosen} t={t} locale={locale} openSalon={openSalon} />
+      </View>
     ),
     [chosen, openSalon, t, locale],
   );
@@ -524,7 +526,7 @@ export function CatalogScreen(props: {
           </View>
         }
         ListFooterComponent={
-          <View style={styles.group}>
+          <View style={[styles.group, styles.row]}>
             {!locationFailed && (busy || typing || locating) ? (
               <ActivityIndicator
                 accessibilityLabel={locating ? t.catalog.locating : t.loading}
@@ -709,7 +711,10 @@ const SalonRow = memo(function SalonRow({
 
 const styles = StyleSheet.create({
   group: { gap: 14 },
-  screen: { padding: 20, gap: 14 },
+  screen: { padding: 20 },
+  // No `gap` on the list itself: when the edge of its rendered window falls between two rows,
+  // no row is found there and every salon is drawn at once.
+  row: { paddingTop: 14 },
   top: { flexDirection: 'row', marginLeft: -8 },
   text: { color: colors.muted, fontSize: 15, lineHeight: 21 },
   small: { color: colors.muted, fontSize: 14 },

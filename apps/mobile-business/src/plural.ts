@@ -3,7 +3,8 @@ import type { Locale } from './api';
 export type PluralForm = 'one' | 'few' | 'many' | 'other';
 
 // Hermes on the phone has no Intl.PluralRules, so the rules are written out here.
-// pl, uk, ru: one / few / many; en: one / other.
+// pl, uk, ru: one / few / many; lt: one (1, 21) / few (2–9, 22–29) / other (10–20, 30);
+// fr: 0 and 1 are both "one"; the rest: one / other.
 export function pluralForm(locale: Locale, count: number): PluralForm {
   const n = Math.abs(Math.trunc(count));
   const last = n % 10;
@@ -14,5 +15,21 @@ export function pluralForm(locale: Locale, count: number): PluralForm {
     if (last === 1 && lastTwo !== 11) return 'one';
     return few ? 'few' : 'many';
   }
+  if (locale === 'lt') {
+    if (last === 0 || (lastTwo >= 11 && lastTwo <= 19)) return 'other';
+    return last === 1 ? 'one' : 'few';
+  }
+  if (locale === 'fr') return n <= 1 ? 'one' : 'other';
+  // Czech and Slovak: 1 / 2–4 / the rest. Croatian: 1, 21 / 2–4, 22–24 / the rest.
+  if (locale === 'cs' || locale === 'sk')
+    return n === 1 ? 'one' : n >= 2 && n <= 4 ? 'few' : 'other';
+  if (locale === 'hr') return last === 1 && lastTwo !== 11 ? 'one' : few ? 'few' : 'other';
+  // Slovenian counts by the last two digits; its form for 2 is not kept apart from 3 and 4.
+  if (locale === 'sl')
+    return lastTwo === 1 ? 'one' : lastTwo >= 2 && lastTwo <= 4 ? 'few' : 'other';
+  // Romanian: 1 / 0, 2–19, 101–119 / the rest, which takes "de". Latvian: 1, 21, but not 11.
+  if (locale === 'ro')
+    return n === 1 ? 'one' : n === 0 || (lastTwo > 0 && lastTwo < 20) ? 'few' : 'other';
+  if (locale === 'lv') return last === 1 && lastTwo !== 11 ? 'one' : 'other';
   return n === 1 ? 'one' : 'other';
 }

@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Näytämme lähellä olevat salongit.",
+    "NSPhotoLibraryUsageDescription": "Lisää varaukseen kuvia ja näytä salongille toivomasi lopputulos."
+  }
+}

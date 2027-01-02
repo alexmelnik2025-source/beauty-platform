@@ -918,7 +918,7 @@ function Picker({
                 </span>
               </span>
             </label>
-            {ticked[r.key] ? (
+            {ticked[r.key] && location.clientShop !== false ? (
               <label className="check small">
                 <input
                   type="checkbox"

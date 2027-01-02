@@ -1,3 +1,4 @@
+import { listGap } from '../listGap';
 import { useTabPage } from '../tabPage';
 import { FormScrollView } from '../FormScrollView';
 import { useFormDraft } from '../formDrafts';
@@ -795,6 +796,9 @@ export function ClientsScreen(props: {
         keyExtractor={clientKey}
         renderItem={renderClient}
         ListHeaderComponent={header}
+        ListHeaderComponentStyle={list?.length ? gaps.header : undefined}
+        ItemSeparatorComponent={gaps.row}
+        ListFooterComponentStyle={gaps.footer}
         ListFooterComponent={
           list?.length && hasMore && clientSearchText(query) === searched ? (
             <View style={styles.row}>
@@ -915,6 +919,7 @@ export function ClientsScreen(props: {
   );
 }
 
+const gaps = listGap(8);
 const viewabilityConfig = { itemVisiblePercentThreshold: 1, minimumViewTime: 250 };
 const clientKey = (client: CustomerList[number]) => client.id;
 
@@ -992,7 +997,7 @@ const ClientRow = memo(function ClientRow({
 });
 
 const styles = StyleSheet.create({
-  screen: { flexGrow: 1, backgroundColor: colors.background, padding: 16, gap: 8 },
+  screen: { flexGrow: 1, backgroundColor: colors.background, padding: 16 },
   titleRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

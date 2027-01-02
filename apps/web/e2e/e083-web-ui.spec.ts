@@ -2,7 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Stars } from '../components/reviews/Stars';
-import { I18nProvider, LOCALES, DICTIONARIES, fill } from '../lib/i18n';
+import { I18nProvider, LOCALES, fill } from '../lib/i18n';
+import { DICTIONARIES } from '../lib/i18n/locales';
 
 test.use({ viewport: { width: 320, height: 800 } });
 
@@ -101,7 +102,11 @@ test('stars announce the exact local rating', async ({ page }) => {
     for (const value of [0, 4.5, 5]) {
       await page.setContent(
         renderToStaticMarkup(
-          createElement(I18nProvider, { locale, children: createElement(Stars, { value }) }),
+          createElement(I18nProvider, {
+            locale,
+            t: DICTIONARIES[locale],
+            children: createElement(Stars, { value }),
+          }),
         ),
       );
       const n = locale === 'en' ? String(value) : String(value).replace('.', ',');

@@ -1,0 +1,7 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Aplicația găsește salonul pe hartă după adresă.",
+    "NSCameraUsageDescription": "Scanați codurile de bare ale produselor și codurile QR la ridicarea comenzilor.",
+    "NSPhotoLibraryUsageDescription": "Alegeți fotografii pentru pagina de programări, profilurile echipei, portofolii, servicii, produse și meniul de băuturi."
+  }
+}
