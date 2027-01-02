@@ -177,6 +177,8 @@ export type PortfolioPhotos = (components['schemas']['PortfolioPhotos'][number] 
   Partial<Pick<components['schemas']['OwnPortfolio'][number], 'invib'>>)[];
 /** N09: the client's visit before this one; null when there was none to show. */
 export type LastVisit = components['schemas']['LastVisit'];
+/** N07: private photos of the result; signed links, valid for an hour. */
+export type ResultPhotoList = components['schemas']['ResultPhotoList'];
 export type VisitInvibWork = components['schemas']['VisitInvibWork'];
 export type InvibStyles = components['schemas']['InvibStyles'];
 export type InvibState = NonNullable<VisitInvibWork['work']>['state'];
@@ -1032,6 +1034,22 @@ export class BusinessApi {
   /** N09: "Ostatnio" — the server shows a colleague's visit only with the permissions for it. */
   lastVisit(orgId: string, locationId: string, id: string): Promise<LastVisit> {
     return this.authed<LastVisit>('GET', `${appointmentPath(orgId, locationId, id)}/last-visit`);
+  }
+
+  /** N06: the salon's note on a visit that took place; null clears it. */
+  setVisitNote(org: string, loc: string, id: string, version: number, note: string | null) {
+    const path = `${appointmentPath(org, loc, id)}/note`;
+    return this.authed<AppointmentDetail>('PUT', path, { version, note });
+  }
+
+  resultPhotos(org: string, loc: string, id: string) {
+    return this.authed<ResultPhotoList>('GET', `${appointmentPath(org, loc, id)}/result-photos`);
+  }
+
+  /** Only after the client agreed. The same picture sent again is not added twice. */
+  addResultPhoto(org: string, loc: string, id: string, label: 'before' | 'after', file: Upload) {
+    const path = `${appointmentPath(org, loc, id)}/result-photos?label=${label}&consent=true`;
+    return this.authed<ResultPhotoList['items'][number]>('POST', path, file);
   }
 
   /** Task 80b: the client's example photos for the visit (whoever may see the visit). */

@@ -54,7 +54,7 @@ async function pickPhoto(camera: boolean): Promise<Upload | PhotoProblem | null>
 }
 
 /** "Zrób zdjęcie" and "Z galerii"; what was chosen goes to `save`. */
-function PhotoButtons(props: {
+export function PhotoButtons(props: {
   t: Dictionary;
   locale: Locale;
   salon: SalonChoice;
@@ -65,6 +65,8 @@ function PhotoButtons(props: {
   about?: string;
   save: (file: Upload) => Promise<void>;
   onBusy?: (busy: boolean) => void;
+  /** Words for a refusal that only this place knows. */
+  problem?: (cause: unknown) => string | null;
 }) {
   const { t } = props;
   const words = invibWords[props.locale];
@@ -82,7 +84,7 @@ function PhotoButtons(props: {
       if (typeof file === 'string') setError(t.salon[file]);
       else if (file) await props.save(file);
     } catch (e) {
-      if (!signal.aborted) setError(problemText(e, t));
+      if (!signal.aborted) setError(props.problem?.(e) ?? problemText(e, t));
     } finally {
       if (!signal.aborted) {
         setBusy(false);
