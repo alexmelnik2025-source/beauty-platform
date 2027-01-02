@@ -396,6 +396,63 @@ describe('repeats, races and failures', () => {
     },
   );
 
+  it.each(['Market', 'till'])(
+    'only the %s gets the last piece when it locks first',
+    { timeout: 15_000 },
+    async (first) => {
+      await ctx.prisma.product.update({ where: { id: comb.id }, data: { stockQuantity: 1 } });
+      await add(comb);
+      await choose(north);
+      const version = await confirm();
+      const market = place(version);
+      const till = ctx
+        .http()
+        .post(`/v1/organizations/${north.orgId}/locations/${north.locationId}/counter-sales`)
+        .set(north.owner.auth)
+        .set('Idempotency-Key', randomUUID())
+        .send({
+          items: [{ productId: comb.id, quantity: 1, unitPriceGrosze: 3500, available: 1 }],
+          paymentMethod: 'cash',
+        });
+
+      // Queue both requests before releasing the product so the till already has its snapshot.
+      const waiting = async (count: number) => {
+        await expect
+          .poll(
+            () => ctx.prisma.$queryRaw<unknown[]>`
+              SELECT 1 FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'
+                AND query ILIKE '%FROM product%FOR UPDATE%'`,
+            { timeout: 3000 },
+          )
+          .toHaveLength(count);
+      };
+      const marketFirst = first === 'Market';
+      const pending = await ctx.prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM product WHERE id = ${comb.id}::uuid FOR UPDATE`;
+          const one = (marketFirst ? market : till).then((r) => r);
+          await waiting(1);
+          const two = (marketFirst ? till : market).then((r) => r);
+          await waiting(2);
+          return [one, two] as const;
+        },
+        { timeout: 10_000 },
+      );
+      const [winner, loser] = await Promise.all(pending);
+      expect([winner.status, loser.status]).toEqual([201, 409]);
+      if (marketFirst) expectError(loser.body, 'STOCK_CHANGED');
+      else expectRefused(loser, 'BASKET_CHANGED');
+      expect(await ctx.prisma.productSale.count()).toBe(marketFirst ? 0 : 1);
+      expect(await ctx.prisma.shopOrder.count()).toBe(marketFirst ? 1 : 0);
+      const product = await ctx.prisma.product.findUniqueOrThrow({ where: { id: comb.id } });
+      expect(product.stockQuantity).toBe(marketFirst ? 1 : 0);
+      expect(await ctx.prisma.$queryRaw`SELECT product_id, quantity FROM stock_hold`).toEqual(
+        marketFirst ? [{ product_id: comb.id, quantity: 1 }] : [],
+      );
+    },
+  );
+
   it('shares the last piece with an order made the old way', async () => {
     await ctx.prisma.product.updateMany({ data: { stockQuantity: 1 } });
     await add(comb);
