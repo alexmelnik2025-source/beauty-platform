@@ -70,10 +70,11 @@ export function StaffSheet({
   services,
   memberEmail,
   pendingInvitation,
+  canLinkSelf,
   onInvite,
   onClose,
   onSaved,
-  onPhotoChange,
+  onImmediateChange,
 }: {
   base: string;
   staff: StaffRow | null;
@@ -81,12 +82,13 @@ export function StaffSheet({
   memberEmail: string | null;
   /** An invitation for this profile that has not been accepted yet. */
   pendingInvitation: Invitation | null;
+  canLinkSelf: boolean;
   /** Owners and managers invite people; without it the account part is not shown. */
   onInvite?: (staff: StaffRow) => void;
   onClose: () => void;
   onSaved: () => void;
-  /** The photo is saved at once (not with the form); the list behind refreshes. */
-  onPhotoChange: () => void;
+  /** The photo and account link are saved independently of the form; the list behind refreshes. */
+  onImmediateChange: () => void;
 }) {
   const { t, locale } = useI18n();
   const tag = LOCALE_TAGS[locale];
@@ -139,6 +141,8 @@ export function StaffSheet({
    * button at the bottom of the sheet, a refused photo change under the photo — not at the top.
    */
   const [saveError, setSaveError] = useState('');
+  const [linked, setLinked] = useState(false);
+  const [linkError, setLinkError] = useState('');
   const [photoError, setPhotoError] = useState('');
   /**
    * Task 660 (owner's rule: errors at the field): a name of only spaces is pointed out under
@@ -206,6 +210,28 @@ export function StaffSheet({
   useEffect(() => {
     void loadSchedule().catch((err) => setError(errorText(t, err)));
   }, [loadSchedule, t]);
+
+  async function linkMe() {
+    if (!staff || !canLinkSelf || !lock()) return;
+    setLinkError('');
+    try {
+      const result = await api<Staff>(`${base}/staff/${staff.id}/link-me`, { method: 'PUT' });
+      if (result?.id !== staff.id || result.userId !== me.user.id)
+        throw new Error('Invalid staff link');
+      // Keep unsaved form edits. Never skip over a concurrent profile edit.
+      if (result.version === staff.version + 1) profileVersion.current = result.version;
+      setLinked(true);
+      onImmediateChange();
+    } catch (err) {
+      setLinkError(
+        err instanceof ApiError && err.code === 'STAFF_ALREADY_LINKED'
+          ? t.team.linkConflict
+          : errorText(t, err),
+      );
+    } finally {
+      unlock();
+    }
+  }
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -456,7 +482,7 @@ export function StaffSheet({
         file: blob,
       });
       setPhotoUrl(saved.url);
-      onPhotoChange();
+      onImmediateChange();
     } catch (err) {
       setPhotoError(errorText(t, err));
     } finally {
@@ -471,7 +497,7 @@ export function StaffSheet({
     try {
       await api(`${base}/staff/${staff.id}/photo`, { method: 'DELETE' });
       setPhotoUrl(null);
-      onPhotoChange();
+      onImmediateChange();
     } catch (err) {
       setPhotoError(errorText(t, err));
     }
@@ -961,7 +987,11 @@ export function StaffSheet({
       {staff && onInvite ? (
         <section className="section">
           <h3>{t.team.account}</h3>
-          {staff.userId ? (
+          {linked ? (
+            <p className="small" role="status">
+              {fill(t.team.linked, { email: me.user.email })}
+            </p>
+          ) : staff.userId ? (
             <p className="small">
               {memberEmail ? t.team.linked.replace('{email}', memberEmail) : '✓'}
             </p>
@@ -978,7 +1008,24 @@ export function StaffSheet({
           ) : (
             <>
               <p className="small muted">{t.team.notLinked}</p>
-              <button type="button" className="btn btn--quiet" onClick={() => onInvite(staff)}>
+              {canLinkSelf && (
+                <button
+                  type="button"
+                  className="btn btn--quiet"
+                  disabled={busy}
+                  onClick={linkMe}
+                  aria-describedby={linkError ? 'staff-link-error' : undefined}
+                >
+                  {t.team.linkMe}
+                </button>
+              )}
+              <FieldError id="staff-link-error" text={linkError} />
+              <button
+                type="button"
+                className="btn btn--quiet"
+                disabled={busy}
+                onClick={() => onInvite(staff)}
+              >
                 {t.team.invite}
               </button>
             </>

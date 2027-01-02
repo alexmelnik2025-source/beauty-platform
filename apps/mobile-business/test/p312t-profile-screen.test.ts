@@ -75,7 +75,12 @@ async function press(label: string) {
 }
 
 const me = { id: 'me', displayName: 'Ada', languages: [] };
-async function openProfile(initial: unknown, reply?: unknown) {
+async function openProfile(
+  initial: unknown,
+  reply?: unknown,
+  role: 'owner' | 'manager' | 'staff' = 'staff',
+  onGoal?: () => void,
+) {
   const staff = vi.fn().mockResolvedValueOnce([initial]).mockResolvedValue([me]);
   const setStaffLanguages = vi
     .fn()
@@ -85,7 +90,7 @@ async function openProfile(initial: unknown, reply?: unknown) {
   const salon = {
     orgId: 'org',
     locationId: 'loc',
-    role: 'staff' as const,
+    role,
     orgName: 'Studio',
     locationName: 'Studio',
     city: 'Warsaw',
@@ -93,7 +98,15 @@ async function openProfile(initial: unknown, reply?: unknown) {
   };
   await act(async () =>
     root.render(
-      createElement(ProfileScreen, { api, t, salon, staffId: 'me', locale: 'en', onBack: vi.fn() }),
+      createElement(ProfileScreen, {
+        api,
+        t,
+        salon,
+        onGoal,
+        staffId: 'me',
+        locale: 'en',
+        onBack: vi.fn(),
+      }),
     ),
   );
   return { staff, setStaffLanguages };
@@ -122,5 +135,15 @@ it.each([null, me, { ...me, id: 'other', languages: ['en'] }])(
     await press(t.profile.save);
     expect(setStaffLanguages).toHaveBeenNthCalledWith(2, 'org', 'loc', 'me', ['en']);
     expect(status()).toBe(t.profile.saved);
+  },
+);
+
+it.each(['owner', 'manager'] as const)(
+  'opens the personal goal from the linked %s profile',
+  async (role) => {
+    const onGoal = vi.fn();
+    await openProfile(me, undefined, role, onGoal);
+    await press('My goal');
+    expect(onGoal).toHaveBeenCalledOnce();
   },
 );

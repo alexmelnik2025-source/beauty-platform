@@ -1,3 +1,4 @@
+import { staffLinkWords } from '../locales/staffLinkWords';
 import { useReducedMotion } from '../useReducedMotion';
 import { useCalendarNavigation } from '../calendarNavigation';
 import { useId, useRef, useState, type ComponentRef, type ReactNode } from 'react';
@@ -31,6 +32,7 @@ export function CalendarHeader(props: {
   t: Dictionary;
   onDate: (date: string) => void;
   canFilter: boolean;
+  ownStaffId?: string | null;
   /** A specialist's switch between everyone and the own column. */
   scope?: ReactNode;
   staff: { id: string; displayName: string }[];
@@ -158,18 +160,23 @@ export function CalendarHeader(props: {
         >
           {[{ id: null, displayName: words.all }, ...props.staff].map((person, index) => {
             const name = person.displayName?.trim();
-            const label = name || `${t.navigation.specialist} ${index}`;
+            const mine = person.id && person.id === props.ownStaffId;
+            const label = mine
+              ? staffLinkWords[locale].visits
+              : name || `${t.navigation.specialist} ${index}`;
             const selected = person.id === props.staffId;
             return (
               <Pressable
                 key={person.id ?? 'all'}
                 accessibilityRole="button"
                 accessibilityLabel={
-                  person.id !== null && !name
-                    ? label
-                    : t.navigation.specialist +
-                      ': ' +
-                      (person.id === null ? t.navigation.allStaff : name)
+                  mine
+                    ? [label, name].filter(Boolean).join(' · ')
+                    : person.id !== null && !name
+                      ? label
+                      : t.navigation.specialist +
+                        ': ' +
+                        (person.id === null ? t.navigation.allStaff : name)
                 }
                 accessibilityState={{ selected }}
                 aria-pressed={selected}

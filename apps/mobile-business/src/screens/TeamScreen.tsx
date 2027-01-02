@@ -1,3 +1,4 @@
+import { staffLinkWords } from '../locales/staffLinkWords';
 import { readRates } from '../rateStepsApi';
 import { TeamRates } from './TeamRates';
 import { forPeople, rateSummary } from '../commissions';
@@ -9,7 +10,7 @@ import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
-import { ApiError, type BusinessApi, type Invitation, type Locale } from '../api';
+import { ApiError, type BusinessApi, type StaffList, type Invitation, type Locale } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { dialForTimeZone } from '../phone';
@@ -92,6 +93,8 @@ export function TeamScreen(props: {
   locale: Locale;
   salon: SalonChoice;
   timeZone: string;
+  userId?: string | null;
+  onLinked?: (staff: StaffList) => void;
   onBack: () => void;
   onOpenHours: () => void;
 }) {
@@ -329,6 +332,44 @@ export function TeamScreen(props: {
       const gone = await verify();
       if (failure && !gone) setError(failure);
       else setInfo(done);
+    } finally {
+      writing.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function linkMe(id: string) {
+    if (writing.current || !props.userId || !canManageAccess || !staff.data) return;
+    writing.current = true;
+    setBusy(true);
+    setError('');
+    setInfo('');
+    try {
+      const updated = await withNetworkTimeout(
+        api.linkMyProfile(salon.orgId, salon.locationId, id),
+      );
+      if (
+        updated?.id !== id ||
+        updated.locationId !== salon.locationId ||
+        updated.userId !== props.userId
+      ) {
+        throw new ApiError(200, 'Invalid staff link');
+      }
+      const next = staff.data.map((person) => (person.id === id ? updated : person));
+      staff.setData(next);
+      props.onLinked?.(next);
+      setInfo(z.hasAccount);
+    } catch (e) {
+      const fresh = await staff.reload();
+      if (fresh) props.onLinked?.(fresh);
+      if (fresh?.some((person) => person.id === id && person.userId === props.userId)) {
+        setInfo(z.hasAccount);
+      } else if (e instanceof ApiError && e.code === 'STAFF_ALREADY_LINKED') {
+        void invitations.reload();
+        setError(staffLinkWords[props.locale].conflict);
+      } else {
+        setError(errorText(e, t) || t.error.network);
+      }
     } finally {
       writing.current = false;
       setBusy(false);
@@ -578,6 +619,19 @@ export function TeamScreen(props: {
                 {row.state === 'none' && (
                   <>
                     <Text style={styles.muted}>{z.noAccount}</Text>
+                    {!form &&
+                      props.userId &&
+                      !staff.loading &&
+                      !staff.error &&
+                      !staff.data?.some((person) => person.userId === props.userId) && (
+                        <Button
+                          kind="secondary"
+                          label={staffLinkWords[props.locale].link}
+                          a11yLabel={`${staffLinkWords[props.locale].link}: ${row.staff.displayName}`}
+                          busy={busy}
+                          onPress={() => void linkMe(row.staff.id)}
+                        />
+                      )}
                     {form?.staffMemberId === row.staff.id ? (
                       inviteForm
                     ) : (

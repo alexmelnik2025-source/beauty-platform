@@ -1,3 +1,4 @@
+import { lockStaffProfile, staffAlreadyLinked } from './staff-link';
 import { languagesSchema } from './organizations.schemas';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
@@ -267,23 +268,6 @@ export class InvitationsService {
         { path: 'locationIds', message: 'every location must belong to this organization' },
       ]);
     }
-    if (input.staffMemberId) {
-      const staff = await this.prisma.staffMember.findFirst({
-        where: { id: input.staffMemberId, locationId: { in: input.locationIds } },
-      });
-      if (!staff) {
-        throw new AppException(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', 'Unknown staff member', [
-          { path: 'staffMemberId', message: 'must be a staff member of the invited locations' },
-        ]);
-      }
-      if (staff.userId) {
-        throw new AppException(
-          HttpStatus.CONFLICT,
-          'STAFF_ALREADY_LINKED',
-          'This staff profile already belongs to an account',
-        );
-      }
-    }
     if (input.staffCategoryId) {
       const category = await this.prisma.staffCategory.count({
         where: { id: input.staffCategoryId, organizationId: m.organizationId },
@@ -325,6 +309,18 @@ export class InvitationsService {
         );
       }
 
+      if (input.staffMemberId) {
+        const profile = await lockStaffProfile(tx, input.staffMemberId, input.locationIds);
+        if (!profile) {
+          throw new AppException(
+            HttpStatus.BAD_REQUEST,
+            'VALIDATION_ERROR',
+            'Unknown staff member',
+            [{ path: 'staffMemberId', message: 'must be a staff member of the invited locations' }],
+          );
+        }
+        if (profile.userId) throw staffAlreadyLinked();
+      }
       const created = await tx.invitation.create({
         data: {
           organizationId: m.organizationId,
@@ -640,11 +636,12 @@ export class InvitationsService {
         },
         data: { revokedAt: new Date() },
       });
+      // Wait for any self-link on this membership before clearing its profiles.
+      await tx.membership.delete({ where: { id: membershipId } });
       await tx.staffMember.updateMany({
         where: { userId: member.userId, location: { organizationId: m.organizationId } },
         data: { userId: null },
       });
-      await tx.membership.delete({ where: { id: membershipId } });
       await this.record(tx, m, actorUserId, 'membership.removed', membershipId, {
         userId: member.userId,
         role: member.role,
