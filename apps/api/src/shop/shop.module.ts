@@ -1,3 +1,5 @@
+import { SalonReturnsController } from './order-returns.controller';
+import { OrderReturnsService } from './order-returns.service';
 import { MasterPicksController } from './master-picks.controller';
 import { ShopStockController } from './shop-stock.controller';
 import { CosmeticsController } from './cosmetics.controller';
@@ -32,6 +34,7 @@ import { ShopService } from './shop.service';
     MasterPicksController,
     PublicShippingController,
     SalonShippingController,
+    SalonReturnsController,
     SellersController,
     CosmeticsController,
     ShopStockController,
@@ -45,6 +48,7 @@ import { ShopService } from './shop.service';
   providers: [
     ProductFormService,
     ShippingService,
+    OrderReturnsService,
     ShippingMail,
     MarketOrdersService,
     SellersService,
@@ -57,6 +61,12 @@ import { ShopService } from './shop.service';
     ShopFeedService,
     ReservationsService,
   ],
-  exports: [MarketOrdersService, ShippingService, ShopService, ReservationsService],
+  exports: [
+    OrderReturnsService,
+    MarketOrdersService,
+    ShippingService,
+    ShopService,
+    ReservationsService,
+  ],
 })
 export class ShopModule {}

@@ -25,6 +25,8 @@ GET /v1/client/me
 GET /v1/client/me/contact
 GET /v1/client/me/summary
 GET /v1/client/shop/orders
+GET /v1/client/shop/orders/:orderId/returns
+GET /v1/client/shop/orders/:orderId/returns/:returnId/photos/:slot
 GET /v1/client/waitlist
 PATCH /v1/client/me
 PATCH /v1/client/shop/pickups/:orderId
@@ -50,6 +52,8 @@ POST /v1/client/market/basket/merge
 POST /v1/client/market/orders
 POST /v1/client/push-devices
 POST /v1/client/push-devices/remove
+POST /v1/client/shop/orders/:orderId/cancel
+POST /v1/client/shop/orders/:orderId/returns
 POST /v1/client/waitlist/:id/cancel
 POST /v1/client/waitlist/:id/confirm
 POST /v1/client/waitlist/:id/decline
@@ -62,6 +66,7 @@ PUT /v1/client/favorites/:slug
 PUT /v1/client/market
 PUT /v1/client/market/basket/items/:marketOfferId
 PUT /v1/client/market/basket/pickups/:slug
+PUT /v1/client/shop/orders/:orderId/returns/:returnId/photos/:slot
 
 403 403 403 403 403 401
 GET /v1/admin/sellers
@@ -131,6 +136,8 @@ GET /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/order-
 GET /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/products
 GET /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/runs
 GET /v1/organizations/:orgId/locations/:locationId/shop/orders
+GET /v1/organizations/:orgId/locations/:locationId/shop/orders/:orderId/returns/:returnId/photos/:slot
+GET /v1/organizations/:orgId/locations/:locationId/shop/returns
 GET /v1/organizations/:orgId/locations/:locationId/shop/stock/products/:productId
 GET /v1/organizations/:orgId/locations/:locationId/staff-alert-settings
 GET /v1/organizations/:orgId/locations/:locationId/waitlist
@@ -177,6 +184,7 @@ POST /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/impor
 POST /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/sync
 POST /v1/organizations/:orgId/locations/:locationId/shop/integrations/feed
 POST /v1/organizations/:orgId/locations/:locationId/shop/integrations/feed/:feedId/import
+POST /v1/organizations/:orgId/locations/:locationId/shop/orders/:orderId/returns/:returnId/status
 POST /v1/organizations/:orgId/locations/:locationId/shop/orders/:orderId/status
 POST /v1/organizations/:orgId/locations/:locationId/staff
 POST /v1/organizations/:orgId/locations/:locationId/staff/:staffId/time-off

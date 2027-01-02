@@ -232,6 +232,12 @@ export async function forgetOrders(tx: Tx, email: string, organizationId: string
         city: null,
       },
     });
+  const claims = { orderId: { in: rows.map((o) => o.id) } };
+  await tx.shopReturnPhoto.deleteMany({ where: { claim: claims } });
+  await tx.shopReturn.updateMany({
+    where: claims,
+    data: { description: null, rejectionReason: null },
+  });
   const clientOrderIds = rows.flatMap((o) => o.clientOrderId ?? []);
   await tx.shopOrderMail.deleteMany({
     where: {
