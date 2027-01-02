@@ -388,3 +388,46 @@ it('keeps each stop separate from the salon settings and sibling branches', asyn
     { locationId: salon.locationId, channel: 'invib' },
   ]);
 });
+
+it('withdraws the salon from search, suggestions, favourites and the Market catalogue, and back', async () => {
+  await createOffer(ctx, salon, 'Comb', 1200);
+  const client = await clientLogin(ctx, 'client@example.com');
+  const favourites = '/v1/client/favorite-specialists';
+  await ctx
+    .http()
+    .put(favourites + '/' + salon.staffId)
+    .set(client)
+    .expect(204);
+  const post = async (path: string, body: object) =>
+    (await ctx.http().post(path).send(body).expect(200)).body;
+  const seen = async () => {
+    const found = await post('/v1/public/offers/search', { q: 'Cut' });
+    const words = await post('/v1/public/offers/suggestions', { q: 'Kasia' });
+    const places = await post('/v1/public/offers/suggestions', { q: 'Studio' });
+    const saved = (await ctx.http().get(favourites).set(client).expect(200)).body;
+    const market = (
+      await ctx
+        .http()
+        .get('/v1/public/shop/products')
+        .query({ country: 'PL', currency: 'PLN', q: 'Comb' })
+        .expect(200)
+    ).body;
+    return {
+      offers: found.items.length,
+      people: words.specialists.length,
+      salons: places.salons.length,
+      // A favourite stays in the client's list, only without booking.
+      favourites: saved.items.filter((f: { bookable: boolean }) => f.bookable).length,
+      products: market.products.length,
+    };
+  };
+  const all = { offers: 1, people: 1, salons: 1, favourites: 1, products: 1 };
+  expect(await seen()).toEqual(all);
+  await change('market').expect(200);
+  expect(await seen()).toEqual({ ...all, products: 0 });
+  await change('booking').expect(200);
+  expect(await seen()).toEqual({ offers: 0, people: 0, salons: 0, favourites: 0, products: 0 });
+  await change('market', 1, false).expect(200);
+  await change('booking', 1, false).expect(200);
+  expect(await seen()).toEqual(all);
+});

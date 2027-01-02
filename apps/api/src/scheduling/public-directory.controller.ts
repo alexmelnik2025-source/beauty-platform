@@ -1,4 +1,4 @@
-import { channelOpen } from '../common/platform-access';
+import { channelOpen, openSql } from '../common/platform-access';
 import { Controller, Get, Query, Req } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Public } from '../auth/decorators';
@@ -442,7 +442,7 @@ export class PublicDirectoryController {
         json_agg(json_build_object('id', sm.id, 'languages', coalesce(sm.languages, '{}'),
           'specialties', coalesce(sm.specialties, '{}'))) AS staff
       FROM location l JOIN staff_member sm ON sm.location_id = l.id AND sm.active
-      WHERE l.online_booking_enabled
+      WHERE l.online_booking_enabled AND ${openSql('booking')}
         AND ${ids ? Prisma.sql`l.id = ANY(${ids}::uuid[])` : Prisma.sql`true`}
         AND ${notId ? Prisma.sql`l.id <> ${notId}::uuid` : Prisma.sql`true`}
         AND EXISTS (SELECT 1 FROM staff_service ss JOIN service s ON s.id = ss.service_id

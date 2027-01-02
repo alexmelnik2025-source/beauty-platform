@@ -105,6 +105,7 @@ describe('N30: waiting list outbox', () => {
       mail as never,
       { APP_WEB_URL: 'https://example.com' } as never,
       push as never,
+      {} as never,
     );
     Object.assign(worker, { guard: { canOfferWaitlist: () => Promise.resolve(true) } });
     return { worker, mail, push, appointment, waitlistEntry, $executeRaw };

@@ -1,7 +1,13 @@
-import type { PlatformChannel, Prisma } from '../generated/prisma/client';
+import { type PlatformChannel, Prisma } from '../generated/prisma/client';
 
 export function channelOpen(channel: PlatformChannel) {
   return { platformAccess: { none: { channel, stopped: true } } };
+}
+
+/** The same rule for raw SQL, where `location` is the query's own name of the table. */
+export function openSql(channel: PlatformChannel, location = 'l') {
+  return Prisma.sql`NOT EXISTS (SELECT 1 FROM platform_access pa WHERE pa.stopped
+    AND pa.location_id = ${Prisma.raw(location)}.id AND pa.channel = ${channel}::platform_channel)`;
 }
 
 export const bookingStops = {
