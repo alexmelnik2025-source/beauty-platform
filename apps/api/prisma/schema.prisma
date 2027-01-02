@@ -3529,6 +3529,7 @@ model ClientOrder {
 model ShopOrder {
   /// Actual tender at handover. Null for courier deliveries and legacy pickups.
   pickupPaymentMethod PaymentMethod? @map("pickup_payment_method")
+  returns        ShopReturn[]
   /// Null only for orders written by an older server while this version is being deployed.
   clientOrderId  String?         @map("client_order_id") @db.Uuid
   /// Null when unknown, or when an order of one salon mixes its sellers.
@@ -3610,6 +3611,7 @@ model RecommendationItem {
 }
 
 model ShopOrderItem {
+  returns         ShopReturnItem[]
   /// Attribution snapshots survive changes to the visit or seller.
   recommendationId String? @map("recommendation_id") @db.Uuid
   sellerId         String? @map("seller_id") @db.Uuid
@@ -3630,6 +3632,75 @@ model ShopOrderItem {
   @@index([productId])
   @@index([recommendationId])
   @@map("shop_order_item")
+}
+
+enum ShopReturnKind {
+  withdrawal
+  damaged
+  wrong_item
+  complaint
+
+  @@map("shop_return_kind")
+}
+
+enum ShopReturnStatus {
+  submitted
+  accepted
+  received
+  refunded
+  rejected
+
+  @@map("shop_return_status")
+}
+
+model ShopReturn {
+  id              String           @id @default(uuid(7)) @db.Uuid
+  orderId         String           @map("order_id") @db.Uuid
+  requestId       String           @map("request_id") @db.Uuid
+  kind            ShopReturnKind
+  description     String?
+  status          ShopReturnStatus @default(submitted)
+  submittedAt     DateTime         @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  acceptedAt      DateTime?        @map("accepted_at") @db.Timestamptz(3)
+  receivedAt      DateTime?        @map("received_at") @db.Timestamptz(3)
+  rejectedAt      DateTime?        @map("rejected_at") @db.Timestamptz(3)
+  rejectionReason String?          @map("rejection_reason")
+  /// Off-platform payment reported by the seller, in the order currency.
+  refundGrosze    Int?             @map("refund_grosze")
+  refundDate      DateTime?        @map("refund_date") @db.Date
+  refundedById    String?          @map("refunded_by_id") @db.Uuid
+  order           ShopOrder        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  items           ShopReturnItem[]
+  photos          ShopReturnPhoto[]
+
+  @@unique([orderId, requestId])
+  @@map("shop_return")
+}
+
+model ShopReturnItem {
+  returnId    String        @map("return_id") @db.Uuid
+  orderItemId String        @map("order_item_id") @db.Uuid
+  quantity    Int
+  /// Null until inspected. Only this many pieces can go back on sale.
+  resellable  Int?
+  claim       ShopReturn    @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  orderItem   ShopOrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@id([returnId, orderItemId])
+  @@index([orderItemId])
+  @@map("shop_return_item")
+}
+
+/// Private to the order, never part of the public photo gallery.
+model ShopReturnPhoto {
+  returnId    String     @map("return_id") @db.Uuid
+  slot        Int
+  contentType String     @map("content_type")
+  data        Bytes
+  claim       ShopReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+
+  @@id([returnId, slot])
+  @@map("shop_return_photo")
 }
 
 model ShopOrderMail {

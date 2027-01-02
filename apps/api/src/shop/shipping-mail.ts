@@ -197,7 +197,8 @@ const subjects: Record<
     cancelled: 'Rendelés törölve',
     code: 'A rendelés megerősítő kódja',
   },
-};
+} as const;
+export const cancelledSubject = (locale: Locale) => subjects[locale].cancelled;
 export const codeSubject = (locale: Locale) => subjects[locale].code;
 
 type Salon = Pick<Location, 'email' | 'defaultLocale' | 'name' | 'organizationId' | 'timezone'>;
@@ -275,7 +276,12 @@ export async function queueOrderMail(
 }
 
 /** Names nothing but the salon's own order. */
-async function queueSalonMail(tx: Prisma.TransactionClient, orderId: string, salon: Salon) {
+export async function queueSalonMail(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+  salon: Salon,
+  subject: string = subjects[salon.defaultLocale].new,
+) {
   const recipient =
     salon.email ??
     (
@@ -286,7 +292,7 @@ async function queueSalonMail(tx: Prisma.TransactionClient, orderId: string, sal
       })
     )?.user.email;
   if (!recipient) return;
-  const subject = subjects[salon.defaultLocale].new;
+
   await tx.shopOrderMail.create({
     data: {
       orderId,

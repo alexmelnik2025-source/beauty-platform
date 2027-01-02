@@ -64,6 +64,8 @@ type Ids = Record<
   | 'cardId'
   | 'feedId'
   | 'orderId'
+  | 'returnId'
+  | 'slot'
   | 'reservationId'
   | 'stopId',
   string
@@ -119,6 +121,7 @@ function validBody(route: Route): object {
   if (p.endsWith('/sellers/:sellerId/profile')) return submission;
   if (p.endsWith('/sellers')) return { name: 'Shop', locationIds: [currentIds?.locationId] };
   if (p.endsWith('/shop/orders/:orderId/status')) return { status: 'accepted' };
+  if (p.endsWith('/returns/:returnId/status')) return { status: 'accepted' };
   if (p.endsWith('/result-photos')) return PNG;
   if (p.endsWith('/photos/order')) return { ids: [currentIds?.photoId] };
   if (
@@ -778,6 +781,14 @@ async function seedLocation(
     },
   });
   await ctx.prisma.giftVoucherSettings.create({ data: { locationId: org.locationId } });
+  const returned = await ctx.prisma.shopReturn.create({
+    data: {
+      orderId: order.id,
+      requestId: crypto.randomUUID(),
+      kind: 'damaged',
+      photos: { create: { slot: 1, contentType: 'image/png', data: PNG } },
+    },
+  });
   const stop = await ctx.prisma.platformAccessEvent.create({
     data: {
       locationId: org.locationId,
@@ -823,6 +834,8 @@ async function seedLocation(
     cardId: card.id,
     feedId: feed.id,
     orderId: order.id,
+    returnId: returned.id,
+    slot: '1',
     reservationId: reservation.id,
     stopId: stop.id,
   };
@@ -831,6 +844,10 @@ async function seedLocation(
 /** Everything organization B owns, to compare before and after the attack. */
 async function snapshotOf(ids: Ids) {
   return {
+    returns: await ctx.prisma.shopReturn.findMany({
+      where: { order: { locationId: ids.locationId } },
+      include: { photos: true },
+    }),
     platform: await ctx.prisma.platformAccessEvent.findMany({
       where: { locationId: ids.locationId },
     }),

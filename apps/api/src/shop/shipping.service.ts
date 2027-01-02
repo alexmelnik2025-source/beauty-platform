@@ -141,7 +141,11 @@ async function withTax<T extends { id: string }>(
 }
 
 // Read holds only after locking the whole basket in the same order at checkout and handover.
-async function lockProducts(tx: Prisma.TransactionClient, locationId: string, ids: string[]) {
+export async function lockProducts(
+  tx: Prisma.TransactionClient,
+  locationId: string,
+  ids: string[],
+) {
   await tx.$queryRaw`SELECT id FROM product
     WHERE location_id = ${locationId}::uuid AND id = ANY(${ids}::uuid[])
     ORDER BY id FOR UPDATE`;
@@ -629,6 +633,16 @@ export class ShippingService {
         throw new AppException(409, 'INVALID_ORDER_STATUS', 'Invalid order transition');
       if (action.status === 'delivered' && action.pickupPaymentMethod && !order.pickupAt)
         throw new AppException(400, 'VALIDATION_ERROR', 'A courier order cannot be paid at pickup');
+      // An undelivered return must be inspected before releasing its hold.
+      if (
+        action.status === 'cancelled' &&
+        order.status === 'shipped' &&
+        (await tx.shopReturn.findFirst({
+          where: { orderId: id, status: { not: 'rejected' } },
+          select: { id: true },
+        }))
+      )
+        throw new AppException(409, 'RETURN_PENDING', 'Resolve the return first');
       // The expiry job may not have cancelled this pickup yet: do not invite the client to a
       // closed one. A client already at the counter can still be served.
       if (
