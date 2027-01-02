@@ -360,6 +360,7 @@ export class CustomerPrivacyService {
         'The client was changed by someone else. Reload and try again',
       );
     }
+    await tx.resultPhoto.deleteMany({ where: { customerId } });
     await tx.customerView.updateMany({
       where: { organizationId: m.organizationId, customerId },
       data: { customerId: null },
