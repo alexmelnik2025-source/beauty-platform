@@ -1201,6 +1201,7 @@ export const uk: Dict = {
       'location.review_settings_set': 'Змінено налаштування відгуків',
       'location.staff_alert_settings_set': 'Змінено налаштування сповіщень',
       'location.sales_tax_set': 'Змінено податок з продажу',
+      'location.plan_set': 'Змінено цілі салону',
       'location.vat_set': 'Змінено налаштування VAT і відсотків',
       'review.reply_set': 'Надано відповідь на відгук',
       'review.reply_removed': 'Видалено відповідь на відгук',

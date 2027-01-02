@@ -7,6 +7,7 @@ import {
 } from './audit-business';
 import { openDay } from './mobile-app';
 import { refreshCalendarDay } from './calendar-day-navigation';
+import { openWeek } from './calendar-panel';
 
 const preview = useAuditPreview();
 const today = '2026-12-16';
@@ -23,6 +24,7 @@ for (const width of [320, 390]) {
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       // The day's own line under the date moves the week down when it arrives.
       await expect(page.getByText('0 wizyt', { exact: true })).toBeVisible();
+      await openWeek(page);
     });
     test('month opens above the day without moving the week and closes on selection, backdrop, swipe or close', async ({
       page,
@@ -32,7 +34,7 @@ for (const width of [320, 390]) {
       const sheet = page.getByTestId('calendar-sheet');
       const before = await week.boundingBox();
       async function openMonth() {
-        await date.click();
+        await page.getByTestId('calendar-month-open').click();
         await expect(sheet).toBeVisible();
         await expect
           .poll(() => sheet.evaluate((el) => Math.round(el.getBoundingClientRect().bottom)))
@@ -53,7 +55,7 @@ for (const width of [320, 390]) {
       await expect(sheet.getByRole('heading')).toHaveText('styczeń 2027');
       await sheet.getByTestId('pick-2027-01-21').click();
       await expect(sheet).toHaveCount(0);
-      await expect(date).toHaveAccessibleName('21 stycznia');
+      await expect(date).toHaveAccessibleName('Czwartek, 21 stycznia');
       await expect(page.getByTestId('week-2027-01-21')).toBeVisible();
       await openMonth();
       await sheet.getByRole('button', { name: 'Poprzedni miesiąc' }).click();
@@ -79,11 +81,11 @@ for (const width of [320, 390]) {
       await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await session.detach();
       await expect(sheet).toHaveCount(0);
-      await expect(date).toHaveAccessibleName('21 stycznia');
+      await expect(date).toHaveAccessibleName('Czwartek, 21 stycznia');
       await openMonth();
       await sheet.getByRole('button', { name: 'Dziś', exact: true }).click();
       await expect(sheet).toHaveCount(0);
-      await expect(date).toHaveAccessibleName('Dziś');
+      await expect(date).toHaveAccessibleName(/^Dziś · /);
     });
     test('the forecast fits at large text size and counts a returning client once', async ({
       page,

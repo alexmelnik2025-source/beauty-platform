@@ -295,6 +295,17 @@ function validBody(route: Route): object {
   if (p.endsWith('/notification-preview')) return { kind: 'days' };
   if (p.endsWith('/review-settings')) return { version: 0, enabled: true, requestHours: 2 };
   if (p.endsWith('/staff-alert-settings')) return { version: 0, morningSummary: false };
+  if (p.endsWith('/reports/plan-settings')) {
+    return {
+      version: 0,
+      from: '2100-01-01',
+      fullDayMinutes: 480,
+      amountGrosze: 1,
+      staff: [],
+      staffSeesOwn: true,
+      staffSeesAll: true,
+    };
+  }
   if (p.endsWith('/my-analysis/goal')) return { version: 0, amountGrosze: 800_000 };
   if (p.endsWith('/rebook-offer')) return {};
   if (p.endsWith('/till-check/card')) return { date: DATE, countedCardGrosze: 100 };
@@ -379,6 +390,7 @@ function urlFor(route: Route, ids: Ids): string {
     path.endsWith('/reports/day-summary') ||
     path.endsWith('/reports/day-net') ||
     path.endsWith('/reports/day-report') ||
+    path.endsWith('/reports/plan') ||
     path.endsWith('/till-check') ||
     path.endsWith('/day-sales') ||
     path.endsWith('/daily-report')
@@ -1165,6 +1177,8 @@ describe('role separation inside own salon (audit 08.12)', () => {
     'GET /v1/organizations/:orgId/locations/:locationId/my-clients',
     // AU-C10: one's own statement only (another specialist's → 403, monthly-reports.spec.ts).
     'GET /v1/organizations/:orgId/locations/:locationId/my-statement',
+    // N34: without the owner's permission there are no numbers (n34-salon-plan.spec.ts).
+    'GET /v1/organizations/:orgId/locations/:locationId/reports/plan',
     // «Ждут места ко мне»: one's own only (specialist-clients.spec.ts).
     'GET /v1/organizations/:orgId/locations/:locationId/waitlist/mine',
     'GET /v1/organizations/:orgId/locations/:locationId/photos',

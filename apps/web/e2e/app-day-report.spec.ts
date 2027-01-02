@@ -16,6 +16,7 @@ import {
   salonDay,
   visitsOf,
 } from './day-report-fixture';
+import { openWeek } from './calendar-panel';
 
 /**
  * "Итог дня" (approved pictures 26.12.2026): the salon → the specialists → one of them or the sales
@@ -258,6 +259,7 @@ test.describe('390 px', () => {
     const windows = page.getByText(DICTIONARIES.ru.day.windowsToday).filter({ visible: true });
     await expect(windows).toBeVisible();
     await page.getByTestId('day-summary-back').click();
+    await openWeek(page);
     await page.getByTestId('day-2026-12-25').click();
     await page.getByTestId('calendar-summary-action').click();
     await expect(page.getByTestId('day-top')).toBeVisible();

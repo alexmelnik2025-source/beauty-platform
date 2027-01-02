@@ -34,6 +34,7 @@ export type HoldExtended = Schemas['HoldExtended'];
 export type CodeSent = Schemas['CodeSent'];
 export type BookingConfirmed = Schemas['BookingConfirmed'];
 /** An appointment as the client sees it (manage link). */
+export type PromoQuote = Schemas['PromoQuote'];
 export type PublicAppointment = Schemas['PublicAppointment'];
 /** "My visits" client app. */
 export type ClientPerson = Schemas['ClientPerson'];
@@ -186,6 +187,9 @@ export type LoyaltyTransaction = Schemas['LoyaltyTransaction'];
 export type LoyaltyReward = Schemas['LoyaltyReward'];
 export type LoyaltyCoupon = Schemas['LoyaltyCoupon'];
 /** The salon's client tiers (`GET …/loyalty/tiers`). */
+export type LoyaltyResults = Schemas['LoyaltyResults'];
+export type SalonDayPlan = Schemas['SalonDayPlan'];
+export type SalonPlanSettings = Schemas['SalonPlanSettings'];
 export type LoyaltyTiers = Schemas['LoyaltyTiers'];
 /** Extra stamps or points by specialist and weekday (`GET …/loyalty/bonus-rules`, task 19). */
 export type LoyaltyBonusRules = Schemas['LoyaltyBonusRules'];

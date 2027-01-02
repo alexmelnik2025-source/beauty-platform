@@ -11,6 +11,7 @@ import {
   useAuditPreview,
 } from './audit-business';
 import { openDetails, openNewClient } from './new-visit';
+import { openWeek } from './calendar-panel';
 
 const auditUrl = useAuditPreview();
 
@@ -132,7 +133,6 @@ for (const lang of LOCALES) {
         await expectAuditTextFits(empty);
         const todayHeading = page.getByRole('heading', {
           name: dayTitle(date, lang),
-          exact: true,
         });
         await expect(todayHeading).toBeVisible();
         await page.getByTestId('calendar-summary-action').click();
@@ -191,6 +191,7 @@ for (const lang of LOCALES) {
           (r) => r.abort('internetdisconnected'),
           { times: 1 },
         );
+        await openWeek(page);
         await doubleTap(button(t.week.open));
         await expect(page.getByTestId('offline-banner').getByRole('alert')).toHaveText(
           t.offline.title,

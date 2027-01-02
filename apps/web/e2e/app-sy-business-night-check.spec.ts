@@ -9,6 +9,7 @@ import {
 } from './audit-business';
 import { chosenTime, openOtherTime } from './new-visit';
 import { openCourier, openShopSettings } from './shop-screens';
+import { openMonth, openWeek } from './calendar-panel';
 
 const url = useAuditPreview();
 const date = '2026-12-16';
@@ -76,7 +77,7 @@ for (const locale of ['pl', 'ru'] as const)
         await reply('/shop/integrations/base', { connected: false });
         await page.route('**/customers?*', (r) => r.fulfill({ json: [] }));
         await page.goto(url());
-        const title = page.getByTestId('calendar-date').getByText(t.day.today);
+        const title = page.getByTestId('calendar-date').getByText(/[⌄⌃]/);
         await expect(title).toBeVisible();
         const size = () => title.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
         const normal = await size();
@@ -91,8 +92,9 @@ for (const locale of ['pl', 'ru'] as const)
         await expectAuditTextFits(page.getByTestId('day-summary-screen'));
         await page.getByTestId('day-summary-back').click();
         const dateButton = page.getByTestId('calendar-date');
+        await openWeek(page);
         await expect(page.getByTestId('day-' + date)).toHaveAttribute('aria-pressed', 'true');
-        await dateButton.click();
+        await openMonth(page);
         const sheet = page.getByTestId('calendar-sheet');
         await expectAuditTextFits(sheet.getByRole('heading'));
         await expect(sheet.getByTestId('pick-' + date)).toHaveAttribute('aria-pressed', 'true');

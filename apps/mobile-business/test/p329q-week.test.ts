@@ -74,7 +74,6 @@ function strip() {
     act(() =>
       root.render(
         h(WeekStrip, {
-          strip: { current: null },
           date,
           today,
           locale: 'en',

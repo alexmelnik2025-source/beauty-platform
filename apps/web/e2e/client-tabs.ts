@@ -17,6 +17,11 @@ export const bonusesTab = (page: Page, locale: Locale) =>
   page.getByRole('tab', { name: walletWords[locale].bonuses, exact: true });
 
 /** "‹ Profil": from the wallet back to the profile with its tiles and settings. */
+/** With several salons the wallet is a list: the card of a salon opens its page. */
+export async function openWalletSalon(page: Page, name: string) {
+  await page.getByRole('region', { name, exact: true }).getByRole('button').click();
+}
+
 export async function closeWallet(page: Page, locale: Locale) {
   await page
     .getByRole('button', { name: DICTIONARIES[locale].visits.profile, exact: true })

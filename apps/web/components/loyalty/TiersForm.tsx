@@ -4,18 +4,36 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ErrorBox, FieldError } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
+import { formatPrice } from '@/lib/time';
 import type { LoyaltyTiers } from '@/lib/types';
+import { tierWords } from './tierWords';
 
 interface Row {
   name: string;
   threshold: string;
   discountPercent: string;
+  /** More bonuses in this tier, in tenths: 10 = ×1 … 30 = ×3. */
+  bonusTenths: number;
+}
+
+const TIMES = Array.from({ length: 21 }, (_, i) => 10 + i);
+const timesText = (tenths: number, tag: string) => `×${(tenths / 10).toLocaleString(tag)}`;
+
+/** What a tier means for a visit, in hundredths, counted as the server does. */
+function tierExample(price: number, discount: number, cashback: number, tenths: number) {
+  const less = Math.round((price * discount) / 100);
+  const pays = price - less;
+  // Both roundings go down to a whole hundredth: first the cashback, then the tier.
+  const earns = Math.floor((Math.floor((pays * cashback) / 100) * tenths) / 10);
+  const cost = less + earns;
+  return { pays, earns, cost, percent: Math.round((cost * 100) / price) };
 }
 
 const toRow = (t: LoyaltyTiers['tiers'][number], spend: boolean): Row => ({
   name: t.name,
   threshold: String(spend ? t.threshold / 100 : t.threshold),
   discountPercent: String(t.discountPercent),
+  bonusTenths: t.bonusTenths ?? 10,
 });
 
 /** Task 697: the fields of a row, in their order on screen. */
@@ -54,8 +72,18 @@ function invalidProps(id: string, text: string | undefined) {
  * "Poziomy klientów" (task 10e): the salon's own tiers — name, threshold in paid visits or in
  * the amount paid over the last N days, and the tier's discount. Saved as a whole list.
  */
-export function TiersForm({ org, currency }: { org: string; currency: string }) {
-  const { t } = useI18n();
+export function TiersForm({
+  org,
+  currency,
+  example,
+}: {
+  org: string;
+  currency: string;
+  /** For "a visit for 220 zł": the branch's currency and the program's general cashback. */
+  example: { currency: string; cashbackPercent: number; tag: string };
+}) {
+  const { t, locale } = useI18n();
+  const w = tierWords(locale);
   const [basis, setBasis] = useState<LoyaltyTiers['basis']>('visits');
   const [periodDays, setPeriodDays] = useState('365');
   const [rows, setRows] = useState<Row[]>([]);
@@ -135,6 +163,7 @@ export function TiersForm({ org, currency }: { org: string; currency: string }) 
               ? Math.round(Number(r.threshold.replace(',', '.')) * 100)
               : Number(r.threshold),
             discountPercent: Number(r.discountPercent || 0),
+            bonusTenths: r.bonusTenths,
           })),
         },
       });
@@ -174,6 +203,25 @@ export function TiersForm({ org, currency }: { org: string; currency: string }) 
   /** The error under one field of a row, and its id. */
   const rowError = (i: number, field: keyof Row) => fieldErrors[`${i}.${field}`];
   const rowErrorId = (i: number, field: keyof Row) => `tier-${i}-${field}-error`;
+
+  /** "Wizyta za 220 zł": what the client pays and gets, and what both cost the salon. */
+  const exampleOf = (r: Row) => {
+    if (r.discountPercent.trim() && !wholeIn(r.discountPercent, 0, 100)) return null;
+    const price = 22_000;
+    const { pays, earns, cost, percent } = tierExample(
+      price,
+      Number(r.discountPercent || 0),
+      example.cashbackPercent,
+      r.bonusTenths,
+    );
+    const money = (grosze: number) => formatPrice(grosze, example.currency, example.tag);
+    return (
+      <p className="small muted" style={{ flexBasis: '100%', margin: 0 }}>
+        {fill(w.visit, { price: money(price) })}: {w.pays} {money(pays)} · {w.earns} {money(earns)}{' '}
+        · {w.cost} {money(cost)} ({fill(w.share, { percent: `${percent}%` })})
+      </p>
+    );
+  };
 
   return (
     <form noValidate className="section form" onSubmit={save} aria-labelledby="loyalty-tiers">
@@ -261,6 +309,20 @@ export function TiersForm({ org, currency }: { org: string; currency: string }) 
                 text={rowError(i, 'discountPercent')}
               />
             </label>
+            <label className="field" style={{ width: 130 }}>
+              <span>{w.more}</span>
+              <select
+                id={`tier-${i}-bonusTenths`}
+                value={r.bonusTenths}
+                onChange={(e) => set(i, { bonusTenths: Number(e.target.value) })}
+              >
+                {TIMES.map((tenths) => (
+                  <option key={tenths} value={tenths}>
+                    {timesText(tenths, example.tag)}
+                  </option>
+                ))}
+              </select>
+            </label>
             <button
               type="button"
               className="btn btn--quiet btn--small"
@@ -273,15 +335,19 @@ export function TiersForm({ org, currency }: { org: string; currency: string }) 
             >
               ✕
             </button>
+            {exampleOf(r)}
           </li>
         ))}
       </ul>
+      {rows.length > 0 ? <p className="small muted">{w.note}</p> : null}
       <div className="row">
         {rows.length < 8 ? (
           <button
             type="button"
             className="btn btn--quiet"
-            onClick={() => setRows([...rows, { name: '', threshold: '', discountPercent: '0' }])}
+            onClick={() =>
+              setRows([...rows, { name: '', threshold: '', discountPercent: '0', bonusTenths: 10 }])
+            }
           >
             {t.loyalty.tierAdd}
           </button>

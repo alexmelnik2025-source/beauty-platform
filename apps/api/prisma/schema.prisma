@@ -855,6 +855,8 @@ model Location {
   platformAccess              PlatformAccess[]
   platformAccessEvents        PlatformAccessEvent[]
   warehouse                   Warehouse?
+  plan                        SalonPlan?
+  planRates                   SalonPlanRate[]
   /// Kept in step with settlementMode for the previous server release; do not read it.
   controlledAccounting        Boolean           @default(false) @map("controlled_accounting")
   /// "Kto rozlicza dzień".
@@ -917,6 +919,18 @@ model Location {
   rebookReminderDays          Int               @default(0) @map("rebook_reminder_days")
   /// Task 165c: the salon's own words for that email; null = the platform's text.
   rebookReminderText          String?           @map("rebook_reminder_text")
+  /// N13 "Pora wrócić": a message after the client's usual break, with three free times.
+  comebackEnabled             Boolean           @default(false) @map("comeback_enabled")
+  /// After the client's own rhythm (three visits and more).
+  comebackHabit               Boolean           @default(true) @map("comeback_habit")
+  /// Days for clients without a rhythm yet; 0 = they are not written to.
+  comebackDays                Int               @default(35) @map("comeback_days")
+  /// The salon's hours for advertising messages, only with `marketingRules`.
+  marketingFromHour           Int               @default(10) @map("marketing_from_hour")
+  marketingToHour             Int               @default(19) @map("marketing_to_hour")
+  /// Set for good when the salon switches the new messages on: at most one advertising message
+  /// in 30 days, the hours above, "Dawno Cię nie było" counted from the visit.
+  marketingRules              Boolean           @default(false) @map("marketing_rules")
   onlineBookingEnabled        Boolean           @default(false) @map("online_booking_enabled")
   marketVerified              Boolean           @default(false) @map("market_verified")
   /// Pickup is always available; the salon can also offer cash-on-delivery shipping.
@@ -1115,6 +1129,7 @@ model StaffMember {
   reviews      VisitReview[]
   photo        Photo?
   monthlyGoal  StaffMonthlyGoal?
+  planRates    SalonPlanRate[]
   favoriteOf   ClientFavoriteStaff[]
   searchAlerts SearchAlertOffer[]
 
@@ -1138,6 +1153,42 @@ model StaffMonthlyGoal {
   staff StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
 
   @@map("staff_monthly_goal")
+}
+
+/// "Cele" (owner 02.01.2027): who sees the salon's plan. The version guards every change of it.
+model SalonPlan {
+  locationId   String   @id @map("location_id") @db.Uuid
+  staffSeesOwn Boolean  @default(false) @map("staff_sees_own")
+  staffSeesAll Boolean  @default(false) @map("staff_sees_all")
+  version      Int      @default(1)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@map("salon_plan")
+}
+
+/// What a full day should bring, from a date on. Rows are only added: for a day counts the last
+/// one saved that had begun by then. No staff = everyone without an amount of their own.
+model SalonPlanRate {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  locationId     String   @map("location_id") @db.Uuid
+  staffId        String?  @map("staff_id") @db.Uuid
+  fromDate       DateTime @map("from_date") @db.Date
+  /// null = nothing set; for a specialist: the same as everyone.
+  amountGrosze   Int?     @map("amount_grosze")
+  /// Only in the salon's own rows.
+  fullDayMinutes Int?     @map("full_day_minutes")
+  version        Int
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  location Location     @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  staff    StaffMember? @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([locationId, fromDate])
+  @@index([staffId])
+  @@map("salon_plan_rate")
 }
 
 /// Photos for the booking page: the salon's gallery and one portrait per staff member.
@@ -1550,6 +1601,9 @@ model Customer {
   anonymizedAt   DateTime?         @map("anonymized_at") @db.Timestamptz(3)
   /// Task Q9: "Zasady dla klienta" — the salon's own rule for this client (default: the salon's guard).
   guardRule      CustomerGuardRule @default(salon) @map("guard_rule")
+  /// N13: the last advertising message of the salon and its row in the queue.
+  lastMarketingAt DateTime?        @map("last_marketing_at") @db.Timestamptz(3)
+  lastMarketingId String?          @map("last_marketing_id") @db.Uuid
   version        Int               @default(1)
   createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)

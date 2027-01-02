@@ -1,3 +1,4 @@
+import { tierLine } from './tiers';
 import { clockOptions, intlLocale, twelveHours } from './american';
 import { dateFormatter } from './dateFormatter';
 import { readTimeout, screenRead } from './network';
@@ -171,9 +172,7 @@ export function bonusSummary(
     (c) =>
       c.status === 'active' && (c.expiresAt === null || Date.parse(c.expiresAt) > now.getTime()),
   );
-  const tier = account.tier?.current
-    ? `${account.tier.current.name}${account.tier.current.discountPercent > 0 ? ` · −${account.tier.current.discountPercent}%` : ''}`
-    : null;
+  const tier = tierLine(account);
   if (account.lifetimeEarned === 0 && account.balance === 0 && coupons.length === 0 && !tier) {
     return null;
   }

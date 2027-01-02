@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { openMonth, openWeek } from './calendar-panel';
 
 /**
  * Tasks 546–548: gift vouchers in "Zamknij kasę". Yesterday Jan paid for a 90 zł haircut in cash,
@@ -282,6 +283,7 @@ test('vouchers in the till: a visit paid partly with a voucher, a voucher sold f
     await phone.getByRole('button', { name: 'Zaloguj się' }).click();
     await expect(phone.getByRole('button', { name: 'Dziś' })).toBeVisible();
     const appTill = phone.getByTestId('till');
+    await openWeek(phone);
     for (
       let back = 0;
       back < 3 && !(await phone.getByTestId('week-' + visit.date).count());
@@ -311,7 +313,7 @@ test('vouchers in the till: a visit paid partly with a voucher, a voucher sold f
     await shot(phone, '548-business-app-till-with-vouchers');
 
     await phone.getByTestId('day-summary-back').click();
-    await phone.getByTestId('calendar-date').click();
+    await openMonth(phone);
     await phone.getByTestId('calendar-sheet').getByRole('button', { name: 'Dziś' }).click();
     await openBusinessMenu(phone, 'Karty podarunkowe');
     await expect(phone.getByRole('heading', { name: 'Karty podarunkowe', level: 1 })).toBeVisible();

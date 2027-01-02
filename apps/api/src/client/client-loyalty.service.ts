@@ -1,11 +1,12 @@
 import { bookable, bookingStops } from '../common/platform-access';
 import { Injectable } from '@nestjs/common';
-import { bonusCurrencies, shownAccounts } from '../loyalty/bonus-currency';
+import { bonusBranch, bonusCurrencies, shownAccounts } from '../loyalty/bonus-currency';
 import type { LoyaltyCoupon, LoyaltyReward } from '../generated/prisma/client';
 import { availableBalance } from '../loyalty/loyalty-expiry.service';
-import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
+import { LoyaltyLedger, nextExpiry } from '../loyalty/loyalty-ledger';
 import { tierStatus } from '../loyalty/loyalty-tiers';
 import { clientReferral } from '../loyalty/referral';
+import { instantToLocal } from '../scheduling/time';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ClientLoyaltyCard, ClientLoyaltyResponse } from './client-loyalty.responses';
 import type { ClientAuth } from './client.service';
@@ -47,6 +48,9 @@ export class ClientLoyaltyService {
                 name: true,
                 slug: true,
                 onlineBookingEnabled: true,
+                brandColor: true,
+                timezone: true,
+                currency: true,
                 platformAccess: bookingStops,
               },
               orderBy: { createdAt: 'asc' },
@@ -69,7 +73,11 @@ export class ClientLoyaltyService {
             transactions: {
               orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
               take: HISTORY_LIMIT,
-              include: { appointment: { select: { service: { select: { name: true } } } } },
+              include: {
+                appointment: {
+                  select: { id: true, customerId: true, service: { select: { name: true } } },
+                },
+              },
             },
           },
         },
@@ -103,6 +111,24 @@ export class ClientLoyaltyService {
     const names = (ids: string[]): string[] =>
       ids.map((id) => serviceName.get(id)).filter((n): n is string => n !== undefined);
 
+    // The visits that hold some of the bonuses: a settled or cancelled one holds nothing.
+    const holding = await this.prisma.appointment.findMany({
+      where: {
+        customerId: { in: customers.map((c) => c.id) },
+        reservedBonusGrosze: { gt: 0 },
+        status: { in: ['confirmed', 'completed'] },
+      },
+      orderBy: { startAt: 'asc' },
+      select: {
+        id: true,
+        customerId: true,
+        startAt: true,
+        reservedBonusGrosze: true,
+        service: { select: { name: true } },
+        location: { select: { currency: true, timezone: true } },
+      },
+    });
+
     const items: ClientLoyaltyCard[] = [];
     for (const p of programs) {
       // The account of this salon's card for the person (an organization has one card per email).
@@ -132,17 +158,46 @@ export class ClientLoyaltyService {
       const available = await Promise.all(
         shown.map(({ account }) => availableBalance(this.prisma, this.ledger, account, now)),
       );
+      const zone = (currency: string) =>
+        bonusBranch(p.organization.locations, currency)?.timezone ?? 'Europe/Warsaw';
+      const expiring = await Promise.all(
+        shown.map(({ currency, account }) =>
+          account
+            ? nextExpiry(
+                this.prisma,
+                account.id,
+                account.balance - account.reservedGrosze,
+                now,
+                zone(currency),
+              )
+            : null,
+        ),
+      );
       const accounts = shown.map(({ currency, account }, i) => ({
         currency,
         balance: available[i]! / 100,
         lifetimeEarned: (account?.lifetimeEarned ?? 0) / 100,
         missing: p.enabled ? Math.max(0, p.minimumBalanceGrosze - available[i]!) / 100 : 0,
+        reserved: (account?.reservedGrosze ?? 0) / 100,
+        reservedFor: account?.reservedGrosze
+          ? holding
+              .filter((v) => v.customerId === customerId && v.location.currency === currency)
+              .map((v) => ({
+                appointmentId: v.id,
+                amount: v.reservedBonusGrosze / 100,
+                date: instantToLocal(v.startAt.getTime(), v.location.timezone).date,
+                serviceName: v.service.name,
+              }))
+          : [],
+        expiring: expiring[i] ? { amount: expiring[i].grosze / 100, date: expiring[i].date } : null,
         history: (account?.transactions ?? []).map((t) => ({
           id: t.id,
           type: t.type,
           points: t.points / 100,
           balanceAfter: t.balanceAfter / 100,
           serviceName: t.appointment?.service.name ?? null,
+          // A friend's visit (the reward for the code) is not this client's to open.
+          appointmentId: t.appointment?.customerId === customerId ? t.appointment!.id : null,
           expiresAt: t.expiresAt?.toISOString() ?? null,
           createdAt: t.createdAt.toISOString(),
         })),
@@ -168,6 +223,7 @@ export class ClientLoyaltyService {
       items.push({
         organization: { id: p.organization.id, name: shownAs?.name ?? p.organization.name },
         bookingSlug: online?.slug ?? null,
+        brandColor: shownAs?.brandColor ?? null,
         currency: main.currency,
         enabled: p.enabled,
         mode: p.mode,

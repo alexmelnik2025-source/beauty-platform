@@ -3097,6 +3097,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/loyalty/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the bonus program gave and cost, and who came again with and without bonuses
+         * @description N16. Owners and managers only (staff: 403). A currency at a time, never added up. A manager of some of the branches gets the visits of those branches.
+         */
+        get: operations["LoyaltyController_getResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/loyalty/program": {
         parameters: {
             query?: never;
@@ -6325,6 +6345,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * "Plan na dziś": the target, what is booked and what is earned on a salon-local day
+         * @description The whole salon for owners, managers and staff with the reports. A specialist gets their own or the whole plan only when the owner allowed it; otherwise visible is false and there are no numbers.
+         */
+        get: operations["ReportsController_dayPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/plan-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** "Cele": what a full day should bring, by specialist (owner only) */
+        get: operations["ReportsController_planSettings"];
+        /**
+         * Save the salon’s plan from a day on (owner only)
+         * @description Days before `from` keep their target. 409 VERSION_CONFLICT when somebody saved first.
+         */
+        put: operations["ReportsController_savePlan"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/reports/vat-settings": {
         parameters: {
             query?: never;
@@ -8791,6 +8852,8 @@ export interface components {
                 };
                 /** @description A location of the salon that takes online booking */
                 bookingSlug: string | null;
+                /** @description The salon’s brand colour, "#A72B61"; null = none (black). Always sent */
+                brandColor?: string | null;
                 /** @description ISO 4217 of the bonuses; the amounts in earning are in hundredths of it */
                 currency: string;
                 /** @description false: the salon switched the program off; coupons already taken are shown */
@@ -8877,6 +8940,8 @@ export interface components {
                     balanceAfter: number;
                     /** @description The visit it was for, if any */
                     serviceName: string | null;
+                    /** @description My visit it was for, to open it */
+                    appointmentId?: string | null;
                     expiresAt: string | null;
                     createdAt: string;
                 }[];
@@ -8888,6 +8953,22 @@ export interface components {
                     lifetimeEarned: number;
                     /** @description Still to collect before these may be used; 0 = enough */
                     missing: number;
+                    /** @description Kept for coming visits; not in `balance`, which may be spent now */
+                    reserved?: number;
+                    /** @description The visits the reserved bonuses are kept for, the nearest first */
+                    reservedFor?: {
+                        appointmentId: string;
+                        amount: number;
+                        /** @description The day of the visit at the salon, YYYY-MM-DD */
+                        date: string;
+                        serviceName: string;
+                    }[];
+                    /** @description What of `balance` goes off next; null = nothing has an end date */
+                    expiring?: {
+                        amount: number;
+                        /** @description The last day at the salon, YYYY-MM-DD */
+                        date: string;
+                    } | null;
                     /** @description Newest first, at most 30 */
                     history: {
                         id: string;
@@ -8898,6 +8979,8 @@ export interface components {
                         balanceAfter: number;
                         /** @description The visit it was for, if any */
                         serviceName: string | null;
+                        /** @description My visit it was for, to open it */
+                        appointmentId?: string | null;
                         expiresAt: string | null;
                         createdAt: string;
                     }[];
@@ -11173,6 +11256,15 @@ export interface components {
             winbackEnabled?: boolean;
             winbackDays?: number;
             winbackText?: string | null;
+            /** @description N13: the message after the client’s usual break, with three free times */
+            comebackEnabled?: boolean;
+            comebackHabit?: boolean;
+            /** @description Days for clients with fewer than three visits; 0 = they are not written to */
+            comebackDays?: number;
+            marketingFromHour?: number;
+            marketingToHour?: number;
+            /** @description Read only: at most one advertising message in 30 days, within the hours */
+            marketingRules?: boolean;
             onlineBookingEnabled: boolean;
             marketVerified?: boolean;
             /** @description false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do */
@@ -11284,6 +11376,15 @@ export interface components {
             winbackEnabled?: boolean;
             winbackDays?: number;
             winbackText?: string | null;
+            /** @description N13: the message after the client’s usual break, with three free times */
+            comebackEnabled?: boolean;
+            comebackHabit?: boolean;
+            /** @description Days for clients with fewer than three visits; 0 = they are not written to */
+            comebackDays?: number;
+            marketingFromHour?: number;
+            marketingToHour?: number;
+            /** @description Read only: at most one advertising message in 30 days, within the hours */
+            marketingRules?: boolean;
             onlineBookingEnabled: boolean;
             marketVerified?: boolean;
             /** @description false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do */
@@ -11537,6 +11638,54 @@ export interface components {
             currency?: string;
             /** @description ISO 4217 of every branch of the company; `currency` is the first */
             currencies?: string[];
+        };
+        LoyaltyResults: {
+            /** Format: date */
+            from: string;
+            /**
+             * Format: date
+             * @description Today; the whole day counts
+             */
+            to: string;
+            /** @description false = only the visits of the branches this manager works in */
+            wholeSalon: boolean;
+            /** @description expiredGrosze and heldGrosze are null when wholeSalon is false */
+            currencies: {
+                /** @description ISO 4217; currencies are never added up */
+                currency: string;
+                /** @description Given in the period, less what was taken back */
+                issuedGrosze: number;
+                /** @description Spent in the period, less what was given back */
+                spentGrosze: number;
+                /** @description Went off in the period */
+                expiredGrosze: number | null;
+                /** @description What the clients have now */
+                heldGrosze: number | null;
+                /** @description Paid visits (less discounts) and products of the period */
+                revenueGrosze: number;
+                /** @description What was spent as a share of the revenue, to a tenth; null = no revenue */
+                costPercent: number | null;
+            }[];
+            /** @description Clients by their first visit between from and to (60 days earlier than the period, so everybody had the 60 days): who came again. withBonuses = that visit gave or took bonuses. A difference, not a proof */
+            returns: {
+                days: number;
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                to: string;
+                withBonuses: {
+                    clients: number;
+                    returned: number;
+                    /** @description null = nobody to count */
+                    percent: number | null;
+                };
+                withoutBonuses: {
+                    clients: number;
+                    returned: number;
+                    /** @description null = nobody to count */
+                    percent: number | null;
+                };
+            };
         };
         LoyaltyReward: {
             id: string;
@@ -12462,6 +12611,8 @@ export interface components {
         NotificationPreview: {
             subject: string;
             text: string;
+            /** @description "comeback": the free times under the text, each a link in the real message */
+            times?: string[];
         };
         NotificationsMarked: {
             /** @description How many became read */
@@ -13806,6 +13957,53 @@ export interface components {
             text: string;
             /** Format: date-time */
             createdAt: string;
+        };
+        SalonDayPlan: {
+            date: string;
+            today: string;
+            currency: string;
+            /** @enum {string} */
+            scope: "location" | "own";
+            /** @description false: the owner did not allow it; no numbers follow */
+            visible: boolean;
+            /** @description null: the owner has set no plan */
+            targetGrosze: number | null;
+            /** @description Price minus discounts of the day’s booked and finished visits */
+            bookedGrosze: number;
+            /** @description The part of them that took place and is paid, as in the reports */
+            earnedGrosze: number;
+            visits: number;
+            staff: {
+                id: string;
+                displayName: string;
+                /** @description Minutes from local midnight; null: day off */
+                start: number | null;
+                end: number | null;
+                targetGrosze: number | null;
+                bookedGrosze: number;
+                earnedGrosze: number;
+                visits: number;
+            }[];
+        };
+        SalonPlanSettings: {
+            /** @description 0 before the first save */
+            version: number;
+            /** @description YYYY-MM-DD, in the salon’s time zone */
+            today: string;
+            /** @description The day the shown amounts are from or will be from */
+            from: string;
+            currency: string;
+            fullDayMinutes: number;
+            /** @description For everybody without an own amount; null: not set */
+            amountGrosze: number | null;
+            staff: {
+                id: string;
+                displayName: string;
+                /** @description null: the same as everybody */
+                amountGrosze: number | null;
+            }[];
+            staffSeesOwn: boolean;
+            staffSeesAll: boolean;
         };
         SalonProfileSteps: {
             cover: boolean;
@@ -16782,6 +16980,11 @@ export interface operations {
                     winbackEnabled?: boolean;
                     winbackDays?: number;
                     winbackText?: string | null;
+                    comebackEnabled?: boolean;
+                    comebackHabit?: boolean;
+                    comebackDays?: number;
+                    marketingFromHour?: number;
+                    marketingToHour?: number;
                     /** @default false */
                     onlineBookingEnabled?: boolean;
                     shopFulfillment?: ("pickup_at_salon" | "shipping")[];
@@ -16880,6 +17083,11 @@ export interface operations {
                     winbackEnabled?: boolean;
                     winbackDays?: number;
                     winbackText?: string | null;
+                    comebackEnabled?: boolean;
+                    comebackHabit?: boolean;
+                    comebackDays?: number;
+                    marketingFromHour?: number;
+                    marketingToHour?: number;
                     onlineBookingEnabled?: boolean;
                     shopFulfillment?: ("pickup_at_salon" | "shipping")[];
                     shippingPriceGrosze?: number;
@@ -16938,7 +17146,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    kind: "days" | "hours" | "rebook" | "birthday" | "winback" | "review" | "waitlist" | "client_confirmation" | "client_rescheduled" | "client_cancelled";
+                    kind: "days" | "hours" | "rebook" | "birthday" | "winback" | "comeback" | "review" | "waitlist" | "client_confirmation" | "client_rescheduled" | "client_cancelled";
                     salonText?: string;
                 };
             };
@@ -22096,6 +22304,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditLog"];
+                };
+            };
+        };
+    };
+    LoyaltyController_getResults: {
+        parameters: {
+            query?: {
+                months?: "1" | "3" | "12";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoyaltyResults"];
                 };
             };
         };
@@ -27617,6 +27846,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DayReport"];
+                };
+            };
+        };
+    };
+    ReportsController_dayPlan: {
+        parameters: {
+            query: {
+                date: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonDayPlan"];
+                };
+            };
+        };
+    };
+    ReportsController_planSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonPlanSettings"];
+                };
+            };
+        };
+    };
+    ReportsController_savePlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 0 before the first save, then the returned version */
+                    version: number;
+                    /** @description The first day of the new amounts: today or later. Days before keep theirs */
+                    from: string;
+                    fullDayMinutes: number;
+                    amountGrosze: number | null;
+                    /** @description Specialists with an own amount; the others get the salon’s */
+                    staff: {
+                        /** Format: uuid */
+                        id: string;
+                        amountGrosze: number | null;
+                    }[];
+                    staffSeesOwn: boolean;
+                    staffSeesAll: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonPlanSettings"];
                 };
             };
         };

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
-import { bonusesTab } from './client-tabs';
+import { bonusesTab, openWalletSalon } from './client-tabs';
 import { serveApp } from './mobile-app';
 
 for (const width of [320, 390]) {
@@ -87,12 +87,13 @@ for (const width of [320, 390]) {
       await row.click();
       await expect(bonusesTab(page, 'pl')).toHaveAttribute('aria-selected', 'true');
       const region = page.getByRole('region', { name: salon.name });
-      await expect(region.getByText(detail)).toBeVisible();
       for (const name of ['Other', 'Disabled']) {
         const other = page.getByRole('region', { name });
         await expect(other).toBeVisible();
         await expect(other.getByLabel(label)).toHaveCount(0);
       }
+      await openWalletSalon(page, salon.name);
+      await expect(region.getByText(detail)).toBeVisible();
       const pill = region.getByLabel(label, { exact: true });
       await expect(pill).toHaveText(badgeText);
       const title = await region.getByRole('heading', { name: salon.name }).boundingBox();

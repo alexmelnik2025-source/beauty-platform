@@ -46,6 +46,7 @@ const headerKeys = [
   'open',
   'back',
   'all',
+  'pinWeek',
   'tillOpen',
   'tillClosed',
   'visits',

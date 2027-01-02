@@ -202,7 +202,6 @@ it.each([
   act(() =>
     root.render(
       h(WeekStrip, {
-        strip: { current: null },
         date: sunday,
         today: date,
         locale: 'en',

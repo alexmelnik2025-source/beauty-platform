@@ -1,17 +1,9 @@
 import { expect, it, jest } from '@jest/globals';
-import {
-  Children,
-  createElement,
-  useState,
-  type ComponentProps,
-  type ReactElement,
-  type ReactNode,
-} from 'react';
+import { Children, createElement, type ReactElement, type ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, type ViewProps } from 'react-native';
 import { DICTIONARIES } from '../src/i18n';
 import type { Notice } from '../src/notifications';
 import { CalendarScope } from '../src/screens/CalendarScope';
-import type { ClientFiltersSheet } from '../src/screens/ClientFiltersSheet';
 import { NoticeIcon } from '../src/screens/NoticeIcon';
 import { DayNotes, PaymentNote, TipAndNote } from '../src/screens/PaymentNote';
 
@@ -32,19 +24,14 @@ it('updates the spoken scope and both radio states when the parent changes an op
   const onChange = jest.fn();
   const { calendar, allStaff, myCalendar } = t.navigation;
   for (const own of [false, true]) {
-    jest.mocked(useState).mockReturnValueOnce([true, jest.fn()]);
     const scope = CalendarScope({ t, own, onChange });
-    const [trigger, sheet] = Children.toArray(scope.props.children) as [
-      ReactElement,
-      ReactElement<ComponentProps<typeof ClientFiltersSheet>>,
-    ];
-    expect(render(trigger)).toContain(`aria-label="${calendar}: ${own ? myCalendar : allStaff}"`);
-    const options = Children.toArray(sheet.props.children).map(render);
+    expect(scope.props.accessibilityLabel).toBe(calendar);
+    const options = Children.toArray(scope.props.children).map(render);
     expect(options).toHaveLength(2);
-    for (const [index, label] of [allStaff, myCalendar].entries()) {
+    for (const [index, label] of [myCalendar, allStaff].entries()) {
       expect(options[index]).toContain(`aria-label="${label}"`);
       expect(options[index]).toContain('role="radio"');
-      expect(options[index]).toContain(`aria-checked="${index === Number(own)}"`);
+      expect(options[index]).toContain(`aria-checked="${(index === 0) === own}"`);
     }
   }
   expect(onChange).not.toHaveBeenCalled();

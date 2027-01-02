@@ -2581,6 +2581,7 @@ export const de: Dictionary = {
       'customer.guard_released': 'Buchungseinschränkung für Kunden aufgehoben',
       'customer.guard_rule_set': 'Stornoschutzregel für Kunden geändert',
       'staff.commission_set': 'Provision der Fachkraft geändert',
+      'location.plan_set': 'Ziele des Salons geändert',
       'location.vat_set': 'MwSt.- und Provisionseinstellungen geändert',
       'loyalty.bonus_rules.replaced': 'Regeln für Bonusgutschriften geändert',
       'location.sales_tax_set': 'Verkaufssteuer geändert',

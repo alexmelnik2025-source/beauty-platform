@@ -2505,6 +2505,7 @@ export const lt: Dictionary = {
       'customer.guard_released': 'Nuimtas kliento blokavimas',
       'customer.guard_rule_set': 'Pakeista apsaugos taisyklė klientui',
       'staff.commission_set': 'Pakeisti specialisto komisiniai',
+      'location.plan_set': 'Pakeisti salono tikslai',
       'location.vat_set': 'Pakeisti PVM ir procentų nustatymai',
       'loyalty.bonus_rules.replaced': 'Pakeistos bonusų kaupimo taisyklės',
       'location.sales_tax_set': 'Pakeistas pardavimo mokestis',

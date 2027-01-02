@@ -90,13 +90,19 @@ type Finder =
   | { kind: 'buyVoucher'; salon?: VoucherSalon }
   | { kind: 'voucherOrder'; order: ClientVoucherOrder }
   | { kind: 'shop'; cardId?: string }
-  | { kind: 'salon'; slug: string; name: string }
+  | { kind: 'salon'; slug: string; name: string; promoCode?: string }
   | { kind: 'work'; id: string; place: Place | null }
   /** N25: what specialists asked to show; `workId` — opened from that request's notification. */
   | { kind: 'invibConsents'; workId?: string }
   | { kind: 'specialist'; slug: string; who: string; name: string }
   | { kind: 'open'; slug: string; name: string; preset?: BookingPreset }
   | { kind: 'book'; salon: PublicLocation; preset?: BookingPreset };
+
+/** A friend's code from the link that opened the specialist's page over the salon's. */
+function friendsCode(path: Finder[]): { promoCode?: string } {
+  const salon = path.at(-2);
+  return salon?.kind === 'salon' && salon.promoCode ? { promoCode: salon.promoCode } : {};
+}
 
 /** Screens that show the signed-in client's own things. */
 const isPrivate = (screen: Finder) =>
@@ -315,6 +321,8 @@ export default function App() {
     (order: ClientVoucherOrder) => setFinderPath([{ kind: 'voucherOrder', order }]),
     [],
   );
+  /** The way back leads to the wallet, which stays mounted. */
+  const openVisit = useCallback((id: string) => setFinderPath([{ kind: 'pushVisit', id }]), []);
   // "Buy again" in the history of orders: the Market opens on the basket.
   const repeatOrder = useCallback((again: BoughtAgain) => {
     setBoughtAgain(again);
@@ -411,7 +419,7 @@ export default function App() {
         ? [{ kind: 'open', slug: link.slug, name: '', preset: link.preset }]
         : [
             { kind: 'catalog' },
-            { kind: 'salon', slug: link.slug, name: '' },
+            { kind: 'salon', slug: link.slug, name: '', promoCode: link.promoCode },
             ...(link.specialist
               ? [{ kind: 'specialist' as const, slug: link.slug, who: link.specialist, name: '' }]
               : []),
@@ -634,6 +642,7 @@ export default function App() {
         key={section === 'profile' ? `${visitsPage.key}-${wallet.request}` : visitsPage.key}
         initialWallet={section === 'profile' ? wallet.tab : undefined}
         onVoucherOrder={openVoucherOrder}
+        onOpenVisit={openVisit}
         onBuyVoucher={buyVoucher}
         onBuyAgain={repeatOrder}
         offerEntryId={section === 'visits' ? visitsPage.offerEntryId : undefined}
@@ -963,10 +972,16 @@ export default function App() {
               signedIn={stage.kind === 'visits'}
               onBack={back}
               onBook={(slug, name, preset) =>
-                setFinderPath([...finderPath, { kind: 'open', slug, name, preset }])
+                setFinderPath([
+                  ...finderPath,
+                  { kind: 'open', slug, name, preset: { ...preset, ...friendsCode(finderPath) } },
+                ])
               }
               onOpenSalon={(slug, name) =>
-                setFinderPath([...finderPath.slice(0, -2), { kind: 'salon', slug, name }])
+                setFinderPath([
+                  ...finderPath.slice(0, -2),
+                  { kind: 'salon', slug, name, ...friendsCode(finderPath) },
+                ])
               }
             />
           ) : null}
@@ -980,7 +995,14 @@ export default function App() {
               name={finder.name}
               onBack={back}
               onBook={(salon, preset) =>
-                setFinderPath([...finderPath, { kind: 'book', salon, preset }])
+                setFinderPath([
+                  ...finderPath,
+                  {
+                    kind: 'book',
+                    salon,
+                    preset: finder.promoCode ? { ...preset, promoCode: finder.promoCode } : preset,
+                  },
+                ])
               }
               signedIn={stage.kind === 'visits'}
               onFavoriteChanged={favoriteChanged}

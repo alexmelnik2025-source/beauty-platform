@@ -183,6 +183,7 @@ GET /v1/organizations/:orgId/loyalty/accounts/:customerId
 GET /v1/organizations/:orgId/loyalty/bonus-rules
 GET /v1/organizations/:orgId/loyalty/program
 GET /v1/organizations/:orgId/loyalty/referral
+GET /v1/organizations/:orgId/loyalty/results
 GET /v1/organizations/:orgId/loyalty/rewards
 GET /v1/organizations/:orgId/loyalty/tiers
 GET /v1/organizations/:orgId/loyalty/transactions
@@ -325,6 +326,8 @@ GET /v1/organizations/:orgId/locations/:locationId/reports/day-net
 GET /v1/organizations/:orgId/locations/:locationId/reports/day-report
 GET /v1/organizations/:orgId/locations/:locationId/reports/day-summary
 GET /v1/organizations/:orgId/locations/:locationId/reports/payout-csv
+GET /v1/organizations/:orgId/locations/:locationId/reports/plan
+GET /v1/organizations/:orgId/locations/:locationId/reports/plan-settings
 GET /v1/organizations/:orgId/locations/:locationId/reports/products-csv
 GET /v1/organizations/:orgId/locations/:locationId/reports/rate-steps
 GET /v1/organizations/:orgId/locations/:locationId/reports/sales-tax-settings
@@ -392,6 +395,7 @@ PUT /v1/organizations/:orgId/locations/:locationId/my-analysis/goal
 PUT /v1/organizations/:orgId/locations/:locationId/photos/order
 PUT /v1/organizations/:orgId/locations/:locationId/photos/services/:serviceId
 PUT /v1/organizations/:orgId/locations/:locationId/reports/commissions/:staffId
+PUT /v1/organizations/:orgId/locations/:locationId/reports/plan-settings
 PUT /v1/organizations/:orgId/locations/:locationId/reports/sales-tax-settings
 PUT /v1/organizations/:orgId/locations/:locationId/reports/settlement
 PUT /v1/organizations/:orgId/locations/:locationId/reports/settlement/reminder

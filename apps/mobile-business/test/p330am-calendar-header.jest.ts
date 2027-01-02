@@ -19,12 +19,12 @@ jest.mock('react', () => ({
 }));
 
 type Control = {
+  testID?: string;
   children?: ReactNode;
   accessibilityLabel?: string;
   accessibilityState?: { selected: boolean };
   'aria-pressed'?: boolean;
-  role?: string;
-  label?: string;
+  accessibilityRole?: string;
   onPress?: () => void;
 };
 function controls(tree: ReactNode): Control[] {
@@ -56,8 +56,12 @@ describe.each(LOCALES)('calendar controls (%s)', (locale) => {
       onBell: jest.fn(),
       onDate: jest.fn(),
       onSummary: jest.fn(),
+      weekPinned: true,
+      onPinWeek: jest.fn(),
     });
-    return controls(tree).filter((c) => c['aria-pressed'] !== undefined);
+    return controls(tree).filter(
+      (c) => c['aria-pressed'] !== undefined && c.testID !== 'calendar-pin-week',
+    );
   }
   it('keeps the all-staff option when the response is empty', () => {
     expect(filters([])).toMatchObject([
@@ -81,13 +85,13 @@ describe.each(LOCALES)('calendar controls (%s)', (locale) => {
   it('does not save the current scope again on repeated taps', () => {
     const onChange = jest.fn();
     const options = controls(CalendarScope({ t, own: true, onChange })).filter(
-      (c) => c.role === 'radio',
+      (c) => c.accessibilityRole === 'radio',
     );
-    const current = options.find((c) => c.label === myCalendar)!;
+    const current = options.find((c) => c.accessibilityLabel === myCalendar)!;
     current.onPress!();
     current.onPress!();
     expect(onChange).not.toHaveBeenCalled();
-    options.find((c) => c.label === allStaff)!.onPress!();
+    options.find((c) => c.accessibilityLabel === allStaff)!.onPress!();
     expect(onChange).toHaveBeenCalledWith(false);
   });
 });

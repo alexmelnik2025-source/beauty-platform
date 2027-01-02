@@ -1,8 +1,6 @@
-import { useState } from 'react';
 import { Text, View } from 'react-native';
 import type { Dictionary } from '../i18n';
 import { colors, Pressable } from '../ui';
-import { ClientFiltersSheet, FilterChip } from './ClientFiltersSheet';
 import { themedStyles } from '../theme';
 
 /** A specialist's switch: everyone's columns or only the own one (day, week and month). */
@@ -15,54 +13,45 @@ export function CalendarScope({
   own: boolean;
   onChange: (own: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  // Both presses can arrive before the sheet unmounts.
+  // Both presses can arrive before the next render.
   let changed = false;
   function select(value: boolean) {
-    setOpen(false);
     if (value === own || changed) return;
     changed = true;
     onChange(value);
   }
   const words = t.navigation;
-  const label = own ? words.myCalendar : words.allStaff;
   return (
-    <View style={s.row}>
-      <Pressable
-        testID="calendar-scope"
-        accessibilityRole="button"
-        accessibilityLabel={words.calendar + ': ' + label}
-        aria-expanded={open}
-        onPress={() => setOpen(true)}
-        style={s.button}
-      >
-        <Text style={s.label}>{label} ⌄</Text>
-      </Pressable>
-      {open && (
-        <ClientFiltersSheet
-          testID="calendar-scope-sheet"
-          title={words.calendar}
-          closeLabel={t.visit.close}
-          onClose={() => setOpen(false)}
-        >
-          {[false, true].map((value) => (
-            <FilterChip
-              key={String(value)}
-              role="radio"
-              label={value ? words.myCalendar : words.allStaff}
-              checked={value === own}
-              onPress={() => select(value)}
-            />
-          ))}
-        </ClientFiltersSheet>
-      )}
+    <View
+      testID="calendar-scope"
+      accessibilityRole="radiogroup"
+      accessibilityLabel={words.calendar}
+      style={s.row}
+    >
+      {[true, false].map((value) => {
+        const checked = value === own;
+        const label = value ? words.myCalendar : words.allStaff;
+        return (
+          <Pressable
+            key={String(value)}
+            accessibilityRole="radio"
+            accessibilityLabel={label}
+            accessibilityState={{ checked }}
+            aria-checked={checked}
+            onPress={() => select(value)}
+            style={[s.chip, checked && s.active]}
+          >
+            <Text style={[s.label, checked && s.light]}>{label}</Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
 
 const s = themedStyles(() => ({
-  row: { flexDirection: 'row' },
-  button: {
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chip: {
     minHeight: 44,
     maxWidth: '100%',
     justifyContent: 'center',
@@ -72,5 +61,7 @@ const s = themedStyles(() => ({
     borderColor: colors.line,
     backgroundColor: colors.card,
   },
-  label: { color: colors.ink, fontSize: 14, fontWeight: '700' },
+  active: { backgroundColor: colors.summary, borderColor: colors.summary },
+  label: { color: colors.ink, fontSize: 13, fontWeight: '700' },
+  light: { color: colors.onAccent },
 }));

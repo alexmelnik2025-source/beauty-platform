@@ -16,6 +16,8 @@ export function useHoldPromo(options: {
   api: ClientApi;
   hold: Hold | null;
   personId?: string;
+  /** A friend's code from the link the booking was opened with. */
+  linkCode?: string;
   /** The summary is open. */
   active: boolean;
   t: Dictionary;
@@ -26,7 +28,12 @@ export function useHoldPromo(options: {
 }) {
   const { api, hold, personId, active, t, locale } = options;
   const holdId = hold?.holdId;
-  const [code, setCode] = useState('');
+  // The code of the link belongs to the booking, not to an account: it stays until the client
+  // removes or changes it, also when another client signs in.
+  const [link, setLink] = useState(options.linkCode ?? '');
+  /** The code of the link still has to be checked for this client. */
+  const [linkDue, setLinkDue] = useState(!!link);
+  const [code, setCode] = useState(link);
   const [saved, setSaved] = useState<Applied | null>(null);
   const [problem, setProblem] = useState('');
   const [checking, setChecking] = useState(false);
@@ -88,8 +95,21 @@ export function useHoldPromo(options: {
     pending.current = null;
     setChecking(false);
   }
+  /** Another client: nothing typed by the last one stays, only the code of the link. */
+  function forget() {
+    stop();
+    setSaved(null);
+    setCode(link);
+    setLinkDue(!!link);
+    setProblem('');
+  }
+  function dropLink() {
+    setLink('');
+    setLinkDue(false);
+  }
   function clear() {
     stop();
+    dropLink();
     setSaved(null);
     setCode('');
     setProblem('');
@@ -99,7 +119,7 @@ export function useHoldPromo(options: {
   const owner = useRef(personId);
   const changeOwner = useEffectEvent(() => {
     if (!personId) return;
-    if (owner.current && owner.current !== personId) clear();
+    if (owner.current && owner.current !== personId) forget();
     owner.current = personId;
   });
   useEffect(() => {
@@ -114,6 +134,16 @@ export function useHoldPromo(options: {
     if (active && stale) checkAgain();
   }, [active, stale, holdId, personId]);
 
+  // The code of the link needs no "Apply": its price or the reason against it is there at once.
+  const checkLink = useEffectEvent(() => {
+    setLinkDue(false);
+    void check(link, false);
+  });
+  const linkReady = active && linkDue && !!holdId && !!personId && !checking;
+  useEffect(() => {
+    if (linkReady) checkLink();
+  }, [linkReady]);
+
   return {
     code,
     /** The code on this booking, also while its price is being checked again. */
@@ -125,6 +155,7 @@ export function useHoldPromo(options: {
     checking: unsettled,
     change(value: string) {
       stop();
+      dropLink();
       setCode(value);
       setProblem('');
     },
@@ -132,6 +163,7 @@ export function useHoldPromo(options: {
       if (code.trim()) void check(code.trim(), false);
     },
     clear,
+    forget,
     /** The server refused the booking because of the code: show the new price, book nothing. */
     refused(error: ApiError, value: string) {
       if (error.code === 'PROMO_PRICE_CHANGED') void check(value, 'priceChanged');

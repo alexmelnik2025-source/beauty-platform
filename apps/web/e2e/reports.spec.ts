@@ -11,6 +11,7 @@ import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
 import { chooseReportPreset } from './report-period';
+import { openMonth, openWeek } from './calendar-panel';
 
 /**
  * "Raporty" in the cabinet (task 14): the owner sees revenue, the average ticket, visits that
@@ -605,7 +606,7 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     const mail = await waitForEmail(OWNER, /Kod logowania do aplikacji salonu/);
     await app.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(mail.text)![1]!);
     await app.getByRole('button', { name: 'Zaloguj się' }).click();
-    await expect(app.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
+    await expect(app.getByRole('button', { name: /^Dziś · / })).toBeVisible();
     await openBusinessMenu(app, 'Raporty');
     await expect(app.getByRole('heading', { name: 'Raporty' })).toBeVisible();
     await chooseReportPreset(app, 'last30');
@@ -750,7 +751,7 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
     await app.getByRole('button', { name: '‹ Raporty', exact: true }).click();
     await app.getByRole('button', { name: '‹ Wróć' }).click();
     await app.getByRole('tab', { name: 'Kalendarz', exact: true }).click();
-    await expect(app.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
+    await expect(app.getByRole('button', { name: /^Dziś · / })).toBeVisible();
 
     // "Tydzień" (task 214): the visits' day shows 4 visits and both specialists at work.
     const visitDay = new Intl.DateTimeFormat('pl-PL', {
@@ -764,6 +765,7 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
           2 * 86_400_000,
       ),
     );
+    await openWeek(app);
     await app.getByRole('button', { name: 'Obłożenie' }).click();
     await expect(app.getByRole('heading', { name: 'Obłożenie' })).toBeVisible();
     await expect(app.getByText(/^Wizyty w tygodniu: \d+$/)).toBeVisible();
@@ -786,7 +788,7 @@ test('the owner opens "Raporty": revenue, visits, clients, specialists, services
 
     await app.getByTestId('day-summary-back').click();
     // Task 358: a day of "Dzień po dniu" opens in the calendar. Back to today first.
-    await app.getByTestId('calendar-date').click();
+    await openMonth(app);
     await app
       .getByTestId('calendar-sheet')
       .getByRole('button', { name: 'Dziś', exact: true })

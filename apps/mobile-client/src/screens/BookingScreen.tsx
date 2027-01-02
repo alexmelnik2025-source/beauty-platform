@@ -384,7 +384,12 @@ export function BookingScreen(props: {
   /** "Book again" with a time: it is held at once, and the summary is the only step. */
   // From the search a guest's time is held at once too; the contact details then come as usual.
   const [firstTime] = useState(() =>
-    quickTime(start, props.preset, Boolean(props.person || props.preset?.holdForGuest)),
+    quickTime(
+      start,
+      props.preset,
+      Boolean(props.person || props.preset?.holdForGuest),
+      salon.timezone,
+    ),
   );
   const [chosenTime] = useState(() => (props.person ? firstTime : undefined));
   const [quick, setQuick] = useState(Boolean(chosenTime));
@@ -760,6 +765,7 @@ export function BookingScreen(props: {
     api,
     hold,
     personId: person?.id,
+    linkCode: props.preset?.promoCode,
     active: step === 'summary' && ready,
     t,
     locale,
@@ -1371,7 +1377,7 @@ export function BookingScreen(props: {
     formOwner.current = undefined;
     setWishes(NO_WISHES);
     setBonus(undefined);
-    promo.clear();
+    promo.forget();
   }
   function releaseTime() {
     if (hold) void api.releaseHold(hold);

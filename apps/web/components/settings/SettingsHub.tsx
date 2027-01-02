@@ -16,7 +16,9 @@ import { formatCoordinates, parseCoordinates } from '@/lib/coordinates';
 import { dialForTimeZone, normalizePhone } from '@/lib/phone';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { CountryField, StateField, useSalonCountries, zonesOf } from '@/components/SalonCountry';
+import { comebackWords } from './comebackWords';
 import { stateWords } from '@/components/stateWords';
+import { clockText, salonTag } from '@/lib/us';
 
 import type { LegalTemplates, Location, Organization } from '@/lib/types';
 import {
@@ -91,6 +93,9 @@ const FIELD_SECTION = {
   winbackEnabled: 'rebook',
   winbackDays: 'rebook',
   winbackText: 'rebook',
+  comebackEnabled: 'rebook',
+  comebackDays: 'rebook',
+  marketingToHour: 'rebook',
 } as const satisfies Record<string, SectionKey>;
 type SettingsField = keyof typeof FIELD_SECTION;
 const FIELDS = Object.keys(FIELD_SECTION) as SettingsField[];
@@ -105,6 +110,7 @@ const NUMBER_RANGE: Partial<Record<SettingsField, [number, number]>> = {
   birthdayDiscountPercent: [1, 100],
   birthdayValidityDays: [1, 365],
   winbackDays: [1, 365],
+  comebackDays: [7, 365],
 };
 
 /** Which field the server's answer is about; null when it is about something else. */
@@ -120,9 +126,17 @@ function placeholders(...texts: (string | null)[]): string[] {
   return [...new Set(texts.join('\n').match(/\{[A-Z_]+\}/g) ?? [])];
 }
 
+/** A message as the client gets it; `times` are the links under "Pora wrócić". */
+interface Preview {
+  subject: string;
+  text: string;
+  times?: string[];
+}
+
 export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   const { t, locale } = useI18n();
   const handy = handySettings(locale);
+  const w = comebackWords(locale);
   const hubSections = HUB_SECTIONS[kind];
   const first: SectionKey = hubSections[0] ?? 'booking';
   const hubTitle = kind === 'booking' ? t.nav.onlineBooking : t.nav.salonData;
@@ -136,7 +150,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const [preview, setPreview] = useState<{ subject: string; text: string } | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
   const [previewError, setPreviewError] = useState<{ kind: string; text: string } | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
   const templateRequests = useRef<Record<LegalKey, number>>({ bookingTerms: 0, privacyPolicy: 0 });
@@ -197,6 +211,11 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
           birthdayDiscountPercent: 10,
           birthdayValidityDays: 30,
           winbackDays: 60,
+          comebackEnabled: false,
+          comebackHabit: true,
+          comebackDays: 35,
+          marketingFromHour: 10,
+          marketingToHour: 19,
           ...l,
           reminderDaysBefore: l.reminderDaysBefore ?? 3,
         };
@@ -279,6 +298,8 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
       field === 'winbackEnabled'
     )
       return t.delivery.invalid;
+    if (field === 'comebackEnabled') return w.choose;
+    if (field === 'marketingToHour') return t.delivery.invalid;
     if (field === 'phone') return t.booking.phoneInvalid;
     if (field === 'postalCode' && form?.postalCode.trim()) return t.settings.postalCodeInvalid;
     if (field === 'state') return stateWords[locale].choose;
@@ -305,6 +326,15 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
       )
         continue;
       if (!f.winbackEnabled && field === 'winbackDays') continue;
+      if (field === 'comebackEnabled') {
+        if (f.comebackEnabled && !f.comebackHabit && !f.comebackDays) return field;
+        continue;
+      }
+      if (field === 'comebackDays' && (!f.comebackEnabled || f.comebackDays === 0)) continue;
+      if (field === 'marketingToHour') {
+        if (f.comebackEnabled && f.marketingFromHour! >= f.marketingToHour!) return field;
+        continue;
+      }
       // Only an American address has a state.
       if (field === 'state' && f.country !== 'US') continue;
       const range = NUMBER_RANGE[field];
@@ -421,6 +451,15 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
             ...(birthdaySendDays !== (loc.birthdaySendDaysBefore ?? null) && {
               birthdaySendDaysBefore: birthdaySendDays,
             }),
+          }),
+          ...((form.comebackEnabled || loc.comebackEnabled) && {
+            comebackEnabled: !!form.comebackEnabled,
+          }),
+          ...(form.comebackEnabled && {
+            comebackHabit: form.comebackHabit,
+            comebackDays: form.comebackDays,
+            marketingFromHour: form.marketingFromHour,
+            marketingToHour: form.marketingToHour,
           }),
           winbackEnabled: !!form.winbackEnabled,
           ...(form.winbackEnabled && {
@@ -568,7 +607,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
             setPreviewError(null);
             try {
               setPreview(
-                await api<{ subject: string; text: string }>(url + '/notification-preview', {
+                await api<Preview>(url + '/notification-preview', {
                   method: 'POST',
                   body: {
                     kind,
@@ -1021,46 +1060,160 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                   </div>
                 );
               })}
-              <h3>{t.settings.rebookTitle}</h3>
+              <h3>{w.title}</h3>
               <label className="check">
                 <input
                   type="checkbox"
-                  checked={form.rebookReminderDays > 0}
+                  checked={!!form.comebackEnabled}
+                  {...invalid('comebackEnabled')}
                   onChange={(e) => {
-                    setForm({ ...form, rebookReminderDays: e.target.checked ? 28 : 0 });
-                    clear('rebookReminderDays');
+                    setForm({ ...form, comebackEnabled: e.target.checked });
+                    clear('comebackEnabled');
                   }}
                 />
-                <span>{t.settings.rebookOn}</span>
+                <span>{w.send}</span>
               </label>
-              {form.rebookReminderDays > 0 ? (
-                <>
-                  <label className="field">
-                    <span>{t.settings.rebookDays}</span>
+              {fieldError('comebackEnabled')}
+              {form.comebackEnabled ? (
+                <div role="group" aria-label={w.title} className="stack">
+                  {form.onlineBookingEnabled ? null : <p className="note">{w.online}</p>}
+                  {loc.rebookReminderDays > 0 && !loc.comebackEnabled ? (
+                    <p className="small muted">
+                      {fill(w.replaces, { title: t.settings.rebookTitle })}
+                    </p>
+                  ) : null}
+                  <label className="check">
                     <input
-                      type="number"
-                      min={7}
-                      max={365}
-                      value={Number.isNaN(form.rebookReminderDays) ? '' : form.rebookReminderDays}
-                      {...invalid('rebookReminderDays')}
-                      onChange={num('rebookReminderDays')}
+                      type="checkbox"
+                      checked={!!form.comebackHabit}
+                      onChange={(e) => {
+                        setForm({ ...form, comebackHabit: e.target.checked });
+                        clear('comebackEnabled');
+                      }}
                     />
-                    {fieldError('rebookReminderDays')}
+                    <span>
+                      {w.habit}
+                      <br />
+                      <span className="small muted">{w.habitHint}</span>
+                    </span>
                   </label>
-                  <label className="field">
-                    <span>{t.settings.rebookText}</span>
-                    <textarea
-                      rows={3}
-                      maxLength={500}
-                      placeholder={t.settings.rebookTextPlaceholder}
-                      value={form.rebookReminderText ?? ''}
-                      onChange={text('rebookReminderText')}
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={form.comebackDays !== 0}
+                      onChange={(e) => {
+                        setForm({ ...form, comebackDays: e.target.checked ? 35 : 0 });
+                        clear('comebackEnabled');
+                        if (problem?.field === 'comebackDays') setProblem(null);
+                      }}
                     />
+                    <span>
+                      {w.fixed}
+                      <br />
+                      <span className="small muted">{w.fixedHint}</span>
+                    </span>
                   </label>
+                  {form.comebackDays !== 0 ? (
+                    <label className="field">
+                      <span>{w.days}</span>
+                      <input
+                        type="number"
+                        min={7}
+                        max={365}
+                        value={Number.isNaN(form.comebackDays) ? '' : form.comebackDays}
+                        {...invalid('comebackDays')}
+                        onChange={num('comebackDays')}
+                      />
+                      {fieldError('comebackDays')}
+                    </label>
+                  ) : null}
+                  <div className="row" role="group" aria-label={w.hours}>
+                    {(['marketingFromHour', 'marketingToHour'] as const).map((field) => (
+                      <label key={field} className="field">
+                        <span>
+                          {w.hours}: {(field === 'marketingFromHour' ? w.from : w.to).toLowerCase()}
+                        </span>
+                        <select
+                          value={form[field]}
+                          {...(field === 'marketingToHour' ? invalid(field) : {})}
+                          onChange={(e) => {
+                            setForm({ ...form, [field]: Number(e.target.value) });
+                            clear('marketingToHour');
+                          }}
+                        >
+                          {Array.from({ length: 24 }, (_, h) => h).map((h) => (
+                            <option key={h} value={h}>
+                              {clockText(
+                                `${String(h).padStart(2, '0')}:00`,
+                                salonTag(locale, form.timezone),
+                              )}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ))}
+                  </div>
+                  {fieldError('marketingToHour')}
+                  <ul className="small">
+                    <li>
+                      {w.booked}: {w.always}
+                    </li>
+                    <li>
+                      {w.most} {w.mostHint}: {w.mostValue}
+                    </li>
+                    <li>
+                      {w.discount}: {w.none}
+                    </li>
+                  </ul>
+                  <p className="small muted">{w.note}</p>
+                  {previewButton('comeback')}
+                </div>
+              ) : (
+                <>
+                  <h3>{t.settings.rebookTitle}</h3>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={form.rebookReminderDays > 0}
+                      onChange={(e) => {
+                        setForm({ ...form, rebookReminderDays: e.target.checked ? 28 : 0 });
+                        clear('rebookReminderDays');
+                      }}
+                    />
+                    <span>{t.settings.rebookOn}</span>
+                  </label>
+                  {form.rebookReminderDays > 0 ? (
+                    <>
+                      <label className="field">
+                        <span>{t.settings.rebookDays}</span>
+                        <input
+                          type="number"
+                          min={7}
+                          max={365}
+                          value={
+                            Number.isNaN(form.rebookReminderDays) ? '' : form.rebookReminderDays
+                          }
+                          {...invalid('rebookReminderDays')}
+                          onChange={num('rebookReminderDays')}
+                        />
+                        {fieldError('rebookReminderDays')}
+                      </label>
+                      <label className="field">
+                        <span>{t.settings.rebookText}</span>
+                        <textarea
+                          rows={3}
+                          maxLength={500}
+                          placeholder={t.settings.rebookTextPlaceholder}
+                          value={form.rebookReminderText ?? ''}
+                          onChange={text('rebookReminderText')}
+                        />
+                      </label>
+                    </>
+                  ) : null}
+                  <p className="small muted">{t.settings.rebookHint}</p>
+                  {previewButton('rebook')}
                 </>
-              ) : null}
-              <p className="small muted">{t.settings.rebookHint}</p>
-              {previewButton('rebook')}
+              )}
               {(['birthday', 'winback'] as const).map((campaign) => {
                 const toggle = campaign === 'birthday' ? 'birthdayEnabled' : 'winbackEnabled';
                 return (
@@ -1160,6 +1313,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                     <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
                       {preview.text}
                     </p>
+                    {preview.times ? <p>{preview.times.join(' · ')}</p> : null}
                   </article>
                 </Sheet>
               ) : null}

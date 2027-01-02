@@ -30,6 +30,7 @@ vi.mock('../src/ui', () => ({
   ErrorText: vi.fn(() => null),
   colors: {},
 }));
+vi.mock('../src/QrView', () => ({ QrView: () => null }));
 // The leaf controls render no DOM. React still owns effects, updates and unmounting.
 const { createRoot } = await vi.importActual<{
   createRoot(container: unknown): { render(node: ReactNode): void; unmount(): void };
@@ -247,11 +248,11 @@ it('labels referral actions by salon and keeps one-grosz rewards through a faile
   expect(amounts()).toContain('+0,01 zł');
   expect(amounts().join(' ')).toContain('1,01 zł');
   expect(button(r.share).a11yLabel).toBe(r.share + ': ' + r.title + ', Studio');
-  expect(button(r.copy).a11yLabel).toBe(r.copy + ': ' + r.yourCode + ', Studio');
+  expect(button(r.copy).a11yLabel).toBe(r.copy + ': ' + r.link + ', Studio');
   await press(r.copy);
   expect(labels()).toContain(fill(r.failed, { code: 'ANNA7K2M' }));
   await press(r.copy);
-  expect(labels()).toContain(r.copied);
+  expect(labels()).toContain(r.linkCopied);
 });
 
 it('opens bonus details even when an extra rule is missing', async () => {

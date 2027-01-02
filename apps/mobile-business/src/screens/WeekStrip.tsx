@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ComponentRef,
-  type RefObject,
-} from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   Platform,
   ScrollView,
@@ -42,7 +35,6 @@ export function settledPage(x: number, width: number) {
 }
 
 export function WeekStrip(props: {
-  strip: RefObject<ComponentRef<typeof View> | null>;
   date: string;
   today: string;
   locale: Locale;
@@ -151,7 +143,6 @@ export function WeekStrip(props: {
   const pages = Array.from({ length: Math.max(1, last - first + 1) }, (_, i) => first + i);
   return (
     <View
-      ref={props.strip}
       style={s.strip}
       collapsable={false}
       nativeID={weekStripId}

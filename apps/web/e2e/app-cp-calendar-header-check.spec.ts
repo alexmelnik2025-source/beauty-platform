@@ -12,6 +12,7 @@ import { ru } from '../../mobile-business/src/locales/ru';
 import { uk } from '../../mobile-business/src/locales/uk';
 import { forSpecialist, personOf, salonDay, serveDayReport, visitRow } from './day-report-fixture';
 import { chosenTime } from './new-visit';
+import { openWeek } from './calendar-panel';
 
 const preview = useAuditPreview();
 const date = '2026-12-15';
@@ -121,8 +122,10 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           const summary = header.getByTestId('calendar-summary');
           const filter = page.getByTestId('calendar-filter');
           await enlargeText(header.getByTestId('calendar-date').getByText(/⌄/), width);
-          await expect(action).toHaveAccessibleName(open);
-          await expect(header.getByTestId('calendar-date')).toHaveAccessibleName(t.day.today);
+          await expect(action).toHaveAccessibleName(new RegExp('^' + open + ' · '));
+          await expect(header.getByTestId('calendar-date')).toHaveAccessibleName(
+            new RegExp('^' + t.day.today + ' · '),
+          );
           await expect(summary).toContainText(role === 'owner' ? two : one);
           if (role === 'owner') {
             await expect(summary).toContainText('999');
@@ -165,6 +168,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           await page.getByTestId('day-summary-back').click();
           await expect(screen).toHaveCount(0);
           await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(position);
+          await openWeek(page);
           await page.getByTestId('day-' + tomorrow).click();
           await expect(summary).toContainText(empty);
           await expect(summary).not.toContainText('999');
@@ -319,6 +323,7 @@ test.describe('touch', () => {
     await page.mouse.down();
     await page.mouse.move(box.x + 20, box.y + 20 + box.height);
     await page.mouse.up();
+    await openWeek(page);
     await page.getByTestId('day-' + tomorrow).click();
     const summary = page.getByTestId('calendar-summary');
     await expect(summary).toContainText('0 wizyt');
@@ -373,7 +378,7 @@ test.describe('calendar position after day summary details', () => {
       await expect(page.getByTestId('calendar-visit-v0')).toBeVisible();
       const scroll = page.getByTestId('day-scroll');
       const position = await scroll.evaluate((el) => {
-        el.scrollTop = 90;
+        el.scrollTop = 30;
         return el.scrollTop;
       });
       expect(position).toBeGreaterThan(0);
