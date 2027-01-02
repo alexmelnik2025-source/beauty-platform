@@ -4,6 +4,7 @@ import {
   createTestApp,
   createOrgWithLocation,
   LEGAL_TEXTS,
+  openPanel,
   resetState,
   signUp,
   type SignedInUser,
@@ -86,6 +87,7 @@ it('stores the owner and server time, audits consent, and keeps legal data out o
 
 it('shows permission for the salon country after verification even when registration is elsewhere', async () => {
   const admin = await signUp(ctx, 'admin@example.com', 'Platform Admin');
+  await openPanel(ctx, admin);
   await ctx.prisma.location.update({ where: { id: salon.locationId }, data: { country: 'DE' } });
   await submit(submission).expect(200);
   await ctx
@@ -109,6 +111,7 @@ it.each([
   'reads status, legal details and country grants from one revision during %s',
   async (action, table) => {
     const admin = await signUp(ctx, 'admin@example.com', 'Platform Admin');
+    await openPanel(ctx, admin);
     const approve = () =>
       ctx
         .http()

@@ -364,6 +364,8 @@ model User {
   pushSubscriptions PushSubscription[]
   customerViews     CustomerView[]
 
+  panelAccess PanelAccess?
+
   @@map("app_user")
 }
 
@@ -383,8 +385,85 @@ model Session {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  panel           PanelSession?
+  panelChallenges PanelChallenge[]
+
   @@index([userId])
   @@map("session")
+}
+
+/// N94: the second step of a platform administrator. Kept apart from the salon accounts.
+model PanelAccess {
+  userId         String    @id @map("user_id") @db.Uuid
+  /// Secret of the authenticator app, encrypted (AES-256-GCM); null = not used.
+  appSecret      String?   @map("app_secret")
+  /// The last 30-second step a code was taken from: a code works once.
+  appLastStep    Int       @default(0) @map("app_last_step")
+  /// Wrong answers in a row; after the last one allowed nothing is checked until `lockedUntil`.
+  failedAttempts Int       @default(0) @map("failed_attempts")
+  lockedUntil    DateTime? @map("locked_until") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  passkeys    PanelPasskey[]
+  backupCodes PanelBackupCode[]
+
+  @@map("panel_access")
+}
+
+/// A passkey (Face ID, a security key): only its public key is known here.
+model PanelPasskey {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  credentialId String    @unique @map("credential_id")
+  publicKey    Bytes     @map("public_key")
+  counter      BigInt    @default(0)
+  transports   String[]
+  name         String    @db.VarChar(60)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt   DateTime? @map("last_used_at") @db.Timestamptz(3)
+
+  access PanelAccess @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("panel_passkey")
+}
+
+/// Two one-time codes for a lost phone. Only the hash is stored; a used one is deleted.
+model PanelBackupCode {
+  codeHash String @id @map("code_hash")
+  userId   String @map("user_id") @db.Uuid
+
+  access PanelAccess @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("panel_backup_code")
+}
+
+/// The panel is open on this signed-in device: 12 hours from the second step.
+model PanelSession {
+  sessionId   String   @id @map("session_id") @db.Uuid
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz(3)
+  /// The last second step: a dangerous action needs a fresh one.
+  confirmedAt DateTime @map("confirmed_at") @db.Timestamptz(3)
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@map("panel_session")
+}
+
+/// What a passkey signs, or the secret of an app not confirmed yet (encrypted). Single use.
+model PanelChallenge {
+  sessionId String   @map("session_id") @db.Uuid
+  /// passkey_setup | passkey_check | app_setup
+  purpose   String   @db.VarChar(20)
+  value     String
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@id([sessionId, purpose])
+  @@map("panel_challenge")
 }
 
 /// Single-use tokens sent by email (verification, password reset). Only the hash is stored.

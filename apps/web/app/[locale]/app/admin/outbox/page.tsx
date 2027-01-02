@@ -2,14 +2,15 @@
 
 import type { components } from '@beauty/api-client';
 import { useCallback, useEffect, useState } from 'react';
+import { usePanelApi } from '@/components/admin/PanelGate';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
-import { api } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import type { FailedEmail as Failed, OutboxStats as Stats } from '@/lib/types';
 
 /** Platform administrators only: health of the email queue and resending failed emails. */
 export default function OutboxPage() {
   const { t, locale } = useI18n();
+  const api = usePanelApi();
   const [stats, setStats] = useState<Stats | null>(null);
   const [failed, setFailed] = useState<Failed[]>([]);
   const [message, setMessage] = useState('');
@@ -33,7 +34,7 @@ export default function OutboxPage() {
     } catch (err) {
       setError(errorText(t, err));
     }
-  }, [t]);
+  }, [api, t]);
 
   useEffect(() => {
     void load();
@@ -144,13 +145,14 @@ export default function OutboxPage() {
 
 function LocationReview() {
   const { t, locale } = useI18n();
+  const api = usePanelApi();
   const [rows, setRows] = useState<components['schemas']['LocationCurrencyReview'] | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
     api<components['schemas']['LocationCurrencyReview']>('/v1/admin/locations/currency-review')
       .then(setRows)
       .catch((err) => setError(errorText(t, err)));
-  }, [t]);
+  }, [api, t]);
   return (
     <section className="section" style={{ overflowWrap: 'anywhere' }}>
       <h2>{t.salonCountry.review}</h2>

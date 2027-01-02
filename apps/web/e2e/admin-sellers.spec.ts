@@ -16,6 +16,18 @@ test('platform admin verifies a seller and blocks with a reason from the phone m
       },
     }),
   );
+  // N94: the second step is made already.
+  await page.route('**/v1/admin/access', (route) =>
+    route.fulfill({
+      json: {
+        state: 'open',
+        methods: { passkey: true, app: false },
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        passkeys: [],
+        backupCodesLeft: 2,
+      },
+    }),
+  );
   const seller = {
     id: 'shop',
     name: 'Studio',

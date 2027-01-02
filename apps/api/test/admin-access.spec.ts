@@ -4,6 +4,7 @@ import { dossier } from './cosmetics-fixture';
 import {
   createOrgWithLocation,
   createTestApp,
+  openPanel,
   resetState,
   signUp,
   type TestContext,
@@ -22,6 +23,7 @@ afterAll(async () => {
 it('limits all platform reads and decisions to platform administrators', async () => {
   await resetState(ctx);
   const admin = await signUp(ctx, 'admin@example.com');
+  await openPanel(ctx, admin);
   const owner = await signUp(ctx, 'owner@example.com');
   const salon = await openSalon(ctx, owner, 'Studio');
   const { locationId, orgId, sellerId } = salon;

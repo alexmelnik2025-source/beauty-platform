@@ -1,6 +1,39 @@
 import type { Dict } from './pl';
 
 export const en: Dict = {
+  panelAccess: {
+    setupTitle: 'Secure the VIBNI panel',
+    setupLead:
+      'The panel needs a second step after you sign in. Choose a passkey (e.g. Face ID) or a code from an app.',
+    lockedTitle: 'Confirm it is you',
+    lockedLead: 'After that the panel stays open on this device for 12 hours.',
+    confirmTitle: 'Confirm once more',
+    usePasskey: 'Use a passkey',
+    addPasskey: 'Add a passkey (Face ID)',
+    addApp: 'Add an authenticator app',
+    passkey: 'Passkey',
+    app: 'Authenticator app',
+    appCode: 'Code from the app',
+    backupCode: 'Backup code',
+    codeInvalid: 'Enter the 6 digits from the app.',
+    backupInvalid: 'Enter the whole backup code.',
+    useBackup: 'Use a backup code',
+    noBackup: 'I have my phone with me',
+    open: 'Open the panel',
+    confirm: 'Confirm',
+    scan: 'Scan the code with your authenticator app and enter the 6 digits it shows.',
+    cannotScan: 'I cannot scan it',
+    qr: 'QR code for the authenticator app',
+    passkeyFailed: 'The passkey could not be used. Try again.',
+    backupTitle: 'Save two backup codes',
+    backupLead: 'Each works once, when you do not have your phone. We will not show them again.',
+    saved: 'I have saved the codes',
+    security: 'Panel security',
+    remove: 'Remove',
+    backupLeft: 'Backup codes left: {count}',
+    newBackup: 'New backup codes',
+    close: 'Close the panel on this device',
+  },
   sellerReview: {
     names: 'Product names to review',
     catalog: 'Catalogue',
@@ -180,6 +213,12 @@ export const en: Dict = {
     howItWorks: 'How does it work?',
   },
   errors: {
+    PANEL_WRONG_CODE: 'This code or passkey does not match. Try again.',
+    PANEL_STEP_EXPIRED: 'This step has expired. Start it again.',
+    PANEL_LAST_METHOD: 'This is the only method. Add another one first.',
+    PANEL_TOO_MANY: 'You already have 10 passkeys. Remove one first.',
+    PANEL_LOCKED: 'Confirm the second step.',
+    PANEL_CONFIRM: 'Confirm the second step.',
     PORTFOLIO_FULL: 'You can add up to 20 examples.',
     BASE_TOKEN_INVALID:
       'Base did not accept this token. Copy it again from Base → My account → API.',

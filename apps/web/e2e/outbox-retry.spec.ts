@@ -83,6 +83,18 @@ test('a refused resend is said under the pressed button (task 841)', async ({ pa
       ],
     }),
   );
+  // N94: the second step is made already.
+  await page.route('**/v1/admin/access', (route) =>
+    route.fulfill({
+      json: {
+        state: 'open',
+        methods: { passkey: true, app: false },
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        passkeys: [],
+        backupCodesLeft: 2,
+      },
+    }),
+  );
   await page.route('**/v1/admin/outbox', (route) =>
     route.fulfill({
       json: {

@@ -3,19 +3,16 @@ import { Inject, Injectable } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../../config/config';
 
 /**
- * Task Q4: encrypts the sellers' tokens of their own systems (Base) before they are stored.
  * AES-256-GCM with a key derived (HKDF-SHA256) from INTEGRATIONS_SECRET, or from
- * JWT_ACCESS_SECRET while that is not set. Stored as "v1.<iv>.<tag>.<ciphertext>" (base64url).
+ * JWT_ACCESS_SECRET while that is not set; each purpose has a key of its own.
+ * Stored as "v1.<iv>.<tag>.<ciphertext>" (base64url).
  */
-@Injectable()
-export class SecretBox {
+export class Sealer {
   private readonly key: Buffer;
 
-  constructor(@Inject(APP_CONFIG) config: AppConfig) {
+  constructor(config: AppConfig, purpose: string) {
     const secret = config.INTEGRATIONS_SECRET ?? config.JWT_ACCESS_SECRET;
-    this.key = Buffer.from(
-      hkdfSync('sha256', secret, 'beauty-platform', 'shop-integrations-v1', 32),
-    );
+    this.key = Buffer.from(hkdfSync('sha256', secret, 'beauty-platform', purpose, 32));
   }
 
   seal(plain: string): string {
@@ -42,5 +39,13 @@ export class SecretBox {
     } catch {
       return null;
     }
+  }
+}
+
+/** Task Q4: encrypts the sellers' tokens of their own systems (Base) before they are stored. */
+@Injectable()
+export class SecretBox extends Sealer {
+  constructor(@Inject(APP_CONFIG) config: AppConfig) {
+    super(config, 'shop-integrations-v1');
   }
 }

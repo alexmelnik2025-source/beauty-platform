@@ -10,6 +10,7 @@ import {
   createTestApp,
   LEGAL_TEXTS,
   PASSWORD,
+  openPanel,
   resetState,
   signUp,
   type TestContext,
@@ -775,6 +776,7 @@ describe('notifications, push, photos, email queue and health match the document
 
     // The email queue, as a platform administrator sees it.
     const admin = await signUp(ctx, 'admin@example.com');
+    await openPanel(ctx, admin);
     await ctx.prisma.notificationOutbox.create({
       data: {
         type: 'client_confirmation',

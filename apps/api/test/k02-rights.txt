@@ -84,12 +84,23 @@ PATCH /v1/admin/sellers/:id/status
 PATCH /v1/admin/sellers/catalog-requests/:id
 
 404 404 404 404 404 401
+DELETE /v1/admin/access/app
+DELETE /v1/admin/access/passkeys/:id
+GET /v1/admin/access
 GET /v1/admin/booking-funnel
 GET /v1/admin/cosmetics/:id
 GET /v1/admin/locations/currency-review
 GET /v1/admin/outbox
 GET /v1/admin/outbox/failed
 PATCH /v1/admin/cosmetics/:id
+POST /v1/admin/access/app
+POST /v1/admin/access/app/confirm
+POST /v1/admin/access/backup-codes
+POST /v1/admin/access/check
+POST /v1/admin/access/check/options
+POST /v1/admin/access/close
+POST /v1/admin/access/passkeys
+POST /v1/admin/access/passkeys/options
 POST /v1/admin/outbox/retry
 
 pass 403 403 403 404 401

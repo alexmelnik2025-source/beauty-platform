@@ -34,6 +34,9 @@ interface SessionValue {
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
+/** Sign-out of a platform administrator who has no salon; null = there is a salon. */
+const PanelOnlyContext = createContext<(() => Promise<void>) | null>(null);
+export const usePanelOnly = () => useContext(PanelOnlyContext);
 
 export function useSession(): SessionValue {
   const value = useContext(SessionContext);
@@ -100,8 +103,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname() ?? '';
   const onboarding = pathname.endsWith('/app/onboarding');
+  // N94: the platform panel needs no salon of its own.
+  const panel = pathname.includes('/app/admin');
   const [value, setValue] = useState<Omit<SessionValue, 'setLocationId' | 'reload' | 'signOut'>>();
   const [needsOrg, setNeedsOrg] = useState(false);
+  const [panelOnly, setPanelOnly] = useState(false);
 
   const [failure, setFailure] = useState<{ action: 'load' | 'logout'; error: unknown }>();
   const load = useCallback(async () => {
@@ -113,10 +119,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return;
     }
     const me = await api<Me>('/v1/me');
+    const noSalon = () => {
+      setNeedsOrg(true);
+      setPanelOnly(me.isPlatformAdmin);
+      if (onboarding || (panel && me.isPlatformAdmin)) return;
+      router.replace(`/${locale}/app/${me.isPlatformAdmin ? 'admin/sellers' : 'onboarding'}`);
+    };
     const org = me.organizations.find((o) => o.id === remember('bp.org')) ?? me.organizations[0];
     if (!org) {
-      setNeedsOrg(true);
-      if (!onboarding) router.replace(`/${locale}/app/onboarding`);
+      noSalon();
       return;
     }
     remember('bp.org', org.id);
@@ -126,8 +137,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     ]);
     const location = locations.find((l) => l.id === remember('bp.loc')) ?? locations[0];
     if (!location) {
-      setNeedsOrg(true);
-      if (!onboarding) router.replace(`/${locale}/app/onboarding`);
+      noSalon();
       return;
     }
     setNeedsOrg(false);
@@ -140,7 +150,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       locations,
       location,
     });
-  }, [locale, onboarding, router]);
+  }, [locale, onboarding, panel, router]);
 
   const open = useCallback(async () => {
     setFailure(undefined);
@@ -206,6 +216,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     );
   }
   if (onboarding && needsOrg) return <>{children}</>;
+  if (panel && needsOrg && panelOnly) {
+    return <PanelOnlyContext.Provider value={signOut}>{children}</PanelOnlyContext.Provider>;
+  }
   if (!full || !words) return <Spinner />;
   return (
     <I18nProvider locale={locale} t={words}>

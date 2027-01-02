@@ -9,6 +9,7 @@ import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
   createOrgWithLocation,
   createTestApp,
+  openPanel,
   resetState,
   signUp,
   type SignedInUser,
@@ -61,6 +62,7 @@ beforeEach(async () => {
   await resetState(ctx);
   owner = await signUp(ctx, 'owner@example.com');
   admin = await signUp(ctx, 'admin@example.com');
+  await openPanel(ctx, admin);
   const org = await createOrgWithLocation(ctx, owner, 'Barber');
   base = `/v1/organizations/${org.orgId}/locations/${org.locationId}`;
   serviceId = (

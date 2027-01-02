@@ -7,6 +7,7 @@ import {
   createTestApp,
   LEGAL_TEXTS,
   LOCATION,
+  openPanel,
   resetState,
   signUp,
   type SignedInUser,
@@ -48,6 +49,7 @@ beforeEach(async () => {
   await resetState(ctx);
   owner = await signUp(ctx, 'owner@example.com');
   admin = await signUp(ctx, 'admin@example.com', 'Platform Admin');
+  await openPanel(ctx, admin);
   salon = await createOrgWithLocation(ctx, owner, 'Studio');
   const seller = await ctx.prisma.seller.create({
     data: {
@@ -274,6 +276,7 @@ it('grants only the remaining salon country when a salon is deleted during appro
 
 it('records a single decision when two administrators approve the same submission', async () => {
   const second = await signUp(ctx, 'second@example.com', 'Second Admin');
+  await openPanel(ctx, second);
   const config = ctx.app.get<AppConfig>(APP_CONFIG);
   const original = config.PLATFORM_ADMIN_EMAILS;
   config.PLATFORM_ADMIN_EMAILS = [...original, second.email];
