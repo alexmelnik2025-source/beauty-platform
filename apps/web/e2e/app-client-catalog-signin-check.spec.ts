@@ -155,6 +155,9 @@ for (const locale of ['pl', 'ru'] as const) {
         await page.route('**/v1/client/{appointments?*,waitlist,loyalty}', (route) =>
           route.fulfill({ json: { items: [] } }),
         );
+        await page.route('**/v1/client/market/favorites', (route) =>
+          route.fulfill({ json: { ids: [] } }),
+        );
         let saved = true;
         await page.route('**/v1/client/favorites', (route) =>
           route.fulfill({ json: { items: saved ? [salon] : [] } }),

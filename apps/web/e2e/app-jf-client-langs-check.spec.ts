@@ -220,6 +220,7 @@ async function prepare(page: Page, locale: Locale) {
   await reply('**/v1/public/locations/' + salon.slug + '/products', salonStock([]));
   await reply('**/v1/public/shop/products?*', { products: [] });
   await reply('**/v1/client/favorites', { items: [] });
+  await reply('**/v1/client/market/favorites', { ids: [] });
   await reply('**/v1/client/favorite-specialists', { items: [] });
 }
 

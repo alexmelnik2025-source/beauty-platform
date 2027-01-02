@@ -320,6 +320,13 @@ for (const locale of auditLocales) {
       const gate = new Promise<void>((r) => {
         pending = r;
       });
+      const bookNew = page.getByRole('button', { name: t.shop.bookAndPickUp, exact: false });
+      const reserve = page
+        .getByRole('button')
+        .filter({ hasText: t.shop.reserve.split('{when}')[0]!.trim() });
+      // The Market card offers the same visit: its own read comes before the salon's one.
+      await row.click();
+      await expect(reserve).toBeEnabled();
       let attempts = 0;
       await page.route(
         upcomingUrl,
@@ -330,12 +337,7 @@ for (const locale of auditLocales) {
         },
         { times: 1 },
       );
-      const bookNew = page.getByRole('button', { name: t.shop.bookAndPickUp, exact: false });
-      const reserve = page
-        .getByRole('button')
-        .filter({ hasText: t.shop.reserve.split('{when}')[0]!.trim() });
       try {
-        await row.click();
         await openSalonSerum(page);
         await enlargeText(page.getByRole('heading', { name: product.name, exact: true }));
         await expect.poll(() => attempts).toBe(1);
