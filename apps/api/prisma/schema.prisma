@@ -896,6 +896,7 @@ model Location {
   archivedStockProducts ArchivedStockProduct[]
   internalUses        StockInternalUse[]
   stockDeliveries     StockDelivery[]
+  stockOrders         StockOrder[]
   productSales        ProductSale[]
   counterSales        CounterSale[]
   productReservations ProductReservation[]
@@ -2782,6 +2783,8 @@ model Product {
   /// AU-C7: when owners and managers were told «Kończy się»; cleared when the stock is above
   /// lowStockAt again, so they are told once per running low.
   lowStockNotifiedAt   DateTime?     @map("low_stock_notified_at") @db.Timestamptz(3)
+  /// N75: pieces in a box of the supplier; null = they come one by one.
+  packSize             Int?          @map("pack_size")
   /// Task 448: "Cena zakupu" — what the salon pays the supplier for one; null = not written.
   /// Seen only by owners and managers.
   purchasePriceGrosze  Int?          @map("purchase_price_grosze")
@@ -2812,6 +2815,7 @@ model Product {
   sales          ProductSale[]
   internalUses   StockInternalUse[]
   deliveryLines  StockDeliveryLine[]
+  orderLines     StockOrderLine[]
   reservations   ProductReservation[]
   nextVisits     NextVisitProduct[]
   stockMovements StockMovement[]
@@ -3092,13 +3096,17 @@ model StockDelivery {
   /// null = the salon's own currency.
   exchangeRate    Decimal? @map("exchange_rate") @db.Decimal(14, 6)
   shippingGrosze  Int?     @map("shipping_grosze")
+  /// N75: the order it came from.
+  orderId         String?  @map("order_id") @db.Uuid
   createdByUserId String?  @map("created_by_user_id") @db.Uuid
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   location Location            @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  order    StockOrder?         @relation(fields: [orderId], references: [id], onDelete: SetNull)
   lines    StockDeliveryLine[]
 
   @@index([locationId, createdAt])
+  @@index([orderId])
   @@map("stock_delivery")
 }
 
@@ -3124,6 +3132,59 @@ model StockDeliveryLine {
   @@index([deliveryId])
   @@index([productId])
   @@map("stock_delivery_line")
+}
+
+enum StockOrderStatus {
+  draft
+  /// A person said it was sent: its pieces are on the way.
+  sent
+  received
+  /// Not needed, or the rest will not come.
+  closed
+
+  @@map("stock_order_status")
+}
+
+/// N75: what the salon means to order. The platform never buys or sends anything itself.
+/// One draft for each supplier (a partial unique index, see the migration).
+model StockOrder {
+  id              String           @id @default(uuid(7)) @db.Uuid
+  locationId      String           @map("location_id") @db.Uuid
+  supplier        String?
+  status          StockOrderStatus @default(draft)
+  version         Int              @default(1)
+  leadDays        Int              @map("lead_days")
+  reserveWeeks    Int              @map("reserve_weeks")
+  createdByUserId String?          @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sentByUserId    String?          @map("sent_by_user_id") @db.Uuid
+  sentAt          DateTime?        @map("sent_at") @db.Timestamptz(3)
+  closedAt        DateTime?        @map("closed_at") @db.Timestamptz(3)
+
+  location   Location         @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  lines      StockOrderLine[]
+  deliveries StockDelivery[]
+
+  @@index([locationId, status])
+  @@map("stock_order")
+}
+
+model StockOrderLine {
+  id               String  @id @default(uuid(7)) @db.Uuid
+  orderId          String  @map("order_id") @db.Uuid
+  /// null when the product was removed from the list later.
+  productId        String? @map("product_id") @db.Uuid
+  name             String
+  quantity         Int
+  receivedQuantity Int     @default(0) @map("received_quantity")
+
+  order   StockOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product?   @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@unique([orderId, productId])
+  @@index([productId])
+  @@map("stock_order_line")
 }
 
 /// N70 "Do pracy": what left the shelf for work, for whom and at which purchase price of that day.

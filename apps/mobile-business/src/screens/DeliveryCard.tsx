@@ -1,5 +1,7 @@
 import { FormCard, FormButton, FormGroup } from '../FormScrollView';
 import { deliveryRequest, EMPTY_DELIVERY_TEXT } from '../../../shared/deliveryDetails';
+import { missingPieces, type SentOrder } from '../../../shared/orderDraft';
+import { orderWords } from '../../../shared/orderWords';
 import { memo, useCallback, useEffect, useState } from 'react';
 import {
   Platform,
@@ -30,6 +32,7 @@ import { Button, colors, ErrorText, Pressable } from '../ui';
 import { withNetworkTimeout } from './HistoryScreen';
 import { DeliveryDetails } from './DeliveryDetails';
 import { DeliverySupplierPicker } from './DeliverySupplierPicker';
+import { sentOn } from './StockOrderCard';
 import { ProductScanner } from './ProductScanner';
 import { invalidateSaleStock } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
@@ -111,8 +114,13 @@ export function DeliveryCard(props: {
   vat?: number | null;
   /** A product with a scanned code was added: read the list again. */
   onAdded?: () => void;
+  /** N75: what is on the way; undefined = not known yet. */
+  orders?: readonly SentOrder[];
+  /** The order to start with. */
+  receive?: string;
   onSaved: (result: StockDelivery) => void;
 }) {
+  const w = orderWords[props.locale ?? 'pl'];
   const { api, t, salon, onSaved, locale = 'pl' } = props;
   const { fontScale } = useWindowDimensions();
   // Browser text adjustment changes the input height without changing fontScale.
@@ -163,6 +171,23 @@ export function DeliveryCard(props: {
     };
   }, [pending, onSaved]);
 
+  const sentOrders = props.orders?.filter((x) => x.status === 'sent') ?? [];
+  const order = sentOrders.find((x) => x.id === draft.orderId);
+  // Received or closed by somebody else meanwhile: the same pieces must not come twice.
+  const orderGone = Boolean(draft.orderId && props.orders && !order && !unconfirmed);
+  const missing = order && missingPieces(order);
+  const [allRows, setAllRows] = useState(false);
+  const { receive } = props;
+  const blocked = Boolean(unconfirmed) || busy;
+  const [begun, setBegun] = useState(false);
+  useEffect(() => {
+    if (begun || !receive || blocked) return;
+    setBegun(true);
+    setDraft((now) =>
+      now.orderId === receive ? now : { supplier: '', pieces: {}, orderId: receive },
+    );
+  }, [receive, begun, blocked, setDraft]);
+
   const changeQuantity = useCallback(
     (id: string, value: string) => {
       setDraft((current) => ({ ...current, pieces: { ...current.pieces, [id]: value } }));
@@ -185,8 +210,10 @@ export function DeliveryCard(props: {
     setDraft((current) => withDeliverySupplier(current, name));
     setError('');
   }
-  const shown = active.filter(
-    (x) => supplier === '' || x.supplier?.toLocaleLowerCase() === supplier.toLocaleLowerCase(),
+  const shown = active.filter((x) =>
+    order
+      ? allRows || missing?.has(x.id) || draft.pieces[x.id]
+      : supplier === '' || x.supplier?.toLocaleLowerCase() === supplier.toLocaleLowerCase(),
   );
   // Suggested amounts can change while the app is closed. Restore the actual submission.
   // Products of another supplier were not on the list then, so they keep their suggestion.
@@ -199,9 +226,13 @@ export function DeliveryCard(props: {
       draft.pieces[product.id] ??
       (submitted.has(product.id)
         ? String(submitted.get(product.id))
-        : !sameList && !draft.scanned && needsReorder(free)
-          ? String(orderQuantity(free, props.sold30.get(product.id) ?? 0))
-          : '');
+        : sameList || draft.scanned
+          ? ''
+          : draft.orderId
+            ? String(missing?.get(product.id) ?? '')
+            : needsReorder(free)
+              ? String(orderQuantity(free, props.sold30.get(product.id) ?? 0))
+              : '');
     return { product, value, n: parseDelivery(value) };
   });
   const wrongPieces = parsed.some((r) => r.n === undefined);
@@ -212,7 +243,17 @@ export function DeliveryCard(props: {
   );
   const total = lines.reduce((sum, i) => sum + i.quantity, 0);
   const request = deliveryRequest(text, lines, salon.currency);
-  const wrong = wrongPieces || request.wrong;
+  const extra = {
+    ...(order?.supplier ? { supplier: order.supplier } : {}),
+    ...request.extra,
+    ...(draft.orderId ? { orderId: draft.orderId } : {}),
+  };
+  const wrong = wrongPieces || request.wrong || orderGone;
+  const came = new Map(lines.map((x) => [x.productId, x.quantity]));
+  const stillMissing = [...(missing ?? [])].reduce(
+    (sum, [id, n]) => sum + Math.max(0, n - (came.get(id) ?? 0)),
+    0,
+  );
 
   const save = (refreshOnly = false) => {
     if (pendingDeliveries.has(salon) || (!refreshOnly && (wrong || !lines.length))) return;
@@ -259,7 +300,7 @@ export function DeliveryCard(props: {
         }
       }
       // A receipt adds pieces. A different balance does not change the original request.
-      const details = { items: request.items, extra: request.extra };
+      const details = { items: request.items, extra };
       const previous = Array.isArray(submission) ? undefined : submission?.details;
       const sameDetails =
         !unconfirmed ||
@@ -308,7 +349,10 @@ export function DeliveryCard(props: {
       onSaved,
       done: submit()
         .catch((e: unknown) => ({
-          message: errorText(e, t) || t.offline.title,
+          message:
+            e instanceof ApiError && e.code === 'STOCK_ORDER_CHANGED'
+              ? w.changed
+              : errorText(e, t) || t.offline.title,
           needsRefresh: checking,
           failedItem: checking ? undefined : deliveryErrorProduct(e, lines, unconfirmed ?? lines),
         }))
@@ -325,7 +369,43 @@ export function DeliveryCard(props: {
           {p.deliveryTitle}
         </Text>
         <Text style={styles.muted}>{p.deliveryHint}</Text>
-        {suppliers.length > 4 ? (
+        {sentOrders.length ? (
+          <View
+            role="group"
+            accessibilityLabel={p.orderTitle}
+            style={styles.choices}
+            testID="delivery-orders"
+          >
+            {sentOrders.map((x) => {
+              const selected = x.id === order?.id;
+              return (
+                <Pressable
+                  key={x.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected, disabled: busy }}
+                  disabled={busy}
+                  aria-pressed={selected}
+                  style={[styles.filter, selected && styles.activeFilter]}
+                  onPress={() => {
+                    setDraft(
+                      selected ? EMPTY_DELIVERY : { supplier: '', pieces: {}, orderId: x.id },
+                    );
+                    setAllRows(false);
+                    setError('');
+                  }}
+                >
+                  <Text style={[styles.filterText, selected && styles.activeText]}>
+                    {[fill(w.orderOf, { date: sentOn(x, locale) }), x.supplier]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+        {orderGone ? <ErrorText>{w.changed}</ErrorText> : null}
+        {order ? null : suppliers.length > 4 ? (
           <DeliverySupplierPicker
             t={t}
             suppliers={suppliers}
@@ -381,16 +461,30 @@ export function DeliveryCard(props: {
             p={p}
             busy={busy}
             value={value}
+            ordered={missing?.has(x.id) ? fill(w.ordered, { n: String(missing.get(x.id)) }) : ''}
+            missing={
+              n !== undefined && (missing?.get(x.id) ?? 0) > (n ?? 0)
+                ? fill(w.missing, { n: String(missing!.get(x.id)! - (n ?? 0)) })
+                : ''
+            }
             fieldError={n === undefined ? p.deliveryInvalid : failedItem === x.id ? error : ''}
             hasSaveError={!failedItem && !unconfirmed && Boolean(error) && n !== null}
             onChange={changeQuantity}
           />
         ))}
+        {order && !allRows && shown.length < active.length ? (
+          <Button kind="secondary" label={w.showAll} onPress={() => setAllRows(true)} />
+        ) : null}
+        {stillMissing ? (
+          <Text style={styles.muted} testID="delivery-missing">
+            {fill(w.stays, { n: String(stillMissing) })}
+          </Text>
+        ) : null}
         <DeliveryDetails
           t={t}
           locale={locale}
           salonCurrency={salon.currency}
-          listSupplier={supplier}
+          listSupplier={order?.supplier ?? supplier}
           products={parsed.filter((r) => typeof r.n === 'number').map((r) => r.product)}
           text={text}
           errors={request.errors}
@@ -438,6 +532,8 @@ const DeliveryRow = memo(function DeliveryRow({
   p,
   busy,
   value,
+  ordered,
+  missing,
   fieldError,
   hasSaveError,
   stack,
@@ -448,6 +544,8 @@ const DeliveryRow = memo(function DeliveryRow({
   p: Dictionary['products'];
   busy: boolean;
   value: string;
+  ordered: string;
+  missing: string;
   fieldError: string;
   hasSaveError: boolean;
   stack: boolean;
@@ -462,7 +560,9 @@ const DeliveryRow = memo(function DeliveryRow({
           {x.stockQuantity === null
             ? p.stocktakeWasNone
             : fill(p.stocktakeWas, { n: String(x.stockQuantity) })}
+          {ordered ? ` · ${ordered}` : ''}
         </Text>
+        {missing ? <Text style={styles.warn}>{missing}</Text> : null}
       </View>
       <FormGroup style={[styles.quantity, stack && styles.fullWidth]}>
         <TextInput
@@ -518,6 +618,7 @@ const styles = themedStyles(() => ({
   quantity: { flexBasis: 100, flexGrow: 1, gap: 4 },
   name: { fontSize: 15, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 14 },
+  warn: { color: colors.danger, fontSize: 14, fontWeight: '600' },
   input: {
     minHeight: 44,
     minWidth: 0,

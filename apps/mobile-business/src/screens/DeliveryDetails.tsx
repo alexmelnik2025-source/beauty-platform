@@ -216,7 +216,7 @@ export function DeliveryDetails({
   );
 }
 
-function Labelled({
+export function Labelled({
   label,
   hint,
   children,

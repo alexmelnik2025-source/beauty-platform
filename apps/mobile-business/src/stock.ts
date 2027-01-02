@@ -178,12 +178,12 @@ export function orderText<
   items: readonly T[],
   sold30: ReadonlyMap<string, number>,
   labels: { title: string; noSupplier: string; pieces: string },
+  /** N75: the numbers of the order draft instead of the suggestion. */
+  chosen?: ReadonlyMap<string, number>,
 ): string {
+  const pieces = (x: T) => chosen?.get(x.id) ?? orderQuantity(x, sold30.get(x.id) ?? 0);
   const lines = (list: readonly T[]) =>
-    list.map(
-      (x) =>
-        `- ${x.name} — ${labels.pieces.replace('{n}', String(orderQuantity(x, sold30.get(x.id) ?? 0)))}`,
-    );
+    list.map((x) => `- ${x.name} — ${labels.pieces.replace('{n}', String(pieces(x)))}`);
   if (items.every((x) => !x.supplier?.trim())) {
     return [`${labels.title}:`, ...lines(items)].join('\n');
   }

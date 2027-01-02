@@ -12204,6 +12204,307 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/stock-orders": {
+      "get": {
+        "operationId": "StockOrdersController_list",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockOrders"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Zamówienie\": the drafts and what is on the way",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/stock-orders/draft": {
+      "put": {
+        "description": "N75. One draft for each supplier. Saving the same again changes nothing. Somebody saved another one meanwhile → 409 STOCK_ORDER_CHANGED.",
+        "operationId": "StockOrdersController_save",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991,
+                        "description": "The version on the screen; another one in the salon → 409 STOCK_ORDER_CHANGED"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The version of the draft on the screen; null = there was no draft yet"
+                  },
+                  "supplier": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "null = products without one"
+                  },
+                  "leadDays": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 365,
+                    "description": "How many days a delivery takes"
+                  },
+                  "reserveWeeks": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 52,
+                    "description": "For how many weeks more"
+                  },
+                  "items": {
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "productId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 100000,
+                          "description": "0 = the person does not want it, whatever is suggested"
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "quantity"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "packs": {
+                    "description": "Pieces in a box of a product; null = sold to the salon one by one",
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "productId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "packSize": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 100000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "productId",
+                        "packSize"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "version",
+                  "supplier",
+                  "leadDays",
+                  "reserveWeeks",
+                  "items"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockOrders"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Zapisz\": keep the draft for a supplier",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/stock-orders/{orderId}/sent": {
+      "post": {
+        "description": "N75. Only a mark: the platform sends nothing. The pieces are on the way from now on. Repeating is fine. Nothing ordered → 409 STOCK_ORDER_EMPTY; another version → 409 STOCK_ORDER_CHANGED.",
+        "operationId": "StockOrdersController_sent",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991,
+                    "description": "The version on the screen; another one in the salon → 409 STOCK_ORDER_CHANGED"
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockOrders"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Wysłane\": a person says the order was sent to the supplier",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/stock-orders/{orderId}/close": {
+      "post": {
+        "description": "Repeating is fine.",
+        "operationId": "StockOrdersController_close",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockOrders"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "A draft nobody needs, or the rest of an order that will not come",
+        "tags": [
+          "products"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/products": {
       "get": {
         "operationId": "ProductsController_list",
@@ -12782,7 +13083,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/products/delivery": {
       "post": {
-        "description": "Task 475. Owners and managers. Each number is added to what is in stock and written to \"Historia magazynu\" as a delivery, in one transaction. A product that did not count its pieces starts counting with these. More than 100000 in stock → 409 STOCK_LIMIT; a product of another salon or a missing one → 404; nothing is changed then. N72: the supplier, prices, currency with its rate, transport, batch and expiry date may be added; a written price, with its part of the transport, becomes the purchase price of the product, and the delivery keeps it.",
+        "description": "Task 475. Owners and managers. Each number is added to what is in stock and written to \"Historia magazynu\" as a delivery, in one transaction. A product that did not count its pieces starts counting with these. More than 100000 in stock → 409 STOCK_LIMIT; a product of another salon or a missing one → 404; nothing is changed then. N72: the supplier, prices, currency with its rate, transport, batch and expiry date may be added; a written price, with its part of the transport, becomes the purchase price of the product, and the delivery keeps it. N75: with `orderId` the pieces are taken off what is on the way; an order that is not on the way → 409 STOCK_ORDER_CHANGED.",
         "operationId": "ProductsController_delivery",
         "parameters": [
           {
@@ -12869,6 +13170,12 @@
                         "quantity"
                       ]
                     }
+                  },
+                  "orderId": {
+                    "description": "N75: the order it came from: these pieces are no longer on the way",
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   },
                   "supplier": {
                     "anyOf": [
@@ -64960,6 +65267,164 @@
         },
         "required": [
           "movements"
+        ],
+        "additionalProperties": false
+      },
+      "StockOrders": {
+        "type": "object",
+        "properties": {
+          "orders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "supplier": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "sent"
+                  ]
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "leadDays": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "reserveWeeks": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "sentAt": {
+                  "nullable": true,
+                  "description": "When a person said it was sent",
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "productId": {
+                        "nullable": true,
+                        "description": "null when the product was removed later",
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "received": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "Pieces that already came with deliveries of this order"
+                      }
+                    },
+                    "required": [
+                      "productId",
+                      "name",
+                      "quantity",
+                      "received"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "supplier",
+                "status",
+                "version",
+                "leadDays",
+                "reserveWeeks",
+                "updatedAt",
+                "sentAt",
+                "items"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The drafts (one for each supplier) and the orders on the way, newest first"
+          },
+          "packs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productId": {
+                  "type": "string"
+                },
+                "packSize": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "productId",
+                "packSize"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Products that come in boxes"
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "supplier": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "leadDays": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "reserveWeeks": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "supplier",
+                "leadDays",
+                "reserveWeeks"
+              ],
+              "additionalProperties": false
+            },
+            "description": "As in the last order of each supplier"
+          }
+        },
+        "required": [
+          "orders",
+          "packs",
+          "terms"
         ],
         "additionalProperties": false
       },

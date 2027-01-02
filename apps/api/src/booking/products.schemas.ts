@@ -160,6 +160,10 @@ export const deliverySchema = z
       .refine((items) => new Set(items.map((c) => c.productId)).size === items.length, {
         message: 'Each product only once',
       }),
+    orderId: z
+      .uuid()
+      .optional()
+      .describe('N75: the order it came from: these pieces are no longer on the way'),
     supplier: z.string().trim().min(1).max(80).nullable().optional(),
     currency: z
       .enum(CURRENCIES)

@@ -21,6 +21,7 @@ import { landedCosts } from './delivery-cost';
 import { creditedStaff, saleStaffSelect, saleStaffView } from './sale-staff';
 import { freeStock, lowStock, movement, returnStock, takeStock } from './sale-stock';
 import { stockCsv, toOrder } from './stock-csv';
+import { receiveOrder } from './stock-orders.service';
 import { retaxProducts } from '../reports/sales-tax';
 import { finishMarkedShift } from '../reports/settlement';
 import { vatHistory } from '../reports/vat';
@@ -647,6 +648,7 @@ export class ProductsService {
       ]);
     let pieces = 0;
     await this.prisma.$transaction(async (tx) => {
+      if (input.orderId) await receiveOrder(tx, locationId, input.orderId, input.items);
       await tx.$queryRaw`SELECT id FROM product WHERE id = ANY(${ids}::uuid[]) AND location_id = ${locationId}::uuid ORDER BY id FOR UPDATE`;
       const found = await tx.product.findMany({
         where: { id: { in: ids }, locationId, status: 'active' },
@@ -660,6 +662,7 @@ export class ProductsService {
           currency,
           exchangeRate: foreign ? (input.exchangeRate ?? null) : null,
           shippingGrosze: input.shippingGrosze ?? null,
+          orderId: input.orderId ?? null,
           createdByUserId: userId,
         },
       });

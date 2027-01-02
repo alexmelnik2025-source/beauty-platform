@@ -156,6 +156,7 @@ export type StockDelivery = Schemas['StockDelivery'];
 export type InternalUseResult = Schemas['InternalUseResult'];
 export type InternalUses = Schemas['InternalUses'];
 export type PurchasePrices = Schemas['PurchasePrices'];
+export type StockOrders = Schemas['StockOrders'];
 export type BaseStock = Schemas['BaseStock'];
 export type VisitProductSales = Schemas['VisitProductSales'];
 /** Task Q3: the platform's shop — catalogue cards and what clients see. */

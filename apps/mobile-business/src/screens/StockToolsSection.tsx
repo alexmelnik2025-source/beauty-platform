@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
+import type { OrderBook } from '../../../shared/orderDraft';
 import type { BusinessApi, Locale, Product, ProductList } from '../api';
 import { formatPrice, todayIn } from '../day';
 import { errorText } from '../errors';
@@ -12,6 +13,7 @@ import { forOrder, needsReorder, orderText, toOrderNames } from '../stock';
 import { Button, colors, ErrorText } from '../ui';
 import { csvTools, orderShareTools } from './csvTools';
 import { DeliveryCard } from './DeliveryCard';
+import { StockOrderCard } from './StockOrderCard';
 import { withNetworkTimeout } from './HistoryScreen';
 import { invalidateSaleStock } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
@@ -55,6 +57,14 @@ export function StockToolsSection({
     () => new Map(inventory?.sold30Days?.map((x) => [x.productId, x.quantity])),
     [inventory?.sold30Days],
   );
+  const orderStock = useMemo(
+    () => ({
+      sold30,
+      work30: new Map(inventory?.inWork30Days?.map((x) => [x.productId, x.quantity])),
+      held,
+    }),
+    [inventory?.inWork30Days, sold30, held],
+  );
   const exporting = useRef(false);
   const [csvBusy, setCsvBusy] = useState(false);
   const [permissionAttempt, retryPermission] = useState(0);
@@ -88,6 +98,31 @@ export function StockToolsSection({
   /** Task 477: "Przyjmij dostawę" open, and what it said after saving. */
   const [deliveryOpen, setDeliveryOpen] = useState(false);
   const [deliveryDone, setDeliveryDone] = useState('');
+  /** N75: the order drafts and what is on the way, read when they are needed. */
+  const [book, setBook] = useState<OrderBook>();
+  const [bookError, setBookError] = useState('');
+  const [bookAttempt, readBook] = useState(0);
+  const [receiving, setReceiving] = useState<string>();
+  const needsBook = lowOpen || deliveryOpen;
+  useEffect(() => {
+    if (!needsBook) return;
+    setBookError('');
+    const read = screenRead(() => readBook((n) => n + 1));
+    withNetworkTimeout(
+      api.stockOrders(salon.orgId, salon.locationId, read.signal),
+      read.signal,
+    ).then(
+      (next) => {
+        if (read.signal.aborted) return;
+        if (Array.isArray(next?.orders)) setBook(next);
+        else setBookError(t.error.network);
+      },
+      (cause) => {
+        if (!read.signal.aborted) setBookError(errorText(cause, t) || t.error.network);
+      },
+    );
+    return () => read.abort();
+  }, [api, needsBook, salon.orgId, salon.locationId, bookAttempt, t]);
   const money = (hundredths: number) => formatPrice(hundredths, salon.currency, locale);
 
   /** N74: a product with a scanned code was added while receiving or counting. */
@@ -192,6 +227,7 @@ export function StockToolsSection({
             open: deliveryOpen,
             toggle: () => {
               setDeliveryOpen(!deliveryOpen);
+              setReceiving(undefined);
               setDeliveryDone('');
             },
             panel: (
@@ -199,7 +235,9 @@ export function StockToolsSection({
                 {deliveryOpen && products && products.length > 0 ? (
                   <DeliveryCard
                     held={held}
-                    key={'delivery.' + salon.orgId + '.' + salon.locationId}
+                    key={`delivery.${salon.orgId}.${salon.locationId}.${receiving ?? ''}`}
+                    orders={book?.orders}
+                    receive={receiving}
                     onRefresh={onProductsChanged}
                     api={api}
                     t={t}
@@ -212,6 +250,8 @@ export function StockToolsSection({
                     onSaved={(result) => {
                       onProductsChanged(result.list);
                       setDeliveryOpen(false);
+                      setReceiving(undefined);
+                      readBook((n) => n + 1);
                       setDeliveryDone(
                         fill(p.deliveryDone, {
                           pieces: String(result.pieces),
@@ -286,7 +326,36 @@ export function StockToolsSection({
                     })}
                   </Text>
                 ) : null}
-                {lowOpen && toOrder.length > 0 ? (
+                {lowOpen && products && book ? (
+                  <StockOrderCard
+                    api={api}
+                    t={t}
+                    locale={locale}
+                    salon={salon}
+                    products={products}
+                    stock={orderStock}
+                    book={book}
+                    onBook={setBook}
+                    onReceive={(order) => {
+                      setReceiving(order.id);
+                      setDeliveryDone('');
+                      setDeliveryOpen(true);
+                      setLowOpen(false);
+                    }}
+                  />
+                ) : null}
+                {lowOpen && !book && bookError ? (
+                  <View>
+                    <ErrorText>{bookError}</ErrorText>
+                    <Button
+                      kind="secondary"
+                      label={t.retry}
+                      onPress={() => readBook((n) => n + 1)}
+                    />
+                  </View>
+                ) : null}
+                {/* Without the saved orders the text can still be sent. */}
+                {lowOpen && !book && toOrder.length > 0 ? (
                   <View style={{ gap: 4 }} testID="products-order">
                     <Button
                       kind="secondary"

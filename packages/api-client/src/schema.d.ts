@@ -2555,6 +2555,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/stock-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** "Zamówienie": the drafts and what is on the way */
+        get: operations["StockOrdersController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/stock-orders/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * "Zapisz": keep the draft for a supplier
+         * @description N75. One draft for each supplier. Saving the same again changes nothing. Somebody saved another one meanwhile → 409 STOCK_ORDER_CHANGED.
+         */
+        put: operations["StockOrdersController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/stock-orders/{orderId}/sent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Wysłane": a person says the order was sent to the supplier
+         * @description N75. Only a mark: the platform sends nothing. The pieces are on the way from now on. Repeating is fine. Nothing ordered → 409 STOCK_ORDER_EMPTY; another version → 409 STOCK_ORDER_CHANGED.
+         */
+        post: operations["StockOrdersController_sent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/stock-orders/{orderId}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A draft nobody needs, or the rest of an order that will not come
+         * @description Repeating is fine.
+         */
+        post: operations["StockOrdersController_close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/products": {
         parameters: {
             query?: never;
@@ -2651,7 +2728,7 @@ export interface paths {
         put?: never;
         /**
          * "Przyjmij dostawę": add the pieces that arrived, for many products at once
-         * @description Task 475. Owners and managers. Each number is added to what is in stock and written to "Historia magazynu" as a delivery, in one transaction. A product that did not count its pieces starts counting with these. More than 100000 in stock → 409 STOCK_LIMIT; a product of another salon or a missing one → 404; nothing is changed then. N72: the supplier, prices, currency with its rate, transport, batch and expiry date may be added; a written price, with its part of the transport, becomes the purchase price of the product, and the delivery keeps it.
+         * @description Task 475. Owners and managers. Each number is added to what is in stock and written to "Historia magazynu" as a delivery, in one transaction. A product that did not count its pieces starts counting with these. More than 100000 in stock → 409 STOCK_LIMIT; a product of another salon or a missing one → 404; nothing is changed then. N72: the supplier, prices, currency with its rate, transport, batch and expiry date may be added; a written price, with its part of the transport, becomes the purchase price of the product, and the delivery keeps it. N75: with `orderId` the pieces are taken off what is on the way; an order that is not on the way → 409 STOCK_ORDER_CHANGED.
          */
         post: operations["ProductsController_delivery"];
         delete?: never;
@@ -15674,6 +15751,44 @@ export interface components {
                 };
             }[];
         };
+        StockOrders: {
+            /** @description The drafts (one for each supplier) and the orders on the way, newest first */
+            orders: {
+                id: string;
+                supplier: string | null;
+                /** @enum {string} */
+                status: "draft" | "sent";
+                version: number;
+                leadDays: number;
+                reserveWeeks: number;
+                /** Format: date-time */
+                updatedAt: string;
+                /**
+                 * Format: date-time
+                 * @description When a person said it was sent
+                 */
+                sentAt: string | null;
+                items: {
+                    /** @description null when the product was removed later */
+                    productId: string | null;
+                    name: string;
+                    quantity: number;
+                    /** @description Pieces that already came with deliveries of this order */
+                    received: number;
+                }[];
+            }[];
+            /** @description Products that come in boxes */
+            packs: {
+                productId: string;
+                packSize: number;
+            }[];
+            /** @description As in the last order of each supplier */
+            terms: {
+                supplier: string | null;
+                leadDays: number;
+                reserveWeeks: number;
+            }[];
+        };
         Stocktake: {
             /** @description Products whose number in stock changed */
             changed: number;
@@ -21394,6 +21509,124 @@ export interface operations {
             };
         };
     };
+    StockOrdersController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockOrders"];
+                };
+            };
+        };
+    };
+    StockOrdersController_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The version of the draft on the screen; null = there was no draft yet */
+                    version: number | null;
+                    /** @description null = products without one */
+                    supplier: string | null;
+                    /** @description How many days a delivery takes */
+                    leadDays: number;
+                    /** @description For how many weeks more */
+                    reserveWeeks: number;
+                    items: {
+                        /** Format: uuid */
+                        productId: string;
+                        /** @description 0 = the person does not want it, whatever is suggested */
+                        quantity: number;
+                    }[];
+                    /** @description Pieces in a box of a product; null = sold to the salon one by one */
+                    packs?: {
+                        /** Format: uuid */
+                        productId: string;
+                        packSize: number | null;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockOrders"];
+                };
+            };
+        };
+    };
+    StockOrdersController_sent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The version on the screen; another one in the salon → 409 STOCK_ORDER_CHANGED */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockOrders"];
+                };
+            };
+        };
+    };
+    StockOrdersController_close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockOrders"];
+                };
+            };
+        };
+    };
     ProductsController_list: {
         parameters: {
             query?: never;
@@ -21616,6 +21849,11 @@ export interface operations {
                         lotCode?: string | null;
                         expiresOn?: string | null;
                     }[];
+                    /**
+                     * Format: uuid
+                     * @description N75: the order it came from: these pieces are no longer on the way
+                     */
+                    orderId?: string;
                     supplier?: string | null;
                     /**
                      * @description Of the prices and the transport; left out = the salon’s own

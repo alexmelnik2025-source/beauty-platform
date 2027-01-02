@@ -34,6 +34,8 @@ export interface DeliveryDraft {
   pieces: Record<string, string>;
   /** Counted with the camera: only what is scanned or typed arrives, no suggested numbers. */
   scanned?: boolean;
+  /** N75: the order these pieces come from; what is missing stays on the way. */
+  orderId?: string;
 }
 
 /** One piece more. The first scan starts from one, not from the suggested number. */
@@ -46,6 +48,7 @@ export function scannedDelivery(
     !current.supplier ||
     product.supplier?.toLocaleLowerCase() === current.supplier.toLocaleLowerCase();
   return {
+    ...current,
     // A product of another supplier came in the same box: it has to be seen.
     supplier: listed ? current.supplier : '',
     pieces: { ...current.pieces, [product.id]: String(count) },

@@ -20,6 +20,7 @@ import type {
   Product,
   ProductList,
   PurchasePrices,
+  StockOrders,
   BaseStock,
   SalonReport,
   StockHistory,
@@ -293,6 +294,7 @@ export type {
   Product,
   ProductList,
   PurchasePrices,
+  StockOrders,
   BaseStock,
   SalonReport,
   StockHistory,
@@ -1470,6 +1472,37 @@ export class BusinessApi {
         readJson<StockDelivery>,
       );
     });
+  }
+
+  /** N75: the order drafts and what is on the way. */
+  stockOrders(orgId: string, locationId: string, signal?: AbortSignal): Promise<StockOrders> {
+    return this.authed<StockOrders>('GET', stockOrdersPath(orgId, locationId), undefined, signal);
+  }
+
+  saveStockOrder(orgId: string, locationId: string, order: object): Promise<StockOrders> {
+    return this.authed<StockOrders>('PUT', stockOrdersPath(orgId, locationId) + '/draft', order);
+  }
+
+  /** Only a mark: a person sent the order to the supplier. */
+  stockOrderSent(
+    orgId: string,
+    locationId: string,
+    orderId: string,
+    version: number,
+  ): Promise<StockOrders> {
+    return this.authed<StockOrders>(
+      'POST',
+      `${stockOrdersPath(orgId, locationId)}/${enc(orderId)}/sent`,
+      { version },
+    );
+  }
+
+  closeStockOrder(orgId: string, locationId: string, orderId: string): Promise<StockOrders> {
+    return this.authed<StockOrders>(
+      'POST',
+      `${stockOrdersPath(orgId, locationId)}/${enc(orderId)}/close`,
+      {},
+    );
   }
 
   /** N73: what one piece cost in the last deliveries with a price. */
@@ -3652,6 +3685,8 @@ function apiError(status: number, data: unknown): ApiError {
 }
 
 const enc = encodeURIComponent;
+const stockOrdersPath = (org: string, loc: string) =>
+  `/v1/organizations/${enc(org)}/locations/${enc(loc)}/stock-orders`;
 const promoPath = (org: string, loc: string) =>
   `/v1/organizations/${enc(org)}/locations/${enc(loc)}/promo-codes`;
 const shippingOrdersPath = (org: string, loc: string) =>
