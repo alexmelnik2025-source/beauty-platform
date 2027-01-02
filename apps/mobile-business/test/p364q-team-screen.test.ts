@@ -5,6 +5,7 @@ import type { BusinessApi } from '../src/api';
 import { pl as t } from '../src/locales/pl';
 import { OfflineError } from '../src/network';
 import { TeamScreen } from '../src/screens/TeamScreen';
+import { salonPlanWords } from '../src/salonPlanWords';
 
 const viewport = { width: 320, height: 640, scale: 1, fontScale: 2 };
 vi.mock('react-native', async () => ({
@@ -21,6 +22,14 @@ vi.mock('../src/FormScrollView', () => ({
     return null;
   },
 }));
+const goals = vi.hoisted(() => ({ props: undefined as GoalsProps | undefined }));
+vi.mock('../src/screens/SalonGoalsScreen', () => ({
+  SalonGoalsScreen: (props: GoalsProps) => {
+    goals.props = props;
+    return null;
+  },
+}));
+type GoalsProps = { back: string; onBack: () => void; salon: SalonChoice };
 type Root = { render(node: ReactNode): void; unmount(): void };
 const { createRoot } = await vi.importActual<{ createRoot(container: object): Root }>(
   'react-dom/client',
@@ -249,4 +258,19 @@ it('does not offer a second profile in the same location', async () => {
   await press(z.access);
   expect(find('Połącz z moim kontem')).toBeUndefined();
   expect(find(z.invite)).toBeDefined();
+});
+
+it('opens the goals of the salon from "Zespół" for the owner only', async () => {
+  await mount({}, 'manager');
+  expect(find(t.schedule.teamOpen)).toBeDefined();
+  expect(find(salonPlanWords.pl.title)).toBeUndefined();
+
+  await act(async () => root.render(null));
+  await mount({});
+  expect(goals.props).toBeUndefined();
+  await press(salonPlanWords.pl.title);
+  expect(goals.props).toMatchObject({ back: z.title, salon: { orgId: 'org', locationId: 'loc' } });
+  page = null;
+  await act(async () => goals.props!.onBack());
+  expect(find(salonPlanWords.pl.title)).toBeDefined();
 });
