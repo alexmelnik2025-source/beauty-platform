@@ -428,6 +428,7 @@ GET /v1/public/locations/:slug/shop/pickups
 GET /v1/public/locations/:slug/specialists/:handle
 GET /v1/public/photos/:photoId
 GET /v1/public/result-photos/:photoId
+GET /v1/public/shop/home
 GET /v1/public/shop/orders/:token
 GET /v1/public/shop/products
 GET /v1/public/shop/products/:cardId
