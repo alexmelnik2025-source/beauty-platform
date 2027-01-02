@@ -2109,6 +2109,18 @@ html:has(.hold-extend) {
   white-space: nowrap;
 }
 
+/* N97: a complaint is read whole, not cut to one line. */
+.list-row .grow.report-case {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.list-row .grow.report-case > * {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .swatch {
   flex: none;
   width: 12px;

@@ -106,6 +106,7 @@ for (const width of [320, 390])
           await expect(method).toHaveAttribute('aria-pressed', 'true');
           expect(attempts).toHaveLength(1);
           await checkout.pay.click();
+          await checkout.skip.click();
           await button(page, t.visit.edit).click();
           await expect(button(page, t.visit.unmarkPaid)).toBeVisible();
           const payment = { version: 1, paid: true, method: 'transfer' };

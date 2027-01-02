@@ -327,6 +327,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   onDetailChange?: (open: boolean) => void;
   onSignOut: () => Promise<void>;
   onAppearance: () => void;
+  onInvibConsents?: () => void;
   onDeleteAccount: () => void;
   /** The server no longer accepts the session (signed out elsewhere, or it ended). */
   onSessionEnded: () => void;
@@ -1071,6 +1072,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
             onLocale={props.onLocale}
             onSignOut={props.onSignOut}
             onAppearance={props.onAppearance}
+            onInvibConsents={props.onInvibConsents}
             onDeleteAccount={props.onDeleteAccount}
             onSessionEnded={onSessionEnded}
             busy={busy}

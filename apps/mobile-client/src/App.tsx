@@ -58,6 +58,9 @@ import { rememberSearch } from './searchHistory';
 import { recentSalonsStore, searchHistoryStore, tokenStore } from './storage';
 import { Button, colors, ErrorText, LoadingCards, MarketRootContext } from './ui';
 import type { ThemeName } from './palette';
+import type { Place } from './location';
+import { InvibConsents } from './screens/invib/InvibConsents';
+import { WorkScreen } from './screens/invib/WorkScreen';
 import { AppearanceScreen } from './screens/AppearanceScreen';
 import { BrandContext, ThemeContext, themedStyles } from './theme';
 import { chooseTheme, startTheme } from './themeChoice';
@@ -87,12 +90,16 @@ type Finder =
   | { kind: 'voucherOrder'; order: ClientVoucherOrder }
   | { kind: 'shop'; cardId?: string }
   | { kind: 'salon'; slug: string; name: string }
+  | { kind: 'work'; id: string; place: Place | null }
+  /** N25: what specialists asked to show; `workId` — opened from that request's notification. */
+  | { kind: 'invibConsents'; workId?: string }
   | { kind: 'open'; slug: string; name: string; preset?: BookingPreset }
   | { kind: 'book'; salon: PublicLocation; preset?: BookingPreset };
 
 /** Screens that show the signed-in client's own things. */
 const isPrivate = (screen: Finder) =>
   screen.kind === 'pushVisit' ||
+  screen.kind === 'invibConsents' ||
   screen.kind === 'voucherOrder' ||
   (screen.kind === 'buyVoucher' && !screen.salon);
 
@@ -194,6 +201,7 @@ export default function App() {
     () => openWallet('bonuses'),
     () => openWallet('vouchers'),
     (alertId) => setFinderPath([{ kind: 'catalog', alertId }]),
+    (workId) => setFinderPath([{ kind: 'invibConsents', workId }]),
   );
   const resumeVisit = useRef<{ personId: string; id: string } | null>(null);
   const [visitsLogin, setVisitsLogin] = useState(false);
@@ -266,6 +274,8 @@ export default function App() {
         },
       },
     ]);
+  const openWork = (id: string, place: Place | null) =>
+    setFinderPath([...finderPath, { kind: 'work', id, place }]);
   const bookSpecialist = (offer: Offer) =>
     setFinderPath([
       ...finderPath,
@@ -536,6 +546,7 @@ export default function App() {
     signedOut();
   }, [signedOut]);
   const openAppearance = useCallback(() => setFinderPath([{ kind: 'appearance' }]), []);
+  const openInvibConsents = useCallback(() => setFinderPath([{ kind: 'invibConsents' }]), []);
   const openDeleteAccount = useCallback(() => setFinderPath([{ kind: 'deleteAccount' }]), []);
 
   const signingOut = useRef<Promise<void> | null>(null);
@@ -627,6 +638,7 @@ export default function App() {
         onLocale={changeLocale}
         onSignOut={signOut}
         onAppearance={openAppearance}
+        onInvibConsents={openInvibConsents}
         onDeleteAccount={openDeleteAccount}
         onSessionEnded={sessionEnded}
         onBook={openBooking}
@@ -800,6 +812,7 @@ export default function App() {
                 onFavoriteChanged={favoriteChanged}
                 onTime={openOffer}
                 onBook={bookSpecialist}
+                onWork={openWork}
                 api={api}
                 t={t}
                 locale={locale}
@@ -826,6 +839,17 @@ export default function App() {
               onChanged={reloadVisits}
             />
           )}
+          {finder?.kind === 'invibConsents' && stage.kind === 'visits' ? (
+            <InvibConsents
+              key={finder.workId ?? ''}
+              api={api}
+              t={t}
+              locale={locale}
+              workId={finder.workId}
+              onBack={back}
+              onSessionEnded={sessionEnded}
+            />
+          ) : null}
           {finder?.kind === 'appearance' ? (
             <AppearanceScreen t={t} locale={locale} onTheme={changeTheme} onBack={back} />
           ) : null}
@@ -902,6 +926,22 @@ export default function App() {
                 }}
               />
             </BrandContext.Provider>
+          ) : null}
+          {finder?.kind === 'work' ? (
+            <WorkScreen
+              key={finder.id}
+              api={api}
+              t={t}
+              locale={locale}
+              id={finder.id}
+              place={finder.place}
+              onBack={back}
+              onWork={(id) => openWork(id, finder.place)}
+              onSalon={openSalon}
+              onBook={({ slug, name }, preset) =>
+                setFinderPath([...finderPath, { kind: 'open', slug, name, preset }])
+              }
+            />
           ) : null}
           {finder?.kind === 'salon' ? (
             <SalonScreen

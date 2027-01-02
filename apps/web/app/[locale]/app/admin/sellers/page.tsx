@@ -2,8 +2,9 @@
 
 import type { components } from '@beauty/api-client';
 import { useEffect, useState } from 'react';
+import { usePanelApi } from '@/components/admin/PanelGate';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
-import { api, ApiError } from '@/lib/api';
+import { ApiError } from '@/lib/api';
 import { errorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 
 type Seller = Pick<components['schemas']['Seller'], 'id' | 'name' | 'status' | 'version'> & {
@@ -22,6 +23,7 @@ const path = '/v1/admin/sellers';
 
 export default function SellersPage() {
   const { t } = useI18n();
+  const api = usePanelApi();
   const [sellers, setSellers] = useState<Seller[]>();
   const [error, setError] = useState('');
   useEffect(() => {
@@ -36,7 +38,7 @@ export default function SellersPage() {
     return () => {
       current = false;
     };
-  }, [t]);
+  }, [api, t]);
 
   return (
     <>
@@ -73,6 +75,7 @@ type CatalogRequest = {
 
 function CatalogRequests() {
   const { t } = useI18n();
+  const api = usePanelApi();
   const labels = t.sellerReview;
   const [rows, setRows] = useState<CatalogRequest[]>([]);
   const [busy, setBusy] = useState(false);
@@ -90,7 +93,7 @@ function CatalogRequests() {
     return () => {
       current = false;
     };
-  }, [endpoint, t]);
+  }, [api, endpoint, t]);
 
   async function decide(id: string, status: 'approved' | 'rejected') {
     if (busy) return;
@@ -152,6 +155,7 @@ function CatalogRequests() {
 
 function SellerRow({ seller }: { seller: Seller }) {
   const { t } = useI18n();
+  const api = usePanelApi();
   const labels = t.sellerProfile.statuses;
   const { id, name, organization, profile } = seller;
   const [state, setState] = useState<Pick<Seller, 'status' | 'version'>>(seller);
@@ -291,13 +295,14 @@ function SellerRow({ seller }: { seller: Seller }) {
 
 function History({ id }: { id: string }) {
   const { t, locale } = useI18n();
+  const api = usePanelApi();
   const [entries, setEntries] = useState<Entry[]>();
   const [error, setError] = useState('');
   useEffect(() => {
     api<Entry[]>(path + '/' + id + '/history')
       .then(setEntries)
       .catch((cause) => setError(errorText(t, cause)));
-  }, [id, t]);
+  }, [api, id, t]);
 
   if (error) return <ErrorBox>{error}</ErrorBox>;
   if (!entries) return <Spinner />;

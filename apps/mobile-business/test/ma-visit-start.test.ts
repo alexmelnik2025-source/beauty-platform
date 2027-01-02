@@ -3,6 +3,8 @@ import { atVisitStart } from '../src/screens/VisitScreen';
 
 vi.mock('react-native', () => vi.importActual('react-native-web'));
 vi.mock('expo-image-picker', () => ({}));
+vi.mock('../src/screens/InvibWork', () => ({ VisitInvib: () => null }));
+vi.mock('../src/screens/FinishVisit', () => ({ FinishVisit: () => null }));
 vi.mock('expo-secure-store', () => ({}));
 afterEach(() => vi.useRealTimers());
 

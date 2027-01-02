@@ -680,3 +680,24 @@ it('N29 sends confirmation only after reviewing the excluded visits, including o
     { days, confirmHours },
   ]);
 });
+
+it('N25, N97: takes the empty answer to a complaint and to a work let into InVib', async () => {
+  const fetchFn = vi
+    .fn<(url: string, init?: RequestInit) => Promise<Response>>()
+    .mockResolvedValueOnce(Response.json({ accessToken: 'access', refreshToken: 'refresh' }))
+    .mockResolvedValue(new Response(null, { status: 204 }));
+  const api = new BusinessApi(
+    'https://api.test',
+    { get: async () => null, set: async () => {} },
+    fetchFn,
+  );
+  await api.verifyCode({ email: 'salon@example.com' }, '123456', 'pl');
+  const body = { reviewId: 'bad', reason: 'spam' as const };
+  await expect(api.reportReview(orgId, salonId, body)).resolves.toBeUndefined();
+  await expect(api.approveInvib(orgId, salonId, 'work')).resolves.toBeUndefined();
+  expect(fetchFn.mock.calls.slice(1).map(([url, init]) => [url, init?.method])).toEqual([
+    [`https://api.test${salon}/reports`, 'POST'],
+    [`https://api.test${salon}/invib/works/work/approve`, 'POST'],
+  ]);
+  expect(JSON.parse(String(fetchFn.mock.calls[1]![1]?.body))).toEqual(body);
+});

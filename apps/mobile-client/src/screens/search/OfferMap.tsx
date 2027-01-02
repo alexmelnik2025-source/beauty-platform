@@ -60,9 +60,8 @@ export function OfferMap(props: {
   place: Place | null;
   onPlace: () => Promise<Place | null>;
   skills?: readonly string[];
-  /** The field with its chips, and "Lista". */
+  /** The field with its tabs and chips. */
   header: ReactNode;
-  list: ReactNode;
   onArea: (bounds: MapBounds) => void;
   onTime: (offer: Offer, time: OfferTime) => void;
   onSalon: (offer: Offer) => void;
@@ -305,7 +304,6 @@ export function OfferMap(props: {
               />
             ))}
           </View>
-          {props.list}
         </View>
         {moved ? (
           <Pressable

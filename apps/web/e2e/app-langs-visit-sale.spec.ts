@@ -239,6 +239,7 @@ for (const [locale, t] of [
         );
         expect(visit.paymentMethod).toBe('transfer');
 
+        await checkout.skip.click();
         await button(t.visit.back).click();
         await page.getByRole('tab', { name: t.shop.open, exact: true }).click();
         await openStock(page);

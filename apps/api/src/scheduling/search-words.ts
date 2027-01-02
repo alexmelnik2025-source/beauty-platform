@@ -385,3 +385,44 @@ export const withoutSkills = (q: string): string =>
     .split(/[\s,]+/)
     .filter((word) => word && !offerWords(word).some((w) => w.skill))
     .join(' ');
+
+/** The trades in the order of TRADES, as the sums of empty searches call them. */
+const TOPICS = [
+  'barber',
+  'hairdresser',
+  'nails',
+  'cosmetologist',
+  'brows_lashes',
+  'makeup',
+  'massage',
+  'depilation',
+  'colouring',
+  'styling',
+  'tattoo',
+] as const;
+
+/**
+ * N99: what was searched for, as one name from a closed list. Words nobody knows are only
+ * "other": a name, a phone or an address typed into the field is never kept.
+ */
+export function searchTopic(asked: {
+  q?: string;
+  specialty?: Specialty;
+  skills?: Skill[];
+}): string {
+  const words = asked.q
+    ? plain(asked.q)
+        .split(/[\s,]+/)
+        .filter((word) => word && !LINKS.has(word))
+    : [];
+  const skill = asked.skills?.[0] ?? words.map(skillOf).find((found) => found !== null);
+  if (skill) return skill;
+  if (words.some((word) => begins(BEARD, word))) return 'beard';
+  if (words.some((word) => begins(CUT, word))) return 'haircut';
+  for (const word of words) {
+    const at = trades.findIndex((trade) => begins(trade.stems, word));
+    if (at >= 0) return TOPICS[at]!;
+  }
+  if (asked.specialty) return asked.specialty;
+  return words.length === 0 || anySalon(words.join(' ')) ? 'any' : 'other';
+}

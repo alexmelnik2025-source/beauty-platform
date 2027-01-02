@@ -113,6 +113,12 @@ export const salonReviewsSchema = responseSchema(
           .describe(
             '«Prywatna wiadomość»: true when written only to the salon (listed for owners and managers only, never public); left out otherwise',
           ),
+        hidden: z
+          .literal(true)
+          .optional()
+          .describe(
+            'N97: hidden from clients by the platform after a complaint; left out otherwise',
+          ),
         ...replyFields,
         createdAt: z.string(),
         updatedAt: z.string(),

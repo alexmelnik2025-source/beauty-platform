@@ -72,6 +72,8 @@ vi.mock('../src/screens/search/Conditions', () => ({
   ConditionChips: () => null,
 }));
 vi.mock('../src/screens/search/SearchPanel', () => ({ SearchPanel: () => null }));
+vi.mock('../src/screens/search/ViewTabs', () => ({ ViewTabs: () => null }));
+vi.mock('../src/screens/invib/InvibScreen', () => ({}));
 vi.mock('../src/theme', () => ({
   themedStyles: (styles: () => unknown) => styles(),
   useTheme: vi.fn(),
@@ -170,6 +172,7 @@ async function mount() {
         t,
         onOpen: vi.fn(),
         onTime: vi.fn(),
+        onWork: vi.fn(),
         onBook: vi.fn(),
         history: [],
         onSearched: vi.fn(),

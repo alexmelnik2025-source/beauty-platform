@@ -1,7 +1,7 @@
 {
   "ios": {
     "NSLocationWhenInUseUsageDescription": "Rakendus leiab salongi kaardilt aadressi järgi.",
-    "NSCameraUsageDescription": "Skannige toodete vöötkoode ja tellimuste väljastamisel QR-koode.",
+    "NSCameraUsageDescription": "Skannige toodete vöötkoode ja tellimuste väljastamisel QR-koode. Pildista ka oma töid.",
     "NSPhotoLibraryUsageDescription": "Valige fotod broneerimislehe, meeskonna profiilide, portfooliote, teenuste, toodete ja joogimenüü jaoks."
   }
 }

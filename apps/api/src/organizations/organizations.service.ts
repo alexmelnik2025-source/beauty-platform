@@ -154,7 +154,8 @@ function toOrganization(
 }
 
 function toLocation(
-  location: Location & { drinkMenu?: MenuRow[] },
+  // InVib has settings of its own.
+  { invibReview: _, ...location }: Location & { drinkMenu?: MenuRow[] },
   membership: MembershipContext,
   extra: { legalReady?: boolean; clientShop?: boolean },
 ): LocationResponse {

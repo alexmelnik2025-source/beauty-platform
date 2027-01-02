@@ -273,6 +273,8 @@ describe('a search alert', () => {
     toMinute: null,
     maxPriceGrosze: null,
     currency: null,
+    specialist: null,
+    salon: null,
     status: 'waiting',
     createdAt: '',
     notifiedAt: null,
@@ -284,11 +286,26 @@ describe('a search alert', () => {
     expect(sameAlert(alert, { ...query, fromMinute: 720 })).toBe(false);
     for (const other of [{ staffId: 's' }, { salon: 's' }, { radiusKm: 5 }])
       expect(sameAlert(alert, { ...query, ...other })).toBe(false);
+    const one = {
+      ...alert,
+      specialist: { id: 's', name: 'Anna' },
+      salon: { slug: 'b', name: 'B' },
+    };
+    expect(sameAlert(one, query)).toBe(false);
+    expect(sameAlert(one, { ...query, staffId: 's', salon: 'b' })).toBe(true);
   });
   it('opens its own search', () => {
     expect(searchOfAlert({ ...alert, skills: ['fade'] }, words)).toMatchObject({
       subject: { text: 'x, fade', q: 'x', skills: ['fade'] },
       conditions: { date: '2027-01-02', fromMinute: 1020 },
+    });
+  });
+  it('opens the search of one specialist or inside one salon as it was', () => {
+    const salon = { slug: 'studio', name: 'Studio' };
+    const specialist = { id: 's', name: 'Anna' };
+    expect(searchOfAlert({ ...alert, q: null, specialist, salon }, words)).toMatchObject({
+      subject: { text: 'Anna', staffId: 's' },
+      conditions: { date: '2027-01-02', salon },
     });
   });
 });

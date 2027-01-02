@@ -159,6 +159,7 @@ for (const locale of ['pl', 'de'] as const) {
             page.getByText(`✓ ${v.paid} · ${v.paymentMethods.cash.toLowerCase()}`, { exact: true }),
           ).toBeVisible();
           await expect(open).toHaveCount(0);
+          await visitCheckout(page, locale).skip.tap();
           await page.getByRole('button', { name: v.back, exact: true }).tap();
           await page.getByTestId('calendar-summary-action').tap();
           const panel = page.getByTestId('day-money');

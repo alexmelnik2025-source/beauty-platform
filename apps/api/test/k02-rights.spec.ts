@@ -655,6 +655,7 @@ describe('inside one company', () => {
     `POST ${ORG}/staff-categories`,
     `PUT ${LOC}/daily-report/settings`,
     `PUT ${LOC}/gift-voucher-settings`,
+    `PUT ${LOC}/invib/settings`,
     `PUT ${LOC}/reports/commissions/{staffId}`,
     `PUT ${LOC}/reports/sales-tax-settings`,
     `PUT ${LOC}/reports/vat-settings`,

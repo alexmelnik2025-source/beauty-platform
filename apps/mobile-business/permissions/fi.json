@@ -1,7 +1,7 @@
 {
   "ios": {
     "NSLocationWhenInUseUsageDescription": "Sovellus löytää salongin kartalta osoitteen perusteella.",
-    "NSCameraUsageDescription": "Skannaa tuotteiden viivakoodeja ja QR-koodeja tilausten noudon yhteydessä.",
+    "NSCameraUsageDescription": "Skannaa tuotteiden viivakoodeja ja QR-koodeja tilausten noudon yhteydessä. Kuvaa myös töitäsi.",
     "NSPhotoLibraryUsageDescription": "Valitse kuvat varaussivulle, tiimin profiileihin, portfolioihin, palveluihin, tuotteisiin ja juomalistalle."
   }
 }

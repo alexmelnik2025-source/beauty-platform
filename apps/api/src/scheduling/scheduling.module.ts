@@ -3,10 +3,17 @@ import { PromoCodesController } from './promo-codes.controller';
 import { Module } from '@nestjs/common';
 import { OrganizationsModule } from '../organizations/organizations.module';
 import { OffersController } from '../search/offers.controller';
+import { EmptySearchesService } from '../search/empty-searches.service';
 import { OffersService } from '../search/offers.service';
 import { PeopleService } from '../search/people.service';
 import { SuggestionsService } from '../search/suggestions.service';
 import { VocabularyService } from '../search/vocabulary.service';
+import {
+  PublicInvibController,
+  SalonInvibController,
+  VisitInvibController,
+} from '../invib/invib.controller';
+import { InvibService } from '../invib/invib.service';
 import { AvailabilityService } from './availability.service';
 import { CatalogService } from './catalog.service';
 import { HappyHoursController } from './happy-hours.controller';
@@ -44,6 +51,9 @@ import {
     LocationPhotosController,
     StaffPhotoController,
     PublicPhotosController,
+    PublicInvibController,
+    VisitInvibController,
+    SalonInvibController,
     HappyHoursController,
     PromoCodesController,
     StaffPricesController,
@@ -53,14 +63,16 @@ import {
     ScheduleService,
     AvailabilityService,
     PhotosService,
+    InvibService,
     HappyHoursService,
     SalonTimesService,
     StaffPricesService,
+    EmptySearchesService,
     OffersService,
     PeopleService,
     VocabularyService,
     SuggestionsService,
   ],
-  exports: [AvailabilityService, HappyHoursService, OffersService, PeopleService],
+  exports: [AvailabilityService, HappyHoursService, OffersService, PeopleService, InvibService],
 })
 export class SchedulingModule {}

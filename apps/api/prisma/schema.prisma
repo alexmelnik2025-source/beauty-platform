@@ -344,6 +344,7 @@ enum LoyaltyCouponStatus {
 }
 
 model User {
+  contentReports ContentReport[]
   id              String    @id @default(uuid(7)) @db.Uuid
   /// Stored lower-cased and trimmed.
   email           String    @unique
@@ -364,6 +365,8 @@ model User {
   pushSubscriptions PushSubscription[]
   customerViews     CustomerView[]
 
+  panelAccess PanelAccess?
+
   @@map("app_user")
 }
 
@@ -383,8 +386,85 @@ model Session {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  panel           PanelSession?
+  panelChallenges PanelChallenge[]
+
   @@index([userId])
   @@map("session")
+}
+
+/// N94: the second step of a platform administrator. Kept apart from the salon accounts.
+model PanelAccess {
+  userId         String    @id @map("user_id") @db.Uuid
+  /// Secret of the authenticator app, encrypted (AES-256-GCM); null = not used.
+  appSecret      String?   @map("app_secret")
+  /// The last 30-second step a code was taken from: a code works once.
+  appLastStep    Int       @default(0) @map("app_last_step")
+  /// Wrong answers in a row; after the last one allowed nothing is checked until `lockedUntil`.
+  failedAttempts Int       @default(0) @map("failed_attempts")
+  lockedUntil    DateTime? @map("locked_until") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  passkeys    PanelPasskey[]
+  backupCodes PanelBackupCode[]
+
+  @@map("panel_access")
+}
+
+/// A passkey (Face ID, a security key): only its public key is known here.
+model PanelPasskey {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  credentialId String    @unique @map("credential_id")
+  publicKey    Bytes     @map("public_key")
+  counter      BigInt    @default(0)
+  transports   String[]
+  name         String    @db.VarChar(60)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt   DateTime? @map("last_used_at") @db.Timestamptz(3)
+
+  access PanelAccess @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("panel_passkey")
+}
+
+/// Two one-time codes for a lost phone. Only the hash is stored; a used one is deleted.
+model PanelBackupCode {
+  codeHash String @id @map("code_hash")
+  userId   String @map("user_id") @db.Uuid
+
+  access PanelAccess @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("panel_backup_code")
+}
+
+/// The panel is open on this signed-in device: 12 hours from the second step.
+model PanelSession {
+  sessionId   String   @id @map("session_id") @db.Uuid
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz(3)
+  /// The last second step: a dangerous action needs a fresh one.
+  confirmedAt DateTime @map("confirmed_at") @db.Timestamptz(3)
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@map("panel_session")
+}
+
+/// What a passkey signs, or the secret of an app not confirmed yet (encrypted). Single use.
+model PanelChallenge {
+  sessionId String   @map("session_id") @db.Uuid
+  /// passkey_setup | passkey_check | app_setup
+  purpose   String   @db.VarChar(20)
+  value     String
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@id([sessionId, purpose])
+  @@map("panel_challenge")
 }
 
 /// Single-use tokens sent by email (verification, password reset). Only the hash is stored.
@@ -769,6 +849,9 @@ model PlatformAccessEvent {
 
 /// A salon / branch. Booking settings live here.
 model Location {
+  /// N23: the owner looks at a work after the client's consent, before it is shown.
+  invibReview Boolean     @default(false) @map("invib_review")
+  invibWorks  InvibWork[]
   platformAccess              PlatformAccess[]
   platformAccessEvents        PlatformAccessEvent[]
   warehouse                   Warehouse?
@@ -977,6 +1060,7 @@ model ServiceCategory {
 
 /// A person who performs services at a location. May or may not have a user account.
 model StaffMember {
+  invibWorks InvibWork[]
   /// Only for shared calendar locks and busy intervals across branches.
   calendarPersonId          String?     @map("calendar_person_id") @db.Uuid
   creditedSales             ProductSale[]
@@ -1088,6 +1172,13 @@ model Photo {
   staff          StaffMember?    @relation(fields: [staffId], references: [id], onDelete: Cascade)
   catalogProduct CatalogProduct? @relation(fields: [catalogProductId], references: [id], onDelete: Cascade)
 
+  /// N23: taken off every public page by the platform; the picture itself stays.
+  hiddenAt DateTime?       @map("hidden_at") @db.Timestamptz(3)
+  invib    InvibWork?
+  copies   PhotoCopy[]
+  reports  ContentReport[]
+  case     ContentCase?
+
   @@index([galleryCardId])
   @@index([artistId])
   @@index([locationId])
@@ -1112,6 +1203,154 @@ model VisitPhoto {
   @@index([appointmentId])
   @@index([locationId])
   @@map("visit_photo")
+}
+
+/// N23: smaller copies of a work's photo and its "before" picture, next to the photo itself.
+model PhotoCopy {
+  photoId     String        @map("photo_id") @db.Uuid
+  kind        PhotoCopyKind
+  contentType String        @map("content_type")
+  data        Bytes
+
+  photo Photo @relation(fields: [photoId], references: [id], onDelete: Cascade)
+
+  @@id([photoId, kind])
+  @@map("photo_copy")
+}
+
+enum PhotoCopyKind {
+  small
+  before
+
+  @@map("photo_copy_kind")
+}
+
+/// N23: a work from a visit, shown in InVib and on the specialist's pages only while the client
+/// of that visit agrees. One for a visit; the row outlives the photo, so that a client who
+/// refused is not asked about the same visit again.
+model InvibWork {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  appointmentId  String       @unique @map("appointment_id") @db.Uuid
+  locationId     String       @map("location_id") @db.Uuid
+  staffId        String       @map("staff_id") @db.Uuid
+  photoId        String?      @unique @map("photo_id") @db.Uuid
+  /// The client's account; null = it was deleted, and nothing may be shown.
+  personId       String?      @map("person_id") @db.Uuid
+  /// A key of the ready list of haircuts (src/invib/styles.ts) and of its features.
+  style          String?
+  traits         String[]     @default([])
+  width          Int
+  height         Int
+  consent        InvibConsent @default(draft)
+  /// Which words the client agreed to.
+  consentVersion String?      @map("consent_version")
+  askedAt        DateTime?    @map("asked_at") @db.Timestamptz(3)
+  answeredAt     DateTime?    @map("answered_at") @db.Timestamptz(3)
+  /// The salon's own check, when the owner switched it on; otherwise set with the consent.
+  approvedAt     DateTime?    @map("approved_at") @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  exampleFor  Appointment[] @relation("ExampleWork")
+  location    Location    @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  staff       StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  photo       Photo?      @relation(fields: [photoId], references: [id], onDelete: SetNull)
+  person      Person?     @relation(fields: [personId], references: [id], onDelete: SetNull)
+
+  @@index([approvedAt(sort: Desc), id(sort: Desc)])
+  @@index([locationId])
+  @@index([staffId])
+  @@index([personId])
+  @@map("invib_work")
+}
+
+enum InvibConsent {
+  draft
+  asked
+  given
+  refused
+  withdrawn
+
+  @@map("invib_consent")
+}
+
+/// N23, N97: a complaint about something public. One list for everything; a platform
+/// administrator decides.
+model ContentReport {
+  id               String       @id @default(uuid(7)) @db.Uuid
+  photoId          String?      @map("photo_id") @db.Uuid
+  /// N97: a review of a visit.
+  reviewId         String?      @map("review_id") @db.Uuid
+  /// Whoever complained: an account of the client app,
+  reporterPersonId String?      @map("reporter_person_id") @db.Uuid
+  /// or somebody who manages the salon.
+  reporterUserId   String?      @map("reporter_user_id") @db.Uuid
+  reason           ReportReason
+  text             String?      @db.VarChar(500)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  photo          Photo?       @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  review         VisitReview? @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  reporterPerson Person?      @relation(fields: [reporterPersonId], references: [id], onDelete: SetNull)
+  reporterUser   User?        @relation(fields: [reporterUserId], references: [id], onDelete: SetNull)
+
+  @@unique([photoId, reporterPersonId])
+  @@unique([reviewId, reporterPersonId])
+  @@unique([reviewId, reporterUserId])
+  @@index([reporterPersonId, createdAt])
+  @@index([reporterUserId, createdAt])
+  @@index([createdAt])
+  @@map("content_report")
+}
+
+/// N97: one photo or review somebody complained about, and what the platform decided.
+model ContentCase {
+  id          String            @id @default(uuid(7)) @db.Uuid
+  photoId     String?           @unique @map("photo_id") @db.Uuid
+  reviewId    String?           @unique @map("review_id") @db.Uuid
+  status      ContentCaseStatus @default(open)
+  /// What the salon or the author is told.
+  reason      ReportReason?
+  note        String?           @db.VarChar(500)
+  decidedAt   DateTime?         @map("decided_at") @db.Timestamptz(3)
+  /// The letter about the decision went out.
+  notifiedAt  DateTime?         @map("notified_at") @db.Timestamptz(3)
+  answerUntil DateTime?         @map("answer_until") @db.Timestamptz(3)
+  answer      String?           @db.VarChar(500)
+  answeredAt  DateTime?         @map("answered_at") @db.Timestamptz(3)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  photo  Photo?       @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  review VisitReview? @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@index([status, updatedAt])
+  @@map("content_case")
+}
+
+enum ContentCaseStatus {
+  /// Waits for the platform.
+  open
+  kept
+  /// Hidden; the salon or the author may answer until `answerUntil`.
+  hidden
+  /// Hidden, and the answer waits for the platform.
+  answered
+  /// Stays hidden after the answer.
+  closed
+
+  @@map("content_case_status")
+}
+
+enum ReportReason {
+  no_consent
+  not_own
+  offensive
+  false_content
+  spam
+  other
+
+  @@map("report_reason")
 }
 
 /// N07: private salon records, never part of the client's example photos or portfolio.
@@ -1223,6 +1462,7 @@ model TimeBlock {
   @@index([locationId, startAt])
   @@index([staffId, startAt])
   @@index([locationId, updatedAt])
+  @@index([updatedAt])
   @@index([seriesId])
   @@map("time_block")
 }
@@ -1349,6 +1589,10 @@ model ConsentRecord {
 /// No two held/confirmed rows of one staff member may overlap: enforced by the
 /// exclusion constraint "appointment_no_overlap" (see the migration).
 model Appointment {
+  invibWork      InvibWork?
+  /// N24: the work the client booked from; the specialist sees its photo in the visit.
+  exampleWorkId  String?           @map("example_work_id") @db.Uuid
+  exampleWork    InvibWork?        @relation("ExampleWork", fields: [exampleWorkId], references: [id], onDelete: SetNull)
   recommendation Recommendation?
   autoCompletedAt        DateTime?         @map("auto_completed_at") @db.Timestamptz(3)
   reservedBonusGrosze    Int               @default(0) @map("reserved_bonus_grosze")
@@ -1489,11 +1733,14 @@ model Appointment {
   nextVisitProducts   NextVisitProduct[]
   voucherUses         GiftVoucherUse[]
 
+  @@index([exampleWorkId])
   @@index([locationId, startAt])
   @@index([staffId, startAt])
   @@index([customerId])
   @@index([status, holdExpiresAt])
   @@index([status, endAt])
+  /// N37: search alerts start from what changed.
+  @@index([updatedAt])
   @@map("appointment")
 }
 
@@ -1702,6 +1949,8 @@ model Person {
   favorites   ClientFavorite[]
   favoriteStaff ClientFavoriteStaff[]
   searchAlerts  SearchAlert[]
+  invibWorks    InvibWork[]
+  reports       ContentReport[]
   marketFavorites MarketFavorite[]
   marketFavoriteImports MarketFavoriteImport[]
   market      ClientMarket?
@@ -1936,6 +2185,19 @@ model SearchAlertOffer {
   @@index([staffId])
   @@index([serviceId])
   @@map("search_alert_offer")
+}
+
+/// N99: searches that found nobody, as daily sums kept 24 months. Nothing about the client.
+model EmptySearchDay {
+  day     DateTime @db.Date
+  /// The city of the nearest salon; empty = not known.
+  city    String   @db.VarChar(80)
+  /// From a closed list (`searchTopic`), never the words typed.
+  service String   @db.VarChar(30)
+  count   Int
+
+  @@id([day, city, service])
+  @@map("empty_search_day")
 }
 
 /// One-time 6-digit sign-in code for the client app. Only the hash is stored.
@@ -2509,6 +2771,11 @@ model VisitReview {
   appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
   location    Location    @relation(fields: [locationId], references: [id], onDelete: Cascade)
   staff       StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  /// N97: taken off every public page and out of the public stars by the platform.
+  hiddenAt DateTime?       @map("hidden_at") @db.Timestamptz(3)
+  reports  ContentReport[]
+  case     ContentCase?
 
   @@index([locationId, createdAt])
   @@index([staffId])

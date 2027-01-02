@@ -74,6 +74,7 @@ vi.mock('../src/screens/VisitsScreen', () => ({
     createElement(LanguageRow, { locale, label: t.language, onLocale }),
 }));
 vi.mock('../src/screens/SalonScreen', () => ({ SalonScreen: vi.fn(() => null) }));
+vi.mock('../src/screens/invib/WorkScreen', () => ({ WorkScreen: () => null }));
 vi.mock('../src/screens/CatalogScreen', () => ({ CatalogScreen: () => null }));
 vi.mock('../src/screens/ShopScreen', () => ({ ShopScreen: () => null }));
 vi.mock('../src/screens/OpenBooking', () => ({ OpenBooking: () => null }));
