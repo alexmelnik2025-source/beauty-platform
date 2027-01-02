@@ -15,6 +15,8 @@ it.each([
   [{ registrationCountry: 'DE' }, 'pending'],
 ] as const)('saves %j and audits the resulting seller status %s', async (changes, status) => {
   const tx = {
+    $queryRaw: vi.fn(),
+    $executeRaw: vi.fn(),
     seller: {
       findFirst: vi
         .fn()
@@ -41,6 +43,8 @@ it.each([
     where: { organizationId: 'org', id: 'shop', version: 1, status: 'verified' },
     data: { status, version: { increment: 1 } },
   });
+  // The offers leave the Market only together with the approval.
+  expect(tx.$executeRaw).toHaveBeenCalledTimes(status === 'verified' ? 0 : 1);
   expect(tx.sellerProfile.upsert).toHaveBeenCalledWith(
     expect.objectContaining({
       where: { sellerId: 'shop' },

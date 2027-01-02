@@ -5,7 +5,7 @@ import type { MembershipContext } from '../../common/request-context';
 import type { ShopIntegration, ShopSyncRun, ShopSyncTrigger } from '../../generated/prisma/client';
 import { LocationAccessService } from '../../organizations/location-access.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { cardIdsByEan, eanCards } from '../catalog-ean';
+import { eanCards } from '../catalog-ean';
 import { offerFields } from '../import-fields';
 import { productMarket } from '../country-settings';
 import {
@@ -41,6 +41,7 @@ import {
   productConflict,
   reviewBaseProduct,
   sellerMarket,
+  sellerPreview,
   stockMoved,
   upsertSellerProduct,
 } from './seller-products';
@@ -346,15 +347,8 @@ export class ShopIntegrationsService {
       query.page,
     );
     const refs = listed.map((p) => baseRef(integration.inventoryId, p.id));
-    const [imported, cardOf, reviews] = await Promise.all([
-      this.prisma.product.findMany({
-        where: { locationId, externalRef: { in: refs } },
-        select: { id: true, externalRef: true, catalogProductId: true },
-      }),
-      cardIdsByEan(
-        this.prisma,
-        listed.map((p) => normalEan(p.ean)),
-      ),
+    const [preview, reviews] = await Promise.all([
+      sellerPreview(this.prisma, locationId, listed, (p) => baseRef(integration.inventoryId, p.id)),
       this.prisma.$queryRaw<{ ref: string; ean: string; name: string }[]>`
         SELECT evidence->>'key' AS ref, ean, evidence->>'name' AS name
         FROM catalog_request
@@ -365,25 +359,21 @@ export class ShopIntegrationsService {
     const reviewKey = (ref: string, ean: string | null, name: string) =>
       JSON.stringify([ref, ean, cut(name, 120)]);
     const pending = new Set(reviews.map((r) => reviewKey(r.ref, r.ean, r.name)));
-    const byRef = new Map(imported.map((p) => [p.externalRef, p]));
     return {
       page: query.page,
       hasMore: listed.length >= BASE_PAGE_SIZE,
       // Base may list one product under two keys: the seller ticks it once.
-      products: [...new Map(listed.map((p) => [p.id, p])).values()].map((p: BaseListedProduct) => {
-        const ref = baseRef(integration.inventoryId, p.id);
-        const mine = byRef.get(ref);
-        const ean = normalEan(p.ean);
+      products: [...new Map(listed.map((p) => [p.id, p])).values()].map((p) => {
+        const offer = preview(p);
+        const key = reviewKey(baseRef(integration.inventoryId, p.id), offer.ean, p.name);
         return {
           externalId: p.id,
           name: p.name,
-          ean,
+          ...offer,
           sku: p.sku,
           priceGrosze: toGrosze(p.prices[integration.priceGroupId]),
           stock: toStock(p.stock, integration.warehouseId),
-          ...(pending.has(reviewKey(ref, ean, p.name)) ? { nameReviewPending: true } : {}),
-          importedProductId: mine?.id ?? null,
-          catalogProductId: mine?.catalogProductId ?? cardOf(ean),
+          ...(pending.has(key) ? { nameReviewPending: true } : {}),
         };
       }),
     };
@@ -498,7 +488,7 @@ export class ShopIntegrationsService {
           brand: product.manufacturerId
             ? cut(makers.get(product.manufacturerId) ?? '', 60) || null
             : null,
-          ean: normalEan(product.ean),
+          ean: product.ean,
           description: plainText(product.description, 2000),
           priceGrosze,
           stockQuantity: withOpenOrders(
@@ -740,6 +730,7 @@ export class ShopIntegrationsService {
             },
           });
           if (!current) return false;
+          // A mistyped code is no reason to stop the price and stock of a linked product.
           const ean = normalEan(found?.ean ?? null);
           if (found && ean && current.catalogProductId) {
             const matches = await eanCards(tx, ean);

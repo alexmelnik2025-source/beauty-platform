@@ -28,7 +28,7 @@ const GOOGLE = `<?xml version="1.0" encoding="UTF-8"?>
   <g:description>Mocne &lt;b&gt;utrwalenie&lt;/b&gt;</g:description>
   <g:price>69.99 PLN</g:price>
   <g:sale_price>59.00 PLN</g:sale_price>
-  <g:gtin>0859104005020</g:gtin>
+  <g:gtin>0859104005028</g:gtin>
   <g:brand>Reuzel</g:brand>
   <g:availability>out_of_stock</g:availability>
   <g:image_link>https://example.com/p.jpg</g:image_link>
@@ -84,7 +84,7 @@ describe('Reading product files', () => {
       {
         key: 'RZ-1',
         name: 'Reuzel Pink Pomade & więcej',
-        ean: '0859104005020',
+        ean: '0859104005028',
         sku: null,
         brand: 'Reuzel',
         price: 59,
@@ -707,10 +707,10 @@ describe('Importing from a file (…/shop/integrations/feed)', () => {
     const other = await signUp(ctx, 'other@example.com');
     const second = await createOrgWithLocation(ctx, other, 'Inny');
     const card = await ctx.prisma.catalogProduct.create({
-      data: { name: 'Original', ean: '0859104005020', createdByLocationId: second.locationId },
+      data: { name: 'Original', ean: '0859104005028', createdByLocationId: second.locationId },
     });
     const csv =
-      'SKU;Name;EAN;Price;Image\nA;Oil;0859104005020;10;\nC;Oil;0859104005020;10;\nB;Comb;;20;https://127.0.0.1/p.jpg';
+      'SKU;Name;EAN;Price;Image\nA;Oil;0859104005028;10;\nC;Oil;0859104005028;10;\nB;Comb;;20;https://127.0.0.1/p.jpg';
     const preview = await send(csv).expect(201);
     const url = `${feedBase}/${preview.body.feedId}/import`;
     const items = [{ key: 'A' }, { key: 'C' }, { key: 'B' }];
@@ -739,7 +739,7 @@ describe('Importing from a file (…/shop/integrations/feed)', () => {
       .expect(200);
     expect(imported.body).toMatchObject({ created: 1, cardsCreated: 1, photosAdded: 1 });
     const card = await ctx.prisma.catalogProduct.findFirstOrThrow({
-      where: { ean: '0859104005020' },
+      where: { ean: '0859104005028' },
       include: { photo: { select: { contentType: true, sizeBytes: true } } },
     });
     expect(card.photo).toEqual({ contentType: 'image/png', sizeBytes: PNG.length });
