@@ -138,6 +138,27 @@ async function openNotification(state: string, data: Record<string, string>) {
     return;
   }
   await mount();
+  if (state === 'signed out') {
+    await act(async () => tab().onSelect('profile'));
+    await act(async () => {
+      await account().onSignOut();
+    });
+    expect(SignInForm).toHaveBeenCalled();
+    expect(mockRemove).toHaveBeenCalledTimes(1);
+    jest.mocked(VisitsScreen).mockClear();
+
+    // Expo retains a tap while the signed-out app has no active listener.
+    mockInitial = response;
+    await act(async () => mockTap(response));
+    expect(mockInitial).toBe(response);
+    expect(visits()).toHaveLength(0);
+    expect(VisitScreen).not.toHaveBeenCalled();
+    expect(VisitsScreen).not.toHaveBeenCalled();
+
+    await login('first');
+    expect(mockInitial).toBeNull();
+    return;
+  }
   expect(tab().selected).toBe('home');
   await act(async () => {
     if (state === 'background') {
@@ -148,28 +169,54 @@ async function openNotification(state: string, data: Record<string, string>) {
   });
 }
 
-for (const state of ['closed', 'background', 'foreground']) {
-  it.each(['client_confirmation', 'client_rescheduled', 'client_cancelled'])(
-    state + ': opens the requested visit on a %s tap',
-    async (type) => {
-      const appointmentId = 'visit-' + type;
-      request.mockImplementation(async (url) =>
-        Response.json(
-          String(url).endsWith('/appointments/' + appointmentId) ? { id: appointmentId } : person,
-        ),
-      );
-      await openNotification(state, { type, appointmentId });
-      expect(visits()).toHaveLength(1);
-      expect(jest.mocked(VisitScreen).mock.calls.at(-1)?.[0].visit.id).toBe(appointmentId);
-    },
-  );
+// N126: cover every CLIENT_PUSH_TYPES destination through the app and Expo response listener.
+for (const state of ['closed', 'background', 'foreground', 'signed out']) {
+  it.each([
+    'client_confirmation',
+    'client_awaiting_approval',
+    'client_reminder_days',
+    'client_reminder',
+    'client_rescheduled',
+    'client_changed',
+    'client_cancelled',
+    'visit_summary',
+  ])(state + ': opens the requested visit on a %s tap', async (type) => {
+    const appointmentId = 'visit-' + type;
+    request.mockImplementation(async (url) =>
+      Response.json(
+        String(url).endsWith('/appointments/' + appointmentId) ? { id: appointmentId } : person,
+      ),
+    );
+    await openNotification(state, { type, appointmentId });
+    expect(visits()).toHaveLength(1);
+    if (state === 'signed out') {
+      expect(new Headers(visits()[0]![1]?.headers).get('authorization')).toBe('Bearer renewed');
+    }
+    expect(jest.mocked(VisitScreen).mock.calls.at(-1)?.[0].visit.id).toBe(appointmentId);
+  });
 
-  it(state + ': opens wallet vouchers for a paid voucher order', async () => {
-    await openNotification(state, { type: 'voucher_paid', organizationId: 'salon' });
-    expect(account()).toMatchObject({ section: 'profile', initialWallet: 'vouchers' });
+  it(state + ': opens the requested waitlist offer', async () => {
+    await openNotification(state, { type: 'waitlist_offer', waitlistEntryId: 'offer-126' });
+    expect(account()).toMatchObject({
+      section: 'visits',
+      offerEntryId: 'offer-126',
+      visible: true,
+    });
     expect(visits()).toHaveLength(0);
   });
 
+  it.each([
+    ['birthday_gift', 'bonuses'],
+    ['referral_reward', 'bonuses'],
+    ['voucher_paid', 'vouchers'],
+  ])(state + ': opens the wallet for %s', async (type, initialWallet) => {
+    await openNotification(state, { type, organizationId: 'salon' });
+    expect(account()).toMatchObject({ section: 'profile', initialWallet, visible: true });
+    expect(visits()).toHaveLength(0);
+  });
+}
+
+for (const state of ['closed', 'background', 'foreground']) {
   it(state + ': ignores a staff shop order even with a visit reference', async () => {
     await openNotification(state, {
       type: 'shop.order_new',
