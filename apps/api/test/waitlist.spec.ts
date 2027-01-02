@@ -48,7 +48,13 @@ afterEach(() => {
 
 beforeEach(async () => {
   // Always start in the salon's delivery window, ahead of the database clock for real holds.
-  vi.useFakeTimers({ toFake: ['Date'], now: zonedToInstant(dayAhead(1), 12 * 60, TZ) });
+  // It runs on: what happens later is later in the queues too.
+  vi.useFakeTimers({
+    toFake: ['Date'],
+    now: zonedToInstant(dayAhead(1), 12 * 60, TZ),
+    shouldAdvanceTime: true,
+    advanceTimeDelta: 1,
+  });
   await resetState(ctx);
   owner = await signUp(ctx, 'owner@example.com');
   const org = await createOrgWithLocation(ctx, owner, 'Barber');
@@ -165,7 +171,22 @@ function leaveToken(email: string): string {
   return match[1];
 }
 
+/** The queue runs on the database clock: what is due on the test's clock is due there too. */
+async function drain() {
+  await ctx.prisma
+    .$executeRaw`UPDATE notification_outbox SET next_attempt_at = now() - (${new Date()} - next_attempt_at)
+    WHERE status = 'pending' AND next_attempt_at <= ${new Date()}`;
+  return outbox.drain();
+}
+
 describe('N30: waiting list delivery', () => {
+  // Exact moments: here the clock stands still.
+  beforeEach(() => {
+    const now = Date.now();
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date'], now });
+  });
+
   it.each([0, 30])(
     'rechecks a queued message at closing and at opening (hold %i)',
     async (minutes) => {
@@ -179,7 +200,7 @@ describe('N30: waiting list delivery', () => {
       expect(await waitlist.sweep()).toBe(1);
 
       vi.setSystemTime(zonedToInstant(today, 21 * 60, TZ));
-      await outbox.drain();
+      await drain();
       expect(ctx.mail.allTo(ANNA)).toHaveLength(1);
       expect(leaveToken(ANNA)).toBeTruthy();
       expect(await ctx.prisma.waitlistEntry.findFirstOrThrow()).toMatchObject({
@@ -195,7 +216,7 @@ describe('N30: waiting list delivery', () => {
       vi.setSystemTime(zonedToInstant(day, 8 * 60, TZ));
       expect(await waitlist.sweep()).toBe(1);
       vi.setSystemTime(Date.now() + 7 * 60_000);
-      await outbox.drain();
+      await drain();
       expect(ctx.mail.allTo(ANNA)).toHaveLength(2);
       expect(ctx.mail.lastTo(ANNA)!.text).toContain('09:00');
       if (minutes) {
@@ -226,7 +247,7 @@ describe('N30: waiting list delivery', () => {
     expect(await waitlist.sweep(zonedToInstant(day, 480, TZ))).toBe(0);
     await cancelVisit(replacement);
     expect(await waitlist.sweep(zonedToInstant(day, 540, TZ))).toBe(0);
-    await outbox.drain();
+    await drain();
     expect(ctx.mail.allTo(ANNA)).toHaveLength(1);
   });
 });
@@ -236,7 +257,7 @@ describe('waiting list', () => {
     const day = dayAhead(2);
     const visit = await fillDay(day);
     await join(day).expect(201);
-    await outbox.drain();
+    await drain();
     const token = leaveToken(ANNA);
     await cancelVisit(visit);
     const { body: hold } = await ctx
@@ -301,7 +322,7 @@ describe('waiting list', () => {
     ]);
     expect(responses.map((r) => r.body.alreadyWaiting).sort()).toEqual([false, true]);
     expect(await ctx.prisma.waitlistEntry.count()).toBe(1);
-    await outbox.drain();
+    await drain();
     expect(ctx.mail.allTo(ANNA)).toHaveLength(1);
   });
 
@@ -319,10 +340,10 @@ describe('waiting list', () => {
     const day = dayAhead(2);
     const visit = await fillDay(day);
     await join(day, ANNA, { phone: '+48600111222' }).expect(201);
-    await outbox.drain();
+    await drain();
     await cancelVisit(visit);
     expect(await waitlist.sweep()).toBe(1);
-    await outbox.drain();
+    await drain();
     const entry = await ctx.prisma.waitlistEntry.findFirstOrThrow({ where: { status: 'offered' } });
     return { day, entry, url: `/v1/public/waitlist-offers/${offerTokenOf(ANNA)}` };
   }
@@ -404,7 +425,7 @@ describe('waiting list', () => {
 
     const joined = await join(day).expect(201);
     expect(joined.body).toEqual({ date: day, status: 'waiting', alreadyWaiting: false });
-    await outbox.drain();
+    await drain();
     const welcome = ctx.mail.lastTo(ANNA)!;
     expect(welcome.subject).toBe('Jesteś na liście oczekujących');
     expect(welcome.text).toContain('Strzyżenie u Kasia (Barber Centrum)');
@@ -420,7 +441,7 @@ describe('waiting list', () => {
     });
     // Asking again does not add a second entry or a second email.
     expect((await join(day).expect(201)).body.alreadyWaiting).toBe(true);
-    await outbox.drain();
+    await drain();
     expect(ctx.mail.allTo(ANNA)).toHaveLength(1);
 
     // Nothing is free yet.
@@ -434,7 +455,7 @@ describe('waiting list', () => {
       .send({ version: visit.version, reason: 'Choroba' })
       .expect(200);
     expect(await waitlist.sweep()).toBe(1);
-    await outbox.drain();
+    await drain();
     const free = ctx.mail.lastTo(ANNA)!;
     expect(free.subject).toBe('Zwolnił się termin: Barber Centrum');
     expect(free.text).toContain('Wolne godziny: 09:00');
@@ -458,7 +479,7 @@ describe('waiting list', () => {
 
     const joined = await join(day).expect(201);
     expect(joined.body).toEqual({ date: day, status: 'waiting', alreadyWaiting: false });
-    await outbox.drain();
+    await drain();
     const welcome = ctx.mail.lastTo(ANNA)!;
     expect(welcome.subject).toBe('Jesteś na liście oczekujących');
     expect(welcome.text).toContain('Strzyżenie u Kasia (Barber Centrum)');
@@ -474,7 +495,7 @@ describe('waiting list', () => {
     });
     // Asking again does not add a second entry or a second email.
     expect((await join(day).expect(201)).body.alreadyWaiting).toBe(true);
-    await outbox.drain();
+    await drain();
     expect(ctx.mail.allTo(ANNA)).toHaveLength(1);
 
     // Nothing is free yet.
@@ -482,12 +503,12 @@ describe('waiting list', () => {
 
     // Bob asks later: he is second in the queue.
     await join(day, BOB, { phone: '+48600222333' }).expect(201);
-    await outbox.drain();
+    await drain();
 
     // The salon cancels the visit: the time is held for Anna (first) for 15 minutes.
     await cancelVisit(visit);
     expect(await waitlist.sweep()).toBe(1);
-    await outbox.drain();
+    await drain();
     const offer = ctx.mail.lastTo(ANNA)!;
     expect(offer.subject).toBe('Termin czeka na Ciebie: Barber Centrum');
     expect(offer.text).toContain('Strzyżenie u Kasia (Barber Centrum)');
@@ -550,7 +571,7 @@ describe('waiting list', () => {
     });
     expect(booked).toHaveLength(1);
     expect(booked[0]!.customer).toMatchObject({ email: ANNA, phone: '+48600111222' });
-    await outbox.drain();
+    await drain();
     expect(ctx.mail.lastTo(ANNA)!.subject).not.toContain('Termin czeka');
     expect(ctx.mail.lastTo(ANNA)!.text).toContain('/pl/m/');
     // Bob was never offered anything; the day is full again.
@@ -604,7 +625,7 @@ describe('waiting list', () => {
     await join(day, ANNA, { phone: '+48600111222' }).expect(201);
     await cancelVisit(visit);
     expect(await waitlist.sweep()).toBe(1);
-    await outbox.drain();
+    await drain();
     await ctx
       .http()
       .post(`/v1/public/waitlist-offers/${offerTokenOf(ANNA)}/accept`)
@@ -615,7 +636,7 @@ describe('waiting list', () => {
     });
     // The time is Anna's, but the salon accepts the visit first.
     expect(booked.approvalRequestedAt).not.toBeNull();
-    await outbox.drain();
+    await drain();
     expect(ctx.mail.lastTo(ANNA)!.subject).toContain('Rezerwacja czeka na potwierdzenie salonu');
   });
 
@@ -665,7 +686,7 @@ describe('waiting list', () => {
     await join(day, BOB, { phone: '+48600222333' }).expect(201);
     await cancelVisit(visit);
     expect(await waitlist.sweep()).toBe(1);
-    await outbox.drain();
+    await drain();
     const refused = await ctx
       .http()
       .post(`/v1/public/waitlist-offers/${offerTokenOf(ANNA)}/accept`)
@@ -684,7 +705,7 @@ describe('waiting list', () => {
     expect(await ctx.prisma.appointment.count({ where: { locationId, status: 'held' } })).toBe(0);
     // … and the next sweep offers it to Bob straight away.
     expect(await waitlist.sweep()).toBe(1);
-    await outbox.drain();
+    await drain();
     expect(ctx.mail.lastTo(BOB)!.subject).toContain('Termin czeka');
   });
 
@@ -696,7 +717,7 @@ describe('waiting list', () => {
     await join(day, BOB, { phone: '+48600222333' }).expect(201);
     await cancelVisit(visit);
     expect(await waitlist.sweep()).toBe(1);
-    await outbox.drain();
+    await drain();
     const annaOffer = offerTokenOf(ANNA);
     expect(
       (await ctx.http().get(`/v1/public/waitlist-offers/${annaOffer}`).expect(200)).body,
@@ -704,7 +725,7 @@ describe('waiting list', () => {
 
     // 16 minutes later Anna has not answered: the time goes to Bob.
     expect(await waitlist.sweep(Date.now() + 16 * 60_000)).toBe(1);
-    await outbox.drain();
+    await drain();
     expect(ctx.mail.lastTo(BOB)!.subject).toBe('Termin czeka na Ciebie: Barber Centrum');
     expect(
       (await ctx.http().get(`/v1/public/waitlist-offers/${annaOffer}`).expect(200)).body.status,
@@ -747,7 +768,7 @@ describe('waiting list', () => {
     const day = dayAhead(5);
     const visit = await fillDay(day);
     await join(day, ANNA).expect(201);
-    await outbox.drain();
+    await drain();
     await cancelVisit(visit);
     expect(await waitlist.sweep()).toBe(1);
     const list = await ctx.http().get(`${base}/waitlist`).set(owner.auth).expect(200);
@@ -762,7 +783,7 @@ describe('waiting list', () => {
     expect(await ctx.prisma.appointment.count({ where: { locationId, status: 'held' } })).toBe(0);
     // The offer email (sent after leaving) is not sent any more.
     const before = ctx.mail.allTo(ANNA).length;
-    await outbox.drain();
+    await drain();
     expect(ctx.mail.allTo(ANNA)).toHaveLength(before);
     expectError((await join(day, BOB).expect(409)).body, 'SLOTS_AVAILABLE');
   });
@@ -771,7 +792,7 @@ describe('waiting list', () => {
     const day = dayAhead(2);
     const visit = await fillDay(day);
     await join(day, BOB).expect(201);
-    await outbox.drain();
+    await drain();
     const token = leaveToken(BOB);
     const left = await ctx.http().post(`/v1/public/waitlist/${token}/cancel`).expect(200);
     expect(left.body.status).toBe('cancelled');
@@ -815,7 +836,7 @@ describe('waiting list', () => {
     await join(d4, ANNA, { phone: '+48 600 111 222' }).expect(201);
     await join(d2, BOB, { name: 'Bob Brown', staffId: undefined }).expect(201);
     await join(d2, 'carol@example.com', { name: 'Carol' }).expect(201);
-    await outbox.drain();
+    await drain();
     // Carol leaves from her email: she is not listed any more.
     await ctx
       .http()
@@ -859,7 +880,7 @@ describe('waiting list', () => {
       .expect(200);
     expect(removed.body.status).toBe('cancelled');
     await ctx.http().post(`${base}/waitlist/${bob}/remove`).set(owner.auth).expect(200);
-    await outbox.drain();
+    await drain();
     expect(ctx.mail.allTo(BOB)).toHaveLength(sent);
     const after = await ctx.http().get(`${base}/waitlist`).set(owner.auth).expect(200);
     expect(after.body.items.map((e: { name: string }) => e.name)).toEqual(['Anna Kowalska']);
@@ -979,7 +1000,7 @@ describe('waiting list in the client app (51)', () => {
       ).body,
       'SLOTS_AVAILABLE',
     );
-    await outbox.drain();
+    await drain();
     expect(ctx.mail.lastTo(ANNA)?.subject).toBe('Jesteś na liście oczekujących');
     // Bob (booking page) is not shown to Anna.
     await join(d3, BOB).expect(201);
@@ -1067,7 +1088,7 @@ describe('waiting list in the client app (51)', () => {
       [ANNA, false],
       [BOB, false],
     ]);
-    await outbox.drain();
+    await drain();
     // The "you are on the list" email says the time will be held for her to confirm.
     const welcome = ctx.mail.lastTo(ANNA)!;
     expect(welcome.subject).toBe('Jesteś na liście oczekujących');
@@ -1083,7 +1104,7 @@ describe('waiting list in the client app (51)', () => {
     expect(await ctx.prisma.appointment.count({ where: { locationId, status: 'held' } })).toBe(1);
     const entry = await ctx.prisma.waitlistEntry.findFirstOrThrow({ where: { email: ANNA } });
     expect(entry.status).toBe('offered');
-    await outbox.drain();
+    await drain();
     expect(ctx.mail.lastTo(ANNA)!.subject).toBe('Termin czeka na Ciebie: Barber Centrum');
 
     // An old entry that asked for automatic booking (before 08.12.2026) gets an offer too.
@@ -1178,7 +1199,7 @@ describe('waiting list: "od – do" and confirming a held time (owner 08.12.2026
     ]) {
       await join(day, 'carol@example.com', bad).expect(400);
     }
-    await outbox.drain();
+    await drain();
     expect(ctx.mail.lastTo(ANNA)!.text).toContain('12:00–19:00');
     const shown = await ctx
       .http()
@@ -1193,7 +1214,7 @@ describe('waiting list: "od – do" and confirming a held time (owner 08.12.2026
     // 13:00 frees up: inside the window, held for her 30 minutes (new salons hold 30).
     await cancelVisit(one);
     expect(await waitlist.sweep()).toBe(1);
-    await outbox.drain();
+    await drain();
     const offer = ctx.mail.lastTo(ANNA)!;
     expect(offer.subject).toBe('Termin czeka na Ciebie: Barber Centrum');
     expect(offer.text).toContain('godz. 13:00');
@@ -1332,7 +1353,7 @@ describe('waiting list: "od – do" and confirming a held time (owner 08.12.2026
       .set(bob)
       .send({ ...body, name: 'Bob' })
       .expect(201);
-    await outbox.drain();
+    await drain();
     ctx.clientPush.clear();
     const mine = await ctx.http().get('/v1/client/waitlist').set(anna).expect(200);
     expect(mine.body.items[0]).toMatchObject({
@@ -1362,7 +1383,7 @@ describe('waiting list: "od – do" and confirming a held time (owner 08.12.2026
     expect(await ctx.prisma.appointment.count({ where: { locationId, status: 'confirmed' } })).toBe(
       0,
     );
-    await outbox.drain();
+    await drain();
     // The push: «Zwolnił się termin {day}, {time} — potwierdź w ciągu 30 min».
     const pushes = ctx.clientPush.to(PHONE_TOKEN);
     expect(pushes).toHaveLength(1);
@@ -1458,7 +1479,7 @@ describe('waiting list: "od – do" and confirming a held time (owner 08.12.2026
     expect(
       (await ctx.prisma.waitlistEntry.findUniqueOrThrow({ where: { id: annaId } })).status,
     ).toBe('offered');
-    await outbox.drain();
+    await drain();
     expect(ctx.mail.lastTo(ANNA)!.text).toContain('przez 30 minut');
     // 29 minutes: still Anna's.
     expect(await waitlist.sweep(Date.now() + 29 * 60_000)).toBe(0);
@@ -1480,7 +1501,7 @@ describe('waiting list: "od – do" and confirming a held time (owner 08.12.2026
     const bobNow = await ctx.http().get('/v1/client/waitlist').set(bob).expect(200);
     expect(bobNow.body.items[0]).toMatchObject({ id: bobId, status: 'offered' });
     expect(bobNow.body.items[0].offer.time).toBe('09:00');
-    await outbox.drain();
+    await drain();
     expect(ctx.mail.lastTo(BOB)!.subject).toBe('Termin czeka na Ciebie: Barber Centrum');
 
     // Bob says no in the app: the time is released; he stays on the list (no "Wypisz się").

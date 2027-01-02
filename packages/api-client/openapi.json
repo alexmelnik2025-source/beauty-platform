@@ -15224,6 +15224,142 @@
         ]
       }
     },
+    "/v1/client/market/favorites": {
+      "get": {
+        "operationId": "MarketFavoritesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketFavorites"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "My saved product keys across all markets",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/market/favorites/{key}": {
+      "put": {
+        "operationId": "MarketFavoritesController_add",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save a product in my account",
+        "tags": [
+          "client app"
+        ]
+      },
+      "delete": {
+        "operationId": "MarketFavoritesController_remove",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Forget a saved product, even if no longer available",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/market/favorites/import": {
+      "post": {
+        "operationId": "MarketFavoritesController_importGuest",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "importId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "description": "Reuse the same id when retrying a guest list import"
+                  },
+                  "ids": {
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^(?:catalog-)?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+                      "description": "catalog-UUID for a shared card or UUID for a standalone salon product"
+                    }
+                  }
+                },
+                "required": [
+                  "importId",
+                  "ids"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Merge a guest list once, skipping unavailable products",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
     "/v1/client/shop/orders": {
       "get": {
         "operationId": "ClientShippingController_list",
@@ -44500,6 +44636,23 @@
         },
         "required": [
           "error"
+        ],
+        "additionalProperties": false
+      },
+      "MarketFavorites": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(?:catalog-)?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$",
+              "description": "catalog-UUID for a shared card or UUID for a standalone salon product"
+            }
+          }
+        },
+        "required": [
+          "ids"
         ],
         "additionalProperties": false
       },

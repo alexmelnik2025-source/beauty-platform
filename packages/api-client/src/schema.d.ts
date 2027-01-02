@@ -3289,6 +3289,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/client/market/favorites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My saved product keys across all markets */
+        get: operations["MarketFavoritesController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/market/favorites/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save a product in my account */
+        put: operations["MarketFavoritesController_add"];
+        post?: never;
+        /** Forget a saved product, even if no longer available */
+        delete: operations["MarketFavoritesController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/market/favorites/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Merge a guest list once, skipping unavailable products */
+        post: operations["MarketFavoritesController_importGuest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/client/shop/orders": {
         parameters: {
             query?: never;
@@ -10734,6 +10786,9 @@ export interface components {
                     confirmed: boolean;
                 } | null;
             };
+        };
+        MarketFavorites: {
+            ids: string[];
         };
         MasterPickOptions: {
             shared: boolean;
@@ -21041,6 +21096,91 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ClientMarketingPreference"];
                 };
+            };
+        };
+    };
+    MarketFavoritesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketFavorites"];
+                };
+            };
+        };
+    };
+    MarketFavoritesController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MarketFavoritesController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MarketFavoritesController_importGuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description Reuse the same id when retrying a guest list import
+                     */
+                    importId: string;
+                    ids: string[];
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
