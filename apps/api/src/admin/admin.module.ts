@@ -3,6 +3,7 @@ import { LocationReviewController } from './location-review.controller';
 import { Module } from '@nestjs/common';
 import { BookingModule } from '../booking/booking.module';
 import { AdminOutboxController } from './admin.controller';
+import { PanelController } from './panel.controller';
 import { PlatformAdminGuard } from './platform-admin.guard';
 import { SellerReviewController } from './seller-review.controller';
 
@@ -11,6 +12,7 @@ import { SellerReviewController } from './seller-review.controller';
   controllers: [
     CosmeticsReviewController,
     AdminOutboxController,
+    PanelController,
     LocationReviewController,
     SellerReviewController,
   ],

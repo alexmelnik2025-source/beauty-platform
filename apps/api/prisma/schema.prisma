@@ -3163,3 +3163,11 @@ model ShiftSettlement {
   @@id([locationId, date, staffId])
   @@map("shift_settlement")
 }
+
+/// Single timestamp written by scripts/backup.sh after a successful dump.
+model BackupStatus {
+  id          Boolean  @id @default(true)
+  completedAt DateTime @map("completed_at") @db.Timestamptz(3)
+
+  @@map("backup_status")
+}

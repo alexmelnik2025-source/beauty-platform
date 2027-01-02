@@ -72,6 +72,9 @@ it('limits all platform reads and decisions to platform administrators', async (
   const block = { version: 2, status: 'blocked', reason: 'Wrong number' };
 
   const actions = [
+    ['get', base + '/salons'],
+    ['get', base + '/salons/' + locationId],
+    ['get', base + '/system'],
     ['get', outbox],
     ['get', outbox + '/failed'],
     ['post', outbox + '/retry', retry],

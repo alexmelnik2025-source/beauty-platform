@@ -5717,6 +5717,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/salons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Salon activity by location, including reasons to call */
+        get: operations["PanelController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/salons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Salon activity card */
+        get: operations["PanelController_card"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Database, email queue and last successful backup */
+        get: operations["PanelController_system"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/locations/currency-review": {
         parameters: {
             query?: never;
@@ -10606,6 +10657,89 @@ export interface components {
             oldestDueSeconds: number;
             failed: number;
             sentLast24h: number;
+        };
+        PanelSalon: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            city: string;
+            nip: string | null;
+            /** Format: date-time */
+            registeredAt: string;
+            /**
+             * Format: date-time
+             * @description Start of the first completed online visit
+             */
+            firstOnlineVisitAt: string | null;
+            /**
+             * Format: date-time
+             * @description Last sign-in by a current member with access to this location
+             */
+            lastLoginAt: string | null;
+            /** @description Completed visits in rolling 7-day periods, oldest first */
+            weeklyVisits: number[];
+            visits28d: number;
+            onlineBookingEnabled: boolean;
+            /**
+             * @description Booking off takes precedence. New means no completed visits yet.
+             * @enum {string}
+             */
+            status: "new" | "active" | "booking_off";
+            /** @description Week 4 at most half of week 1 (when week 1 was nonzero), no team login for 10 days, or booking off */
+            callReasons: ("visits_halved" | "no_login_10d" | "booking_off")[];
+        };
+        PanelSalonList: {
+            items: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                city: string;
+                nip: string | null;
+                /** Format: date-time */
+                registeredAt: string;
+                /**
+                 * Format: date-time
+                 * @description Start of the first completed online visit
+                 */
+                firstOnlineVisitAt: string | null;
+                /**
+                 * Format: date-time
+                 * @description Last sign-in by a current member with access to this location
+                 */
+                lastLoginAt: string | null;
+                /** @description Completed visits in rolling 7-day periods, oldest first */
+                weeklyVisits: number[];
+                visits28d: number;
+                onlineBookingEnabled: boolean;
+                /**
+                 * @description Booking off takes precedence. New means no completed visits yet.
+                 * @enum {string}
+                 */
+                status: "new" | "active" | "booking_off";
+                /** @description Week 4 at most half of week 1 (when week 1 was nonzero), no team login for 10 days, or booking off */
+                callReasons: ("visits_halved" | "no_login_10d" | "booking_off")[];
+            }[];
+            hasMore: boolean;
+        };
+        PanelSystem: {
+            /** @enum {string} */
+            database: "up" | "down";
+            emails: {
+                /** @enum {string} */
+                status: "ok" | "warning";
+                /** @description failed = some emails were given up on; stuck = a due email waits too long */
+                problems: string[];
+                pending: number;
+                due: number;
+                oldestDueSeconds: number;
+                failed: number;
+                sentLast24h: number;
+            } | null;
+            /**
+             * Format: date-time
+             * @description Last successful local dump, null if unknown
+             */
+            lastBackupAt: string | null;
         };
         PermissionCatalog: {
             permissions: {
@@ -23685,6 +23819,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EmailsRequeued"];
+                };
+            };
+        };
+    };
+    PanelController_list: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                filter?: "all" | "call" | "new" | "booking_off";
+                /** @description Part of the salon name, city or NIP */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelSalonList"];
+                };
+            };
+        };
+    };
+    PanelController_card: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelSalon"];
+                };
+            };
+        };
+    };
+    PanelController_system: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelSystem"];
                 };
             };
         };
