@@ -3368,7 +3368,7 @@ export interface paths {
         put?: never;
         /**
          * Book a held time without a code (task 180e)
-         * @description For a client signed in to "My visits": the session proved the email, so no code is sent. The email comes from the session. Same rules as the code step (salon terms, cancellation guard, wishes, emails); signedIn is always true. Loyalty (owner 30.11.2026): only a visit confirmed here with a session of the client app (clientType "mobile", Bearer token) earns stamps or points; a website (cookie) session, the code step or the hold's channel never do. "Dodaj produkt do wizyty": products (optional, up to 10) are put aside for the visit, as in the code step; the response lists what happened to each.
+         * @description For a client signed in to "My visits": the session proved the email, so no code is sent. The email comes from the session. Same rules as the code step (salon terms, cancellation guard, wishes, emails); signedIn is always true. Loyalty (owner 30.11.2026): only a visit confirmed here with a session of the client app (clientType "mobile", Bearer token) earns stamps or points; a website (cookie) session or the hold's channel never do, the code step only when it signs the app in (clientType "mobile"). "Dodaj produkt do wizyty": products (optional, up to 10) are put aside for the visit, as in the code step; the response lists what happened to each.
          */
         post: operations["ClientController_confirmHold"];
         delete?: never;

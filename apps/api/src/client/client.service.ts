@@ -12,7 +12,6 @@ import type {
   AppointmentStatus,
   ClientType,
   LoyaltyCoupon,
-  Person,
   Prisma,
 } from '../generated/prisma/client';
 import { MailService } from '../mail/mail.service';
