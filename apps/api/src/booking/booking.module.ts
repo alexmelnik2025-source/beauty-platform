@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
+import { AuditLogModule } from '../audit-log/audit-log.module';
 import { CancellationGuardModule } from '../cancellation-guard/cancellation-guard.module';
 import { IdempotencyInterceptor } from '../common/idempotency.interceptor';
 import { LoyaltyModule } from '../loyalty/loyalty.module';
@@ -41,7 +42,13 @@ import { RebookReminderController } from './rebook-reminder.controller';
 import { RebookReminderService } from './rebook-reminder.service';
 
 @Module({
-  imports: [OrganizationsModule, SchedulingModule, LoyaltyModule, CancellationGuardModule],
+  imports: [
+    AuditLogModule,
+    OrganizationsModule,
+    SchedulingModule,
+    LoyaltyModule,
+    CancellationGuardModule,
+  ],
   controllers: [
     PublicBookingController,
     AppointmentsController,

@@ -337,6 +337,7 @@ model User {
   staffMembers      StaffMember[]
   notifications     Notification[]
   pushSubscriptions PushSubscription[]
+  customerViews     CustomerView[]
 
   @@map("app_user")
 }
@@ -433,6 +434,7 @@ model Organization {
   locations       Location[]
   sellers         Seller[]
   auditLogs       AuditLog[]
+  customerViews   CustomerView[]
   customers       Customer[]
   staffCategories StaffCategory[]
   invitations     Invitation[]
@@ -1193,6 +1195,7 @@ model Customer {
   consents        ConsentRecord[]
   loyaltyAccounts LoyaltyAccount[]
   guardReleases   CancellationGuardRelease[]
+  views           CustomerView[]
   referralCode    ReferralCode?
 
   @@unique([organizationId, email])
@@ -1443,6 +1446,24 @@ model IdempotencyKey {
 
   @@unique([scope, key])
   @@map("idempotency_key")
+}
+
+/// Successful card reads only. The migration excludes overlapping ten-minute windows.
+model CustomerView {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  actorUserId    String?  @map("actor_user_id") @db.Uuid
+  customerId     String?  @map("customer_id") @db.Uuid
+  viewedAt       DateTime @default(now()) @map("viewed_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor        User?        @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  customer     Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, viewedAt, id])
+  @@index([viewedAt])
+  @@index([customerId])
+  @@map("customer_view")
 }
 
 /// Who did what. Never contains passwords or tokens.

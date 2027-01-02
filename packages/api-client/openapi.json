@@ -11837,6 +11837,88 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/audit-log/customer-views": {
+      "get": {
+        "description": "One entry per viewer and client in ten minutes. Erased clients are anonymous.",
+        "operationId": "AuditLogController_customerViews",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerViews"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Client card views in the last 90 days, newest first (owner only)",
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/audit-log": {
+      "get": {
+        "description": "Field names only, never their values. Visits have their own history.",
+        "operationId": "AuditLogController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditLog"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Who changed what in the salon, newest first (owner only)",
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/loyalty/program": {
       "get": {
         "operationId": "LoyaltyController_getProgram",
@@ -24597,47 +24679,6 @@
         ]
       }
     },
-    "/v1/organizations/{orgId}/audit-log": {
-      "get": {
-        "description": "Field names only, never their values. Visits have their own history.",
-        "operationId": "AuditLogController_list",
-        "parameters": [
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {}
-          },
-          {
-            "name": "before",
-            "required": false,
-            "in": "query",
-            "schema": {}
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuditLog"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Who changed what in the salon, newest first (owner only)",
-        "tags": [
-          "organizations"
-        ]
-      }
-    },
     "/v1/organizations/{orgId}/locations/{locationId}/staff-alert-settings": {
       "get": {
         "operationId": "StaffAlertsController_get",
@@ -34830,6 +34871,77 @@
         },
         "required": [
           "tags"
+        ],
+        "additionalProperties": false
+      },
+      "CustomerViews": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string"
+                },
+                "actor": {
+                  "nullable": true,
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                },
+                "customer": {
+                  "nullable": true,
+                  "description": "Null after erasure",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "id",
+                "at",
+                "actor",
+                "customer"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next": {
+            "nullable": true,
+            "description": "Pass as `before` for older entries",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "next"
         ],
         "additionalProperties": false
       },

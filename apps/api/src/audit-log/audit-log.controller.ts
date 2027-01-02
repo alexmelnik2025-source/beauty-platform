@@ -15,13 +15,37 @@ import {
   type AuditLogQuery,
   type AuditLogResponse,
 } from './audit-log.service';
+import {
+  CustomerViewsService,
+  customerViewsSchema,
+  type CustomerViewsResponse,
+} from './customer-views.service';
 
 @ApiTags('organizations')
 @ApiBearerAuth()
 @Controller('organizations/:orgId/audit-log')
 @UseGuards(MembershipGuard)
 export class AuditLogController {
-  constructor(private readonly log: AuditLogService) {}
+  constructor(
+    private readonly log: AuditLogService,
+    private readonly views: CustomerViewsService,
+  ) {}
+
+  @Get('customer-views')
+  @RequireRoles('owner')
+  @ApiOperation({
+    summary: 'Client card views in the last 90 days, newest first (owner only)',
+    description: 'One entry per viewer and client in ten minutes. Erased clients are anonymous.',
+  })
+  @ApiQuery({ name: 'before', required: false })
+  @ApiQuery({ name: 'limit', required: false })
+  @ApiZodResponse(customerViewsSchema)
+  customerViews(
+    @CurrentMembership() m: MembershipContext,
+    @Query(new ZodValidationPipe(auditLogQuerySchema)) query: AuditLogQuery,
+  ): Promise<CustomerViewsResponse> {
+    return this.views.list(m.organizationId, query);
+  }
 
   @Get()
   @RequireRoles('owner')

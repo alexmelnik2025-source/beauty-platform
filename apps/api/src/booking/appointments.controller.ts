@@ -22,6 +22,7 @@ import {
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
+import { CustomerViewsService } from '../audit-log/customer-views.service';
 import { CurrentAuth } from '../auth/decorators';
 import { notFound } from '../common/app-exception';
 import { Idempotent } from '../common/idempotency.interceptor';
@@ -418,6 +419,7 @@ export class CustomersController {
   constructor(
     private readonly customers: CustomersService,
     private readonly exporter: CustomersExportService,
+    private readonly views: CustomerViewsService,
   ) {}
 
   @Get()
@@ -563,12 +565,21 @@ export class CustomersController {
       'Staff members: clients they have (had) an appointment with; contacts, history and notes depend on their permissions.',
   })
   @ApiZodResponse(customerDetailSchema)
-  get(
+  async get(
     @CurrentAuth() auth: AuthContext,
     @CurrentMembership() m: MembershipContext,
     @Param('customerId', uuid('Customer')) customerId: string,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<CustomerDetailResponse> {
-    return this.customers.get(m, auth.userId, customerId);
+    const card = await this.customers.get(m, auth.userId, customerId);
+    if (!card.anonymizedAt && res.req.method === 'GET') {
+      res.once('finish', () => {
+        if (res.statusCode === HttpStatus.OK) {
+          void this.views.record(m.organizationId, auth.userId, customerId);
+        }
+      });
+    }
+    return card;
   }
 
   @Patch(':customerId')

@@ -345,6 +345,10 @@ export class CustomerPrivacyService {
           'The client was changed by someone else. Reload and try again',
         );
       }
+      await tx.customerView.updateMany({
+        where: { organizationId: m.organizationId, customerId },
+        data: { customerId: null },
+      });
       // Keep the consent decisions and timestamps without the client's network address.
       await tx.consentRecord.updateMany({
         where: { customerId, ip: { not: null } },
