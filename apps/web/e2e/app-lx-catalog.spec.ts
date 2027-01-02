@@ -104,7 +104,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await button(t.retry).dblclick();
         await expect(page.getByText(t.catalog.noMatch, { exact: true })).toBeVisible();
         await expect(search).toHaveValue('Łódź');
-        await expect(button(t.specialty.barber + ' ×')).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.getByTestId('catalog-filters')).toHaveAccessibleName(/\(1\)$/);
         expect(reads).toBe(2);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       });

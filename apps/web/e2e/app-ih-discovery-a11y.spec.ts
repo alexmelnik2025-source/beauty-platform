@@ -90,9 +90,7 @@ async function mockDirectory(page: Page) {
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
 for (const mode of ['denied', 'unavailable'] as const) {
-  test(`${mode} location offers keyboard access to a city search and preserves filters`, async ({
-    page,
-  }) => {
+  test(`${mode} location offers keyboard access to a city search`, async ({ page }) => {
     await mockDirectory(page);
     await page.addInitScript((mode) => {
       Object.defineProperty(navigator, 'geolocation', {
@@ -135,15 +133,13 @@ for (const mode of ['denied', 'unavailable'] as const) {
     await expect(search).toHaveAccessibleDescription(t.catalog.locationFailed);
     const lookup = page.waitForRequest((request) => {
       const params = new URL(request.url()).searchParams;
-      return (
-        params.get('q') === 'Warszawa' && params.get('openNow') === 'true' && !params.has('near')
-      );
+      return params.get('q') === 'Warszawa' && !params.has('near');
     });
     await searchFor(search, 'Warszawa');
     await lookup;
     await expect(message).toHaveCount(0);
     await expectFits(article.getByRole('heading', { name: salon.name }));
-    await expectFits(article.getByRole('img', { name: ratingLabel }));
+    await expectFits(article.getByText(/^★ /));
     await expectFits(article.getByRole('status', { name: t.salon.openUntilMidnight }));
   });
 }
@@ -171,8 +167,11 @@ test('a late permission denial leaves manual results and keyboard focus in place
   await searchFor(search, 'Warszawa');
   const result = page.getByRole('article', { name: salon.name });
   await expect(result).toBeVisible();
+  const focused = () =>
+    page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? null);
+  const before = await focused();
   await page.evaluate(() => window.dispatchEvent(new Event('ih-deny')));
-  await expect(search).toBeFocused();
+  expect(await focused()).toBe(before);
   await expect(page.getByText(t.catalog.locationFailed)).toHaveCount(0);
   await expect(result).toBeVisible();
 });

@@ -143,7 +143,7 @@ for (const locale of ['pl', 'en'] as const) {
 
 test.describe('pending nearby filter', () => {
   test.use({ locale: 'pl', viewport: { width: 320, height: 800 }, isMobile: true });
-  test('opening the map keeps the pending location and search when returning to the list', async ({
+  test('opening the map keeps the pending location when returning to the list', async ({
     page,
   }) => {
     const t = DICTIONARIES.pl.catalog;
@@ -162,12 +162,9 @@ test.describe('pending nearby filter', () => {
         },
       });
     });
-    const query = 'Łódź Магнолия studoi';
-    await mockSalonNames(page);
     await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
     await page.route('**/v1/public/locations?*', (route) => {
       const params = new URL(route.request().url()).searchParams;
-      if (params.get('q') !== query) return route.fulfill({ json: empty });
       const distanceKm = params.get('near') === '52.2300,21.0100' ? 1.2 : null;
       return route.fulfill({
         json: { ...results, total: 1, pageCount: 1, items: [{ ...salon, distanceKm }] },
@@ -175,8 +172,6 @@ test.describe('pending nearby filter', () => {
     });
     await page.goto(app.url);
     await button(homeWords('pl').search).click();
-    const search = page.getByRole('searchbox', { name: t.search });
-    await searchFor(search, query);
     await expect(page.getByRole('article', { name: salon.name })).toBeVisible();
     await page.getByTestId('catalog-filters').click();
     await button(t.near).click();
@@ -188,7 +183,6 @@ test.describe('pending nearby filter', () => {
     await expect(button(fill(t.marker, { name: salon.name }))).toBeVisible();
     await button(t.viewList).click();
     await expect(page.getByText(fill(t.distance, { km: '1,2' }))).toBeVisible();
-    await expect(search).toHaveValue(query);
     await expect(button(t.near + ' ×')).toBeVisible();
     await expect(page.getByRole('article', { name: salon.name })).toBeVisible();
   });

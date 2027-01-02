@@ -15,7 +15,6 @@ import {
 } from './VisitProductsCard';
 import { Button, colors } from '../ui';
 import { clockText } from '../us';
-import { americanWords } from '../us';
 import { themedStyles, useTheme } from '../theme';
 import { usedLabels } from './usedLabels';
 
