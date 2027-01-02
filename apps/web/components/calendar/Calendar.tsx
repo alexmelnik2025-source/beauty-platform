@@ -687,7 +687,6 @@ export function Calendar() {
         </button>
       </div>
 
-      {/* Task 353: on an empty calendar only — a day with visits keeps its space for the work. */}
       {manager && <ProfileSteps key={base} base={base} home />}
       {!manager && ownProfile && (
         <details>
@@ -700,7 +699,13 @@ export function Calendar() {
           />
         </details>
       )}
-      {manager && data && data.appointments.length === 0 ? <SetupSteps base={base} /> : null}
+      {manager && data ? (
+        <SetupSteps
+          key={`setup-${session.me.user.id}-${base}`}
+          base={base}
+          userId={session.me.user.id}
+        />
+      ) : null}
 
       {/* Task 368: the salon as clients see it now — today's day view only. */}
       {manager && mode === 'day' && date === today ? (

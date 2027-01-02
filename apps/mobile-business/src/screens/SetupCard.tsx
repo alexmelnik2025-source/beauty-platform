@@ -28,6 +28,7 @@ export function SetupCard(props: {
   t: Dictionary;
   salon: SalonChoice;
   onOpen: (step: SetupStep) => void;
+  onHide?: () => void;
 }) {
   const { api, salon, t } = props;
   const s = t.setup;
@@ -69,13 +70,14 @@ export function SetupCard(props: {
         // Missing lists must stay retryable, while empty lists are valid for a new salon.
         if (!Array.isArray(services) || !Array.isArray(staff))
           throw new ApiError(200, 'Invalid setup lists');
-        let hoursSet = false;
-        for (const person of bookableStaff(services, staff)) {
+        const bookable = bookableStaff(services, staff);
+        let hoursSet = bookable.length > 0;
+        for (const person of bookable) {
           if (signal.aborted) break;
           const hours = await api.workingHours(salon.orgId, salon.locationId, person.id);
           if (!Array.isArray(hours?.weekly)) throw new ApiError(200, 'Invalid weekly hours');
-          if (hasWeeklyHours(hours)) {
-            hoursSet = true;
+          if (!hasWeeklyHours(hours)) {
+            hoursSet = false;
             break;
           }
         }
@@ -140,32 +142,42 @@ export function SetupCard(props: {
               onPress={() => setExpanded(!expanded)}
             />
             {expanded &&
-              steps.map(({ step, done }, i) =>
-                done ? (
-                  <Text
-                    key={step}
-                    accessible
-                    role="checkbox"
-                    aria-checked
-                    aria-disabled
-                    style={styles.muted}
-                    accessibilityLabel={`${i + 1}. ${s.steps[step]} — ${s.doneLabel}`}
-                  >
-                    ✓ {s.steps[step]}
-                  </Text>
-                ) : (
-                  <Button
-                    key={step}
-                    kind="secondary"
-                    label={s.steps[step]}
-                    a11yLabel={`${s.go}: ${s.steps[step]} — ${s.todoLabel}`}
-                    onPress={() => {
-                      setupCache.clear(salon);
-                      props.onOpen(step);
-                    }}
-                  />
-                ),
-              )}
+              steps
+                .filter((item) => !item.hidden)
+                .map(({ step, done }, i) =>
+                  done ? (
+                    <Text
+                      key={step}
+                      accessible
+                      role="checkbox"
+                      aria-checked
+                      aria-disabled
+                      style={styles.muted}
+                      accessibilityLabel={`${i + 1}. ${s.steps[step]} — ${s.doneLabel}`}
+                    >
+                      ✓ {s.steps[step]}
+                    </Text>
+                  ) : (
+                    <Button
+                      key={step}
+                      kind="secondary"
+                      label={s.steps[step]}
+                      a11yLabel={`${s.go}: ${s.steps[step]} — ${s.todoLabel}`}
+                      onPress={() => {
+                        setupCache.clear(salon);
+                        props.onOpen(step);
+                      }}
+                    />
+                  ),
+                )}
+            {expanded && props.onHide && (
+              <Button
+                kind="secondary"
+                label={t.visit.close}
+                a11yLabel={`${t.visit.close}: ${s.title}`}
+                onPress={props.onHide}
+              />
+            )}
           </>
         )}
       </Card>

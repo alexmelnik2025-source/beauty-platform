@@ -198,7 +198,7 @@ it('locks both policy controls immediately and ignores a late invalid reply afte
 const s = t.setup;
 const more = t.navigation.more + ': ' + s.title;
 const retry = t.day.refresh + ': ' + s.title;
-function setup() {
+function setup(onHide?: () => void) {
   const selected = { ...salon };
   const api = {
     location: jest
@@ -211,7 +211,9 @@ function setup() {
   const onOpen = jest.fn();
   const render = async () => {
     await act(async () =>
-      root.render(h(SetupCard, { api: api as unknown as BusinessApi, t, salon: selected, onOpen })),
+      root.render(
+        h(SetupCard, { api: api as unknown as BusinessApi, t, salon: selected, onOpen, onHide }),
+      ),
     );
   };
   return { api, selected, onOpen, render };
@@ -236,6 +238,17 @@ it('offers all five steps for an empty salon with full accessible names at 320px
   }
 });
 
+it('omits ready Polish terms and allows hiding unfinished steps', async () => {
+  const hide = jest.fn();
+  const { api, render } = setup(hide);
+  api.location.mockResolvedValue({ country: 'PL', legalReady: true, onlineBookingEnabled: false });
+  await render();
+  await press(more);
+  expect([...mockControls].some((c) => c.accessibilityLabel?.includes(s.steps.legal))).toBe(false);
+  await press(t.visit.close + ': ' + s.title);
+  expect(hide).toHaveBeenCalledTimes(1);
+});
+
 it('retries missing lists and incomplete hours, then hides only after all steps are ready', async () => {
   const { api, render } = setup();
   api.location.mockResolvedValue({
@@ -250,8 +263,11 @@ it('retries missing lists and incomplete hours, then hides only after all steps 
   ]);
   api.workingHours
     .mockResolvedValueOnce({})
-    .mockResolvedValueOnce({ weekly: [] })
     .mockResolvedValueOnce({
+      weekly: [{ weekday: 1, intervals: [{ start: '09:00', end: '17:00' }] }],
+    })
+    .mockResolvedValueOnce({ weekly: [] })
+    .mockResolvedValue({
       weekly: [{ weekday: 1, intervals: [{ start: '09:00', end: '17:00' }] }],
     });
   await render();
@@ -259,6 +275,11 @@ it('retries missing lists and incomplete hours, then hides only after all steps 
   await press(retry);
   expect(api.workingHours).toHaveBeenCalledTimes(1);
   await press(retry);
+  expect(api.workingHours).toHaveBeenLastCalledWith('org', 'loc', 'two');
+  await press(more);
+  await press(s.go + ': ' + s.steps.hours + ' — ' + s.todoLabel);
+  act(() => root.render(null));
+  await render();
   expect(api.workingHours).toHaveBeenLastCalledWith('org', 'loc', 'two');
   expect(mockControls.size).toBe(0);
 });

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { useOnboarding } from '@/components/Session';
 import { AuthPage } from '@/components/AuthPage';
 import { FieldError } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
@@ -31,8 +32,9 @@ function fieldsOf(err: unknown, map: Record<string, Field>): Field[] {
 
 export default function OnboardingPage() {
   const { t, locale } = useI18n();
+  const { company: pending, creationKey, rememberCompany } = useOnboarding();
   const [form, setForm] = useState({
-    orgName: '',
+    orgName: pending?.name ?? '',
     locationName: '',
     addressLine: '',
     city: '',
@@ -40,7 +42,7 @@ export default function OnboardingPage() {
   });
   const options = useSalonCountries();
   const [country, setCountry] = useState('');
-  const [company, setCompany] = useState('');
+  const [company, setCompany] = useState(pending?.country ?? '');
   const [zone, setZone] = useState('');
   const [countryError, setCountryError] = useState<'company' | 'location' | null>(null);
   const choices = options.countries ?? [];
@@ -58,14 +60,7 @@ export default function OnboardingPage() {
    * Task 689: with the text said under each (an empty field or a postal code of a wrong shape).
    */
   const [problems, setProblems] = useState<Partial<Record<Field, string>>>({});
-  /**
-   * Task 657: the company already created by an earlier try whose salon then failed (a field
-   * the server did not take, no network) — trying again adds the salon to it instead of
-   * creating a second company with the same name.
-   */
-  const [created, setCreated] = useState<{ id: string; name: string; country: string } | null>(
-    null,
-  );
+  const [created, setCreated] = useState(pending);
   const [busy, setBusy] = useState(false);
   const set = (key: Field) => (e: { target: { value: string } }) => {
     setForm({ ...form, [key]: e.target.value });
@@ -88,6 +83,7 @@ export default function OnboardingPage() {
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (busy) return;
     const formEl = e.currentTarget;
     setError('');
     // Task 689 (owner's rule: errors at the field): no browser checks (they showed a bubble) — an
@@ -116,6 +112,7 @@ export default function OnboardingPage() {
       if (!org) {
         const res = await api<{ id: string }>('/v1/organizations', {
           method: 'POST',
+          idempotencyKey: creationKey,
           body: { name: form.orgName, country: registration },
         });
         org = { id: res.id, name: form.orgName, country: registration };
@@ -128,8 +125,10 @@ export default function OnboardingPage() {
         org = { ...org, name: form.orgName, country: registration };
         setCreated(org);
       }
+      rememberCompany(org.id);
       await api(`/v1/organizations/${org.id}/locations`, {
         method: 'POST',
+        idempotencyKey: 'onboarding-first-location',
         body: {
           name: form.locationName.trim() || form.orgName,
           addressLine: form.addressLine,
@@ -141,7 +140,8 @@ export default function OnboardingPage() {
           defaultLocale: locale,
         },
       });
-      window.location.assign(
+      rememberCompany(null);
+      window.location.replace(
         template ? `/${locale}/app/services?template=${template}` : `/${locale}/app/calendar`,
       );
     } catch (err) {

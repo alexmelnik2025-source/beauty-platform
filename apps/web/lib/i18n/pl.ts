@@ -411,6 +411,7 @@ export const pl = {
     coordinatesInvalid: 'Wpisz dwie liczby oddzielone przecinkiem, np. 52.23251, 20.95634.',
   },
   firstSteps: {
+    hide: 'Ukryj pierwsze kroki',
     title: 'Pierwsze kroki',
     lead: 'Do rezerwacji online zostało kroków: {n}.',
     doneLabel: 'zrobione',

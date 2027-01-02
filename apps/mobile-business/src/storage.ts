@@ -115,3 +115,18 @@ export async function saveOwnCalendar(userId: string, locationId: string, own: b
   if (saved && unsavedCalendars.get(key) === choice) unsavedCalendars.delete(key);
   return saved;
 }
+
+const setupKey = (userId: string, locationId: string) =>
+  `beauty.business.setupHidden.${userId}.${locationId}`;
+
+export async function readSetupHidden(userId: string, locationId: string) {
+  try {
+    return (await readPreference(setupKey(userId, locationId))) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function hideSetup(userId: string, locationId: string) {
+  return writePreference(setupKey(userId, locationId), '1');
+}

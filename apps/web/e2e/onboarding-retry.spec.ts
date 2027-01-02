@@ -104,6 +104,15 @@ test('the new-salon form says errors at the field and never creates the company 
   await page.screenshot({ path: 'e2e/screenshots/798-onboarding-submit-error.png' });
   await page.unroute(locationsUrl);
 
+  // Refresh between the two writes must still resume the same company.
+  await page.reload();
+  await expect(page.getByLabel('Nazwa firmy')).toHaveValue('Berber Moda');
+  await page.getByLabel('Kraj rejestracji firmy').selectOption('PL');
+  await page.getByLabel('Kraj salonu').selectOption('TR');
+  await address.fill('Moda Cd. 1');
+  await page.getByLabel('Miasto').fill('İstanbul');
+  await postal.fill('34710');
+
   // Trying again adds the salon to that company.
   await page.getByRole('button', { name: 'Utwórz salon' }).click();
   await page.waitForURL(/\/pl\/app\/calendar/);

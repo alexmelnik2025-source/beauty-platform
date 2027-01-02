@@ -59,12 +59,13 @@ export function setupState(input: {
   location: Pick<
     Location,
     'bookingTerms' | 'privacyPolicy' | 'onlineBookingEnabled' | 'legalReady'
-  >;
+  > &
+    Partial<Pick<Location, 'country'>>;
   services: ServiceList;
   staff: StaffList;
-  /** Whether a bookable specialist has weekly hours (false when nobody is bookable). */
+  /** Whether every bookable specialist has weekly hours (false when nobody is bookable). */
   hoursSet: boolean;
-}): { step: SetupStep; done: boolean }[] {
+}): { step: SetupStep; done: boolean; hidden?: boolean }[] {
   const hasTeam = bookableStaff(input.services, input.staff).length > 0;
   const done: Record<SetupStep, boolean> = {
     services: Array.isArray(input.services) && input.services.some(isActiveService),
@@ -76,7 +77,11 @@ export function setupState(input: {
       (hasText(input.location?.bookingTerms) && hasText(input.location?.privacyPolicy)),
     online: input.location?.onlineBookingEnabled === true,
   };
-  return SETUP_STEPS.map((step) => ({ step, done: done[step] }));
+  return SETUP_STEPS.map((step) => ({
+    step,
+    done: done[step],
+    ...(step === 'legal' && done.legal && input.location?.country === 'PL' ? { hidden: true } : {}),
+  }));
 }
 
 /** The card is shown while a step is open. */
