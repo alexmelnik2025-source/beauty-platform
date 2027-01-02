@@ -302,7 +302,15 @@ async function bookOnline(
           priceGrosze: service.priceGrosze,
         },
         staff: appointment.staff,
-        salon: { name: location.name, slug, addressLine, city, postalCode, phone: null },
+        salon: {
+          name: location.name,
+          slug,
+          addressLine,
+          city,
+          postalCode,
+          state: null,
+          phone: null,
+        },
         changeableUntil: date + 'T09:00:00Z',
         canChange: true,
         wishes: { mood: null, drink: null, note: null },
@@ -364,6 +372,7 @@ for (const locale of ['pl', 'de'] as const)
             name: 'Fala',
             addressLine: 'Falowa 12',
             postalCode: '00-123',
+            state: null,
             onlineBookingEnabled: false,
           });
           await tap(t.services.addService);
