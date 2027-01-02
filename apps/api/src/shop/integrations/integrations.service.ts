@@ -29,7 +29,7 @@ import type {
   ConnectBaseInput,
   ImportBaseInput,
 } from './integrations.schemas';
-import { confirmStock, prepareStock, stockInputs, stockPlan } from './base-stock';
+import { confirmStock, prepareStock, recordGap, stockInputs, stockPlan } from './base-stock';
 import { BaseOrdersService } from './base-orders.service';
 import { MAX_PRICE } from './feed-parser';
 import { SecretBox } from './secret-box';
@@ -168,6 +168,7 @@ export class ShopIntegrationsService {
               where: { integrationId: previous.id, confirmedAt: null },
               data: { integrationId: null },
             });
+            await tx.baseStockGap.deleteMany({ where: { integrationId: previous.id } });
           }
           return updated;
         })
@@ -246,6 +247,12 @@ export class ShopIntegrationsService {
       },
     });
     if (!integration) throw staleSettings();
+    // The differences were with the count of the other warehouse.
+    if (
+      previous.inventoryId !== integration.inventoryId ||
+      previous.warehouseId !== integration.warehouseId
+    )
+      await this.prisma.baseStockGap.deleteMany({ where: { integrationId: integration.id } });
     return this.toStatus(locationId, integration);
   }
 
@@ -755,7 +762,7 @@ export class ShopIntegrationsService {
         // The network round trip may have taken minutes. Compare with the
         // latest salon values under the same row lock as manual corrections.
         const write = this.prisma.$transaction(async (tx) => {
-          await lockConnection(tx, integration.id, {
+          const { stockMaster } = await lockConnection(tx, integration.id, {
             runId: run.id,
             warehouseId: integration.warehouseId,
             inventoryId: integration.inventoryId,
@@ -790,9 +797,18 @@ export class ShopIntegrationsService {
           }
           const managed = await offerFields(tx, current);
           const plan = found
-            ? stockPlan(product, current, integration, remote, this.base.stockWritesEnabled)
+            ? stockPlan(
+                product,
+                current,
+                { ...integration, stockMaster },
+                remote,
+                this.base.stockWritesEnabled,
+              )
             : {
-                stock: current.stockQuantity === product.stockQuantity ? 0 : current.stockQuantity,
+                stock:
+                  stockMaster === 'base' && current.stockQuantity === product.stockQuantity
+                    ? 0
+                    : current.stockQuantity,
               };
           const stock = plan.stock;
           const regular = current.priceAfterPromotionGrosze ?? current.priceGrosze;
@@ -802,6 +818,15 @@ export class ShopIntegrationsService {
           };
           const data = managed.forProduct(changes);
           const delivery = await prepareStock(tx, plan, remote, this.base.stockWritesEnabled);
+          if (remote !== null)
+            await recordGap(
+              tx,
+              product.id,
+              integration.id,
+              remote,
+              data.stockQuantity === undefined ? current.stockQuantity : data.stockQuantity,
+              plan.expected,
+            );
           if (!Object.keys(data).length) return { changed: false, delivery };
           if (data.priceGrosze !== undefined || data.priceAfterPromotionGrosze !== undefined)
             await sellerMarket(tx, integration.locationId, current, currency);

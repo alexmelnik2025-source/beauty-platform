@@ -1,58 +1,10 @@
-import {
-  expect,
-  test,
-  type APIRequestContext,
-  type APIResponse,
-  type Page,
-} from '@playwright/test';
-import { freshAddress } from './addresses';
-import { waitForEmail } from './mailpit';
+import { expect, test, type Page } from '@playwright/test';
+import { createShop, json, openCabinet } from './cabinet-shop';
 
 /** N71 and N73 in the cabinet: a delivery with its own price, and a piece taken for work. */
-const PASSWORD = 'e2e-password-123';
 const shots = process.env.STOCK_SHOTS;
 const shot = (page: Page, name: string) =>
   shots ? page.screenshot({ path: `${shots}/${name}.png` }) : undefined;
-
-async function json<T>(res: APIResponse): Promise<T> {
-  expect(res.ok(), `${res.url()} → ${res.status()} ${await res.text()}`).toBeTruthy();
-  return (res.status() === 204 ? undefined : await res.json()) as T;
-}
-
-async function createShop(request: APIRequestContext, email: string) {
-  await json(
-    await request.post('/v1/auth/register', {
-      headers: freshAddress(),
-      data: { email, password: PASSWORD, name: 'Anna Owner' },
-    }),
-  );
-  const token = /token=([^\s&]+)/.exec((await waitForEmail(email, /Potwierdź adres/)).text)![1]!;
-  await json(
-    await request.post('/v1/auth/verify-email', { data: { token: decodeURIComponent(token) } }),
-  );
-  const { accessToken } = await json<{ accessToken: string }>(
-    await request.post('/v1/auth/login', {
-      headers: freshAddress(),
-      data: { email, password: PASSWORD, clientType: 'mobile' },
-    }),
-  );
-  const headers = { Authorization: `Bearer ${accessToken}` };
-  const org = await json<{ id: string }>(
-    await request.post('/v1/organizations', { headers, data: { name: 'Studio' } }),
-  );
-  const location = await json<{ id: string }>(
-    await request.post(`/v1/organizations/${org.id}/locations`, {
-      headers,
-      data: {
-        name: 'Studio Prosta',
-        addressLine: 'ul. Prosta 1',
-        city: 'Warszawa',
-        postalCode: '00-001',
-      },
-    }),
-  );
-  return { headers, base: `/v1/organizations/${org.id}/locations/${location.id}` };
-}
 
 for (const width of [1280, 390])
   test(`a delivery keeps its price and a piece goes to work at ${width}px`, async ({
@@ -71,17 +23,7 @@ for (const width of [1280, 390])
           data: { name, stockQuantity, priceGrosze: 3995, purchasePriceGrosze: 1800 },
         }),
       );
-    const context = await browser.newContext({
-      viewport: { width, height: 900 },
-      locale: 'pl-PL',
-      extraHTTPHeaders: freshAddress(),
-    });
-    const page = await context.newPage();
-    await page.goto('/pl/login');
-    await page.getByLabel('E-mail').fill(email);
-    await page.getByLabel('Hasło').fill(PASSWORD);
-    await page.getByRole('button', { name: 'Zaloguj się' }).click();
-    await page.waitForURL(/\/pl\/app\/calendar/);
+    const page = await openCabinet(browser, email, width);
     await page.goto('/pl/app/shop');
     const products = page.getByTestId('products');
     await products.getByRole('button', { name: 'Przyjmij dostawę', exact: true }).click();
@@ -135,5 +77,5 @@ for (const width of [1280, 390])
       products: { name: string; stockQuantity: number }[];
     }>(await request.get(`${base}/products`, { headers }));
     expect(list.find((x) => x.name === 'Pasta matowa')?.stockQuantity).toBe(31);
-    await context.close();
+    await page.context().close();
   });

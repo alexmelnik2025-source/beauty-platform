@@ -4052,6 +4052,49 @@ ul.wish-photos {
   flex-basis: 100%;
   min-width: 0;
 }
+.base-stock fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.base-stock legend {
+  padding: 0;
+  font-weight: 600;
+}
+.base-stock h4 {
+  margin: 0;
+}
+.base-stock__choice {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 48px;
+  padding: 0.5rem 0;
+}
+.base-stock__choice > span,
+.base-stock__row > span:first-child {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.base-stock__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+.base-stock__row > span:first-child {
+  flex: 1 1 10rem;
+}
+.base-stock__answers {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.25rem 0 0.5rem;
+}
 .delivery-details {
   margin: 0.75rem 0;
   border-top: 1px solid var(--line);

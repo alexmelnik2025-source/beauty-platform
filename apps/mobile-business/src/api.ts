@@ -20,6 +20,7 @@ import type {
   Product,
   ProductList,
   PurchasePrices,
+  BaseStock,
   SalonReport,
   StockHistory,
   Stocktake,
@@ -292,6 +293,7 @@ export type {
   Product,
   ProductList,
   PurchasePrices,
+  BaseStock,
   SalonReport,
   StockHistory,
   Stocktake,
@@ -1317,6 +1319,39 @@ export class BusinessApi {
     return this.authed<BaseSyncRun>(
       'POST',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/shop/integrations/base/sync`,
+    );
+  }
+
+  /** N67: who counts the goods, what waits for Base and which counts differ. */
+  baseStock(orgId: string, locationId: string): Promise<BaseStock> {
+    return this.authed<BaseStock>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/shop/integrations/base/stock`,
+    );
+  }
+
+  baseStockMaster(
+    orgId: string,
+    locationId: string,
+    master: BaseStock['master'],
+  ): Promise<BaseStock> {
+    return this.authed<BaseStock>(
+      'PUT',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/shop/integrations/base/stock/master`,
+      { master },
+    );
+  }
+
+  resolveBaseStock(
+    orgId: string,
+    locationId: string,
+    productId: string,
+    choice: { use: 'base' | 'vibni'; vibni: number; base: number },
+  ): Promise<BaseStock> {
+    return this.authed<BaseStock>(
+      'POST',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/shop/integrations/base/stock/${enc(productId)}/resolve`,
+      choice,
     );
   }
 

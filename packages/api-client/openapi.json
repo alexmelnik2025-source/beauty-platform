@@ -25173,6 +25173,181 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/integrations/base/stock": {
+      "get": {
+        "description": "Reads only the salon’s own records, never Base. 409 BASE_NOT_CONNECTED.",
+        "operationId": "BaseCountsController_read",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseStock"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "N67: who counts the goods, what waits for Base and which counts differ",
+        "tags": [
+          "shop"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/integrations/base/stock/master": {
+      "put": {
+        "description": "base: a renewal takes over the count of Base with the movements it does not know yet. vibni: the count of the salon stays and a different one in Base waits for a person. Changes no count. 409 BASE_STOCK_DIFFERENCES when going back to base with counts still to choose.",
+        "operationId": "BaseCountsController_master",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "master": {
+                    "type": "string",
+                    "enum": [
+                      "base",
+                      "vibni"
+                    ]
+                  }
+                },
+                "required": [
+                  "master"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseStock"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Kto liczy towar\": Base or VIBNI",
+        "tags": [
+          "shop"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/integrations/base/stock/{productId}/resolve": {
+      "post": {
+        "description": "base: the salon takes the count of Base (a \"correction\" in the history). vibni: the salon keeps its own and the difference joins the queue for Base. 409 STOCK_CHANGED when the counts are not the ones sent. Nothing happens when the counts agree, so a repeat is safe.",
+        "operationId": "BaseCountsController_resolve",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "use": {
+                    "type": "string",
+                    "enum": [
+                      "base",
+                      "vibni"
+                    ]
+                  },
+                  "vibni": {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  },
+                  "base": {
+                    "type": "integer",
+                    "minimum": -1000000,
+                    "maximum": 1000000
+                  }
+                },
+                "required": [
+                  "use",
+                  "vibni",
+                  "base"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseStock"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "\"Wybierz\": whose count of this product is right",
+        "tags": [
+          "shop"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/shop/integrations/feed": {
       "post": {
         "description": "Columns of a CSV are found by their names (nazwa/name, ean/gtin, sku/symbol, cena/price, stan/ilość/stock, marka/producent, opis, zdjęcie/image, id). 413 FEED_TOO_LARGE, 415 UNSUPPORTED_FEED, 422 FEED_EMPTY. The file is kept for a day.",
@@ -31972,6 +32147,159 @@
           "page",
           "hasMore",
           "products"
+        ],
+        "additionalProperties": false
+      },
+      "BaseStock": {
+        "type": "object",
+        "properties": {
+          "master": {
+            "type": "string",
+            "enum": [
+              "base",
+              "vibni"
+            ],
+            "description": "\"Kto liczy towar\": whose count wins when they differ"
+          },
+          "sending": {
+            "type": "boolean",
+            "description": "false = nothing is sent to Base yet, the queue only shows what would be"
+          },
+          "waiting": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Movements Base does not know yet"
+          },
+          "queue": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "productId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "sale",
+                    "sale_removed",
+                    "delivery",
+                    "correction",
+                    "write_off",
+                    "stocktake",
+                    "internal_use",
+                    "internal_use_removed"
+                  ]
+                },
+                "change": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "waiting",
+                    "sent",
+                    "inBase"
+                  ],
+                  "description": "inBase = the count of Base already had it, nothing was sent"
+                },
+                "attempts": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "baseBefore": {
+                  "nullable": true,
+                  "description": "What Base said at the last renewal; null = not compared yet",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "target": {
+                  "nullable": true,
+                  "description": "What Base is to have afterwards",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "productId",
+                "name",
+                "kind",
+                "change",
+                "at",
+                "status",
+                "attempts",
+                "baseBefore",
+                "target"
+              ],
+              "additionalProperties": false
+            },
+            "description": "At most 50 that wait and the last 10 that are done, newest first"
+          },
+          "differences": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "productId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "vibni": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "On the shelf by the salon"
+                },
+                "base": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "On the shelf by Base, with what it does not know yet counted in"
+                },
+                "checkedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": [
+                "productId",
+                "name",
+                "vibni",
+                "base",
+                "checkedAt"
+              ],
+              "additionalProperties": false
+            },
+            "description": "\"Nie zgadza się\": nothing changes until a person chooses"
+          }
+        },
+        "required": [
+          "master",
+          "sending",
+          "waiting",
+          "queue",
+          "differences"
         ],
         "additionalProperties": false
       },

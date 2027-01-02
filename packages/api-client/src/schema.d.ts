@@ -5635,6 +5635,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/integrations/base/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * N67: who counts the goods, what waits for Base and which counts differ
+         * @description Reads only the salon’s own records, never Base. 409 BASE_NOT_CONNECTED.
+         */
+        get: operations["BaseCountsController_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/integrations/base/stock/master": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * "Kto liczy towar": Base or VIBNI
+         * @description base: a renewal takes over the count of Base with the movements it does not know yet. vibni: the count of the salon stays and a different one in Base waits for a person. Changes no count. 409 BASE_STOCK_DIFFERENCES when going back to base with counts still to choose.
+         */
+        put: operations["BaseCountsController_master"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/integrations/base/stock/{productId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Wybierz": whose count of this product is right
+         * @description base: the salon takes the count of Base (a "correction" in the history). vibni: the salon keeps its own and the difference joins the queue for Base. 409 STOCK_CHANGED when the counts are not the ones sent. Nothing happens when the counts agree, so a repeat is safe.
+         */
+        post: operations["BaseCountsController_resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/shop/integrations/feed": {
         parameters: {
             query?: never;
@@ -7448,6 +7508,49 @@ export interface components {
                 importedProductId: string | null;
                 /** @description The platform card with the same EAN; null = a new card will be made */
                 catalogProductId: string | null;
+            }[];
+        };
+        BaseStock: {
+            /**
+             * @description "Kto liczy towar": whose count wins when they differ
+             * @enum {string}
+             */
+            master: "base" | "vibni";
+            /** @description false = nothing is sent to Base yet, the queue only shows what would be */
+            sending: boolean;
+            /** @description Movements Base does not know yet */
+            waiting: number;
+            /** @description At most 50 that wait and the last 10 that are done, newest first */
+            queue: {
+                id: string;
+                productId: string;
+                name: string;
+                /** @enum {string} */
+                kind: "sale" | "sale_removed" | "delivery" | "correction" | "write_off" | "stocktake" | "internal_use" | "internal_use_removed";
+                change: number;
+                /** Format: date-time */
+                at: string;
+                /**
+                 * @description inBase = the count of Base already had it, nothing was sent
+                 * @enum {string}
+                 */
+                status: "waiting" | "sent" | "inBase";
+                attempts: number;
+                /** @description What Base said at the last renewal; null = not compared yet */
+                baseBefore: number | null;
+                /** @description What Base is to have afterwards */
+                target: number | null;
+            }[];
+            /** @description "Nie zgadza się": nothing changes until a person chooses */
+            differences: {
+                productId: string;
+                name: string;
+                /** @description On the shelf by the salon */
+                vibni: number;
+                /** @description On the shelf by Base, with what it does not know yet counted in */
+                base: number;
+                /** Format: date-time */
+                checkedAt: string;
             }[];
         };
         BaseSyncRun: {
@@ -26829,6 +26932,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BaseIntegration"];
+                };
+            };
+        };
+    };
+    BaseCountsController_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseStock"];
+                };
+            };
+        };
+    };
+    BaseCountsController_master: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    master: "base" | "vibni";
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseStock"];
+                };
+            };
+        };
+    };
+    BaseCountsController_resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    use: "base" | "vibni";
+                    vibni: number;
+                    base: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaseStock"];
                 };
             };
         };

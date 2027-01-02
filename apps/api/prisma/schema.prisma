@@ -2816,6 +2816,7 @@ model Product {
   nextVisits     NextVisitProduct[]
   stockMovements StockMovement[]
   baseStockOutbox BaseStockOutbox[]
+  baseStockGap BaseStockGap?
   stockBalances  StockBalance[]
   sellerOffer    SellerOffer?
 
@@ -3170,6 +3171,11 @@ model BaseStockOutbox {
   target        Int?
   attemptedAt   DateTime? @map("attempted_at") @db.Timestamptz(3)
   confirmedAt   DateTime? @map("confirmed_at") @db.Timestamptz(3)
+  /// N67: what Base has to add when a person chose the salon's count; null = the movement's own.
+  change        Int?
+  attempts      Int       @default(0)
+  /// N67: closed by a person's choice, neither sent nor found in Base.
+  settled       Boolean   @default(false)
 
   movement    StockMovement       @relation(fields: [movementId], references: [id], onDelete: Cascade)
   product     Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
@@ -3178,6 +3184,32 @@ model BaseStockOutbox {
   @@index([productId, confirmedAt])
   @@index([reservationId])
   @@map("base_stock_outbox")
+}
+
+/// N67 "Nie zgadza się": pieces the salon has more (or fewer) than the last count of Base and the
+/// movements Base does not know yet say. Only until the counts agree.
+model BaseStockGap {
+  productId     String   @id @map("product_id") @db.Uuid
+  integrationId String   @map("integration_id") @db.Uuid
+  gap           Int
+  remote        Int
+  checkedAt     DateTime @map("checked_at") @db.Timestamptz(3)
+
+  product     Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  integration ShopIntegration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+
+  @@index([integrationId])
+  @@map("base_stock_gap")
+}
+
+/// N67 "Kto liczy towar".
+enum BaseStockMaster {
+  /// The salon follows the count of Base.
+  base
+  /// Base gets the count of the salon; a different count waits for a person.
+  vibni
+
+  @@map("base_stock_master")
 }
 
 /// Task 394: a product sold at a visit, with its name and price at the time of the sale.
@@ -3495,6 +3527,7 @@ model ShopIntegration {
   syncEveryMinutes       Int                     @default(60) @map("sync_every_minutes")
   /// When the last renewal (by schedule or "Synchronizuj teraz") started; null = never.
   lastSyncAt             DateTime?               @map("last_sync_at") @db.Timestamptz(3)
+  stockMaster            BaseStockMaster         @default(base) @map("stock_master")
   /// Task Q4 (part 5): products put aside for a visit go to Base as orders, in these Base order
   /// statuses (new / handed over / cancelled). Off until the seller turns it on.
   ordersEnabled          Boolean                 @default(false) @map("orders_enabled")
@@ -3507,6 +3540,7 @@ model ShopIntegration {
 
   location Location      @relation(fields: [locationId], references: [id], onDelete: Cascade)
   runs     ShopSyncRun[]
+  gaps     BaseStockGap[]
 
   @@unique([locationId, provider])
   @@map("shop_integration")

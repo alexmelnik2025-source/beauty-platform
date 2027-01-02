@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { AppException } from '../../common/app-exception';
-import type { Prisma, ShopSyncRun } from '../../generated/prisma/client';
+import type { BaseStockMaster, Prisma, ShopSyncRun } from '../../generated/prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 
 export const notConnected = () =>
@@ -25,13 +25,14 @@ export async function lockConnection(
   source = importRun.getStore(),
 ) {
   if (!source) throw notConnected();
-  const rows = await tx.$queryRaw<{ id: string }[]>`
-    SELECT i.id FROM shop_integration i JOIN shop_sync_run r ON r.integration_id = i.id
+  const [row] = await tx.$queryRaw<{ id: string; stockMaster: BaseStockMaster }[]>`
+    SELECT i.id, i.stock_master AS "stockMaster" FROM shop_integration i JOIN shop_sync_run r ON r.integration_id = i.id
     WHERE i.id = ${integrationId}::uuid AND i.token_ciphertext = ${source.tokenCiphertext}
       AND i.inventory_id = ${source.inventoryId} AND i.warehouse_id = ${source.warehouseId}
       AND r.id = ${source.runId}::uuid AND r.finished_at IS NULL
     FOR SHARE`;
-  if (!rows.length) throw notConnected();
+  if (!row) throw notConnected();
+  return row;
 }
 
 /** Runs kept in the log of one integration. */

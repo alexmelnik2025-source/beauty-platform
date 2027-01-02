@@ -15,6 +15,8 @@ import { BaseApi } from './integrations/base-api';
 import { BaseOrdersService } from './integrations/base-orders.service';
 import { ShopFeedController } from './integrations/feed.controller';
 import { ShopFeedService } from './integrations/feed.service';
+import { BaseCountsController } from './integrations/base-counts.controller';
+import { BaseCountsService } from './integrations/base-counts.service';
 import { ShopIntegrationsController } from './integrations/integrations.controller';
 import { ShopIntegrationsService } from './integrations/integrations.service';
 import { SecretBox } from './integrations/secret-box';
@@ -41,6 +43,7 @@ import { ShopService } from './shop.service';
     ShopCatalogController,
     PublicShopController,
     ShopIntegrationsController,
+    BaseCountsController,
     ShopFeedController,
     VisitReservationsController,
     ShopOrdersController,
@@ -54,6 +57,7 @@ import { ShopService } from './shop.service';
     SellersService,
     ShopService,
     ShopIntegrationsService,
+    BaseCountsService,
     BaseApi,
     BaseOrdersService,
     SecretBox,

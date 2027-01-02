@@ -164,6 +164,7 @@ GET /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/option
 GET /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/order-statuses
 GET /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/products
 GET /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/runs
+GET /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/stock
 GET /v1/organizations/:orgId/locations/:locationId/shop/orders
 GET /v1/organizations/:orgId/locations/:locationId/shop/orders/:orderId/returns/:returnId/photos/:slot
 GET /v1/organizations/:orgId/locations/:locationId/shop/returns
@@ -216,6 +217,7 @@ POST /v1/organizations/:orgId/locations/:locationId/shop/catalog
 POST /v1/organizations/:orgId/locations/:locationId/shop/catalog/form
 POST /v1/organizations/:orgId/locations/:locationId/shop/catalog/form/photos
 POST /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/import
+POST /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/stock/:productId/resolve
 POST /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/sync
 POST /v1/organizations/:orgId/locations/:locationId/shop/integrations/feed
 POST /v1/organizations/:orgId/locations/:locationId/shop/integrations/feed/:feedId/import
@@ -248,6 +250,7 @@ PUT /v1/organizations/:orgId/locations/:locationId/services/order
 PUT /v1/organizations/:orgId/locations/:locationId/shop/catalog/:cardId/photo
 PUT /v1/organizations/:orgId/locations/:locationId/shop/integrations/base
 PUT /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/orders
+PUT /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/stock/master
 PUT /v1/organizations/:orgId/locations/:locationId/staff-alert-settings
 PUT /v1/organizations/:orgId/locations/:locationId/staff/:staffId/calendar-link
 PUT /v1/organizations/:orgId/locations/:locationId/staff/:staffId/link-me

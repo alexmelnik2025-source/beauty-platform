@@ -204,6 +204,7 @@ export type {
   Stocktake,
   StockDelivery,
   PurchasePrices,
+  BaseStock,
   SalonReport,
   StaffCommissions,
   TillClose,
