@@ -49,6 +49,19 @@ import { otherPaymentsOfDay } from './till-close.service';
 import { visitsCsv, type CsvLocale } from './visits-csv';
 import { seesPrivateReviews } from '../reviews/took-place';
 
+// A salon-wide report alone does not grant access to procurement.
+const seesPurchases = (m: MembershipContext) =>
+  m.role !== 'staff' || (m.permissions.viewReports && m.permissions.manageShop);
+
+const stockAt = (locationId: string): Prisma.StockMovementWhereInput => ({
+  OR: [{ product: { locationId } }, { archivedProduct: { locationId } }],
+});
+
+// Exactly one link is set, enforced by stock_movement_one_product.
+function stockProduct<T>(row: { product: T | null; archivedProduct: T | null }): T {
+  return row.product ?? row.archivedProduct!;
+}
+
 const staffName = { select: { id: true, displayName: true } };
 
 // The bill determines the date, the credited specialist determines visibility.
@@ -501,7 +514,7 @@ export class ReportsService {
       staffIds,
       rangeStart,
       rangeEnd,
-      own,
+      seesPurchases(m),
       tz,
       rules,
     );
@@ -711,7 +724,7 @@ export class ReportsService {
       writeOffs: own
         ? { quantity: 0, valueGrosze: 0, items: [] }
         : await this.writeOffs(locationId, rangeStart, rangeEnd),
-      deliveries: own
+      deliveries: !seesPurchases(m)
         ? { quantity: 0, costGrosze: null, items: [], suppliers: [] }
         : await this.deliveries(locationId, rangeStart, rangeEnd),
       stocktakes: own
@@ -1543,7 +1556,7 @@ export class ReportsService {
     query: ReportQuery,
     locale: CsvLocale,
   ): Promise<{ csv: string; fileName: string }> {
-    const { location, staffIds, own, rangeStart, rangeEnd } = await this.scope(
+    const { location, staffIds, rangeStart, rangeEnd } = await this.scope(
       m,
       userId,
       locationId,
@@ -1608,8 +1621,7 @@ export class ReportsService {
         };
       }),
       locale,
-      // Task 451: what the salon paid stays with the owner and managers.
-      !own,
+      seesPurchases(m),
     );
     return { csv, fileName: `products-${location.slug}-${query.from}-${query.to}.csv` };
   }
@@ -1628,7 +1640,7 @@ export class ReportsService {
     const { location, own, rangeStart, rangeEnd } = await this.scope(m, userId, locationId, query);
     if (own) throw forbidden();
     const rows = await this.prisma.stockMovement.findMany({
-      where: { createdAt: { gte: rangeStart, lt: rangeEnd }, product: { locationId } },
+      where: { createdAt: { gte: rangeStart, lt: rangeEnd }, ...stockAt(locationId) },
       select: {
         kind: true,
         change: true,
@@ -1637,6 +1649,7 @@ export class ReportsService {
         createdAt: true,
         createdByUserId: true,
         product: { select: { name: true } },
+        archivedProduct: { select: { name: true } },
       },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
@@ -1654,7 +1667,7 @@ export class ReportsService {
         return {
           date: local.date,
           time: local.time,
-          product: r.product.name,
+          product: stockProduct(r).name,
           kind: r.kind,
           change: r.change,
           quantityAfter: r.quantityAfter,
@@ -1838,7 +1851,7 @@ export class ReportsService {
     staffIds: string[] | null,
     rangeStart: Date,
     rangeEnd: Date,
-    own: boolean,
+    includePurchases: boolean,
     timezone: string,
     rulesAt: VatHistory,
   ): Promise<{ products: SalonReport['products']; paid: Map<string, ProductPaid[]> }> {
@@ -1900,7 +1913,8 @@ export class ReportsService {
       const rules = rulesAt(date);
       // The purchase price is without VAT for a salon that pays it, so the sale is counted so too.
       const vat = rules.products.vat(sum);
-      const cost = own || s.unitCostGrosze === null ? null : s.quantity * s.unitCostGrosze;
+      const cost =
+        !includePurchases || s.unitCostGrosze === null ? null : s.quantity * s.unitCostGrosze;
       const earned = cost === null ? null : sum - vat - cost;
       if (cost !== null && earned !== null) {
         item.marginGrosze = (item.marginGrosze ?? 0) + earned;
@@ -1910,7 +1924,7 @@ export class ReportsService {
         margin.marginGrosze += earned;
         if (vat) margin.withoutVat = true;
       }
-      if (!own) {
+      if (includePurchases) {
         const name = s.product?.supplier?.trim() || null;
         const key = name?.toLocaleLowerCase() ?? '';
         const group =
@@ -1997,26 +2011,26 @@ export class ReportsService {
       where: {
         kind: 'write_off',
         createdAt: { gte: rangeStart, lt: rangeEnd },
-        product: { locationId },
+        ...stockAt(locationId),
       },
       select: {
         change: true,
         product: { select: { id: true, name: true, priceGrosze: true } },
+        archivedProduct: { select: { id: true, name: true, priceGrosze: true } },
       },
     });
     const items = new Map<string, { name: string; quantity: number; valueGrosze: number }>();
     let quantity = 0;
     let valueGrosze = 0;
     for (const r of rows) {
+      const product = stockProduct(r);
       const pieces = -r.change;
-      const value = pieces * r.product.priceGrosze;
+      const value = pieces * product.priceGrosze;
       quantity += pieces;
       valueGrosze += value;
       const item =
-        items.get(r.product.id) ??
-        items
-          .set(r.product.id, { name: r.product.name, quantity: 0, valueGrosze: 0 })
-          .get(r.product.id)!;
+        items.get(product.id) ??
+        items.set(product.id, { name: product.name, quantity: 0, valueGrosze: 0 }).get(product.id)!;
       item.quantity += pieces;
       item.valueGrosze += value;
     }
@@ -2040,11 +2054,14 @@ export class ReportsService {
       where: {
         kind: 'delivery',
         createdAt: { gte: rangeStart, lt: rangeEnd },
-        product: { locationId },
+        ...stockAt(locationId),
       },
       select: {
         change: true,
         product: {
+          select: { id: true, name: true, purchasePriceGrosze: true, supplier: true },
+        },
+        archivedProduct: {
           select: { id: true, name: true, purchasePriceGrosze: true, supplier: true },
         },
       },
@@ -2058,23 +2075,24 @@ export class ReportsService {
     let quantity = 0;
     let costGrosze: number | null = null;
     for (const r of rows) {
+      const product = stockProduct(r);
       const pieces = r.change;
-      const price = r.product.purchasePriceGrosze;
+      const price = product.purchasePriceGrosze;
       const cost = price === null ? null : pieces * price;
       quantity += pieces;
       if (cost !== null) costGrosze = (costGrosze ?? 0) + cost;
       const item =
-        items.get(r.product.id) ??
+        items.get(product.id) ??
         items
-          .set(r.product.id, {
-            name: r.product.name,
+          .set(product.id, {
+            name: product.name,
             quantity: 0,
             costGrosze: price === null ? null : 0,
           })
-          .get(r.product.id)!;
+          .get(product.id)!;
       item.quantity += pieces;
       if (cost !== null) item.costGrosze = (item.costGrosze ?? 0) + cost;
-      const name = r.product.supplier?.trim() || null;
+      const name = product.supplier?.trim() || null;
       const key = name?.toLocaleLowerCase() ?? '';
       const group =
         suppliers.get(key) ??
@@ -2111,28 +2129,30 @@ export class ReportsService {
       where: {
         kind: 'stocktake',
         createdAt: { gte: rangeStart, lt: rangeEnd },
-        product: { locationId },
+        ...stockAt(locationId),
       },
       select: {
         change: true,
         product: { select: { id: true, name: true, priceGrosze: true } },
+        archivedProduct: { select: { id: true, name: true, priceGrosze: true } },
       },
     });
     const items = new Map<string, SalonReport['stocktakes']['items'][number]>();
     const total = { missingQuantity: 0, missingGrosze: 0, extraQuantity: 0, extraGrosze: 0 };
     for (const r of rows) {
+      const product = stockProduct(r);
       const item =
-        items.get(r.product.id) ??
+        items.get(product.id) ??
         items
-          .set(r.product.id, {
-            name: r.product.name,
+          .set(product.id, {
+            name: product.name,
             missing: 0,
             extra: 0,
             missingGrosze: 0,
             extraGrosze: 0,
           })
-          .get(r.product.id)!;
-      const value = Math.abs(r.change) * r.product.priceGrosze;
+          .get(product.id)!;
+      const value = Math.abs(r.change) * product.priceGrosze;
       if (r.change < 0) {
         item.missing -= r.change;
         item.missingGrosze += value;

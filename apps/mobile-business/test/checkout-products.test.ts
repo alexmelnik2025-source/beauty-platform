@@ -218,6 +218,9 @@ function server(status: 'confirmed' | 'completed', rows = [lotion], used: string
     removeProductSale: vi.fn(async (_o: string, _l: string, _v: string, id: string) => {
       log.push('remove ' + id);
       sales = sales.filter((s) => s.id !== id);
+      reservations = reservations.map((r) =>
+        r.saleId === id ? { ...r, status: 'reserved', saleId: null } : r,
+      );
       return sold();
     }),
     setUsedProduct: vi.fn(async (_o: string, _l: string, _v: string, id: string, on: boolean) => {
@@ -572,4 +575,27 @@ it.each([
   ['100 ml', '100 ml', null],
 ])('splits %s', (title, name, volume) => {
   expect(splitVolume(title)).toEqual({ name, volume });
+});
+
+it('puts a removed handover back on the same checkout screen and allows handing it over again', async () => {
+  const data = server('completed');
+  await open(data);
+  await press(give(lotion.name));
+  await press(billLine('Lotion · 100\u00a0ml', 10500));
+  await press(fill(t.products.removeSaleFor, { name: lotion.name }));
+  expect(texts()).not.toContain('✓ ' + words.handed);
+  await press(give(lotion.name));
+  expect(data.log).toEqual(['give r1', 'remove sale-r1', 'give r1']);
+});
+
+it('warns about an expired batch and keeps the original bill and reservation', async () => {
+  const data = server('completed');
+  await open(data);
+  data.api.reservationAction.mockRejectedValueOnce(new ApiError(409, 'expired', 'LOT_EXPIRED'));
+  await press(give(lotion.name));
+  expect(texts()).toContain('! ' + t.products.lotExpired);
+  expect(find(give(lotion.name))).toBeDefined();
+  await press(t.visit.paymentMethods.cash);
+  expect(pay(12000)?.disabled).toBe(false);
+  expect(data.log).toEqual([]);
 });

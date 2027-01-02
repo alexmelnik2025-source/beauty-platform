@@ -204,6 +204,7 @@ export const pl = {
     WAITLIST_DATE: 'Wybierz dzień od dziś do ostatniego dnia, na który salon przyjmuje rezerwacje.',
     NOT_COMPLETED: 'Najpierw oznacz, że klient przyszedł.',
     BARCODE_TAKEN: 'Ten kod kreskowy ma już inny produkt salonu.',
+    LOT_EXPIRED: 'W magazynie jest przeterminowana partia. Sprzedaż zablokowana.',
     OUT_OF_STOCK: 'Za mało sztuk w magazynie — popraw stan w „Produkty”.',
     PRODUCT_RESERVED:
       'Klienci mają zarezerwowane sztuki. Najpierw anuluj rezerwacje tego produktu.',

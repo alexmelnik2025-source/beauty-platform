@@ -34,7 +34,7 @@ import type {
 } from './counter-sales.schemas';
 import { CustomersService } from './customers.service';
 import { ProductsService } from './products.service';
-import { returnStock, takeStock } from './sale-stock';
+import { freeStock, returnStock, takeStock } from './sale-stock';
 
 const conflict = (code: string, message: string) =>
   new AppException(HttpStatus.CONFLICT, code, message);
@@ -107,7 +107,7 @@ export class CounterSalesService {
         id: p.id,
         name: p.name,
         priceGrosze: p.priceGrosze,
-        available: free(p, held),
+        available: freeStock(p.stockQuantity, held.get(p.id)),
         barcode: p.barcode,
         catalogProductId: p.catalogProductId,
       })),
@@ -263,7 +263,7 @@ export class CounterSalesService {
       if (!product.active) throw conflict('STOCK_CHANGED', `${product.name} is no longer sold`);
       if (product.priceGrosze !== item.unitPriceGrosze)
         throw conflict('PRICE_CHANGED', `The price of ${product.name} changed`);
-      const available = free(product, held);
+      const available = freeStock(product.stockQuantity, held.get(product.id));
       if (available !== item.available || (available !== null && available < item.quantity))
         throw conflict('STOCK_CHANGED', `The stock of ${product.name} changed`);
     }
@@ -554,9 +554,4 @@ export class CounterSalesService {
 async function productRate(db: Prisma.TransactionClient, location: Location) {
   const history = await salesTaxHistory(db, location);
   return history && history(localToday(Date.now(), location.timezone)).productTaxRate;
-}
-
-/** The pieces that can be sold now; null when the product does not count them. */
-function free(p: { id: string; stockQuantity: number | null }, held: Map<string, number>) {
-  return p.stockQuantity === null ? null : Math.max(0, p.stockQuantity - (held.get(p.id) ?? 0));
 }

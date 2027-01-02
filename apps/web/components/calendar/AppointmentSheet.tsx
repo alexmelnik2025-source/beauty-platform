@@ -84,6 +84,7 @@ export function AppointmentSheet({
   const [actionError, setActionError] = useState<{ at: ActionAt; text: string } | null>(null);
   const errorAt = (at: ActionAt) => (actionError?.at === at ? actionError.text : '');
   // Task Q3 (screen D): a product handed over is a new sale — the sales list reloads.
+  const [reservationKey, setReservationKey] = useState(0);
   const [salesKey, setSalesKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [move, setMove] = useState({ date: '', time: '', staffId: '', outside: false });
@@ -584,6 +585,7 @@ export function AppointmentSheet({
       (a.status === 'confirmed' || a.status === 'completed') ? (
         // Task Q3 (screen D): products the client put aside for this visit.
         <VisitToHand
+          key={`reservations-${reservationKey}`}
           base={base}
           appointmentId={a.id}
           currency={session.location.currency}
@@ -611,6 +613,7 @@ export function AppointmentSheet({
       (a.status === 'completed' || (canChange && a.status === 'confirmed')) ? (
         // Task 395: products the client bought at the visit.
         <ProductSales
+          onRemoved={() => setReservationKey((k) => k + 1)}
           completed={a.status === 'completed'}
           key={salesKey}
           base={base}

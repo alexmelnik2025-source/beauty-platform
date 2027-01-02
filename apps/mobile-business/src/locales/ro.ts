@@ -1359,6 +1359,7 @@ export const ro: Dictionary = {
     stockCsvHint:
       'Toate produsele: preț, stoc, pragul „pe terminate”, ce e de comandat, prețul de achiziție și câte s-au vândut în 30 de zile — pentru comanda la furnizor.',
     stockCsvFailed: 'Fișierul nu a putut fi salvat.',
+    lotExpired: 'Există un lot expirat în stoc. Vânzarea este blocată.',
     outOfStock: 'Prea puține bucăți în stoc — corectați stocul produsului în „Magazin”.',
     reserved: 'Clienții au bucăți rezervate. Anulați mai întâi rezervările acestui produs.',
     removeSaleFor: 'Șterge produsul — {name}',

@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react';
-import { api, ApiError, apiResponse } from '@/lib/api';
-import { errorText, fill, useI18n } from '@/lib/i18n';
+import { api, ApiError, apiResponse, newIdempotencyKey } from '@/lib/api';
+import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { currencyLabel, formatPrice } from '@/lib/time';
-import { orderText, toOrderNames } from '@/lib/to-order';
+import { forOrder, orderText, toOrderNames } from '@/lib/to-order';
 import { parseBarcode } from '@/lib/barcode';
 import type { Product, ProductList, StockHistory } from '@/lib/types';
 import { useSession, useClock, decimalMark, useSalonTag } from '../Session';
@@ -99,6 +99,8 @@ export function useShopInventory(base: string) {
   const p = t.products;
   const { location, role } = useSession();
   const [products, setProducts] = useState<Product[] | null>(null);
+  const [held, setHeld] = useState(new Map<string, number>());
+  const pieceKeys = useRef(new Map<string, string>());
   const [adding, setAdding] = useState(false);
   const [inSalonShop, setInSalonShop] = useState(true);
   /** Task 461: pieces sold at the visits of the last 30 days, by product. */
@@ -221,6 +223,7 @@ export function useShopInventory(base: string) {
       const list = await api<ProductList>(`${base}/products`);
       setSold30(new Map(list.sold30Days.map((x) => [x.productId, x.quantity])));
       setVat(list.productVatPercent ?? null);
+      setHeld(new Map(list.reserved?.map((row) => [row.productId, row.quantity])));
       show(list.products);
     } catch (err) {
       setError(errorText(t, err));
@@ -274,12 +277,17 @@ export function useShopInventory(base: string) {
       return;
     }
     setPiecesError(null);
+    const url = `${base}/products/${productId}/${path}`;
+    const body = { quantity, ...extra };
+    // A lost response can be retried even after working on a different row.
+    const signature = JSON.stringify([url, body]);
+    const idempotencyKey = pieceKeys.current.get(signature) ?? newIdempotencyKey();
+    pieceKeys.current.set(signature, idempotencyKey);
     void run(
-      () =>
-        api(`${base}/products/${productId}/${path}`, {
-          method: 'POST',
-          body: { quantity, ...extra },
-        }),
+      async () => {
+        await api(url, { method: 'POST', body, idempotencyKey });
+        pieceKeys.current.delete(signature);
+      },
       (text) => {
         setPiecesError({ key, text });
         field();
@@ -389,7 +397,9 @@ export function useShopInventory(base: string) {
     ).values(),
   ].sort((a, b) => a.localeCompare(b));
   const csvFor = suppliers.includes(csvSupplier) ? csvSupplier : '';
-  const toOrder = (products ?? []).filter((x) => x.active && (x.lowStock || x.stockQuantity === 0));
+  const toOrder = (products ?? [])
+    .map((x) => forOrder(x, held))
+    .filter((x) => x.active && (x.lowStock || x.stockQuantity === 0));
   /** Task 663: what is wrong in each field of the new-product form ('' = fine). */
   const missingName = name.trim() === '';
   const missingPrice = price.trim() === '';
@@ -667,7 +677,7 @@ export function useShopInventory(base: string) {
           </span>
         ) : null}
         {piecesFieldError(`restock-${x.id}`)}
-        {x.stockQuantity === 0 ? (
+        {forOrder(x, held).stockQuantity === 0 ? (
           <span className="badge" data-testid="product-out">
             {p.stockNone}
           </span>
@@ -1060,6 +1070,7 @@ export function useShopInventory(base: string) {
       ) : null}
       {delivery && products && products.length > 0 ? (
         <DeliveryPanel
+          held={held}
           base={base}
           products={products}
           sold30={sold30}

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  forOrder,
+  needsReorder,
   orderQuantity,
   orderText,
   parseDelivery,
@@ -7,7 +9,7 @@ import {
   stocktakeCount,
   toOrderNames,
 } from '../src/stock';
-import { orderQuantity as webOrderQuantity } from '../../web/lib/to-order';
+import { forOrder as webForOrder, orderQuantity as webOrderQuantity } from '../../web/lib/to-order';
 
 describe('parseStock (task 431)', () => {
   it('empty means the pieces are not counted', () => {
@@ -164,3 +166,29 @@ describe('parseDelivery (task 477)', () => {
     expect(parseDelivery('dwa')).toBeUndefined();
   });
 });
+
+it.each([0, 3, 5, 7])(
+  'uses free pieces after %i holds in both supplier orders without changing the count',
+  (held) => {
+    const product = {
+      id: 'oil',
+      stockQuantity: 5,
+      active: true,
+      lowStock: held >= 3,
+      effectiveLowStockAt: 2,
+    };
+    const reserved = new Map([
+      ['oil', held],
+      ['other', 4],
+    ]);
+    const mobile = forOrder(product, reserved);
+    const web = webForOrder(product, reserved);
+    expect(mobile).toEqual(web);
+    expect(mobile.stockQuantity).toBe(Math.max(0, 5 - held));
+    expect(needsReorder(mobile)).toBe(held >= 3);
+    expect(orderQuantity(mobile, 6)).toBe(Math.min(6, held + 1));
+    expect(webOrderQuantity(web, 6)).toBe(Math.min(6, held + 1));
+    expect(product.stockQuantity).toBe(5);
+    expect(forOrder({ ...product, stockQuantity: null }, reserved).stockQuantity).toBeNull();
+  },
+);
