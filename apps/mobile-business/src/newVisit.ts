@@ -273,6 +273,7 @@ export function checkNewClient(
 
 /** The request body: an existing client by id, or a new one; a walk-in afterwards as "came". */
 export function newAppointmentBody(input: {
+  skipConfirmation?: boolean;
   allowOutsideHours?: boolean;
   serviceId: string;
   staffId: string;
@@ -288,6 +289,7 @@ export function newAppointmentBody(input: {
     staffId: input.staffId,
     start: input.start,
   };
+  if (input.skipConfirmation && !input.walkIn) body.skipConfirmation = true;
   if (input.allowOutsideHours && !input.walkIn) body.allowOutsideHours = true;
   if ('id' in input.client) body.customerId = input.client.id;
   else body.customer = { ...input.client, locale: input.locale };

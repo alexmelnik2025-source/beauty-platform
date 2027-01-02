@@ -83,11 +83,18 @@ test('visit choices and contact fields fit at 200%', async ({ page }) => {
   const service = button(page, /^Strzyżenie/);
   await fits(service);
   await service.click();
+  const skip = page.getByRole('checkbox', { name: 'Nie wysyłaj potwierdzenia' });
+  await fits(skip);
+  await expect(skip).not.toBeChecked();
+  await skip.click();
+  await expect(skip).toBeChecked();
+  await fits(page.getByText(/^Przypomnienia pozostają/));
   await fits(button(page, n.otherTime));
   await openOtherTime(page, n);
   const walk = page.getByRole('checkbox', { name: n.walkIn });
   await walk.click();
   await fits(walk);
+  await expect(skip).toHaveCount(0);
   await walk.click();
   await fits(button(page, '10:00'));
   await button(page, '10:00').click();

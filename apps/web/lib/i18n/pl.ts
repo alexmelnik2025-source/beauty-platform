@@ -591,6 +591,8 @@ export const pl = {
     email: 'E-mail',
     name: 'Imię i nazwisko',
     outsideHours: 'Zapisz także poza godzinami pracy',
+    skipConfirmation: 'Nie wysyłaj potwierdzenia',
+    reminders: 'Przypomnienia pozostają włączone zgodnie z ustawieniami salonu.',
     walkInNote:
       'Ten czas już minął — wizyta zostanie zapisana jako odbyta (klient przyszedł bez rezerwacji). Klient nie dostanie e-maila.',
     walkInPaid: 'Klient już zapłacił (nalicz pieczątki lub punkty)',

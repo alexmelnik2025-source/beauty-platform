@@ -190,6 +190,12 @@ export const createAppointmentSchema = z
      */
     waitlistEntryId: z.uuid().optional(),
     note: z.string().trim().max(500).optional(),
+    skipConfirmation: z
+      .boolean()
+      .default(false)
+      .describe(
+        'Skip only the initial client confirmation. Visit reminders follow the salon settings.',
+      ),
     /** Book outside working hours or during time off (never over another booking). */
     allowOutsideHours: z.boolean().default(false),
     /**

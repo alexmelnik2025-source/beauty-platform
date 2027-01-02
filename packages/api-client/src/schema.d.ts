@@ -16436,6 +16436,11 @@ export interface operations {
                     /** Format: uuid */
                     waitlistEntryId?: string;
                     note?: string;
+                    /**
+                     * @description Skip only the initial client confirmation. Visit reminders follow the salon settings.
+                     * @default false
+                     */
+                    skipConfirmation?: boolean;
                     /** @default false */
                     allowOutsideHours?: boolean;
                     /** @default false */

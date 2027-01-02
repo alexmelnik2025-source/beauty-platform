@@ -247,6 +247,7 @@ export type MyClientList = components['schemas']['MyClientList'];
 export type MyWaitlist = components['schemas']['MyWaitlist'];
 /** What the salon sends to book a client (phone call, walk-in); see NewVisitScreen. */
 export interface NewAppointment {
+  skipConfirmation?: boolean;
   allowOutsideHours?: boolean;
   serviceId: string;
   staffId: string;

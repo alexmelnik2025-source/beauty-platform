@@ -589,6 +589,8 @@ export const en: Dict = {
     email: 'Email',
     name: 'Full name',
     outsideHours: 'Book even outside working hours',
+    skipConfirmation: 'Don’t send confirmation',
+    reminders: 'Reminders stay on according to the salon’s settings.',
     walkInNote:
       'This time has already passed — the visit will be saved as completed (a walk-in client). The client gets no email.',
     walkInPaid: 'The client has already paid (award stamps or points)',

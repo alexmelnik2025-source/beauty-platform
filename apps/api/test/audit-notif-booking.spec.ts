@@ -3,6 +3,7 @@ import { OutboxService } from '../src/booking/outbox.service';
 import {
   createOrgWithLocation,
   createTestApp,
+  LOCATION,
   resetState,
   signUp,
   type TestContext,
@@ -332,6 +333,89 @@ describe('N-SAL visits changed by the salon', () => {
     expect(ctx.mail.allTo('owner@example.com').filter((m) => /rezerwacja/.test(m.subject))).toEqual(
       [],
     );
+  });
+
+  it('skips only the initial confirmation for one manual visit, even on retry', async () => {
+    const book = () =>
+      ctx
+        .http()
+        .post(`${salon.base}/appointments`)
+        .set(salon.owner.auth)
+        .set('Idempotency-Key', 'manual-visit-no-confirmation')
+        .send({
+          serviceId: salon.serviceId,
+          staffId: salon.staffId,
+          start: at(day, 11),
+          customer: { ...CLIENT, locale: 'en' },
+          skipConfirmation: true,
+        })
+        .expect(201);
+    const { body } = await book();
+    expect((await book()).body.id).toBe(body.id);
+    expect(body.status).toBe('confirmed');
+    expect((await outboxRows(ctx, body.id)).map((row) => row.type).sort()).toEqual([
+      'client_reminder',
+      'client_reminder_days',
+    ]);
+    await drainNow(ctx);
+    expect(subjects(ctx, CLIENT.email)).toEqual([
+      expect.stringMatching(/^Reminder/),
+      expect.stringMatching(/^Reminder/),
+    ]);
+    expect(await feedTypes(salon.kasia)).toEqual(['appointment.created']);
+
+    const next = await bookInSalon(ctx, salon, at(day, 14), CLIENT);
+    expect((await outboxRows(ctx, next.id)).map((row) => row.type)).toContain(
+      'client_confirmation',
+    );
+  });
+
+  it('checks the usual booking rights when skipping confirmation', async () => {
+    const { orgId, locationId, kasia, manager, owner, staffId, otherStaffId, serviceId } = salon;
+    const book = (actor: typeof owner, hour: number, staff = staffId, location = locationId) =>
+      ctx
+        .http()
+        .post(`/v1/organizations/${orgId}/locations/${location}/appointments`)
+        .set(actor.auth)
+        .send({
+          serviceId,
+          staffId: staff,
+          start: at(day, hour),
+          customer: CLIENT,
+          skipConfirmation: true,
+        });
+    const where = { userId_organizationId: { userId: kasia.userId, organizationId: orgId } };
+    await ctx.prisma.membership.update({
+      where,
+      data: { locations: { create: { locationId } } },
+    });
+    await book(manager, 9).expect(201);
+    await book(kasia, 10).expect(201);
+    await book(kasia, 11, otherStaffId).expect(403);
+    await ctx.prisma.membership.update({
+      where,
+      data: { permissionOverrides: { createOwnAppointments: false } },
+    });
+    await book(kasia, 11).expect(403);
+    await ctx.prisma.membership.update({ where, data: { staffAccess: 'reception' } });
+    await book(kasia, 11, otherStaffId).expect(201);
+
+    const other = await ctx
+      .http()
+      .post(`/v1/organizations/${orgId}/locations`)
+      .set(owner.auth)
+      .send(LOCATION)
+      .expect(201);
+    await book(manager, 12, staffId, other.body.id).expect(404);
+    const outsider = await signUp(ctx, 'elsewhere@example.com');
+    await createOrgWithLocation(ctx, outsider, 'Elsewhere');
+    await book(outsider, 12).expect(404);
+    await ctx.prisma.membership.delete({ where });
+    await book(kasia, 12).expect(404);
+    expect(await ctx.prisma.appointment.count({ where: { locationId } })).toBe(3);
+    expect(
+      await ctx.prisma.notificationOutbox.count({ where: { type: 'client_confirmation' } }),
+    ).toBe(0);
   });
 
   it('N-SAL-01b: a client without an e-mail → no e-mail, the queued rows are skipped', async () => {
