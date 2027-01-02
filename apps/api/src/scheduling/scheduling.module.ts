@@ -4,6 +4,7 @@ import { OrganizationsModule } from '../organizations/organizations.module';
 import { OffersController } from '../search/offers.controller';
 import { OffersService } from '../search/offers.service';
 import { SuggestionsService } from '../search/suggestions.service';
+import { VocabularyService } from '../search/vocabulary.service';
 import { AvailabilityService } from './availability.service';
 import { CatalogService } from './catalog.service';
 import { HappyHoursController } from './happy-hours.controller';
@@ -51,6 +52,7 @@ import {
     HappyHoursService,
     StaffPricesService,
     OffersService,
+    VocabularyService,
     SuggestionsService,
   ],
   exports: [AvailabilityService, HappyHoursService, OffersService],
