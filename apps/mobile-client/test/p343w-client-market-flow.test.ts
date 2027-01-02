@@ -10,6 +10,7 @@ import { visitCopy } from '../src/locales/visitCopy';
 import { ShopScreen } from '../src/screens/ShopScreen';
 import { marketWords } from '../src/screens/marketWords';
 import { orderWords } from '../src/screens/orderWords';
+import { guestOrders, loadGuestBasket } from '../src/screens/market/guestMarket';
 import { invalidateOrders } from '../src/screens/pickupOrder';
 
 type Control = {
@@ -70,7 +71,20 @@ vi.mock('../src/ui', () => ({
 }));
 vi.mock('../src/KeyboardSafe', () => ({ KeyboardSafe: wrap }));
 vi.mock('../src/config', () => ({ API_URL: '' }));
-vi.mock('../src/storage', () => ({}));
+const secure = new Map<string, string>();
+vi.mock('expo-secure-store', () => ({
+  getItemAsync: async (key: string) => secure.get(key) ?? null,
+  setItemAsync: async (key: string, value: string) => {
+    secure.set(key, value);
+  },
+  deleteItemAsync: async (key: string) => {
+    secure.delete(key);
+  },
+}));
+vi.mock(
+  '../src/screens/market/guestStorage',
+  () => import('../src/screens/market/guestStorage.native'),
+);
 vi.mock('../src/clientLocation', () => ({}));
 vi.mock('../src/QrView', () => ({ QrView: () => null }));
 vi.mock('../src/screens/SignInScreen', () => ({}));
@@ -89,7 +103,7 @@ const t = DICTIONARIES.pl;
 const words = basketParts.pl;
 const email = 'anna@example.test';
 const pickupAt = '2030-01-03T11:00:00Z';
-const address = { street: 'Polna 2', postalCode: '00-001', city: 'Warszawa' };
+const address = { street: 'Nowa 4', postalCode: '00-001', city: 'Warszawa' };
 const product: ShopProduct = {
   id: 'serum',
   name: 'Serum',
@@ -131,6 +145,8 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   invalidateOrders();
+  await Promise.all([loadGuestBasket(), guestOrders.load()]);
+  secure.clear();
   vi.unstubAllGlobals();
 });
 
@@ -154,6 +170,28 @@ function enter(name: string, value: string) {
   const field = [...controls].find((p) => p.onChangeText && label(p) === name);
   expect(field, name).toBeDefined();
   act(() => field!.onChangeText!(value));
+}
+
+async function renderShop(api: ClientApi, personId?: string) {
+  await act(async () =>
+    root.render(
+      createElement(ShopScreen, {
+        api,
+        initialCardId: product.id,
+        routeKey: 1,
+        active: true,
+        signedIn: !!personId,
+        personId,
+        locale: 'pl',
+        t,
+        onBack: vi.fn(),
+        onSignedIn: vi.fn(),
+        onSessionEnded: vi.fn(),
+        onOpenSalon: vi.fn(),
+        onBookWith: vi.fn(),
+      }),
+    ),
+  );
 }
 
 async function checkout(courier: boolean) {
@@ -194,24 +232,7 @@ async function checkout(courier: boolean) {
   vi.spyOn(api, 'salon').mockResolvedValue(
     product.offers[0]!.salon as Awaited<ReturnType<ClientApi['salon']>>,
   );
-  await act(async () =>
-    root.render(
-      createElement(ShopScreen, {
-        api,
-        initialCardId: product.id,
-        routeKey: 1,
-        active: true,
-        signedIn: false,
-        locale: 'pl',
-        t,
-        onBack: vi.fn(),
-        onSignedIn: vi.fn(),
-        onSessionEnded: vi.fn(),
-        onOpenSalon: vi.fn(),
-        onBookWith: vi.fn(),
-      }),
-    ),
-  );
+  await renderShop(api);
   await press(marketWords.pl.add + ' · ');
   if (courier) {
     await press(marketWords.pl.courier);
@@ -242,7 +263,7 @@ async function checkout(courier: boolean) {
   );
   enter(t.signIn.code, '123456');
   expect(post).not.toHaveBeenCalled();
-  return { stock, post, shop };
+  return { stock, post, shop, api };
 }
 
 it.each([false, true])(
@@ -288,5 +309,51 @@ it.each([false, true])(
     expect(post).not.toHaveBeenCalled();
     expect([...controls].map(label)).toContain(basketWords.pl.soldOut);
     expect(button(words.order).disabled).toBe(true);
+  },
+);
+
+it('restores a courier choice before sign-in and keeps the offer out of pickup merging', async () => {
+  const { api } = await checkout(true);
+  await act(async () => root.render(null));
+  expect((await loadGuestBasket()).basket.get('sku')).toBe(1);
+  expect([...secure.values()].join('')).not.toContain(address.street);
+  await renderShop(api);
+  await press(marketWords.pl.added + ' · ');
+  expect([...controls].map(label)).toContain(marketPrice(3000, 'PLN', 'pl'));
+  const merge = vi.spyOn(api, 'mergeBasket');
+  vi.spyOn(api, 'marketBasket').mockResolvedValue({
+    revision: 1,
+    parts: [],
+    unavailable: [],
+    totalGrosze: 0,
+    country: 'PL',
+    currency: 'PLN',
+    calculation: null,
+  });
+  vi.spyOn(api, 'clientContact').mockResolvedValue({ name: 'Anna', email, phone: '600100200' });
+  vi.spyOn(api, 'shippingOrders').mockResolvedValue({ orders: [] });
+  await renderShop(api, 'anna');
+  expect(merge).not.toHaveBeenCalled();
+  expect([...controls].map(label)).toContain(marketPrice(3000, 'PLN', 'pl'));
+  expect((await loadGuestBasket('anna')).basket.get('sku')).toBe(1);
+  expect((await loadGuestBasket('other')).basket.size).toBe(0);
+  expect((await loadGuestBasket()).basket.size).toBe(0);
+  await renderShop(api);
+  expect((await loadGuestBasket()).basket.get('sku')).toBe(1);
+});
+
+it.each([true, false])(
+  'keeps only the receipt after a guest restart (courier: %s)',
+  async (courier) => {
+    const { api, post } = await checkout(courier);
+    await press(words.order);
+    await act(async () => root.render(null));
+    expect((await loadGuestBasket()).basket.size).toBe(0);
+    expect(await guestOrders.load()).toMatchObject([
+      { id: 'abc12345', statusToken: 'guest-status' },
+    ]);
+    await renderShop(api);
+    expect((await guestOrders.load())[0]?.status).toBe(courier ? 'shipped' : 'accepted');
+    expect(post).toHaveBeenCalledTimes(1);
   },
 );

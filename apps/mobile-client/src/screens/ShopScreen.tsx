@@ -52,7 +52,8 @@ import { quantityOf } from './market/sharedBasket';
 import { useSharedBasket } from './market/useSharedBasket';
 import { MarketCatalog, initialCatalog } from './market/MarketCatalog';
 import { MarketProduct } from './market/MarketProduct';
-import { cardId, groupProducts, offerRows, type StockItem } from './market/catalog';
+import { loadGuestBasket, saveGuestBasket } from './market/guestMarket';
+import { cardId, groupProducts, offerRows, sellerKey, type StockItem } from './market/catalog';
 import {
   freshStock,
   updateBasketRows,
@@ -101,6 +102,47 @@ type ShopProps = {
 function useShopBasket({ api, personId, onSessionEnded }: ShopProps) {
   const [basket, setBasket] = useState<Basket>(new Map());
   const [cartRows, setCartRows] = useState<BasketRow[]>([]);
+  const [couriers, setCouriers] = useState(new Set<string>());
+  const [loaded, setLoaded] = useState(false);
+  const [owner, setOwner] = useState(personId);
+  if (owner !== personId) {
+    setOwner(personId);
+    // On expiry the salon's local basket stays on this device. Market account items do not.
+    if (owner) {
+      const guest = cartRows.filter(
+        (row) => (row.addedAsGuest || !sharedOffer(row)) && basket.has(row.id),
+      );
+      setBasket(new Map(guest.map((row) => [row.id, basket.get(row.id)!])));
+      setCartRows(guest);
+      setCouriers(new Set(guest.map(sellerKey).filter((key) => couriers.has(key))));
+    }
+  }
+  useEffect(() => {
+    if (loaded) return;
+    let live = true;
+    void loadGuestBasket(personId).then((saved) => {
+      if (!live) return;
+      setBasket(saved.basket);
+      setCartRows(saved.rows);
+      setCouriers(saved.couriers);
+      setLoaded(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [loaded, personId]);
+  useEffect(() => {
+    if (loaded) void saveGuestBasket(cartRows, basket, couriers, personId);
+  }, [loaded, cartRows, basket, couriers, personId]);
+
+  function chooseCourier(key: string, value: boolean) {
+    setCouriers((old) => {
+      const next = new Set(old);
+      if (value) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }
   // A slow read can finish after the client has changed the basket.
   const latest = useRef(basket);
   useEffect(() => {
@@ -110,12 +152,14 @@ function useShopBasket({ api, personId, onSessionEnded }: ShopProps) {
     setCartRows((rows) => updateBasketRows(rows, fresh, latest.current));
   const shared = useSharedBasket(
     api,
-    personId,
+    loaded ? personId : undefined,
     () =>
       cartRows.flatMap((row) => {
         const marketOfferId = sharedOffer(row);
         const quantity = basket.get(row.id);
-        return marketOfferId && quantity ? [{ marketOfferId, quantity }] : [];
+        return marketOfferId && quantity && !couriers.has(sellerKey(row))
+          ? [{ marketOfferId, quantity }]
+          : [];
       }),
     (merged) => {
       const ids = new Set(merged);
@@ -124,14 +168,28 @@ function useShopBasket({ api, personId, onSessionEnded }: ShopProps) {
     },
     onSessionEnded,
   );
-  // The basket of the account is there one render after the Market opens for the first time.
+  // The basket of the account is there one render after the saved one has been read.
   const [settled, setSettled] = useState(false);
-  useEffect(() => setSettled(true), []);
-  return { shared, settled, basket, setBasket, cartRows, setCartRows, refreshCart };
+  useEffect(() => {
+    if (loaded) setSettled(true);
+  }, [loaded]);
+  return {
+    loaded,
+    couriers,
+    chooseCourier,
+    shared,
+    settled,
+    basket,
+    setBasket,
+    cartRows,
+    setCartRows,
+    refreshCart,
+  };
 }
 
 export function ShopScreen({ routeKey, ...props }: ShopProps & { routeKey: number }) {
   const cart = useShopBasket(props);
+  if (!cart.loaded) return <ActivityIndicator accessibilityLabel={props.t.loading} />;
   return <ShopContent key={routeKey} {...props} {...cart} />;
 }
 
@@ -186,7 +244,7 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
       : undefined);
   const pending = !!market && !profile && !market.error;
   const blocked = !!profile && !country && (!!profile.selection || profile.countries.length !== 1);
-  const [sheet, setSheet] = useState<{ courier?: string; gone?: string[] } | null>(null);
+  const [sheet, setSheet] = useState<{ gone?: string[] } | null>(null);
   const [open, setOpen] = useState<OpenCard | null>(
     props.initialCardId ? { id: props.initialCardId, offerId: '' } : null,
   );
@@ -294,16 +352,19 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
           .map((item) => [item.id, item]),
       );
       for (const variant of variants)
-        if (!basket.has(variant.id)) byId.set(variant.id, { ...variant, country });
+        if (!basket.has(variant.id))
+          byId.set(variant.id, { ...variant, country, addedAsGuest: !props.signedIn });
       return [...byId.values()];
     });
     setBasket((current) => setQuantity(current, id, quantity));
   }
 
   async function change(id: string, rows: StockItem[], quantity: 0 | 1) {
-    const offerId = sharedOffer(rows.find((item) => item.id === id));
-    // While the guest basket is being taken over, its products already belong to the server.
-    if (shared && offerId && (shared.merging || !basket.has(id))) {
+    const row = rows.find((item) => item.id === id);
+    const offerId = sharedOffer(row);
+    const localDelivery = row && basket.has(id) && props.couriers.has(sellerKey(row));
+    // Only the pickup part is being taken over by the account.
+    if (shared && offerId && !localDelivery && (shared.merging || !basket.has(id))) {
       const kept = await shared.actions.change(offerId, (now) => (quantity ? now || 1 : 0));
       if (kept) return;
     }
@@ -317,14 +378,17 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
     if (courier) {
       // The server's basket is for collecting at the salon. The salon's own courier stays here.
       const quantity = quantityOf(shared?.basket, offerId ?? '');
+      const row = rows.find((item) => item.id === id);
+      if (row) props.chooseCourier(sellerKey({ ...row, country }), true);
       remember(id, rows, quantity || 1);
       if (quantity && offerId) void shared?.actions.change(offerId, () => 0);
     } else if (!inBasket(chosen, offer)) void change(id, rows, 1);
-    setSheet(courier ? { courier: offer.salon.slug } : {});
+    setSheet({});
   }
 
   async function repeat({ rows, gone, courier }: BoughtAgain) {
-    setSheet({ courier, gone });
+    setSheet({ gone });
+    if (courier) for (const { row } of rows) props.chooseCourier(sellerKey(row), true);
     const here: typeof rows = [];
     for (const line of rows) {
       const { marketOfferId, quantity } = line;
@@ -339,7 +403,11 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
     setCartRows((current) => [
       ...current.filter((row) => !ids.has(row.id)),
       ...here.map(
-        ({ row }) => current.find((kept) => kept.id === row.id && basket.has(kept.id)) ?? row,
+        ({ row }) =>
+          current.find((kept) => kept.id === row.id && basket.has(kept.id)) ?? {
+            ...row,
+            addedAsGuest: !props.signedIn,
+          },
       ),
     ]);
     setBasket((current) =>
@@ -494,7 +562,8 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
           signedIn={props.signedIn}
           items={cartRows}
           basket={basket}
-          initialCourier={sheet.courier}
+          couriers={props.couriers}
+          onCourier={props.chooseCourier}
           gone={sheet.gone}
           onChange={setBasket}
           onFresh={refreshCart}

@@ -242,6 +242,15 @@ describe('orders, sales and reports of one location', () => {
     expect(rows.map((o) => o.status)).toEqual(['new', 'new', 'new']);
   });
 
+  it('stop being accessible as soon as the specialist leaves the team', async () => {
+    const path = at(branch) + '/shop/orders';
+    await get(shopkeeper, path).expect(200);
+    await ctx.prisma.membership.deleteMany({
+      where: { userId: shopkeeper.userId, organizationId: branch.orgId },
+    });
+    await get(shopkeeper, path).expect(404);
+  });
+
   it('need the right to run the shop, and show contacts only with that right', async () => {
     const whole = await threeParts();
     const reception = await member('reception@example.com', 'staff', 'reception');

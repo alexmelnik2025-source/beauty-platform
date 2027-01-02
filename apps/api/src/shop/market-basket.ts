@@ -242,7 +242,7 @@ async function calculate(db: Db, basket: BasketRow) {
 
 /**
  * The basket as it is now, `lines` being what can be ordered and from which LOTs. Starts a new
- * calculation if this one changed or ran out.
+ * calculation if the terms changed or a previous confirmation ran out.
  */
 export async function current(db: Db, personId: string) {
   const row = await db.marketBasket.findUnique({ where: { personId }, include: basketRows });
@@ -251,12 +251,20 @@ export async function current(db: Db, personId: string) {
   let { calculationVersion: version, expiresAt, confirmedAt } = row;
   if (!row.items.length) {
     version = expiresAt = confirmedAt = null;
-  } else if (!version || hash !== row.calculationHash || !expiresAt || expiresAt <= new Date()) {
+  } else if (
+    !version ||
+    hash !== row.calculationHash ||
+    !expiresAt ||
+    (confirmedAt && expiresAt <= new Date())
+  ) {
     version = randomUUID();
     expiresAt = new Date(Date.now() + CALCULATION_MS);
     confirmedAt = null;
+  } else if (expiresAt <= new Date()) {
+    // The full calculation just matched. Renew the unconfirmed quote under the same version.
+    expiresAt = new Date(Date.now() + CALCULATION_MS);
   }
-  if (version !== row.calculationVersion)
+  if (version !== row.calculationVersion || expiresAt !== row.expiresAt)
     await db.marketBasket.update({
       where: { personId },
       data: {

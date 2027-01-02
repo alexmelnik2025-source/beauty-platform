@@ -193,12 +193,17 @@ export class SharedBasket {
       const order = await store.order.get(personId);
       if (order && hasText(order.key) && hasText(order.version) && LOCALES.includes(order.locale))
         this.attempt = order;
-      if (guest.length) {
+      const merge = await store.merge.get(personId);
+      // A restart now restores the guest rows as well as an unanswered merge.
+      if (
+        merge &&
+        validMerge(merge) &&
+        (!guest.length || JSON.stringify(merge.items) === JSON.stringify(guest))
+      ) {
+        this.merge = merge;
+      } else if (guest.length) {
         this.merge = { personId, mergeId: newMergeId(), items: guest };
         await store.merge.set(this.merge);
-      } else {
-        const merge = await store.merge.get(personId);
-        if (merge && validMerge(merge)) this.merge = merge;
       }
       this.restored = true;
     }
