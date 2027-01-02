@@ -605,7 +605,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       where: { id: payload.entryId },
       include: { location: true, service: true, staff: true },
     });
-    if (!entry || entry.status === 'cancelled') return null;
+    if (!entry || entry.anonymizedAt || entry.status === 'cancelled') return null;
     const locale = entry.locale;
     const details = {
       salonName: entry.location.name,
@@ -623,10 +623,11 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     let mail: { subject: string; text: string };
     if (row.type === WAITLIST_JOINED) {
       const token = generateToken();
-      await this.prisma.waitlistEntry.update({
-        where: { id: entry.id },
+      const { count } = await this.prisma.waitlistEntry.updateMany({
+        where: { id: entry.id, anonymizedAt: null },
         data: { tokenHash: hashToken(token) },
       });
+      if (!count) return null;
       mail = renderWaitlistJoinedEmail(
         locale,
         details,
@@ -637,10 +638,11 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       // Task 164: only while the time is still held for this client. The token is made here.
       if (entry.status !== 'offered' || !entry.offerExpiresAt) return null;
       const token = generateToken();
-      await this.prisma.waitlistEntry.update({
-        where: { id: entry.id },
+      const { count } = await this.prisma.waitlistEntry.updateMany({
+        where: { id: entry.id, anonymizedAt: null },
         data: { offerTokenHash: hashToken(token) },
       });
+      if (!count) return null;
       const minutes = Math.max(
         1,
         Math.round((entry.offerExpiresAt.getTime() - Date.now()) / 60_000),
