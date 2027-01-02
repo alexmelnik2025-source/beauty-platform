@@ -8302,6 +8302,11 @@
                     "type": "string",
                     "maxLength": 500
                   },
+                  "skipConfirmation": {
+                    "default": false,
+                    "description": "Skip only the initial client confirmation. Visit reminders follow the salon settings.",
+                    "type": "boolean"
+                  },
                   "allowOutsideHours": {
                     "default": false,
                     "type": "boolean"

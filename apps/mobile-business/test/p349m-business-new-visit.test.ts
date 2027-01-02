@@ -12,6 +12,7 @@ type Control = {
   error?: ReactNode;
   contentStyle?: ViewStyle;
   disabled?: boolean;
+  checked?: boolean;
   label?: string;
   field?: string;
   onChange?: () => void;
@@ -140,6 +141,27 @@ const press = async (label: string) => {
   expect(button?.disabled).not.toBe(true);
   await act(async () => button!.onPress!());
 };
+
+it.each([false, true])(
+  'submits the chosen confirmation option (%s) and keeps reminders visible',
+  async (skip) => {
+    const { createAppointment } = await setup();
+    const checkbox = () => controls().find((c) => c.label === 'Nie wysyłaj potwierdzenia')!;
+    expect(checkbox().checked).toBe(false);
+    await act(async () => checkbox().onPress!());
+    expect(checkbox().checked).toBe(true);
+    if (!skip) await act(async () => checkbox().onPress!());
+    await press('11:00');
+    expect(
+      controls().some(
+        (c) => typeof c.children === 'string' && c.children.startsWith('Przypomnienia'),
+      ),
+    ).toBe(true);
+    await act(async () => save().onPress!());
+    expect(createAppointment).toHaveBeenCalledTimes(1);
+    expect(createAppointment.mock.calls[0]![2].skipConfirmation).toBe(skip || undefined);
+  },
+);
 
 it.each([
   { slots: [] },
