@@ -176,7 +176,7 @@ export function visitScenarios(locale: 'pl' | 'de', url: () => string) {
     const salon = await counterSalon(page, 'staff');
     await page.goto(url());
     await page
-      .getByRole('button', { name: /Adam · Strzyżenie$/ })
+      .getByRole('button', { name: /Adam · Strzyżenie( · .+)?$/ })
       .first()
       .press('Enter');
     const w = saleProductsWords[locale];

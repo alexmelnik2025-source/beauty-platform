@@ -127,19 +127,23 @@ for (const locale of ['pl', 'de'] as const)
             await page.getByRole('tab', { name: visitCopy[locale].pastTab }).click();
             await page.getByRole('button', { name: new RegExp(service + ', Studio DR') }).click();
           }
+          // Who sees the review is asked once the stars are chosen.
+          const rate = (n: number) => card.getByRole('radio', { name: stars(n) }).click();
           async function send(n: number, text: string) {
-            await card.getByRole('radio', { name: stars(n) }).click();
+            await rate(n);
             await card.getByRole('textbox').fill(text);
             await card.getByRole('button', { name: t.review.send }).click();
             await expect(card.getByRole('img', { name: stars(n) })).toBeVisible();
           }
           await openVisit('Broda');
+          await rate(4);
           await expect(card.getByRole('button', { name: t.review.shareAll })).toHaveAttribute(
             'aria-pressed',
             'true',
           );
           await send(4, message);
           await openVisit('Fryzura');
+          await rate(1);
           await card.getByRole('button', { name: t.review.shareSalon }).click();
           await expect(card.getByText(t.review.shareSalonHint)).toBeVisible();
           await send(1, secret);
