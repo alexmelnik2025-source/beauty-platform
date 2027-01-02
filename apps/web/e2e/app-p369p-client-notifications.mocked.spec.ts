@@ -143,6 +143,7 @@ function visit(past: boolean): ClientAppointment {
       city: 'Warszawa',
       addressLine: 'Prosta 5',
       postalCode: '00-001',
+      state: null,
       phone: null,
     },
     changeableUntil: date + 'T08:00:00Z',
