@@ -180,6 +180,13 @@ export async function upsertSellerProduct(
     } satisfies Prisma.ProductUncheckedUpdateInput;
     if (existing) {
       const changes = { ...managed.forProduct(data), externalRef: p.externalRef };
+      if (p.source === 'Plik') {
+        // Blank cells carry no instruction. Keep the previous snapshot even
+        // when this file changes other fields after a sale.
+        if (p.stockQuantity === null || p.stockQuantity === managed.lastFileStock)
+          delete changes.stockQuantity;
+        data.stockQuantity = p.stockQuantity ?? managed.lastFileStock;
+      }
       // Even an identical UPDATE changes updatedAt and can exhaust another import's retries.
       // Compare the actual patch, including promotion prices and locally managed fields.
       if (
@@ -191,12 +198,12 @@ export async function upsertSellerProduct(
         await tx.product.update({ where: { id: existing.id }, data: changes });
       }
       await managed.record(existing.id, data);
-      if (managed.owns('stockQuantity') && existing.stockQuantity !== data.stockQuantity) {
+      if (changes.stockQuantity !== undefined && existing.stockQuantity !== changes.stockQuantity) {
         await stockMoved(
           tx,
           existing.id,
           existing.stockQuantity,
-          data.stockQuantity,
+          changes.stockQuantity,
           userId,
           p.source,
         );
