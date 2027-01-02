@@ -10,6 +10,7 @@ it('groups variants, skips empty stock and keeps size-specific fulfillment, pric
     description: null,
     photoId: null,
     compareAtPriceGrosze: 14000,
+    lowestPrice30dGrosze: 13000,
   };
   const products = [
     {
@@ -52,6 +53,7 @@ it('groups variants, skips empty stock and keeps size-specific fulfillment, pric
     productId: 'large',
     fulfillment: ['pickup_at_salon'],
     compareAtPriceGrosze: 14000,
+    lowestPrice30dGrosze: 13000,
   });
   expect(sizeName(card.name, card.offers[0]!)).toBe('Clay · 100 ml');
   expect(basketTotals([rows[1]!]).get(currency)).toBe(12000);

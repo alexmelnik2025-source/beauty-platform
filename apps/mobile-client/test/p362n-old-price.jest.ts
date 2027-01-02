@@ -16,7 +16,12 @@ function renderPrice(priceGrosze: number, compareAtPriceGrosze: number) {
   return renderToStaticMarkup(
     createElement(OldPrice, {
       locale: 'pl',
-      offer: { priceGrosze, compareAtPriceGrosze, currency: 'ZZZ' },
+      offer: {
+        priceGrosze,
+        compareAtPriceGrosze,
+        lowestPrice30dGrosze: compareAtPriceGrosze,
+        currency: 'ZZZ',
+      },
     }),
   );
 }
@@ -37,13 +42,22 @@ it.each<[number, number, string]>([
 ])(
   'preserves an unknown currency for a one-unit discount from current %i',
   (current, previous, expected) => {
-    expect(renderPrice(current, previous)).toBe(expected);
+    expect(renderPrice(current, previous)).toBe(
+      expected + 'Najniższa cena z 30 dni przed obniżką · ' + expected,
+    );
   },
 );
 
 it('keeps the previous amount out of screen reader output and allows 200% native text', () => {
-  expect(renderPrice(0, 123456789).replace(/\s/g, ' ')).toBe('1 234 567,89 ZZZ');
-  const props = jest.mocked(Text).mock.lastCall![0];
+  expect(renderPrice(0, 123456789).replace(/\s/g, ' ')).toBe(
+    '1 234 567,89 ZZZNajniższa cena z 30 dni przed obniżką · 1 234 567,89 ZZZ',
+  );
+  const reference = jest.mocked(Text).mock.lastCall![0];
+  expect(reference['aria-hidden']).not.toBe(true);
+  expect(reference.accessible).not.toBe(false);
+  expect(reference.allowFontScaling).not.toBe(false);
+  expect(reference.numberOfLines ?? 0).toBe(0);
+  const props = jest.mocked(Text).mock.calls[0]![0];
   expect(props).toMatchObject({ accessible: false, 'aria-hidden': true });
   expect(props.accessibilityLabel).toBeUndefined();
   expect(props.allowFontScaling).not.toBe(false);
@@ -51,3 +65,18 @@ it('keeps the previous amount out of screen reader output and allows 200% native
   expect(props.numberOfLines ?? 0).toBe(0);
   expect(props.adjustsFontSizeToFit).not.toBe(true);
 });
+
+it.each([undefined, null, 0, 100, 99, 123.5, Infinity, NaN])(
+  'hides the entire comparison without a valid higher 30-day reference (%s)',
+  (lowestPrice30dGrosze) => {
+    jest.mocked(Text).mockClear();
+    const offer = {
+      priceGrosze: 100,
+      currency: 'PLN',
+      compareAtPriceGrosze: 200,
+      lowestPrice30dGrosze: lowestPrice30dGrosze ?? undefined,
+    };
+    expect(renderToStaticMarkup(createElement(OldPrice, { locale: 'pl', offer }))).toBe('');
+    expect(Text).not.toHaveBeenCalled();
+  },
+);

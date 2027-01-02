@@ -68,8 +68,14 @@ function media(c: CardWithPhoto) {
 function variantFields(p: Product) {
   return {
     ...(p.variantLabel ? { variantLabel: p.variantLabel } : {}),
-    ...(p.compareAtPriceGrosze != null && p.compareAtPriceGrosze > p.priceGrosze
-      ? { compareAtPriceGrosze: p.compareAtPriceGrosze }
+    ...(p.compareAtPriceGrosze != null &&
+    p.compareAtPriceGrosze > p.priceGrosze &&
+    p.lowestPrice30dGrosze != null &&
+    p.lowestPrice30dGrosze > p.priceGrosze
+      ? {
+          compareAtPriceGrosze: p.compareAtPriceGrosze,
+          lowestPrice30dGrosze: p.lowestPrice30dGrosze,
+        }
       : {}),
     ...(p.courier !== null ? { courier: p.courier } : {}),
   };

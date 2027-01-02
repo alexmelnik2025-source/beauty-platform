@@ -2258,9 +2258,29 @@ enum ProductStatus {
   @@map("product_status")
 }
 
+/// Closed public price intervals. The current interval starts at Product.priceSince.
+model OfferPriceHistory {
+  id               BigInt   @id @default(autoincrement())
+  productId        String   @map("product_id") @db.Uuid
+  product          Product  @relation(fields: [productId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  country          String   @db.Char(2)
+  currency         String   @db.Char(3)
+  catalogProductId String?  @map("catalog_product_id") @db.Uuid
+  variantLabel     String?  @map("variant_label")
+  priceGrosze      Int      @map("price_grosze")
+  startedAt        DateTime @map("started_at") @db.Timestamptz(6)
+  endedAt          DateTime @map("ended_at") @db.Timestamptz(6)
+
+  @@index([productId, endedAt])
+  @@map("offer_price_history")
+}
+
 /// Task 394: "Produkty" — what the salon sells at the visit (pomade, shampoo…). Only the salon's
 /// own list with a price; no stock and no payment systems.
 model Product {
+  priceHistory         OfferPriceHistory[]
+  priceSince           DateTime @default(dbgenerated("clock_timestamp()")) @map("price_since") @db.Timestamptz(6)
+  lowestPrice30dGrosze Int?     @map("lowest_price_30d_grosze")
   /// Separate checkout reference for published Market offers. Stock always uses id.
   marketOfferId String @unique @default(dbgenerated("gen_random_uuid()")) @map("market_offer_id") @db.Uuid
   /// One market for price, compare-at price and purchase cost. Unresolved legacy prices stay unpriced for purchases.

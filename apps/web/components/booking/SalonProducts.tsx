@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { offerDiscount } from '../../../shared/offerPrice';
 import { ProductAppChoice } from './ProductAppChoice';
 import { hasStoreApp, type StoreLinks } from '@/lib/install-banner';
 import { ProductDelivery } from './ProductDelivery';
@@ -37,6 +38,17 @@ export function SalonProducts({
   const s = t.salonProducts;
   const shipping = data.fulfillment.includes('shipping');
   const appChoice = hasStoreApp(stores);
+  const money = (amount: number) => formatPrice(amount, data.currency, tag);
+  const comparison = (product: PublicSalonProducts['products'][number]) => {
+    const discount = offerDiscount(product, locale, money);
+    return (
+      discount && (
+        <span className="small muted" style={{ display: 'block' }}>
+          <s aria-hidden="true">{discount.previous}</s> {discount.reference}
+        </span>
+      )
+    );
+  };
 
   return (
     <section className="salon-products" data-testid="salon-products">
@@ -72,8 +84,11 @@ export function SalonProducts({
                       style={{ objectFit: 'cover', borderRadius: 8 }}
                     />
                   )}
-                  <strong style={{ flex: 1, overflowWrap: 'anywhere' }}>{p.name}</strong>
-                  <span>{formatPrice(p.priceGrosze, data.currency, tag)}</span>
+                  <span style={{ flex: 1 }}>
+                    <strong>{p.name}</strong>
+                    {comparison(p)}
+                  </span>
+                  <span>{money(p.priceGrosze)}</span>
                   <span aria-hidden="true">›</span>
                 </button>
                 {selected === p.id && (
@@ -91,8 +106,8 @@ export function SalonProducts({
                     {p.brand && <p>{p.brand}</p>}
                     {p.description && <p>{p.description}</p>}
                     <p>
-                      {formatPrice(p.priceGrosze, data.currency, tag)} ·{' '}
-                      {p.available ? s.available : s.unavailable}
+                      {money(p.priceGrosze)} · {p.available ? s.available : s.unavailable}
+                      {comparison(p)}
                     </p>
                     {!shipping && <p>{s.pickup}</p>}
                     {appChoice && <ProductAppChoice stores={stores} slug={slug} />}

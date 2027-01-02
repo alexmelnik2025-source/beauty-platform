@@ -95,7 +95,13 @@ beforeEach(async () => {
     '/compliance';
 });
 
-async function channels(priceGrosze: number, available: boolean, original?: number, listed = true) {
+async function channels(
+  priceGrosze: number,
+  available: boolean,
+  original?: number,
+  listed = true,
+  lowest?: number,
+) {
   const page = (await ctx.http().get(salon).expect(200)).body;
   const detail = (
     await ctx
@@ -119,28 +125,136 @@ async function channels(priceGrosze: number, available: boolean, original?: numb
   for (const offer of offers) {
     expect(offer).toMatchObject({ priceGrosze, available });
     expect(offer.compareAtPriceGrosze).toBe(original);
+    expect(offer.lowestPrice30dGrosze).toBe(lowest);
+    expect(offer).not.toHaveProperty('priceHistory');
+    expect(offer).not.toHaveProperty('priceSince');
   }
 }
 
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+const setPriceAge = (days: number) =>
+  ctx.prisma.product.update({ where: { id: productId }, data: { priceSince: daysAgo(days) } });
+
+it('N56 hides a promotion with incomplete history on all public surfaces, keeping the actual sale price', async () => {
+  await setPriceAge(29);
+  const { version } = await read();
+  const promote = () => write(version, { action: 'promotion', priceGrosze: 2000 });
+  expect((await Promise.all([promote(), promote()])).map((r) => r.status).sort()).toEqual([
+    200, 409,
+  ]);
+  expect(await read()).toMatchObject({ priceGrosze: 2000, compareAtPriceGrosze: 2500 });
+  await channels(2000, true);
+  await write((await read()).version, { action: 'promotion', priceGrosze: 2000 }).expect(200);
+  expect(await ctx.prisma.offerPriceHistory.count({ where: { productId } })).toBe(1);
+  await channels(2000, true);
+});
+
+it('N56 excludes expired prices, keeps the boundary price and freezes the minimum until the next reduction', async () => {
+  const since = daysAgo(5);
+  await ctx.prisma.product.update({ where: { id: productId }, data: { priceSince: since } });
+  const row = { productId, catalogProductId: cardId, country: 'PL', currency: 'PLN' };
+  const boundary = daysAgo(31);
+  await ctx.prisma.offerPriceHistory.createMany({
+    data: [
+      { ...row, startedAt: daysAgo(60), endedAt: boundary, priceGrosze: 100 },
+      { ...row, startedAt: boundary, endedAt: since, priceGrosze: 2101 },
+    ],
+  });
+  await write((await read()).version, { action: 'promotion', priceGrosze: 1999 }).expect(200);
+  await channels(1999, true, 2500, true, 2101);
+  await ctx.http().patch(product).set(owner.auth).send({ stockQuantity: 4 }).expect(200);
+  await channels(1999, true, 2500, true, 2101);
+  await write((await read()).version, { action: 'promotion', priceGrosze: null }).expect(200);
+  await write((await read()).version, { action: 'promotion', priceGrosze: 2099 }).expect(200);
+  await channels(2099, true);
+});
+
+it('N56 does not bridge an unpublished period or borrow a different variant’s price', async () => {
+  await setPriceAge(40);
+  await ctx.prisma.product.update({
+    where: { id: productId },
+    data: { inSalonShop: false, inMarketplace: false },
+  });
+  await ctx.prisma.product.update({
+    where: { id: productId },
+    data: { inSalonShop: true, inMarketplace: true },
+  });
+  await ctx.prisma.offerPriceHistory.create({
+    data: {
+      productId,
+      catalogProductId: cardId,
+      country: 'PL',
+      currency: 'PLN',
+      variantLabel: 'XL',
+      startedAt: daysAgo(35),
+      endedAt: new Date(),
+      priceGrosze: 2400,
+    },
+  });
+  await write((await read()).version, { action: 'promotion', priceGrosze: 2000 }).expect(200);
+  await channels(2000, true);
+});
+
+it('N56 only records authorized reductions, including after removal from the team', async () => {
+  const { organizationId } = await ctx.prisma.location.findUniqueOrThrow({
+    where: { id: locationId },
+  });
+  const user = await signUp(ctx, 'team-price@example.org');
+  const membership = await ctx.prisma.membership.create({
+    data: {
+      userId: user.userId,
+      organizationId,
+      role: 'staff',
+      staffAccess: 'reception',
+      locations: { create: { locationId } },
+    },
+  });
+  const where = { id: membership.id };
+  const reduce = async (priceGrosze: number, status: number) => {
+    const { version } = await read();
+    await ctx
+      .http()
+      .patch(stock)
+      .set(user.auth)
+      .send({ action: 'promotion', priceGrosze, version })
+      .expect(status);
+  };
+  await setPriceAge(31);
+  await reduce(2300, 403);
+  await ctx.prisma.membership.update({
+    where,
+    data: { staffAccess: 'specialist_pro', permissionOverrides: { manageShop: true } },
+  });
+  await reduce(2200, 200);
+  await channels(2200, true, 2500, true, 2500);
+  await ctx.prisma.membership.update({ where, data: { role: 'manager' } });
+  await reduce(2100, 200);
+  await ctx.prisma.membership.delete({ where });
+  await reduce(2000, 404);
+  await channels(2100, true, 2500, true, 2200);
+  expect(await ctx.prisma.offerPriceHistory.count({ where: { productId } })).toBe(2);
+});
+
 it('shares price, promotion and physical stock across the salon, Market listing and detail without cost', async () => {
   await channels(2500, true);
+  await setPriceAge(31);
   await ctx.http().patch(product).set(owner.auth).send({ priceGrosze: 3000 }).expect(200);
   await channels(3000, true);
   const { version } = await read();
   await write(version, { action: 'promotion', priceGrosze: 3000 }).expect(400);
   const first = await write(version, { action: 'promotion', priceGrosze: 2199 }).expect(200);
-  await channels(2199, true, 3000);
+  await channels(2199, true, 3000, true, 2500);
   await write(version, { action: 'promotion', priceGrosze: 1000 }).expect(409);
   await write(first.body.version, { action: 'promotion', priceGrosze: 1999 }).expect(200);
   await ctx.http().patch(product).set(owner.auth).send({ stockQuantity: 0 }).expect(200);
-  await channels(1999, false, 3000, false);
+  await channels(1999, false, 3000, false, 2199);
   await ctx
     .http()
     .post(product + '/restock')
     .set(owner.auth)
     .send({ quantity: 1 })
     .expect(200);
-  await channels(1999, true, 3000);
+  await channels(1999, true, 3000, true, 2199);
   await write((await read()).version, { action: 'promotion', priceGrosze: null }).expect(200);
   await channels(3000, true);
   expect(await ctx.prisma.product.findUnique({ where: { id: productId } })).toMatchObject({

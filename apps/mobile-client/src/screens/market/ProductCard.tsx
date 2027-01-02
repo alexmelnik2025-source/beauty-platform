@@ -1,3 +1,4 @@
+import { offerDiscount } from '../../../../shared/offerPrice';
 import { useRef } from 'react';
 import { useMarketPrice } from '../../clientMarket';
 import { OldPrice } from './OldPrice';
@@ -153,6 +154,8 @@ export function ProductCard({
   const labels = marketText[locale];
   const words = marketWords[locale];
   const price = offer ? marketPrice(offer.priceGrosze, offer.currency, locale) : '';
+  const discount =
+    offer && offerDiscount(offer, locale, (amount) => marketPrice(amount, offer.currency, locale));
   const from =
     multi && offers.every((o) => o.currency === offer?.currency)
       ? fill(t.shop.from, { price })
@@ -168,7 +171,9 @@ export function ProductCard({
     <View style={{ gap: 5 }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={[p.name, p.brand, from, pickup].filter(Boolean).join(', ')}
+        accessibilityLabel={[p.name, p.brand, from, discount?.reference, pickup]
+          .filter(Boolean)
+          .join(', ')}
         onPress={onOpen}
         style={({ pressed }) => [{ gap: 4 }, pressed && { opacity: 0.65 }]}
       >
