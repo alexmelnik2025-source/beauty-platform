@@ -552,6 +552,68 @@ it('requires a new decision when another version of the same market takes effect
   expect(result.body.error.code).toBe('COMPLIANCE_REQUIRED');
 });
 
+async function productPage() {
+  const { catalogProductId } = await ctx.prisma.productVariant.findUniqueOrThrow({
+    where: { id: variantId },
+  });
+  return (
+    await ctx
+      .http()
+      .get('/v1/public/shop/products/' + catalogProductId)
+      .expect(200)
+  ).body;
+}
+
+it('publishes only the reviewed consumer fields on the Market detail while the approval is current', async () => {
+  lotId = await batch('Card', 2);
+  const label = async () => (await productPage()).offers[0].cosmeticLabel;
+  expect(await label()).toBeUndefined();
+  const { body } = await submit(lotId, 0, {
+    mandatory: { ...dossier.mandatory, nominalContent: '35 g' },
+  }).expect(201);
+  expect(await label()).toBeUndefined();
+  await ctx
+    .http()
+    .patch('/v1/admin/cosmetics/' + body.id)
+    .set(admin.auth)
+    .send(decision())
+    .expect(200);
+  expect(await label()).toEqual({
+    inci: dossier.inci,
+    warnings: dossier.mandatory.warnings,
+    instructions: dossier.mandatory.instructions,
+    manufacturer: 'Lab',
+    responsiblePersonEU: dossier.responsiblePersonEU,
+    per100: { unit: 'g', priceGrosze: 7143 },
+  });
+  const list = await ctx.http().get('/v1/public/shop/products').expect(200);
+  expect(list.body.products[0].offers[0]).not.toHaveProperty('cosmeticLabel');
+  await expire(body.id);
+  expect(await label()).toBeUndefined();
+});
+
+it('does not guess net contents from a size or keep the label of a recalled LOT', async () => {
+  await ctx.prisma.product.update({ where: { id: productId }, data: { variantLabel: '100 ml' } });
+  variantId = (
+    await ctx.prisma.sellerOffer.findUniqueOrThrow({ where: { legacyProductId: productId } })
+  ).variantId!;
+  lotId = await batch('No size', 1);
+  const { body } = await submit(lotId, 0, {
+    mandatory: { ...dossier.mandatory, nominalContent: '1 szt.' },
+  }).expect(201);
+  await ctx
+    .http()
+    .patch('/v1/admin/cosmetics/' + body.id)
+    .set(admin.auth)
+    .send(decision())
+    .expect(200);
+  const offer = (await productPage()).offers[0];
+  expect(offer.cosmeticLabel.inci).toBe(dossier.inci);
+  expect(offer.cosmeticLabel).not.toHaveProperty('per100');
+  await ctx.prisma.lot.update({ where: { id: lotId }, data: { recalledAt: new Date() } });
+  expect((await productPage()).offers[0]).not.toHaveProperty('cosmeticLabel');
+});
+
 it('does not lend the approval to a second offer of the same variant and LOT', async () => {
   lotId = await batch('A', 2);
   await enableChecks();
@@ -590,6 +652,14 @@ it('does not lend the approval to a second offer of the same variant and LOT', a
       email: 'second@example.org',
     },
   });
+  const page = await productPage();
+  expect(page.offers).toHaveLength(2);
+  expect(
+    page.offers.find((o: { productId: string }) => o.productId === productId).cosmeticLabel.inci,
+  ).toBe(dossier.inci);
+  expect(
+    page.offers.find((o: { productId: string }) => o.productId === product.id),
+  ).not.toHaveProperty('cosmeticLabel');
   checkout = '/v1/public/locations/' + salon.slug + '/shop/orders';
   productId = product.id;
   marketOfferId = product.marketOfferId;

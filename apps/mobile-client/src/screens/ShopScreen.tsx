@@ -406,6 +406,7 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
         ) : open && !pending && !blocked ? (
           <MarketCard
             {...detailProps}
+            signedIn={props.signedIn}
             key={open.id + country}
             id={open.id}
             country={country}

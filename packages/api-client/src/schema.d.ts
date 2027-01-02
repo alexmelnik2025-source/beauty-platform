@@ -12367,6 +12367,20 @@ export interface components {
                 fromPriceGrosze: number;
                 /** @description Cheapest first; available ones first */
                 offers: {
+                    /** @description Product detail only. Approved label of the next available LOT of this offer. */
+                    cosmeticLabel?: {
+                        inci: string;
+                        warnings: string;
+                        instructions: string;
+                        manufacturer: string;
+                        responsiblePersonEU: string;
+                        per100?: {
+                            /** @description Price per 100 ml or 100 g based on verified net content, in hundredths of the salon currency */
+                            priceGrosze: number;
+                            /** @enum {string} */
+                            unit: "ml" | "g";
+                        };
+                    };
                     /**
                      * Format: uuid
                      * @description Use instead of the salon product ID for Market checkout
@@ -12420,6 +12434,20 @@ export interface components {
             fromPriceGrosze: number;
             /** @description Cheapest first; available ones first */
             offers: {
+                /** @description Product detail only. Approved label of the next available LOT of this offer. */
+                cosmeticLabel?: {
+                    inci: string;
+                    warnings: string;
+                    instructions: string;
+                    manufacturer: string;
+                    responsiblePersonEU: string;
+                    per100?: {
+                        /** @description Price per 100 ml or 100 g based on verified net content, in hundredths of the salon currency */
+                        priceGrosze: number;
+                        /** @enum {string} */
+                        unit: "ml" | "g";
+                    };
+                };
                 /**
                  * Format: uuid
                  * @description Use instead of the salon product ID for Market checkout
@@ -22225,6 +22253,8 @@ export interface operations {
                     productId: string;
                     /** @default 1 */
                     quantity?: number;
+                    /** @description For visit pickup on a product card, keep an existing reservation instead of adding another. */
+                    ifAbsent?: boolean;
                 };
             };
         };

@@ -54,6 +54,14 @@ const requests: RequestCase[] = [
     body: { productId: 'product/2', quantity: 1 },
   },
   {
+    name: 'reserveProduct from a Market card',
+    call: (api) => api.reserveProduct('visit/1', 'product/2', 1, { ifAbsent: true }),
+    path: '/v1/client/appointments/visit%2F1/products',
+    method: 'POST',
+    signedIn: true,
+    body: { productId: 'product/2', quantity: 1, ifAbsent: true },
+  },
+  {
     name: 'unreserveProduct',
     call: (api) => api.unreserveProduct('visit/1', 'reservation/2'),
     path: '/v1/client/appointments/visit%2F1/products/reservation%2F2',

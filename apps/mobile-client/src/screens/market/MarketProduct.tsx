@@ -1,5 +1,7 @@
 import { useLargeText } from '../useLargeText';
 import { useMarketPrice } from '../../clientMarket';
+import { cosmeticWords } from '../../locales/cosmeticLabel';
+import { VisitPickup } from './VisitPickup';
 import { Sizes, Gallery } from './Variants';
 import { OldPrice } from './OldPrice';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
@@ -9,7 +11,7 @@ import { clientLocation } from '../../clientLocation';
 import { distanceText, salonAddress } from '../../format';
 import { fill, type Dictionary } from '../../i18n';
 import { cartText, deliveryFee, inBasket } from '../../shop';
-import { Button, Chip, colors, Heading, Pressable, useProductSurface } from '../../ui';
+import { Button, Chip, colors, Disclosure, Heading, Pressable, useProductSurface } from '../../ui';
 import { withNetworkTimeout } from '../../withNetworkTimeout';
 import { marketWords } from '../marketWords';
 import { readAddress } from './addressRead';
@@ -22,6 +24,7 @@ type Distance = { km: number; timeZone: string };
 
 type MarketActions = {
   product: ShopProduct;
+  signedIn?: boolean;
   initialOfferId: string;
   basket: ReadonlyMap<string, number>;
   saved: boolean;
@@ -48,6 +51,34 @@ export function Address({
   }, [api, locale, salon.slug, salon.addressLine]);
   const line = address || salonAddress(salon);
   return line ? <Text style={styles.small}>{line}</Text> : null;
+}
+
+function CosmeticLabel({
+  label,
+  locale,
+}: {
+  label: NonNullable<ShopOffer['cosmeticLabel']>;
+  locale: Locale;
+}) {
+  const words = cosmeticWords[locale];
+  const fields = [
+    'instructions',
+    'inci',
+    'warnings',
+    'manufacturer',
+    'responsiblePersonEU',
+  ] as const;
+  return (
+    <View style={styles.details}>
+      {fields.map((field) => (
+        <Disclosure key={field} label={words[field]}>
+          <Text selectable style={styles.description}>
+            {label[field]}
+          </Text>
+        </Disclosure>
+      ))}
+    </View>
+  );
 }
 
 export function MarketProduct(
@@ -106,6 +137,15 @@ export function MarketProduct(
   const photo = current?.variantPhotoId ?? p.photoIds?.[0] ?? p.photoId;
   const gallery = (p.photoIds?.length ?? 0) > 1;
   const inCart = selected && inBasket(props.basket, selected);
+  const unitPrice = (offer: ShopOffer) => {
+    const per100 = offer.cosmeticLabel?.per100;
+    if (!per100) return null;
+    return (
+      <Text style={styles.small}>
+        {marketPrice(per100.priceGrosze, offer.currency, locale)} / 100 {per100.unit}
+      </Text>
+    );
+  };
   const price = (offer: ShopOffer) => marketPrice(offer.priceGrosze, offer.currency, locale);
   const distance = (o: ShopOffer) => distances.get(o.salon.slug)?.km ?? Infinity;
   const sorted =
@@ -215,7 +255,12 @@ export function MarketProduct(
             soldOut={t.shop.soldOut}
           />
           {!multi && current && <OldPrice offer={current} locale={locale} />}
-          {!multi && current && <Text style={styles.price}>{price(current)}</Text>}
+          {!multi && current && (
+            <View style={styles.row}>
+              <Text style={styles.price}>{price(current)}</Text>
+              {unitPrice(current)}
+            </View>
+          )}
           {multi && (
             <>
               <View style={styles.row}>
@@ -308,6 +353,7 @@ export function MarketProduct(
                       <View style={!large && { alignItems: 'flex-end', maxWidth: '40%' }}>
                         <OldPrice offer={o} locale={locale} />
                         <Text style={styles.name}>{price(o)}</Text>
+                        {unitPrice(o)}
                         <Text style={{ color: o.available ? colors.inStock : colors.danger }}>
                           {o.available ? words.stock : words.sold}
                         </Text>
@@ -335,6 +381,16 @@ export function MarketProduct(
                   <Address key={current.productId} api={api} offer={current} locale={locale} />
                 )}
               </Pressable>
+              {props.signedIn && selected?.fulfillment?.includes('pickup_at_salon') && (
+                <VisitPickup
+                  key={api.sessionId}
+                  api={api}
+                  t={t}
+                  locale={locale}
+                  offer={selected}
+                  name={p.name}
+                />
+              )}
               {selected && !selected.fulfillment?.includes('shipping') && (
                 <Text style={styles.small}>{t.shop.pickup}</Text>
               )}
@@ -365,6 +421,9 @@ export function MarketProduct(
               label={cartText[locale].pickup}
               onPress={() => add(selected)}
             />
+          )}
+          {current?.cosmeticLabel && (
+            <CosmeticLabel key={current.productId} label={current.cosmeticLabel} locale={locale} />
           )}
           {!!p.description && <Text style={styles.description}>{p.description}</Text>}
         </View>

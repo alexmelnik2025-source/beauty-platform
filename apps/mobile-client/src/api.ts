@@ -512,11 +512,16 @@ export class ClientApi {
   }
 
   /** Task Q3: "Odbiorę przy wizycie" — one piece by default put aside, paid at the salon. */
-  reserveProduct(id: string, productId: string, quantity = 1): Promise<VisitProducts> {
+  reserveProduct(
+    id: string,
+    productId: string,
+    quantity = 1,
+    options?: { ifAbsent: boolean },
+  ): Promise<VisitProducts> {
     return this.authed<VisitProducts>(
       'POST',
       `/v1/client/appointments/${encodeURIComponent(id)}/products`,
-      { productId, quantity },
+      { productId, quantity, ...options },
     );
   }
 
