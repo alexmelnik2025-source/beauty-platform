@@ -344,6 +344,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   previewPhoto: { width: 64, height: 64 },
-  remove: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  remove: { minHeight: 46, alignItems: 'center', justifyContent: 'center' },
   removeText: { fontSize: 16, fontWeight: '600', color: colors.danger },
 });

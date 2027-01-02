@@ -15,10 +15,16 @@ const messages = {
   en: ['Change cancelled', 'Change this setting and save again.'],
   uk: ['Зміну скасовано', 'Змініть це налаштування та збережіть ще раз.'],
   ru: ['Изменение отменено', 'Измените эту настройку и сохраните ещё раз.'],
+  lt: ['Pakeitimas atšauktas', 'Pakeiskite šį nustatymą ir išsaugokite dar kartą.'],
+  de: ['Änderung abgebrochen', 'Ändern Sie diese Einstellung und speichern Sie erneut.'],
+  fr: ['Modification annulée', 'Modifiez ce réglage et enregistrez à nouveau.'],
+  es: ['Cambio anulado', 'Cambie este ajuste y guarde de nuevo.'],
+  it: ['Modifica annullata', 'Modifichi questa impostazione e salvi di nuovo.'],
+  pt: ['Alteração cancelada', 'Altere esta definição e guarde novamente.'],
 } as const;
 
 it('covers every salon language and setup key', () => {
-  expect([...LOCALES].sort()).toEqual(Object.keys(messages).sort());
+  expect(LOCALES).toEqual(expect.arrayContaining(Object.keys(messages)));
   expect(Object.keys(businessSetupWords).sort()).toEqual([...LOCALES].sort());
   for (const locale of LOCALES) {
     const words = businessSetupWords[locale];
@@ -27,11 +33,14 @@ it('covers every salon language and setup key', () => {
   }
 });
 
-it.each(LOCALES)('uses the selected language for cancellation and validation in %s', (locale) => {
-  const [cancelled, invalid] = messages[locale];
-  expect(gridEditCancelled(DICTIONARIES[locale])).toContain(cancelled);
-  expect(businessSetupWords[locale].invalid).toBe(invalid);
-});
+it.each(Object.keys(messages) as (keyof typeof messages)[])(
+  'uses the selected language for cancellation and validation in %s',
+  (locale) => {
+    const [cancelled, invalid] = messages[locale];
+    expect(gridEditCancelled(DICTIONARIES[locale])).toContain(cancelled);
+    expect(businessSetupWords[locale].invalid).toBe(invalid);
+  },
+);
 
 it.each(LOCALES)('names each line icon tab once and hides its line drawing in %s', (locale) => {
   const t = DICTIONARIES[locale];

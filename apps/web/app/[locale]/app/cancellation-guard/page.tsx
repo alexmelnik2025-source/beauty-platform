@@ -7,7 +7,7 @@ import { ErrorBox, FieldError, Sheet, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { useSubmitLock } from '@/lib/submit-lock';
-import { formatPrice } from '@/lib/time';
+import { currencySymbol, formatPrice } from '@/lib/time';
 import type { CancellationGuard, GuardedClients } from '@/lib/types';
 
 type Action = CancellationGuard['action'];
@@ -444,7 +444,8 @@ function ReleaseSheet({
   onClose: () => void;
   onRelease: (note: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const { currency } = useSession().location;
   const [note, setNote] = useState('');
   return (
     <Sheet title={fill(t.guard.releaseOne, { name: client.name })} onClose={onClose}>
@@ -457,7 +458,9 @@ function ReleaseSheet({
       >
         <p>{t.guard.releaseAsk}</p>
         <label className="field">
-          <span>{t.guard.note}</span>
+          <span>
+            {fill(t.guard.note, { currency: currencySymbol(currency, LOCALE_TAGS[locale]) })}
+          </span>
           <input maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
         <div className="row">

@@ -118,7 +118,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   const hubTitle = kind === 'booking' ? t.nav.onlineBooking : t.nav.salonData;
   const session = useSession();
   const options = useSalonCountries();
-  const [countryError, setCountryError] = useState(false);
+  const [countryError, setCountryError] = useState<'invalid' | 'locked' | null>(null);
   const url = `/v1/organizations/${session.orgId}/locations/${session.location.id}`;
   const [menu, setMenu] = useState<DraftDrink[]>([]);
   const [loc, setLoc] = useState<LocationSettings | null>(null);
@@ -459,8 +459,9 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
         Array.isArray(err.details) &&
         err.details.some((d) => d.path === 'country' || d.path === 'currency')
       ) {
-        setCountryError(true);
-        options.reload();
+        const locked = err.code === 'CURRENCY_LOCKED';
+        setCountryError(locked ? 'locked' : 'invalid');
+        if (!locked) options.reload();
         openSection('salon');
         return;
       }
@@ -562,7 +563,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   }
   function discard() {
     if (!loc) return;
-    setCountryError(false);
+    setCountryError(null);
     for (const key of LEGAL_KEYS) templateRequests.current[key]++;
     setMenu((loc.drinkMenu ?? []).map((d) => ({ ...d, key: d.id })));
     setForm(loc);
@@ -802,9 +803,15 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                       timezone: c.country === loc.country ? loc.timezone : c.timezone,
                       currency: c.country === loc.country ? loc.currency : c.currency,
                     });
-                    setCountryError(false);
+                    setCountryError(null);
                   }}
-                  error={countryError ? t.salonCountry.invalid : undefined}
+                  error={
+                    countryError === 'locked'
+                      ? fill(t.salonCountry.currencyLocked, { currency: loc.currency })
+                      : countryError
+                        ? t.salonCountry.invalid
+                        : undefined
+                  }
                 />
                 <label className="field">
                   <span>{t.salonCountry.zone}</span>
@@ -1094,6 +1101,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
             <section className="section" aria-labelledby="legal-title">
               <h2 id="legal-title">{t.legal.title}</h2>
               <p className="small muted">{t.legal.hint}</p>
+              <p className="small">{t.salonCountry.polishText}</p>
               {LEGAL_KEYS.map((key) => (
                 <div className="field" key={key}>
                   <label className="field">

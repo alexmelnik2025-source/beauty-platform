@@ -22,7 +22,7 @@ export function ShopStockPanel({
 }) {
   const id = useId();
   const { t, locale } = useI18n();
-  const w = stockWords[locale === 'tr' || locale === 'sq' ? 'en' : locale];
+  const w = stockWords[locale in stockWords ? (locale as keyof typeof stockWords) : 'en'];
   const [state, set] = useState(closedStock);
   const [original, setOriginal] = useState(state.draft);
   const pending = useRef<{ body: string; key: string } | null>(null);

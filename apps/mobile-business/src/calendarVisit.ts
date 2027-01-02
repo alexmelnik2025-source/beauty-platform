@@ -1,3 +1,4 @@
+import { serverNow } from './serverClock';
 import { drinkCode, hasVisibleText } from './wishes';
 import { colors } from './colors';
 import type { Calendar } from './api';
@@ -8,7 +9,7 @@ type Appointment = Pick<
   'awaitingApproval' | 'status' | 'paidAt' | 'start' | 'end' | 'wishes' | 'reservedProducts'
 >;
 
-export function calendarVisit(visit: Appointment, t: Dictionary, now = Date.now()) {
+export function calendarVisit(visit: Appointment, t: Dictionary, now = serverNow()) {
   const waiting = visit.awaitingApproval || visit.status === 'held';
   const current =
     !visit.paidAt &&

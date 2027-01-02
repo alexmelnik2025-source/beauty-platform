@@ -131,16 +131,17 @@ export default function LoyaltyPage() {
       loadProgram(),
       api<ProductList>(`${base}/products`).then((p) => setProducts(p.products)),
       api<Service[]>(`${base}/services`).then(setServices),
-      api<LoyaltyTransaction[]>(`${org}/loyalty/transactions`, { query: { limit: 100 } }).then(
-        setHistory,
-      ),
+      api<LoyaltyTransaction[]>(`${org}/loyalty/transactions`, {
+        query: { limit: 100, currencies: 'all' },
+      }).then(setHistory),
     ]).catch((err) => setError(errorText(t, err)));
   }, [base, org, loadProgram, t]);
 
   if (!program || !form) return error ? <ErrorBox>{error}</ErrorBox> : <Spinner />;
   const tag = LOCALE_TAGS[locale];
-  // Amounts of the program are in the salon's currency (launch task L5).
-  const symbol = currencySymbol(session.location.currency, tag);
+  // The program has one set of numbers for the currencies of all branches: both are named.
+  const currencies = program.currencies ?? [session.location.currency];
+  const symbol = currencies.map((currency) => currencySymbol(currency, tag)).join(' / ');
   const rangeText = ([min, max]: [number, number]) =>
     fill(t.guard.numberRange, {
       min: min.toLocaleString(tag),
@@ -351,7 +352,10 @@ export default function LoyaltyPage() {
               );
             })}
             {numberField('spendPercent', t.loyalty.spendCap)}
-            {numberField('minimumBalance', t.loyalty.minBalance)}
+            {numberField('minimumBalance', fill(t.loyalty.minBalance, { currency: symbol }))}
+            {currencies.length > 1 ? (
+              <span className="small muted">{t.loyalty.sameNumber}</span>
+            ) : null}
           </fieldset>
           {numberField('validityMonths', t.loyalty.months)}
           <span className="small muted">{t.loyalty.noLimitHint}</span>
@@ -369,7 +373,7 @@ export default function LoyaltyPage() {
           <summary>{t.loyalty.moreSettings}</summary>
           <TiersForm org={org} currency={symbol} />
 
-          <BonusRulesForm org={org} base={base} />
+          <BonusRulesForm org={org} base={base} currency={symbol} />
 
           <form
             noValidate
@@ -457,11 +461,15 @@ export default function LoyaltyPage() {
                 <span style={{ textAlign: 'right', marginLeft: 'auto' }}>
                   <strong>
                     {h.points > 0 ? '+' : ''}
-                    {formatPrice(Math.round(h.points * 100), 'PLN', tag)}
+                    {formatPrice(Math.round(h.points * 100), h.currency ?? currencies[0]!, tag)}
                   </strong>
                   <span className="muted" style={{ display: 'block' }}>
                     {fill(t.loyalty.balanceAfter, {
-                      count: formatPrice(Math.round(h.balanceAfter * 100), 'PLN', tag),
+                      count: formatPrice(
+                        Math.round(h.balanceAfter * 100),
+                        h.currency ?? currencies[0]!,
+                        tag,
+                      ),
                     })}
                   </span>
                 </span>

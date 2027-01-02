@@ -639,3 +639,23 @@ describe('the arithmetic', () => {
     });
   });
 });
+
+it.each(['2026-03-29', '2026-10-25'])(
+  'takes the first and the last visit of a day with a clock change: %s',
+  async (day) => {
+    const staffId = await person('Olga');
+    const index = (minute: number) => (minute - 8 * 60) / 30;
+    const own = [
+      await visit(staffId, index(0), { day }),
+      await visit(staffId, index(23 * 60 + 30), { day }),
+    ];
+    await visit(staffId, index(23 * 60 + 30), { day: addDays(day, -1) });
+    await visit(staffId, index(0), { day: addDays(day, 1) });
+    const report = await reportOf(owner.auth, day);
+    expectWhole(report);
+    expect(report.staff[0]!.rows.map((row) => [row.visitId, row.time])).toEqual([
+      [own[0]!.id, '00:00'],
+      [own[1]!.id, '23:30'],
+    ]);
+  },
+);

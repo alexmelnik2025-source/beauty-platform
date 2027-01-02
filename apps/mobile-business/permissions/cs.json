@@ -1,0 +1,7 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Aplikace najde salon na mapě podle adresy.",
+    "NSCameraUsageDescription": "Skenujte čárové kódy produktů a QR kódy při výdeji objednávek.",
+    "NSPhotoLibraryUsageDescription": "Vyberte fotky pro rezervační stránku, profily týmu, portfolia, služby, produkty a nápojový lístek."
+  }
+}

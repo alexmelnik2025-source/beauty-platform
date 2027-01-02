@@ -21,6 +21,21 @@ export function bonusMoney(
   return signed && hundredths > 0 && money !== '—' ? '+' + money : money;
 }
 
+type Listed = NonNullable<ClientLoyaltyCard['accounts']>[number];
+/** `missing`: how much more until they can be used; absent when the server did not say. */
+export type BonusAccount = Omit<Listed, 'missing'> & { missing?: number };
+
+/**
+ * The client's balances in a salon, one per currency of its branches (owner 01.01.2027), the main
+ * one first. They are never added up. A server that does not list them yet says only the main one.
+ */
+export function bonusAccounts(card: ClientLoyaltyCard): BonusAccount[] {
+  const listed = Array.isArray(card.accounts) ? card.accounts.filter((a) => a?.currency) : [];
+  if (listed.length) return listed;
+  const { currency, balance, lifetimeEarned, history } = card;
+  return [{ currency, balance, lifetimeEarned, history, missing: card.spending?.missing }];
+}
+
 /** "Zniżka 25%" / "Gratis: Broda". */
 export function rewardText(
   t: Dictionary,
@@ -68,18 +83,21 @@ export function tierText(
       ? fill(t.bonuses.tierNextVisits, { name: tier.next.name, count: String(tier.next.missing) })
       : fill(t.bonuses.tierNextSpend, {
           name: tier.next.name,
-          amount: formatPrice(tier.next.missing, card.currency ?? 'PLN', locale),
+          amount: formatPrice(tier.next.missing, tier.currency ?? card.currency ?? 'PLN', locale),
         });
   return { title, detail };
 }
 
 type Extra = ClientLoyaltyCard['bonuses'][number];
 
-/** "×2 +1" — what a salon's bonus rule adds to a paid visit (task 19). */
-export function extraBadge(b: Extra, locale: Locale, currency = 'PLN'): string {
+/** "×2 +1", "+20 zł / +20 €" — what a salon's bonus rule adds to a paid visit (task 19). */
+export function extraBadge(b: Extra, locale: Locale, ...currencies: string[]): string {
+  const sums = currencies.length ? currencies : ['PLN'];
   return [
     b.multiplier > 1 ? `×${b.multiplier}` : '',
-    b.extraPoints > 0 ? bonusMoney(b.extraPoints, locale, true, currency) : '',
+    b.extraPoints > 0
+      ? sums.map((currency) => bonusMoney(b.extraPoints, locale, true, currency)).join(' / ')
+      : '',
   ]
     .filter(Boolean)
     .join(' ');

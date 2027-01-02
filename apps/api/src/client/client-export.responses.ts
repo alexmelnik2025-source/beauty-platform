@@ -97,7 +97,8 @@ const exportConsentSchema = z.strictObject({
 });
 
 const exportLoyaltySchema = z.strictObject({
-  balance: z.number().describe('Bonus balance in złoty'),
+  currency: z.string().optional().describe('ISO 4217 of the bonuses in this salon'),
+  balance: z.number().describe('Bonus balance in `currency`'),
   lifetimeEarned: z.number(),
   history: z.array(
     z.strictObject({

@@ -13,18 +13,42 @@ function visit(hour: number) {
   };
 }
 
-it.each(['pl', 'en', 'uk', 'ru', 'tr', 'sq'] as const)(
-  'distinguishes both occurrences of 02:10 in Warsaw (%s)',
-  (locale) => {
-    const link = `https://example.com/${locale}/m/visit`;
-    const mail = renderVisitChange(locale, visit(0), visit(1), 'Europe/Warsaw', link, {
-      salonName: 'Łódź',
-      address: 'Rynek 1',
-    });
-    for (const body of [mail.text, textToHtml(mail.text, locale, mail.actions)]) {
-      expect(body).toMatch(/02:10.*GMT\+2.*02:40.*GMT\+2/);
-      expect(body).toMatch(/→ .*02:10.*GMT\+1.*02:40.*GMT\+1/);
-    }
-    expect(new URL(mail.actions[0]!.url).searchParams.get('start')).toBe(visit(1).start);
-  },
-);
+it.each([
+  'pl',
+  'en',
+  'uk',
+  'ru',
+  'tr',
+  'sq',
+  'lt',
+  'de',
+  'fr',
+  'es',
+  'it',
+  'pt',
+  'lv',
+  'et',
+  'cs',
+  'sk',
+  'nl',
+  'ro',
+  'bg',
+  'hr',
+  'sl',
+  'da',
+  'sv',
+  'fi',
+  'el',
+  'hu',
+] as const)('distinguishes both occurrences of 02:10 in Warsaw (%s)', (locale) => {
+  const link = `https://example.com/${locale}/m/visit`;
+  const mail = renderVisitChange(locale, visit(0), visit(1), 'Europe/Warsaw', link, {
+    salonName: 'Łódź',
+    address: 'Rynek 1',
+  });
+  for (const body of [mail.text, textToHtml(mail.text, locale, mail.actions)]) {
+    expect(body).toMatch(/02[:.]10.*(GMT|UTC|Гринуич) ?\+2.*02[:.]40.*(GMT|UTC|Гринуич) ?\+2/);
+    expect(body).toMatch(/→ .*02[:.]10.*(GMT|UTC|Гринуич) ?\+1.*02[:.]40.*(GMT|UTC|Гринуич) ?\+1/);
+  }
+  expect(new URL(mail.actions[0]!.url).searchParams.get('start')).toBe(visit(1).start);
+});

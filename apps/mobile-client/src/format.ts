@@ -10,6 +10,26 @@ export const LOCALE_TAGS: Record<Locale, string> = {
   en: 'en-GB',
   tr: 'tr-TR',
   sq: 'sq-AL',
+  lt: 'lt-LT',
+  de: 'de-DE',
+  fr: 'fr-FR',
+  es: 'es-ES',
+  it: 'it-IT',
+  pt: 'pt-PT',
+  lv: 'lv-LV',
+  et: 'et-EE',
+  cs: 'cs-CZ',
+  sk: 'sk-SK',
+  nl: 'nl-NL',
+  ro: 'ro-RO',
+  bg: 'bg-BG',
+  hr: 'hr-HR',
+  sl: 'sl-SI',
+  da: 'da-DK',
+  sv: 'sv-SE',
+  fi: 'fi-FI',
+  el: 'el-GR',
+  hu: 'hu-HU',
 };
 
 /** A salon-local YYYY-MM-DD. Reject impossible days before Date can roll them forward. */
@@ -36,6 +56,20 @@ export function formatDay(date: string, locale: Locale): string {
     day: 'numeric',
     month: 'long',
   }).format(day);
+}
+
+/** Intl has no short Lithuanian or Bulgarian months: it answers "12" for December. */
+const SHORT_MONTHS: Partial<Record<Locale, string[]>> = {
+  lt: 'saus. vas. kov. bal. geg. birž. liep. rugpj. rugs. spal. lapkr. gruod.'.split(' '),
+  bg: 'яну фев март апр май юни юли авг септ окт ноем дек'.split(' '),
+};
+
+/** The month under the day on a visit's card: "gru", "Dez", "gruod". */
+export function shortMonth(date: Date, locale: Locale): string {
+  const month =
+    SHORT_MONTHS[locale]?.[date.getUTCMonth()] ??
+    new Intl.DateTimeFormat(LOCALE_TAGS[locale], { month: 'short', timeZone: 'UTC' }).format(date);
+  return month.replace(/\.$/, '');
 }
 
 /** Salon currencies Intl rounds to whole units, though their prices are kept in hundredths. */

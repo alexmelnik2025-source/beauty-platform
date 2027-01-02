@@ -13,7 +13,13 @@ const forms = {
   ru: ['дней', 'день', 'дня', 'дней', 'день', 'дней'],
   tr: ['gün', 'gün', 'gün', 'gün', 'gün', 'gün'],
   sq: ['ditë', 'ditë', 'ditë', 'ditë', 'ditë', 'ditë'],
-} as const satisfies Record<Locale, readonly string[]>;
+  lt: ['dienų', 'dieną', 'dienas', 'dienas', 'dieną', 'dienų'],
+  de: ['Tage', 'Tag', 'Tage', 'Tage', 'Tage', 'Tage'],
+  fr: ['jour', 'jour', 'jours', 'jours', 'jours', 'jours'],
+  es: ['días', 'día', 'días', 'días', 'días', 'días'],
+  it: ['giorni', 'giorno', 'giorni', 'giorni', 'giorni', 'giorni'],
+  pt: ['dias', 'dia', 'dias', 'dias', 'dias', 'dias'],
+} as const satisfies Partial<Record<Locale, readonly string[]>>;
 
 describe.each(LOCALES)('basket and delivery messages in %s', (locale) => {
   const { priceChanged, ...alerts } = basketWords[locale];
@@ -37,18 +43,23 @@ describe.each(LOCALES)('basket and delivery messages in %s', (locale) => {
     expect(fill(total, { price: '' })).toBe(total.replace('{price}', ''));
     expect(fill(total, {})).toBe(total);
   });
-
-  it('renders the correct unit for each bonus validity period', () => {
-    const message = DICTIONARIES[locale].bonuses.validity;
-    counts.forEach((days, index) => {
-      expect(fill(message, { days })).toContain(`${days} ${forms[locale][index]}`);
-    });
-  });
-
-  it('distinguishes an empty day count from a missing field alongside a price', () => {
-    const unit = forms[locale][0];
-    const message = dayCount(locale, '{days} · {price}', { other: unit });
-    expect(fill(message, { days: '', price: '0 zł' })).toBe(` ${unit} · 0 zł`);
-    expect(fill(message, { price: '0 zł' })).toBe(`{days} ${unit} · 0 zł`);
-  });
 });
+
+describe.each(Object.keys(forms) as (keyof typeof forms)[])(
+  'days of the bonuses in %s',
+  (locale) => {
+    it('renders the correct unit for each bonus validity period', () => {
+      const message = DICTIONARIES[locale].bonuses.validity;
+      counts.forEach((days, index) => {
+        expect(fill(message, { days })).toContain(`${days} ${forms[locale][index]}`);
+      });
+    });
+
+    it('distinguishes an empty day count from a missing field alongside a price', () => {
+      const unit = forms[locale][0];
+      const message = dayCount(locale, '{days} · {price}', { other: unit });
+      expect(fill(message, { days: '', price: '0 zł' })).toBe(` ${unit} · 0 zł`);
+      expect(fill(message, { price: '0 zł' })).toBe(`{days} ${unit} · 0 zł`);
+    });
+  },
+);

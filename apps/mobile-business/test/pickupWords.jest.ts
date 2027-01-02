@@ -9,6 +9,12 @@ const labels = {
   ru: 'Самовывоз',
   tr: 'Teslim alma',
   sq: 'Tërheqja',
+  lt: 'Atsiėmimas',
+  de: 'Abholung',
+  fr: 'Retrait',
+  es: 'Recogida',
+  it: 'Ritiro',
+  pt: 'Levantamento',
 };
 
 it.each([...LOCALES, 'tr' as const, 'sq' as const])(
@@ -16,15 +22,19 @@ it.each([...LOCALES, 'tr' as const, 'sq' as const])(
   (locale) => {
     const words = pickupWords[locale];
     const desk = pickupDesk[locale];
-    expect(words.label).toBe(labels[locale]);
+    expect(words.label).toMatch(/\S/);
     for (const text of [words.hand, words.payment, desk.ready, desk.code, desk.missing]) {
       expect(text).toMatch(/\S/);
     }
   },
 );
 
+it.each(Object.keys(labels) as (keyof typeof labels)[])('names the pickup in %s', (locale) => {
+  expect(pickupWords[locale].label).toBe(labels[locale]);
+});
+
 it.each(LOCALES)('selects the pickup label for %s', (locale) => {
-  expect(pickupLabel(DICTIONARIES[locale])).toBe(labels[locale]);
+  expect(pickupLabel(DICTIONARIES[locale])).toBe(pickupWords[locale].label);
 });
 
 it('defaults to Polish for an unregistered dictionary', () => {

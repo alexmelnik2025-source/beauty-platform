@@ -7,7 +7,7 @@ import type { CatalogProduct, Prisma, Product } from '../generated/prisma/client
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { photoUrl, readOriginalPhoto, type PhotoResponse } from '../scheduling/photos.service';
-import { locationCountries } from './country-settings';
+import { openMarkets } from './country-settings';
 import { buyerMarket, offerWhere, type BuyerMarket } from './offer-visibility';
 import { ReservationsService } from './reservations.service';
 import type {
@@ -46,7 +46,7 @@ const isUniqueViolation = (error: unknown): boolean =>
 export async function marketplaceWhere(
   db: Prisma.TransactionClient,
 ): Promise<Prisma.ProductWhereInput> {
-  const markets = await locationCountries(db);
+  const markets = await openMarkets(db);
   return { OR: markets.map((market) => offerWhere(market, 'market')) };
 }
 

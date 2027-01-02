@@ -54,6 +54,15 @@ for (const server of ['newer', 'older'] as const) {
     const app = await serveApp('mobile-business');
     try {
       const salon = await phoneSalon(request, app.url, 'Salon J090');
+      // The day in the app starts at midnight: soon after it "three hours ago" is yesterday, so the
+      // salon then works where the day is already well on.
+      if (
+        Number(new Date().toLocaleString('en-GB', { timeZone: 'Europe/Warsaw', hour: '2-digit' })) <
+        5
+      ) {
+        const { version } = await salon.call('get', salon.base);
+        await salon.call('patch', salon.base, { version, timezone: 'Asia/Tokyo' });
+      }
       const start = (hoursAgo: number) =>
         new Date(Math.floor(Date.now() / 300_000) * 300_000 - hoursAgo * 3_600_000).toISOString();
       const add = (name: string, hoursAgo: number, extra: object) =>

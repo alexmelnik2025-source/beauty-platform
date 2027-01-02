@@ -499,6 +499,56 @@ describe('weekly blocks (the same time every week)', () => {
     },
   );
 
+  // The clocks change on Sundays 28 March 2027 (23 hours) and 31 October 2027 (25 hours).
+  it.each(['2027-03-21', '2027-03-28', '2027-10-24', '2027-10-31'])(
+    'a whole day every week stays the whole local day across DST from %s',
+    async (date) => {
+      const { body } = await series({
+        staffId: kasiaId,
+        start: local(date, 0),
+        end: local(addDays(date, 1), 0),
+        weeks: 2,
+      }).expect(201);
+      expect(body.items.map((b: { start: string; end: string }) => [b.start, b.end])).toEqual(
+        [date, addDays(date, 7)].map((d) => [local(d, 0), local(addDays(d, 1), 0)]),
+      );
+    },
+  );
+
+  it.each(['2027-03-21', '2027-10-24'])(
+    'a block within the day ends by the clock across DST from %s',
+    async (date) => {
+      const { body } = await series({
+        staffId: kasiaId,
+        start: local(date, 0),
+        end: local(date, 12),
+        weeks: 2,
+      }).expect(201);
+      expect(body.items[1].end).toBe(local(addDays(date, 7), 12));
+    },
+  );
+
+  it('keeps the length of a block the spring change skips whole', async () => {
+    const { body } = await series({
+      staffId: kasiaId,
+      start: local('2027-03-21', 2),
+      end: local('2027-03-21', 3),
+      weeks: 2,
+    }).expect(201);
+    const [, skipped] = body.items as { start: string; end: string }[];
+    expect(Date.parse(skipped!.end) - Date.parse(skipped!.start)).toBe(3600000);
+  });
+
+  it('still refuses 25 hours on an ordinary day', async () => {
+    const res = await series({
+      staffId: kasiaId,
+      start: local('2027-10-20', 0),
+      end: local('2027-10-21', 1),
+      weeks: 2,
+    }).expect(400);
+    expectError(res.body, 'VALIDATION_ERROR');
+  });
+
   it('keeps the local time across the change to summer time', async () => {
     // Poland moves to summer time on Sunday 28 March 2027.
     const res = await series({

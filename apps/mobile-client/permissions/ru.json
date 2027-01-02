@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Покажем салоны рядом.",
+    "NSPhotoLibraryUsageDescription": "Добавьте к записи фото, чтобы показать салону желаемый результат."
+  }
+}

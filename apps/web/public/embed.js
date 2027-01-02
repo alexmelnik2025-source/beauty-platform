@@ -17,7 +17,34 @@
 
   var slug = (script.getAttribute('data-salon') || '').trim().toLowerCase();
   if (!/^[a-z0-9-]{1,80}$/.test(slug)) return;
-  var LANGS = ['pl', 'uk', 'ru', 'en'];
+  var LANGS = [
+    'pl',
+    'uk',
+    'ru',
+    'en',
+    'tr',
+    'sq',
+    'lt',
+    'de',
+    'fr',
+    'es',
+    'it',
+    'pt',
+    'lv',
+    'et',
+    'cs',
+    'sk',
+    'nl',
+    'ro',
+    'bg',
+    'hr',
+    'sl',
+    'da',
+    'sv',
+    'fi',
+    'el',
+    'hu',
+  ];
   var lang = (script.getAttribute('data-lang') || '').toLowerCase();
   if (LANGS.indexOf(lang) < 0) {
     var page = (document.documentElement.lang || navigator.language || 'pl').slice(0, 2);
@@ -28,6 +55,28 @@
     uk: { book: 'Записатися', close: 'Закрити' },
     ru: { book: 'Записаться', close: 'Закрыть' },
     en: { book: 'Book a visit', close: 'Close' },
+    tr: { book: 'Randevu al', close: 'Kapat' },
+    sq: { book: 'Rezervo një takim', close: 'Mbyll' },
+    lt: { book: 'Rezervuoti vizitą', close: 'Uždaryti' },
+    de: { book: 'Termin buchen', close: 'Schließen' },
+    fr: { book: 'Prendre rendez-vous', close: 'Fermer' },
+    es: { book: 'Reservar cita', close: 'Cerrar' },
+    it: { book: 'Prenota un appuntamento', close: 'Chiudi' },
+    pt: { book: 'Fazer marcação', close: 'Fechar' },
+    lv: { book: 'Pierakstīties', close: 'Aizvērt' },
+    et: { book: 'Broneeri aeg', close: 'Sulge' },
+    cs: { book: 'Rezervovat termín', close: 'Zavřít' },
+    sk: { book: 'Rezervovať termín', close: 'Zavrieť' },
+    nl: { book: 'Afspraak maken', close: 'Sluiten' },
+    ro: { book: 'Programează-te', close: 'Închide' },
+    bg: { book: 'Запазете час', close: 'Затвори' },
+    hr: { book: 'Rezerviraj termin', close: 'Zatvori' },
+    sl: { book: 'Rezervirajte termin', close: 'Zapri' },
+    da: { book: 'Bestil tid', close: 'Luk' },
+    sv: { book: 'Boka tid', close: 'Stäng' },
+    fi: { book: 'Varaa aika', close: 'Sulje' },
+    el: { book: 'Κλείστε ραντεβού', close: 'Κλείσιμο' },
+    hu: { book: 'Időpontfoglalás', close: 'Bezárás' },
   }[lang];
   var origin = new URL(script.src, window.location.href).origin;
   var url = origin + '/' + lang + '/b/' + slug + '?embed=1';
