@@ -179,7 +179,7 @@ beforeEach(async () => {
 });
 
 describe('client data export (GDPR access request)', () => {
-  it('the owner downloads everything kept about the client as a JSON file', async () => {
+  it('the owner downloads client data without internal notes or tags as a JSON file', async () => {
     await pastPaidVisit();
     const res = await ctx.http().get(`${customersBase}/${customerId}/export`).set(owner.auth);
     expect(res.status).toBe(200);
@@ -193,10 +193,12 @@ describe('client data export (GDPR access request)', () => {
         name: 'Jan Nowak',
         phone: '+48600000002',
         email: 'jan@example.com',
-        note: 'Alergia na lateks',
-        tags: ['stały'],
       },
     });
+    expect(res.body.client).not.toHaveProperty('note');
+    expect(res.body.client).not.toHaveProperty('tags');
+    expect(res.text).not.toContain('Alergia na lateks');
+    expect(res.text).not.toContain('stały');
     expect(res.body.visits).toHaveLength(1);
     expect(res.body.visits[0]).toMatchObject({
       service: 'Strzyżenie',
@@ -205,12 +207,34 @@ describe('client data export (GDPR access request)', () => {
       priceGrosze: 8000,
       currency: 'PLN',
       paid: true,
-      note: 'Lubi krótko po bokach',
     });
+    expect(res.body.visits[0]).not.toHaveProperty('note');
+    expect(res.text).not.toContain('Lubi krótko po bokach');
     expect(res.body.loyalty[0].balance).toBeGreaterThan(0);
     expect(res.body.loyalty[0].history[0]).toMatchObject({ type: 'earn' });
     const log = await ctx.prisma.auditLog.findFirst({ where: { action: 'customer.exported' } });
     expect(log).toMatchObject({ entityId: customerId, actorUserId: owner.userId });
+  });
+
+  it('denies reception, specialists with client access and removed members', async () => {
+    const where = { userId_organizationId: { userId: kasia.userId, organizationId: orgId } };
+    const download = () => ctx.http().get(`${customersBase}/${customerId}/export`).set(kasia.auth);
+    for (const staffAccess of ['reception', 'specialist_pro'] as const) {
+      await ctx.prisma.membership.update({
+        where,
+        data: {
+          staffAccess,
+          permissionOverrides: {
+            viewClientHistory: true,
+            viewClientNotes: true,
+            viewClientContacts: true,
+          },
+        },
+      });
+      await download().expect(403);
+    }
+    await ctx.prisma.membership.delete({ where });
+    await download().expect(404);
   });
 
   it('only the owner: managers and staff get 403', async () => {
@@ -417,7 +441,7 @@ describe('client data erasure (GDPR)', () => {
     });
   });
 
-  it('removes a manual adjustment reason from the audit, export and saved reply', async () => {
+  it('keeps adjustment reasons private and erases them from the audit and saved reply', async () => {
     const reason = 'Jan Nowak +48600000002';
     const adjust = () =>
       ctx
@@ -426,19 +450,22 @@ describe('client data erasure (GDPR)', () => {
         .set(owner.auth)
         .set('Idempotency-Key', 'adjust-jan')
         .send({ points: 25, reason });
-    const download = () =>
-      ctx.http().get(`${customersBase}/${customerId}/export`).set(owner.auth).expect(200);
+    const download = () => ctx.http().get(`${customersBase}/${customerId}/export`).set(owner.auth);
     expect((await adjust().expect(201)).text).toContain(reason);
-    expect((await download()).text).toContain(reason);
+    const file = await download().expect(200);
+    expect(file.text).not.toContain(reason);
+    expect(file.body.loyalty[0].history).toEqual([
+      { type: 'adjust', points: 2500, at: expect.any(String) },
+    ]);
     await anonymize(1).expect(200);
 
     const log = await ctx.prisma.auditLog.findFirstOrThrow({
       where: { action: 'loyalty.balance.adjusted', entityId: customerId },
     });
     expect.soft(log.metadata).toEqual({ points: 25, currency: 'PLN' });
-    expect
-      .soft((await download()).body.loyalty[0].history)
-      .toMatchObject([{ type: 'adjust', points: 2500, note: null }]);
+    const denied = await download().expect(409);
+    expect(denied.body.error.code).toBe('CUSTOMER_ANONYMIZED');
+    expect(denied.body).not.toHaveProperty('loyalty');
     const replay = await adjust().expect(201);
     expect.soft(replay.text).not.toContain('Jan Nowak');
     expectShape('LoyaltyAccount', replay.body);

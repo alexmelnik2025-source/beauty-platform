@@ -1,3 +1,4 @@
+import { linkedBusy } from '../scheduling/linked-calendar';
 import { randomUUID } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { z } from 'zod';
@@ -8,7 +9,7 @@ import { LocationAccessService } from '../organizations/location-access.service'
 import { PrismaService } from '../prisma/prisma.service';
 import { BUSY_STATUSES } from '../scheduling/slots';
 import { addDays, instantToLocal, zonedToInstant } from '../scheduling/time';
-import { lockLocation, lockStaff, versionConflict } from './appointment-writer';
+import { lockLocation, lockStaff, slotTaken, versionConflict } from './appointment-writer';
 import type { TimeBlockResponse, TimeBlockSeriesResponse } from './booking.responses';
 import { listAppointmentsSchema } from './booking.schemas';
 
@@ -25,7 +26,7 @@ const allowAppointments = z
   .boolean()
   .optional()
   .describe(
-    'Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits).',
+    'Allow overlap with visits at this location only. Busy time in a linked branch is never overridden. The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits).',
   );
 
 /** Same range rules as the appointment list: local dates, at most 42 days. */
@@ -149,6 +150,8 @@ export class TimeBlocksService {
     const mayCount = await this.maySeeVisits(m, userId, locationId, input.staffId);
     const block = await this.prisma.$transaction(async (tx) => {
       await this.lock(tx, location, input.staffId);
+      if (await this.busyElsewhere(tx, location, input.staffId, input.start, input.end))
+        throw slotTaken();
       if (!input.allowAppointments) {
         const ids = await this.inTheWay(tx, location, input.staffId, input.start, input.end);
         if (ids.length > 0) throw appointmentsInTheWay(ids, mayCount ? ids.length : null);
@@ -170,8 +173,7 @@ export class TimeBlocksService {
   /**
    * The same local time every week for `weeks` weeks (summer/winter time is followed). Weeks
    * where appointments are already in the way are left free and listed in skippedDates; when no
-   * week is free, nothing is made (409 APPOINTMENTS_IN_THE_WAY). With `allowAppointments` every
-   * week is blocked.
+   * week is free, nothing is made (409 APPOINTMENTS_IN_THE_WAY). Consent to cover visits applies only to local visits.
    */
   async createSeries(
     m: MembershipContext,
@@ -218,6 +220,10 @@ export class TimeBlocksService {
         const date = addDays(first.date, 7 * week);
         const start = week === 0 ? input.start : zonedToInstant(date, first.minute, tz);
         const end = week === 0 ? input.end : endOn(date, start);
+        if (await this.busyElsewhere(tx, location, input.staffId, start, end)) {
+          skippedDates.push(date);
+          continue;
+        }
         const inTheWay = input.allowAppointments
           ? []
           : await this.inTheWay(tx, location, input.staffId, start, end);
@@ -241,6 +247,7 @@ export class TimeBlocksService {
           }),
         );
       }
+      if (!made.length && !affected) throw slotTaken();
       if (made.length === 0) throw appointmentsInTheWay(firstInTheWay, mayCount ? affected : null);
       return made;
     });
@@ -304,6 +311,12 @@ export class TimeBlocksService {
     const mayCount = await this.maySeeVisits(m, userId, locationId, staffId);
     const block = await this.prisma.$transaction(async (tx) => {
       await this.lock(tx, location, staffId);
+      const takesNewTime =
+        staffId !== current.staffId ||
+        start < current.startAt.getTime() ||
+        end > current.endAt.getTime();
+      if (takesNewTime && (await this.busyElsewhere(tx, location, staffId, start, end)))
+        throw slotTaken();
       if (!input.allowAppointments) {
         // Visits this block already covers were agreed to before: only new ones are in the way.
         const ids = await this.inTheWay(tx, location, staffId, start, end, current);
@@ -358,7 +371,27 @@ export class TimeBlocksService {
       await lockStaff(tx, staffId);
     } else {
       await lockLocation(tx, location.id);
+      await tx.$executeRaw`
+        SELECT pg_advisory_xact_lock(hashtextextended(calendar_person_id::text, 0))
+        FROM staff_member WHERE location_id = ${location.id}::uuid AND calendar_person_id IS NOT NULL
+        ORDER BY calendar_person_id`;
     }
+  }
+
+  // Local consent to cover a visit never overrides another branch's calendar.
+  private busyElsewhere(
+    tx: Prisma.TransactionClient,
+    location: Location,
+    staffId: string | null,
+    start: number,
+    end: number,
+  ) {
+    return linkedBusy(
+      tx,
+      staffId ? { staffId } : { locationId: location.id },
+      new Date(start),
+      new Date(end),
+    );
   }
 
   /** Live appointments (confirmed, or held and not expired) overlapping the time. */

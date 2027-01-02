@@ -71,6 +71,7 @@ const settings = {
   syncFailure: false,
   lowStock: true,
   shopOrders: true,
+  newReviews: true,
   monthlySummary: true,
   masterStatement: false,
   noShowRebookOffer: false,

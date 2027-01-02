@@ -1,3 +1,4 @@
+import { openSql } from '../common/platform-access';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { offerWords, plain } from '../scheduling/search-words';
@@ -93,7 +94,8 @@ export class VocabularyService {
 
   private async read(): Promise<Word[]> {
     const rows = await this.prisma.$queryRaw<{ written: string; seen: number }[]>`
-      WITH lo AS (SELECT id, name, city, address_line FROM location WHERE online_booking_enabled),
+      WITH lo AS (SELECT l.id, l.name, l.city, l.address_line FROM location l
+        WHERE l.online_booking_enabled AND ${openSql('booking')}),
       texts AS (
         SELECT name || ' ' || city || ' ' || address_line AS t, 1 AS n FROM lo
         UNION ALL SELECT s.name, count(*)::int FROM service s JOIN lo ON lo.id = s.location_id

@@ -505,6 +505,7 @@ export const en: Dictionary = {
       'Let a friend scan it with their camera — the salon page opens and they book themselves.',
   },
   salonReviews: {
+    disabled: 'The salon has turned off reviews',
     empty: 'No reviews',
     title: 'Reviews',
     summary: '★ {average} · reviews: {count}',

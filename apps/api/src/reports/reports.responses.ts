@@ -38,6 +38,19 @@ export const salonReportSchema = responseSchema(
     scope: z
       .enum(['location', 'own'])
       .describe('location = the whole salon; own = only the visits of the signed-in specialist'),
+    paymentCorrections: z
+      .array(
+        z.strictObject({
+          id: z.string(),
+          appointmentId: z.string(),
+          recordedAt: z.string(),
+          actorName: z.string(),
+          reason: z.string(),
+          amountGrosze: money('Refund (negative) or subsequent payment, excluding tips'),
+        }),
+      )
+      .optional()
+      .describe('Owners only: corrections posted in this period for older visits'),
     totals: z.strictObject({
       visits: z.number().int().describe('Every booked visit in the period, cancelled ones too'),
       upcoming: z.number().int().describe('Booked and not marked yet'),
@@ -111,7 +124,10 @@ export const salonReportSchema = responseSchema(
         sales: z.number().int(),
         totalGrosze: money('Products sold over the counter; also in `products`'),
         payments: z.array(
-          z.strictObject({ method: paymentMethodSchema, amountGrosze: money('Paid this way') }),
+          z.strictObject({
+            method: z.enum([...paymentMethodSchema.options, 'voucher']),
+            amountGrosze: money('Paid this way'),
+          }),
         ),
       })
       .optional()
@@ -732,6 +748,14 @@ export const salonReportSchema = responseSchema(
       .describe(
         'RP (08.12): the period by day or by calendar month (a year → 12 points; a month cut by the period counts only its days in the period)',
       ),
+    amounts: z.strictObject({
+      turnoverGrosze: money(
+        'Paid services after discounts and products sold, excluding delivery and tips',
+      ),
+      commissionsGrosze: money('Service and product commissions for the visible specialists'),
+      tipsDueGrosze: money('Tips still due, excluding cash and tips already handed over'),
+      payoutGrosze: money('Commissions plus tips still due'),
+    }),
     ownerEarningsGrosze: money(
       'RP (08.12): "Zarobek właściciela" = revenue of paid visits − commissions of the specialists + products sold − commissions on products (owner 08.12.2026; 0 until set); tips go to the specialists and are not in it',
     )
@@ -757,13 +781,14 @@ export const salonReportSchema = responseSchema(
           productsGrosze: money('Owner 08.12.2026: products credited to them in the period'),
           productCommissionPercent: z
             .number()
-            .describe('Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none'),
+            .nullable()
+            .describe('Product commission in percent, 0 = none, null = sales at different rates'),
           productCommissionBase: commissionBaseSchema,
           productCommissionGrosze: money(
-            'products × product commission, rounded once to whole hundredths for the period',
+            'Sum of product commissions rounded to whole hundredths for each local month',
           ),
-          tipsGrosze: money('Tips of their visits that took place'),
-          payoutGrosze: money('"Do wypłaty" = commission + product commission + tips'),
+          tipsGrosze: money('Tips still due to the specialist'),
+          payoutGrosze: money('"Do wypłaty" = commission + product commission + tips still due'),
         }),
       )
       .describe(
@@ -798,6 +823,73 @@ export const salonReportSchema = responseSchema(
 
 export type SalonReport = z.infer<typeof salonReportSchema>;
 
+const tillMovementView = z.strictObject({
+  id: z.string(),
+  voucherRefund: z
+    .literal(true)
+    .optional()
+    .describe('Automatic payout of a cancelled gift voucher balance'),
+  tipAppointmentId: z.string().optional(),
+  tipStaffName: z.string().optional(),
+  voucherCode: z
+    .string()
+    .optional()
+    .describe(
+      'USA: the rest of this gift voucher given in cash ("out") or put back ("in"); it is undone at the voucher, not here',
+    ),
+  kind: z.enum(['in', 'out']),
+  amountGrosze: money('The amount put in or taken out'),
+  note: z.string().describe('Why (e.g. "change for the day", "towels")'),
+  createdByName: z.string(),
+  createdAt: z.string(),
+});
+
+const tillCountView = z.strictObject({
+  fiscal: z
+    .strictObject({
+      totalGrosze: z.number().int(),
+      servicesGrosze: z.number().int().optional(),
+      productsGrosze: z.number().int().optional(),
+    })
+    .optional(),
+  countedCashGrosze: money('The cash counted in the till'),
+  expectedCashGrosze: money('What should have been in the till when it was counted'),
+  differenceGrosze: z
+    .number()
+    .int()
+    .describe('Counted minus expected: below zero — cash is missing, above — too much'),
+  note: z.string().nullable(),
+  nonCashChecked: z
+    .boolean()
+    .describe(
+      'Task 554: "Sprawdzono z terminalem i kontem" — the payments not in cash were checked at the close',
+    ),
+  closedByName: z.string(),
+  closedAt: z.string(),
+});
+
+export const tillHistorySchema = responseSchema(
+  'TillHistory',
+  z.strictObject({
+    date: z.string(),
+    currency: z.string(),
+    closes: z
+      .array(z.strictObject({ before: tillCountView.nullable(), after: tillCountView }))
+      .describe('Oldest first. The first known count has no predecessor.'),
+    removedMovements: z
+      .array(
+        z.strictObject({
+          before: tillMovementView,
+          after: z.null(),
+          removedByName: z.string(),
+          removedAt: z.string(),
+        }),
+      )
+      .describe('Oldest removal first. These movements no longer affect the drawer.'),
+  }),
+);
+export type TillHistoryResponse = z.infer<typeof tillHistorySchema>;
+
 /** Task 232: the day's till — what the cash visits should have brought and what was counted. */
 export const tillCloseSchema = responseSchema(
   'TillClose',
@@ -809,10 +901,10 @@ export const tillCloseSchema = responseSchema(
     date: z.string(),
     currency: z.string(),
     expectedCashGrosze: money(
-      'What should be in the till now: cash visits plus gift vouchers sold for cash plus cash put in minus cash taken out',
+      'Cash from visits, counter sales, pickups and gift vouchers received on the local payment day, plus deposits minus payouts',
     ),
     visitsCashGrosze: money(
-      'What the visits of the day paid in cash brought in cash (task 546: without what was paid with gift vouchers; task 615: with the products sold at them), plus counter sales paid in cash',
+      'Cash received that day for visits and products, including counter sales and pickups, excluding vouchers',
     ),
     salesTaxCashGrosze: money(
       'Sales tax (USA) taken in cash: the part of visitsCashGrosze that is neither services nor products',
@@ -824,9 +916,11 @@ export const tillCloseSchema = responseSchema(
       'Task 546: the part of the cash visits paid with gift vouchers — not in the till (the salon took that money when it sold the voucher)',
     ),
     visitsProductsGrosze: money(
-      'Task 615: the part of visitsCashGrosze that is products sold at those visits (paid with the visit) and over the counter',
+      'Products in visitsCashGrosze, including counter sales and pickups',
     ),
-    vouchersCashGrosze: money('Task 547: gift vouchers sold that day for cash (not cancelled)'),
+    vouchersCashGrosze: money(
+      'Cash received for gift vouchers sold that day. Refunds are separate cash payouts.',
+    ),
     bonusesGrosze: z
       .number()
       .int()
@@ -836,13 +930,11 @@ export const tillCloseSchema = responseSchema(
       .array(
         z.strictObject({
           method: z.enum(['card', 'blik', 'transfer', 'other']),
-          visits: z.number().int().describe('Visits of the day that took place, paid this way'),
+          visits: z.number().int().describe('Completed visits paid this way on this day'),
           visitsGrosze: money(
             'What those visits brought (price minus discounts minus what was paid with gift vouchers, plus — task 615 — the products sold at them)',
           ),
-          productsGrosze: money(
-            'Task 615: the part of visitsGrosze that is products sold at those visits',
-          ),
+          productsGrosze: money('Products paid for this way, including counter sales and pickups'),
           counterSalesGrosze: money(
             'Sold over the counter; in productsGrosze and totalGrosze, not in visitsGrosze',
           ).optional(),
@@ -851,8 +943,8 @@ export const tillCloseSchema = responseSchema(
             'Sales tax (USA) paid this way; in totalGrosze, and in visitsGrosze what came from the visits',
           ).optional(),
           vouchers: z.number().int().describe('Gift vouchers sold that day paid this way'),
-          vouchersGrosze: money('What those vouchers brought (not cancelled)'),
-          totalGrosze: money('Visits plus vouchers'),
+          vouchersGrosze: money('Voucher receipts minus balances refunded that day'),
+          totalGrosze: money('Visits, counter sales, orders and net voucher payments'),
         }),
       )
       .describe(
@@ -861,51 +953,9 @@ export const tillCloseSchema = responseSchema(
     cashInGrosze: money('Task 236: cash put into the till that day'),
     cashOutGrosze: money('Task 236: cash taken out of the till that day'),
     movements: z
-      .array(
-        z.strictObject({
-          id: z.string(),
-          tipAppointmentId: z.string().optional(),
-          tipStaffName: z.string().optional(),
-          voucherCode: z
-            .string()
-            .optional()
-            .describe(
-              'USA: the rest of this gift voucher given in cash ("out") or put back ("in"); it is undone at the voucher, not here',
-            ),
-          kind: z.enum(['in', 'out']),
-          amountGrosze: money('The amount put in or taken out'),
-          note: z.string().describe('Why (e.g. "change for the day", "towels")'),
-          createdByName: z.string(),
-          createdAt: z.string(),
-        }),
-      )
+      .array(tillMovementView)
       .describe('Task 236: cash put in or taken out that day, oldest first'),
-    close: z
-      .strictObject({
-        fiscal: z
-          .strictObject({
-            totalGrosze: z.number().int(),
-            servicesGrosze: z.number().int().optional(),
-            productsGrosze: z.number().int().optional(),
-          })
-          .optional(),
-        countedCashGrosze: money('The cash counted in the till'),
-        expectedCashGrosze: money('What should have been in the till when it was counted'),
-        differenceGrosze: z
-          .number()
-          .int()
-          .describe('Counted minus expected: below zero — cash is missing, above — too much'),
-        note: z.string().nullable(),
-        nonCashChecked: z
-          .boolean()
-          .describe(
-            'Task 554: "Sprawdzono z terminalem i kontem" — the payments not in cash were checked at the close',
-          ),
-        closedByName: z.string(),
-        closedAt: z.string(),
-      })
-      .nullable()
-      .describe('null — the till of that day was not counted yet'),
+    close: tillCountView.nullable().describe('null — the till of that day was not counted yet'),
     unclosedDay: z
       .string()
       .nullable()

@@ -141,6 +141,12 @@ for (const locale of ['pl', 'ru'] as const)
                 revenueGrosze: amount,
                 averageTicketGrosze: amount,
               },
+              amounts: {
+                turnoverGrosze: amount,
+                commissionsGrosze: amount / 4,
+                tipsDueGrosze: 0,
+                payoutGrosze: amount / 4,
+              },
               // Include the owner's figure even in the personal response to detect accidental disclosure.
               ownerEarningsGrosze: amount * 0.75,
               payouts: amount

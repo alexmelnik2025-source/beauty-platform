@@ -9,6 +9,7 @@ import {
   type SetStateAction,
 } from 'react';
 import { Platform } from 'react-native';
+import { draftKey } from './draftScopes';
 
 type DraftEntry = { readonly value: unknown };
 type DraftsState = ReadonlyMap<string, DraftEntry>;
@@ -57,14 +58,21 @@ export function createDraftStore() {
 }
 
 function draftStore(entries: DraftsState, persist: (state: DraftsState) => void) {
+  let closed = false;
   const listeners = new Map<string, Set<() => void>>();
   function notify(key: string) {
     listeners.get(key)?.forEach((listener) => listener());
   }
   return {
+    close() {
+      closed = true;
+      entries = new Map();
+      listeners.clear();
+    },
     snapshot: () => entries,
     get: (key: string) => entries.get(key),
     set<T>(key: string, initial: T, next: SetStateAction<T>) {
+      if (closed) return;
       entries = writeDraft(entries, key, initial, next);
       persist(entries);
       notify(key);
@@ -143,9 +151,7 @@ function browserDrafts(prefix: string) {
 
   const persisted = new Map(entries);
   const failedWrites = new WeakMap<DraftEntry, 'retry' | 'stale'>();
-  let closed = false;
   const store = draftStore(entries, (state) => {
-    if (closed) return;
     // A full store must still allow saved fields to be removed.
     for (const field of persisted.keys()) {
       if (state.has(field)) continue;
@@ -190,7 +196,9 @@ function browserDrafts(prefix: string) {
   return {
     ...store,
     async discard() {
-      closed = true;
+      store.close();
+      persisted.clear();
+      versions.clear();
       try {
         for (const key of keys()) {
           for (let attempt = 0; attempt < 2; attempt++) {
@@ -218,12 +226,9 @@ export async function restoreSalonDrafts(
   // A partial profile can open a salon, but cannot identify its user's saved drafts.
   if (!userId) {
     const store = createDraftStore();
-    return { ...store, discard: async () => store.clear('', store.snapshot()) };
+    return { ...store, discard: async () => store.close() };
   }
-  // IDs are length-prefixed so even IDs containing separators cannot share a namespace.
-  const key =
-    'beauty.business.drafts.v1.' +
-    [userId, orgId, locationId].map((id) => `${id.length}-${id}`).join('.');
+  const key = draftKey(userId, orgId, locationId);
   if (Platform.OS === 'web') return browserDrafts(key + '.');
 
   const secure = await import('expo-secure-store');
@@ -238,7 +243,6 @@ export async function restoreSalonDrafts(
     // A damaged record or unavailable device storage still allows editing in memory.
   }
 
-  let closed = false;
   let latest = entries;
   let writing = Promise.resolve();
   function persist(state: DraftsState) {
@@ -257,13 +261,11 @@ export async function restoreSalonDrafts(
       .catch(() => {});
   }
 
-  const store = draftStore(entries, (state) => {
-    if (!closed) persist(state);
-  });
+  const store = draftStore(entries, persist);
   return {
     ...store,
     async discard() {
-      closed = true;
+      store.close();
       persist(new Map());
       await writing;
     },

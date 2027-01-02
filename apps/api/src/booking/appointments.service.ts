@@ -1,4 +1,10 @@
 import { retryDeadlock } from '../common/serializable';
+import {
+  GUARD_LOOKBACK_DAYS,
+  sameDayMoveNotice,
+} from '../cancellation-guard/cancellation-guard.service';
+import { linkedBusy } from '../scheduling/linked-calendar';
+import { recordCorrection } from './payment-correction';
 import { recheckMovedPromo, promoSnapshotFields } from './visit-promo';
 import {
   checkout,
@@ -72,10 +78,12 @@ import type {
   RescheduleInput,
   SetStatusInput,
   VisitPriceQuery,
+  SetVisitNoteInput,
 } from './booking.schemas';
 import type {
   AppointmentDetailResponse,
   AppointmentResponse,
+  LastVisitResponse,
   VisitCouponsResponse,
   VisitPriceQuote,
 } from './booking.responses';
@@ -91,7 +99,12 @@ import { BUSY_STATUSES } from '../scheduling/slots';
 import { offerFor } from '../scheduling/staff-prices';
 import { moveChosenToVisit } from '../shop/put-aside';
 import { inWindow } from '../waitlist/waitlist-rules';
-import { birthdayWindow, customerAnonymized, lockCustomerPhone } from './customers.service';
+import { visibleCustomers } from './customer-visibility';
+import { birthdayWindow, customerAnonymized, lockCustomerPhone, rhythm } from './customers.service';
+
+function mayReadColleagueHistory(m: MembershipContext): boolean {
+  return m.permissions.viewClientHistory && m.permissions.viewClientNotes;
+}
 
 type Loaded = Appointment & {
   location: Location;
@@ -343,6 +356,101 @@ export class AppointmentsService {
     };
   }
 
+  async lastVisit(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    appointmentId: string,
+  ): Promise<LastVisitResponse> {
+    const current = await this.visible(m, userId, locationId, appointmentId);
+    const colleagues = mayReadColleagueHistory(m);
+    if (!colleagues && current.staff.userId !== userId) throw forbidden();
+    const { customer } = current;
+    if (!customer || customer.anonymizedAt || customer.organizationId !== m.organizationId)
+      return { lastVisit: null };
+
+    // Apply the same scope before choosing the latest visit and before measuring gaps.
+    const where: Prisma.AppointmentWhereInput = {
+      locationId,
+      customerId: customer.id,
+      status: 'completed',
+      startAt: { lt: current.startAt },
+      ...(!colleagues ? { staff: { userId } } : {}),
+    };
+    const [previous, starts] = await Promise.all([
+      this.prisma.appointment.findFirst({
+        where,
+        orderBy: [{ startAt: 'desc' }, { id: 'desc' }],
+        select: {
+          startAt: true,
+          service: include.service,
+          staff: { select: { id: true, displayName: true } },
+          note: true,
+          usedProducts: {
+            where: { product: { locationId } },
+            orderBy: { productId: 'asc' },
+            select: { product: { select: { id: true, name: true } } },
+          },
+        },
+      }),
+      this.prisma.appointment.findMany({
+        where,
+        select: { startAt: true },
+        orderBy: { startAt: 'asc' },
+      }),
+    ]);
+    if (!previous) return { lastVisit: null };
+    return {
+      lastVisit: {
+        start: previous.startAt.toISOString(),
+        date: instantToLocal(+previous.startAt, current.location.timezone).date,
+        service: previous.service,
+        staff: previous.staff,
+        note: previous.note,
+        usedProducts: previous.usedProducts.map(({ product }) => product),
+        rhythmDays: rhythm(starts.map(({ startAt }) => startAt)),
+        wishes: m.permissions.viewClientNotes ? toWishes(customer) : null,
+      },
+    };
+  }
+
+  async setVisitNote(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    appointmentId: string,
+    { note, version }: SetVisitNoteInput,
+  ): Promise<AppointmentDetailResponse> {
+    const visit = await this.changeable(m, userId, locationId, appointmentId);
+    if (
+      m.role === 'staff' &&
+      visit.staff.userId !== userId &&
+      !(mayReadColleagueHistory(m) && m.permissions.editClientNotes)
+    )
+      throw forbidden();
+    if (visit.status !== 'completed')
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'NOT_COMPLETED',
+        'Only completed visits can have their note changed',
+      );
+    if (visit.version !== version) throw versionConflict();
+    if (visit.customer?.anonymizedAt) throw customerAnonymized();
+    if (note !== visit.note) {
+      await this.prisma.$transaction(async (tx) => {
+        const updated = await tx.appointment.updateMany({
+          where: { id: visit.id, locationId, status: 'completed', version },
+          data: { note, version: { increment: 1 } },
+        });
+        if (updated.count !== 1) throw versionConflict();
+        if (visit.customerId)
+          await this.checkBookedCustomer(tx, m.organizationId, visit.customerId);
+        await this.writer.event(tx, visit.id, 'visit_note', 'staff', userId);
+      });
+    }
+    return this.get(m, userId, locationId, appointmentId);
+  }
+
   /** A booking entered by the salon (phone call, walk-in). Confirmed immediately. */
   async create(
     m: MembershipContext,
@@ -390,6 +498,8 @@ export class AppointmentsService {
       const customer = input.waitlistEntryId
         ? await this.takeFromWaitlist(tx, m, userId, location, input, durationMinutes)
         : await this.resolveCustomer(tx, m, userId, input);
+      // Lock before the FK insert: a simultaneous merge can retire the selected card.
+      await this.checkBookedCustomer(tx, location.organizationId, customer.id);
       const appointment = await tx.appointment.create({
         data: {
           locationId,
@@ -407,8 +517,6 @@ export class AppointmentsService {
           createdByUserId: userId,
         },
       });
-      // The insert now holds the FK lock. Erasure may have committed since the card was read.
-      await this.checkBookedCustomer(tx, location.organizationId, customer.id);
       if (input.alreadyHappened) {
         const now = new Date();
         const tax = input.paid
@@ -547,7 +655,8 @@ export class AppointmentsService {
     await this.assertMayActFor(m, userId, locationId, staffId, 'changeOwnAppointments');
     assertCorrection(m, appointment);
     this.assertMayBookOutsideHours(m, input.allowOutsideHours);
-    if (appointment.status !== 'confirmed') throw versionConflict();
+    if (appointment.status !== 'confirmed' || appointment.version !== input.version)
+      throw versionConflict();
     if (staffId !== appointment.staffId) {
       const offers = await this.prisma.staffService.count({
         where: { staffId, serviceId: appointment.serviceId, staff: { locationId, active: true } },
@@ -562,13 +671,24 @@ export class AppointmentsService {
     }
     const now = Date.now();
     const durationMinutes = input.durationMinutes ?? appointment.durationMinutes;
-    const extendingInProgress =
-      input.start === appointment.startAt.getTime() &&
-      staffId === appointment.staffId &&
-      now < appointment.endAt.getTime() &&
-      durationMinutes > appointment.durationMinutes;
-    if (input.start < now && !extendingInProgress) {
-      throw new AppException(HttpStatus.BAD_REQUEST, 'IN_THE_PAST', 'This time has already passed');
+    if (input.start < now) {
+      const inProgress =
+        input.start === appointment.startAt.getTime() &&
+        staffId === appointment.staffId &&
+        now < appointment.endAt.getTime();
+      // A running visit can only grow, except for the exact reversal of one's own
+      // recent extension. The version check in writer.move also covers a concurrent edit.
+      const canResize =
+        inProgress &&
+        (durationMinutes > appointment.durationMinutes ||
+          (durationMinutes < appointment.durationMinutes &&
+            (await this.undoesExtension(appointment, userId, durationMinutes))));
+      if (!canResize)
+        throw new AppException(
+          HttpStatus.BAD_REQUEST,
+          'IN_THE_PAST',
+          'This time has already passed',
+        );
     }
     // Keep the service's current buffer, the same one the
     // free-time check below uses.
@@ -607,13 +727,30 @@ export class AppointmentsService {
         staffId,
         fromStaffId: appointment.staffId,
         ...(durationMinutes !== appointment.durationMinutes
-          ? { fromEnd: appointment.endAt.toISOString(), toEnd: times.endAt.toISOString() }
+          ? { fromEnd: appointment.endAt.toISOString(), toEnd: times.endAt.toISOString(), version }
           : {}),
       });
       await this.outbox.enqueueSalonChange(tx, appointment, version);
       await this.outbox.enqueueReminder(tx, appointment);
     });
     return this.get(m, userId, locationId, appointmentId);
+  }
+
+  private async undoesExtension(appointment: Appointment, userId: string, durationMinutes: number) {
+    const original = JSON.stringify({
+      version: appointment.version,
+      from: appointment.startAt.toISOString(),
+      fromStaffId: appointment.staffId,
+      fromEnd: new Date(appointment.startAt.getTime() + durationMinutes * 60_000).toISOString(),
+    });
+    const matches = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM appointment_event
+      WHERE appointment_id = ${appointment.id}::uuid AND actor_user_id = ${userId}::uuid
+        AND actor = 'staff' AND type = 'rescheduled'
+        AND created_at >= now() - interval '15 seconds'
+        AND data @> ${original}::jsonb
+      LIMIT 1`;
+    return matches.length > 0;
   }
 
   async cancel(
@@ -626,6 +763,7 @@ export class AppointmentsService {
     const appointment = await this.findVisible(m, userId, locationId, appointmentId);
     await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
     assertMayCancelLate(m, appointment.startAt);
+    const cancelledAt = new Date();
     assertCorrection(m, appointment);
     if (appointment.version !== input.version) throw versionConflict();
     const correct =
@@ -639,8 +777,8 @@ export class AppointmentsService {
         },
         data: {
           status: 'cancelled',
-          cancelledAt: new Date(),
-          cancelledBy: 'salon',
+          cancelledAt,
+          cancelledBy: input.cancelledBy,
           cancelReason: input.reason,
           version: { increment: 1 },
         },
@@ -660,6 +798,10 @@ export class AppointmentsService {
       const couponsReturned = await this.visitCoupons.releaseForVisit(tx, appointment.id);
       await this.writer.event(tx, appointment.id, 'cancelled', 'staff', userId, {
         reason: input.reason,
+        cancelledBy: input.cancelledBy,
+        ...(input.cancelledBy === 'customer'
+          ? await sameDayMoveNotice(tx, appointmentId, appointment.location.timezone, cancelledAt)
+          : {}),
         ...(correct ? { from: appointment.status, to: 'cancelled' } : {}),
         ...(couponsReturned > 0 ? { couponsReturned } : {}),
         ...(voucherRefundGrosze > 0 ? { voucherRefundGrosze } : {}),
@@ -737,6 +879,15 @@ export class AppointmentsService {
       if (appointment.status === 'no_show' && input.status === 'completed') {
         // A no-show freed this time. Another visit may have taken it since.
         await lockStaff(tx, appointment.staffId);
+        if (
+          await linkedBusy(
+            tx,
+            { staffId: appointment.staffId },
+            appointment.startAt,
+            appointment.blockedUntil,
+          )
+        )
+          throw slotTaken();
         await this.assertSlotFree(tx, appointment.staffId, appointment);
       }
       // A visit that is no longer "came" is no longer paid either: what it earned is taken back.
@@ -779,7 +930,10 @@ export class AppointmentsService {
         }
       }
       await this.ledger.settleReservation(tx, appointment, input.status === 'completed');
-      if (unpay) await undoCheckout(tx, appointment, userId);
+      if (unpay) {
+        await recordCorrection(tx, appointment, userId, 'no_show');
+        await undoCheckout(tx, appointment, userId);
+      }
       if (input.status === 'no_show' && !unpay && appointment.bonusServiceGrosze) {
         await this.ledger.refundBonuses(tx, appointment.id, userId);
         await tx.appointment.update({
@@ -818,6 +972,106 @@ export class AppointmentsService {
       );
     });
     await finishMarkedShift(this.prisma, m, userId, appointment);
+    return this.get(m, userId, locationId, appointmentId);
+  }
+
+  /** Settle only the missed visits from the accepted notice. The current bill, loyalty
+   * and the guard's incident counters are independent of this acknowledgement. */
+  async payNoShows(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    appointmentId: string,
+    version: number,
+  ): Promise<AppointmentDetailResponse> {
+    const visit = await this.findVisible(m, userId, locationId, appointmentId);
+    const rights = await this.visitRights(m, userId, locationId);
+    if (!rights.mayChange(visit.staffId) || !showsPrices(m, visit, rights)) throw forbidden();
+    if (visit.paidAt) assertCorrection(m, visit);
+    const { customerId, owedGrosze } = visit;
+    if (
+      visit.version !== version ||
+      !customerId ||
+      owedGrosze === null ||
+      owedGrosze <= 0 ||
+      (visit.status !== 'confirmed' && visit.status !== 'completed')
+    )
+      throw versionConflict();
+
+    await this.prisma.$transaction(async (tx) => {
+      // A client can accept the same notice on multiple bookings, or book again
+      // after another missed visit. Only deduct the overlap between their notices.
+      const notices = await tx.appointment.findMany({
+        where: {
+          locationId,
+          customerId,
+          owedGrosze: { gt: 0 },
+          status: { in: ['confirmed', 'completed'] },
+        },
+        select: {
+          id: true,
+          version: true,
+          owedGrosze: true,
+          createdAt: true,
+          events: { where: { type: 'confirmed' }, select: { createdAt: true }, take: 1 },
+        },
+      });
+      const current = notices.find((a) => a.id === appointmentId);
+      if (!current || current.version !== version || current.owedGrosze !== owedGrosze)
+        throw versionConflict();
+      const noticeTime = (a: (typeof notices)[number]) => a.events[0]?.createdAt ?? a.createdAt;
+      const notice = noticeTime(current);
+      const lookback = GUARD_LOOKBACK_DAYS * 86_400_000;
+      const release = await tx.cancellationGuardRelease.findFirst({
+        where: { locationId, customerId },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true },
+      });
+      // Claim the missed visits first, even if two different bookings carry the same notice.
+      const missed = await tx.appointment.updateManyAndReturn({
+        where: {
+          locationId,
+          customerId,
+          status: 'no_show',
+          noShowPaidAt: null,
+          startAt: {
+            gte: new Date(+notice - lookback),
+            gt: release?.createdAt,
+            lte: notice,
+          },
+        },
+        data: { noShowPaidAt: new Date() },
+        select: { startAt: true, priceGrosze: true, discountGrosze: true },
+      });
+      const amountGrosze = owedGrosze;
+      for (const booking of notices) {
+        const at = +noticeTime(booking);
+        const paid = missed.reduce(
+          (sum, a) =>
+            +a.startAt >= at - lookback && +a.startAt <= at
+              ? sum + Math.max(0, a.priceGrosze - a.discountGrosze)
+              : sum,
+          0,
+        );
+        if (booking.id === appointmentId && paid !== amountGrosze) throw versionConflict();
+        if (!paid || !booking.owedGrosze) continue;
+        const remaining = Math.max(0, booking.owedGrosze - paid);
+        const saved = await tx.appointment.updateMany({
+          where: {
+            id: booking.id,
+            locationId,
+            customerId,
+            version: booking.version,
+            owedGrosze: booking.owedGrosze,
+          },
+          data: { owedGrosze: remaining || null, version: { increment: 1 } },
+        });
+        if (saved.count !== 1) throw versionConflict();
+      }
+      await this.writer.event(tx, appointmentId, 'no_shows_paid', 'staff', userId, {
+        amountGrosze,
+      });
+    });
     return this.get(m, userId, locationId, appointmentId);
   }
 
@@ -948,6 +1202,7 @@ export class AppointmentsService {
         );
         // "Refer a friend": the client whose code is on this visit gets the promised bonuses.
         await this.ledger.rewardReferral(tx, appointment.id, userId);
+        await recordCorrection(tx, appointment, userId, 'repayment');
         await this.writer.event(tx, appointment.id, 'paid', 'staff', userId, {
           loyaltyEarned: earned,
           ...(appointment.autoCompletedAt ? { from: null, to: input.method ?? 'paid' } : {}),
@@ -967,6 +1222,7 @@ export class AppointmentsService {
           ...(input.bonusGrosze ? { bonusGrosze: input.bonusGrosze } : {}),
         });
       } else {
+        await recordCorrection(tx, appointment, userId, 'refund', input.reason);
         await undoCheckout(tx, appointment, userId);
         const taken = await this.ledger.reverseForVisit(tx, appointment.id, userId);
         await this.ledger.reverseReferral(tx, appointment.id, userId);
@@ -1304,7 +1560,7 @@ export class AppointmentsService {
     userId: string,
     locationId: string,
     appointmentId: string,
-  ): Promise<Appointment> {
+  ): Promise<Loaded> {
     const appointment = await this.findVisible(m, userId, locationId, appointmentId);
     await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
     if (appointment.paidAt && appointment.autoCompletedAt) assertCorrection(m, appointment);
@@ -1334,7 +1590,11 @@ export class AppointmentsService {
     locationId: string,
   ): Promise<VisitRights> {
     const own = await this.ownStaffIds(m, userId, locationId);
-    return { mayChange: mayChangeOf(m, own), full: fullOf(m, own) };
+    return {
+      mayChange: mayChangeOf(m, own),
+      full: fullOf(m, own),
+      history: (staffId) => !own || own.includes(staffId) || mayReadColleagueHistory(m),
+    };
   }
 
   /**
@@ -1347,7 +1607,7 @@ export class AppointmentsService {
     userId: string,
     locationId: string,
     appointmentId: string,
-  ): Promise<Appointment> {
+  ): Promise<Loaded> {
     const appointment = await this.findVisible(m, userId, locationId, appointmentId);
     const own = await this.ownStaffIds(m, userId, locationId);
     if (!fullOf(m, own)(appointment.staffId)) throw forbidden();
@@ -1496,7 +1756,7 @@ export class AppointmentsService {
         'The client is no longer waiting. Reload the list',
       );
     }
-    return this.customerByEmail(tx, m.organizationId, {
+    return this.customerByEmail(tx, m, userId, {
       name: entry.name,
       phone: entry.phone,
       email: entry.email,
@@ -1511,22 +1771,9 @@ export class AppointmentsService {
     input: CreateAppointmentInput,
   ): Promise<Customer> {
     const { organizationId } = m;
-    // Match CustomersService.visibleTo before this booking itself makes the card visible.
-    const visible: Prisma.CustomerWhereInput = {
-      organizationId,
-      appointments:
-        m.role === 'owner'
-          ? undefined
-          : {
-              some: {
-                locationId: { in: m.locationIds },
-                staff: worksWithAllVisits(m.permissions) ? undefined : { userId },
-              },
-            },
-    };
     if (input.customerId) {
       const existing = await tx.customer.findFirst({
-        where: { ...visible, id: input.customerId },
+        where: { ...visibleCustomers(m, userId), id: input.customerId },
       });
       if (!existing) throw notFound('Customer');
       if (existing.anonymizedAt) throw customerAnonymized();
@@ -1534,12 +1781,12 @@ export class AppointmentsService {
     }
     const contact = input.customer!;
     if (contact.email)
-      return this.customerByEmail(tx, organizationId, { ...contact, email: contact.email });
+      return this.customerByEmail(tx, m, userId, { ...contact, email: contact.email });
     // An empty phone means "left no number", not a number that several people share.
     if (contact.phone && m.permissions.viewClientContacts) {
       await lockCustomerPhone(tx, organizationId, contact.phone);
       const matches = await tx.customer.findMany({
-        where: { ...visible, phone: contact.phone, anonymizedAt: null },
+        where: { ...visibleCustomers(m, userId), phone: contact.phone, anonymizedAt: null },
         take: 2,
       });
       // The salon can explicitly allow a shared phone. Never pick an arbitrary card.
@@ -1550,16 +1797,27 @@ export class AppointmentsService {
 
   private async customerByEmail(
     tx: Prisma.TransactionClient,
-    organizationId: string,
-    c: Required<NonNullable<CreateAppointmentInput['customer']>>,
+    m: MembershipContext,
+    userId: string,
+    contact: Required<NonNullable<CreateAppointmentInput['customer']>>,
   ): Promise<Customer> {
+    const { organizationId } = m;
     // A booking is not a card edit. Concurrent bookings with the same new email
     // can share the winning insert without overwriting its contact details.
-    await tx.customer.createMany({ data: [{ organizationId, ...c }], skipDuplicates: true });
-    const card = await tx.customer.findUniqueOrThrow({
-      where: { organizationId_email: { organizationId, email: c.email } },
+    const [created] = await tx.customer.createManyAndReturn({
+      data: [{ organizationId, ...contact }],
+      skipDuplicates: true,
     });
-    return this.bans.putOnSalonsCard(tx, card);
+    if (created) return this.bans.putOnSalonsCard(tx, created);
+    if (m.permissions.viewClientContacts) {
+      const match = await tx.customer.findFirst({
+        where: { ...visibleCustomers(m, userId), email: contact.email, anonymizedAt: null },
+      });
+      if (match) return this.bans.putOnSalonsCard(tx, match);
+    }
+    // The address belongs to a card this person may not see, and it is unique in the organization:
+    // the visit gets a card of its own, without the address. Never fall back to a phone match.
+    return tx.customer.create({ data: { organizationId, ...contact, email: null } });
   }
 
   private async scheduleClientNotifications(
@@ -1653,7 +1911,8 @@ export class AppointmentsService {
         (firstCompleted.get(a.customerId) ?? Infinity) >= a.startAt.getTime(),
       durationMinutes: a.durationMinutes,
       bufferMinutes: a.bufferMinutes,
-      note: full ? a.note : null,
+      // A completed visit can later be corrected to no_show or cancelled. Its note stays private.
+      note: full && (a.status === 'confirmed' || rights.history(a.staffId)) ? a.note : null,
       wishes: toWishes(full ? a : NO_WISHES),
       holdExpiresAt: a.holdExpiresAt?.toISOString() ?? null,
       clientConfirmedAt: a.clientConfirmedAt?.toISOString() ?? null,
@@ -1694,6 +1953,7 @@ const NO_WISHES = { wishMood: null, wishDrink: null, wishNote: null };
 interface VisitRights {
   mayChange: (staffId: string) => boolean;
   full: (staffId: string) => boolean;
+  history: (staffId: string) => boolean;
 }
 
 /** Everything about own visits; about others' with "manageAllAppointments"; own = null: all. */
@@ -1709,7 +1969,7 @@ function fullOf(m: MembershipContext, own: string[] | null): VisitRights['full']
 function showsPrices(
   m: MembershipContext,
   a: { status: string; staffId: string },
-  rights: VisitRights,
+  rights: Pick<VisitRights, 'full' | 'mayChange'>,
 ): boolean {
   return (
     rights.full(a.staffId) &&

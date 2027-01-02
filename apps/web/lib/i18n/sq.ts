@@ -207,6 +207,8 @@ export const sq: Dict = {
     resendCode: 'Dërgo kodin përsëri',
     codeTooMany: 'Shumë kode të gabuara. Kërkoni një kod të ri.',
     usePassword: 'Hyr me fjalëkalim',
+    resendVerification: 'Dërgo përsëri',
+    verificationRequested: 'Kërkesa u pranua. Kontrollo postën elektronike.',
     confirmEmail: 'Konfirmo adresën e emailit',
     loginTitle: 'Paneli i sallonit',
     loginLead: 'Kalendari, klientët dhe rezervimet online në një vend.',
@@ -487,6 +489,7 @@ export const sq: Dict = {
     keep: 'Jo, mbaje',
   },
   reviews: {
+    disabled: 'Salloni i ka çaktivizuar vlerësimet',
     yours: 'Vlerësimi juaj',
     ask: 'Si ishte vizita juaj te {staff}?',
     rating: 'Vlerësimi',

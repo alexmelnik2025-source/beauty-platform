@@ -1,3 +1,4 @@
+import { bookable, bookingStops } from '../common/platform-access';
 import { Injectable } from '@nestjs/common';
 import { bonusBranch, bonusCurrencies, shownAccounts } from '../loyalty/bonus-currency';
 import type { LoyaltyCoupon, LoyaltyReward } from '../generated/prisma/client';
@@ -50,6 +51,7 @@ export class ClientLoyaltyService {
                 brandColor: true,
                 timezone: true,
                 currency: true,
+                platformAccess: bookingStops,
               },
               orderBy: { createdAt: 'asc' },
               take: 20,
@@ -214,7 +216,7 @@ export class ClientLoyaltyService {
         couponValidityDays: r.couponValidityDays,
       }));
       const upcoming = rewards.find((r) => r.missing > 0);
-      const online = p.organization.locations.find((l) => l.onlineBookingEnabled);
+      const online = p.organization.locations.find(bookable);
       const shownAs = online ?? p.organization.locations[0];
       const tier =
         p.enabled && customerId ? await tierStatus(this.prisma, p, customerId, now) : null;

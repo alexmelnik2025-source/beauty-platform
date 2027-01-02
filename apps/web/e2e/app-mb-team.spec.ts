@@ -203,7 +203,10 @@ test('hiding a specialist requires saving the profile and updates the team roste
   const p = pl.staffProfile;
   const toggle = page.getByRole('switch', { name: p.active, exact: true });
   await button(page, p.edit).click();
+  const accessHint = page.getByText(p.activeAccessHint, { exact: true });
+  await expectAuditTextFits(accessHint);
   await toggle.click();
+  await expectAuditTextFits(accessHint);
   await button(page, p.cancel).click();
   expect(writes).toBe(0);
   await button(page, p.edit).click();

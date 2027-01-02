@@ -512,6 +512,7 @@ export const hu: Dictionary = {
       'Ismerőse olvassa be a telefonja kamerájával – megnyílik a szalon oldala, és maga is foglalhat.',
   },
   salonReviews: {
+    disabled: 'A szalon kikapcsolta az értékeléseket',
     empty: 'Nincs vélemény',
     title: 'Vélemények',
     summary: '★ {average} · vélemények: {count}',

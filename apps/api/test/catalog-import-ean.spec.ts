@@ -181,8 +181,8 @@ it('keeps manual fields, including both channel choices, through successive impo
   expect(await ctx.prisma.stockMovement.count()).toBe(2);
 });
 
-it('submits disputed and unknown scans on save without publishing or claiming a card', async () => {
-  await ctx.prisma.catalogProduct.create({ data: { name: item.name, ean: item.ean } });
+it('reviews disputed codes and unknown scans against a selected card without publishing', async () => {
+  const card = await ctx.prisma.catalogProduct.create({ data: { name: item.name, ean: item.ean } });
   for (const [ean, name] of [
     [item.ean, 'Clay 200 ml'],
     ['5060970031966', 'New'],
@@ -191,7 +191,13 @@ it('submits disputed and unknown scans on save without publishing or claiming a 
       .http()
       .post(base + '/shop/catalog/form')
       .set(owner.auth)
-      .send({ ean, name, status: 'active', priceGrosze: 1200 })
+      .send({
+        ean,
+        name,
+        status: 'active',
+        priceGrosze: 1200,
+        catalogProductId: ean === item.ean ? undefined : card.id,
+      })
       .expect(409);
     expect(res.text).toContain('CATALOG_REVIEW');
   }
@@ -203,6 +209,24 @@ it('submits disputed and unknown scans on save without publishing or claiming a 
       { status: 'pending', reason: 'unknown', ean: '5060970031966' },
     ]),
   );
+});
+
+it('publishes a new EAN on one new card and rejects a bad digit or a duplicate', async () => {
+  const save = (ean: string) =>
+    ctx
+      .http()
+      .post(base + '/shop/catalog/form')
+      .set(owner.auth)
+      .send({ ean, name: item.name, status: 'active', priceGrosze: 1200 });
+  await save('0720171984954').expect(400);
+  const { body } = await save(item.ean).expect(201);
+  await save(item.ean.slice(1)).expect(409);
+  const cards = await ctx.prisma.catalogProduct.findMany();
+  expect(cards).toMatchObject([{ ean: item.ean, createdByLocationId: salon.locationId }]);
+  expect(await ctx.prisma.product.findMany()).toMatchObject([
+    { id: body.ids[0], barcode: item.ean, catalogProductId: cards[0]!.id },
+  ]);
+  expect(await queue()).toEqual([]);
 });
 
 async function configureBase() {
@@ -241,6 +265,194 @@ async function configureBase() {
       .send({ items: [{ externalId: '3', online: true }] });
   return { api, path, product, importBase };
 }
+
+it('N88 renews a renamed Base offer, keeps both names and lists only the pending name dispute', async () => {
+  const { api, path, product, importBase } = await configureBase();
+  vi.spyOn(api, 'listProducts').mockImplementation(async () => [product]);
+  const list = async () =>
+    (
+      await ctx
+        .http()
+        .get(path + '/products')
+        .set(owner.auth)
+        .expect(200)
+    ).body.products[0];
+  await importBase().expect(200);
+  const original = await ctx.prisma.product.findFirstOrThrow();
+  product.name = 'Soft clay 50 ml';
+  product.prices['2'] = 68.45;
+  product.stock.bl_1 = 4;
+  const sync = await ctx
+    .http()
+    .post(path + '/sync')
+    .set(owner.auth)
+    .expect(200);
+  expect(sync.body).toMatchObject({ changed: 1, missing: 0, errorCode: null });
+  const read = () =>
+    ctx.prisma.product.findUniqueOrThrow({
+      where: { id: original.id },
+      include: { catalogProduct: true },
+    });
+  expect(await read()).toMatchObject({
+    name: item.name,
+    catalogProduct: { name: item.name },
+    priceGrosze: 6845,
+    stockQuantity: 4,
+  });
+  expect(await list()).toMatchObject({ name: product.name, nameReviewPending: true, stock: 4 });
+
+  product.prices['2'] = 59;
+  Object.assign(product, { stock: { bl_2: 12 } });
+  expect((await importBase().expect(200)).body).toMatchObject({ updated: 1, skipped: [] });
+  expect(await read()).toMatchObject({
+    name: item.name,
+    catalogProductId: original.catalogProductId,
+    priceGrosze: 5900,
+    stockQuantity: 0,
+  });
+  expect(await list()).toMatchObject({ stock: 0, nameReviewPending: true });
+  expect(await queue()).toEqual([{ status: 'pending', reason: 'name', ean: item.ean }]);
+  product.name = item.name;
+  expect((await list()).nameReviewPending).toBeFalsy();
+});
+
+it('N88 does not treat another variant of the same card as a rename', async () => {
+  const { api, path, product, importBase } = await configureBase();
+  await importBase().expect(200);
+  const original = await ctx.prisma.product.findFirstOrThrow();
+  product.ean = '5060970031966';
+  product.name = 'Soft clay 50 ml';
+  product.prices['2'] = 35;
+  product.stock.bl_1 = 2;
+  await ctx.prisma.catalogProduct.update({
+    where: { id: original.catalogProductId! },
+    data: { variantCodes: [product.ean] },
+  });
+  vi.spyOn(api, 'listProducts').mockResolvedValue([product]);
+  const sync = await ctx
+    .http()
+    .post(path + '/sync')
+    .set(owner.auth)
+    .expect(200);
+  expect(sync.body).toMatchObject({ changed: 0, errorCode: null });
+  expect((await importBase().expect(200)).body.skipped).toEqual([
+    { externalId: product.id, reason: 'CATALOG_REVIEW' },
+  ]);
+  expect(await ctx.prisma.product.findFirstOrThrow()).toEqual(original);
+});
+
+it('N88 counts a missing warehouse as zero on first import and sync', async () => {
+  const { api, path, product, importBase } = await configureBase();
+  Object.assign(product, { stock: {} });
+  await importBase().expect(200);
+  expect(await ctx.prisma.product.findFirstOrThrow()).toMatchObject({ stockQuantity: 0 });
+  product.stock.bl_1 = 6;
+  await importBase().expect(200);
+  vi.spyOn(api, 'listProducts').mockResolvedValue([{ ...product, stock: { bl_2: 15 } }]);
+  await ctx
+    .http()
+    .post(path + '/sync')
+    .set(owner.auth)
+    .expect(200);
+  expect(await ctx.prisma.product.findFirstOrThrow()).toMatchObject({ stockQuantity: 0 });
+  expect(await ctx.prisma.stockMovement.findFirst({ where: { change: -6 } })).toMatchObject({
+    quantityAfter: 0,
+  });
+});
+
+it('skips a bad check digit from both sources even when a legacy card has that code', async () => {
+  const { product, importBase } = await configureBase();
+  const other = await createOrgWithLocation(ctx, await signUp(ctx, 'other@example.com'), 'Other');
+  product.ean = '0720171984954';
+  const legacy = await ctx.prisma.catalogProduct.create({
+    data: { name: item.name, ean: product.ean, createdByLocationId: other.locationId },
+  });
+  expect((await importBase().expect(200)).body).toMatchObject({
+    created: 0,
+    updated: 0,
+    skipped: [{ externalId: product.id, reason: 'INVALID_EAN' }],
+  });
+  const path = base + '/shop/integrations/feed';
+  const { body } = await ctx
+    .http()
+    .post(path)
+    .set(owner.auth)
+    .set('Content-Type', 'text/csv')
+    .send(`SKU;Name;EAN;Price\nA;Clay;${product.ean};12\nB;Oil;96385074;25`)
+    .expect(201);
+  expect(body.products[0]).toMatchObject({ catalogProductId: null, importedProductId: null });
+  const result = await ctx
+    .http()
+    .post(path + '/' + body.feedId + '/import')
+    .set(owner.auth)
+    .send({ items: [{ key: 'A' }, { key: 'B' }] })
+    .expect(200);
+  expect(result.body).toMatchObject({
+    created: 1,
+    cardsCreated: 1,
+    skipped: [{ key: 'A', reason: 'INVALID_EAN' }],
+  });
+  expect(await ctx.prisma.product.findMany()).toMatchObject([{ barcode: '96385074' }]);
+  expect(await ctx.prisma.catalogProduct.findUnique({ where: { id: legacy.id } })).toEqual(legacy);
+  expect(await queue()).toEqual([]);
+});
+
+it.each(['Base', 'file'])('reuses one stock row across sources starting with %s', async (first) => {
+  const { importBase, api, product, path } = await configureBase();
+  vi.spyOn(api, 'listProducts').mockResolvedValue([product]);
+  const feed = base + '/shop/integrations/feed';
+  const preview = () =>
+    ctx
+      .http()
+      .post(feed)
+      .set(owner.auth)
+      .set('Content-Type', 'text/csv')
+      .send(`SKU;Name;EAN;Price;Stock\nA;${item.name};${item.ean.slice(1)};80;4`)
+      .expect(201);
+  const file = async () => {
+    const { body } = await preview();
+    return ctx
+      .http()
+      .post(feed + '/' + body.feedId + '/import')
+      .set(owner.auth)
+      .send({ items: [{ key: 'A' }] })
+      .expect(200);
+  };
+  const fromBase = () => importBase().expect(200);
+  const [start, repeat] = first === 'Base' ? [fromBase, file] : [file, fromBase];
+  expect((await start()).body.created).toBe(1);
+  const original = await ctx.prisma.product.findFirstOrThrow();
+  const next =
+    first === 'Base'
+      ? await preview()
+      : await ctx
+          .http()
+          .get(path + '/products')
+          .set(owner.auth)
+          .expect(200);
+  expect(next.body.products[0]).toMatchObject({
+    importedProductId: original.id,
+    catalogProductId: original.catalogProductId,
+  });
+  for (let n = 0; n < 2; n++)
+    expect((await repeat()).body).toMatchObject({
+      created: 0,
+      updated: 1,
+      cardsCreated: 0,
+      skipped: [],
+    });
+  expect(await ctx.prisma.product.findMany()).toMatchObject([
+    {
+      id: original.id,
+      externalRef: 'base:1:3',
+      catalogProductId: original.catalogProductId,
+      stockQuantity: first === 'Base' ? 4 : 10,
+      priceGrosze: first === 'Base' ? 8000 : 9000,
+    },
+  ]);
+  expect(await ctx.prisma.catalogProduct.count()).toBe(1);
+  expect(await ctx.prisma.stockMovement.count()).toBe(2);
+});
 
 it('checks edits again after the Base read and keeps them on reimport, still updating untouched stock', async () => {
   const { api, path, product, importBase } = await configureBase();
@@ -414,6 +626,11 @@ it('zeros a product removed from Base after a write-off and records only the rem
 });
 
 describe.each(['Base', 'IMP1'] as const)('%s stock ownership', (source) => {
+  // Base has not been told about the salon's own movements, so its count is corrected by them
+  // (N66). A file is the count itself.
+  const counted = (count: number, movements: number) =>
+    source === 'Base' ? count + movements : count;
+
   async function start() {
     if (source === 'IMP1') {
       const reload = async (stock: number, price = 90) => {
@@ -495,7 +712,7 @@ describe.each(['Base', 'IMP1'] as const)('%s stock ownership', (source) => {
         .expect(200);
     await save(11);
     await reload(8);
-    expect(await offer()).toMatchObject({ name: 'Local clay', stockQuantity: 8 });
+    expect(await offer()).toMatchObject({ name: 'Local clay', stockQuantity: counted(8, 1) });
     await save(7);
     await ctx
       .http()
@@ -525,7 +742,7 @@ describe.each(['Base', 'IMP1'] as const)('%s stock ownership', (source) => {
     expect(await offer()).toMatchObject({ stockQuantity: 13 });
     await reload(6, 75);
     await reload(4, 80);
-    expect(await offer()).toMatchObject({ id, stockQuantity: 4, priceGrosze: 7500 });
+    expect(await offer()).toMatchObject({ id, stockQuantity: counted(4, 3), priceGrosze: 7500 });
   });
 
   it('continues updating after a sale at a visit and after returning the pieces by removing the sale', async () => {
@@ -563,13 +780,13 @@ describe.each(['Base', 'IMP1'] as const)('%s stock ownership', (source) => {
       .expect(201);
     expect(await offer()).toMatchObject({ stockQuantity: 8 });
     await reload(6);
-    expect(await offer()).toMatchObject({ stockQuantity: 6 });
+    expect(await offer()).toMatchObject({ stockQuantity: counted(6, -2) });
     await ctx
       .http()
       .delete(url + '/' + body.sales[0].id)
       .set(owner.auth)
       .expect(200);
-    expect(await offer()).toMatchObject({ stockQuantity: 8 });
+    expect(await offer()).toMatchObject({ stockQuantity: counted(8, -2) });
     await reload(4);
     expect(await offer()).toMatchObject({ stockQuantity: 4 });
   });
@@ -631,7 +848,9 @@ describe.each(['Base', 'IMP1'] as const)('%s stock ownership', (source) => {
       ).body.reserved,
     ).toEqual([]);
     await reload(4);
-    expect(await offer()).toMatchObject({ stockQuantity: 4 });
+    expect(await offer()).toMatchObject({
+      stockQuantity: counted(4, status === 'delivered' ? -2 : 0),
+    });
   });
 });
 
@@ -667,3 +886,76 @@ it.each(['Base', 'IMP1'])(
     expect(await queue()).toEqual([{ status: 'approved', reason: 'name', ean: item.ean }]);
   },
 );
+
+it('keeps two Base products with one code apart and renews a linked one with a mistyped code', async () => {
+  const { api, path, product } = await configureBase();
+  const twin = { ...product, id: '4', name: item.name, prices: { '2': 45 }, stock: { bl_1: 3 } };
+  const both = [product, twin];
+  vi.spyOn(api, 'listProducts').mockImplementation(async () => both);
+  vi.spyOn(api, 'productsData').mockImplementation(async () => both);
+  for (let n = 0; n < 2; n++)
+    await ctx
+      .http()
+      .post(path + '/import')
+      .set(owner.auth)
+      .send({ items: both.map((p) => ({ externalId: p.id })) })
+      .expect(200);
+  const rows = () => ctx.prisma.product.findMany({ orderBy: { externalRef: 'asc' } });
+  expect(await rows()).toMatchObject([
+    { externalRef: 'base:1:3', barcode: item.ean },
+    { externalRef: 'base:1:4', barcode: null, priceGrosze: 4500, stockQuantity: 3 },
+  ]);
+  product.ean = item.ean.slice(0, -1) + ((Number(item.ean.at(-1)) + 1) % 10);
+  product.stock.bl_1 = 1;
+  await ctx
+    .http()
+    .post(path + '/sync')
+    .set(owner.auth)
+    .expect(200);
+  expect((await rows())[0]).toMatchObject({ barcode: item.ean, stockQuantity: 1 });
+});
+
+it('requires confirmation for checked Base corrections and resumes only stock on the next sync', async () => {
+  const { importBase, sync } = await baseSync();
+  await importBase().expect(200);
+  const { id } = await offer();
+  const patch = (data: object) =>
+    ctx
+      .http()
+      .patch(base + '/products/' + id)
+      .set(owner.auth)
+      .send(data);
+  const mode = async () =>
+    (
+      await ctx
+        .http()
+        .get(base + '/products')
+        .set(owner.auth)
+        .expect(200)
+    ).body.products[0].baseStockMode;
+  expect(await mode()).toBe('base');
+  const edit = { stockQuantity: 8, expectedStockQuantity: 10, priceGrosze: 6500 };
+  expect((await patch(edit).expect(409)).body.error.code).toBe('BASE_STOCK_CONFIRMATION_REQUIRED');
+  expect(await offer()).toMatchObject({ stockQuantity: 10, priceGrosze: 9000 });
+  await patch({ ...edit, baseStockMode: 'manual' }).expect(200);
+  expect(await mode()).toBe('manual');
+  await sync(6, 80);
+  expect(await offer()).toMatchObject({ stockQuantity: 8, priceGrosze: 6500 });
+  await patch({ baseStockMode: 'base', stockQuantity: 1 }).expect(400);
+  await patch({ baseStockMode: 'base' }).expect(200);
+  await patch({ baseStockMode: 'base' }).expect(200);
+  expect(await mode()).toBe('base');
+  expect(await offer()).toMatchObject({ stockQuantity: 8 });
+  await sync(5, 70);
+  expect(await offer()).toMatchObject({ stockQuantity: 5, priceGrosze: 6500 });
+  expect(await ctx.prisma.stockMovement.count({ where: { productId: id } })).toBe(3);
+});
+
+it('does not reapply the same catalog count after a movement even if the price changed', async () => {
+  await run([item]);
+  const { id } = await offer();
+  await adjust(id, 'write-off');
+  expect((await run([{ ...item, priceGrosze: 6500 }])).skipped).toEqual([]);
+  expect(await offer()).toMatchObject({ stockQuantity: 9, priceGrosze: 6500 });
+  expect(await ctx.prisma.stockMovement.count({ where: { productId: id } })).toBe(2);
+});

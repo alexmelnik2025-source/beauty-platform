@@ -208,3 +208,65 @@ test('erasure clears a phone search and Back cannot restore it', async ({ page }
   await expect(page.getByText('Anna Test')).toHaveCount(0);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
+
+test('reviews a specific phone-only card before merging it into the email card', async ({
+  page,
+}) => {
+  await open(page);
+  const confirmation = {
+    sourceId: 'two',
+    targetId: client.id,
+    sourceVersion: 1,
+    targetVersion: 3,
+    phone: client.phone,
+    email: client.email,
+  };
+  const writes: unknown[] = [];
+  await page.route('**/customers/one/merge', (route) => {
+    if (route.request().method() === 'POST') {
+      writes.push(route.request().postDataJSON());
+      return route.fulfill({ json: { id: client.id } });
+    }
+    return route.fulfill({
+      json: {
+        pairs: [
+          {
+            keep: {
+              id: client.id,
+              email: client.email,
+              name: client.name,
+              note: 'Tea',
+              vouchers: 2,
+              visits: 3,
+              bonuses: [{ balance: 301, currency: 'EUR' }],
+            },
+            move: {
+              id: 'two',
+              email: null,
+              name: 'Anna',
+              note: 'Short',
+              vouchers: 0,
+              visits: 1,
+              bonuses: [],
+            },
+            confirmation,
+          },
+        ],
+      },
+    });
+  });
+  await page.locator('.list-row').click();
+  const panel = page.getByRole('region', { name: 'Merge cards' });
+  await expect(panel).toContainText('Another card has the same phone number');
+  await panel.getByRole('button', { name: 'Merge cards' }).click();
+  await expect(panel).toContainText('Short');
+  await expect(panel).toContainText('Tea');
+  await expect(panel).toContainText('3.01');
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await panel.getByRole('button', { name: 'Cancel' }).click();
+  expect(writes).toEqual([]);
+  await panel.getByRole('button', { name: 'Merge cards' }).click();
+  await panel.getByRole('button', { name: /Confirm merge/ }).click();
+  await expect(panel).toHaveCount(0);
+  expect(writes).toEqual([confirmation]);
+});

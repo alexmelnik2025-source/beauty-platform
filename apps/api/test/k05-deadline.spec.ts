@@ -16,6 +16,7 @@ it('stops waiting for an unanswered queue alert', async () => {
     mail,
     { PLATFORM_ADMIN_EMAILS: ['admin@example.com'] } as never,
     {} as never,
+    { alertOutbox: async () => {} } as never,
   );
   vi.spyOn(mail, 'send').mockReturnValue(new Promise<void>(() => {}));
   vi.useFakeTimers();

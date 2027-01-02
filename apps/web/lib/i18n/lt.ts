@@ -111,6 +111,8 @@ export const lt: Dict = {
     SMS_UNAVAILABLE: 'SMS kodai dabar neveikia. Pasirinkite el. paštą.',
   },
   auth: {
+    resendVerification: 'Siųsti dar kartą',
+    verificationRequested: 'Prašymas gautas. Patikrinkite el. paštą.',
     confirmEmail: 'Patvirtinkite el. pašto adresą',
     loginTitle: 'Salono valdymas',
     loginLead: 'Kalendorius, klientai ir rezervacijos internetu vienoje vietoje.',
@@ -424,6 +426,7 @@ export const lt: Dict = {
     keep: 'Ne, palikti',
   },
   reviews: {
+    disabled: 'Salonas išjungė atsiliepimus',
     yours: 'Jūsų atsiliepimas',
     ask: 'Kaip vertinate vizitą? Specialistas: {staff}',
     rating: 'Įvertinimas',

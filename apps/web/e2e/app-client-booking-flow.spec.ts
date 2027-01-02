@@ -121,7 +121,7 @@ test('a client signs in and books a discounted time with a specialist and correc
       if (url.pathname === `/v1/public/locations/${slug}/availability`) availability.push(url);
     });
     await page.getByRole('button', { name: /^Strzyżenie,/ }).click();
-    await page.getByRole('button', { name: /^Dowolny mistrz,/ }).click();
+    await page.getByRole('button', { name: /^Dowolny specjalista,/ }).click();
     await expect(page.getByRole('button', { name: /^\d{2}:\d{2}/ }).first()).toBeVisible();
     expect(availability).toHaveLength(1);
     expect(availability[0]!.searchParams.has('staffId')).toBe(false);

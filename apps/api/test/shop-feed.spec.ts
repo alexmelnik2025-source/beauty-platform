@@ -28,7 +28,7 @@ const GOOGLE = `<?xml version="1.0" encoding="UTF-8"?>
   <g:description>Mocne &lt;b&gt;utrwalenie&lt;/b&gt;</g:description>
   <g:price>69.99 PLN</g:price>
   <g:sale_price>59.00 PLN</g:sale_price>
-  <g:gtin>0859104005020</g:gtin>
+  <g:gtin>0859104005028</g:gtin>
   <g:brand>Reuzel</g:brand>
   <g:availability>out_of_stock</g:availability>
   <g:image_link>https://example.com/p.jpg</g:image_link>
@@ -84,7 +84,7 @@ describe('Reading product files', () => {
       {
         key: 'RZ-1',
         name: 'Reuzel Pink Pomade & więcej',
-        ean: '0859104005020',
+        ean: '0859104005028',
         sku: null,
         brand: 'Reuzel',
         price: 59,
@@ -364,6 +364,21 @@ describe('Importing from a file (…/shop/integrations/feed)', () => {
     vi.restoreAllMocks();
   });
 
+  it('N93 replays the original totals when the file batch response was lost', async () => {
+    const { body } = await send(CSV).expect(201);
+    const batch = () =>
+      ctx
+        .http()
+        .post(`${feedBase}/${body.feedId}/import`)
+        .set(owner.auth)
+        .set('Idempotency-Key', 'n93-file-batch')
+        .send({ items: [{ key: 'GR-1' }] });
+    const first = await batch().expect(200);
+    expect(first.body.created).toBe(1);
+    expect((await batch().expect(200)).body).toEqual(first.body);
+    expect(await ctx.prisma.product.count()).toBe(1);
+  });
+
   it.each([
     { scenario: 'without edits', priceGrosze: 8000 },
     { scenario: 'after a write-off', priceGrosze: 8000 },
@@ -419,6 +434,42 @@ describe('Importing from a file (…/shop/integrations/feed)', () => {
     expect(
       await ctx.prisma.catalogProduct.findUniqueOrThrow({ where: { id: card.id } }),
     ).toMatchObject({ name: card.name, description: card.description });
+  });
+
+  it('keeps sales across repeated uploads and blank stock, but accepts a new count including zero', async () => {
+    const upload = async (csv: string) => {
+      const preview = await send(csv).expect(201);
+      const url = feedBase + '/' + preview.body.feedId + '/import';
+      await ctx
+        .http()
+        .post(url)
+        .set(owner.auth)
+        .send({ items: [{ key: 'A1' }] })
+        .expect(200);
+      return ctx.prisma.product.findFirstOrThrow({ where: { locationId, externalRef: 'feed:A1' } });
+    };
+    const file = 'SKU,Name,Price,Stock\nA1,Foam,20,10\n';
+    const { id } = await upload(file);
+    await ctx
+      .http()
+      .post(locationBase + '/counter-sales')
+      .set(owner.auth)
+      .set('Idempotency-Key', 'n68-sale')
+      .send({
+        items: [{ productId: id, quantity: 3, available: 10, unitPriceGrosze: 2000 }],
+        paymentMethod: 'cash',
+      })
+      .expect(201);
+    expect(await upload(file)).toMatchObject({ id, stockQuantity: 7 });
+    expect(await upload('SKU,Name,Price,Stock\nA1,Foam,21,\n')).toMatchObject({
+      id,
+      stockQuantity: 7,
+      priceGrosze: 2100,
+    });
+    expect(await upload('SKU,Name,Price\nA1,Foam,22\n')).toMatchObject({ id, stockQuantity: 7 });
+    expect(await upload(file)).toMatchObject({ id, stockQuantity: 7 });
+    expect(await ctx.prisma.stockMovement.count({ where: { productId: id } })).toBe(2);
+    expect(await upload(file.replace(',10', ',0'))).toMatchObject({ id, stockQuantity: 0 });
   });
 
   it('shows new products only where asked, and never hides an imported one', async () => {
@@ -707,10 +758,10 @@ describe('Importing from a file (…/shop/integrations/feed)', () => {
     const other = await signUp(ctx, 'other@example.com');
     const second = await createOrgWithLocation(ctx, other, 'Inny');
     const card = await ctx.prisma.catalogProduct.create({
-      data: { name: 'Original', ean: '0859104005020', createdByLocationId: second.locationId },
+      data: { name: 'Original', ean: '0859104005028', createdByLocationId: second.locationId },
     });
     const csv =
-      'SKU;Name;EAN;Price;Image\nA;Oil;0859104005020;10;\nC;Oil;0859104005020;10;\nB;Comb;;20;https://127.0.0.1/p.jpg';
+      'SKU;Name;EAN;Price;Image\nA;Oil;0859104005028;10;\nC;Oil;0859104005028;10;\nB;Comb;;20;https://127.0.0.1/p.jpg';
     const preview = await send(csv).expect(201);
     const url = `${feedBase}/${preview.body.feedId}/import`;
     const items = [{ key: 'A' }, { key: 'C' }, { key: 'B' }];
@@ -739,7 +790,7 @@ describe('Importing from a file (…/shop/integrations/feed)', () => {
       .expect(200);
     expect(imported.body).toMatchObject({ created: 1, cardsCreated: 1, photosAdded: 1 });
     const card = await ctx.prisma.catalogProduct.findFirstOrThrow({
-      where: { ean: '0859104005020' },
+      where: { ean: '0859104005028' },
       include: { photo: { select: { contentType: true, sizeBytes: true } } },
     });
     expect(card.photo).toEqual({ contentType: 'image/png', sizeBytes: PNG.length });

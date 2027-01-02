@@ -20,6 +20,7 @@ export interface StockCsvLine {
   priceGrosze: number;
   active: boolean;
   stockQuantity: number | null;
+  freeQuantity?: number | null;
   lowStockAt: number | null;
   lowStock: boolean;
   purchasePriceGrosze: number | null;
@@ -439,7 +440,7 @@ const count = (n: number | null): string => (n === null ? '' : String(n));
 
 /** Task 436: a sold product that has run low or out — the "Do zamówienia" column. */
 export const toOrder = (l: StockCsvLine): boolean =>
-  l.active && (l.lowStock || l.stockQuantity === 0);
+  l.active && (l.lowStock || (l.freeQuantity ?? l.stockQuantity) === 0);
 
 export function stockCsv(lines: StockCsvLine[], locale: CsvLocale): string {
   const t = TEXTS[locale];

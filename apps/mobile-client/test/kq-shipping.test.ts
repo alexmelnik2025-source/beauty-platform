@@ -34,13 +34,15 @@ describe('courier delivery', () => {
       city: 'Warszawa',
       country: 'PL',
       locale: 'pl',
-      items: [{ productId: 'product', quantity: 1 }],
+      expectedShippingGrosze: 0,
+      items: [{ productId: 'product', quantity: 1, expectedPriceGrosze: 5500 }],
     };
     const send = () =>
       api.orderDelivery('salon', body, 'same-key', { email: 'anna@example.org', code: '000001' });
     await expect(send()).rejects.toThrow('Connection lost');
     await expect(send()).resolves.toEqual({ id: 'order' });
     expect(requests[0]).toEqual(requests[1]);
+    expect(JSON.parse(String(requests[0]?.body))).toMatchObject(body);
     expect(requests[0]?.headers).toHaveProperty('idempotency-key', 'same-key');
   });
 });

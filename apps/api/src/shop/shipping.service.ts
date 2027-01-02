@@ -1,4 +1,6 @@
 import { keepAccount } from '../client/client-session';
+import { lockPublication } from '../common/platform-access';
+import { movement } from '../booking/sale-stock';
 import { checkPicks } from './master-picks';
 import { requireLots, restoreRemainingLots } from './cosmetic-stock';
 import { Inject, Injectable } from '@nestjs/common';
@@ -27,6 +29,7 @@ import type { z } from 'zod';
 import { refuseUnseenTax } from '../reports/sales-tax-added';
 import { productTax, salesTaxHistory, taxOf, type productTaxSchema } from '../reports/sales-tax';
 import { localToday } from '../scheduling/time';
+import { checkShippingPrices } from './shipping-prices';
 import { pickupTimes } from './pickup-times';
 import type {
   PickupEdit,
@@ -81,6 +84,7 @@ const view = (o: Omit<Order, 'seller'>, contacts = true) => ({
   ...(o.pickupAt
     ? {
         paymentMethod: 'at_salon' as const,
+        ...(o.pickupPaymentMethod && { pickupPaymentMethod: o.pickupPaymentMethod }),
         pickupAt: o.pickupAt.toISOString(),
         pickupTimezone: o.location.timezone,
         salonName: o.location.name,
@@ -137,7 +141,11 @@ async function withTax<T extends { id: string }>(
 }
 
 // Read holds only after locking the whole basket in the same order at checkout and handover.
-async function lockProducts(tx: Prisma.TransactionClient, locationId: string, ids: string[]) {
+export async function lockProducts(
+  tx: Prisma.TransactionClient,
+  locationId: string,
+  ids: string[],
+) {
   await tx.$queryRaw`SELECT id FROM product
     WHERE location_id = ${locationId}::uuid AND id = ANY(${ids}::uuid[])
     ORDER BY id FOR UPDATE`;
@@ -315,6 +323,7 @@ export class ShippingService {
       const source = offers.length ? 'market' : 'salon';
       if (offers.length && offers.length !== refs.length) throw notFound('Product');
       const productIds = offers.length ? offers.map((p) => p.id) : refs;
+      if (source === 'market') await lockPublication(tx, [location.id]);
       await lockProducts(tx, location.id, productIds);
       if (pickupAt) await pickupTimes(tx, location, pickupAt);
       const products = await tx.product.findMany({
@@ -385,6 +394,7 @@ export class ShippingService {
         (location.freeShippingFromGrosze !== null && subtotal >= location.freeShippingFromGrosze)
           ? 0
           : location.shippingPriceGrosze;
+      if ('street' in input) checkShippingPrices(input, items, shippingGrosze);
       const totalGrosze = subtotal + shippingGrosze;
       if (totalGrosze > 2147483647)
         throw new AppException(400, 'ORDER_TOO_LARGE', 'Order total exceeds limit');
@@ -621,6 +631,18 @@ export class ShippingService {
           };
       if (!previous[action.status].includes(order.status))
         throw new AppException(409, 'INVALID_ORDER_STATUS', 'Invalid order transition');
+      if (action.status === 'delivered' && action.pickupPaymentMethod && !order.pickupAt)
+        throw new AppException(400, 'VALIDATION_ERROR', 'A courier order cannot be paid at pickup');
+      // An undelivered return must be inspected before releasing its hold.
+      if (
+        action.status === 'cancelled' &&
+        order.status === 'shipped' &&
+        (await tx.shopReturn.findFirst({
+          where: { orderId: id, status: { not: 'rejected' } },
+          select: { id: true },
+        }))
+      )
+        throw new AppException(409, 'RETURN_PENDING', 'Resolve the return first');
       // The expiry job may not have cancelled this pickup yet: do not invite the client to a
       // closed one. A client already at the counter can still be served.
       if (
@@ -686,15 +708,7 @@ export class ShippingService {
             if (left < (held.get(product.id) ?? 0)) throw unavailable();
             await tx.product.update({ where: { id: product.id }, data: { stockQuantity: left } });
             await restoreRemainingLots(tx, product.id, plan);
-            await tx.stockMovement.create({
-              data: {
-                productId: product.id,
-                kind: 'sale',
-                change: -item.quantity,
-                quantityAfter: left,
-                createdByUserId: userId,
-              },
-            });
+            await movement(tx, product.id, 'sale', -item.quantity, left, userId);
           }
           await tx.productSale.create({
             data: {

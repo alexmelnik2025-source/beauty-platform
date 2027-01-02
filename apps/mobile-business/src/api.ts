@@ -1,4 +1,5 @@
 import { inUsa } from './american';
+import { hoursWarning, type HoursWarning } from '../../shared/hoursWarning';
 import { readServerClock } from './serverClock';
 import type { ShopStock, StockChange } from '../../shared/shopStock';
 import type { BusinessNetwork } from './network';
@@ -100,6 +101,8 @@ export type LocationCountry = components['schemas']['LocationCountries'][number]
 export type { LegalTemplates };
 export type Organization = components['schemas']['Organization'];
 export type StaffList = components['schemas']['StaffList'];
+type MergePreview = components['schemas']['CustomerMergePreview'];
+export type MergePair = MergePreview['pairs'][number];
 export type CustomerExport = components['schemas']['CustomerExport'];
 export type AnonymizedCustomer = components['schemas']['AnonymizedCustomer'];
 export type WorkingHours = components['schemas']['WorkingHours'];
@@ -319,6 +322,7 @@ export class ApiError extends Error {
     readonly details: { path: string; message: string }[] = [],
     /** 409 APPOINTMENTS_IN_THE_WAY: how many visits, when this person may know it. */
     readonly affectedCount?: number,
+    readonly hoursWarning?: HoursWarning,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -431,12 +435,7 @@ export class BusinessApi {
       return decode(await checkedResponse(response));
     };
     return this.network
-      ? this.network.send(
-          send,
-          init.method === 'GET',
-          init.signal,
-          init.method === 'GET' ? path : undefined,
-        )
+      ? this.network.send(send, init.method === 'GET', init.signal, path)
       : send();
   }
 
@@ -521,8 +520,13 @@ export class BusinessApi {
   }
 
   /** Salons (locations) of the organization the person may open. */
-  locations(orgId: string): Promise<LocationList> {
-    return this.authed<LocationList>('GET', `/v1/organizations/${enc(orgId)}/locations`);
+  locations(orgId: string, signal?: AbortSignal): Promise<LocationList> {
+    return this.authed<LocationList>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations`,
+      undefined,
+      signal,
+    );
   }
 
   /** Task 131: one salon with everything the owner or a manager may change. */
@@ -765,6 +769,19 @@ export class BusinessApi {
     );
   }
 
+  staffCalendarLink(
+    orgId: string,
+    locationId: string,
+    staffId: string,
+    change?: { otherStaffId: string; linked: boolean },
+  ) {
+    return this.authed<components['schemas']['StaffCalendarLink']>(
+      change ? 'PUT' : 'GET',
+      staffPath(orgId, locationId, staffId) + '/calendar-link',
+      change,
+    );
+  }
+
   /** Specialists of the salon; `userId` links one of them to the signed-in person. */
   staff(orgId: string, locationId: string, signal?: AbortSignal): Promise<StaffList> {
     return this.authed<StaffList>(
@@ -874,11 +891,12 @@ export class BusinessApi {
     locationId: string,
     staffId: string,
     days: { weekday: number; intervals: { start: string; end: string }[] }[],
+    confirmHours?: string,
   ): Promise<WorkingHours> {
     return this.authed<WorkingHours>(
       'PUT',
       `${staffPath(orgId, locationId, staffId)}/working-hours`,
-      { days },
+      { days, confirmHours },
     );
   }
 
@@ -889,11 +907,12 @@ export class BusinessApi {
     staffId: string,
     date: string,
     intervals: { start: string; end: string }[],
+    confirmHours?: string,
   ): Promise<WorkingHours> {
     return this.authed<WorkingHours>(
       'PUT',
       `${staffPath(orgId, locationId, staffId)}/working-hours/overrides/${enc(date)}`,
-      { intervals },
+      { intervals, confirmHours },
     );
   }
 
@@ -903,9 +922,11 @@ export class BusinessApi {
     locationId: string,
     staffId: string,
     date: string,
+    confirmHours?: string,
   ): Promise<void> {
     return this.remove(
-      `${staffPath(orgId, locationId, staffId)}/working-hours/overrides/${enc(date)}`,
+      `${staffPath(orgId, locationId, staffId)}/working-hours/overrides/${enc(date)}` +
+        (confirmHours ? `?confirmHours=${enc(confirmHours)}` : ''),
     );
   }
 
@@ -1075,6 +1096,15 @@ export class BusinessApi {
       signal,
     );
     return visits;
+  }
+
+  counterVoucherBalance(org: string, loc: string, code: string, signal?: AbortSignal) {
+    return this.authed<VisitVoucherBalance>(
+      'GET',
+      `${counterPath(org, loc)}/gift-voucher-balance/${enc(code)}`,
+      undefined,
+      signal,
+    );
   }
 
   /** The same key never sells twice, so a sale without an answer is repeated with it. */
@@ -1292,15 +1322,11 @@ export class BusinessApi {
     locationId: string,
     productId: string,
     quantity: number,
+    idempotencyKey?: string,
   ): Promise<Product> {
-    return this.authed<Product>(
-      'POST',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/${enc(productId)}/restock`,
-      { quantity },
-    );
+    return this.changeStock(orgId, locationId, productId, 'restock', { quantity }, idempotencyKey);
   }
 
-  /** Task 441: "Historia magazynu" — the product's last stock changes. Owners and managers. */
   /** Task 445: "Odpis" — pieces used in the salon, damaged or lost. */
   writeOffProduct(
     orgId: string,
@@ -1308,12 +1334,35 @@ export class BusinessApi {
     productId: string,
     quantity: number,
     note?: string,
+    idempotencyKey?: string,
   ): Promise<Product> {
-    return this.authed<Product>(
-      'POST',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/${enc(productId)}/write-off`,
+    return this.changeStock(
+      orgId,
+      locationId,
+      productId,
+      'write-off',
       note ? { quantity, note } : { quantity },
+      idempotencyKey,
     );
+  }
+
+  private changeStock(
+    orgId: string,
+    locationId: string,
+    productId: string,
+    action: 'restock' | 'write-off',
+    body: { quantity: number; note?: string },
+    idempotencyKey?: string,
+  ): Promise<Product> {
+    return this.withSession(() => {
+      const init = this.requestInit('POST', body, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/${enc(productId)}/${action}`,
+        init,
+        readJson<Product>,
+      );
+    });
   }
 
   /** Task 458: "Inwentaryzacja" — the pieces counted on the shelf replace what was written. */
@@ -1851,11 +1900,12 @@ export class BusinessApi {
     paymentNote?: string | null,
     /** USA: what the client pays with sales tax, without the tip. */
     dueGrosze?: number,
+    refundReason?: string,
   ): Promise<AppointmentDetail> {
     return this.authed<AppointmentDetail>(
       'POST',
       `${appointmentPath(orgId, locationId, id)}/payment`,
-      paymentBody(version, paid, method, bonusGrosze, paymentNote, dueGrosze),
+      paymentBody(version, paid, method, bonusGrosze, paymentNote, dueGrosze, refundReason),
     );
   }
 
@@ -2228,6 +2278,18 @@ export class BusinessApi {
       `/v1/organizations/${enc(orgId)}/customers/segments`,
       undefined,
       signal,
+    );
+  }
+
+  mergePreview(orgId: string, id: string, signal: AbortSignal) {
+    return this.authed<MergePreview>('GET', customerPath(orgId, id) + '/merge', undefined, signal);
+  }
+
+  mergeCards(orgId: string, id: string, confirmation: MergePair['confirmation']) {
+    return this.authed<components['schemas']['CustomerMergeResult']>(
+      'POST',
+      customerPath(orgId, id) + '/merge',
+      confirmation,
     );
   }
 
@@ -2932,11 +2994,25 @@ export class BusinessApi {
     id: string,
     version: number,
     reason: string,
+    cancelledBy: 'salon' | 'customer' = 'salon',
   ): Promise<AppointmentDetail> {
     return this.authed<AppointmentDetail>(
       'POST',
       `${appointmentPath(orgId, locationId, id)}/cancel`,
-      { version, reason },
+      { version, reason, ...(cancelledBy === 'customer' ? { cancelledBy } : {}) },
+    );
+  }
+
+  payNoShows(
+    orgId: string,
+    locationId: string,
+    id: string,
+    version: number,
+  ): Promise<AppointmentDetail> {
+    return this.authed<AppointmentDetail>(
+      'POST',
+      `${appointmentPath(orgId, locationId, id)}/no-shows-paid`,
+      { version },
     );
   }
 
@@ -3065,11 +3141,11 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     movement: { date: string; kind: 'in' | 'out'; amountGrosze: number; note: string },
-    idempotencyKey?: string,
+    idempotencyKey: string,
   ): Promise<TillClose> {
     return this.withSession(() => {
       const init = this.requestInit('POST', movement, true);
-      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
       return this.receive(
         `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/till-movements`,
         init,
@@ -3498,6 +3574,7 @@ function apiError(status: number, data: unknown): ApiError {
     typeof error?.code === 'string' ? error.code : undefined,
     details,
     typeof affected === 'number' && affected > 0 ? affected : undefined,
+    hoursWarning(data),
   );
 }
 

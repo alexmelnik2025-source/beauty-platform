@@ -10,6 +10,7 @@ export type LineSource =
   | {
       kind: 'visit';
       visitId: string;
+      correctionId?: string;
       /** The specialist of the visit, who may not be the seller. */
       staffId: string;
       staffUserId: string | null;
@@ -41,6 +42,9 @@ export interface DayLine {
   /** Left out = sold over the counter to somebody from the street. */
   from?: LineSource;
 }
+
+export const isCorrection = (line: DayLine) =>
+  line.from?.kind === 'visit' && !!line.from.correctionId;
 
 /** What one specialist earned on services or products of the day: rounded once, as it is paid. */
 export interface DayPay {
@@ -98,7 +102,9 @@ const add = (values: number[]) => values.reduce((a, b) => a + b, 0);
 export function lineMoney(rules: DayRules, lines: DayLine[], pays: DayPay[]) {
   const earned = new Map<DayLine, { commission: number; permille: number | null }>();
   for (const pay of pays) {
-    const own = lines.filter((l) => l.kind === pay.kind && l.staff?.id === pay.staffId);
+    const own = lines.filter(
+      (l) => l.kind === pay.kind && l.staff?.id === pay.staffId && !isCorrection(l),
+    );
     const parts = allocate(
       pay.commission,
       pay.shares.map((share) => share.weight),

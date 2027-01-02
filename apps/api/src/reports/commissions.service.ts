@@ -1,3 +1,4 @@
+import { saveProductRate } from './product-rates';
 import { addDays, localToday } from '../scheduling/time';
 import { rateHistory, serviceRevenue, saveSteps, needsRateHistory } from './rate-steps';
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -146,7 +147,7 @@ export class CommissionsService {
           return true;
         });
         for (const { id } of waiting)
-          await this.apply(tx, m, userId, locationId, timezone, id, rule, true);
+          await this.apply(tx, m, userId, locationId, timezone, id, rule, true, month);
       },
       { timeout: 20_000 },
     );
@@ -163,19 +164,25 @@ export class CommissionsService {
     staffId: string,
     input: RateChange,
     withSteps: boolean,
+    sharedMonth?: string,
   ): Promise<void> {
     // Serialize edits for this specialist before replacing the current month's rows.
-    const result = await tx.staffMember.updateMany({
+    const [staff] = await tx.staffMember.updateManyAndReturn({
       where: { id: staffId, locationId },
-      data: {
-        updatedAt: new Date(),
-        ...(input.productCommissionPercent !== undefined
-          ? { productCommissionPermille: Math.round(input.productCommissionPercent * 10) }
-          : {}),
-      },
+      data: { updatedAt: new Date() },
+      select: { productCommissionPermille: true },
     });
-    if (result.count !== 1) throw notFound('Staff member');
-    const fromMonth = localToday(Date.now(), timezone).slice(0, 7);
+    if (!staff) throw notFound('Staff member');
+    const fromMonth = sharedMonth ?? localToday(Date.now(), timezone).slice(0, 7);
+    if (input.productCommissionPercent !== undefined) {
+      await saveProductRate(
+        tx,
+        staffId,
+        fromMonth,
+        staff.productCommissionPermille,
+        Math.round(input.productCommissionPercent * 10),
+      );
+    }
     const plan = input.ratePlan;
     const fixed = input.commissionPercent == null ? null : Math.round(input.commissionPercent * 10);
     let keepsPlan = false;

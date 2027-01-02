@@ -1335,7 +1335,9 @@ export function ReportsScreen(props: {
               <Text style={styles.section}>{counterSaleWords[locale].reportTitle}</Text>
               {counter.payments.map((p) => (
                 <View key={p.method} style={styles.cardTop}>
-                  <Text style={styles.name}>{t.visit.paymentMethods[p.method]}</Text>
+                  <Text style={styles.name}>
+                    {p.method === 'voucher' ? t.checkout.voucher : t.visit.paymentMethods[p.method]}
+                  </Text>
                   <Text style={styles.muted}>{money(p.amountGrosze)}</Text>
                 </View>
               ))}

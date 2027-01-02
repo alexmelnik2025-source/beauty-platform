@@ -90,6 +90,12 @@ for (const width of [320, 390]) {
               items: [{ name: 'Szampon', quantity: 1, totalGrosze: 500, marginGrosze: null }],
               suppliers: [],
             },
+            amounts: {
+              turnoverGrosze: 12500,
+              commissionsGrosze: 3000,
+              tipsDueGrosze: 200,
+              payoutGrosze: 3200,
+            },
             ownerEarningsGrosze: 9500,
             payouts: [
               {

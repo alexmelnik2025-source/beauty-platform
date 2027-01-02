@@ -1,8 +1,9 @@
-import { createElement, type ReactNode } from 'react';
+import { createElement, type ComponentProps, type ReactNode } from 'react';
 import { StyleSheet, type ViewProps, type ViewStyle, type ScrollViewProps } from 'react-native';
 import { expect, it, vi } from 'vitest';
 import { BusinessApi, type Calendar } from '../src/api';
 import { CalendarGrid } from '../src/CalendarGrid';
+import { colors } from '../src/colors';
 import { DICTIONARIES } from '../src/i18n';
 
 const styles = new Map<string, ViewStyle>();
@@ -82,7 +83,8 @@ function visit(
 function grid(
   staff: Person[],
   appointments: Calendar['appointments'] = [],
-  role: 'owner' | 'staff' = 'owner',
+  role: 'owner' | 'manager' | 'staff' = 'owner',
+  options: Partial<Pick<ComponentProps<typeof CalendarGrid>, 'dayVisits' | 'mine' | 'rights'>> = {},
 ) {
   styles.clear();
   scroll.mockClear();
@@ -119,6 +121,7 @@ function grid(
       mine: null,
       targets: staff.map(({ id }) => ({ staffId: id })),
       rights: null,
+      ...options,
       onAction: vi.fn(),
       onVisit: vi.fn(),
       refresh: vi.fn(),
@@ -190,3 +193,81 @@ it('shares the column across midnight and restores full width when the overlap e
   expect(html.match(/data-testid="free-[^"]+"/g)).toEqual(['data-testid="free-01:15"']);
   expect(html).toContain(t.touch.free + ' 01:15–02:00');
 });
+
+it('marks even short no-shows and unpaid visits at 320px and 200% text', () => {
+  const p = person('a');
+  const html = grid(
+    [p],
+    [
+      { ...visit(p, 'absent', '09:00', '09:15'), status: 'no_show' },
+      { ...visit(p, 'unpaid', '09:15', '09:30'), status: 'completed' },
+      { ...visit(p, 'paid', '09:30', '09:45'), status: 'completed', paidAt: date + 'T09:30:00Z' },
+      visit(p, 'future', '09:45', '10:00'),
+    ],
+  );
+  const cards = html.split('data-testid="calendar-visit-').slice(1);
+  expect(cards).toHaveLength(4);
+  expect(cards[0]).toContain('>× ');
+  expect(cards[0]).toContain('09:00 · ' + t.day.walkIn);
+  expect(cards[0]).toContain('aria-label="Wizyta · Strzyżenie 09:00–09:15 · Klient nie przyszedł"');
+  expect(cards[1]).toContain('>! ');
+  expect(cards[1]).toContain('09:15 · ' + t.day.walkIn);
+  expect(cards[1]).toContain(
+    'aria-label="Wizyta · Strzyżenie 09:15–09:30 · Odbyła się · Nieopłacone"',
+  );
+  expect(styles.get('calendar-visit-absent')).toMatchObject({
+    borderStyle: 'dashed',
+    borderWidth: 2,
+  });
+  expect(styles.get('calendar-visit-unpaid')).toMatchObject({
+    borderStyle: 'solid',
+    borderWidth: 2,
+  });
+  expect(styles.get('calendar-visit-paid')?.backgroundColor).toBe(colors.visitPaid);
+  expect(styles.get('calendar-visit-future')).toMatchObject({
+    borderWidth: 1,
+    backgroundColor: colors.visitCard,
+  });
+  for (const card of cards.slice(2))
+    expect(card).not.toMatch(/>[×!] |Nieopłacone|Klient nie przyszedł/);
+});
+
+it.each([
+  ['manager', null, false, true],
+  ['staff', 'a', false, true],
+  ['staff', 'b', true, true],
+  ['staff', 'b', false, false],
+  ['staff', null, false, false],
+] as const)(
+  'announces payment only for a full visit (role %s, own %s, manage all %s)',
+  (role, mine, manageAllAppointments, visible) => {
+    const p = person('a');
+    const appointment = { ...visit(p, 'visit', '10:00', '10:30'), status: 'completed' as const };
+    const dayVisits = new Map([
+      [
+        'visit',
+        {
+          id: 'visit',
+          start: '10:00',
+          end: '10:30',
+          status: appointment.status,
+          service: appointment.service.name,
+          staff: p.displayName,
+          staffId: p.id,
+          customer: 'Jan',
+          phone: null,
+          waiting: false,
+          birthday: false,
+        },
+      ],
+    ]);
+    const rights = { role, permissions: { manageAllAppointments } } as ComponentProps<
+      typeof CalendarGrid
+    >['rights'];
+    const html = grid([p], [appointment], role, { mine, rights, dayVisits });
+    const label = '10:00 Jan · Strzyżenie' + (visible ? ' · Odbyła się · Nieopłacone' : '');
+    expect(html).toContain('aria-label="' + label + '"');
+    expect(html.includes('>! ')).toBe(visible);
+    expect(styles.get('calendar-visit-visit')?.borderWidth).toBe(visible ? 2 : 1);
+  },
+);

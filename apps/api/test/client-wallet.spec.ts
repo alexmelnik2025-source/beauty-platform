@@ -198,7 +198,7 @@ describe('a voucher that paid for a visit appears in the client’s account', ()
     const { version } = await ctx.prisma.appointment.findUniqueOrThrow({
       where: { id: atCheckout.id },
     });
-    await paid(atCheckout.id, { version, paid: false }).expect(200);
+    await paid(atCheckout.id, { version, paid: false, reason: 'Pomyłka' }).expect(200);
     const inCard = await redeem(v.id, 4_000, (await visit(ANNA)).id).expect(200);
     await ctx
       .http()
@@ -381,7 +381,7 @@ describe('the client’s paid visit', () => {
       { id: v.id, amountGrosze: 10_000, balanceGrosze: 20_000 },
     ]);
     const { version } = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: a.id } });
-    await paid(a.id, { version, paid: false }).expect(200);
+    await paid(a.id, { version, paid: false, reason: 'Pomyłka' }).expect(200);
     expect(await details(anna, a.id)).not.toHaveProperty('payment');
   });
 });

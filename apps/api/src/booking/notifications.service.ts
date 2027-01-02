@@ -8,6 +8,8 @@ import type {
   NOTIFICATION_TYPES,
   OpenVisitsResponse,
 } from '../common/system.responses';
+import { activeMembership, activeMembershipSql } from '../organizations/membership-access';
+import { mayViewEarnings, membershipPermissions } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal, zonedToInstant } from '../scheduling/time';
 import { alertMembership } from '../staff-alerts/alert-membership';
@@ -99,8 +101,7 @@ export class NotificationsService {
     const byClient = actorUserId === null;
     const members = await tx.membership.findMany({
       where: {
-        organizationId: orgId,
-        status: 'active',
+        ...activeMembership({ organizationId: orgId }),
         OR: [
           { userId: { in: [...staffUserIds] } },
           ...(byClient
@@ -181,7 +182,7 @@ export class NotificationsService {
       JOIN location l ON l.organization_id = m.organization_id
       LEFT JOIN membership_location ml ON ml.membership_id = m.id AND ml.location_id = l.id
       LEFT JOIN staff_member s ON s.location_id = l.id AND s.user_id = m.user_id AND s.active
-      WHERE m.user_id = ${userId}::uuid AND m.status = 'active'
+      WHERE m.user_id = ${userId}::uuid AND ${activeMembershipSql}
         AND (${assigned} OR s.id IS NOT NULL)
         ${organizationId ? Prisma.sql`AND m.organization_id = ${organizationId}::uuid` : Prisma.empty}
         ${locationId ? Prisma.sql`AND l.id = ${locationId}::uuid` : Prisma.empty}`;
@@ -194,18 +195,29 @@ export class NotificationsService {
       const today = instantToLocal(Date.now(), location.timezone).date;
       news = Prisma.sql`AND n.type <> 'visits.unclosed'
         AND (n.type <> 'summary.morning' OR n.data->>'date' = ${today})`;
-    } else if (organizationId) {
-      const member = await this.prisma.membership.findFirst({
-        where: { userId, organizationId, status: 'active' },
-        select: { id: true },
-      });
-      if (!member) throw notFound('Organization');
     }
+
+    // A stored statement can outlive the permission that allowed it to be sent.
+    const memberships = await this.prisma.membership.findMany({
+      where: organizationId
+        ? { userId, ...activeMembership({ organizationId }) }
+        : activeMembership({ userId }),
+      include: { staffCategory: true },
+    });
+    if (organizationId && !memberships.length) throw notFound('Organization');
+    const allowed = memberships
+      .filter((m) => mayViewEarnings(m.role, membershipPermissions(m)))
+      .map((m) => m.id);
+    const statementAccess = allowed.length
+      ? Prisma.sql`m.id::text IN (${Prisma.join(allowed)})`
+      : Prisma.sql`FALSE`;
 
     return Prisma.sql`n.user_id = ${userId}::uuid ${news}
       AND EXISTS (
         SELECT 1 ${salons}
           AND m.organization_id = n.organization_id AND l.id::text = n.data->>'locationId'
+          AND (n.type NOT IN ('review.new', 'review.private') OR m.role IN ('owner', 'manager'))
+          AND (n.type <> 'statement.monthly' OR ${statementAccess})
           AND (${assigned} OR n.type IN (${Prisma.join(Object.values(KINDS))}))
       )`;
   }

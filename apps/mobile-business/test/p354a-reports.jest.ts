@@ -136,15 +136,22 @@ const texts = () =>
 const back = '‹ ' + t.reports.title;
 function report(amounts: number[], extra: Record<string, unknown> = {}) {
   const visits = amounts.length;
+  const revenueGrosze = amounts.reduce((sum, n) => sum + n, 0);
   return {
     from: start,
     to: today,
     scope: 'location',
     location: { currency: 'PLN' },
+    amounts: {
+      turnoverGrosze: revenueGrosze,
+      commissionsGrosze: 0,
+      tipsDueGrosze: 0,
+      payoutGrosze: 0,
+    },
     totals: {
       visits,
       paid: visits,
-      revenueGrosze: amounts.reduce((sum, n) => sum + n, 0),
+      revenueGrosze,
       clients: visits,
       newClients: visits,
       online: 0,

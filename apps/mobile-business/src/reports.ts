@@ -158,16 +158,12 @@ export function reportGranularity(period: ReportPeriod, from: string, to: string
 }
 
 export function reportAmounts(
-  report: Pick<SalonReport, 'scope' | 'ownerEarningsGrosze'> & {
-    totals: Pick<SalonReport['totals'], 'revenueGrosze'>;
-    products: Pick<SalonReport['products'], 'totalGrosze'>;
-    payouts: Pick<SalonReport['payouts'][number], 'payoutGrosze'>[];
-  },
+  report: Pick<SalonReport, 'scope' | 'ownerEarningsGrosze' | 'amounts'>,
 ) {
   return {
-    turnover: report.totals.revenueGrosze + report.products.totalGrosze,
+    turnover: report.amounts?.turnoverGrosze,
     owner: report.scope === 'own' ? null : report.ownerEarningsGrosze,
-    payout: report.payouts.reduce((sum, row) => sum + row.payoutGrosze, 0),
+    payout: report.amounts?.payoutGrosze,
   };
 }
 

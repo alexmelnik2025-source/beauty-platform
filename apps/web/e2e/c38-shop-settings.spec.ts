@@ -21,7 +21,17 @@ async function settings(page: Page, connected = true, disconnectOnProducts = fal
     if (path.endsWith('/base/products')) {
       if (disconnectOnProducts) connected = false;
       return route.fulfill({
-        json: { products: [{ externalId: '1', name: 'Serum', priceGrosze: 1000, stock: 1 }] },
+        json: {
+          products: [
+            {
+              externalId: '1',
+              name: 'Serum',
+              priceGrosze: 1000,
+              stock: 0,
+              nameReviewPending: true,
+            },
+          ],
+        },
       });
     }
     if (path.endsWith('/base') && req.method() === 'PUT')
@@ -78,6 +88,16 @@ test('Base masks the token even after refusal', async ({ page }) => {
   await token.press('Enter');
   await expect(page.locator('#base-token-error')).toBeVisible();
   await expect(token).toHaveAttribute('type', 'password');
+});
+
+test('N88 shows the pending Base name and zero stock in the product list', async ({ page }) => {
+  await settings(page);
+  await page.getByText('Wybierz produkty', { exact: true }).click();
+  const picker = page.getByTestId('integration-picker');
+  await expect(
+    picker.getByRole('checkbox', { name: /Serum.*0 szt.*Nazwa w trakcie weryfikacji/ }),
+  ).toBeVisible();
+  await expect(picker).toContainText('Nazwa w trakcie weryfikacji');
 });
 
 test('disconnect during product loading removes the picker', async ({ page }) => {
@@ -178,4 +198,37 @@ test('shipping keeps input on conflict and sends only pickup when disabling', as
   await form.getByRole('checkbox').uncheck();
   await form.locator('button').click();
   await expect.poll(() => patches).toEqual([{ version: 7, shopFulfillment: ['pickup_at_salon'] }]);
+});
+
+test('N93 sends every ticked Base id once, including rows beyond the visible 500', async ({
+  page,
+}) => {
+  await settings(page);
+  const card = page.getByTestId('integration-base');
+  const products = Array.from({ length: 501 }, (_, i) => ({
+    externalId: String(i + 1),
+    name: `Serum ${i + 1}`,
+    priceGrosze: 1000,
+    stock: 1,
+  }));
+  await page.route('**/base/products', (route) => route.fulfill({ json: { products } }));
+  const batches: { externalId: string; online: boolean }[][] = [];
+  await page.route('**/base/import', (route) => {
+    const { items } = route.request().postDataJSON();
+    batches.push(items);
+    return route.fulfill({
+      json: { created: 0, updated: items.length - 1, skipped: [{}], photosAdded: 1 },
+    });
+  });
+  await card.getByRole('button', { name: 'Wybierz produkty' }).click();
+  await card.getByRole('searchbox').fill('Serum 501');
+  await card.getByRole('button', { name: 'Zaznacz wszystkie z ceną' }).click();
+  await card.getByLabel('też online w Sklepie').check();
+  await card.getByRole('button', { name: 'Importuj zaznaczone (501)' }).click();
+  await expect(card.getByRole('status')).toContainText('zaktualizowanych 498, pominiętych 3.');
+  await expect(card.getByRole('status')).toContainText('Zdjęcia produktów pobrane z linków: 3.');
+  expect(batches.map((batch) => batch.length)).toEqual([200, 200, 101]);
+  expect(batches.flat()).toEqual(
+    products.map(({ externalId }) => ({ externalId, online: externalId === '501' })),
+  );
 });

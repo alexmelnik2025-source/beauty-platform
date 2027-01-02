@@ -136,6 +136,28 @@ export function timeIn(iso: string, timeZone: string): string {
   return format && Number.isFinite(at) ? format.format(at) : '—';
 }
 
+const offsetReader = forLastTimeZone((timeZone) => {
+  const zone = salonFormatter(timeZone, { timeZoneName: 'shortOffset' });
+  return (instant: number) =>
+    Number.isFinite(instant)
+      ? zone?.formatToParts(instant).find((p) => p.type === 'timeZoneName')?.value
+      : undefined;
+});
+
+/** Keep both ends unambiguous when the clocks change during a visit. */
+export function visitTimeRange(
+  visit: { start: string; time: string; end: string },
+  timeZone: string,
+) {
+  const offset = offsetReader(timeZone);
+  const from = offset(Date.parse(visit.start));
+  const to = offset(Date.parse(visit.end));
+  const end = timeIn(visit.end, timeZone);
+  return from && to && from !== to
+    ? { start: `${visit.time} ${from}`, end: `${end} ${to}` }
+    : { start: visit.time, end };
+}
+
 export type DayVisit = {
   id: string;
   start: string;
@@ -158,11 +180,7 @@ export type DayVisit = {
  */
 export function visitsOfDay(calendar: Calendar, date: string): DayVisit[] {
   const clock = clockFormat(calendar.location.timezone);
-  const zone = salonFormatter(calendar.location.timezone, { timeZoneName: 'shortOffset' });
-  const offset = (instant: number) =>
-    Number.isFinite(instant)
-      ? zone?.formatToParts(instant).find((p) => p.type === 'timeZoneName')?.value
-      : undefined;
+  const offset = offsetReader(calendar.location.timezone);
   // The same local start can occur twice even when neither visit spans the rollback.
   const firstOffset = new Map<string, string>();
   const repeated = new Set<string>();

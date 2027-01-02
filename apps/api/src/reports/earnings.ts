@@ -1,7 +1,28 @@
 import { commissionGrosze, permilleToPercent } from './commissions.service';
-import { sumBase, type Paid } from './rate-steps';
+import type { ProductPaid } from './product-rates';
 import type { SalonReport } from './reports.responses';
 import { payBase } from './vat';
+
+// Round the combined base of all sales in each month, never each product separately.
+function productPay(
+  sales: readonly ProductPaid[],
+  closingRate: number,
+  rateAt: (month: string) => number,
+) {
+  const bases = new Map<string, number>();
+  for (const { month, gross, base } of sales) {
+    if (gross) bases.set(month, (bases.get(month) ?? 0) + base);
+  }
+  let commission = 0;
+  const applied = new Set<number>();
+  for (const [month, base] of bases) {
+    const rate = rateAt(month);
+    applied.add(rate);
+    commission += commissionGrosze(base, rate) ?? 0;
+  }
+  const permille = applied.size > 1 ? null : ([...applied][0] ?? closingRate);
+  return { commission, permille };
+}
 
 /**
  * RP (08.12): "Zarobek właściciela / Wypłaty dla zespołu" — what each specialist is paid out and
@@ -10,9 +31,9 @@ import { payBase } from './vat';
  * - The commission is a share of what the specialist's paid visits brought (price minus
  *   discounts), rounded once to whole hundredths for the whole period (as in "Prowizje" and the
  *   payout CSV). No commission set → 0, everything stays with the owner.
- * - Tips are the specialist's: they are added to the payout and never to the owner.
+ * - Only tips still owed are added to the payout. No tips go to the owner.
  * - Owner's decision 08.12.2026: a separate "% od sprzedaży produktów" per specialist — the
- *   products sold at their visits in the period × that percent, rounded once for the period
+ *   products sold at their visits in the period × that percent, rounded once per local month
  *   like the services' commission. 0 (the default) = none, the products stay with the owner.
  */
 export function payouts(
@@ -29,16 +50,22 @@ export function payouts(
   tipsByStaff: Map<string, number>,
   productsByStaff: Map<string, number> = new Map(),
   /** The same sales with what their percent is taken from: the full amount or without VAT. */
-  productPaid = new Map<string, readonly Paid[]>(
-    [...productsByStaff].map(([id, gross]) => [id, [{ gross, base: gross }]]),
+  productPaid = new Map<string, readonly ProductPaid[]>(
+    [...productsByStaff].map(([id, gross]) => [id, [{ gross, base: gross, month: '' }]]),
   ),
+  productRate?: (id: string, month: string, fallback: number) => number,
 ): SalonReport['payouts'] {
   return staff.map((s) => {
     const commission =
       s.commissionGrosze ?? commissionGrosze(s.revenueGrosze, s.commissionPermille) ?? 0;
     const products = productsByStaff.get(s.id) ?? 0;
     const sold = productPaid.get(s.id) ?? [];
-    const productCommission = commissionGrosze(sumBase(sold), s.productCommissionPermille) ?? 0;
+    const { commission: productCommission, permille } = productPay(
+      sold,
+      s.productCommissionPermille,
+      (month) =>
+        productRate?.(s.id, month, s.productCommissionPermille) ?? s.productCommissionPermille,
+    );
     const tips = tipsByStaff.get(s.id) ?? 0;
     return {
       staffId: s.id,
@@ -49,7 +76,7 @@ export function payouts(
       commissionBase: s.commissionBase,
       commissionGrosze: commission,
       productsGrosze: products,
-      productCommissionPercent: s.productCommissionPermille / 10,
+      productCommissionPercent: permilleToPercent(permille),
       productCommissionBase: payBase(sold),
       productCommissionGrosze: productCommission,
       tipsGrosze: tips,

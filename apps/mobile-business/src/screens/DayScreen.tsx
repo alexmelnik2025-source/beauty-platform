@@ -41,13 +41,17 @@ import { BusinessTabPager, type MainTab } from '../BusinessTabPager';
 import { gridId } from '../usePagerDrag';
 import { calendarCards, calendarFilters, calendarForTeam, onlyColumn } from '../calendarColumns';
 import {
+  hideSetup,
   knownPinnedWeek,
   readOwnCalendar,
   readPinnedWeek,
+  readSetupHidden,
   saveOwnCalendar,
   savePinnedWeek,
 } from '../storage';
 import { useColumnHeaders } from '../CalendarColumnHeader';
+import { MoveUndo, restoreMove, useMoveUndo } from '../MoveUndo';
+import { ApiError } from '../api';
 import { CalendarGrid } from '../CalendarGrid';
 import { clock, type CalendarAction, type CalendarSelection } from '../calendarTouch';
 import { activeServices, mayAddVisits, mayInColumn, type MyRights } from '../newVisit';
@@ -193,6 +197,8 @@ function SalonDay(props: DayScreenProps) {
   const insets = useSafeAreaInsets();
   const [today, setToday] = useState(() => todayIn(props.timeZone));
   const [date, setDate] = useState(today);
+  const undo = useMoveUndo(salon.orgId + '/' + salon.locationId + '/' + date);
+  const [moveError, setMoveError] = useState('');
   const [dayResponse, setCalendar] = useState<Calendar | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -253,18 +259,24 @@ function SalonDay(props: DayScreenProps) {
   const seesAll = salon.role !== 'staff' || !!myPerms?.permissions.viewAllAppointments;
   const [filterUnsaved, setFilterUnsaved] = useState(false);
   const filterWrite = useRef(0);
-  /** "My calendar" kept on this device; null until it is read. */
+  /** Calendar preferences on this device, null until read. */
+  const [setupHidden, setSetupHidden] = useState<boolean | null>(null);
   const [ownOnly, setOwnOnly] = useState<boolean | null>(null);
   useEffect(() => {
     if (!userId) return;
     let active = true;
+    if (maySeeSalon(salon.role)) {
+      void readSetupHidden(userId, salon.locationId).then((hidden) => {
+        if (active) setSetupHidden(hidden);
+      });
+    }
     void readOwnCalendar(userId, salon.locationId).then((own) => {
       if (active) setOwnOnly(own);
     });
     return () => {
       active = false;
     };
-  }, [userId, salon.locationId]);
+  }, [userId, salon.locationId, salon.role]);
   const [weekPinned, setWeekPinned] = useState<boolean | undefined>();
   useEffect(() => {
     if (!userId) return;
@@ -471,6 +483,47 @@ function SalonDay(props: DayScreenProps) {
     startBlocks,
     startUnread,
   ]);
+
+  const changedVisit =
+    undo.move && dayResponse?.appointments.find((a) => a.id === undo.move?.after.id);
+  const staleMove = undo.move && changedVisit && changedVisit.version > undo.move.after.version;
+  useEffect(() => {
+    if (staleMove) {
+      undo.clear();
+      setMoveError(t.visit.conflict);
+    }
+  }, [staleMove, undo.clear, t.visit.conflict]);
+  useEffect(() => {
+    if (!moveError) return;
+    const timer = setTimeout(() => setMoveError(''), 5000);
+    return () => clearTimeout(timer);
+  }, [moveError]);
+
+  async function undoGridMove() {
+    const move = undo.take();
+    if (!move || staleMove) return;
+    try {
+      const updated = await restoreMove(api, salon, move);
+      setCalendar((current) =>
+        current && current.from === date
+          ? {
+              ...current,
+              appointments: current.appointments.map((a) =>
+                a.id === updated.id && a.version < updated.version ? updated : a,
+              ),
+            }
+          : current,
+      );
+    } catch (e) {
+      if (activeDate.current === date)
+        setMoveError(
+          e instanceof ApiError && e.code === 'VERSION_CONFLICT'
+            ? t.visit.conflict
+            : errorText(e, t) || t.error.network,
+        );
+    }
+    await load();
+  }
 
   const refreshDay = useEffectEvent(() => {
     const next = todayIn(props.timeZone);
@@ -796,6 +849,35 @@ function SalonDay(props: DayScreenProps) {
                   </View>
                 </>
               )}
+              {!actionsOpen && !locked && (undo.move || moveError) && (
+                <View
+                  style={{
+                    position: 'absolute',
+                    bottom: 62,
+                    left: 12,
+                    right: 12,
+                    backgroundColor: colors.card,
+                    borderRadius: 14,
+                  }}
+                >
+                  {undo.move ? (
+                    <MoveUndo
+                      key={undo.move.expires}
+                      move={undo.move}
+                      t={t}
+                      timeZone={props.timeZone}
+                      onUndo={() => void undoGridMove()}
+                    />
+                  ) : (
+                    <Text
+                      accessibilityLiveRegion="polite"
+                      style={{ padding: 12, color: colors.danger }}
+                    >
+                      {moveError}
+                    </Text>
+                  )}
+                </View>
+              )}
               <NewVisitButton label={t.day.actions} onPress={() => setActionsOpen((v) => !v)} />
             </>
           )}
@@ -857,6 +939,11 @@ function SalonDay(props: DayScreenProps) {
       <CalendarGrid
         key={day}
         headers={headers}
+        onMoved={(before, after) => {
+          if (activeDate.current !== day) return;
+          setMoveError(after.version === before.version + 1 ? '' : t.visit.conflict);
+          undo.offer(before, after);
+        }}
         detailed={!!staffId || !canBrowse || cal.staff.length === 1}
         dayVisits={weekOpen ? undefined : dayVisitsById}
         calendar={cal}
@@ -1052,6 +1139,7 @@ function SalonDay(props: DayScreenProps) {
   if (teamHoursOpen) {
     return (
       <TeamHoursScreen
+        rights={myPerms}
         mineId={mineId}
         api={api}
         t={t}
@@ -1069,6 +1157,8 @@ function SalonDay(props: DayScreenProps) {
   if (scheduleOpen && mineId) {
     return (
       <ScheduleScreen
+        mineId={mineId}
+        rights={myPerms}
         api={api}
         t={t}
         locale={props.locale}
@@ -1574,6 +1664,9 @@ function SalonDay(props: DayScreenProps) {
       ref={calendarViewport}
       testID="day-scroll"
       style={noAnchor}
+      onLayout={({ nativeEvent }) => {
+        headers.height.current = nativeEvent.layout.height;
+      }}
       onScroll={headers.onScroll}
       onContentSizeChange={headers.measure}
       {...refreshProps}
@@ -1716,11 +1809,15 @@ function SalonDay(props: DayScreenProps) {
         />
       ) : null}
 
-      {maySeeSalon(salon.role) ? (
+      {maySeeSalon(salon.role) && userId && setupHidden === false ? (
         <SetupCard
           api={api}
           t={t}
           salon={salon}
+          onHide={() => {
+            setSetupHidden(true);
+            void hideSetup(userId, salon.locationId);
+          }}
           onOpen={(step) => {
             setInfo('');
             if (step === 'services') setServicesOpen(true);

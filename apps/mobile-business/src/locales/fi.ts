@@ -12,8 +12,10 @@ export const fi: Dictionary = {
     agreement: 'Hyväksyn erikseen saamani myyjän sopimuksen (versio {version}).',
     accepted: 'Sopimus v{version} hyväksytty {date}',
     consent: 'Vahvista, että hyväksyt sopimuksen.',
-    submit: 'Lähetä tarkistettavaksi',
-    saved: 'Profiili on lähetetty tarkistettavaksi.',
+    submit: 'Tallenna profiili',
+    saved: 'Profiili tallennettu.',
+    submitForReview: 'Lähetä tarkistettavaksi',
+    sentForReview: 'Profiili on lähetetty tarkistettavaksi.',
     warning:
       'Kun lähetät muutokset, tarjoukset piilotetaan Marketista, kunnes tiedot on vahvistettu uudelleen.',
     reload: 'Tiedot ovat muuttuneet. Lataa profiili uudelleen.',
@@ -309,7 +311,8 @@ export const fi: Dictionary = {
     contact: 'Sähköposti tai puhelin',
     badContact: 'Anna sähköposti tai puhelinnumero, esim. +48 600 100 200.',
     sendCode: 'Lähetä koodi',
-    sentEmail: 'Lähetimme 6-numeroisen koodin osoitteeseen {to}.',
+    sentEmail: 'Jos osoite {to} on rekisteröity, saat 6-numeroisen koodin.',
+    createAccount: 'Luo tili',
     sentSms: 'Lähetimme 6-numeroisen koodin tekstiviestillä numeroon {to}.',
     sentToInviteEmail:
       'Tekstiviestit eivät ole vielä käytössä – koodi lähetettiin kutsussa olleeseen sähköpostiin.',
@@ -627,6 +630,9 @@ export const fi: Dictionary = {
     cancelTooLate: 'Käynnin alusta on yli 12 tuntia. Vain omistaja voi perua sen.',
     badReason: 'Anna peruutuksen syy.',
     cancelled: 'Varaus on peruttu. Kupongit palautettiin asiakkaalle.',
+    cancelledBy: 'Kuka peruu ajan?',
+    bySalon: 'Salonki',
+    noShowsPaid: 'Maksettu',
     cancelReasonLabel: 'Peruutuksen syy',
     close: 'Sulje',
     noTimes: 'Ei vapaita aikoja tänä päivänä.',
@@ -645,6 +651,11 @@ export const fi: Dictionary = {
       'Käynnillä on myyty tuotteita. Poista ne ensin (jos käynti on maksettu, kumoa maksu sitä ennen).',
   },
   clients: {
+    samePhone: 'Toisella kortilla on sama puhelinnumero',
+    mergeCards: 'Yhdistä kortit',
+    mergeCheck:
+      'Tarkista, että kyseessä on sama henkilö. Sähköpostiosoitteen sisältävä kortti säilyy.',
+    mergeConfirm: 'Vahvista yhdistäminen',
     guard: {
       rulesTitle: 'Asiakkaan varaussäännöt',
       ruleSaved: 'Asiakkaan varaussäännöt tallennettu.',
@@ -947,6 +958,8 @@ export const fi: Dictionary = {
       mine: 'Oma päiväsi',
       syncFailed: 'Base-synkronointi epäonnistui',
       lowStock: 'Tuote on loppumassa',
+      reviewNew: 'Uusi arvostelu',
+      privateNew: 'Uusi yksityisviesti',
       orderNew: 'Uusi tilaus',
       orderCancelled: 'Asiakas perui tilauksen',
       approval: 'Odottaa vahvistusta',
@@ -1098,6 +1111,8 @@ export const fi: Dictionary = {
       massage: 'Hieronta',
     },
     active: 'Ottaa asiakkaita',
+    activeAccessHint:
+      'Kun poistat tämän käytöstä, tekijä ei myöskään voi kirjautua salongin hallintaan. Omistaja ja esihenkilö säilyttävät pääsyn.',
     activeOn: 'Asiakkaat voivat varata ajan tälle tekijälle.',
     activeOff: 'Pois päältä – asiakkaat eivät näe tekijää. Työvuorot ja varaukset säilyvät.',
     inactive: 'ei ota asiakkaita',
@@ -1336,6 +1351,7 @@ export const fi: Dictionary = {
     stockCsvHint:
       'Kaikki tuotteet: hinta, varastossa, vähissä-raja, mitä tilata, ostohinta ja 30 päivän myynti – tilausta varten.',
     stockCsvFailed: 'Tiedoston tallennus ei onnistunut.',
+    lotExpired: 'Varastossa on vanhentunut erä. Myynti on estetty.',
     outOfStock: 'Varastossa ei ole tarpeeksi kappaleita – korjaa tuotteen saldo kohdassa ”Kauppa”.',
     reserved: 'Asiakkaat ovat varanneet tätä tuotetta. Peru ensin sen varaukset.',
     removeSaleFor: 'Poista tuote – {name}',
@@ -2317,7 +2333,9 @@ export const fi: Dictionary = {
     more: 'Näytä vanhempia',
     system: 'Järjestelmä',
     day: 'päivä: {date}',
+    exportRows: 'Rivejä: {count}',
     actions: {
+      'visits.exported': 'Käyntitiedosto ladattu',
       'counter_sale.created': 'Myynti ilman käyntiä',
       'counter_sale.cancelled': 'Myynti ilman käyntiä peruttu',
       'organization.created': 'Yritys luotu',
@@ -2355,6 +2373,7 @@ export const fi: Dictionary = {
       'membership.permissions_changed': 'Oikeuksia muutettu',
       'membership.removed': 'Henkilö poistettu tiimistä',
       'customer.created': 'Asiakas lisätty',
+      'customer.merged': 'Asiakaskortit yhdistetty',
       'customer.updated': 'Asiakkaan tietoja muutettu',
       'customer.exported': 'Asiakkaan tiedot ladattu (GDPR)',
       'customer.anonymized': 'Asiakkaan tiedot poistettu (GDPR)',

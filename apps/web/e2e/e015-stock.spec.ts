@@ -196,3 +196,43 @@ test('editing a failed delivery creates a new key and closing does not save', as
   expect(keys[1]).not.toBe(keys[0]);
   expect(await stock()).toEqual([7]);
 });
+
+for (const [action, field, button, after] of [
+  ['restock', 'Dostawa', 'Przyjmij', 5],
+  ['write-off', 'Ile sztuk', 'Odpis', 3],
+] as const) {
+  test(
+    'retries one lost ' + action + ' response without duplicating a movement',
+    async ({ page, request }) => {
+      const { products, url, stock } = await openShop(page, request, 1);
+      await products.getByRole('button', { name: 'Szczegóły: Wosk 0' }).click();
+      if (action === 'write-off')
+        await products.getByRole('button', { name: 'Odpis', exact: true }).click();
+      const input = products.getByLabel(field + ' — Wosk 0', { exact: true });
+      const save = products.getByRole('button', { name: button + ' — Wosk 0', exact: true });
+      const keys: string[] = [];
+      await page.route('**' + url + '/*/' + action, async (route) => {
+        keys.push(route.request().headers()['idempotency-key']!);
+        if (keys.length === 1) {
+          await expect(await route.fetch()).toBeOK();
+          return route.abort();
+        }
+        return route.continue();
+      });
+      await input.fill('1');
+      await save.click();
+      await expect(input).toHaveAttribute('aria-invalid', 'true');
+      await save.click();
+      await expect(input).toHaveValue('');
+      expect(keys[0]).toBeTruthy();
+      expect(keys).toEqual([keys[0], keys[0]]);
+      expect(await stock()).toEqual([after]);
+      await input.fill('1');
+      await save.click();
+      await expect(input).toHaveValue('');
+      expect(keys[2]).toBeTruthy();
+      expect(keys[2]).not.toBe(keys[0]);
+      expect(await stock()).toEqual([after * 2 - 4]);
+    },
+  );
+}

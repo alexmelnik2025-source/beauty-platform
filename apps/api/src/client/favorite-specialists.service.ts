@@ -1,3 +1,4 @@
+import { bookable as isBookable, bookingStops, channelOpen } from '../common/platform-access';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, notFound } from '../common/app-exception';
 import { PrismaService } from '../prisma/prisma.service';
@@ -14,7 +15,7 @@ export const MAX_FAVORITE_SPECIALISTS = 100;
 /** Who takes online bookings: in an open salon, working there, with a service to book. */
 const BOOKABLE = {
   active: true,
-  location: { onlineBookingEnabled: true },
+  location: { onlineBookingEnabled: true, ...channelOpen('booking') },
   services: { some: { service: { active: true } } },
 };
 
@@ -73,6 +74,7 @@ export class FavoriteSpecialistsService {
                 minLeadMinutes: true,
                 bookingHorizonDays: true,
                 onlineBookingEnabled: true,
+                platformAccess: bookingStops,
               },
             },
           },
@@ -91,7 +93,7 @@ export class FavoriteSpecialistsService {
           order: service.sortOrder,
         }))
         .sort((a, b) => a.minutes - b.minutes || a.order - b.order || (a.id < b.id ? -1 : 1));
-      if (!staff.active || !staff.location.onlineBookingEnabled || !shortest) return [];
+      if (!staff.active || !isBookable(staff.location) || !shortest) return [];
       return [
         {
           staffId: staff.id,

@@ -235,8 +235,8 @@ export const pl = {
   },
   book: {
     progress: 'Krok {n} z {total}',
-    chooseMaster: 'Wybierz mistrza',
-    anyMaster: 'Dowolny mistrz',
+    chooseMaster: 'Wybierz specjalistę',
+    anyMaster: 'Dowolny specjalista',
     earliest: 'Najszybszy wolny termin',
     yourVisit: 'Twoja wizyta',
     summary: 'Podsumowanie',
@@ -507,6 +507,7 @@ export const pl = {
     qrHint: 'Niech znajomy zeskanuje go aparatem — otworzy się strona salonu i zapisze się sam.',
   },
   salonReviews: {
+    disabled: 'Salon wyłączył opinie',
     empty: 'Brak opinii',
     title: 'Opinie',
     summary: '★ {average} · opinie: {count}',

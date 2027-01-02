@@ -1,4 +1,5 @@
 import { clockText } from '../american';
+import { MoveUndo, restoreMove, useMoveUndo } from '../MoveUndo';
 import { serverNow } from '../serverClock';
 import { PaymentNote } from './PaymentNote';
 import { VisitCheckout } from './VisitCheckout';
@@ -18,7 +19,7 @@ import {
 import { RebookOfferSection } from './RebookOfferSection';
 import { invalidateSaleStock, ProductSalesSection } from './ProductSalesSection';
 import { taxLines } from './taxLines';
-import { ToHandSection } from './ToHandSection';
+import { invalidateVisitReservations, ToHandSection } from './ToHandSection';
 import { invalidateVisitVoucherPayments, VisitVoucherSection } from './VisitVoucherSection';
 import { CardLine, VisitClientCard, VisitCorrectionDialog } from './VisitCards';
 import { readVisitDue, settleVisit, VisitAmountChanged, visitMoney, visitTax } from '../checkout';
@@ -39,7 +40,7 @@ import {
   type Locale,
   type VisitPhotoList,
 } from '../api';
-import { addDays, dayTitle, timeIn, todayIn } from '../day';
+import { addDays, dayTitle, timeIn, todayIn, visitTimeRange } from '../day';
 import { errorText } from '../errors';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
@@ -59,6 +60,7 @@ import { boughtBefore } from '../counterSale';
 import { saleStyles } from './CounterProductList';
 import { CounterSaleScreen, SaleLine } from './CounterSaleScreen';
 import { counterSaleWords } from './counterSaleWords';
+import { MergeCards } from './MergeCards';
 import { ClientScreen } from './ClientScreen';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
 import { PendingVisitWrites, VisitCouponsSection } from './VisitCouponsSection';
@@ -101,7 +103,15 @@ export function VisitScreen(props: VisitProps) {
 }
 
 type VisitAction =
-  'arrival' | 'settle' | 'approve' | 'status' | 'payment' | 'tip' | 'move' | 'cancel';
+  | 'arrival'
+  | 'settle'
+  | 'approve'
+  | 'status'
+  | 'payment'
+  | 'noShowsPaid'
+  | 'tip'
+  | 'move'
+  | 'cancel';
 type MoveDraft = { date: string; start: string | null };
 type PendingAction = VisitAction | 'refresh' | null;
 
@@ -162,6 +172,11 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   const [usedProductsCard, setUsedProductsCard] = useState<ReactNode>(null);
   const [billSales, setBillSales] = useState<ReactNode>(null);
   const [salesBusy, setSalesBusy] = useState(false);
+  const [reservationKey, setReservationKey] = useState(0);
+  const refreshReservations = useCallback(() => {
+    invalidateVisitReservations(salon);
+    setReservationKey((key) => key + 1);
+  }, [salon]);
   const [salesKey, setSalesKey] = useState(0);
   const [soldTotal, setSoldTotal] = useState<number>();
   /** The reading of the sales that `soldTotal` comes from; an older one is not the bill any more. */
@@ -221,14 +236,20 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   const [timesAttempt, setTimesAttempt] = useState(0);
   const ask = times?.find((slot) => slot.start === moveDraft?.start);
   const [reason, setReason] = useFormDraft(`${draftKey}.cancelReason`, '');
+  const [cancelledBy, setCancelledBy] = useFormDraft<'salon' | 'customer'>(
+    `${draftKey}.cancelReason.by`,
+    'salon',
+  );
   const clearReason = useClearFormDraft(`${draftKey}.cancelReason`);
   const [reasonSubmitted, setReasonSubmitted] = useState(false);
   const badReason = reasonSubmitted && !cancelReason(reason);
+  const [refundReason, setRefundReason] = useState('');
   const [correction, setCorrection] = useState<{
     visit: AppointmentDetail;
     action: 'no_show' | 'unpay';
   } | null>(null);
   const [askCancel, setAskCancel] = useState(false);
+  const undo = useMoveUndo(draftKey);
   const [notice, setNotice] = useState('');
   const { orgId, locationId } = salon;
   const scope = useRef<AbortController | null>(null);
@@ -382,7 +403,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   async function run(
     name: VisitAction,
     action: (v: AppointmentDetail) => Promise<AppointmentDetail>,
-    onSaved?: () => void,
+    onSaved?: (updated: AppointmentDetail) => void,
   ): Promise<boolean> {
     const signal = scope.current?.signal;
     if (!visit || locked.current || !signal || signal.aborted) return false;
@@ -393,7 +414,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     setNotice('');
     try {
       const updated = await pendingVisitWrites.track(salon, id, action(visit));
-      onSaved?.();
+      onSaved?.(updated);
       if (signal.aborted) return false;
       setCorrection(null);
       setVisit(updated);
@@ -519,6 +540,12 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     );
   }
 
+  function refreshMergedVisit() {
+    props.onChanged();
+    refreshSums();
+    if (scope.current) void loadDetail(scope.current.signal);
+  }
+
   if (clientOpen && visit.customer) {
     return (
       <ClientScreen
@@ -528,6 +555,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         salon={salon}
         id={visit.customer.id}
         timeZone={props.timeZone}
+        onMerged={refreshMergedVisit}
         onBack={() => setClientOpen(false)}
       />
     );
@@ -671,9 +699,26 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     : actionError?.action === 'cancel'
       ? actionError.message
       : undefined;
+  const needsReason =
+    correction?.action === 'unpay' &&
+    todayIn(props.timeZone, new Date(visit.start)).slice(0, 7) <
+      todayIn(props.timeZone).slice(0, 7);
   const setPaid = (paid: boolean, method?: PaymentMethod | null) =>
     run('payment', (a) =>
-      api.setPaid(salon.orgId, salon.locationId, a.id, a.version, paid, method),
+      needsReason && !paid
+        ? api.setPaid(
+            salon.orgId,
+            salon.locationId,
+            a.id,
+            a.version,
+            false,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            refundReason,
+          )
+        : api.setPaid(salon.orgId, salon.locationId, a.id, a.version, paid, method),
     );
 
   // Task 229: the tip — only a note for the report and "Kasa dnia".
@@ -743,8 +788,10 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     // The server keeps sold products: they have to be taken off by hand first.
     if (action === 'no_show' && (productsGrosze ?? 0) > 0)
       setActionError({ action: 'status', message: v.soldFirst });
-    else if (visit.paidAt) setCorrection({ visit, action });
-    else void setStatus('no_show');
+    else if (visit.paidAt) {
+      setRefundReason('');
+      setCorrection({ visit, action });
+    } else void setStatus('no_show');
   }
   function correctionText() {
     // A tip saved apart from the checkout stays on the visit.
@@ -823,7 +870,22 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       contentStyle={styles.screen}
       error={
         upcoming ? (
-          inlineError('approve')
+          <>
+            {inlineError('approve')}
+            {!mode && inlineError('move')}
+            {!busy && props.canChange && undo.move && undo.move.after.version === visit.version && (
+              <MoveUndo
+                key={undo.move.expires}
+                move={undo.move}
+                t={t}
+                timeZone={props.timeZone}
+                onUndo={() => {
+                  const move = undo.take();
+                  if (move) void run('move', () => restoreMove(api, salon, move));
+                }}
+              />
+            )}
+          </>
         ) : checkoutError ? (
           <ErrorText>{checkoutError}</ErrorText>
         ) : null
@@ -886,6 +948,31 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       </VisitHeader>
 
       {detailError}
+      {visit.owedGrosze &&
+      visit.owedGrosze > 0 &&
+      (visit.status === 'confirmed' || visit.status === 'completed') ? (
+        <Card>
+          <Text style={styles.value}>
+            {fill(t.clients.guard.owes, {
+              sum: visitMoney(visit.owedGrosze, salon.currency, props.locale),
+            })}
+          </Text>
+          {props.canChange && (!visit.paidAt || mayCorrect) ? (
+            <Button
+              kind="secondary"
+              label={v.noShowsPaid}
+              busy={pendingAction === 'noShowsPaid'}
+              disabled={busy}
+              onPress={() =>
+                void run('noShowsPaid', (a) =>
+                  api.payNoShows(salon.orgId, salon.locationId, a.id, a.version),
+                )
+              }
+            />
+          ) : null}
+          {inlineError('noShowsPaid')}
+        </Card>
+      ) : null}
       {notice ? (
         <Text accessibilityLiveRegion="polite" style={styles.notice}>
           {notice}
@@ -929,6 +1016,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         <VisitCorrectionDialog
           title={correction.action === 'no_show' ? v.paidNoShowAsk : v.unpayAsk}
           text={correctionText()}
+          disabled={needsReason && !refundReason.trim()}
           no={v.keepPayment}
           yes={correction.action === 'no_show' ? v.missedYes : v.unpayYes}
           busy={busy}
@@ -945,7 +1033,21 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           onYes={() =>
             void (correction.action === 'no_show' ? setStatus('no_show') : setPaid(false))
           }
-        />
+        >
+          {needsReason ? (
+            <View style={{ gap: 6 }}>
+              <Text style={styles.label}>{t.day.tillMoveNote}</Text>
+              <TextInput
+                accessibilityLabel={t.day.tillMoveNote}
+                value={refundReason}
+                editable={!busy}
+                maxLength={300}
+                onChangeText={setRefundReason}
+                style={styles.input}
+              />
+            </View>
+          ) : null}
+        </VisitCorrectionDialog>
       ) : null}
       {auto && mayCorrect && props.canChange && visit.status === 'no_show' ? (
         <>
@@ -965,6 +1067,22 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         onOpen={lookOnly ? undefined : () => setClientOpen(true)}
       />
 
+      {salon.role !== 'staff' &&
+      !lookOnly &&
+      visit.customer?.phone &&
+      !mode &&
+      !editing &&
+      !busy ? (
+        <MergeCards
+          key={visit.customer.id}
+          api={api}
+          orgId={orgId}
+          id={visit.customer.id}
+          locale={props.locale}
+          t={t}
+          onMerged={refreshMergedVisit}
+        />
+      ) : null}
       {maySell && !settles && !mode && !editing ? (
         <Button
           label={counterSaleWords[props.locale].sellProduct}
@@ -1163,6 +1281,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       {!lookOnly && (visit.status === 'confirmed' || visit.status === 'completed') ? (
         // Task Q3 (screen D): products the client put aside for this visit.
         <ToHandSection
+          key={`reservations-${reservationKey}`}
           visit={visit}
           timeZone={props.timeZone}
           api={api}
@@ -1179,6 +1298,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       (visit.status === 'completed' || (props.canChange && visit.status === 'confirmed')) ? (
         // Task 396: products the client bought at the visit.
         <ProductSalesSection
+          onRemoved={refreshReservations}
           visitStaffId={visit.staff?.id}
           completed={visit.status === 'completed'}
           key={salesKey}
@@ -1305,7 +1425,10 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
                               a.version,
                               ask.start,
                             ),
-                          clearMove,
+                          (updated) => {
+                            clearMove();
+                            undo.offer(visit, updated);
+                          },
                         ).then((ok) => {
                           if (!ok) return;
                           setEditor(null);
@@ -1366,6 +1489,32 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
 
           {mode === 'cancel' ? (
             <Card>
+              <Text style={styles.label}>{v.cancelledBy}</Text>
+              <View role="radiogroup" accessibilityLabel={v.cancelledBy} style={styles.row}>
+                {(['salon', 'customer'] as const).map((by) => {
+                  const label = by === 'salon' ? v.bySalon : v.client;
+                  const selected = by === cancelledBy;
+                  return (
+                    <Pressable
+                      key={by}
+                      accessibilityRole="radio"
+                      accessibilityLabel={label}
+                      accessibilityState={{ checked: selected, disabled: busy }}
+                      aria-checked={selected}
+                      disabled={busy}
+                      style={[styles.time, styles.half]}
+                      onPress={() => {
+                        setCancelledBy(by);
+                        setAskCancel(false);
+                      }}
+                    >
+                      <Text style={styles.timeText}>
+                        {selected ? '◉' : '○'} {label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
               <Text style={styles.label}>{v.reason}</Text>
               <TextInput
                 accessibilityLabel={v.reason}
@@ -1406,6 +1555,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
                               a.id,
                               a.version,
                               cancelReason(reason) ?? '',
+                              cancelledBy,
                             ),
                           clearReason,
                         ).then((ok) => {
@@ -1502,10 +1652,11 @@ const VisitHeader = memo(function VisitHeader({
 }) {
   // A newer server may know a way to pay that this version of the app does not.
   const method = visit.paymentMethod && v.paymentMethods[visit.paymentMethod];
+  const range = visitTimeRange(visit, timeZone);
   return (
     <View style={styles.summary}>
       <Heading>
-        {clockText(visit.time)}–{clockText(timeIn(visit.end, timeZone))}
+        {clockText(range.start)}–{clockText(range.end)}
       </Heading>
       <Text style={styles.muted}>{dayTitle(visit.date, locale)}</Text>
 
@@ -1551,7 +1702,7 @@ const styles = themedStyles(() => ({
   summary: { backgroundColor: colors.card, borderRadius: 16, padding: 16, gap: 8 },
   section: { fontSize: 17, fontWeight: '700', color: colors.ink },
   service: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'flex-start' },
-  serviceName: { flexGrow: 1, flexShrink: 1, flexBasis: 150 },
+  serviceName: { flexGrow: 1, flexShrink: 1, flexBasis: 150, minWidth: 0 },
   wishes: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   wish: { fontSize: 16, color: colors.ink, flexShrink: 1, maxWidth: '100%' },
   pair: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

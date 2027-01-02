@@ -12,8 +12,10 @@ export const es: Dictionary = {
     agreement: 'Acepto el acuerdo de vendedor que recibí por separado (versión {version}).',
     accepted: 'Acuerdo v{version} aceptado el {date}',
     consent: 'Confirme que acepta el acuerdo.',
-    submit: 'Enviar a revisión',
-    saved: 'Perfil enviado a revisión.',
+    submit: 'Guardar perfil',
+    saved: 'Perfil guardado.',
+    submitForReview: 'Enviar a revisión',
+    sentForReview: 'Perfil enviado a revisión.',
     warning:
       'Al enviar los cambios, las ofertas se ocultarán en Market hasta la nueva verificación.',
     reload: 'Los datos han cambiado. Vuelva a cargar el perfil.',
@@ -311,7 +313,8 @@ export const es: Dictionary = {
     contact: 'Correo o teléfono',
     badContact: 'Introduzca un correo o teléfono, p. ej., +48 600 100 200.',
     sendCode: 'Enviar código',
-    sentEmail: 'Enviamos un código de 6 dígitos a {to}.',
+    sentEmail: 'Si la dirección {to} está registrada, recibirá un código de 6 dígitos.',
+    createAccount: 'Crear cuenta',
     sentSms: 'Enviamos un SMS con un código de 6 dígitos a {to}.',
     sentToInviteEmail:
       'Los SMS aún no están activados. Enviamos el código al correo de su invitación.',
@@ -631,6 +634,9 @@ export const es: Dictionary = {
       'Han pasado 12 horas desde el inicio de la cita. Solo el propietario puede cancelarla.',
     badReason: 'Indique el motivo de la cancelación.',
     cancelled: 'Cita cancelada. Se han devuelto los cupones al cliente.',
+    cancelledBy: '¿Quién cancela la cita?',
+    bySalon: 'Salón',
+    noShowsPaid: 'Pagado',
     cancelReasonLabel: 'Motivo de cancelación',
     close: 'Cerrar',
     noTimes: 'No hay horas libres este día.',
@@ -649,6 +655,11 @@ export const es: Dictionary = {
       'Se vendieron productos en esta cita. Quítelos primero. Si la cita está pagada, antes debe anular el pago.',
   },
   clients: {
+    samePhone: 'Otra ficha tiene el mismo teléfono',
+    mergeCards: 'Unir fichas',
+    mergeCheck:
+      'Comprueba que sea la misma persona. Se conservará la ficha con correo electrónico.',
+    mergeConfirm: 'Confirmar unión',
     guard: {
       rulesTitle: 'Reglas de reserva del cliente',
       ruleSaved: 'Reglas de reserva del cliente guardadas.',
@@ -954,6 +965,8 @@ export const es: Dictionary = {
       mine: 'Su día',
       syncFailed: 'Error de sincronización con Base',
       lowStock: 'Quedan pocas unidades',
+      reviewNew: 'Nueva opinión',
+      privateNew: 'Nuevo mensaje privado',
       orderNew: 'Nuevo pedido',
       orderCancelled: 'El cliente canceló un pedido',
       approval: 'Pendiente de confirmación',
@@ -1107,6 +1120,8 @@ export const es: Dictionary = {
       massage: 'Masajes',
     },
     active: 'Atiende a clientes',
+    activeAccessHint:
+      'Al desactivar esta opción, el especialista tampoco podrá iniciar sesión en el panel del salón. El propietario y el gerente conservarán el acceso.',
     activeOn: 'Los clientes pueden reservar con esta persona.',
     activeOff: 'Desactivado. Los clientes no ven el perfil. Se conservan el horario y las citas.',
     inactive: 'no atiende a clientes',
@@ -1348,6 +1363,7 @@ export const es: Dictionary = {
     stockCsvHint:
       'Todos los productos con precio, existencias, límite de aviso, cantidad por pedir, precio de compra y ventas de los últimos 30 días para preparar el pedido al proveedor.',
     stockCsvFailed: 'No se pudo guardar el archivo.',
+    lotExpired: 'Hay un lote caducado en el almacén. Venta bloqueada.',
     outOfStock: 'No hay suficientes unidades. Actualice las existencias en «Tienda».',
     reserved: 'Hay unidades reservadas para clientes. Cancele primero las reservas.',
     removeSaleFor: 'Eliminar producto · {name}',
@@ -2453,7 +2469,9 @@ export const es: Dictionary = {
     more: 'Ver anteriores',
     system: 'Sistema',
     day: 'día: {date}',
+    exportRows: 'Filas: {count}',
     actions: {
+      'visits.exported': 'Archivo de visitas descargado',
       'counter_sale.created': 'Venta sin cita',
       'counter_sale.cancelled': 'Venta sin cita anulada',
       'organization.created': 'Empresa creada',
@@ -2491,6 +2509,7 @@ export const es: Dictionary = {
       'membership.permissions_changed': 'Permisos modificados',
       'membership.removed': 'Miembro retirado del equipo',
       'customer.created': 'Cliente añadido',
+      'customer.merged': 'Fichas de cliente unidas',
       'customer.updated': 'Datos del cliente modificados',
       'customer.exported': 'Datos del cliente descargados (RGPD)',
       'customer.anonymized': 'Datos del cliente borrados (RGPD)',

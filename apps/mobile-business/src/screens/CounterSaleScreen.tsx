@@ -12,7 +12,7 @@ import {
   type Locale,
   type StaffList,
 } from '../api';
-import { visitMoney } from '../checkout';
+import { splitVoucher, visitMoney } from '../checkout';
 import { clientInitials } from '../clients';
 import {
   cartLines,
@@ -40,6 +40,7 @@ import { pluralForm } from '../plural';
 import { taxOf } from '../salesTax';
 import { useTabPage } from '../tabPage';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { typedVoucher, voucherRefusal } from '../vouchers';
 import { CounterProductList, saleStyles } from './CounterProductList';
 import { counterSaleWords, productCount } from './counterSaleWords';
 import { LoadingSkeleton, withNetworkTimeout } from './HistoryScreen';
@@ -51,6 +52,7 @@ import { taxLabel } from './taxLines';
 import { useCounterProducts } from './useCounterProducts';
 import { VisitActionLayout } from './VisitActionLayout';
 import { VisitCorrectionDialog } from './VisitCards';
+import { type RestMethod, useVoucherBalance, VoucherSplit } from './VoucherSplit';
 import { themedStyles } from '../theme';
 
 type Step = 'products' | 'buyer' | 'payment' | 'done' | 'cancelled';
@@ -81,6 +83,10 @@ export function CounterSaleScreen(props: {
   const [cart, setCart] = useState<Cart>({});
   const [buyer, setBuyer] = useState<Buyer>(props.buyer ?? STREET);
   const [method, setMethod] = useState<PayChoice | null>(props.buyer?.onBill ? 'onBill' : null);
+  const [code, setCode] = useState('');
+  const [rest, setRest] = useState<RestMethod>();
+  const [refusal, setRefusal] = useState('');
+  const codeErrorId = useId();
   const [sellerId, setSellerId] = useState<string | null>(
     manages ? (props.buyer?.staffId ?? null) : null,
   );
@@ -147,8 +153,52 @@ export function CounterSaleScreen(props: {
 
   const lines = products ? cartLines(cart, products) : [];
   const total = cartTotal(lines);
+  const percent = method === 'onBill' ? undefined : products?.salesTaxPercent;
+  const tax = percent === undefined ? 0 : taxOf(total.amountGrosze, percent);
+  const toPay = total.amountGrosze + tax;
+
+  const byVoucher = step === 'payment' && method === 'voucher';
+  const balance = useVoucherBalance({
+    api,
+    salon,
+    visitId: null,
+    code: byVoucher && (!unconfirmed || pending === 'sale') ? code : '',
+    t,
+    refusal,
+  });
+  const split =
+    byVoucher && balance.balanceGrosze !== undefined
+      ? splitVoucher(balance.balanceGrosze, toPay, toPay)
+      : undefined;
+  const codeError = balance.error || refusal;
+  const codeField = (problem?: string) => (
+    <>
+      <Text style={saleStyles.bold}>{t.checkout.code}</Text>
+      <TextInput
+        accessibilityLabel={t.checkout.code}
+        aria-invalid={!!problem}
+        aria-describedby={problem ? codeErrorId : undefined}
+        accessibilityHint={problem || undefined}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        editable={!busy}
+        value={code}
+        onChangeText={(value) => {
+          setCode(value);
+          setRest(undefined);
+          setRefusal('');
+          setError('');
+        }}
+        style={[saleStyles.input, !!problem && { borderColor: colors.danger }]}
+      />
+      {problem ? <ErrorText nativeID={codeErrorId}>! {problem}</ErrorText> : null}
+    </>
+  );
 
   function choose(next: Buyer) {
+    setCode('');
+    setRest(undefined);
+    setRefusal('');
     setBuyer(next);
     const onBill = next.kind === 'visit' && next.onBill;
     setMethod((current) => (onBill ? 'onBill' : current === 'onBill' ? null : current));
@@ -159,7 +209,10 @@ export function CounterSaleScreen(props: {
   async function send(request: Submission) {
     setPending(unconfirmed ? 'retry' : 'sale');
     setError('');
-    setUnconfirmed(request);
+    setRefusal('');
+    // Keep the key and the split after a restart, without saving a redeemable code to storage.
+    const { voucherCode: _, ...body } = request.body;
+    setUnconfirmed({ key: request.key, body });
     try {
       const sale = await withNetworkTimeout(
         api.sellOverCounter(orgId, locationId, request.body, request.key),
@@ -172,9 +225,24 @@ export function CounterSaleScreen(props: {
     } catch (cause) {
       const problem = saleProblem(cause);
       if (problem === 'unconfirmed') return;
+      if (
+        unconfirmed?.body.paymentMethod === 'voucher' &&
+        cause instanceof ApiError &&
+        cause.code === 'IDEMPOTENCY_KEY_REUSED'
+      ) {
+        setError(t.checkout.invalidVoucher);
+        return;
+      }
       setUnconfirmed(null);
       if (!alive.current) return;
-      if (problem === 'changed') {
+      const refused =
+        cause instanceof ApiError && cause.status === 429
+          ? t.error.tooMany
+          : voucherRefusal(cause, t);
+      if (refused && byVoucher) {
+        setRest(undefined);
+        setRefusal(refused);
+      } else if (problem === 'changed') {
         void load(true);
         setError(w.changed);
         setStep('products');
@@ -183,7 +251,7 @@ export function CounterSaleScreen(props: {
         setMethod(null);
         setError(w.visitPaid);
         setStep('payment');
-      } else setError(errorText(cause, t) || t.error.network);
+      } else setError(refused || errorText(cause, t) || t.error.network);
     } finally {
       if (alive.current) setPending(null);
     }
@@ -212,7 +280,7 @@ export function CounterSaleScreen(props: {
         setError(
           cause instanceof ApiError && cause.code === 'DAY_CLOSED'
             ? w.dayClosed
-            : errorText(cause, t) || t.error.network,
+            : voucherRefusal(cause, t) || errorText(cause, t) || t.error.network,
         );
     } finally {
       if (alive.current) setPending(null);
@@ -221,6 +289,9 @@ export function CounterSaleScreen(props: {
 
   function startAgain() {
     setCart({});
+    setCode('');
+    setRest(undefined);
+    setRefusal('');
     setBuyer(props.buyer ?? STREET);
     setMethod(props.buyer?.onBill ? 'onBill' : null);
     setSellerId(manages ? (props.buyer?.staffId ?? null) : null);
@@ -231,17 +302,36 @@ export function CounterSaleScreen(props: {
   }
 
   // While the first answer is awaited the payment stays on the screen.
-  if (unconfirmed && pending !== 'sale')
+  if (unconfirmed && pending !== 'sale') {
+    // The first attempt may already have spent the balance. Replay it without checking again.
+    const retryVoucher = unconfirmed.body.paymentMethod === 'voucher';
+    const voucherCode = retryVoucher ? typedVoucher(code) : undefined;
     return (
       <VisitActionLayout
         contentStyle={saleStyles.screen}
-        action={<Button label={w.repeat} busy={busy} onPress={() => send(unconfirmed)} />}
+        action={
+          <Button
+            label={w.repeat}
+            busy={busy}
+            disabled={retryVoucher && !voucherCode}
+            onPress={() =>
+              send(
+                voucherCode
+                  ? { ...unconfirmed, body: { ...unconfirmed.body, voucherCode } }
+                  : unconfirmed,
+              )
+            }
+          />
+        }
       >
         <BackLink label={w.back} onPress={back} />
         <Heading>{w.unconfirmedTitle}</Heading>
         <Text role="alert" style={styles.text}>
           {w.unconfirmed}
         </Text>
+        {retryVoucher
+          ? codeField(error || (voucherCode === null ? t.vouchers.notFound : undefined))
+          : null}
         <Button
           kind="link"
           label={w.discard}
@@ -253,6 +343,7 @@ export function CounterSaleScreen(props: {
         />
       </VisitActionLayout>
     );
+  }
 
   if (step === 'cancelled' || (step === 'done' && sold)) {
     const undone = step === 'cancelled';
@@ -277,12 +368,23 @@ export function CounterSaleScreen(props: {
                 fill(productCount[locale][pluralForm(locale, pieces)], { n: String(pieces) }),
                 sold!.paymentMethod === null
                   ? w.withVisit
-                  : sold!.paymentMethod === 'blik'
-                    ? names.blik
-                    : names[sold!.paymentMethod].toLocaleLowerCase(),
+                  : sold!.paymentMethod === 'voucher'
+                    ? t.checkout.voucher
+                    : sold!.paymentMethod === 'blik'
+                      ? names.blik
+                      : names[sold!.paymentMethod].toLocaleLowerCase(),
                 sold!.sellerName ?? w.salon.toLocaleLowerCase(),
               ].join(' · ')}
             </Text>
+            {sold!.restMethod && sold!.voucherGrosze ? (
+              <Card>
+                <SaleLine first label={t.checkout.voucher} value={money(sold!.voucherGrosze)} />
+                <SaleLine
+                  label={names[sold!.restMethod]}
+                  value={money(sold!.totalGrosze - sold!.voucherGrosze)}
+                />
+              </Card>
+            ) : null}
             <Card>
               {sold!.lines.map((line, index) => (
                 <SaleLine
@@ -319,7 +421,13 @@ export function CounterSaleScreen(props: {
         {asking ? (
           <VisitCorrectionDialog
             title={w.cancelAsk}
-            text={sold!.id ? w.cancelText : w.cancelBillText}
+            text={
+              sold!.voucherGrosze
+                ? fill(t.vouchers.undoAsk, { amount: money(sold!.voucherGrosze) })
+                : sold!.id
+                  ? w.cancelText
+                  : w.cancelBillText
+            }
             no={w.keep}
             yes={w.cancel}
             busy={busy}
@@ -351,12 +459,11 @@ export function CounterSaleScreen(props: {
   if (step === 'payment') {
     const onBill = method === 'onBill';
     // On the bill of a visit the tax is counted with the whole bill, at its checkout.
-    const percent = onBill ? undefined : products?.salesTaxPercent;
-    const tax = percent === undefined ? 0 : taxOf(total.amountGrosze, percent);
-    const toPay = total.amountGrosze + tax;
     const ways = offeredMethods(ALL_METHODS);
     const choices: PayChoice[] =
-      buyer.kind === 'visit' && buyer.onBill ? ['onBill', ...ways] : ways;
+      buyer.kind === 'visit' && buyer.onBill ? ['onBill', ...ways] : [...ways];
+    if (total.amountGrosze > 0) choices.push('voucher');
+    const invalid = byVoucher && (!split?.voucher || (split.rest > 0 && !rest));
     return (
       <VisitActionLayout
         contentStyle={saleStyles.screen}
@@ -365,22 +472,24 @@ export function CounterSaleScreen(props: {
         action={
           <Button
             label={fill(onBill ? w.addToBill : w.sell, { amount: money(toPay) })}
-            disabled={!method || lines.length === 0}
+            disabled={!method || lines.length === 0 || invalid}
             busy={busy}
             onPress={() => {
-              if (method)
-                return send(
-                  submission(
-                    saleBody(
-                      lines,
-                      buyer,
-                      method,
-                      sellerId,
-                      manages,
-                      percent === undefined ? undefined : toPay,
-                    ),
-                  ),
-                );
+              if (!method || invalid) return;
+              const body = saleBody(
+                lines,
+                buyer,
+                method,
+                sellerId,
+                manages,
+                percent === undefined ? undefined : toPay,
+              );
+              if (split) {
+                body.voucherCode = typedVoucher(code)!;
+                body.voucherGrosze = split.voucher;
+                if (split.rest) body.restMethod = rest;
+              }
+              return send(submission(body));
             }}
           />
         }
@@ -470,7 +579,12 @@ export function CounterSaleScreen(props: {
         <View style={styles.methods}>
           {choices.map((id) => {
             const on = id === method;
-            const label = id === 'onBill' ? w.onBill : t.visit.paymentMethods[id];
+            const label =
+              id === 'onBill'
+                ? w.onBill
+                : id === 'voucher'
+                  ? t.checkout.voucher
+                  : t.visit.paymentMethods[id];
             return (
               <Pressable
                 key={id}
@@ -479,16 +593,43 @@ export function CounterSaleScreen(props: {
                 accessibilityState={{ selected: on }}
                 disabled={busy}
                 onPress={() => {
+                  if (id !== method) {
+                    setCode('');
+                    setRest(undefined);
+                    setRefusal('');
+                  }
                   setMethod(id);
                   setError('');
                 }}
-                style={[styles.method, id === 'onBill' && styles.wide, on && styles.on]}
+                style={[
+                  styles.method,
+                  (id === 'onBill' || id === 'voucher') && styles.wide,
+                  on && styles.on,
+                ]}
               >
                 <Text style={[styles.methodText, on && styles.onText]}>{label}</Text>
               </Pressable>
             );
           })}
         </View>
+        {byVoucher ? (
+          <>
+            {codeField(codeError)}
+            {balance.loading ? <Text style={saleStyles.muted}>{t.loading}</Text> : null}
+            {split ? (
+              <VoucherSplit
+                t={t}
+                locale={locale}
+                currency={currency}
+                balanceGrosze={balance.balanceGrosze!}
+                split={split}
+                method={rest}
+                setMethod={setRest}
+                disabled={busy}
+              />
+            ) : null}
+          </>
+        ) : null}
         {onBill ? <Text style={saleStyles.muted}>{w.onBillHint}</Text> : null}
         {error ? (
           <View

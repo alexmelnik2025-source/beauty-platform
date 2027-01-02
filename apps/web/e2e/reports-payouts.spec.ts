@@ -146,7 +146,7 @@ async function salon(api: APIRequestContext, owner = OWNER) {
       data: { productId: pomade.id },
     }),
   );
-  return { refreshToken: login.refreshToken, today, day, base, headers, kasia };
+  return { refreshToken: login.refreshToken, today, day, base, headers, kasia, haircut };
 }
 
 async function signIn(page: Page, refreshToken: string) {
@@ -257,7 +257,8 @@ test('owner 08.12.2026: "Prowizje" are only the percents, with a separate one fo
   page,
   request,
 }) => {
-  const { refreshToken, day } = await salon(request);
+  const { refreshToken, today, day } = await salon(request, `products-${randomUUID()}@example.com`);
+  const previousMonth = day.slice(0, 7) !== today.slice(0, 7);
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, refreshToken);
   await page.goto('/pl/app/reports');
@@ -292,11 +293,19 @@ test('owner 08.12.2026: "Prowizje" are only the percents, with a separate one fo
 
   // The pomade (45 zł) was sold at Kasia's visit: 10% = 4,50 zł more for her, less for the owner.
   const earnings = page.getByTestId('report-earnings');
-  await expect(earnings.getByTestId('report-owner-earnings')).toHaveText(/177,70\s*zł/);
-  await expect(earnings.getByTestId('report-team-payouts')).toHaveText(/89,80\s*zł/);
   const kasiaPayout = page.getByTestId('report-payouts').getByRole('listitem').first();
-  await expect(kasiaPayout).toContainText(/87,30\s*zł/);
-  await expect(kasiaPayout).toContainText(/prowizja od produktów 10% = 4,50\s*zł/);
+  if (previousMonth) {
+    // On the first day of a month yesterday's sale still earns the original 0%.
+    await expect(earnings.getByTestId('report-owner-earnings')).toHaveText(/182,20\s*zł/);
+    await expect(earnings.getByTestId('report-team-payouts')).toHaveText(/85,30\s*zł/);
+    await expect(kasiaPayout).toContainText(/82,80\s*zł/);
+    await expect(kasiaPayout).not.toContainText('prowizja od produktów');
+  } else {
+    await expect(earnings.getByTestId('report-owner-earnings')).toHaveText(/177,70\s*zł/);
+    await expect(earnings.getByTestId('report-team-payouts')).toHaveText(/89,80\s*zł/);
+    await expect(kasiaPayout).toContainText(/87,30\s*zł/);
+    await expect(kasiaPayout).toContainText(/prowizja od produktów 10% = 4,50\s*zł/);
+  }
 
   await page.setViewportSize({ width: 320, height: 720 });
   await commissions.scrollIntoViewIfNeeded();
@@ -308,12 +317,18 @@ test('owner 08.12.2026: "Prowizje" are only the percents, with a separate one fo
   await page.goto('/pl/app/calendar?date=' + day);
   await page.getByRole('button', { name: 'Podsumowanie dnia' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByTestId('day-summary-product-commission')).toHaveText(/4,50\s*zł/);
-  await expect(dialog).toContainText('Prowizja od produktów 10%');
-  await expect(dialog.getByTestId('day-summary-payout')).toHaveText([/87,30\s*zł/, /2,50\s*zł/]);
-  await expect(dialog.getByTestId('day-summary-owner-share')).toContainText(
-    /Zostaje w salonie · 177,70\s*zł/,
-  );
+  if (previousMonth) {
+    await expect(dialog.getByTestId('day-summary-payout')).toHaveText([/82,80\s*zł/, /2,50\s*zł/]);
+    await expect(dialog.getByTestId('day-summary-product-commission')).toHaveCount(0);
+    await expect(dialog.getByTestId('day-summary-owner-share')).toContainText(/182,20\s*zł/);
+  } else {
+    await expect(dialog.getByTestId('day-summary-product-commission')).toHaveText(/4,50\s*zł/);
+    await expect(dialog).toContainText('Prowizja od produktów 10%');
+    await expect(dialog.getByTestId('day-summary-payout')).toHaveText([/87,30\s*zł/, /2,50\s*zł/]);
+    await expect(dialog.getByTestId('day-summary-owner-share')).toContainText(
+      /Zostaje w salonie · 177,70\s*zł/,
+    );
+  }
 });
 
 test('V18: a specialist with steps by revenue keeps them when the cabinet saves the products percent', async ({
@@ -379,4 +394,46 @@ test('V18: a specialist with steps by revenue keeps them when the cabinet saves 
   await expect(page.getByTestId('report-payouts').getByRole('listitem').first()).toContainText(
     /prowizja 78,00\s*zł/,
   );
+});
+
+test('N42: the payout caption excludes 20 zł in cash while the tips section keeps it', async ({
+  page,
+  request,
+}) => {
+  const { refreshToken, day, base, headers, kasia, haircut } = await salon(
+    request,
+    `n42-${randomUUID()}@example.com`,
+  );
+  const visit = await json<{ id: string; version: number }>(
+    await request.post(base + '/appointments', {
+      headers,
+      data: {
+        staffId: kasia,
+        serviceId: haircut,
+        start: day + 'T13:00:00Z',
+        alreadyHappened: true,
+        allowOutsideHours: true,
+        customer: { name: 'Test N42', phone: '' },
+      },
+    }),
+  );
+  await json(
+    await request.post(`${base}/appointments/${visit.id}/payment`, {
+      headers,
+      data: {
+        version: visit.version,
+        paid: true,
+        checkout: { method: 'cash', tipGrosze: 2000, totalGrosze: 10000 },
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 320, height: 720 });
+  await signIn(page, refreshToken);
+  await page.goto('/pl/app/reports');
+  await page.getByRole('button', { name: 'Ostatnie 30 dni', exact: true }).click();
+  const earnings = page.getByTestId('report-earnings');
+  await expect(earnings.getByTestId('report-team-payouts')).toHaveText(/121,70\s*zł/);
+  await expect(page.getByTestId('report-tips')).toContainText(/32,50\s*zł/);
+  await expect(earnings).toContainText(/prowizje 109,20\s*zł · napiwki.*12,50\s*zł/);
+  expect(await noSidewaysScroll(page)).toBe(true);
 });

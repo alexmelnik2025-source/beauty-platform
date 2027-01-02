@@ -1,3 +1,4 @@
+import { exportedCounterSales, visitExportFields } from '../booking/visit-export';
 import { marketChoice } from './client-market';
 import { z } from 'zod';
 import { responseSchema } from '../common/openapi';
@@ -40,6 +41,7 @@ const exportVisitSchema = z.strictObject({
   cancelledBy: cancelledBySchema.nullable(),
   cancelReason: z.string().nullable(),
   bookedAt: z.string(),
+  ...visitExportFields,
   // Task 617: everything else the client typed or did around the visit.
   wishes: z
     .strictObject({
@@ -147,6 +149,7 @@ const exportSalonSchema = z.strictObject({
     .nullable()
     .describe('null: the client only waits for a time here and has no card yet (task 617)'),
   consents: z.array(exportConsentSchema).describe('Oldest first'),
+  counterSales: exportedCounterSales,
   visits: z.array(exportVisitSchema).describe('Newest first'),
   loyalty: z.array(exportLoyaltySchema).describe('Loyalty cards in this salon (one per program)'),
   waitlist: z

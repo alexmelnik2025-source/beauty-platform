@@ -33,8 +33,8 @@ test('specialist signs in, chooses a calendar and follows the owner’s permissi
     const manager = await salon.login('manager');
     const t = DICTIONARIES.pl;
     const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
-    const own = button(/EJ Own Client · EJ Cut$/);
-    const other = button(/EJ Other Client · EJ Cut$/);
+    const own = button(/EJ Own Client · EJ Cut( · .+)?$/);
+    const other = button(/EJ Other Client · EJ Cut( · .+)?$/);
     const scope = page.getByTestId('calendar-scope');
     await seedBusinessLocale(page);
     await page.clock.setFixedTime(new Date(salon.today + 'T12:00:00Z'));

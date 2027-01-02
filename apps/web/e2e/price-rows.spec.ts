@@ -274,7 +274,7 @@ test('the client app shows the price lines and books the specialists of a line',
     await expect(app.getByText(/Kasia|Marek|Tomek|Ola/)).toHaveCount(0);
     await shot(app, '83d-client-app-services');
     await cut.click();
-    await expect(app.getByRole('heading', { name: 'Wybierz mistrza' })).toBeVisible();
+    await expect(app.getByRole('heading', { name: 'Wybierz specjalistę' })).toBeVisible();
     await expect(app.getByRole('button', { name: /^Kasia,.*75\s*zł$/ })).toBeVisible();
     await expect(app.getByRole('button', { name: /^Marek,.*90\s*zł$/ })).toBeVisible();
     // The nearest times add a line to each card and move Tomek's button during the click.
@@ -289,7 +289,7 @@ test('the client app shows the price lines and books the specialists of a line',
         .getByRole('button', { name: 'Tomek' }),
     ).toHaveAttribute('aria-pressed', 'true');
     await app.getByRole('button', { name: 'Dowolny', exact: true }).click();
-    await app.getByRole('button', { name: 'Dowolny mistrz', exact: true }).click();
+    await app.getByRole('button', { name: 'Dowolny specjalista', exact: true }).click();
     await expect(app.getByRole('button', { name: 'Dowolny', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true',

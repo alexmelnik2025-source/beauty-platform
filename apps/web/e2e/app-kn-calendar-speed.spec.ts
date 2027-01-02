@@ -148,7 +148,7 @@ for (const width of [320, 1280]) {
       const app = await serveApp('mobile-business');
       try {
         await page.goto(app.url);
-        const cards = page.getByRole('button', { name: /Klient KN .* · Strzyżenie$/ });
+        const cards = page.getByRole('button', { name: /Klient KN .* · Strzyżenie( · .+)?$/ });
         await checkTime(
           page.getByText('Klient KN ' + monday + '/0', { exact: true }),
           monday,

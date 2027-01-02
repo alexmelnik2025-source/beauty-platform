@@ -23,6 +23,7 @@ import { CounterSalesService } from './counter-sales.service';
 import { CustomersExportService } from './customers-export';
 import { CustomerPrivacyController } from './customer-privacy.controller';
 import { CustomerPrivacyService } from './customer-privacy.service';
+import { CustomerMergeService } from './customer-merge.service';
 import { CustomersService } from './customers.service';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
@@ -31,14 +32,19 @@ import { ProductsController } from './products.controller';
 import { ProductsService } from './products.service';
 import { PublicBookingController } from './public-booking.controller';
 import { PublicBookingService } from './public-booking.service';
+import { StaffLeavingController } from './staff-leaving.controller';
+import { StaffLeavingService } from './staff-leaving.service';
 import { TimeBlocksController } from './time-blocks.controller';
 import { TimeBlocksService } from './time-blocks.service';
 import { VisitCalendarController } from './visit-calendar.controller';
 import { VisitCalendarService } from './visit-calendar.service';
 import {
   AppointmentPhotosController,
+  ResultPhotosController,
   PublicVisitPhotosController,
 } from './visit-photos.controller';
+import { PhotoLinks } from './photo-links';
+import { ResultPhotosService } from './result-photos.service';
 import { VisitPhotosService } from './visit-photos.service';
 import { RebookReminderController } from './rebook-reminder.controller';
 import { RebookReminderService } from './rebook-reminder.service';
@@ -64,9 +70,11 @@ import { RebookReminderService } from './rebook-reminder.service';
     VisitCalendarController,
     PublicVisitPhotosController,
     AppointmentPhotosController,
+    ResultPhotosController,
     RebookReminderController,
     ProductsController,
     CounterSalesController,
+    StaffLeavingController,
   ],
   providers: [
     AutoCompleteService,
@@ -76,16 +84,20 @@ import { RebookReminderService } from './rebook-reminder.service';
     CalendarService,
     CustomerPrivacyService,
     CustomersService,
+    CustomerMergeService,
     CustomersExportService,
     NotificationsService,
     OutboxService,
     PublicBookingService,
     TimeBlocksService,
     VisitCalendarService,
+    PhotoLinks,
+    ResultPhotosService,
     VisitPhotosService,
     RebookReminderService,
     ProductsService,
     CounterSalesService,
+    StaffLeavingService,
     { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
   ],
   exports: [

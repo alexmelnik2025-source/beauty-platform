@@ -340,27 +340,51 @@ test('"Mój sklep": a product shown to clients, its catalogue card and the "Skle
   );
   expect(salonPage.photos).toEqual([]);
   const shop = await json<{
-    products: { id: string; fromPriceGrosze: number; offers: { priceGrosze: number }[] }[];
+    products: { id: string; fromPriceGrosze: number; sellerCount: number }[];
   }>(await request.get('/v1/public/shop/products', { params: { q: EAN } }));
   expect(shop.products).toHaveLength(1);
   const [listed] = shop.products;
   expect(listed?.id).toBe(card.id);
   expect(listed?.fromPriceGrosze).toBe(5900);
-  expect(listed?.offers.map((o) => o.priceGrosze)).toEqual([5900, 7900]);
+  expect(listed?.sellerCount).toBe(2);
+  // The search shows the best offer; the card of the product has them all.
+  const prices = async () =>
+    (
+      await json<{ offers: { priceGrosze: number }[] }>(
+        await request.get('/v1/public/shop/products/' + card.id),
+      )
+    ).offers.map((o) => o.priceGrosze);
+  expect(await prices()).toEqual([5900, 7900]);
 
-  // A06: a changed legal profile must be reviewed again. The salon page below still works.
+  // Contact and return details keep offers live. A new legal name requires review.
   await page.goto('/pl/app/shop/settings');
   await page.getByRole('button', { name: 'Profil sprzedawcy' }).click();
   await expect(page.getByText('Weryfikacja · Zweryfikowany')).toBeVisible();
   await expect(page.getByText('Zezwolenia na sprzedaż · PL')).toBeVisible();
+  const warning = page.getByText(
+    'Po wysłaniu zmian oferty znikną z Market do ponownej weryfikacji.',
+  );
   await page.getByLabel('Adres do zwrotów z kodem pocztowym').fill('Polna 12, 00-001 Warszawa');
+  await page.getByLabel('Telefon kontaktowy').fill('+48555123456');
+  await page.getByLabel('E-mail kontaktowy').fill('contact@example.org');
+  await expect(warning).toHaveCount(0);
+  await page.getByRole('checkbox', { name: /Akceptuję otrzymaną/ }).check();
+  await page.getByRole('button', { name: 'Zapisz profil', exact: true }).click();
+  await expect(page.getByText('Profil zapisany.')).toBeVisible();
+  await expect(page.getByText('Weryfikacja · Zweryfikowany')).toBeVisible();
+  expect(await prices()).toEqual([5900, 7900]);
+  const name = page.getByLabel('Pełna nazwa firmy');
+  const original = await name.inputValue();
+  await name.fill('Studio Nova');
+  await expect(warning).toBeVisible();
+  await name.fill(original);
+  await expect(warning).toHaveCount(0);
+  await name.fill('Studio Nova');
+  await expect(warning).toBeVisible();
   await page.getByRole('checkbox', { name: /Akceptuję otrzymaną/ }).check();
   await page.getByRole('button', { name: 'Wyślij do weryfikacji' }).click();
   await expect(page.getByText('Weryfikacja · W trakcie')).toBeVisible();
-  const afterEdit = await json<typeof shop>(
-    await request.get('/v1/public/shop/products', { params: { q: EAN } }),
-  );
-  expect(afterEdit.products[0]?.offers.map((o) => o.priceGrosze)).toEqual([7900]);
+  expect(await prices()).toEqual([7900]);
 
   await desk.close();
 

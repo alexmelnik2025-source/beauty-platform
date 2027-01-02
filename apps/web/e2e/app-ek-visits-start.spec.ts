@@ -84,6 +84,7 @@ test('quick tab switches reuse visits and history at 320 px and 130% text', asyn
   expect(requests.sort()).toEqual([
     '/v1/client/appointments?scope=past',
     '/v1/client/appointments?scope=upcoming',
+    '/v1/client/market/favorites',
     '/v1/client/me',
     '/v1/client/me/summary',
     '/v1/client/waitlist',

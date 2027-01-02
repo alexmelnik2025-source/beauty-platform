@@ -20,6 +20,7 @@ const server: StaffAlertSettings = {
   syncFailure: false,
   lowStock: true,
   shopOrders: true,
+  newReviews: true,
   awaitingApproval: true,
   awaitingApprovalHours: 4,
   tillDifferenceGrosze: 0,

@@ -111,6 +111,8 @@ export const fi: Dict = {
     SMS_UNAVAILABLE: 'Tekstiviestikoodit eivät ole nyt käytettävissä. Valitse sähköposti.',
   },
   auth: {
+    resendVerification: 'Lähetä uudelleen',
+    verificationRequested: 'Pyyntö vastaanotettu. Tarkista sähköpostisi.',
     confirmEmail: 'Vahvista sähköposti',
     loginTitle: 'Salongin hallinta',
     loginLead: 'Kalenteri, asiakkaat ja nettivaraukset yhdessä paikassa.',
@@ -423,6 +425,7 @@ export const fi: Dict = {
     keep: 'Ei, pidä varaus',
   },
   reviews: {
+    disabled: 'Salonki on poistanut arvostelut käytöstä',
     yours: 'Arvostelusi',
     ask: 'Millainen käynti oli? Tekijä: {staff}',
     rating: 'Arvosana',

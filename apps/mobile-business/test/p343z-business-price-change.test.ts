@@ -31,6 +31,12 @@ function report(revenueGrosze: number, commissionPercent: number | null, commiss
     staff: [{ ...staff, revenueGrosze, commissionPercent, commissionGrosze }],
     tips: { staff: [] },
     payouts: [{ ...staff, payoutGrosze: commissionGrosze }],
+    amounts: {
+      turnoverGrosze: revenueGrosze,
+      commissionsGrosze: commissionGrosze,
+      tipsDueGrosze: 0,
+      payoutGrosze: commissionGrosze,
+    },
     ownerEarningsGrosze: revenueGrosze - commissionGrosze,
   };
 }

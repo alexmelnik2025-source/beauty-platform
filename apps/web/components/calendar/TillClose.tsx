@@ -276,7 +276,7 @@ function TillMovements({ base, view, currency, timeZone, onChange }: TillPartPro
   const rowText = (m: TillCloseView['movements'][number]) =>
     `${fill(m.kind === 'in' ? t.calendar.tillMoveInRow : t.calendar.tillMoveOutRow, {
       sum: money(m.amountGrosze),
-    })} · ${m.note}`;
+    })} · ${m.voucherRefund ? t.daySummary.voucher + ' · ' + t.vouchers.statusCancelled : m.note}`;
 
   return (
     <>
@@ -293,7 +293,7 @@ function TillMovements({ base, view, currency, timeZone, onChange }: TillPartPro
                 })}
                 )
               </span>{' '}
-              {m.voucherCode ? null : (
+              {m.voucherCode || m.voucherRefund ? null : (
                 <button
                   type="button"
                   className="btn btn--quiet btn--small"

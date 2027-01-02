@@ -18,11 +18,19 @@ import {
   ApiBearerAuth,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
   ApiProduces,
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
 import { CustomerViewsService } from '../audit-log/customer-views.service';
+import {
+  CustomerMergeService,
+  mergePreview,
+  mergeResult,
+  confirmMerge,
+  type Confirmation,
+} from './customer-merge.service';
 import { CurrentAuth } from '../auth/decorators';
 import { notFound } from '../common/app-exception';
 import { Idempotent } from '../common/idempotency.interceptor';
@@ -61,11 +69,13 @@ import {
   customerListSchema,
   customerSegmentsSchema,
   customerTagsSchema,
+  lastVisitSchema,
   myClientListSchema,
   visitCouponsSchema,
   visitPriceQuoteSchema,
   type CustomerSegmentsResponse,
   type CustomerTagsResponse,
+  type LastVisitResponse,
   type MyClientListResponse,
   type VisitPriceQuote,
 } from './booking.responses';
@@ -77,8 +87,10 @@ import {
   listAppointmentsSchema,
   listCustomersSchema,
   listMyClientsSchema,
+  noShowsPaidSchema,
   rescheduleSchema,
   setStatusSchema,
+  setVisitNoteSchema,
   updateCustomerSchema,
   visitPriceSchema,
   type ApproveInput,
@@ -90,6 +102,7 @@ import {
   type ListMyClientsQuery,
   type RescheduleInput,
   type SetStatusInput,
+  type SetVisitNoteInput,
   type UpdateCustomerInput,
   type VisitPriceQuery,
 } from './booking.schemas';
@@ -180,6 +193,40 @@ export class AppointmentsController {
     return this.appointments.get(m, auth.userId, locationId, appointmentId);
   }
 
+  @Get(':appointmentId/last-visit')
+  @ApiOperation({
+    summary: 'Last completed visit before this appointment, at this location',
+    description:
+      'Requires access to the full appointment. History with other specialists requires both viewClientHistory and viewClientNotes.',
+  })
+  @ApiZodResponse(lastVisitSchema)
+  lastVisit(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('appointmentId', uuid('Appointment')) appointmentId: string,
+  ): Promise<LastVisitResponse> {
+    return this.appointments.lastVisit(m, auth.userId, locationId, appointmentId);
+  }
+
+  @Put(':appointmentId/note')
+  @ApiOperation({
+    summary: 'Change the salon note on a completed visit (null or blank clears it)',
+    description:
+      'Send the appointment version. A change increments it and adds a history entry without the text. 409 NOT_COMPLETED or VERSION_CONFLICT.',
+  })
+  @ApiZodBody(setVisitNoteSchema)
+  @ApiZodResponse(appointmentDetailSchema)
+  setVisitNote(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('appointmentId', uuid('Appointment')) appointmentId: string,
+    @Body(new ZodValidationPipe(setVisitNoteSchema)) body: SetVisitNoteInput,
+  ): Promise<AppointmentDetailResponse> {
+    return this.appointments.setVisitNote(m, auth.userId, locationId, appointmentId, body);
+  }
+
   @Post(':appointmentId/reschedule')
   @HttpCode(HttpStatus.OK)
   @Idempotent()
@@ -209,6 +256,21 @@ export class AppointmentsController {
     @Body(new ZodValidationPipe(cancelSchema)) body: CancelInput,
   ): Promise<AppointmentDetailResponse> {
     return this.appointments.cancel(m, auth.userId, locationId, appointmentId, body);
+  }
+
+  @Post(':appointmentId/no-shows-paid')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Mark the missed visits on this booking as paid separately' })
+  @ApiZodBody(noShowsPaidSchema)
+  @ApiZodResponse(appointmentDetailSchema)
+  payNoShows(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('appointmentId', uuid('Appointment')) appointmentId: string,
+    @Body(new ZodValidationPipe(noShowsPaidSchema)) body: { version: number },
+  ): Promise<AppointmentDetailResponse> {
+    return this.appointments.payNoShows(m, auth.userId, locationId, appointmentId, body.version);
   }
 
   @Post(':appointmentId/approve')
@@ -443,6 +505,7 @@ export class CustomersController {
     private readonly customers: CustomersService,
     private readonly exporter: CustomersExportService,
     private readonly views: CustomerViewsService,
+    private readonly merges: CustomerMergeService,
   ) {}
 
   @Get()
@@ -579,6 +642,35 @@ export class CustomersController {
   @ApiZodResponse(customerSegmentsSchema)
   segments(@CurrentMembership() m: MembershipContext): Promise<CustomerSegmentsResponse> {
     return this.customers.segments(m);
+  }
+
+  @Get(':customerId/merge')
+  @RequireRoles('owner', 'manager')
+  @ApiParam({ name: 'orgId', type: String, format: 'uuid' })
+  @ApiOperation({ summary: 'Review phone-only and email cards with the same number' })
+  @ApiZodResponse(mergePreview)
+  previewMerge(
+    @CurrentMembership() m: MembershipContext,
+    @Param('customerId', uuid('Customer')) id: string,
+  ) {
+    return this.merges.preview(m, id);
+  }
+
+  @Post(':customerId/merge')
+  @HttpCode(HttpStatus.OK)
+  @Idempotent()
+  @RequireRoles('owner', 'manager')
+  @ApiParam({ name: 'orgId', type: String, format: 'uuid' })
+  @ApiOperation({ summary: 'Merge a reviewed pair into the card with email' })
+  @ApiZodBody(confirmMerge)
+  @ApiZodResponse(mergeResult)
+  merge(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('customerId', uuid('Customer')) id: string,
+    @Body(new ZodValidationPipe(confirmMerge)) input: Confirmation,
+  ) {
+    return this.merges.merge(m, auth.userId, id, input);
   }
 
   @Get(':customerId')

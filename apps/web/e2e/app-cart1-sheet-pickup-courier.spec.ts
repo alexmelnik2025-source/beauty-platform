@@ -198,11 +198,12 @@ for (const width of [320, 390]) {
           {
             locale: 'pl',
             items: [
-              { productId: 'sku0', quantity: 2 },
-              { productId: 'sku1', quantity: 1 },
+              { productId: 'sku0', quantity: 2, ...(courier && { expectedPriceGrosze: 3500 }) },
+              { productId: 'sku1', quantity: 1, ...(courier && { expectedPriceGrosze: 3500 }) },
             ],
             ...(courier
               ? {
+                  expectedShippingGrosze: 0,
                   name: 'Jan Nowak',
                   phone: '+48600100200',
                   street: 'Polna 2',

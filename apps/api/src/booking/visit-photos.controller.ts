@@ -20,6 +20,10 @@ import {
   ApiConsumes,
   ApiHeader,
   ApiOperation,
+  ApiParam,
+  ApiProduces,
+  ApiQuery,
+  ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
@@ -30,11 +34,16 @@ import { RateLimiterService } from '../common/rate-limiter.service';
 import type { AppRequest, AuthContext, MembershipContext } from '../common/request-context';
 import { CurrentMembership, MembershipGuard } from '../organizations/membership.guard';
 import {
+  resultPhotoListSchema,
+  resultPhotoSchema,
+  type ResultPhotoListResponse,
+  type ResultPhotoResponse,
   visitPhotoListSchema,
   visitPhotoSchema,
   type VisitPhotoListResponse,
   type VisitPhotoResponse,
 } from './visit-photos.responses';
+import { MAX_RESULT_PHOTOS, ResultPhotosService } from './result-photos.service';
 import { MAX_VISIT_PHOTOS, VisitPhotosService } from './visit-photos.service';
 
 const uuid = (what: string) => new ParseUUIDPipe({ exceptionFactory: () => notFound(what) });
@@ -59,6 +68,7 @@ const HoldTokenHeader = () =>
 export class PublicVisitPhotosController {
   constructor(
     private readonly photos: VisitPhotosService,
+    private readonly results: ResultPhotosService,
     private readonly limiter: RateLimiterService,
   ) {}
 
@@ -143,7 +153,25 @@ export class PublicVisitPhotosController {
     @Res() res: Response,
   ): Promise<void> {
     this.limiter.hit(`public:photo:ip:${req.ip}`, 1200, MINUTE);
-    const photo = await this.photos.file(photoId, exp, sig);
+    this.send(res, await this.photos.file(photoId, exp, sig));
+  }
+
+  @Get('result-photos/:photoId')
+  @ApiProduces('image/jpeg', 'image/png', 'image/webp')
+  @ApiResponse({ status: 200, schema: { type: 'string', format: 'binary' } })
+  @ApiOperation({ summary: 'Read one private result photo with its one-hour signature' })
+  async resultFile(
+    @Req() req: AppRequest,
+    @Param('photoId', uuid('Photo')) photoId: string,
+    @Query('exp') exp: string,
+    @Query('sig') sig: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    this.limiter.hit(`public:photo:ip:${req.ip}`, 1200, MINUTE);
+    this.send(res, await this.results.file(photoId, exp, sig));
+  }
+
+  private send(res: Response, photo: { contentType: string; data: Uint8Array }): void {
     res.setHeader('Content-Type', photo.contentType);
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -174,5 +202,67 @@ export class AppointmentPhotosController {
     @Param('appointmentId', uuid('Appointment')) appointmentId: string,
   ): Promise<VisitPhotoListResponse> {
     return this.photos.listForStaff(m, auth.userId, locationId, appointmentId);
+  }
+}
+
+@ApiTags('appointments')
+@ApiBearerAuth()
+@Controller('organizations/:orgId/locations/:locationId/appointments/:appointmentId/result-photos')
+@ApiParam({ name: 'orgId', type: String, format: 'uuid' })
+@UseGuards(MembershipGuard)
+export class ResultPhotosController {
+  constructor(private readonly photos: ResultPhotosService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'Private before/after photos for staff with full visit access' })
+  @ApiZodResponse(resultPhotoListSchema)
+  list(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('appointmentId', uuid('Appointment')) appointmentId: string,
+  ): Promise<ResultPhotoListResponse> {
+    return this.photos.list(m, auth.userId, locationId, appointmentId);
+  }
+
+  @Post()
+  @ApiOperation({
+    summary: `Add a private result photo (up to ${MAX_RESULT_PHOTOS} per visit)`,
+    description:
+      'Requires permission to change the visit and explicit consent. Without a key, repeating the same image and label returns the existing photo. 409 if full, withdrawn or expired.',
+  })
+  @ApiQuery({ name: 'label', enum: ['before', 'after'] })
+  @ApiQuery({
+    name: 'consent',
+    enum: ['true'],
+    description: 'The client agreed to store this result photo',
+  })
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description: 'One key per upload (8–100 letters, digits, - or _)',
+  })
+  @ImageBody()
+  @ApiZodResponse(resultPhotoSchema, HttpStatus.CREATED)
+  add(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('appointmentId', uuid('Appointment')) appointmentId: string,
+    @Req() req: AppRequest,
+  ): Promise<ResultPhotoResponse> {
+    return this.photos.add(m, auth.userId, locationId, appointmentId, req);
+  }
+
+  @Delete()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Withdraw consent for this visit and erase all its result photos' })
+  revoke(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('appointmentId', uuid('Appointment')) appointmentId: string,
+  ): Promise<void> {
+    return this.photos.revoke(m, auth.userId, locationId, appointmentId);
   }
 }

@@ -93,6 +93,12 @@ for (const [locale, language] of [
                 ...base,
                 scope: own && full ? 'own' : 'location',
                 totals: { ...base.totals, visits: full ? 1 : 0, revenueGrosze: value },
+                amounts: {
+                  turnoverGrosze: value,
+                  commissionsGrosze: 0,
+                  tipsDueGrosze: 0,
+                  payoutGrosze: 0,
+                },
                 ownerEarningsGrosze: value,
                 payouts: [],
                 series: Array.from(new Set([base.from, base.to]), (key) => ({

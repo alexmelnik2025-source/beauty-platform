@@ -1252,3 +1252,44 @@ it('does not allocate the same LOT piece to a visit and a Market order', async (
   await place(request).expect(201);
   expect(await holds()).toEqual([{ source: 'order', quantity: 1 }]);
 });
+
+it('blocks an expired local batch at the counter and visit without Market checks or partial writes', async () => {
+  const id = await batch('LOCAL', 2);
+  const key = { productId, sellerId, lotId: id };
+  const today = localToday(Date.now(), 'Europe/Warsaw');
+  await ctx.prisma.offerLotLabel.create({
+    data: { ...key, expiresOn: new Date(addDays(today, -1)) },
+  });
+  const { visit, url } = await makeVisit();
+  await ctx.prisma.appointment.update({ where: { id: visit.id }, data: { status: 'completed' } });
+  const sell = () =>
+    ctx
+      .http()
+      .post(url + '/products')
+      .set(owner.auth)
+      .send({ productId, quantity: 1 });
+  const counter = () =>
+    ctx
+      .http()
+      .post(base + '/counter-sales')
+      .set(owner.auth)
+      .set('Idempotency-Key', 'expired-sale')
+      .send({
+        paymentMethod: 'card',
+        items: [{ productId, quantity: 1, available: 5, unitPriceGrosze: 2500 }],
+      });
+  for (const request of [sell, counter]) {
+    expect((await request().expect(409)).body.error.code).toBe('LOT_EXPIRED');
+  }
+  expect(await ctx.prisma.counterSale.count()).toBe(0);
+  expect(await ctx.prisma.productSale.count()).toBe(0);
+  expect(await ctx.prisma.stockMovement.count({ where: { kind: 'sale' } })).toBe(0);
+  expect(
+    await ctx.prisma.stockBalance.findFirst({ where: { productId, lotId: id } }),
+  ).toMatchObject({ quantity: 2 });
+  await ctx.prisma.offerLotLabel.update({
+    where: { productId_sellerId_lotId: key },
+    data: { expiresOn: new Date(today), revision: { increment: 1 } },
+  });
+  await sell().expect(201);
+});

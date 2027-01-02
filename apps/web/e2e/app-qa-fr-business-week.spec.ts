@@ -281,7 +281,7 @@ async function openDay(page: Page, url: string, token: string, instant: string) 
 }
 
 async function performVisit(page: Page, outcome: Outcome) {
-  const visit = button(page, /Ewa Maj · EJ Cut$/);
+  const visit = button(page, /Ewa Maj · EJ Cut( · .+)?$/);
   await visit.click();
   const pickup = page.getByTestId('visit-to-hand');
   await expect(pickup.getByText(serum, { exact: true })).toBeVisible();

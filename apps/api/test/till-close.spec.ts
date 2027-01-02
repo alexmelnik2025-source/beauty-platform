@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { registeredResponseSchema } from '../src/common/openapi';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
@@ -5,6 +6,7 @@ import {
   createOrgWithLocation,
   createTestApp,
   expectError,
+  LOCATION,
   resetState,
   signUp,
   type SignedInUser,
@@ -31,8 +33,8 @@ const DAY = addDays(localToday(Date.now(), TZ), -1);
 /** That day at `hour`:00 salon time. */
 const at = (hour: number) => new Date(zonedToInstant(DAY, hour * 60, TZ)).toISOString();
 
-function walkIn(start: string, extra: Record<string, unknown> = {}) {
-  return ctx
+async function walkIn(start: string, extra: Record<string, unknown> = {}) {
+  const response = await ctx
     .http()
     .post(`${base}/appointments`)
     .set(owner.auth)
@@ -44,7 +46,15 @@ function walkIn(start: string, extra: Record<string, unknown> = {}) {
       alreadyHappened: true,
       allowOutsideHours: true,
       ...extra,
+    })
+    .expect(201);
+  // These past fixtures were already paid at the visit. A separate payment uses the real clock.
+  if (extra.paid)
+    await ctx.prisma.appointment.update({
+      where: { id: response.body.id },
+      data: { paidAt: new Date(start) },
     });
+  return response;
 }
 
 const till = (date = DAY, auth = owner.auth) =>
@@ -98,12 +108,127 @@ beforeEach(async () => {
   });
 });
 
+const history = (auth = owner.auth, date = DAY) =>
+  ctx.http().get(`${base}/reports/till-history`).query({ date }).set(auth);
+
+describe('N41 till history', () => {
+  const movement = { date: DAY, kind: 'in', amountGrosze: 2501, note: 'Change' };
+  const submit = () =>
+    ctx.http().post(`${base}/reports/till-movements`).set(owner.auth).send(movement);
+
+  it('rejects a 2501 movement without a retry key before writing anything', async () => {
+    expectError((await submit().expect(400)).body, 'VALIDATION_ERROR');
+    expect((await till().expect(200)).body.expectedCashGrosze).toBe(0);
+  });
+
+  it('keeps the original 2400 count and the 2501 recount with both cashiers', async () => {
+    const manager = await signUp(ctx, 'manager41@example.com', 'Ewa');
+    await ctx.prisma.membership.create({
+      data: {
+        userId: manager.userId,
+        organizationId: orgId,
+        role: 'manager',
+        locations: { create: { locationId } },
+      },
+    });
+    const first = (
+      await close({
+        date: DAY,
+        countedCashGrosze: 2400,
+        note: 'First',
+        nonCashChecked: true,
+      }).expect(200)
+    ).body.close;
+    await submit().set('Idempotency-Key', 'change-2501').expect(201);
+    const second = (
+      await close(
+        { date: DAY, countedCashGrosze: 2501, expectedClosedAt: first.closedAt },
+        manager.auth,
+      ).expect(200)
+    ).body.close;
+    expect(first).toMatchObject({
+      countedCashGrosze: 2400,
+      expectedCashGrosze: 0,
+      closedByName: 'Anna Właścicielka',
+    });
+    expect(second).toMatchObject({
+      countedCashGrosze: 2501,
+      expectedCashGrosze: 2501,
+      closedByName: 'Ewa',
+    });
+    const result = (await history(manager.auth).expect(200)).body;
+    expect(result.closes).toEqual([
+      { before: null, after: first },
+      { before: first, after: second },
+    ]);
+    expect((await history().expect(200)).body).toEqual(result);
+    expect(await ctx.prisma.tillCloseRevision.findMany()).toMatchObject([
+      {
+        closedByUserId: owner.userId,
+        countedCashGrosze: 2400,
+        nonCashChecked: true,
+        note: 'First',
+      },
+    ]);
+    const other = await ctx
+      .http()
+      .post(`/v1/organizations/${orgId}/locations`)
+      .set(owner.auth)
+      .send({ ...LOCATION, name: 'Other branch' })
+      .expect(201);
+    const path = `/v1/organizations/${orgId}/locations/${other.body.id}/reports/till-history`;
+    await ctx.http().get(path).query({ date: DAY }).set(manager.auth).expect(404);
+    expect(
+      (await ctx.http().get(path).query({ date: DAY }).set(owner.auth).expect(200)).body.closes,
+    ).toEqual([]);
+    await ctx.prisma.membership.deleteMany({
+      where: { userId: manager.userId, organizationId: orgId },
+    });
+    await history(manager.auth).expect(404);
+    expect((await history().expect(200)).body).toEqual(result);
+    expect((await history(owner.auth, addDays(DAY, -1)).expect(200)).body.closes).toEqual([]);
+  });
+
+  it('retains the removed 2501 movement but excludes it from cash and reminders', async () => {
+    const original = (await submit().set('Idempotency-Key', 'change-2501').expect(201)).body
+      .movements[0];
+    const removed = await ctx
+      .http()
+      .delete(`${base}/reports/till-movements/${original.id}`)
+      .set(owner.auth)
+      .expect(200);
+    expect(removed.body).toMatchObject({ expectedCashGrosze: 0, movements: [] });
+    expect((await till(addDays(DAY, 1)).expect(200)).body.unclosedDay).toBeNull();
+    expect(await ctx.prisma.tillMovement.findUnique({ where: { id: original.id } })).toMatchObject({
+      amountGrosze: 2501,
+      removedByUserId: owner.userId,
+      removedAt: expect.any(Date),
+    });
+    await close({ date: DAY, countedCashGrosze: 0 }).expect(200);
+    const report = await ctx
+      .http()
+      .get(`${base}/reports`)
+      .set(owner.auth)
+      .query({ from: DAY, to: DAY })
+      .expect(200);
+    expect(report.body.tillCloses.days).toMatchObject([{ cashInGrosze: 0, expectedCashGrosze: 0 }]);
+    expect((await history().expect(200)).body.removedMovements).toEqual([
+      {
+        before: original,
+        after: null,
+        removedByName: 'Anna Właścicielka',
+        removedAt: expect.any(String),
+      },
+    ]);
+  });
+});
+
 describe('till close (task 232)', () => {
   it('puts the counted cash beside what the cash visits of the day brought', async () => {
-    await walkIn(at(10), { paid: true, paymentMethod: 'cash' }).expect(201);
-    await walkIn(at(11), { paid: true, paymentMethod: 'cash' }).expect(201);
-    await walkIn(at(12), { paid: true, paymentMethod: 'card' }).expect(201);
-    await walkIn(at(13)).expect(201); // came, not paid yet
+    await walkIn(at(10), { paid: true, paymentMethod: 'cash' });
+    await walkIn(at(11), { paid: true, paymentMethod: 'cash' });
+    await walkIn(at(12), { paid: true, paymentMethod: 'card' });
+    await walkIn(at(13)); // came, not paid yet
 
     const before = await till().expect(200);
     const parsed = registeredResponseSchema('TillClose').safeParse(before.body);
@@ -171,6 +296,10 @@ describe('till close (task 232)', () => {
       const saved = results[winner]!.body.close;
       expect(saved).toMatchObject(counts[winner]!);
       expect(saved.closedAt).not.toBe(expectedClosedAt);
+      expect((await history().expect(200)).body.closes).toEqual([
+        ...(seen ? [{ before: null, after: seen }] : []),
+        { before: seen, after: saved },
+      ]);
       expect(await ctx.prisma.tillClose.findMany({ where: { locationId } })).toMatchObject([
         {
           ...counts[winner],
@@ -253,9 +382,9 @@ describe('till close (task 232)', () => {
   });
 
   it("the report lists the counted days of the period; not in a specialist's own report (tasks 233, 237, 553)", async () => {
-    await walkIn(at(10), { paid: true, paymentMethod: 'cash' }).expect(201);
+    await walkIn(at(10), { paid: true, paymentMethod: 'cash' });
     // Task 553: a BLIK visit that day — "Bez gotówki", not in the till.
-    await walkIn(at(12), { paid: true, paymentMethod: 'blik' }).expect(201);
+    await walkIn(at(12), { paid: true, paymentMethod: 'blik' });
     // Task 237: cash put in and taken out that day is shown beside the close.
     for (const [kind, amountGrosze] of [
       ['in', 5000],
@@ -265,6 +394,7 @@ describe('till close (task 232)', () => {
       await ctx
         .http()
         .post(`${base}/reports/till-movements`)
+        .set('Idempotency-Key', randomUUID())
         .set(owner.auth)
         .send({ date: DAY, kind, amountGrosze, note: 'Ruch' })
         .expect(201);
@@ -332,7 +462,12 @@ describe('till close (task 232)', () => {
 
 describe('cash put into or taken out of the till (task 236)', () => {
   const move = (body: Record<string, unknown>, auth = owner.auth) =>
-    ctx.http().post(`${base}/reports/till-movements`).set(auth).send(body);
+    ctx
+      .http()
+      .post(`${base}/reports/till-movements`)
+      .set('Idempotency-Key', randomUUID())
+      .set(auth)
+      .send(body);
 
   it("includes movements posted after reading yesterday's close in the salon time zone", async () => {
     await close({ date: DAY, countedCashGrosze: 0, expectedClosedAt: null }).expect(200);
@@ -374,7 +509,8 @@ describe('cash put into or taken out of the till (task 236)', () => {
     expect((await submit()).body.movements).toEqual([]);
     await move(body).set('Idempotency-Key', 'another-action').expect(201);
     await move(body).expect(201);
-    expect(await ctx.prisma.tillMovement.count({ where: { locationId } })).toBe(2);
+    expect(await ctx.prisma.tillMovement.count({ where: { locationId, removedAt: null } })).toBe(2);
+    expect(await ctx.prisma.tillMovement.count({ where: { locationId } })).toBe(3);
   });
 
   it('keeps retry keys separate across salons and accepts a new action after expiry', async () => {
@@ -424,11 +560,14 @@ describe('cash put into or taken out of the till (task 236)', () => {
         .toBe(2);
     });
     expect((await requests).map((r) => r.status).sort()).toEqual([200, 404]);
+    expect((await history().expect(200)).body.removedMovements).toMatchObject([
+      { before: { id, amountGrosze: 2000 }, after: null },
+    ]);
     expect((await till().expect(200)).body.expectedCashGrosze).toBe(0);
   });
 
   it('the till should hold the cash visits plus what was put in minus what was taken out', async () => {
-    await walkIn(at(10), { paid: true, paymentMethod: 'cash' }).expect(201); // 80,00
+    await walkIn(at(10), { paid: true, paymentMethod: 'cash' }); // 80,00
 
     const putIn = await move({
       date: DAY,
@@ -554,16 +693,23 @@ describe('the till as a CSV cash journal (task 238)', () => {
       });
 
   it('every cash put in or taken out and every close of the period, oldest first', async () => {
-    await walkIn(at(10), { paid: true, paymentMethod: 'cash' }).expect(201); // 80,00
+    await walkIn(at(10), { paid: true, paymentMethod: 'cash' }); // 80,00
     // Task 553: a card visit — "Bez gotówki" of the close, not in the till.
-    await walkIn(at(11), { paid: true, paymentMethod: 'card' }).expect(201);
+    await walkIn(at(11), { paid: true, paymentMethod: 'card' });
     const move = (body: Record<string, unknown>) =>
       ctx
         .http()
         .post(`${base}/reports/till-movements`)
+        .set('Idempotency-Key', randomUUID())
         .set(owner.auth)
         .send({ date: DAY, ...body })
         .expect(201);
+    const mistake = await move({ kind: 'out', amountGrosze: 1234, note: 'Removed' });
+    await ctx
+      .http()
+      .delete(`${base}/reports/till-movements/${mistake.body.movements[0].id}`)
+      .set(owner.auth)
+      .expect(200);
     await move({ kind: 'in', amountGrosze: 10_000, note: 'Reszta na początek' });
     await move({ kind: 'out', amountGrosze: 1550, note: '=Ręczniki; "Biedronka"' });
     await close({ date: DAY, countedCashGrosze: 15_000, note: 'Brak' }).expect(200);
@@ -625,10 +771,10 @@ describe('"Kasa nie została zamknięta" (task 239)', () => {
   it('names the latest earlier day with cash whose till was not counted', async () => {
     // Nothing yet; a visit paid by card is not cash.
     expect((await till(TODAY).expect(200)).body.unclosedDay).toBeNull();
-    await walkIn(at(9), { paid: true, paymentMethod: 'card' }).expect(201);
+    await walkIn(at(9), { paid: true, paymentMethod: 'card' });
     expect((await till(TODAY).expect(200)).body.unclosedDay).toBeNull();
 
-    await walkIn(at(10), { paid: true, paymentMethod: 'cash' }).expect(201);
+    await walkIn(at(10), { paid: true, paymentMethod: 'cash' });
     const today = await till(TODAY).expect(200);
     expect(registeredResponseSchema('TillClose').safeParse(today.body).error?.issues ?? []).toEqual(
       [],
@@ -641,6 +787,7 @@ describe('"Kasa nie została zamknięta" (task 239)', () => {
     await ctx
       .http()
       .post(`${base}/reports/till-movements`)
+      .set('Idempotency-Key', randomUUID())
       .set(owner.auth)
       .send({ date: addDays(DAY, -3), kind: 'in', amountGrosze: 5000, note: 'Reszta' })
       .expect(201);
@@ -659,7 +806,7 @@ describe('gift vouchers in the till (tasks 546–547)', () => {
     ctx.http().post(vouchers()).set(auth).send(body);
 
   it('separates mixed tender, a voucher, a card tip and a direct cash tip', async () => {
-    const visit = (await walkIn(at(10)).expect(201)).body;
+    const visit = (await walkIn(at(10))).body;
     const voucher = (await sell({ amountGrosze: 5000 }).expect(201)).body;
     await ctx
       .http()
@@ -683,7 +830,7 @@ describe('gift vouchers in the till (tasks 546–547)', () => {
         },
       })
       .expect(200);
-    const cash = (await walkIn(at(11)).expect(201)).body;
+    const cash = (await walkIn(at(11))).body;
     await ctx
       .http()
       .post(`${base}/appointments/${cash.id}/payment`)
@@ -694,7 +841,8 @@ describe('gift vouchers in the till (tasks 546–547)', () => {
         checkout: { method: 'cash', tipGrosze: 207, totalGrosze: 8207 },
       })
       .expect(200);
-    expect((await till().expect(200)).body).toMatchObject({
+    expect((await till(DAY).expect(200)).body.expectedCashGrosze).toBe(0);
+    expect((await till(addDays(DAY, 1)).expect(200)).body).toMatchObject({
       expectedCashGrosze: 10000,
       visitsProductsGrosze: 0,
       visitsVoucherGrosze: 5000,
@@ -717,9 +865,9 @@ describe('gift vouchers in the till (tasks 546–547)', () => {
   });
 
   it('a cash visit paid partly with a voucher expects only the rest in the till', async () => {
-    const visit = (await walkIn(at(10), { paid: true, paymentMethod: 'cash' }).expect(201)).body;
-    await walkIn(at(11), { paid: true, paymentMethod: 'cash' }).expect(201);
-    const card = (await walkIn(at(12), { paid: true, paymentMethod: 'card' }).expect(201)).body;
+    const visit = (await walkIn(at(10), { paid: true, paymentMethod: 'cash' })).body;
+    await walkIn(at(11), { paid: true, paymentMethod: 'cash' });
+    const card = (await walkIn(at(12), { paid: true, paymentMethod: 'card' })).body;
     const voucher = (await sell({ amountGrosze: 20_000 }).expect(201)).body;
     const pay = (appointmentId: string, amountGrosze: number) =>
       ctx
@@ -793,7 +941,8 @@ describe('gift vouchers in the till (tasks 546–547)', () => {
 
     const res = await till(today).expect(200);
     expect(res.body).toMatchObject({
-      vouchersCashGrosze: 10_000,
+      vouchersCashGrosze: 14_000,
+      cashOutGrosze: 4000,
       expectedCashGrosze: 10_000,
     });
     const closed = await close({ date: today, countedCashGrosze: 10_000 }).expect(200);
@@ -820,11 +969,11 @@ describe('"Inne płatności" — what the day brought not in cash (task 552)', (
     // Nothing yet.
     expect((await till().expect(200)).body.otherPayments).toEqual([]);
 
-    const card = (await walkIn(at(9), { paid: true, paymentMethod: 'card' }).expect(201)).body;
-    await walkIn(at(10), { paid: true, paymentMethod: 'card' }).expect(201);
-    await walkIn(at(11), { paid: true, paymentMethod: 'transfer' }).expect(201);
-    await walkIn(at(12), { paid: true, paymentMethod: 'cash' }).expect(201); // cash — not here
-    await walkIn(at(13)).expect(201); // not paid — not here
+    const card = (await walkIn(at(9), { paid: true, paymentMethod: 'card' })).body;
+    await walkIn(at(10), { paid: true, paymentMethod: 'card' });
+    await walkIn(at(11), { paid: true, paymentMethod: 'transfer' });
+    await walkIn(at(12), { paid: true, paymentMethod: 'cash' }); // cash — not here
+    await walkIn(at(13)); // not paid — not here
 
     // A card visit paid partly with a voucher: only the rest went through the terminal.
     const voucher = (await sell({ amountGrosze: 10_000 }).expect(201)).body;
@@ -863,7 +1012,7 @@ describe('"Inne płatności" — what the day brought not in cash (task 552)', (
     expect(res.body.visitsCashGrosze).toBe(8000);
   });
 
-  it('vouchers sold that day by card or BLIK; a cancelled one is left out', async () => {
+  it('vouchers sold that day by card or BLIK; a same-day refund offsets the sale', async () => {
     const today = localToday(Date.now(), TZ);
     await sell({ amountGrosze: 15_000, paymentMethod: 'blik' }).expect(201);
     await sell({ amountGrosze: 5000, paymentMethod: 'blik' }).expect(201);
@@ -879,7 +1028,7 @@ describe('"Inne płatności" — what the day brought not in cash (task 552)', (
         visits: 0,
         visitsGrosze: 0,
         productsGrosze: 0,
-        vouchers: 1,
+        vouchers: 1, // the one cancelled the same day was never sold
         vouchersGrosze: 7000,
         totalGrosze: 7000,
       },
@@ -898,7 +1047,7 @@ describe('"Inne płatności" — what the day brought not in cash (task 552)', (
   });
 
   it('"Sprawdzono z terminalem i kontem" is kept with the close; counting again replaces it (task 554)', async () => {
-    await walkIn(at(10), { paid: true, paymentMethod: 'card' }).expect(201);
+    await walkIn(at(10), { paid: true, paymentMethod: 'card' });
     const before = (await till().expect(200)).body;
     expect(before.close).toBeNull();
 
@@ -939,9 +1088,9 @@ describe('products sold at the visits are in the till of their way of paying (ta
   it('a cash visit with products: the till expects the products too; a card one — "Bez gotówki"', async () => {
     const pomade = await product('Pomada', 4500);
     const shampoo = await product('Szampon', 3000);
-    const cash = (await walkIn(at(9), { paid: true, paymentMethod: 'cash' }).expect(201)).body;
-    const card = (await walkIn(at(10), { paid: true, paymentMethod: 'card' }).expect(201)).body;
-    const unpaid = (await walkIn(at(11)).expect(201)).body;
+    const cash = (await walkIn(at(9), { paid: true, paymentMethod: 'cash' })).body;
+    const card = (await walkIn(at(10), { paid: true, paymentMethod: 'card' })).body;
+    const unpaid = (await walkIn(at(11))).body;
     await sell(cash.id, pomade, 2);
     await sell(card.id, shampoo);
     await sell(unpaid.id, shampoo); // not paid — in no till
@@ -974,7 +1123,7 @@ describe('products sold at the visits are in the till of their way of paying (ta
 
   it('a gift voucher pays the service, the products are still paid in cash', async () => {
     const pomade = await product('Pomada', 4500);
-    const visit = (await walkIn(at(9), { paid: true, paymentMethod: 'cash' }).expect(201)).body;
+    const visit = (await walkIn(at(9), { paid: true, paymentMethod: 'cash' })).body;
     await sell(visit.id, pomade);
     const voucher = (
       await ctx.http().post(`${base}/gift-vouchers`).set(owner.auth).send({ amountGrosze: 20_000 })
@@ -994,7 +1143,7 @@ describe('products sold at the visits are in the till of their way of paying (ta
 
   it('a "came" visit with products is not marked "Nie przyszedł" until they are removed (task 615b)', async () => {
     const pomade = await product('Pomada', 4500);
-    const visit = (await walkIn(at(9), { paid: true, paymentMethod: 'cash' }).expect(201)).body;
+    const visit = (await walkIn(at(9), { paid: true, paymentMethod: 'cash' })).body;
     const sale = (await sell(visit.id, pomade)).body.sales[0].id as string;
     const status = (version: number) =>
       ctx
@@ -1041,8 +1190,8 @@ describe('day summary', () => {
         .send({ displayName: 'Ola', serviceIds: [haircutId] })
         .expect(201)
     ).body;
-    const visit = (await walkIn(at(10), { paid: true, paymentMethod: 'cash' }).expect(201)).body;
-    await walkIn(at(11), { staffId: second.id, paid: true, paymentMethod: 'blik' }).expect(201);
+    const visit = (await walkIn(at(10), { paid: true, paymentMethod: 'cash' })).body;
+    await walkIn(at(11), { staffId: second.id, paid: true, paymentMethod: 'blik' });
     await ctx.prisma.appointment.update({
       where: { id: visit.id },
       data: {
@@ -1067,19 +1216,19 @@ describe('day summary', () => {
       ],
     });
     for (const [index, status] of (['cancelled', 'no_show', 'completed'] as const).entries()) {
-      const row = (await walkIn(at(13 + index), { paid: true, paymentMethod: 'cash' }).expect(201))
-        .body;
+      const row = (await walkIn(at(13 + index), { paid: true, paymentMethod: 'cash' })).body;
       await ctx.prisma.appointment.update({
         where: { id: row.id },
         data: status === 'completed' ? { paidAt: null } : { status },
       });
     }
-    const before = (await walkIn(at(17), { paid: true, paymentMethod: 'cash' }).expect(201)).body;
+    const before = (await walkIn(at(17), { paid: true, paymentMethod: 'cash' })).body;
     const midnight = new Date(at(0)).getTime();
     await ctx.prisma.appointment.update({
       where: { id: before.id },
       data: {
         startAt: new Date(midnight - 3600000),
+        paidAt: new Date(midnight - 1800000),
         endAt: new Date(midnight - 1800000),
         blockedUntil: new Date(midnight - 1800000),
       },
@@ -1134,8 +1283,8 @@ describe('day summary', () => {
       data: { commissionPermille: 455 },
     });
     // Kasia: 80 zł with a 0,55 zł discount and a 5 zł tip, a 45 zł pomade; and 80 zł more.
-    const first = (await walkIn(at(10), { paid: true, paymentMethod: 'cash' }).expect(201)).body;
-    await walkIn(at(11), { paid: true, paymentMethod: 'card' }).expect(201);
+    const first = (await walkIn(at(10), { paid: true, paymentMethod: 'cash' })).body;
+    await walkIn(at(11), { paid: true, paymentMethod: 'card' });
     await ctx.prisma.appointment.update({
       where: { id: first.id },
       data: {
@@ -1147,9 +1296,8 @@ describe('day summary', () => {
       },
     });
     // Ola: no commission set, a 2 zł tip.
-    const second = (
-      await walkIn(at(12), { staffId: ola.id, paid: true, paymentMethod: 'blik' }).expect(201)
-    ).body;
+    const second = (await walkIn(at(12), { staffId: ola.id, paid: true, paymentMethod: 'blik' }))
+      .body;
     await ctx.prisma.appointment.update({ where: { id: second.id }, data: { tipGrosze: 200 } });
 
     const report = (await summary().expect(200)).body;
@@ -1197,5 +1345,95 @@ describe('day summary', () => {
     const mine = (await summary(kasia.auth).expect(200)).body;
     expect(mine.staff).toEqual([withProducts.staff[0]]);
     expect(mine.ownerShareGrosze).toBeNull();
+  });
+});
+
+describe('N40 till days', () => {
+  const today = addDays(DAY, 1);
+  it('keeps revenue on the visit day and takes cash on the payment day', async () => {
+    const visit = (await walkIn(at(10))).body;
+    const saved = (await close({ date: DAY, countedCashGrosze: 0 }).expect(200)).body.close;
+    await ctx
+      .http()
+      .post(`${base}/appointments/${visit.id}/payment`)
+      .set(owner.auth)
+      .send({ version: visit.version, paid: true, method: 'cash' })
+      .expect(200);
+    expect((await till().expect(200)).body).toMatchObject({ expectedCashGrosze: 0, close: saved });
+    expect((await till(today).expect(200)).body).toMatchObject({
+      expectedCashGrosze: 8000,
+      unclosedDay: null,
+    });
+    expect((await till(addDays(today, 1)).expect(200)).body.unclosedDay).toBe(today);
+    for (const date of [DAY, today]) {
+      const summary = await ctx
+        .http()
+        .get(`${base}/reports/day-summary`)
+        .query({ date })
+        .set(owner.auth)
+        .expect(200);
+      expect(summary.body.totalGrosze).toBe(date === DAY ? 8000 : 0);
+    }
+  });
+
+  it('offsets a card refund on the cancellation day without touching cash or the sale day', async () => {
+    const vouchers = `${base}/gift-vouchers`;
+    const { id } = (
+      await ctx
+        .http()
+        .post(vouchers)
+        .set(owner.auth)
+        .send({ amountGrosze: 5001, paymentMethod: 'card' })
+        .expect(201)
+    ).body;
+    await ctx.prisma.giftVoucher.update({ where: { id }, data: { createdAt: new Date(at(23)) } });
+    await ctx.http().post(`${vouchers}/${id}/cancel`).set(owner.auth).expect(200);
+    for (const date of [DAY, today]) {
+      expect((await till(date).expect(200)).body).toMatchObject({
+        expectedCashGrosze: 0,
+        cashOutGrosze: 0,
+        movements: [],
+        otherPayments: [{ method: 'card', totalGrosze: date === DAY ? 5001 : -5001 }],
+      });
+    }
+  });
+
+  it('keeps the cash sale and records one protected payout of the unused balance on cancellation', async () => {
+    const vouchers = `${base}/gift-vouchers`;
+    const { id } = (
+      await ctx
+        .http()
+        .post(vouchers)
+        .set(owner.auth)
+        .send({ amountGrosze: 12345, paymentMethod: 'cash' })
+        .expect(201)
+    ).body;
+    await ctx.prisma.giftVoucher.update({ where: { id }, data: { createdAt: new Date(at(23)) } });
+    const saved = (await close({ date: DAY, countedCashGrosze: 12345 }).expect(200)).body.close;
+    await ctx
+      .http()
+      .post(`${vouchers}/${id}/redeem`)
+      .set(owner.auth)
+      .send({ amountGrosze: 2345 })
+      .expect(200);
+    const cancel = () => ctx.http().post(`${vouchers}/${id}/cancel`).set(owner.auth).expect(200);
+    await Promise.all([cancel(), cancel()]);
+    await cancel();
+    expect((await till().expect(200)).body).toMatchObject({
+      expectedCashGrosze: 12345,
+      close: saved,
+    });
+    const drawer = (await till(today).expect(200)).body;
+    expect(drawer).toMatchObject({
+      cashOutGrosze: 10000,
+      expectedCashGrosze: -10000,
+      movements: [{ kind: 'out', amountGrosze: 10000, voucherRefund: true }],
+    });
+    await ctx
+      .http()
+      .delete(`${base}/reports/till-movements/${drawer.movements[0].id}`)
+      .set(owner.auth)
+      .expect(404);
+    expect((await till(addDays(today, 1)).expect(200)).body.unclosedDay).toBe(today);
   });
 });

@@ -1,3 +1,4 @@
+import { openSql } from '../common/platform-access';
 import { likeText } from '../common/same-text';
 import { Prisma } from '../generated/prisma/client';
 import { MARKED, PLAIN, stemPattern, type OfferWord } from '../scheduling/search-words';
@@ -87,7 +88,7 @@ export function offerMatch(
   const level = words.length ? Prisma.sql`GREATEST(${each('l', ', ')})` : Prisma.sql`0`;
   return Prisma.sql`lo AS MATERIALIZED (
       SELECT l.id ${list(placeCols)} FROM location l
-      WHERE l.online_booking_enabled AND ${scope.location ?? Prisma.sql`true`}
+      WHERE l.online_booking_enabled AND ${openSql('booking')} AND ${scope.location ?? Prisma.sql`true`}
     ), st AS MATERIALIZED (
       SELECT sm.id, sm.location_id ${list(staffCols)}
       FROM staff_member sm JOIN lo ON lo.id = sm.location_id JOIN location l ON l.id = lo.id

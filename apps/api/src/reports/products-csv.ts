@@ -11,7 +11,14 @@
  */
 
 import type { PaymentMethod } from '../generated/prisma/client';
-import { amount, cell, reportTextCell, SALES_TAX, type CsvLocale } from './visits-csv';
+import {
+  amount,
+  cell,
+  paidWithVoucher,
+  reportTextCell,
+  SALES_TAX,
+  type CsvLocale,
+} from './visits-csv';
 
 export interface ProductsCsvLine {
   /** The visit's date and time in the salon's own time. */
@@ -29,6 +36,7 @@ export interface ProductsCsvLine {
   counterMethod?: PaymentMethod | null;
   /** The line's part of the sales tax of its bill; only for a whole salon in the USA. */
   salesTaxGrosze?: number;
+  counterVoucher?: boolean;
 }
 
 type Header = [
@@ -433,7 +441,18 @@ export function productsCsv(lines: ProductsCsvLine[], locale: CsvLocale, withCos
             ]
           : []),
         ...(withCounter
-          ? [l.counterMethod ? cell(COUNTER[locale].methods[l.counterMethod]) : '']
+          ? [
+              cell(
+                [
+                  l.counterVoucher ? paidWithVoucher(locale) : '',
+                  l.counterMethod && !(l.counterVoucher && l.counterMethod === 'other')
+                    ? COUNTER[locale].methods[l.counterMethod]
+                    : '',
+                ]
+                  .filter(Boolean)
+                  .join(' + '),
+              ),
+            ]
           : []),
         ...(withTax ? [amount(l.salesTaxGrosze ?? 0, locale)] : []),
       ].join(';'),

@@ -111,14 +111,25 @@ type Portion = { credit: Credit; amount: number };
 async function creditHistory(db: Prisma.TransactionClient, accountId: string) {
   const entries = await db.loyaltyTransaction.findMany({
     where: { accountId },
-    select: { id: true, type: true, points: true, expiresAt: true, reversesId: true },
+    select: {
+      id: true,
+      type: true,
+      points: true,
+      expiresAt: true,
+      reversesId: true,
+      originalAccountId: true,
+      dedupeKey: true,
+    },
     // UUIDv7 is assigned at insertion under the account lock. PostgreSQL's now() is
     // the transaction start, which can precede another writer that got the lock first.
     orderBy: { id: 'asc' },
   });
   const credits = new Map<string, Credit>();
   const payments = new Map<string, Portion[]>();
-  const active: Credit[] = [];
+  // Replay each wallet independently until its transfer. Combining the rows by date
+  // alone would let an old debit spend another card's earlier-expiring grant.
+  const wallets = new Map<string, Credit[]>();
+  let active: Credit[] = [];
   // Most credits arrive in deadline order. Insert restored credit back in its original place.
   function activate(credit: Credit) {
     let index = active.length;
@@ -149,6 +160,16 @@ async function creditHistory(db: Prisma.TransactionClient, accountId: string) {
 
   for (const entry of entries) {
     const { id, type, points, expiresAt, reversesId } = entry;
+    const wallet = entry.originalAccountId ?? accountId;
+    active = wallets.get(wallet) ?? [];
+    wallets.set(wallet, active);
+    if (entry.dedupeKey.startsWith('merge-out:')) continue;
+    if (entry.dedupeKey.startsWith('merge-in:')) {
+      const from = entry.dedupeKey.slice('merge-in:'.length);
+      for (const credit of wallets.get(from) ?? []) if (credit.remaining) activate(credit);
+      wallets.delete(from);
+      continue;
+    }
     if (type === 'reverse' && reversesId) {
       const original = credits.get(reversesId);
       if (original) {
@@ -241,6 +262,72 @@ export async function nextExpiry(
  */
 @Injectable()
 export class LoyaltyLedger {
+  /** Caller holds both customer rows and their visits. Lock balances before reading any of them. */
+  async mergeAccounts(
+    tx: Prisma.TransactionClient,
+    sourceId: string,
+    targetId: string,
+    actorUserId: string,
+  ) {
+    await tx.$queryRaw`SELECT id FROM loyalty_account
+      WHERE customer_id IN (${sourceId}::uuid, ${targetId}::uuid) ORDER BY id FOR UPDATE`;
+    const accounts = await tx.loyaltyAccount.findMany({
+      where: { customerId: { in: [sourceId, targetId] } },
+    });
+    for (const source of accounts.filter((a) => a.customerId === sourceId)) {
+      const target = accounts.find(
+        (a) =>
+          a.customerId === targetId &&
+          a.programId === source.programId &&
+          a.currency === source.currency,
+      );
+      if (!target) {
+        await tx.loyaltyAccount.update({
+          where: { id: source.id },
+          data: { customerId: targetId },
+        });
+        continue;
+      }
+      const updated = await tx.loyaltyAccount.update({
+        where: { id: target.id },
+        data: {
+          balance: { increment: source.balance },
+          lifetimeEarned: { increment: source.lifetimeEarned },
+          reservedGrosze: { increment: source.reservedGrosze },
+        },
+      });
+      // Both legs remain visible. Neither is a new grant or a purchase.
+      await tx.loyaltyTransaction.createMany({
+        data: [
+          {
+            accountId: source.id,
+            type: 'adjust',
+            points: -source.balance,
+            balanceAfter: 0,
+            actorUserId,
+            dedupeKey: 'merge-out:' + source.id,
+          },
+          {
+            accountId: target.id,
+            type: 'adjust',
+            points: source.balance,
+            balanceAfter: updated.balance,
+            actorUserId,
+            dedupeKey: 'merge-in:' + source.id,
+          },
+        ],
+      });
+      await tx.$executeRaw`UPDATE loyalty_transaction
+        SET original_account_id = coalesce(original_account_id, account_id), account_id = ${target.id}::uuid
+        WHERE account_id = ${source.id}::uuid`;
+      await tx.loyaltyCoupon.updateMany({
+        where: { accountId: source.id },
+        data: { accountId: target.id },
+      });
+      await tx.loyaltyAccount.delete({ where: { id: source.id } });
+    }
+  }
+
   /**
    * Cashback in hundredths of the branch's currency for a visit just marked as paid. Returns what was earned (0 = nothing,
    * also for every visit not booked in the client app — see `earnsLoyalty`).

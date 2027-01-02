@@ -138,6 +138,7 @@ export const enUS: American<Dictionary> = {
     hint: 'Tap a day to open its appointments.',
   },
   visit: {
+    cancelledBy: 'Who is canceling?',
     rebookOffer: {
       send: 'Offer a new time',
       hint: 'The client gets an email “Book a new date” with the booking link.',
@@ -626,6 +627,7 @@ export const enUS: American<Dictionary> = {
   history: {
     hint: 'Who changed services, the team, schedules, permissions, clients, the loyalty program and settings, and when. Changes to appointments are in each appointment’s history.',
     actions: {
+      'visits.exported': 'Appointments file downloaded',
       'counter_sale.created': 'Sale without an appointment',
       'counter_sale.cancelled': 'Sale without an appointment canceled',
       'loyalty.program.updated': 'Loyalty program changed',

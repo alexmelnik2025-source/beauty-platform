@@ -586,10 +586,23 @@ describe('N-PUSH staff web push edge cases', () => {
       expect(await send(2, {})).toBe(1);
     });
 
+    it('withholds a queued statement after earnings access is revoked', async () => {
+      const { userId } = salon.kasia;
+      await subscribe(salon.kasia.auth, endpoint);
+      await change(userId, { permissionOverrides: { viewOwnEarnings: true } });
+      await queue(userId, 'statement.monthly', {
+        statement: { month: '2026-11', currency: 'PLN', payoutGrosze: 3200 },
+      });
+      await change(userId, { permissionOverrides: {} });
+      await deliverPush(ctx);
+      expect(ctx.push.sent).toEqual([]);
+    });
+
     it('nothing about a salon the person was taken off, in the same organization', async () => {
       const { userId } = salon.kasia;
       await subscribe(salon.kasia.auth, endpoint);
       await subscribe(salon.manager.auth, `${endpoint}-manager`);
+      await change(userId, { permissionOverrides: { viewOwnEarnings: true } });
       const news = async () => {
         await queue(userId, 'summary.morning', { staffName: 'Kasia', summary: { visits: 3 } });
         await queue(userId, 'statement.monthly', {

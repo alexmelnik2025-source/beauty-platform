@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { auditLogSchema } from '../src/audit-log/audit-log.service';
 import { registeredResponseSchema } from '../src/common/openapi';
 import { occupancy } from '../src/reports/occupancy';
 import { cancelNotice, discounts, leadTime } from '../src/reports/reports.service';
@@ -282,6 +283,33 @@ describe('report access and salon dates (E055)', () => {
         if (user === kasiaUser && status === 200) expect(result.text).not.toContain('Ola');
       }
     }
+    // Only the four successful visits downloads above, including the two header-only files.
+    const downloads = await ctx.prisma.auditLog.findMany({
+      where: { action: 'visits.exported' },
+      select: {
+        organizationId: true,
+        actorUserId: true,
+        entityType: true,
+        entityId: true,
+        metadata: true,
+      },
+    });
+    const entry = (actorUserId: string, entityId: string, count: number) => ({
+      organizationId: orgId,
+      actorUserId,
+      entityType: 'location',
+      entityId,
+      metadata: { ...period, count },
+    });
+    expect(downloads).toHaveLength(4);
+    expect(downloads).toEqual(
+      expect.arrayContaining([
+        entry(owner.userId, locationId, 1),
+        entry(owner.userId, secondId, 0),
+        entry(manager.userId, locationId, 1),
+        entry(kasiaUser.userId, locationId, 0),
+      ]),
+    );
   }, 20_000);
 
   it('refuses writes to unassigned and foreign locations before changing anything', async () => {
@@ -1885,6 +1913,96 @@ describe('salon report', () => {
     expect(rows.at(-1)).toBe('Total;300;300;30300.00;;15150.00;0.00;;0.00;0.00;15150.00');
   });
 
+  it('keeps the previous product payout and statement after a change from 10% to 20%', async () => {
+    const first = today.slice(0, 7) + '-01';
+    const previous = addDays(first, -1);
+    await ctx.prisma.membership.update({
+      where: { id: kasiaMembershipId },
+      data: { permissionOverrides: { viewOwnEarnings: true } },
+    });
+    await ctx.prisma.staffMember.update({
+      where: { id: kasiaId },
+      data: { productCommissionPermille: 100 },
+    });
+    for (const date of [previous, first]) {
+      const appointmentId = await visit({ date, status: 'completed', paid: true });
+      await ctx.prisma.productSale.create({
+        data: { locationId, appointmentId, name: 'Oil', quantity: 1, unitPriceGrosze: 10000 },
+      });
+    }
+    const payout = async (from: string, to = from) =>
+      (await report(owner.auth, { from, to }).expect(200)).body.payouts[0];
+    const set = (productCommissionPercent: number) =>
+      ctx
+        .http()
+        .put(base + '/reports/commissions/' + kasiaId)
+        .set(owner.auth)
+        .send({ productCommissionPercent })
+        .expect(200);
+    const past = {
+      productCommissionPercent: 10,
+      productCommissionGrosze: 1000,
+      payoutGrosze: 1000,
+    };
+    const current = {
+      productCommissionPercent: 20,
+      productCommissionGrosze: 2000,
+      payoutGrosze: 2000,
+    };
+    expect(await payout(previous)).toMatchObject(past);
+    await set(20);
+    expect(await payout(previous)).toMatchObject(past);
+    expect(await payout(first)).toMatchObject(current);
+    expect(await payout(previous, first)).toMatchObject({
+      productCommissionPercent: null,
+      productCommissionGrosze: 3000,
+      payoutGrosze: 3000,
+    });
+    for (const [date, amounts] of [
+      [previous, past],
+      [first, current],
+    ] as const) {
+      const statement = await ctx
+        .http()
+        .get(base + '/my-statement')
+        .set(kasiaUser.auth)
+        .query({ month: date.slice(0, 7) })
+        .expect(200);
+      expect(statement.body).toMatchObject(amounts);
+      const day = await ctx
+        .http()
+        .get(base + '/reports/day-summary')
+        .set(kasiaUser.auth)
+        .query({ date })
+        .expect(200);
+      expect(day.body.staff).toMatchObject([amounts]);
+    }
+    const csv = await ctx
+      .http()
+      .get(base + '/reports/payout-csv')
+      .set(owner.auth)
+      .query({ from: previous, to: first, locale: 'en' })
+      .expect(200);
+    expect(csv.text).toContain(';200.00;;30.00;0.00;30.00');
+    await set(0);
+    const analysis = await ctx
+      .http()
+      .get(base + '/my-analysis')
+      .set(kasiaUser.auth)
+      .expect(200);
+    expect(analysis.body.previous.productsGrosze).toBe(1000);
+    expect(analysis.body.current.productsGrosze).toBeNull();
+    expect(await payout(first)).toMatchObject({ productCommissionPercent: 0, payoutGrosze: 0 });
+    await ctx.prisma.membership.delete({ where: { id: kasiaMembershipId } });
+    await report(kasiaUser.auth, { from: previous, to: first }).expect(404);
+    await ctx
+      .http()
+      .get(base + '/my-statement')
+      .set(kasiaUser.auth)
+      .query({ month: previous.slice(0, 7) })
+      .expect(404);
+  });
+
   it('preserves the previous month when a refunded payment is restored after a rate change', async () => {
     const first = today.slice(0, 7) + '-01';
     const previous = addDays(first, -1);
@@ -1905,13 +2023,17 @@ describe('salon report', () => {
         .http()
         .post(base + '/appointments/' + id + '/payment')
         .set(owner.auth)
-        .send({ version, paid, ...(paid ? { method: 'card' } : {}) })
+        .send({ version, paid, ...(paid ? { method: 'card' } : { reason: 'Korekta' }) })
         .expect(200);
     expect(await paidOut()).toBe(3200);
     const refunded = await payment(1, false);
-    expect(await paidOut()).toBe(0);
+    expect(await paidOut()).toBe(3200);
+    const current = async () =>
+      (await report(owner.auth, { from: today, to: today }).expect(200)).body;
+    expect((await current()).totals.revenueGrosze).toBe(-8000);
     await set(45.5);
     await payment(refunded.body.version, true);
+    expect((await current()).totals.revenueGrosze).toBe(0);
     expect(await paidOut()).toBe(3200);
   });
 
@@ -2351,7 +2473,7 @@ describe('salon report', () => {
         .send({ name: 'Koloryzacja', durationMinutes: 60, priceGrosze: 20000 })
         .expect(201)
     ).body.id as string;
-    const d1 = addDays(today, -3);
+    const d1 = thisMonth();
     const sold = await visit({ date: d1, status: 'completed', paid: true, tipGrosze: 1000 });
     await visit({ date: d1, status: 'completed', paid: true, discountGrosze: 1000 });
     await visit({
@@ -4024,6 +4146,43 @@ describe('salon report', () => {
     const other = await signUp(ctx, 'other@example.com');
     await createOrgWithLocation(ctx, other, 'Other');
     await csv({}, other.auth).expect(404);
+  });
+
+  it('logs only the exported visits and keeps the actor after team removal', async () => {
+    await visit({ date: from, status: 'completed' });
+    await visit({ date: today, staffId: olaId, status: 'confirmed' });
+    const download = () =>
+      ctx
+        .http()
+        .get(`${base}/reports/visits-csv`)
+        .set(kasiaUser.auth)
+        .query({ from, to: today, locale: 'en' });
+    await download().expect(403);
+    await ctx.prisma.membership.update({
+      where: { id: kasiaMembershipId },
+      data: { permissionOverrides: { viewOwnEarnings: true } },
+    });
+    const file = await download().expect(200);
+    expect(file.text).toContain('Jan Nowak');
+    expect(file.text).not.toContain('Ola');
+    const org = `/v1/organizations/${orgId}`;
+    await ctx.http().delete(`${org}/members/${kasiaMembershipId}`).set(owner.auth).expect(204);
+    await download().expect(404);
+
+    const metadata = { from, to: today, count: 1 };
+    const rows = await ctx.prisma.auditLog.findMany({ where: { action: 'visits.exported' } });
+    expect(rows.map((r) => r.metadata)).toEqual([metadata]);
+    const log = await ctx.http().get(`${org}/audit-log`).set(owner.auth).expect(200);
+    const { items } = auditLogSchema.parse(log.body);
+    const events = items.filter((item) => item.action === 'visits.exported');
+    expect(events).toMatchObject([
+      {
+        actor: { id: kasiaUser.userId },
+        entityId: locationId,
+        visitExport: metadata,
+      },
+    ]);
+    expect(JSON.stringify(events)).not.toContain('Jan Nowak');
   });
 
   it('every visit of the period as CSV for the accountant, without client contacts', async () => {

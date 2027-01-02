@@ -1,3 +1,4 @@
+import { channelOpen, publicationAllowed } from '../common/platform-access';
 import {
   HttpStatus,
   Inject,
@@ -6,6 +7,7 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
+import { CancellationGuardService } from '../cancellation-guard/cancellation-guard.service';
 import { safeError } from '../common/safe-error';
 import { AppException, notFound } from '../common/app-exception';
 import { generateToken, hashToken } from '../common/crypto';
@@ -16,10 +18,10 @@ import { APP_CONFIG, type AppConfig } from '../config/config';
 import type { Location, Prisma, WaitlistEntry } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { AvailabilityService } from '../scheduling/availability.service';
+import { AvailabilityService, type AvailabilityResponse } from '../scheduling/availability.service';
 import { PublicBookingService } from '../booking/public-booking.service';
 import { keepAccount } from '../client/client-session';
-import { addDays, instantToLocal, localToday } from '../scheduling/time';
+import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
 import type {
   ClientWaitlistEntryResponse,
   ClientWaitlistResponse,
@@ -67,9 +69,14 @@ const TIMES_IN_EMAIL = 6;
 
 const toDate = (date: string): Date => new Date(`${date}T00:00:00.000Z`);
 const fromDate = (date: Date): string => date.toISOString().slice(0, 10);
-type Free = { start: string; time: string; staffIds: string[] };
-type OwnDurations = Awaited<ReturnType<AvailabilityService['ownDurations']>>;
-type Queue = (WaitlistEntry & { location: Location })[];
+type Free = AvailabilityResponse['slots'][number];
+type Group = {
+  slots: Free[];
+  duration: number;
+  own: Awaited<ReturnType<AvailabilityService['ownDurations']>>;
+};
+type QueueEntry = WaitlistEntry & { location: Location };
+class StaleOffer extends Error {}
 const windowOf = (e: Window) => ({
   windowFrom: e.windowFrom === null ? null : timeOfDay(e.windowFrom),
   windowTo: e.windowTo === null ? null : timeOfDay(e.windowTo),
@@ -179,6 +186,7 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
     private readonly access: LocationAccessService,
     private readonly audit: AuditService,
     private readonly booking: PublicBookingService,
+    private readonly guard: CancellationGuardService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -261,12 +269,13 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
 
     const date = toDate(input.date);
     return this.prisma.$transaction(async (tx) => {
+      if (!(await publicationAllowed(tx, location.id, 'booking'))) throw notFound('Salon');
       if (input.signedIn) await keepAccount(tx, input.email);
       // Serialize all days for this email at this salon, including the last free place.
       const key = `waitlist:${location.id}:${input.email}`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
       const active = {
-        in: ['waiting', 'offered'],
+        in: ['waiting', 'notified', 'offered'],
       } satisfies Prisma.WaitlistEntryWhereInput['status'];
       const same = await tx.waitlistEntry.findFirst({
         where: {
@@ -448,7 +457,7 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
         entry.offerExpiresAt &&
         entry.offerExpiresAt.getTime() <= now
       ) {
-        await this.expireOffers(now);
+        await this.letGo(entry, 'missed');
         throw offerGone();
       }
       await this.takeOffer(entry, input, inApp);
@@ -579,204 +588,256 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
     return toSalon(fresh, location.timezone);
   }
 
-  /**
-   * Checks the waiting list from today on. Offers that were not answered in time are let go: the
-   * held time goes back and (owner 08.12.2026) the client stays on the list for other times. Then,
-   * for each salon, service, specialist and day where the booking page shows a free time, the
-   * clients waiting for it are served in the order they asked, each only with the free times
-   * inside their own "od – do" and never a time they already let go:
-   * - a client whose time is held (`holdMinutesFor` > 0) gets the earliest such time held for
-   *   them and one email + push to confirm or decline it (task 164, owner 08.12.2026);
-   * - otherwise (the salon holds nothing and the client is not signed in and has no window) they
-   *   get one email with the free times (task 50).
-   * A time held or told to someone earlier in the queue is not given to someone later.
-   * Returns how many clients were offered or told something.
-   */
+  /** Page past full days and clients who have reached their limit. */
+  private async *queue(now: number): AsyncGenerator<QueueEntry> {
+    const size = 2000;
+    let cursor: string | undefined;
+    for (;;) {
+      const entries: QueueEntry[] = await this.prisma.waitlistEntry.findMany({
+        where: {
+          status: { in: ['waiting', 'notified'] },
+          location: channelOpen('booking'),
+          date: { gte: toDate(addDays(fromDate(new Date(now)), -1)) },
+        },
+        include: { location: true },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: size,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      });
+      yield* entries;
+      if (entries.length < size) return;
+      cursor = entries[entries.length - 1]!.id;
+    }
+  }
+
+  /** Walk one FIFO queue. Groups share availability calculations, never priority. */
   async sweep(now = Date.now()): Promise<number> {
-    await this.expireOffers(now);
-    const entries = await this.prisma.waitlistEntry.findMany({
-      where: {
-        status: 'waiting',
-        date: { gte: toDate(addDays(fromDate(new Date(now)), -1)) },
-      },
+    // A salon may have changed a rule while a client was deciding.
+    const open = await this.prisma.waitlistEntry.findMany({
+      where: { status: 'offered' },
       include: { location: true },
-      orderBy: { createdAt: 'asc' },
-      take: 2000,
     });
-    // One availability check per salon, service, specialist and day.
-    const groups = new Map<string, Queue>();
-    for (const e of entries) {
-      // No overnight reservations, even for imminent starts. Recompute from live slots at 08:00.
-      if (!canSendWaitlist(now, e.location.timezone)) continue;
-      const key = `${e.locationId}|${e.serviceId}|${e.staffId ?? ''}|${fromDate(e.date)}`;
-      groups.set(key, [...(groups.get(key) ?? []), e]);
+    for (const entry of open) {
+      if (
+        !entry.offerExpiresAt ||
+        entry.offerExpiresAt.getTime() <= now ||
+        !(await this.guard.canOfferWaitlist(entry))
+      ) {
+        await this.lapse(entry);
+      }
     }
+
+    const availability = new Map<string, Group | null>();
+    const told = new Map<string, { start: number; end: number }[]>();
     let served = 0;
-    const later: { group: Queue; slots: Free[]; duration: number; own: OwnDurations }[] = [];
-    for (const group of groups.values()) {
-      const first = group[0]!;
-      const date = fromDate(first.date);
-      if (!first.location.onlineBookingEnabled) continue;
-      if (date < localToday(now, first.location.timezone)) continue;
-      let slots: Free[];
-      try {
-        const free = await this.availability.forPublic(
-          first.location,
-          { serviceId: first.serviceId, staffId: first.staffId ?? undefined, from: date, to: date },
-          { now },
+    for (const urgent of [true, false])
+      for await (const entry of this.queue(now)) {
+        const { location, serviceId, staffId } = entry;
+        const date = fromDate(entry.date);
+        if (!location.onlineBookingEnabled || date < localToday(now, location.timezone)) continue;
+        // No overnight reservations, even for imminent starts. Recompute from live slots at 08:00.
+        if (!canSendWaitlist(now, location.timezone)) continue;
+        const key = `${location.id}|${serviceId}|${staffId ?? ''}|${date}`;
+        let free = availability.get(key);
+        if (free === undefined) {
+          try {
+            const { slots } = await this.availability.forPublic(
+              location,
+              { serviceId, staffId: staffId ?? undefined, from: date, to: date },
+              { now },
+            );
+            const service = await this.prisma.service.findUniqueOrThrow({
+              where: { id: serviceId },
+              select: { durationMinutes: true },
+            });
+            const own = await this.availability.ownDurations(serviceId);
+            free = { slots, duration: service.durationMinutes, own };
+          } catch {
+            free = null; // The service or specialist may no longer be available.
+          }
+          availability.set(key, free);
+        }
+        if (!free) continue;
+        const { duration, own } = free;
+        const endOf = (start: number, id: string) => start + (own.get(id) ?? duration) * 60_000;
+        const passed = new Set(entry.passedStarts.map((d) => d.getTime()));
+        const fits = inWindow(entry, free.slots, duration, own).filter(
+          (s) => Date.parse(s.start) > now && !passed.has(Date.parse(s.start)),
         );
-        slots = free.slots.filter((slot) => Date.parse(slot.start) > now);
-      } catch {
-        continue; // The service or specialist is gone: nothing will free up.
+        if (entry.status === 'notified') {
+          // Keep the original place in line. Once the advertised times disappear, even
+          // the same start can be announced again if a later cancellation frees it.
+          const announced = new Set(entry.notifiedStarts.map((d) => d.getTime()));
+          if (fits.some((s) => !announced.size || announced.has(Date.parse(s.start)))) continue;
+          const reset = await this.prisma.waitlistEntry.updateMany({
+            where: { id: entry.id, status: 'notified', notifiedAt: entry.notifiedAt },
+            data: { status: 'waiting', notifiedStarts: [] },
+          });
+          if (!reset.count) continue;
+        }
+        // First those with a start in the next hours, each time still to its oldest entry.
+        const imminent = (slot: Free) => urgentWaitlistStart(Date.parse(slot.start), now);
+        if (fits.some(imminent) !== urgent) continue;
+        if (!fits.length || !(await this.guard.canOfferWaitlist(entry))) continue;
+        const minutes = holdMinutesFor(entry);
+        if (minutes > 0) {
+          const slots = (urgent ? fits.filter(imminent) : fits)
+            .map((slot) => {
+              const start = Date.parse(slot.start);
+              const staffIds = slot.staffIds.filter(
+                (id) => !told.get(id)?.some((t) => t.start < endOf(start, id) && t.end > start),
+              );
+              return { ...slot, staffIds };
+            })
+            .filter((s) => s.staffIds.length);
+          if (!slots.length || !(await this.belowLimit(this.prisma, entry, now))) continue;
+          if (await this.offer(entry, slots, minutes, now)) {
+            // A hold can overlap different starts, services and specialist preferences.
+            availability.clear();
+            served++;
+          }
+        } else {
+          const slots = fits.slice(0, TIMES_IN_EMAIL);
+          if (await this.tell(entry, slots, now)) {
+            for (const slot of slots) {
+              const start = Date.parse(slot.start);
+              for (const id of slot.staffIds)
+                told.set(id, [...(told.get(id) ?? []), { start, end: endOf(start, id) }]);
+            }
+            served++;
+          }
+        }
       }
-      if (slots.length === 0) continue;
-      const service = await this.prisma.service.findUniqueOrThrow({
-        where: { id: first.serviceId },
-        select: { durationMinutes: true },
-      });
-      const own = await this.availability.ownDurations(first.serviceId);
-      // Serve imminent starts first without changing the order of clients in a queue.
-      if (slots.some((slot) => urgentWaitlistStart(Date.parse(slot.start), now))) {
-        served += await this.serve(group, slots, service.durationMinutes, own, now);
-      } else {
-        later.push({ group, slots, duration: service.durationMinutes, own });
-      }
-    }
-    for (const { group, slots, duration, own } of later) {
-      served += await this.serve(group, slots, duration, own, now);
-    }
     return served;
   }
 
-  private async serve(
-    group: Queue,
-    slots: Free[],
-    duration: number,
-    own: OwnDurations,
+  /** Count notices across entries, including declined, expired and cancelled ones. */
+  private async belowLimit(tx: Prisma.TransactionClient, entry: QueueEntry, now: number) {
+    const zone = entry.location.timezone;
+    const since = new Date(zonedToInstant(localToday(now, zone), 0, zone));
+    // Signed-in clients have their own confirmed email even if they share a phone.
+    const contacts: Prisma.WaitlistEntryWhereInput[] = [{ email: entry.email }];
+    if (!entry.signedIn && entry.phone) contacts.push({ phone: entry.phone, signedIn: false });
+    const recent = await tx.waitlistEntry.findMany({
+      where: {
+        OR: contacts,
+        notifiedAt: { gte: since },
+      },
+      select: { previousNotifiedAt: true },
+      take: 2,
+    });
+    const previous = recent[0]?.previousNotifiedAt;
+    return recent.length < 2 && (!previous || previous < since);
+  }
+
+  /** Serialize both delivery modes and all queues for the same recipient. */
+  private async markNotified(
+    tx: Prisma.TransactionClient,
+    entry: QueueEntry,
     now: number,
-  ): Promise<number> {
-    let served = 0;
-    // Starts held this round (nobody else gets them) and told (no one later holds them).
-    const held = new Set<string>();
-    const told = new Set<string>();
-    for (const entry of group) {
-      const passed = new Set(entry.passedStarts.map((d) => d.getTime()));
-      const fits = inWindow(entry, slots, duration, own).filter(
-        (s) => !held.has(s.start) && !passed.has(Date.parse(s.start)),
-      );
-      const minutes = holdMinutesFor(entry);
-      if (minutes > 0) {
-        const start = await this.offer(
-          entry,
-          fits.filter((s) => !told.has(s.start)),
-          minutes,
-          now,
-        );
-        if (start) {
-          held.add(start);
-          served += 1;
-        }
-      } else if (fits.length > 0) {
-        const times = fits.map((s) => s.time).slice(0, TIMES_IN_EMAIL);
-        if (await this.tell(entry, times, now)) {
-          for (const s of fits) told.add(s.start);
-          served += 1;
-        }
-      }
+    data: Prisma.WaitlistEntryUpdateManyMutationInput,
+  ): Promise<boolean> {
+    for (const contact of [entry.email, entry.signedIn ? null : entry.phone]) {
+      if (!contact) continue;
+      const key = `waitlist:notice:${contact}`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
     }
-    return served;
+    if (!(await this.belowLimit(tx, entry, now))) return false;
+    const marked = await tx.waitlistEntry.updateMany({
+      where: {
+        id: entry.id,
+        status: 'waiting',
+        notifiedAt: entry.notifiedAt,
+        windowFrom: entry.windowFrom,
+        windowTo: entry.windowTo,
+      },
+      data: { ...data, notifiedAt: new Date(now), previousNotifiedAt: entry.notifiedAt },
+    });
+    return marked.count === 1;
   }
 
-  /** Task 50 (nothing is held): one email with the free times inside the client's window. */
-  private async tell(entry: WaitlistEntry, times: string[], now: number): Promise<boolean> {
+  private async tell(entry: QueueEntry, slots: Free[], now: number): Promise<boolean> {
     return this.prisma.$transaction(async (tx) => {
-      const marked = await tx.waitlistEntry.updateMany({
-        where: { id: entry.id, status: 'waiting' },
-        data: { status: 'notified', notifiedAt: new Date(now) },
+      const marked = await this.markNotified(tx, entry, now, {
+        status: 'notified',
+        notifiedStarts: slots.map((s) => new Date(s.start)),
       });
-      if (marked.count !== 1) return false;
-      await this.enqueue(tx, WAITLIST_FREE, { entryId: entry.id, times });
+      if (!marked) return false;
+      await this.enqueue(
+        tx,
+        WAITLIST_FREE,
+        {
+          entryId: entry.id,
+          times: slots.map((s) => s.time),
+          notifiedAt: now,
+        },
+        String(now),
+      );
       return true;
     });
   }
 
-  /**
-   * Holds the earliest of `slots` that is still free for `entry` and sends the offer (email and,
-   * owner 08.12.2026, a push to the client app). Returns the held start, null when none was free.
-   */
+  /** A stale entry or a concurrent offer rolls back the hold and the message together. */
   private async offer(
-    entry: WaitlistEntry & { location: Location },
+    entry: QueueEntry,
     slots: Free[],
     minutes: number,
     now: number,
-  ): Promise<string | null> {
+  ): Promise<boolean> {
     for (const slot of slots) {
-      const hold = await this.booking.holdForWaitlist(
-        entry.location,
-        {
-          serviceId: entry.serviceId,
-          staffId: entry.staffId ?? undefined,
-          // Only those whose own time of the service fits the client's hours.
-          staffIds: slot.staffIds,
-          start: new Date(slot.start).getTime(),
-        },
-        { name: entry.name, email: entry.email, phone: entry.phone, locale: entry.locale },
-        minutes,
-      );
-      if (!hold) continue;
-      const done = await this.prisma.$transaction(async (tx) => {
-        const visit = await tx.appointment.findUnique({
-          where: { id: hold.id, status: 'held' },
-          select: { holdExpiresAt: true },
-        });
-        if (!visit?.holdExpiresAt || visit.holdExpiresAt.getTime() <= Date.now()) return false;
-        const marked = await tx.waitlistEntry.updateMany({
-          where: { id: entry.id, status: 'waiting' },
-          data: {
-            status: 'offered',
-            notifiedAt: new Date(now),
-            offerAppointmentId: hold.id,
-            offerExpiresAt: visit.holdExpiresAt,
-            offerResult: null,
-            // The link of an earlier offer does not answer this one (the email brings a new one).
-            offerTokenHash: null,
+      try {
+        const hold = await this.booking.holdForWaitlist(
+          entry.location,
+          {
+            serviceId: entry.serviceId,
+            staffId: entry.staffId ?? undefined,
+            staffIds: slot.staffIds,
+            start: Date.parse(slot.start),
           },
-        });
-        if (marked.count !== 1) return false;
-        await this.enqueue(
-          tx,
-          WAITLIST_OFFER,
-          { entryId: entry.id, time: slot.time, holdMinutes: minutes },
-          // Owner 08.12.2026: one entry can get several offers (one after another).
-          hold.id,
+          entry,
+          minutes,
+          async (tx, visit) => {
+            const marked = await this.markNotified(tx, entry, now, {
+              status: 'offered',
+              offerAppointmentId: visit.id,
+              offerExpiresAt: visit.holdExpiresAt,
+              offerResult: null,
+              offerTokenHash: null,
+            });
+            if (!marked || !visit.holdExpiresAt || visit.holdExpiresAt.getTime() <= Date.now()) {
+              throw new StaleOffer();
+            }
+            await this.enqueue(
+              tx,
+              WAITLIST_OFFER,
+              {
+                entryId: entry.id,
+                time: slot.time,
+                holdId: visit.id,
+                holdMinutes: minutes,
+              },
+              visit.id,
+            );
+          },
         );
-        return true;
-      });
-      if (done) return slot.start;
-      // The client left the list meanwhile: let the time go.
-      await this.releaseHold(hold.id);
-      return null;
+        if (hold) return true;
+      } catch (error) {
+        if (error instanceof StaleOffer) return false;
+        throw error;
+      }
     }
-    return null;
+    return false;
   }
 
-  /**
-   * Offers whose time to answer has passed: the held time goes back. Owner 08.12.2026: the client
-   * stays on the list (waiting) for other times; this time is not offered to them again.
-   */
-  private async expireOffers(now: number): Promise<void> {
-    const late = await this.prisma.waitlistEntry.findMany({
-      where: { status: 'offered', offerExpiresAt: { lte: new Date(now) } },
-      select: { id: true, status: true, offerAppointmentId: true, offerTokenHash: true },
-      take: 500,
-    });
-    for (const entry of late) {
-      const id = entry.offerAppointmentId;
-      if (id && !entry.offerTokenHash) {
-        await this.prisma.$transaction((tx) => releaseUnsentOffer(tx, entry.id, id));
-      } else {
-        await this.letGo(entry, 'missed');
-      }
+  /** The time to answer is over. An offer that never went out keeps the client's place. */
+  private async lapse(
+    entry: Pick<WaitlistEntry, 'id' | 'status' | 'offerAppointmentId' | 'offerTokenHash'>,
+  ): Promise<void> {
+    const id = entry.offerAppointmentId;
+    if (id && !entry.offerTokenHash) {
+      await this.prisma.$transaction((tx) => releaseUnsentOffer(tx, entry.id, id));
+    } else {
+      await this.letGo(entry, 'missed');
     }
   }
 
@@ -834,13 +895,13 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
   /** Task 164: the offer behind the link in the email (no other clients, no salon notes). */
   async getOffer(token: string, now = Date.now()): Promise<WaitlistOfferResponse> {
     const entry = await this.byOfferToken(token);
-    // Not answered in time: show it as missed straight away, the sweep lets the time go.
+    // The link may be opened before the next sweep releases the time.
     if (
       entry.status === 'offered' &&
       entry.offerExpiresAt &&
       entry.offerExpiresAt.getTime() <= now
     ) {
-      await this.expireOffers(now);
+      await this.letGo(entry, 'missed');
       return this.toOffer(await this.byOfferToken(token));
     }
     return this.toOffer(entry);
@@ -994,7 +1055,9 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async bookable(slug: string): Promise<Location> {
-    const location = await this.prisma.location.findUnique({ where: { slug: slug.toLowerCase() } });
+    const location = await this.prisma.location.findUnique({
+      where: { slug: slug.toLowerCase(), ...channelOpen('booking') },
+    });
     if (!location || !location.onlineBookingEnabled) throw notFound('Salon');
     return location;
   }

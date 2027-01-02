@@ -26,6 +26,7 @@ import type {
 import { baseLegalTexts, effectiveLegalTexts } from './legal-texts';
 import { startsMarketingRules } from '../booking/marketing-rules';
 import { LocationAccessService } from './location-access.service';
+import { activeMembership } from './membership-access';
 import { membershipPermissions } from './permissions';
 import { moveSalon } from './salon-currency';
 import { slugify } from './slug';
@@ -223,7 +224,7 @@ export class OrganizationsService {
 
   async listOrganizations(userId: string): Promise<OrganizationResponse[]> {
     const memberships = await this.prisma.membership.findMany({
-      where: { userId, status: 'active' },
+      where: activeMembership({ userId }),
       include: { organization: true, staffCategory: { select: { permissions: true } } },
       orderBy: { createdAt: 'asc' },
     });

@@ -1,4 +1,5 @@
 import { keepAccount } from '../client/client-session';
+import { lockPublication } from '../common/platform-access';
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { AppException, notFound } from '../common/app-exception';
@@ -11,6 +12,7 @@ import type {
   ClientOrderResponse,
   PlacedMarketOrderResponse,
 } from './market-basket.schemas';
+import { markHeld } from './put-aside';
 import { queueClientOrderMail } from './shipping-mail';
 import {
   orderNumber,
@@ -117,6 +119,10 @@ export class MarketOrdersService {
           );
         return reply(done.id);
       }
+      await lockPublication(
+        tx,
+        wanted.map((item) => item.locationId),
+      );
       await lockOffers(
         tx,
         wanted.map((i) => i.marketOfferId),
@@ -178,6 +184,10 @@ export class MarketOrdersService {
         });
         parts.push({ id, salon: location, statusUrl: this.shipping.url(id) });
       }
+      await markHeld(
+        tx,
+        lines.map(({ offer }) => offer.id),
+      );
       await queueClientOrderMail(tx, { email, locale }, parts);
 
       // What could not be ordered stays, with the pickup time of its salon.
@@ -234,6 +244,12 @@ export async function forgetOrders(tx: Tx, email: string, organizationId: string
         city: null,
       },
     });
+  const claims = { orderId: { in: rows.map((o) => o.id) } };
+  await tx.shopReturnPhoto.deleteMany({ where: { claim: claims } });
+  await tx.shopReturn.updateMany({
+    where: claims,
+    data: { description: null, rejectionReason: null },
+  });
   const clientOrderIds = rows.flatMap((o) => o.clientOrderId ?? []);
   await tx.shopOrderMail.deleteMany({
     where: {

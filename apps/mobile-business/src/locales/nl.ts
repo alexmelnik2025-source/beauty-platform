@@ -13,8 +13,10 @@ export const nl: Dictionary = {
       'Ik ga akkoord met de verkopersovereenkomst die ik apart heb ontvangen (versie {version}).',
     accepted: 'Overeenkomst v{version} geaccepteerd op {date}',
     consent: 'Bevestig dat je akkoord gaat met de overeenkomst.',
-    submit: 'Ter controle versturen',
-    saved: 'Profiel verstuurd ter controle.',
+    submit: 'Profiel opslaan',
+    saved: 'Profiel opgeslagen.',
+    submitForReview: 'Ter controle versturen',
+    sentForReview: 'Profiel verstuurd ter controle.',
     warning:
       'Na het versturen van wijzigingen staan je aanbiedingen niet in Market tot ze opnieuw zijn gecontroleerd.',
     reload: 'De gegevens zijn gewijzigd. Laad het profiel opnieuw.',
@@ -312,7 +314,8 @@ export const nl: Dictionary = {
     contact: 'E-mail of telefoon',
     badContact: 'Vul een e-mailadres of telefoonnummer in, bijv. +48 600 100 200.',
     sendCode: 'Code versturen',
-    sentEmail: 'We hebben een 6-cijferige code gestuurd naar {to}.',
+    sentEmail: 'Als {to} geregistreerd is, ontvang je een code van 6 cijfers.',
+    createAccount: 'Account aanmaken',
     sentSms: 'We hebben een sms met een 6-cijferige code gestuurd naar {to}.',
     sentToInviteEmail:
       'Sms staat nog niet aan. We hebben de code naar het e-mailadres uit je uitnodiging gestuurd.',
@@ -635,6 +638,9 @@ export const nl: Dictionary = {
       'De afspraak is meer dan 12 uur geleden begonnen. Alleen de eigenaar kan hem annuleren.',
     badReason: 'Vul de reden van de annulering in.',
     cancelled: 'De afspraak is geannuleerd. De klant heeft de coupons terug.',
+    cancelledBy: 'Wie annuleert de afspraak?',
+    bySalon: 'Salon',
+    noShowsPaid: 'Betaald',
     cancelReasonLabel: 'Reden van de annulering',
     close: 'Sluiten',
     noTimes: 'Geen vrije tijden op deze dag.',
@@ -653,6 +659,11 @@ export const nl: Dictionary = {
       'Bij deze afspraak zijn producten verkocht. Verwijder die eerst (bij een betaalde afspraak: nadat je de betaling hebt teruggedraaid).',
   },
   clients: {
+    samePhone: 'Een andere kaart heeft hetzelfde telefoonnummer',
+    mergeCards: 'Kaarten samenvoegen',
+    mergeCheck:
+      'Controleer of het om dezelfde persoon gaat. De kaart met het e-mailadres blijft behouden.',
+    mergeConfirm: 'Samenvoegen bevestigen',
     guard: {
       rulesTitle: 'Boekingsregels voor de klant',
       ruleSaved: 'Boekingsregels voor de klant opgeslagen.',
@@ -955,6 +966,8 @@ export const nl: Dictionary = {
       mine: 'Jouw dag',
       syncFailed: 'Synchronisatie met Base mislukt',
       lowStock: 'Product bijna op',
+      reviewNew: 'Nieuwe review',
+      privateNew: 'Nieuw privébericht',
       orderNew: 'Nieuwe bestelling',
       orderCancelled: 'Klant heeft een bestelling geannuleerd',
       approval: 'Wacht op bevestiging',
@@ -1107,6 +1120,8 @@ export const nl: Dictionary = {
       massage: 'Massage',
     },
     active: 'Neemt klanten aan',
+    activeAccessHint:
+      'Als je dit uitschakelt, kan de specialist ook niet meer inloggen bij deze salon. De eigenaar en manager houden toegang.',
     activeOn: 'Klanten kunnen bij deze persoon boeken.',
     activeOff:
       'Uitgeschakeld: klanten zien deze persoon niet. Het rooster en de afspraken blijven.',
@@ -1348,6 +1363,7 @@ export const nl: Dictionary = {
     stockCsvHint:
       'Alle producten: prijs, voorraad, bijna op bij, wat je moet bestellen, inkoopprijs en hoeveel er in 30 dagen is verkocht. Handig voor je bestelling bij de leverancier.',
     stockCsvFailed: 'Het bestand opslaan is niet gelukt.',
+    lotExpired: 'Er is een partij over de datum op voorraad. Verkoop geblokkeerd.',
     outOfStock: 'Niet genoeg stuks op voorraad. Pas de voorraad aan in “Winkel”.',
     reserved:
       'Klanten hebben stuks van dit product gereserveerd. Annuleer eerst die reserveringen.',
@@ -2342,7 +2358,9 @@ export const nl: Dictionary = {
     more: 'Oudere tonen',
     system: 'Systeem',
     day: 'dag: {date}',
+    exportRows: 'Aantal rijen: {count}',
     actions: {
+      'visits.exported': 'Bestand met bezoeken gedownload',
       'counter_sale.created': 'Verkoop zonder afspraak',
       'counter_sale.cancelled': 'Verkoop zonder afspraak geannuleerd',
       'organization.created': 'Bedrijf aangemaakt',
@@ -2380,6 +2398,7 @@ export const nl: Dictionary = {
       'membership.permissions_changed': 'Rechten gewijzigd',
       'membership.removed': 'Uit het team verwijderd',
       'customer.created': 'Klant toegevoegd',
+      'customer.merged': 'Klantkaarten samengevoegd',
       'customer.updated': 'Klantgegevens gewijzigd',
       'customer.exported': 'Klantgegevens gedownload (AVG)',
       'customer.anonymized': 'Klantgegevens gewist (AVG)',

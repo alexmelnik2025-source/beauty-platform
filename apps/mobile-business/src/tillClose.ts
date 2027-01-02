@@ -110,6 +110,7 @@ export function movementAppeared(rows: TillClose['movements'], pending: PendingM
     (row) =>
       !row.tipAppointmentId &&
       !row.voucherCode &&
+      !row.voucherRefund &&
       !pending.ids.includes(row.id) &&
       row.kind === pending.kind &&
       row.amountGrosze === pending.amountGrosze &&
@@ -148,6 +149,11 @@ export function isTillAmount(value: unknown): value is number {
   return isGrosze(value) && value >= 0;
 }
 
+// A day can refund more than it collected: visits of an earlier month and returned vouchers.
+export function validOtherPayment(row: TillClose['otherPayments'][number]) {
+  return isGrosze(row?.totalGrosze) && ['card', 'blik', 'transfer', 'other'].includes(row.method);
+}
+
 /** Reject incomplete reports before rendering them or using them to retry a write. */
 export function requireTillReport(view: TillClose, date: string): TillClose {
   const close = view?.close;
@@ -156,17 +162,13 @@ export function requireTillReport(view: TillClose, date: string): TillClose {
     view?.date !== date ||
     typeof view.currency !== 'string' ||
     !/^[A-Za-z]{3}$/.test(view.currency) ||
-    !isTillAmount(view.visitsCashGrosze) ||
-    !isTillAmount(view.vouchersCashGrosze) ||
+    !isGrosze(view.visitsCashGrosze) ||
+    !isGrosze(view.vouchersCashGrosze) ||
     [view.bonusesGrosze, view.visitsProductsGrosze, view.visitsVoucherGrosze].some(
-      (amount) => amount !== undefined && !isTillAmount(amount),
+      (amount) => amount !== undefined && !isGrosze(amount),
     ) ||
     !Array.isArray(view.otherPayments) ||
-    !view.otherPayments.every(
-      (row) =>
-        isTillAmount(row?.totalGrosze) &&
-        ['card', 'blik', 'transfer', 'other'].includes(row.method),
-    ) ||
+    !view.otherPayments.every(validOtherPayment) ||
     !Array.isArray(view.movements) ||
     !view.movements.every(
       (row) =>

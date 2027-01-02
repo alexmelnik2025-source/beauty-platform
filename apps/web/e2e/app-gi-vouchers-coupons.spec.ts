@@ -101,7 +101,8 @@ for (const [index, locale] of locales.entries()) {
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       const field = (name: string) => page.getByRole('textbox', { name, exact: true });
       const tab = (name: string) => page.getByRole('tab', { name, exact: true });
-      const openVisit = () => page.getByRole('button', { name: /Ewa GI · GI Cut$/ }).press('Enter');
+      const openVisit = () =>
+        page.getByRole('button', { name: /Ewa GI · GI Cut( · .+)?$/ }).press('Enter');
       const openVouchers = async () => {
         await tab(t.navigation.more).click();
         await button(v.open).click();

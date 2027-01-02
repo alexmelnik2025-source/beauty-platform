@@ -202,7 +202,7 @@ for (const locale of LOCALES) {
     // Today's report expands the summary above the week strip and can move the day mid-click.
     await expect(page.getByTestId('calendar-summary')).toContainText(/\d/);
     await stepCalendarDay(page, -1);
-    const visit = page.getByRole('button', { name: /Jan Nowak · Strzyżenie$/ });
+    const visit = page.getByRole('button', { name: /Jan Nowak · Strzyżenie( · .+)?$/ });
     await expect(visit).toBeVisible();
     await page.getByTestId('calendar-summary-action').click();
     await expect(button(t.day.tillClose)).toBeVisible();

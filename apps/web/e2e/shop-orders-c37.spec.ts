@@ -78,6 +78,7 @@ test('pickup cancelled elsewhere leaves the open list after a refused handover',
   await page.goto('/pl/app/shop/orders');
   const row = page.getByTestId('shipping-order');
   await expect(row).toContainText('00:30');
+  await row.getByRole('button', { name: 'Gotówka', exact: true }).click();
   await row.getByRole('button', { name: 'Gotowe, wydano' }).click();
   await expect(row).toHaveCount(0);
   await expect(page.locator('.field-error').filter({ visible: true })).toHaveCount(1);
@@ -92,6 +93,7 @@ test('a pending handover stays locked across filter changes', async ({ page }) =
   );
   await page.goto('/pl/app/shop/orders');
   const hand = page.getByRole('button', { name: 'Gotowe, wydano' });
+  await page.getByRole('button', { name: 'Gotówka', exact: true }).click();
   await hand.click();
   const request = await pending;
   await done(page).click();
@@ -145,6 +147,8 @@ test('a conflict refresh cannot undo another handover completed in parallel', as
     route.fulfill({ status: 409, json: { error: { code: 'CONFLICT' } } }),
   );
   const hand = page.getByRole('button', { name: 'Gotowe, wydano' });
+  for (const row of await rows.all())
+    await row.getByRole('button', { name: 'Gotówka', exact: true }).click();
   await hand.last().click();
   const request = await other;
   await hand.first().click();

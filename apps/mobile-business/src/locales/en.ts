@@ -13,8 +13,10 @@ export const en: Dictionary = {
     agreement: 'I accept the seller agreement I received separately (version {version}).',
     accepted: 'Agreement v{version} accepted on {date}',
     consent: 'Confirm acceptance of the agreement.',
-    submit: 'Submit for review',
-    saved: 'Profile submitted for review.',
+    submit: 'Save profile',
+    saved: 'Profile saved.',
+    submitForReview: 'Submit for review',
+    sentForReview: 'Profile submitted for review.',
     warning: 'Submitting changes hides offers from Market until verified again.',
     reload: 'Details have changed. Reload the profile.',
     statuses: {
@@ -307,7 +309,8 @@ export const en: Dictionary = {
     contact: 'Email or phone',
     badContact: 'Enter an email or a phone number, e.g. +48 600 100 200.',
     sendCode: 'Send code',
-    sentEmail: 'We sent a 6-digit code to {to}.',
+    sentEmail: 'If {to} is registered, you’ll receive a 6-digit code.',
+    createAccount: 'Create an account',
     sentSms: 'We sent a text with a 6-digit code to {to}.',
     sentToInviteEmail:
       'Text messages are not switched on yet — the code went to the email in your invitation.',
@@ -624,6 +627,9 @@ export const en: Dictionary = {
     cancelTooLate: 'It has been 12 hours since the visit started. Only the owner can cancel it.',
     badReason: 'Enter the reason for cancelling.',
     cancelled: 'The visit has been cancelled. Coupons went back to the client.',
+    cancelledBy: 'Who is cancelling?',
+    bySalon: 'Salon',
+    noShowsPaid: 'Paid',
     cancelReasonLabel: 'Reason for cancelling',
     close: 'Close',
     noTimes: 'No free times on this day.',
@@ -642,6 +648,11 @@ export const en: Dictionary = {
       'Products were sold at this visit. Remove them first (if the visit is paid, undo the payment before that).',
   },
   clients: {
+    samePhone: 'Another card has the same phone number',
+    mergeCards: 'Merge cards',
+    mergeCheck:
+      'Check that both cards belong to the same person. The card with email will be kept.',
+    mergeConfirm: 'Confirm merge',
     guard: {
       rulesTitle: 'Client booking rules',
       ruleSaved: 'Client booking rules saved.',
@@ -944,6 +955,8 @@ export const en: Dictionary = {
       mine: 'Your day',
       syncFailed: 'Base sync failed',
       lowStock: 'Product running low',
+      reviewNew: 'New review',
+      privateNew: 'New direct message',
       orderNew: 'New order',
       orderCancelled: 'The client cancelled an order',
       approval: 'Awaiting confirmation',
@@ -1095,6 +1108,8 @@ export const en: Dictionary = {
       massage: 'Massage',
     },
     active: 'Takes clients',
+    activeAccessHint:
+      'Turning this off also blocks the specialist from signing in to this salon. Owners and managers keep access.',
     activeOn: 'Clients can book with this person.',
     activeOff: 'Switched off — clients do not see them. Schedule and visits stay.',
     inactive: 'not taking clients',
@@ -1332,6 +1347,7 @@ export const en: Dictionary = {
     stockCsvHint:
       'All products: price, in stock, runs low at, what to order, the purchase price and how many were sold in 30 days — for ordering from the supplier.',
     stockCsvFailed: 'Could not save the file.',
+    lotExpired: 'There is an expired batch in stock. Sale blocked.',
     outOfStock: 'Not enough units in stock — update the stock level in “Shop”.',
     reserved: 'Clients have pieces of this product reserved. Cancel its reservations first.',
     removeSaleFor: 'Remove product — {name}',
@@ -2308,7 +2324,9 @@ export const en: Dictionary = {
     more: 'Show older',
     system: 'System',
     day: 'day: {date}',
+    exportRows: 'Rows: {count}',
     actions: {
+      'visits.exported': 'Visits file downloaded',
       'counter_sale.created': 'Sale without a visit',
       'counter_sale.cancelled': 'Sale without a visit cancelled',
       'organization.created': 'Business created',
@@ -2346,6 +2364,7 @@ export const en: Dictionary = {
       'membership.permissions_changed': 'Permissions changed',
       'membership.removed': 'Removed from the team',
       'customer.created': 'Client added',
+      'customer.merged': 'Client cards merged',
       'customer.updated': 'Client details changed',
       'customer.exported': 'Client data downloaded (GDPR)',
       'customer.anonymized': 'Client data erased (GDPR)',

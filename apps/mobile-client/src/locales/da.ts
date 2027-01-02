@@ -513,6 +513,7 @@ export const da: Dictionary = {
       'Lad en ven scanne koden med kameraet – så åbner salonens side, og vennen kan selv booke.',
   },
   salonReviews: {
+    disabled: 'Salonen har slået anmeldelser fra',
     empty: 'Ingen anmeldelser',
     title: 'Anmeldelser',
     summary: '★ {average} · anmeldelser: {count}',

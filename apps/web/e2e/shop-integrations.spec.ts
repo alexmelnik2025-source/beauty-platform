@@ -1,3 +1,4 @@
+import { createSalon, signInCabinet } from './web-salon';
 import {
   expect,
   test,
@@ -65,7 +66,7 @@ const FAKE_BASE: Record<string, object> = {
     products: {
       '9001': {
         id: 9001,
-        ean: '0859104005020',
+        ean: '0859104005028',
         sku: 'RZ-PINK',
         name: 'Reuzel Pink Pomade 113 g',
         prices: { '105': 69.99 },
@@ -84,7 +85,7 @@ const FAKE_BASE: Record<string, object> = {
   getInventoryProductsData: {
     products: {
       '9001': {
-        ean: '0859104005020',
+        ean: '0859104005028',
         manufacturer_id: 12,
         text_fields: { name: 'Reuzel Pink Pomade 113 g', description: '<p>Mocne utrwalenie</p>' },
         prices: { '105': 69.99 },
@@ -135,14 +136,14 @@ async function json<T>(res: APIResponse): Promise<T> {
   return (await res.json()) as T;
 }
 
-async function ownerWithSalon(api: APIRequestContext) {
+async function ownerWithSalon(api: APIRequestContext, email = OWNER) {
   await json(
     await api.post('/v1/auth/register', {
       headers: freshAddress(),
-      data: { email: OWNER, password: PASSWORD, name: 'Aleksander Owner' },
+      data: { email, password: PASSWORD, name: 'Aleksander Owner' },
     }),
   );
-  const mail = await waitForEmail(OWNER, /Potwierdź adres/);
+  const mail = await waitForEmail(email, /Potwierdź adres/);
   const token = /token=([^\s&]+)/.exec(mail.text)?.[1];
   expect(token, 'verification link').toBeTruthy();
   await json(
@@ -151,7 +152,7 @@ async function ownerWithSalon(api: APIRequestContext) {
   const login = await json<{ accessToken: string }>(
     await api.post('/v1/auth/login', {
       headers: freshAddress(),
-      data: { email: OWNER, password: PASSWORD, clientType: 'mobile' },
+      data: { email, password: PASSWORD, clientType: 'mobile' },
     }),
   );
   const auth = { Authorization: `Bearer ${login.accessToken}` };
@@ -337,4 +338,141 @@ test('the owner imports products from Base and from a CSV file', async ({ browse
   await expect(products.getByLabel('Nazwa — Wosk matowy')).toBeVisible();
   await expect(products.getByLabel('W magazynie — Reuzel Pink Pomade 113 g')).toHaveValue('12');
   await context.close();
+});
+
+test.describe('N93 interrupted file import', () => {
+  // Keep the request visible to Playwright across reloads, even on an installed cabinet.
+  test.use({ serviceWorkers: 'block' });
+
+  test('resumes the selected file batches after a lost response and reload', async ({
+    page,
+    request,
+  }) => {
+    const email = `batches-${run}@example.com`;
+    await ownerWithSalon(request, email);
+    await page.setExtraHTTPHeaders(freshAddress());
+    await page.goto('/pl/login');
+    await page.getByLabel('E-mail').fill(email);
+    await page.getByLabel('Hasło').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Zaloguj się' }).click();
+    await page.waitForURL(/\/pl\/app\/calendar/);
+    await page.goto('/pl/app/shop/settings');
+    await page.setViewportSize({ width: 320, height: 800 });
+    const card = page.getByTestId('integration-feed');
+    const batches: { key: string; items: { key: string; online: boolean }[] }[] = [];
+    await page.route('**/shop/integrations/feed/*/import', async (route) => {
+      const req = route.request();
+      const items = req.postDataJSON().items;
+      batches.push({ key: req.headers()['idempotency-key']!, items });
+      if (batches.length !== 2) return route.continue();
+      // Drop the reply only after PostgreSQL has committed the second batch.
+      const response = await route.fetch();
+      expect(response.ok()).toBe(true);
+      expect((await response.json()).created).toBe(200);
+      return route.abort('connectionreset');
+    });
+    const keys = Array.from({ length: 401 }, (_, i) => `row-${i}`);
+    await card.getByLabel('Plik CSV lub XML').setInputFiles({
+      name: 'partie.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        ['Symbol;Nazwa;Cena', ...keys.map((k) => `${k};Produkt ${k};12`), 'skip;Bez ceny;'].join(
+          '\n',
+        ),
+      ),
+    });
+    await card.getByRole('button', { name: 'Zaznacz wszystkie z ceną' }).click();
+    await card.getByLabel('też online w Sklepie').last().check();
+    await card.getByRole('button', { name: 'Importuj zaznaczone (401)' }).click();
+    await expect(card.getByRole('status')).toContainText('200 / 401');
+    await expect(card.getByRole('button', { name: 'Wznów import' })).toBeEnabled({
+      timeout: 45000,
+    });
+    await page.reload();
+    await card.getByRole('button', { name: 'Wznów import' }).click();
+    await expect(card.getByRole('status')).toContainText(
+      'Gotowe: nowych 401, zaktualizowanych 0, pominiętych 0.',
+    );
+    expect(batches.map((b) => b.items.length)).toEqual([200, 200, 200, 1]);
+    expect(batches[1]).toEqual(batches[2]);
+    expect(new Set(batches.map((b) => b.key)).size).toBe(3);
+    expect(batches.filter((_, i) => i !== 1).flatMap((b) => b.items)).toEqual(
+      keys.map((key, i) => ({ key, online: i === 400 })),
+    );
+    await page.reload();
+    await expect(card).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Wznów import' })).toHaveCount(0);
+  });
+});
+
+test('N68: stale edits, explicit manual stock and returning to Base', async ({
+  browser,
+  request,
+}) => {
+  const salon = await createSalon(request);
+  const integration = salon.base + '/shop/integrations/base';
+  await salon.put(integration, { token: TOKEN });
+  await salon.patch(integration, {
+    inventoryId: '307',
+    priceGroupId: '105',
+    warehouseId: 'bl_201',
+  });
+  await salon.post(integration + '/import', { items: [{ externalId: '9001' }] });
+  const products = salon.base + '/products';
+  const list = await salon.get<{ products: { id: string }[] }>(products);
+  const product = products + '/' + list.products[0]!.id;
+  const page = await signInCabinet(browser, salon);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/pl/app/shop');
+  await page.getByRole('button', { name: /Szczegóły: Reuzel/ }).click();
+  const row = page.getByTestId('product-row');
+  const save = row.getByRole('button', { name: 'Zapisz' });
+  const stock = row.getByLabel(/^W magazynie —/);
+  const name = row.getByLabel(/^Nazwa —/);
+  const patches: Record<string, unknown>[] = [];
+  page.on('request', (req) => {
+    if (req.method() === 'PATCH' && req.url().endsWith(product)) patches.push(req.postDataJSON());
+  });
+  await expect(stock).toHaveValue('12');
+  await salon.post(product + '/write-off', { quantity: 2 });
+  await name.fill('Pianka');
+  await save.click();
+  await expect(stock).toHaveValue('10');
+  expect(patches).toHaveLength(1);
+  expect(patches[0]).not.toHaveProperty('stockQuantity');
+  expect(patches[0]).not.toHaveProperty('expectedStockQuantity');
+  await stock.fill('6');
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await save.click();
+  expect(patches).toHaveLength(1);
+  await salon.post(product + '/write-off', { quantity: 1 });
+  await name.fill('Pianka XL');
+  page.once('dialog', (dialog) => dialog.accept());
+  await save.click();
+  await expect(stock).toHaveAccessibleDescription(/Stan magazynowy się zmienił/);
+  await expect(stock).toHaveValue('9');
+  await expect(name).toHaveValue('Pianka XL');
+  expect(patches[1]).toMatchObject({
+    stockQuantity: 6,
+    expectedStockQuantity: 10,
+    baseStockMode: 'manual',
+  });
+  await stock.fill('8');
+  page.once('dialog', (dialog) => dialog.accept());
+  await save.click();
+  const resume = row.getByRole('button', { name: /Wznów aktualizacje stanu z Base/ });
+  await expect(resume).toBeEnabled();
+  expect(patches[2]).toMatchObject({
+    stockQuantity: 8,
+    expectedStockQuantity: 9,
+    baseStockMode: 'manual',
+  });
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  expect(await resume.evaluate((el) => el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+  page.once('dialog', (dialog) => dialog.accept());
+  await resume.click();
+  await expect(resume).toHaveCount(0);
+  expect(patches[3]).toEqual({ baseStockMode: 'base' });
+  await expect(stock).toHaveValue('8');
+  await page.context().close();
 });

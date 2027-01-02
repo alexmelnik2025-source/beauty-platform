@@ -1,5 +1,5 @@
 import type { SalonReport, TillClose } from './api';
-import { isTillAmount } from './tillCheck';
+import { isGrosze, isTillAmount, validOtherPayment } from './tillClose';
 
 type TillPayment = {
   method: SalonReport['payments'][number]['method'] | 'bonusy';
@@ -24,24 +24,20 @@ function closingPayments(
   payments: SalonReport['payments'],
 ): TillPayment[] | null {
   if (
-    !isTillAmount(close.visitsCashGrosze) ||
-    !isTillAmount(close.vouchersCashGrosze) ||
-    (close.bonusesGrosze !== undefined && !isTillAmount(close.bonusesGrosze)) ||
+    !isGrosze(close.visitsCashGrosze) ||
+    !isGrosze(close.vouchersCashGrosze) ||
+    (close.bonusesGrosze !== undefined && !isGrosze(close.bonusesGrosze)) ||
     !Array.isArray(close.otherPayments)
   )
     return null;
   const rows: TillPayment[] = [];
   // Sales tax (USA) is in the drawer but is not the salon's money.
   const cash = close.visitsCashGrosze + close.vouchersCashGrosze - (close.salesTaxCashGrosze ?? 0);
-  if (cash > 0 || payments.some((row) => row.method === 'cash')) {
+  if (cash !== 0 || payments.some((row) => row.method === 'cash')) {
     rows.push({ method: 'cash', revenueGrosze: cash });
   }
   for (const row of close.otherPayments) {
-    if (
-      !isTillAmount(row?.totalGrosze) ||
-      !['card', 'blik', 'transfer', 'other'].includes(row.method)
-    )
-      return null;
+    if (!validOtherPayment(row)) return null;
     rows.push({
       method: row.method,
       revenueGrosze: row.totalGrosze - (row.salesTaxGrosze ?? 0),
@@ -64,7 +60,7 @@ export function tillOf(
     (report.scope !== 'own' && report.scope !== 'location') ||
     typeof location?.currency !== 'string' ||
     !/^[A-Za-z]{3}$/.test(location.currency) ||
-    !isTillAmount(totals?.revenueGrosze) ||
+    !isGrosze(totals?.revenueGrosze) ||
     !isTillAmount(tips?.totalGrosze) ||
     !Number.isSafeInteger(totals.paid) ||
     !Number.isSafeInteger(totals.completed) ||
@@ -73,7 +69,7 @@ export function tillOf(
     !Array.isArray(payments) ||
     !payments.every(
       (row) =>
-        isTillAmount(row?.revenueGrosze) &&
+        isGrosze(row?.revenueGrosze) &&
         ['cash', 'card', 'blik', 'transfer', 'other', 'unknown'].includes(row.method),
     )
   )
@@ -87,12 +83,12 @@ export function tillOf(
   const bonus = report.bonusPayment;
   let amount = closing ? close?.bonusesGrosze : undefined;
   if (amount === undefined && bonus) {
-    if (!isTillAmount(bonus.serviceGrosze) || !isTillAmount(bonus.productsGrosze)) return null;
+    if (!isGrosze(bonus.serviceGrosze) || !isGrosze(bonus.productsGrosze)) return null;
     amount = bonus.serviceGrosze + bonus.productsGrosze;
-    if (!isTillAmount(amount)) return null;
+    if (!isGrosze(amount)) return null;
   }
   amount ??= 0;
-  if (amount > 0) methods.push({ method: 'bonusy', revenueGrosze: amount });
+  if (amount !== 0) methods.push({ method: 'bonusy', revenueGrosze: amount });
   const unpaid = report.totals.completed - report.totals.paid;
   // Cash movements and counts need reconciliation even on a day without sales.
   const hasCashActivity = closing && (close?.movements?.length || close?.close);
@@ -100,7 +96,7 @@ export function tillOf(
   const revenueGrosze = closing
     ? methods.reduce((sum, row) => sum + row.revenueGrosze, 0)
     : totals.revenueGrosze;
-  if (!isTillAmount(revenueGrosze)) return tillOf(report, date);
+  if (!isGrosze(revenueGrosze)) return tillOf(report, date);
   return {
     revenueGrosze,
     currency: report.location.currency,

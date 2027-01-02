@@ -57,7 +57,7 @@ async function openStaffShop(page: Page) {
 async function openVisit(page: Page) {
   await page.goto(url());
   await page
-    .getByRole('button', { name: /Adam · Strzyżenie$/ })
+    .getByRole('button', { name: /Adam · Strzyżenie( · .+)?$/ })
     .first()
     .press('Enter');
   await expect(page.getByRole('heading', { name: '14:00–14:30' })).toBeVisible();
@@ -122,6 +122,39 @@ for (const width of [320, 390]) {
       expect(salon.undone).toEqual(['sale']);
       await button(page, w.again).click();
       await expect(row(page, names.paste)).toContainText('jest 4');
+    });
+
+    test('N102 pays by gift voucher and BLIK, then cancels the sale', async ({ page }) => {
+      const salon = await counterSalon(page, 'owner');
+      await page.route('**/counter-sales/gift-voucher-balance/ABCD2345', (route) =>
+        route.fulfill({ json: { balanceGrosze: 6000, status: 'active', validUntil: null } }),
+      );
+      await openShop(page);
+      await add(page, names.shampoo).click();
+      await next(page, 1, 90).click();
+      await button(page, pl.checkout.voucher).click();
+      await page.getByRole('textbox', { name: pl.checkout.code }).fill('abcd-2345');
+      const topUp = fill(pl.checkout.topUp, { amount: money(30) });
+      await expect(page.getByTestId('voucher-balance')).toContainText(topUp);
+      await expect(sell(page, 90)).toBeDisabled();
+      await button(page, topUp + ': BLIK').click();
+      await checkScreen(page, sell(page, 90));
+      await sell(page, 90).click();
+      await expect(page.getByText(fill(w.done, { amount: money(90) }))).toBeVisible();
+      await expect(page.getByText(money(60), { exact: true })).toBeVisible();
+      await expect(page.getByText(money(30), { exact: true })).toBeVisible();
+      expect(salon.sales[0]?.body).toMatchObject({
+        paymentMethod: 'voucher',
+        voucherCode: 'ABCD2345',
+        voucherGrosze: 6000,
+        restMethod: 'blik',
+      });
+      await button(page, w.cancel).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toContainText(fill(pl.vouchers.undoAsk, { amount: money(60) }));
+      await dialog.getByRole('button', { name: w.cancel }).click();
+      await expect(page.getByText(w.cancelled, { exact: true })).toBeVisible();
+      expect(salon.undone).toEqual(['sale']);
     });
 
     test('a changed price or stock sells nothing and keeps the choice', async ({ page }) => {

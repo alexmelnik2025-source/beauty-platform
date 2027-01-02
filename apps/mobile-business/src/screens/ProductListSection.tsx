@@ -34,7 +34,7 @@ import { errorText } from '../errors';
 import { pluralForm } from '../plural';
 import { fill, type Dictionary } from '../i18n';
 import { isBarcodeTaken, matchesProductSearch, parseBarcode } from '../barcode';
-import { needsReorder, parseDelivery, parseStock } from '../stock';
+import { forOrder, needsReorder, newStockKey, parseDelivery, parseStock } from '../stock';
 import { parseTip as parseAmount, tipInput as amountInput } from '../tip';
 
 export function parseProductPrice(text: string): number | null {
@@ -57,6 +57,7 @@ export function filterProducts(
   query: string,
   filter: ProductFilter,
   pinned: (string | null)[],
+  held?: ReadonlyMap<string, number>,
 ) {
   if (!products) return [];
   if (filter === 'all' && !query) return products;
@@ -64,7 +65,10 @@ export function filterProducts(
   return products.filter(
     (product) =>
       pinned.includes(product.id) ||
-      ((filter === 'all' || (filter === 'active' ? product.active : needsReorder(product))) &&
+      ((filter === 'all' ||
+        (filter === 'active'
+          ? product.active
+          : needsReorder(held ? forOrder(product, held) : product))) &&
         (!query || matchesProductSearch(product, query))),
   );
 }
@@ -111,6 +115,10 @@ export function ProductListSection(props: {
   const [adding, setAdding] = useFormDraft('products.adding', false);
   const { inventory, onProductsChanged, onReload } = props;
   const products = inventory?.products;
+  const held = useMemo(
+    () => new Map(inventory?.reserved?.map((row) => [row.productId, row.quantity])),
+    [inventory?.reserved],
+  );
   const vat = inventory ? (inventory.productVatPercent ?? null) : undefined;
   const cards = useMemo<CardReads>(() => new Map(), [api, salon.orgId, salon.locationId]);
   // A fresh inventory can change linked card details: the open product reads its card again at
@@ -164,6 +172,15 @@ export function ProductListSection(props: {
     return () => clearTimeout(timer);
   }, [normalized]);
   const query = normalized ? delayed : '';
+  const stockKeys = useRef(new Map<string, { signature: string; key: string }>());
+  function stockKey(id: string, change: number, note?: string) {
+    const signature = JSON.stringify([salon.orgId, salon.locationId, change, note]);
+    const previous = stockKeys.current.get(id);
+    if (previous?.signature === signature) return previous.key;
+    const key = newStockKey();
+    stockKeys.current.set(id, { signature, key });
+    return key;
+  }
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -260,6 +277,7 @@ export function ProductListSection(props: {
         return false;
       }
       invalidateSaleStock(salon, false);
+      stockKeys.current.delete(product.id);
       refreshHistory(product.id, remove);
       // A confirmed write stays confirmed even if the list refresh fails.
       try {
@@ -293,6 +311,7 @@ export function ProductListSection(props: {
       onProductsChanged(list.products);
       refreshHistory(id, !after);
       if (!after || after.stockQuantity !== before.stockQuantity) {
+        stockKeys.current.delete(id);
         if (deliveryId === id) setDeliveryId(null);
         if (writeOffId === id) setWriteOffId(null);
       }
@@ -357,8 +376,9 @@ export function ProductListSection(props: {
   const draftLow = parseStock(draft.low);
   const draftBarcode = parseBarcode(draft.barcode);
   const shown = useMemo(
-    () => filterProducts(products, query, filter, [editId, askRemove, writeOffId, deliveryId]),
-    [products, editId, askRemove, writeOffId, deliveryId, query, filter],
+    () =>
+      filterProducts(products, query, filter, [editId, askRemove, writeOffId, deliveryId], held),
+    [products, editId, askRemove, writeOffId, deliveryId, query, filter, held],
   );
   const deliveryCount = parseDelivery(delivery);
   const writeOffCount = parseDelivery(writeOff.quantity);
@@ -707,6 +727,7 @@ export function ProductListSection(props: {
                               salon.locationId,
                               x.id,
                               deliveryCount ?? 0,
+                              stockKey(x.id, deliveryCount ?? 0),
                             ),
                           ).then((ok) => ok && setDeliveryId(null))
                         }
@@ -753,6 +774,7 @@ export function ProductListSection(props: {
                               x.id,
                               writeOffCount ?? 0,
                               writeOff.note.trim() || undefined,
+                              stockKey(x.id, -(writeOffCount ?? 0), writeOff.note.trim()),
                             ),
                           ).then((ok) => ok && setWriteOffId(null))
                         }
@@ -837,7 +859,7 @@ export function ProductListSection(props: {
                         )}
                         {x.stockQuantity !== null && x.stockQuantity > 0 ? (
                           <Text style={x.lowStock ? styles.warn : styles.muted}>
-                            {fill(p.stockLeft, { n: String(x.stockQuantity) })}
+                            {fill(p.stockLeft, { n: String(forOrder(x, held).stockQuantity) })}
                             {x.lowStock ? ` · ${p.lowBadge}` : ''}
                           </Text>
                         ) : null}

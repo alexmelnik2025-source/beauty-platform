@@ -14,6 +14,7 @@ import { notFound } from '../common/app-exception';
 import { ApiZodResponse } from '../common/openapi';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import type { AuthContext } from '../common/request-context';
+import { activeMembership } from '../organizations/membership-access';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   meSchema,
@@ -41,7 +42,7 @@ export class MeController {
       where: { id: auth.userId },
       include: {
         memberships: {
-          where: { status: 'active' },
+          where: activeMembership({ userId: auth.userId }),
           include: { organization: true },
           orderBy: { createdAt: 'asc' },
         },

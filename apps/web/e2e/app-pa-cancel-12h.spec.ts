@@ -56,7 +56,7 @@ async function openVisit(
     return r.fulfill({ json: visit });
   });
   await page.goto(preview());
-  await page.getByRole('button', { name: /Ewa · Strzyżenie$/ }).press('Enter');
+  await page.getByRole('button', { name: /Ewa · Strzyżenie( · .+)?$/ }).press('Enter');
   await expect(page.getByText(pl.visit.status[status], { exact: true })).toBeVisible();
 }
 

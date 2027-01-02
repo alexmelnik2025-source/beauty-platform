@@ -42,6 +42,7 @@ const switches = {
   awaitingApproval: false,
   lowStock: true,
   shopOrders: true,
+  newReviews: true,
   syncFailure: true,
   monthlySummary: true,
   masterStatement: true,

@@ -4,6 +4,7 @@ import {
   failFirst,
   fillSalon,
   inviteStaff,
+  json,
   LONG_WORD,
   signInCabinet,
   tabTo,
@@ -48,12 +49,17 @@ test.beforeAll(async ({ request }) => {
     stockQuantity: 5,
     purchasePriceGrosze: 1,
   });
-  await salon.post(`${salon.base}/reports/till-movements`, {
-    date: YESTERDAY,
-    kind: 'out',
-    amountGrosze: TOP_PRICE,
-    note: 'n'.repeat(200),
-  });
+  await json(
+    await request.post(`${salon.base}/reports/till-movements`, {
+      headers: { ...salon.auth, 'Idempotency-Key': 'j087-bank' },
+      data: {
+        date: YESTERDAY,
+        kind: 'out',
+        amountGrosze: TOP_PRICE,
+        note: 'n'.repeat(200),
+      },
+    }),
+  );
   const senior = await salon.post(`${salon.org}/staff-categories`, {
     name: 'Senior',
     permissions: { viewOwnEarnings: true },

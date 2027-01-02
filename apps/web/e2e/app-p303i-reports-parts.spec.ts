@@ -46,6 +46,7 @@ test('keeps the custom period on retry and identifies both years and the empty t
         series: custom ? [from, to].map((key) => ({ key, revenueGrosze: 0 })) : [],
         totals: { visits: 0, completed: 0, paid: 0, revenueGrosze: 0 },
         staff: [],
+        amounts: { turnoverGrosze: 0, commissionsGrosze: 0, tipsDueGrosze: 0, payoutGrosze: 0 },
         payouts: [],
         payments: [],
         tips: { totalGrosze: 0, staff: [] },

@@ -12,8 +12,10 @@ export const fr: Dictionary = {
     agreement: 'J’accepte le contrat vendeur reçu séparément (version {version}).',
     accepted: 'Contrat v{version} accepté le {date}',
     consent: 'Confirmez votre accord.',
-    submit: 'Envoyer pour vérification',
-    saved: 'Profil envoyé pour vérification.',
+    submit: 'Enregistrer le profil',
+    saved: 'Profil enregistré.',
+    submitForReview: 'Envoyer pour vérification',
+    sentForReview: 'Profil envoyé pour vérification.',
     warning: 'Après envoi, vos offres seront masquées sur Market jusqu’à la prochaine validation.',
     reload: 'Les informations ont changé. Rechargez le profil.',
     statuses: {
@@ -312,7 +314,8 @@ export const fr: Dictionary = {
     contact: 'E-mail ou téléphone',
     badContact: 'Saisissez un e-mail ou un numéro, par ex. +48 600 100 200.',
     sendCode: 'Envoyer le code',
-    sentEmail: 'Un code à 6 chiffres a été envoyé à {to}.',
+    sentEmail: 'Si l’adresse {to} est enregistrée, vous recevrez un code à 6 chiffres.',
+    createAccount: 'Créer un compte',
     sentSms: 'Un SMS avec un code à 6 chiffres a été envoyé à {to}.',
     sentToInviteEmail:
       'Les SMS ne sont pas encore activés. Le code a été envoyé à l’adresse e-mail de votre invitation.',
@@ -630,6 +633,9 @@ export const fr: Dictionary = {
       'Le rendez-vous a commencé il y a au moins 12 heures. Seul le propriétaire peut l’annuler.',
     badReason: 'Saisissez le motif de l’annulation.',
     cancelled: 'Rendez-vous annulé. Les coupons ont été restitués au client.',
+    cancelledBy: 'Qui annule le rendez-vous ?',
+    bySalon: 'Salon',
+    noShowsPaid: 'Payé',
     cancelReasonLabel: 'Motif d’annulation',
     close: 'Fermer',
     noTimes: 'Aucun créneau libre ce jour-là.',
@@ -648,6 +654,11 @@ export const fr: Dictionary = {
       'Des produits ont été vendus lors de ce rendez-vous. Retirez-les d’abord. Si le rendez-vous est payé, annulez le paiement avant de les retirer.',
   },
   clients: {
+    samePhone: 'Une autre fiche a le même numéro de téléphone',
+    mergeCards: 'Fusionner les fiches',
+    mergeCheck:
+      'Vérifiez qu’il s’agit de la même personne. La fiche avec l’adresse e-mail sera conservée.',
+    mergeConfirm: 'Confirmer la fusion',
     guard: {
       rulesTitle: 'Règles de réservation du client',
       ruleSaved: 'Règles de réservation du client enregistrées.',
@@ -945,6 +956,8 @@ export const fr: Dictionary = {
       mine: 'Votre journée',
       syncFailed: 'Échec de la synchronisation avec Base',
       lowStock: 'Stock faible',
+      reviewNew: 'Nouvel avis',
+      privateNew: 'Nouveau message privé',
       orderNew: 'Nouvelle commande',
       orderCancelled: 'Le client a annulé une commande',
       approval: 'En attente de confirmation',
@@ -1097,6 +1110,8 @@ export const fr: Dictionary = {
       massage: 'Massage',
     },
     active: 'Reçoit des clients',
+    activeAccessHint:
+      'La désactivation empêche aussi le spécialiste de se connecter à l’espace du salon. Le propriétaire et le responsable gardent leur accès.',
     activeOn: 'Les clients peuvent réserver avec cette personne.',
     activeOff:
       'Profil désactivé et masqué aux clients. Le planning et les rendez-vous sont conservés.',
@@ -1340,6 +1355,7 @@ export const fr: Dictionary = {
     stockCsvHint:
       'Pour vos commandes fournisseur, retrouvez pour chaque produit le prix, le stock, le seuil d’alerte, la quantité à commander, le prix d’achat et les ventes sur 30 jours.',
     stockCsvFailed: 'Impossible d’enregistrer le fichier.',
+    lotExpired: 'Un lot en stock est périmé. Vente bloquée.',
     outOfStock: 'Stock insuffisant. Actualisez le stock dans « Boutique ».',
     reserved: 'Des clients ont réservé ce produit. Annulez d’abord les réservations.',
     removeSaleFor: 'Retirer le produit · {name}',
@@ -2434,7 +2450,9 @@ export const fr: Dictionary = {
     more: 'Voir les précédents',
     system: 'Système',
     day: 'jour : {date}',
+    exportRows: 'Nombre de lignes: {count}',
     actions: {
+      'visits.exported': 'Fichier des visites téléchargé',
       'counter_sale.created': 'Vente sans rendez-vous',
       'counter_sale.cancelled': 'Vente sans rendez-vous annulée',
       'organization.created': 'Entreprise créée',
@@ -2472,6 +2490,7 @@ export const fr: Dictionary = {
       'membership.permissions_changed': 'Autorisations modifiées',
       'membership.removed': 'Membre retiré de l’équipe',
       'customer.created': 'Client ajouté',
+      'customer.merged': 'Fiches client fusionnées',
       'customer.updated': 'Informations du client modifiées',
       'customer.exported': 'Données du client téléchargées (RGPD)',
       'customer.anonymized': 'Données du client effacées (RGPD)',

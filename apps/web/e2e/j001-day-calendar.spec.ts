@@ -72,8 +72,8 @@ test('J001: the owner switches between all specialists and one across booked and
     await expect(visits).toHaveCount(0);
 
     await stepCalendarDay(page, 1);
-    const own = page.getByRole('button', { name: /EJ Own Client · EJ Cut$/ });
-    const other = page.getByRole('button', { name: /EJ Other Client · EJ Cut$/ });
+    const own = page.getByRole('button', { name: /EJ Own Client · EJ Cut( · .+)?$/ });
+    const other = page.getByRole('button', { name: /EJ Other Client · EJ Cut( · .+)?$/ });
     await expect(columns.filter({ hasText: 'EJ Staff' })).toContainText('EJ Own Client');
     await expect(columns.filter({ hasText: 'EJ Colleague' })).toContainText('EJ Other Client');
     await other.click();

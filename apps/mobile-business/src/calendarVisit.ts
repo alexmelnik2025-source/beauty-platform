@@ -1,5 +1,6 @@
 import { serverNow } from './serverClock';
 import { drinkCode, hasVisibleText } from './wishes';
+import { gridUnpaidLabel } from './calendarGridWords';
 import { colors } from './colors';
 import type { Calendar } from './api';
 import type { Dictionary } from './i18n';
@@ -9,7 +10,39 @@ type Appointment = Pick<
   'awaitingApproval' | 'status' | 'paidAt' | 'start' | 'end' | 'wishes' | 'reservedProducts'
 >;
 
-export function calendarVisit(visit: Appointment, t: Dictionary, now = serverNow()) {
+function visitMarker(visit: Appointment, t: Dictionary, canSeePayment: boolean) {
+  if (visit.status === 'no_show') {
+    return {
+      symbol: '×',
+      label: t.visit.status.no_show,
+      style: {
+        backgroundColor: colors.visitCancelled,
+        borderColor: colors.cancelledText,
+        borderStyle: 'dashed' as const,
+        borderWidth: 2,
+      },
+    };
+  }
+  if (visit.status === 'completed' && visit.paidAt === null && canSeePayment) {
+    return {
+      symbol: '!',
+      label: gridUnpaidLabel(t),
+      style: {
+        backgroundColor: colors.visitWaiting,
+        borderColor: colors.waitingText,
+        borderStyle: 'solid' as const,
+        borderWidth: 2,
+      },
+    };
+  }
+}
+
+export function calendarVisit(
+  visit: Appointment,
+  t: Dictionary,
+  now = serverNow(),
+  canSeePayment = true,
+) {
   const waiting = visit.awaitingApproval || visit.status === 'held';
   const current =
     !visit.paidAt &&
@@ -46,5 +79,11 @@ export function calendarVisit(visit: Appointment, t: Dictionary, now = serverNow
         : drink
           ? t.visit.drink[drink]
           : undefined;
-  return { current, hint, style: { backgroundColor, borderLeftColor, borderLeftWidth: 3 } };
+  const marker = visitMarker(visit, t, canSeePayment);
+  return {
+    current,
+    hint,
+    marker,
+    style: marker?.style ?? { backgroundColor, borderLeftColor, borderLeftWidth: 3 },
+  };
 }

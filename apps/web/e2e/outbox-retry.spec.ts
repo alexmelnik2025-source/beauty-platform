@@ -87,6 +87,7 @@ test('a refused resend is said under the pressed button (task 841)', async ({ pa
     route.fulfill({
       json: {
         status: 'warning',
+        problems: ['failed'],
         pending: 2,
         due: 0,
         oldestDueSeconds: 0,
@@ -146,4 +147,31 @@ test('a refused resend is said under the pressed button (task 841)', async ({ pa
   await expect(page.locator(`#outbox-retry-error-${FIRST}`)).toHaveCount(0);
   await expect(page.locator('.alert')).toHaveCount(0);
   await shot(page, '841-outbox-retry-one-error');
+
+  // A backlog can be critical before a single delivery has reached its last retry.
+  await page.route('**/v1/admin/outbox', (route) =>
+    route.fulfill({
+      json: {
+        status: 'warning',
+        problems: ['stuck'],
+        pending: 2,
+        due: 1,
+        oldestDueSeconds: 1200,
+        failed: 0,
+        sentLast24h: 14,
+      },
+    }),
+  );
+  await page.route('**/v1/admin/outbox/failed', (route) => route.fulfill({ json: [] }));
+  await page.setViewportSize({ width: 320, height: 750 });
+  await page.reload();
+  await page.addStyleTag({ content: 'html { font-size: 150% !important }' });
+  const warning = page.getByRole('alert').filter({ hasText: 'Wysyłka e-maili jest opóźniona' });
+  await expect(warning).toBeVisible();
+  await expect(warning).toContainText('20 min');
+  await expect(warning).toBeInViewport();
+  await expect(page.getByText('Wszystkie e-maile zostały wysłane.')).toHaveCount(0);
+  await expect(page.getByText('Brak e-maili do ponownego wysłania.')).toBeVisible();
+  expect(await warning.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Wyślij wszystkie ponownie' })).toHaveCount(0);
 });

@@ -26,6 +26,8 @@ export function errorText(error: unknown, t: Dictionary): string {
         return t.newVisit.problem.taken;
       case 'OUTSIDE_WORKING_HOURS':
         return t.newVisit.problem.outsideHours;
+      case 'LOT_EXPIRED':
+        return t.products.lotExpired;
       case 'PRODUCT_RESERVED':
         return t.products.reserved;
       // The server says it in the person's language, also to older versions of the app.

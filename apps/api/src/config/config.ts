@@ -152,6 +152,10 @@ const configSchema = z
       (value) => (value === '' ? undefined : value),
       secret.optional(),
     ),
+    BASE_STOCK_WRITE: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
     /** Task Q4: the Base (BaseLinker) API address; changed only for a local stand-in. */
     BASE_API_URL: webUrl.default('https://api.baselinker.com/connector.php'),
     /**
@@ -279,6 +283,15 @@ export function preferIpv4Loopback(url: string): string {
 }
 
 export type AppConfig = z.infer<typeof configSchema>;
+
+/** Only fixed labels may reach the startup log. An absent dedicated key still allows integrations. */
+export function deliveryStatus(config: AppConfig): string {
+  const client = config.CLIENT_PUSH_TRANSPORT === 'none' ? 'off' : 'on';
+  const web = config.PUSH_TRANSPORT === 'memory' || config.VAPID_PUBLIC_KEY ? 'on' : 'off';
+  const key = config.INTEGRATIONS_SECRET ? 'dedicated' : 'JWT_ACCESS_SECRET fallback';
+  const alerts = config.PLATFORM_ADMIN_EMAILS.length && config.OUTBOX_POLL_MS ? 'on' : 'off';
+  return `Client push: ${client} | Web Push: ${web} | Outbox admin alerts: ${alerts} | INTEGRATIONS_SECRET: ${key}`;
+}
 
 export class ConfigError extends Error {}
 

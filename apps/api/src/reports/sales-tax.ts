@@ -150,9 +150,15 @@ export async function salesTaxCollected(
 ) {
   if (!addsSalesTax(location)) return undefined;
   const locationId = location.id;
-  const [visits, sales, orders] = await Promise.all([
+  const [visits, sales, orders, posted, changes] = await Promise.all([
     db.appointment.aggregate({
-      where: { locationId, status: 'completed', paidAt: { not: null }, startAt: period },
+      where: {
+        locationId,
+        status: 'completed',
+        paidAt: { not: null },
+        startAt: period,
+        paymentCorrections: { none: {} },
+      },
       _sum: { serviceTaxGrosze: true, productTaxGrosze: true },
     }),
     db.counterSale.aggregate({
@@ -163,11 +169,25 @@ export async function salesTaxCollected(
       where: { locationId, status: 'delivered', deliveredAt: period },
       _sum: { productTaxGrosze: true },
     }),
+    // A visit refunded in a later month keeps its tax; the refund counts on its own day.
+    db.visitPaymentCorrection.findMany({
+      where: { locationId, appointment: { startAt: period } },
+      orderBy: { version: 'asc' },
+      distinct: ['appointmentId'],
+      select: { serviceTaxGrosze: true, productTaxGrosze: true },
+    }),
+    db.visitPaymentCorrection.findMany({
+      where: { locationId, recordedAt: period },
+      select: { refunded: true, serviceTaxGrosze: true, productTaxGrosze: true },
+    }),
   ]);
-  const servicesGrosze = visits._sum.serviceTaxGrosze ?? 0;
+  const corrected = (key: 'serviceTaxGrosze' | 'productTaxGrosze') =>
+    posted.reduce((sum, bill) => sum + bill[key], 0) +
+    changes.reduce((sum, bill) => sum + (bill.refunded ? -bill[key] : bill[key]), 0);
+  const servicesGrosze = (visits._sum.serviceTaxGrosze ?? 0) + corrected('serviceTaxGrosze');
   const productsGrosze = [visits, sales, orders].reduce(
     (sum, part) => sum + (part._sum.productTaxGrosze ?? 0),
-    0,
+    corrected('productTaxGrosze'),
   );
   return { servicesGrosze, productsGrosze, totalGrosze: servicesGrosze + productsGrosze };
 }

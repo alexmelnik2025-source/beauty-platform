@@ -508,6 +508,7 @@ export const lv: Dictionary = {
     qrHint: 'Lai draugs to noskenē ar kameru – atvērsies salona lapa, un viņš varēs rezervēt pats.',
   },
   salonReviews: {
+    disabled: 'Salons ir izslēdzis atsauksmes',
     empty: 'Nav atsauksmju',
     title: 'Atsauksmes',
     summary: '★ {average} · atsauksmes: {count}',

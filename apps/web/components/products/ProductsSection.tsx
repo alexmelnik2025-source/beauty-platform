@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react';
-import { api, ApiError, apiResponse } from '@/lib/api';
-import { errorText, fill, useI18n } from '@/lib/i18n';
+import { api, ApiError, apiResponse, newIdempotencyKey } from '@/lib/api';
+import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { currencyLabel, formatPrice } from '@/lib/time';
-import { orderText, toOrderNames } from '@/lib/to-order';
+import { forOrder, orderText, toOrderNames } from '@/lib/to-order';
 import { parseBarcode } from '@/lib/barcode';
 import type { Product, ProductList, StockHistory } from '@/lib/types';
 import { useSession, useClock, decimalMark, useSalonTag } from '../Session';
@@ -99,6 +99,8 @@ export function useShopInventory(base: string) {
   const p = t.products;
   const { location, role } = useSession();
   const [products, setProducts] = useState<Product[] | null>(null);
+  const [held, setHeld] = useState(new Map<string, number>());
+  const pieceKeys = useRef(new Map<string, string>());
   const [adding, setAdding] = useState(false);
   const [inSalonShop, setInSalonShop] = useState(true);
   /** Task 461: pieces sold at the visits of the last 30 days, by product. */
@@ -158,7 +160,9 @@ export function useShopInventory(base: string) {
    * Task 790 (owner's rule: errors where the action is): a refused "Zapisz", "Sprzedajemy",
    * "Historia" or "Usuń" of a product row is said under that row, not at the top of the list.
    */
-  const [rowError, setRowError] = useState<{ id: string; text: string } | null>(null);
+  const [rowError, setRowError] = useState<{ id: string; text: string; field?: 'stock' } | null>(
+    null,
+  );
   /** Task 791: a refused "CSV stanu magazynowego" is said under that button. */
   const [csvError, setCsvError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -221,6 +225,7 @@ export function useShopInventory(base: string) {
       const list = await api<ProductList>(`${base}/products`);
       setSold30(new Map(list.sold30Days.map((x) => [x.productId, x.quantity])));
       setVat(list.productVatPercent ?? null);
+      setHeld(new Map(list.reserved?.map((row) => [row.productId, row.quantity])));
       show(list.products);
     } catch (err) {
       setError(errorText(t, err));
@@ -231,7 +236,10 @@ export function useShopInventory(base: string) {
     void load();
   }, [load]);
 
-  async function run(action: () => Promise<unknown>, onError?: (text: string) => void) {
+  async function run(
+    action: () => Promise<unknown>,
+    onError?: (text: string, error: unknown) => void | Promise<void>,
+  ) {
     setBusy(true);
     setError('');
     try {
@@ -246,7 +254,7 @@ export function useShopInventory(base: string) {
       }
       return true;
     } catch (err) {
-      if (onError) onError(errorText(t, err));
+      if (onError) await onError(errorText(t, err), err);
       else setError(errorText(t, err));
       return false;
     } finally {
@@ -274,12 +282,17 @@ export function useShopInventory(base: string) {
       return;
     }
     setPiecesError(null);
+    const url = `${base}/products/${productId}/${path}`;
+    const body = { quantity, ...extra };
+    // A lost response can be retried even after working on a different row.
+    const signature = JSON.stringify([url, body]);
+    const idempotencyKey = pieceKeys.current.get(signature) ?? newIdempotencyKey();
+    pieceKeys.current.set(signature, idempotencyKey);
     void run(
-      () =>
-        api(`${base}/products/${productId}/${path}`, {
-          method: 'POST',
-          body: { quantity, ...extra },
-        }),
+      async () => {
+        await api(url, { method: 'POST', body, idempotencyKey });
+        pieceKeys.current.delete(signature);
+      },
       (text) => {
         setPiecesError({ key, text });
         field();
@@ -389,7 +402,9 @@ export function useShopInventory(base: string) {
     ).values(),
   ].sort((a, b) => a.localeCompare(b));
   const csvFor = suppliers.includes(csvSupplier) ? csvSupplier : '';
-  const toOrder = (products ?? []).filter((x) => x.active && (x.lowStock || x.stockQuantity === 0));
+  const toOrder = (products ?? [])
+    .map((x) => forOrder(x, held))
+    .filter((x) => x.active && (x.lowStock || x.stockQuantity === 0));
   /** Task 663: what is wrong in each field of the new-product form ('' = fine). */
   const missingName = name.trim() === '';
   const missingPrice = price.trim() === '';
@@ -507,6 +522,35 @@ export function useShopInventory(base: string) {
     }
   }
 
+  async function rowSaveFailed(id: string, text: string, err: unknown) {
+    if (
+      err instanceof ApiError &&
+      ['STOCK_CHANGED', 'BASE_STOCK_CONFIRMATION_REQUIRED'].includes(err.code)
+    ) {
+      // Refresh only this count. Keep other edits and never silently re-submit the stale draft.
+      const list = await api<ProductList>(`${base}/products`).catch(() => null);
+      const fresh = list?.products.find((row) => row.id === id);
+      if (fresh) {
+        const { stockQuantity, baseStockMode, lowStock } = fresh;
+        setProducts(
+          (current) =>
+            current &&
+            current.map((row) =>
+              row.id === id ? { ...row, stockQuantity, baseStockMode, lowStock } : row,
+            ),
+        );
+        setDrafts((current) =>
+          current[id]
+            ? { ...current, [id]: { ...current[id], stock: stockInput(fresh.stockQuantity) } }
+            : current,
+        );
+      }
+      setRowError({ id, text: p.stockChanged, field: 'stock' });
+      return;
+    }
+    setRowError({ id, text });
+  }
+
   const renderRow = (x: Product) => {
     const draft = drafts[x.id] ?? {
       name: x.name,
@@ -522,11 +566,12 @@ export function useShopInventory(base: string) {
     const draftCost = parseCost(draft.cost);
     const draftStock = parseStock(draft.stock);
     const draftLow = parseStock(draft.low);
+    const stockChanged = draftStock !== undefined && draftStock !== x.stockQuantity;
     const changed =
       draft.name.trim() !== x.name ||
       (draftPrice !== null && draftPrice !== x.priceGrosze) ||
       (draftCost !== undefined && draftCost !== x.purchasePriceGrosze) ||
-      (draftStock !== undefined && draftStock !== x.stockQuantity) ||
+      stockChanged ||
       (draftLow !== undefined && draftLow !== x.lowStockAt) ||
       (draft.supplier.trim() || null) !== x.supplier ||
       (draftBarcode !== undefined && draftBarcode !== x.barcode);
@@ -552,6 +597,12 @@ export function useShopInventory(base: string) {
       ] as [NewField, string][]
     ).filter(([, text]) => text !== '');
     const rowProps = (field: NewField) => {
+      if (rowError?.id === x.id && rowError.field === field)
+        return {
+          id: `product-${x.id}-stock`,
+          'aria-invalid': true,
+          'aria-describedby': `product-${x.id}-action-error`,
+        } as const;
       const wrong = rowWrong.some(([f]) => f === field);
       return {
         id: `product-${x.id}-${field}`,
@@ -667,7 +718,7 @@ export function useShopInventory(base: string) {
           </span>
         ) : null}
         {piecesFieldError(`restock-${x.id}`)}
-        {x.stockQuantity === 0 ? (
+        {forOrder(x, held).stockQuantity === 0 ? (
           <span className="badge" data-testid="product-out">
             {p.stockNone}
           </span>
@@ -692,6 +743,8 @@ export function useShopInventory(base: string) {
               document.getElementById(`product-${x.id}-${rowWrong[0]![0]}`)?.focus();
               return;
             }
+            const manualStock = stockChanged && x.baseStockMode === 'base';
+            if (manualStock && !window.confirm(p.manualStockAsk)) return;
             setRowError(null);
             void run(
               () =>
@@ -701,18 +754,43 @@ export function useShopInventory(base: string) {
                     name: draft.name.trim(),
                     priceGrosze: draftPrice,
                     purchasePriceGrosze: draftCost,
-                    stockQuantity: draftStock,
+                    ...(stockChanged
+                      ? { stockQuantity: draftStock, expectedStockQuantity: x.stockQuantity }
+                      : {}),
+                    ...(manualStock ? { baseStockMode: 'manual' } : {}),
                     lowStockAt: draftLow,
                     supplier: draft.supplier.trim() || null,
                     barcode: draftBarcode,
                   },
                 }),
-              (text) => setRowError({ id: x.id, text }),
+              (text, err) => rowSaveFailed(x.id, text, err),
             );
           }}
         >
           {p.save}
         </button>
+        {x.baseStockMode === 'manual' && (
+          <button
+            type="button"
+            className="link-btn small"
+            disabled={busy || changed || rowWrong.length > 0}
+            aria-label={`${p.resumeBaseStock} — ${x.name}`}
+            onClick={() => {
+              if (!window.confirm(p.resumeBaseStockAsk)) return;
+              setRowError(null);
+              void run(
+                () =>
+                  api(`${base}/products/${x.id}`, {
+                    method: 'PATCH',
+                    body: { baseStockMode: 'base' },
+                  }),
+                (text) => setRowError({ id: x.id, text }),
+              );
+            }}
+          >
+            {p.resumeBaseStock}
+          </button>
+        )}
         <label className="check small">
           <input
             type="checkbox"
@@ -1060,6 +1138,7 @@ export function useShopInventory(base: string) {
       ) : null}
       {delivery && products && products.length > 0 ? (
         <DeliveryPanel
+          held={held}
           base={base}
           products={products}
           sold30={sold30}
