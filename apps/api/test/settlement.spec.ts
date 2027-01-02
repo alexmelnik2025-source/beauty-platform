@@ -497,7 +497,20 @@ describe('CO3', () => {
       });
       expect(pushMessage('pl', theirs[0]!).title).toBe('Anna nie rozliczył dnia');
     }
-    for (const locale of ['pl', 'en', 'uk', 'ru', 'tr', 'sq'] as const) {
+    for (const locale of [
+      'pl',
+      'en',
+      'uk',
+      'ru',
+      'tr',
+      'sq',
+      'lt',
+      'de',
+      'fr',
+      'es',
+      'it',
+      'pt',
+    ] as const) {
       for (const row of rows) {
         const message = pushMessage(locale, row);
         expect(message.title + ' ' + message.body).not.toMatch(/\{|GESTALT|undefined/);

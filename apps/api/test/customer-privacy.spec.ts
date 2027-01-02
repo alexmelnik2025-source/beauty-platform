@@ -435,7 +435,7 @@ describe('client data erasure (GDPR)', () => {
     const log = await ctx.prisma.auditLog.findFirstOrThrow({
       where: { action: 'loyalty.balance.adjusted', entityId: customerId },
     });
-    expect.soft(log.metadata).toEqual({ points: 25 });
+    expect.soft(log.metadata).toEqual({ points: 25, currency: 'PLN' });
     expect
       .soft((await download()).body.loyalty[0].history)
       .toMatchObject([{ type: 'adjust', points: 2500, note: null }]);

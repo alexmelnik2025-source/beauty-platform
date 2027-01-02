@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import { Michroma, Oswald } from 'next/font/google';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { I18nProvider } from '@/lib/i18n';
-import { isLocale, LOCALES } from '@/lib/i18n/locales';
+import { isLocale, LOCALES } from '@/lib/i18n/languages';
+import { LanguageProvider } from '@/lib/i18n/LanguageProvider';
 import '../globals.css';
 
 // Display face of the GESTALT brand (headings, wordmark, clock numerals).
@@ -54,7 +54,7 @@ export default async function LocaleLayout({
   return (
     <html lang={locale} className={`${display.variable} ${shelf.variable}`}>
       <body>
-        <I18nProvider locale={locale}>{children}</I18nProvider>
+        <LanguageProvider locale={locale}>{children}</LanguageProvider>
       </body>
     </html>
   );

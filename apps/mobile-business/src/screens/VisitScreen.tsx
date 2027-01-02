@@ -1,3 +1,4 @@
+import { serverNow } from '../serverClock';
 import { PaymentNote } from './PaymentNote';
 import { VisitCheckout } from './VisitCheckout';
 import { currencySign } from '../money';
@@ -112,7 +113,7 @@ function isDraftSave(action: PendingAction) {
 export function atVisitStart(start: number, refresh: () => void) {
   let timer: ReturnType<typeof setTimeout>;
   function schedule() {
-    const remaining = start - Date.now();
+    const remaining = start - serverNow();
     if (remaining <= 0) refresh();
     else timer = setTimeout(schedule, Math.min(remaining, 2_147_483_647));
   }
@@ -193,7 +194,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   // Move / cancel (task 17b).
   const [editor, setEditor] = useState<'move' | 'cancel' | null>(null);
   const [, refreshClock] = useState(0);
-  const now = Date.now();
+  const now = serverNow();
   const start = visit?.status === 'confirmed' ? Date.parse(visit.start) : NaN;
   const end = visit?.status === 'confirmed' ? Date.parse(visit.end) : NaN;
   const inProgress = start <= now && now < end;
@@ -409,7 +410,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         if (
           checkout &&
           fresh &&
-          visitPrimaryAction(fresh, props.canChange, Date.now()) === 'payment'
+          visitPrimaryAction(fresh, props.canChange, serverNow()) === 'payment'
         )
           setActionError({ action: 'settle', message: t.visit.conflict });
         else setCheckout(false);

@@ -337,7 +337,11 @@ describe.each(roles)('H024 $actor', ({ actor, settings, sales, allVisits, contac
   it('checks loyalty coupon and tier changes on own and colleagues’ visits', async () => {
     const account = await ctx.prisma.loyaltyAccount.upsert({
       where: {
-        programId_customerId: { programId: salonData.programId, customerId: salonData.customerId },
+        programId_customerId_currency: {
+          programId: salonData.programId,
+          customerId: salonData.customerId,
+          currency: 'PLN',
+        },
       },
       create: { programId: salonData.programId, customerId: salonData.customerId },
       update: {},

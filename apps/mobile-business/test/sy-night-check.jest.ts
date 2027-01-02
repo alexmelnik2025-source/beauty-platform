@@ -98,12 +98,21 @@ it.each(LOCALES)('has localized visit, day and shop labels in %s', (locale) => {
   ];
   for (const label of labels) expect(label).toMatch(/\S/);
   expect(new Set([n.beforeWork, n.afterWork, n.outsideWork]).size).toBe(3);
-  expect(visitProductsWords[locale]).toBe(
-    {
-      pl: 'Klient chce kupić:',
-      en: 'Client wants to buy:',
-      uk: 'Клієнт хоче купити:',
-      ru: 'Клиент хочет купить:',
-    }[locale],
-  );
+});
+
+it.each(
+  Object.entries({
+    pl: 'Klient chce kupić:',
+    en: 'Client wants to buy:',
+    uk: 'Клієнт хоче купити:',
+    ru: 'Клиент хочет купить:',
+    lt: 'Klientas nori pirkti:',
+    de: 'Kaufwunsch:',
+    fr: 'Le client souhaite acheter :',
+    es: 'El cliente quiere comprar:',
+    it: 'Il cliente vuole acquistare:',
+    pt: 'O cliente quer comprar:',
+  }),
+)('says what the client wants to buy in %s', (locale, words) => {
+  expect(visitProductsWords[locale as keyof typeof visitProductsWords]).toBe(words);
 });

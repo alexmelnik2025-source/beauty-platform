@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Wir zeigen Ihnen Salons in der Nähe.",
+    "NSPhotoLibraryUsageDescription": "Fügen Sie Ihrem Termin Fotos hinzu, um dem Salon den gewünschten Look zu zeigen."
+  }
+}

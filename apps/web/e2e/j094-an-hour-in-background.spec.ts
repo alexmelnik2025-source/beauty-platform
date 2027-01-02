@@ -16,6 +16,14 @@ test('a client returns to a booking after an hour: contacts stay, the time is ch
 }) => {
   const app = await serveApp('mobile-client');
   const salon = await phoneSalon(request, app.url, 'Salon J094');
+  // The first free time is tomorrow after noon: late in the evening today could have one time only,
+  // and this client holds it.
+  const now = new Date();
+  const { version } = await salon.call('get', salon.base);
+  await salon.call('patch', salon.base, {
+    version,
+    minLeadMinutes: 36 * 60 - now.getUTCHours() * 60 - now.getUTCMinutes(),
+  });
   await salon.online(true);
   try {
     await page.clock.install();

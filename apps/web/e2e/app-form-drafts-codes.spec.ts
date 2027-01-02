@@ -97,7 +97,9 @@ async function mockSalon(page: Page, slowRetry?: Promise<void>) {
       [base + '/calendar']: { from: date, location, staff: [], appointments: [first, second] },
       [base + '/waitlist']: { items: [] },
       [base + '/products']: { products: [product], sold30Days: [] },
-      [base + '/gift-vouchers/code/ABCD1234']: { voucher: { id: 'voucher' } },
+      [base + '/gift-vouchers/code/ABCD1234']: {
+        voucher: { id: 'voucher', status: 'active', balanceGrosze: 20000 },
+      },
     };
     for (const visit of [first, second]) {
       const visitPath = base + '/appointments/' + visit.id;

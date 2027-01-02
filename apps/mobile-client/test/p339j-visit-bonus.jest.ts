@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
 import { act, Fragment, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Pressable, Text } from 'react-native';
+import { formatPrice } from '../src/format';
 import { DICTIONARIES } from '../src/i18n';
 import { ApiError, ClientApi, type Hold, type ClientAppointment } from '../src/api';
 import { VisitBonus, selectVisitBonus } from '../src/screens/booking/VisitBonus';
@@ -76,6 +77,17 @@ it('never renders the previous salon quote while switching to a zero balance', a
   jest.mocked(Pressable).mockClear();
   await show({ hold: { ...hold, holdId: 'second', holdToken: 'two' } });
   expect(Pressable).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['EUR', '€25.00'],
+  ['PLN', formatPrice(2500, 'PLN', 'en')],
+])('names the bonuses of a salon in %s in its own money', async (currency, sum) => {
+  jest.spyOn(api, 'visitBonus').mockResolvedValue({ availableGrosze: 2500 });
+  await show({ currency, selected: 2500 });
+  expect(jest.mocked(Pressable).mock.calls.at(-1)![0].accessibilityLabel).toContain(sum);
+  await show({ hold: undefined, currency, paid: 2500 });
+  expect(jest.mocked(Text).mock.calls.at(-1)![0].children).toContain(sum);
 });
 
 it('ignores a late session error after leaving the booking', async () => {

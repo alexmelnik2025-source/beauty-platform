@@ -1,0 +1,7 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "L'app trova il salone sulla mappa in base all'indirizzo.",
+    "NSCameraUsageDescription": "Scansioni i codici a barre dei prodotti e i codici QR al ritiro degli ordini.",
+    "NSPhotoLibraryUsageDescription": "Scelga le foto per la pagina di prenotazione, i profili del team, i portfolio, i servizi, i prodotti e il menu delle bevande."
+  }
+}

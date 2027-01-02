@@ -73,12 +73,20 @@ it.each([
 
 it.each(LOCALES)('labels the columns Monday through Sunday in %s', (locale) => {
   const { weekdays } = calendar('2026-11-01', { locale, t: DICTIONARIES[locale] });
+  if (locale === 'lv') {
+    // Latvian "short" names are nearly whole words ("Ceturtd."): its calendars use two letters.
+    const latvian = ['Pr', 'Ot', 'Tr', 'Ce', 'Pk', 'Se', 'Sv'];
+    return expect(weekdays.map((cell) => cell.children)).toEqual(latvian);
+  }
   const format = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
     timeZone: 'UTC',
     weekday: 'short',
   });
   expect(weekdays.map((cell) => cell.children)).toEqual(
-    Array.from({ length: 7 }, (_, i) => format.format(Date.UTC(2026, 10, 2 + i))),
+    // Portuguese "short" names are whole words, so the columns show their first three letters.
+    Array.from({ length: 7 }, (_, i) => format.format(Date.UTC(2026, 10, 2 + i))).map((name) =>
+      locale === 'pt' ? name.slice(0, 3) : name,
+    ),
   );
 });
 

@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Vi visar salonger i närheten.",
+    "NSPhotoLibraryUsageDescription": "Lägg till bilder i bokningen för att visa salongen vilket resultat du vill ha."
+  }
+}

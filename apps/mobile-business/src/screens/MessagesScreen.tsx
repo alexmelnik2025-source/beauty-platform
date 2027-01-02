@@ -32,15 +32,12 @@ import {
   type MessagesForm,
   type MessagesProblem,
 } from '../messages';
+import { pluralForm } from '../plural';
 import { saveProblem } from '../salon';
 import { Button, colors, ErrorText, Heading, Pressable, switchTouchTarget } from '../ui';
+import { locationCache } from '../salonReadCache';
 import type { SalonChoice } from './SalonsScreen';
-import {
-  LoadingSkeleton,
-  SalonReadCache,
-  useScreenLifetime,
-  withNetworkTimeout,
-} from './HistoryScreen';
+import { LoadingSkeleton, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 
 // Ignore stale previews when the draft changes or the sheet closes.
 export class MessagePreviewRequests {
@@ -58,7 +55,7 @@ export class MessagePreviewRequests {
   }
 }
 
-export const locationCache = new SalonReadCache<Location>();
+export { locationCache };
 
 type MessageEdits = Partial<MessagesForm> & { customText?: boolean };
 type MessageRow = NotificationKind | 'hold';
@@ -83,21 +80,18 @@ type NumericField =
   | 'birthdayValidityDays'
   | 'rebookDays';
 
-function daysText(n: string, t: Dictionary) {
+/** "1 dzień", "3 dni": in Russian "21 день" is counted like 1, in Polish and the rest it is not. */
+function daysText(n: string, t: Dictionary, locale: Locale = 'pl') {
   const forms = t.messages.dayForms;
-  const value = Number(n);
-  const last = value % 10;
-  const teens = value % 100 >= 11 && value % 100 <= 14;
+  const form = pluralForm(locale, Number(n));
   const unit =
-    value === 1
+    Number(n) === 1
       ? forms.one
-      : teens
-        ? forms.many
-        : last === 1
-          ? forms.endingOne
-          : last >= 2 && last <= 4
-            ? forms.few
-            : forms.many;
+      : form === 'one'
+        ? forms.endingOne
+        : form === 'few'
+          ? forms.few
+          : forms.many;
   return n + ' ' + unit;
 }
 
@@ -108,10 +102,15 @@ function hoursText(n: number, t: Dictionary) {
   });
 }
 
-export function messageTiming(kind: MessageRow, values: MessagesForm, t: Dictionary) {
+export function messageTiming(
+  kind: MessageRow,
+  values: MessagesForm,
+  t: Dictionary,
+  locale?: Locale,
+) {
   const m = t.messages;
   const days = (n: string) =>
-    fill(kind === 'days' ? m.beforeDays : m.afterDays, { days: daysText(n, t) });
+    fill(kind === 'days' ? m.beforeDays : m.afterDays, { days: daysText(n, t, locale) });
   switch (kind) {
     case 'days':
       return values.reminderDaysOn ? days(values.reminderDaysBefore) : m.reminderNone;
@@ -123,7 +122,7 @@ export function messageTiming(kind: MessageRow, values: MessagesForm, t: Diction
         : fill(m.holdMinutes, { n: String(values.waitlistHoldMinutes) });
     case 'birthday':
       return values.birthdayEnabled
-        ? values.birthdayDiscountPercent + '% · ' + daysText(values.birthdayValidityDays, t)
+        ? values.birthdayDiscountPercent + '% · ' + daysText(values.birthdayValidityDays, t, locale)
         : m.reminderNone;
     case 'winback':
       return values.winbackEnabled ? days(values.winbackDays) : m.reminderNone;
@@ -285,7 +284,7 @@ export function MessagesScreen(props: {
 
   function row(kind: MessageRow, last = false) {
     const title = titles[kind];
-    const value = messageTiming(kind, savedForm!, t);
+    const value = messageTiming(kind, savedForm!, t, props.locale);
     const key = kind === 'hold' ? null : switches[kind];
     const enabled = key && Boolean(savedForm![key]);
     const stack = !key && fontScale >= 1.5;
@@ -786,12 +785,12 @@ function Letter({
             {sendDaysBefore > 0 && example
               ? fill(m.birthdayExampleEarly, {
                   percent: form.birthdayDiscountPercent,
-                  days: daysText(form.birthdayValidityDays, t),
+                  days: daysText(form.birthdayValidityDays, t, locale),
                   date: dayMonth(example.validThrough),
                 })
               : fill(m.birthdayExample, {
                   percent: form.birthdayDiscountPercent,
-                  days: daysText(form.birthdayValidityDays, t),
+                  days: daysText(form.birthdayValidityDays, t, locale),
                 })}
           </Text>
           {example && (

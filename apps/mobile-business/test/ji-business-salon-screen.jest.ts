@@ -9,11 +9,12 @@ import {
 } from 'react';
 import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { ApiError, type BusinessApi, type Location } from '../src/api';
-import { DICTIONARIES } from '../src/i18n';
+import { DICTIONARIES, fill } from '../src/i18n';
 import { maySeeSalon } from '../src/salon';
 import { SalonScreen } from '../src/screens/SalonScreen';
 import { SalonDraft } from '../src/screens/SalonDraft';
 import { createDraftStore, FormDrafts } from '../src/formDrafts';
+import { countryName } from '../src/country';
 import { warsaw, prague } from './salonCountries';
 
 type Control = {
@@ -489,7 +490,7 @@ it.each(['phone', 'email', 'country'] as const)(
     if (kept === 'country') {
       await press(t.salon.country);
       await press(t.salon.choiceChange + ': ' + t.salonCountry.location);
-      await press(prague.name);
+      await press(countryName('CZ', 'pl'));
       await press(t.salon.save);
       expect(alerts().flat().join('')).toContain(w.keepCountry);
       return;
@@ -503,6 +504,25 @@ it.each(['phone', 'email', 'country'] as const)(
     expect(alerts()).toEqual([]);
   },
 );
+
+it('says at the country that amounts cannot change their currency, and keeps the choice', async () => {
+  const { api, t, open } = setup();
+  await open();
+  await press(t.salon.country);
+  await press(t.salon.choiceChange + ': ' + t.salonCountry.location);
+  await press(countryName('CZ', 'pl'));
+  api.updateLocation.mockRejectedValueOnce(
+    new ApiError(422, 'Amounts', 'CURRENCY_LOCKED', [{ path: 'country', message: 'PLN' }]),
+  );
+  await press(t.salon.save);
+  expect(alerts().flat().join('')).toContain(
+    fill(t.salonCountry.currencyLocked, { currency: 'PLN' }),
+  );
+  expect(alerts().flat().join('')).not.toContain(t.salonCountry.invalid);
+  await press(t.salon.choiceChange + ': ' + t.salonCountry.location);
+  await press(countryName('PL', 'pl'));
+  expect(alerts()).toEqual([]);
+});
 
 it('keeps a reverted field when the lost response confirmed two changes', async () => {
   const { api, t, open } = setup();

@@ -7,7 +7,9 @@ test('short links use whole language subtags and preserve booking parameters', a
   for (const [header, expected] of [
     ['rup', 'pl'],
     ['rup, uk-UA;q=0.8', 'uk'],
-    ['de-DE', 'pl'],
+    ['ga-IE', 'pl'],
+    ['nl-NL', 'nl'],
+    ['de-DE', 'de'],
     ['sq-AL;q=0.3, tr-TR;q=0.9', 'tr'],
   ] as const) {
     const response = await request.get('/s/Salon?embed=1', {
@@ -19,7 +21,30 @@ test('short links use whole language subtags and preserve booking parameters', a
   }
 });
 
-for (const locale of ['tr', 'sq']) {
+for (const locale of [
+  'tr',
+  'sq',
+  'lt',
+  'de',
+  'fr',
+  'es',
+  'it',
+  'pt',
+  'lv',
+  'et',
+  'cs',
+  'sk',
+  'nl',
+  'ro',
+  'bg',
+  'hr',
+  'sl',
+  'da',
+  'sv',
+  'fi',
+  'el',
+  'hu',
+]) {
   test(`/${locale}/app uses English from network failure through sign-in`, async ({ page }) => {
     let offline = true;
     await page.route('**/v1/auth/refresh', (route) =>

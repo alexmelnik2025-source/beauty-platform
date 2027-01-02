@@ -170,14 +170,36 @@ it('wraps on narrow screens and stacks labelled buttons for enlarged text', asyn
   );
 });
 
-it.each(['pl', 'en', 'uk', 'ru', 'tr', 'sq'] as const)(
-  'has distinct labels and calendar feedback in %s',
-  (locale) => {
-    const { route, call, calendar } = visitCardWords[locale];
-    const labels = [route, call, calendar, missingCalendarLink[locale]].map((value) =>
-      value.trim(),
-    );
-    expect(labels).not.toContain('');
-    expect(new Set(labels).size).toBe(4);
-  },
-);
+it.each([
+  'pl',
+  'en',
+  'uk',
+  'ru',
+  'tr',
+  'sq',
+  'lt',
+  'de',
+  'fr',
+  'es',
+  'it',
+  'pt',
+  'lv',
+  'et',
+  'cs',
+  'sk',
+  'nl',
+  'ro',
+  'bg',
+  'hr',
+  'sl',
+  'da',
+  'sv',
+  'fi',
+  'el',
+  'hu',
+] as const)('has distinct labels and calendar feedback in %s', (locale) => {
+  const { route, call, calendar } = visitCardWords[locale];
+  const labels = [route, call, calendar, missingCalendarLink[locale]].map((value) => value.trim());
+  expect(labels).not.toContain('');
+  expect(new Set(labels).size).toBe(4);
+});

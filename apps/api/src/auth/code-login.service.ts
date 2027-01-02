@@ -3,7 +3,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import { generateToken, hashToken } from '../common/crypto';
-import type { ClientLoginCode, Locale, User } from '../generated/prisma/client';
+import type { ClientLoginCode, Locale, StaffLoginCode, User } from '../generated/prisma/client';
 import { MailService } from '../mail/mail.service';
 import { InvitationsService } from '../organizations/invitations.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -25,6 +25,30 @@ const SMS_TEXT: Record<Locale, (code: string) => string> = {
   tr: (code) => `Salon uygulaması giriş kodu: ${code}. ${LOGIN_CODE_MINUTES} dk geçerli.`,
   sq: (code) =>
     `Kodi i hyrjes në aplikacionin e sallonit: ${code}. I vlefshëm ${LOGIN_CODE_MINUTES} min.`,
+  lt: (code) =>
+    `Prisijungimo prie salono programėlės kodas: ${code}. Galioja ${LOGIN_CODE_MINUTES} min.`,
+  de: (code) => `Anmeldecode für die Salon-App: ${code}. ${LOGIN_CODE_MINUTES} Min. gültig.`,
+  fr: (code) => `Code de connexion à l'app du salon : ${code}. Valable ${LOGIN_CODE_MINUTES} min.`,
+  es: (code) => `Código de acceso a la app del salón: ${code}. Válido ${LOGIN_CODE_MINUTES} min.`,
+  it: (code) => `Codice di accesso all'app del salone: ${code}. Valido ${LOGIN_CODE_MINUTES} min.`,
+  pt: (code) => `Código de acesso à aplicação do salão: ${code}. Válido ${LOGIN_CODE_MINUTES} min.`,
+  lv: (code) => `Salona lietotnes pieslēgšanās kods: ${code}. Derīgs ${LOGIN_CODE_MINUTES} min.`,
+  et: (code) => `Salongi rakenduse sisselogimiskood: ${code}. Kehtib ${LOGIN_CODE_MINUTES} min.`,
+  cs: (code) => `Přihlašovací kód do aplikace salonu: ${code}. Platí ${LOGIN_CODE_MINUTES} min.`,
+  sk: (code) => `Prihlasovací kód do aplikácie salónu: ${code}. Platí ${LOGIN_CODE_MINUTES} min.`,
+  nl: (code) => `Inlogcode voor de salon-app: ${code}. ${LOGIN_CODE_MINUTES} min. geldig.`,
+  ro: (code) =>
+    `Cod de conectare la aplicația salonului: ${code}. Valabil ${LOGIN_CODE_MINUTES} min.`,
+  bg: (code) => `Код за вход в приложението на салона: ${code}. Валиден ${LOGIN_CODE_MINUTES} мин.`,
+  hr: (code) => `Kod za prijavu u aplikaciju salona: ${code}. Vrijedi ${LOGIN_CODE_MINUTES} min.`,
+  sl: (code) => `Koda za prijavo v aplikacijo salona: ${code}. Velja ${LOGIN_CODE_MINUTES} min.`,
+  da: (code) => `Kode til login i salonappen: ${code}. Gælder i ${LOGIN_CODE_MINUTES} min.`,
+  sv: (code) => `Inloggningskod till salongsappen: ${code}. Gäller i ${LOGIN_CODE_MINUTES} min.`,
+  fi: (code) => `Salonkisovelluksen kirjautumiskoodi: ${code}. Voimassa ${LOGIN_CODE_MINUTES} min.`,
+  el: (code) =>
+    `Κωδικός σύνδεσης στην εφαρμογή του σαλονιού: ${code}. Ισχύει για ${LOGIN_CODE_MINUTES} λεπ.`,
+  hu: (code) =>
+    `Bejelentkezési kód a szalonalkalmazáshoz: ${code}. ${LOGIN_CODE_MINUTES} percig érvényes.`,
 };
 
 const WORDS: Record<Locale, { subject: string; text: (code: string) => string }> = {
@@ -57,6 +81,106 @@ const WORDS: Record<Locale, { subject: string; text: (code: string) => string }>
     subject: 'Kodi i hyrjes në aplikacionin e sallonit',
     text: (code) =>
       `Kodi: ${code}\n\nShkruajeni në aplikacion për t'u identifikuar. Kodi është i vlefshëm ${LOGIN_CODE_MINUTES} minuta.\n\nNëse nuk ishit ju, injorojeni këtë email.`,
+  },
+  lt: {
+    subject: 'Prisijungimo prie salono programėlės kodas',
+    text: (code) =>
+      `Kodas: ${code}\n\nĮveskite jį programėlėje, kad prisijungtumėte. Kodas galioja ${LOGIN_CODE_MINUTES} minučių.\n\nJei tai ne Jūs, nekreipkite dėmesio į šį laišką.`,
+  },
+  de: {
+    subject: 'Anmeldecode für die Salon-App',
+    text: (code) =>
+      `Code: ${code}\n\nGeben Sie ihn in der App ein, um sich anzumelden. Der Code ist ${LOGIN_CODE_MINUTES} Minuten gültig.\n\nFalls Sie das nicht waren, ignorieren Sie diese E-Mail.`,
+  },
+  fr: {
+    subject: 'Code de connexion à l’application du salon',
+    text: (code) =>
+      `Code\u00a0: ${code}\n\nSaisissez-le dans l’application pour vous connecter. Le code est valable ${LOGIN_CODE_MINUTES} minutes.\n\nSi ce n’était pas vous, ignorez cet e-mail.`,
+  },
+  es: {
+    subject: 'Código de acceso a la aplicación del salón',
+    text: (code) =>
+      `Código: ${code}\n\nIntrodúzcalo en la aplicación para iniciar sesión. El código es válido durante ${LOGIN_CODE_MINUTES} minutos.\n\nSi no ha sido usted, ignore este correo.`,
+  },
+  it: {
+    subject: 'Codice di accesso all’app del salone',
+    text: (code) =>
+      `Codice: ${code}\n\nLo inserisca nell’app per accedere. Il codice è valido per ${LOGIN_CODE_MINUTES} minuti.\n\nSe non è stato Lei a richiederlo, ignori questa e-mail.`,
+  },
+  pt: {
+    subject: 'Código de acesso à aplicação do salão',
+    text: (code) =>
+      `Código: ${code}\n\nIntroduza-o na aplicação para iniciar sessão. O código é válido durante ${LOGIN_CODE_MINUTES} minutos.\n\nSe não foi o próprio a pedi-lo, ignore este e-mail.`,
+  },
+  lv: {
+    subject: 'Salona lietotnes pieslēgšanās kods',
+    text: (code) =>
+      `Kods: ${code}\n\nIevadiet to lietotnē, lai pieslēgtos. Kods ir derīgs ${LOGIN_CODE_MINUTES} minūtes.\n\nJa tas nebijāt Jūs, neņemiet vērā šo ziņu.`,
+  },
+  et: {
+    subject: 'Salongi rakenduse sisselogimiskood',
+    text: (code) =>
+      `Kood: ${code}\n\nSisselogimiseks sisestage see rakenduses. Kood kehtib ${LOGIN_CODE_MINUTES} minutit.\n\nKui see polnud teie, jätke see kiri tähelepanuta.`,
+  },
+  cs: {
+    subject: 'Přihlašovací kód do aplikace salonu',
+    text: (code) =>
+      `Kód: ${code}\n\nZadejte ho v aplikaci a přihlaste se. Kód platí ${LOGIN_CODE_MINUTES} minut.\n\nPokud to nejste vy, zprávu ignorujte.`,
+  },
+  sk: {
+    subject: 'Prihlasovací kód do aplikácie salónu',
+    text: (code) =>
+      `Kód: ${code}\n\nZadajte ho v aplikácii a prihlásite sa. Kód platí ${LOGIN_CODE_MINUTES} minút.\n\nAk ste o kód nežiadali, túto správu ignorujte.`,
+  },
+  nl: {
+    subject: 'Inlogcode voor de salon-app',
+    text: (code) =>
+      `Code: ${code}\n\nVul deze code in de app in om in te loggen. De code is ${LOGIN_CODE_MINUTES} minuten geldig.\n\nWas jij dit niet? Dan kun je deze e-mail negeren.`,
+  },
+  ro: {
+    subject: 'Cod de conectare la aplicația salonului',
+    text: (code) =>
+      `Cod: ${code}\n\nIntroduceți-l în aplicație pentru a vă conecta. Codul este valabil ${LOGIN_CODE_MINUTES} min.\n\nDacă nu ați fost dvs., ignorați acest mesaj.`,
+  },
+  bg: {
+    subject: 'Код за вход в приложението на салона',
+    text: (code) =>
+      `Код: ${code}\n\nВъведете го в приложението, за да влезете. Кодът е валиден ${LOGIN_CODE_MINUTES} минути.\n\nАко не сте Вие, не обръщайте внимание на това съобщение.`,
+  },
+  hr: {
+    subject: 'Kod za prijavu u aplikaciju salona',
+    text: (code) =>
+      `Kod: ${code}\n\nUnesite ga u aplikaciju da se prijavite. Kod vrijedi ${LOGIN_CODE_MINUTES} min.\n\nAko to niste bili vi, zanemarite ovu poruku.`,
+  },
+  sl: {
+    subject: 'Koda za prijavo v aplikacijo salona',
+    text: (code) =>
+      `Koda: ${code}\n\nVnesite jo v aplikacijo, da se prijavite. Koda velja ${LOGIN_CODE_MINUTES} min.\n\nČe to niste bili vi, prezrite to sporočilo.`,
+  },
+  da: {
+    subject: 'Kode til login i salonappen',
+    text: (code) =>
+      `Kode: ${code}\n\nIndtast den i appen for at logge ind. Koden gælder i ${LOGIN_CODE_MINUTES} minutter.\n\nHvis det ikke var dig, kan du se bort fra denne mail.`,
+  },
+  sv: {
+    subject: 'Inloggningskod till salongsappen',
+    text: (code) =>
+      `Kod: ${code}\n\nAnge den i appen för att logga in. Koden gäller i ${LOGIN_CODE_MINUTES} minuter.\n\nOm det inte var du kan du bortse från det här mejlet.`,
+  },
+  fi: {
+    subject: 'Salonkisovelluksen kirjautumiskoodi',
+    text: (code) =>
+      `Koodi: ${code}\n\nKirjaudu antamalla se sovelluksessa. Koodi on voimassa ${LOGIN_CODE_MINUTES} minuuttia.\n\nJos tämä et ollut sinä, jätä viesti huomiotta.`,
+  },
+  el: {
+    subject: 'Κωδικός σύνδεσης στην εφαρμογή του σαλονιού',
+    text: (code) =>
+      `Κωδικός: ${code}\n\nΓράψτε τον στην εφαρμογή για να συνδεθείτε. Ο κωδικός ισχύει για ${LOGIN_CODE_MINUTES} λεπτά.\n\nΑν δεν ήσασταν εσείς, αγνοήστε αυτό το μήνυμα.`,
+  },
+  hu: {
+    subject: 'Bejelentkezési kód a szalonalkalmazáshoz',
+    text: (code) =>
+      `Kód: ${code}\n\nÍrja be az alkalmazásba a bejelentkezéshez. A kód ${LOGIN_CODE_MINUTES} percig érvényes.\n\nHa nem Ön kérte, hagyja figyelmen kívül ezt az üzenetet.`,
   },
 };
 
@@ -162,7 +286,13 @@ export class CodeLoginService {
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const codeHash = this.codeHash(email, code);
     const locale = user?.locale ?? input.locale;
-    await this.prisma.$transaction(async (tx) => {
+    const replaced = await this.prisma.$transaction(async (tx) => {
+      // What this code replaces, locked so that a wrong guess counted right now is not lost.
+      const owners = { OR: [{ email }, ...(phone ? [{ phone }] : [])] };
+      await tx.$queryRaw`
+        SELECT id FROM staff_login_code WHERE email = ${email} OR phone = ${phone}
+        ORDER BY id FOR UPDATE`;
+      const before = await tx.staffLoginCode.findMany({ where: owners });
       // A number points at one pending code; a new code replaces the previous one.
       if (phone) await tx.staffLoginCode.deleteMany({ where: { phone, email: { not: email } } });
       await tx.staffLoginCode.upsert({
@@ -170,21 +300,42 @@ export class CodeLoginService {
         create: { email, phone, bySms, codeHash, expiresAt },
         update: { phone, bySms, codeHash, expiresAt, attempts: 0, createdAt: new Date() },
       });
-      // A rejected or timed-out SMS must not replace a usable code or reset its attempts.
+      return before;
+    });
+    // Sent after the commit: a slow provider must not hold the rows and a connection.
+    try {
       if (bySms && phone) {
         await this.sms.sendLoginCode(phone, SMS_TEXT[locale](code));
+      } else {
+        const words = WORDS[locale];
+        await this.mail.sendCode({
+          to: email,
+          subject: words.subject,
+          text: words.text(code),
+          lang: locale,
+        });
       }
-    });
-    if (!bySms) {
-      const words = WORDS[locale];
-      await this.mail.send({
-        to: email,
-        subject: words.subject,
-        text: words.text(code),
-        lang: locale,
-      });
+    } catch (error) {
+      // A code that was not delivered must not replace a usable one or reset its attempts.
+      await this.takeBack(email, codeHash, replaced).catch(() => undefined);
+      // An error here would tell which e-mail addresses are known: an unknown one is answered too.
+      if (!(error instanceof AppException && error.code === 'EMAIL_UNAVAILABLE')) throw error;
     }
     return answer;
+  }
+
+  /** Nothing changes when a newer code replaced the undelivered one meanwhile. */
+  private async takeBack(
+    email: string,
+    codeHash: string,
+    replaced: StaffLoginCode[],
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.staffLoginCode.deleteMany({ where: { email, codeHash } });
+      if (count === 1 && replaced.length > 0) {
+        await tx.staffLoginCode.createMany({ data: replaced, skipDuplicates: true });
+      }
+    });
   }
 
   /**

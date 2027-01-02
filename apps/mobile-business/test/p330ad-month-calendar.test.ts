@@ -65,7 +65,10 @@ it.each(LOCALES)(
       expect(cell).toMatchObject({
         testID: 'pick-' + date,
         accessibilityState: { selected: true, disabled: false },
-        accessibilityLabel: label.format(new Date(date)),
+        // Finnish says "on Thursday" when the weekday stands before a date.
+        accessibilityLabel: label
+          .format(new Date(date))
+          .replace(/^\p{L}+/u, locale === 'fi' ? '$&na' : '$&'),
       });
       cell?.onPress?.();
       expect(onPick).toHaveBeenLastCalledWith(date);

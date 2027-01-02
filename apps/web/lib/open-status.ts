@@ -3,7 +3,7 @@
  * hours come from the API (special days, vacations and salon-wide blocks included); the next
  * days — from the weekly table. The same logic lives in apps/mobile-client/src/salon.ts.
  */
-import { fill } from './i18n/locales';
+import { fill } from './i18n/languages';
 import {
   addDays,
   clockToMinutes as minutes,

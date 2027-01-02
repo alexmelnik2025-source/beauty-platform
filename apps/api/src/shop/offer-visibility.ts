@@ -2,7 +2,7 @@ import { AppException } from '../common/app-exception';
 import { hashToken } from '../common/crypto';
 import { sameText } from '../common/same-text';
 import type { Prisma } from '../generated/prisma/client';
-import { locationCountries } from './country-settings';
+import { openMarkets } from './country-settings';
 
 type Market = { country: string; currency: string };
 export type BuyerMarket = { country?: string; token?: string };
@@ -10,7 +10,7 @@ export type BuyerMarket = { country?: string; token?: string };
 /** A12 stores the same country for an address and for a manual choice. */
 export async function buyerMarket(db: Prisma.TransactionClient, { country, token }: BuyerMarket) {
   const [markets, session] = await Promise.all([
-    locationCountries(db),
+    openMarkets(db),
     token
       ? db.clientSession.findUnique({
           where: { tokenHash: hashToken(token), expiresAt: { gt: new Date() } },

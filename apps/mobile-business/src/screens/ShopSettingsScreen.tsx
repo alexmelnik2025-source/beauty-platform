@@ -122,6 +122,7 @@ export function ShopSettingsScreen({
   const key = JSON.stringify([salon.orgId, salon.locationId]);
   const [loaded, setLoaded] = useState<{ key: string; location: Location } | null>(null);
   const location = loaded?.key === key ? loaded.location : null;
+  const closed = location?.clientShop === false;
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [attempt, retry] = useState(0);
@@ -205,7 +206,7 @@ export function ShopSettingsScreen({
           <Button label={t.retry} onPress={() => retry((n) => n + 1)} />
         </>
       )}
-      {location?.shopPaused && (
+      {location?.shopPaused && !closed && (
         <View
           role="status"
           accessibilityLiveRegion="polite"
@@ -219,14 +220,18 @@ export function ShopSettingsScreen({
       )}
       {settings && (
         <Card key={key}>
-          <ShippingSettingsCard
-            {...settings}
-            validateLocation={(value) => validShopLocation(value, salon)}
-          />
-          <ShopPolicyRows {...settings} />
+          {closed ? (
+            <Text style={{ fontSize: 14, color: colors.muted }}>{t.salonCountry.shopClosed}</Text>
+          ) : (
+            <ShippingSettingsCard
+              {...settings}
+              validateLocation={(value) => validShopLocation(value, salon)}
+            />
+          )}
+          <ShopPolicyRows {...settings} closed={closed} />
         </Card>
       )}
-      {salon.role === 'owner' && (
+      {salon.role === 'owner' && !closed && (
         <Card>
           <SellerProfileCard subtitle={words.company} key={key} api={api} salon={salon} t={t} />
         </Card>
@@ -244,6 +249,7 @@ export function ShopSettingsScreen({
             salon={salon}
             t={t}
             locale={locale}
+            closed={closed}
             onClose={() => setImporting(false)}
             onSynced={onSynced}
           />

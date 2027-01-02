@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Yakınınızdaki salonları göstereceğiz.",
+    "NSPhotoLibraryUsageDescription": "İstediğiniz görünümü salona göstermek için randevunuza fotoğraf ekleyin."
+  }
+}

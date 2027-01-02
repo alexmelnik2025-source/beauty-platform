@@ -112,7 +112,13 @@ for (const locale of LOCALES)
       });
 
       test('calendar steps and midnight are scoped to the correct wheel', async ({ page }) => {
-        const step = { pl: 10, en: 15, uk: 5, ru: 30 }[locale];
+        const steps: Partial<Record<(typeof LOCALES)[number], number>> = {
+          pl: 10,
+          en: 15,
+          uk: 5,
+          ru: 30,
+        };
+        const step = steps[locale] ?? 15;
         const date = '2027-01-04';
         await page.route(base + '/calendar?**', (r) =>
           r.fulfill({
