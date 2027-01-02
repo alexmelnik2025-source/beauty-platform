@@ -78,7 +78,7 @@ test('J017: salon owner saves bonuses, spend tiers, referrals and service promo 
     const code = await waitForEmail(email, /Kod logowania do aplikacji salonu/);
     await page.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(code.text)![1]!);
     await button('Zaloguj się').click();
-    await expect(button('Dziś')).toBeVisible();
+    await expect(page.getByTestId('calendar-date')).toBeVisible();
     await openBusinessMenu(page, 'Program lojalnościowy');
     const heading = page.getByRole('heading', { name: 'Program lojalnościowy' });
     const fontSize = () => heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));

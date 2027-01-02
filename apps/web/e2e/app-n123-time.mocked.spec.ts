@@ -8,6 +8,7 @@ import {
   useAuditPreview,
 } from './audit-business';
 import { stepCalendarDay } from './calendar-day-navigation';
+import { openWeek } from './calendar-panel';
 
 const preview = useAuditPreview();
 
@@ -98,8 +99,11 @@ for (const locale of ['pl', 'de'] as const)
             await reply('/appointments/night/reservations', { reservations: [], toHandGrosze: 0 });
             await reply('/waitlist?*', { items: [] });
             await page.goto(preview());
+            await expect(page.getByTestId('calendar-date')).toHaveAccessibleName(
+              new RegExp('^' + t.day.today),
+            );
+            await openWeek(page);
             await expect(page.getByTestId('day-' + date)).toHaveAttribute('aria-pressed', 'true');
-            await expect(page.getByTestId('calendar-date').getByText(t.day.today)).toBeVisible();
             const card = page.getByRole('button', { name: new RegExp(time + ' .*Cut') });
             await card.click();
             await expectAuditTextFits(page.getByRole('heading', { name: span, exact: true }));

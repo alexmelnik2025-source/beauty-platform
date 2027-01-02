@@ -122,7 +122,7 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
           owner.refreshToken,
         );
         await business.goto(businessApp.url);
-        await expect(button(business, 'Dziś')).toBeVisible();
+        await expect(business.getByTestId('calendar-date')).toBeVisible();
         for (let date = todayIn(location!.timezone); date < day; date = addDays(date, 1)) {
           await stepCalendarDay(business, 1);
         }
