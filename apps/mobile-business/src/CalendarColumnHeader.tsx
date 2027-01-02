@@ -19,6 +19,7 @@ export function useColumnHeaders(viewport: CalendarViewport) {
   const measurement = useRef(0);
   const top = useRef(0);
   const scroll = useRef(0);
+  const height = useRef(0);
   const [offset] = useState(() => new Animated.Value(0));
   const syncViewport = () => {
     if (lastViewport.current !== viewport.current) {
@@ -49,7 +50,7 @@ export function useColumnHeaders(viewport: CalendarViewport) {
     scroll.current = event.nativeEvent.contentOffset.y;
     offset.setValue(Math.max(0, scroll.current - top.current));
   };
-  return { group, offset, measure, onScroll };
+  return { group, offset, measure, onScroll, viewport, height, top, scroll };
 }
 
 export function CalendarColumnHeader({

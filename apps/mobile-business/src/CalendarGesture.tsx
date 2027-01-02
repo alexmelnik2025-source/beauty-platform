@@ -7,6 +7,8 @@ export interface CalendarGestureProps {
   testID?: string;
   holdOnly?: boolean;
   onTap: (y: number) => void;
+  /** A stationary long press lifts the card without starting edge scrolling. */
+  onLift?: (x: number) => void;
   onDrag: (y: number, delta: number, released: boolean, x: number) => void;
   onCancel: () => void;
   onLock: (locked: boolean) => void;
@@ -76,7 +78,8 @@ export function CalendarGesture(props: CalendarGestureProps) {
         timer.current = setTimeout(() => {
           g.armed = true;
           props.onLock(true);
-          props.onDrag(g.y, 0, false, g.x);
+          if (props.onLift) props.onLift(g.x);
+          else props.onDrag(g.y, 0, false, g.x);
         }, 500);
       }}
       onResponderStart={({ nativeEvent }) => {
