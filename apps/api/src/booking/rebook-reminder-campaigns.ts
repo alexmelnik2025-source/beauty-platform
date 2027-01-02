@@ -7,6 +7,7 @@ import { couponCode } from '../loyalty/loyalty-ledger';
 import type { MailMessage } from '../mail/mail.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import { addDays, instantToLocal, zonedToInstant } from '../scheduling/time';
+import { TOOK_PLACE_WHERE } from '../reviews/took-place';
 import { birthdayWindow } from './customers.service';
 import { birthdayCouponName, marketingEmail } from './marketing-templates';
 import {
@@ -65,6 +66,76 @@ function birthdayCustomers(location: Location, date: string) {
  */
 export function birthdaysToGreet(date: string, daysBefore: number | null): string[] {
   return daysBefore ? [addDays(date, daysBefore), date] : [date];
+}
+
+/** Not yet: the queue sends the message again at `until`, without counting a failure. */
+export class Postponed extends Error {
+  constructor(readonly until: Date) {
+    super('Postponed');
+  }
+}
+
+/** The client's latest visit that took place, in any of the organization's salons. */
+export function lastVisit(
+  db: Pick<PrismaService, 'appointment'>,
+  visit: { customerId: string | null; location: { organizationId: string } },
+) {
+  return db.appointment.findFirst({
+    where: {
+      customerId: visit.customerId,
+      location: { organizationId: visit.location.organizationId },
+      ...TOOK_PLACE_WHERE,
+    },
+    orderBy: [{ startAt: 'desc' }, { id: 'desc' }],
+    select: { id: true },
+  });
+}
+
+/**
+ * N13: the salon's day in the next `days` days the client's birthday gift goes on; null = none.
+ * Other advertising waits for it (the gift itself never waits).
+ */
+export async function nextBirthdayGift(
+  db: Pick<PrismaService, 'location' | 'notificationOutbox'>,
+  customer: { id: string; organizationId: string; birthday: string | null; email: string | null },
+  days: number,
+  now: Date,
+): Promise<Date | null> {
+  if (!customer.birthday || !customer.email) return null;
+  const year = now.getUTCFullYear();
+  const [locations, gifts] = await Promise.all([
+    db.location.findMany({
+      where: { organizationId: customer.organizationId, birthdayEnabled: true },
+    }),
+    db.notificationOutbox.findMany({
+      where: {
+        dedupeKey: {
+          in: [year - 1, year, year + 1, year + 2].map((y) => `${BIRTHDAY}:${customer.id}:${y}`),
+        },
+      },
+      select: { payload: true, status: true },
+    }),
+  ]);
+  const noons = locations.flatMap((location) => {
+    const { date: today, minute } = instantToLocal(now.getTime(), location.timezone);
+    for (let i = 0; i < days; i++) {
+      const date = addDays(today, i);
+      const due = birthdaysToGreet(date, location.birthdaySendDaysBefore).some((birthday) =>
+        birthdaysOn(birthday).includes(customer.birthday!),
+      );
+      if (!due) continue;
+      const recent = gifts.filter(
+        (gift) => (gift.payload as BirthdayPayload).date > addDays(date, -BIRTHDAY_GIFT_EVERY_DAYS),
+      );
+      if (recent.some((gift) => gift.status !== 'pending')) continue;
+      // Past noon a gift that is not waiting in the queue no longer goes today.
+      if (i === 0 && minute >= 12 * 60 && !recent.length) continue;
+      const noon = zonedToInstant(date, 12 * 60, location.timezone);
+      return [Math.max(noon, now.getTime() + 15 * 60_000)];
+    }
+    return [];
+  });
+  return noons.length ? new Date(Math.min(...noons)) : null;
 }
 
 async function consent(db: PrismaService, customerId: string) {
@@ -129,6 +200,8 @@ export async function queueCampaigns(db: PrismaService, now: Date) {
     JOIN appointment a ON n.dedupe_key = ${REBOOK_REMINDER} || ':' || a.id::text
     JOIN location l ON l.id = a.location_id
     WHERE n.type = ${REBOOK_REMINDER} AND n.status = 'sent' AND l.winback_enabled
+      -- N13: with the new rules it counts from the visit (comeback.ts).
+      AND NOT l.marketing_rules
       AND n.sent_at <= ${now}::timestamptz - l.winback_days * interval '24 hours'
       AND n.sent_at > ${now}::timestamptz - (l.winback_days + ${REBOOK_WINDOW_DAYS}::int) * interval '24 hours'
       AND NOT EXISTS (
@@ -273,6 +346,13 @@ export async function winbackMail(
 ) {
   const visit = await rebookCandidate(db, payload.appointmentId, now, true);
   if (!visit?.customer?.email) return null;
+  if (visit.location.marketingRules) {
+    // N13: on its own — from the last visit, not from a first reminder.
+    const due = visit.endAt.getTime() + visit.location.winbackDays * DAY_MS;
+    if (now.getTime() < due) throw new Postponed(new Date(due));
+    if ((await lastVisit(db, visit))?.id !== visit.id) return null;
+    return message(config, visit.location, visit.customer, visit.location.winbackText);
+  }
   const first = await db.notificationOutbox.findUnique({
     where: { dedupeKey: `${REBOOK_REMINDER}:${visit.id}` },
   });

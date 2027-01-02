@@ -1272,6 +1272,27 @@
                       }
                     ]
                   },
+                  "comebackEnabled": {
+                    "type": "boolean"
+                  },
+                  "comebackHabit": {
+                    "type": "boolean"
+                  },
+                  "comebackDays": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 365
+                  },
+                  "marketingFromHour": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 23
+                  },
+                  "marketingToHour": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 24
+                  },
                   "onlineBookingEnabled": {
                     "default": false,
                     "type": "boolean"
@@ -1901,6 +1922,27 @@
                       }
                     ]
                   },
+                  "comebackEnabled": {
+                    "type": "boolean"
+                  },
+                  "comebackHabit": {
+                    "type": "boolean"
+                  },
+                  "comebackDays": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 365
+                  },
+                  "marketingFromHour": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 23
+                  },
+                  "marketingToHour": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 24
+                  },
                   "onlineBookingEnabled": {
                     "type": "boolean"
                   },
@@ -2195,6 +2237,7 @@
                       "rebook",
                       "birthday",
                       "winback",
+                      "comeback",
                       "review",
                       "waitlist",
                       "client_confirmation",
@@ -42209,6 +42252,33 @@
             "nullable": true,
             "type": "string"
           },
+          "comebackEnabled": {
+            "description": "N13: the message after the client’s usual break, with three free times",
+            "type": "boolean"
+          },
+          "comebackHabit": {
+            "type": "boolean"
+          },
+          "comebackDays": {
+            "description": "Days for clients with fewer than three visits; 0 = they are not written to",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "marketingFromHour": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "marketingToHour": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "marketingRules": {
+            "description": "Read only: at most one advertising message in 30 days, within the hours",
+            "type": "boolean"
+          },
           "onlineBookingEnabled": {
             "type": "boolean"
           },
@@ -42694,6 +42764,33 @@
             "winbackText": {
               "nullable": true,
               "type": "string"
+            },
+            "comebackEnabled": {
+              "description": "N13: the message after the client’s usual break, with three free times",
+              "type": "boolean"
+            },
+            "comebackHabit": {
+              "type": "boolean"
+            },
+            "comebackDays": {
+              "description": "Days for clients with fewer than three visits; 0 = they are not written to",
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "marketingFromHour": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "marketingToHour": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "marketingRules": {
+              "description": "Read only: at most one advertising message in 30 days, within the hours",
+              "type": "boolean"
             },
             "onlineBookingEnabled": {
               "type": "boolean"
@@ -47436,6 +47533,13 @@
           },
           "text": {
             "type": "string"
+          },
+          "times": {
+            "description": "\"comeback\": the free times under the text, each a link in the real message",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [

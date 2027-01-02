@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { quickTime } from '../src/booking';
 import { parseDeepLink } from '../src/deepLink';
 
 vi.mock('../src/config', () => ({ WEB_URL: 'https://app.example.com' }));
@@ -119,6 +120,51 @@ describe('links that open the app at a salon (task Q2)', () => {
       slug: 'gestalt',
       preset: { staffId: STAFF },
     });
+  });
+
+  it('N13: takes the time of the salon’s message along, only with a service and a specialist', () => {
+    const link = (rest: string) => parseDeepLink(`https://app.example.com/pl/b/gestalt?${rest}`);
+    const start = '2027-02-01T16:15:00.000Z';
+    const both = `service=${SERVICE}&staff=${STAFF}`;
+    expect(link(`${both}&start=${encodeURIComponent(start)}`)?.preset).toEqual({
+      serviceId: SERVICE,
+      staffId: STAFF,
+      start,
+      holdForGuest: true,
+    });
+    for (const wrong of [
+      'tomorrow',
+      '2027-13-41T10:00:00Z',
+      `${start}&start=${start}`,
+      '2027-02-01',
+    ])
+      expect(link(`${both}&start=${wrong}`)?.preset).toEqual({
+        serviceId: SERVICE,
+        staffId: STAFF,
+      });
+    expect(link(`service=${SERVICE}&start=${start}`)?.preset).toEqual({ serviceId: SERVICE });
+  });
+
+  it('N13: that time is read by the salon’s clock, and not once it has passed', () => {
+    const preset = { serviceId: SERVICE, staffId: STAFF, start: '2027-02-01T23:30:00.000Z' };
+    const begin = { step: 'time' as const, serviceId: SERVICE, staffId: STAFF };
+    const at = (now: string, zone?: string) =>
+      quickTime(begin, preset, true, zone, Date.parse(now));
+    expect(at('2027-01-30T10:00:00Z', 'Europe/Warsaw')).toMatchObject({
+      start: preset.start,
+      date: '2027-02-02',
+      time: '00:30',
+      staffIds: [STAFF],
+    });
+    expect(at('2027-01-30T10:00:00Z', 'America/New_York')).toMatchObject({
+      date: '2027-02-01',
+      time: '18:30',
+    });
+    expect(at('2027-02-02T10:00:00Z', 'Europe/Warsaw')).toBeUndefined();
+    expect(at('2027-01-30T10:00:00Z')).toBeUndefined();
+    expect(
+      quickTime({ ...begin, gone: 'staff' }, preset, true, 'Europe/Warsaw', 0),
+    ).toBeUndefined();
   });
 
   it('drops a service or specialist that is not an id', () => {

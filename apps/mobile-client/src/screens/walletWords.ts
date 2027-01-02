@@ -526,6 +526,7 @@ export const walletWords = {
       visitVoucherLeft: 'En la tarjeta regalo quedan {amount}',
     },
     {
+      expires: '{amount} vence el {date}',
       subtitle: 'bonus y tarjetas de regalo',
       vouchers: 'Tarjetas de regalo',
       empty: 'Aún no tiene tarjetas de regalo.',

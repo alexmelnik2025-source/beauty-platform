@@ -13,7 +13,8 @@ import { friendCode } from './referral';
  *   exp://…/--/b/{salon}                          the same paths in Expo Go while developing
  *
  * With a service the booking starts straight at the free times (the same `?service=&staff=` as
- * the web page, "Book again" and "Finish your booking"); with only a specialist (their QR code:
+ * the web page, "Book again" and "Finish your booking"), and with a time of the salon's message
+ * ("Pora wrócić": `&start=…`) that time is held at once; with only a specialist (their QR code:
  * `?utm_source=qr&staff=…`) — at the services, and that specialist's times follow at once;
  * without either — the salon's page opens. A friend's code (`?ref=…`, "Refer a friend") goes along
  * to the promo code field of the summary.
@@ -28,6 +29,7 @@ export interface DeepLink {
 }
 
 const SLUG = /^[a-zA-Z0-9-]{1,80}$/;
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?Z$/;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function split(url: string): { path: string[]; query: URLSearchParams } | null {
@@ -95,9 +97,17 @@ export function parseDeepLink(url: string | null | undefined): DeepLink | null {
   const code = friend ? { promoCode: friend } : {};
   if (!ID.test(service))
     return ID.test(staff) ? { slug, preset: { staffId: staff, ...code } } : { slug, ...code };
+  if (!ID.test(staff)) return { slug, preset: { serviceId: service, ...code } };
+  const start = singleId('start').toUpperCase();
+  const time = INSTANT.test(start) && !Number.isNaN(Date.parse(start));
   return {
     slug,
-    preset: { serviceId: service, ...(ID.test(staff) ? { staffId: staff } : {}), ...code },
+    preset: {
+      serviceId: service,
+      staffId: staff,
+      ...(time ? { start, holdForGuest: true } : {}),
+      ...code,
+    },
   };
 }
 

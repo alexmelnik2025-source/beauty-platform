@@ -10209,6 +10209,15 @@ export interface components {
             winbackEnabled?: boolean;
             winbackDays?: number;
             winbackText?: string | null;
+            /** @description N13: the message after the client’s usual break, with three free times */
+            comebackEnabled?: boolean;
+            comebackHabit?: boolean;
+            /** @description Days for clients with fewer than three visits; 0 = they are not written to */
+            comebackDays?: number;
+            marketingFromHour?: number;
+            marketingToHour?: number;
+            /** @description Read only: at most one advertising message in 30 days, within the hours */
+            marketingRules?: boolean;
             onlineBookingEnabled: boolean;
             marketVerified?: boolean;
             /** @description false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do */
@@ -10318,6 +10327,15 @@ export interface components {
             winbackEnabled?: boolean;
             winbackDays?: number;
             winbackText?: string | null;
+            /** @description N13: the message after the client’s usual break, with three free times */
+            comebackEnabled?: boolean;
+            comebackHabit?: boolean;
+            /** @description Days for clients with fewer than three visits; 0 = they are not written to */
+            comebackDays?: number;
+            marketingFromHour?: number;
+            marketingToHour?: number;
+            /** @description Read only: at most one advertising message in 30 days, within the hours */
+            marketingRules?: boolean;
             onlineBookingEnabled: boolean;
             marketVerified?: boolean;
             /** @description false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do */
@@ -11544,6 +11562,8 @@ export interface components {
         NotificationPreview: {
             subject: string;
             text: string;
+            /** @description "comeback": the free times under the text, each a link in the real message */
+            times?: string[];
         };
         NotificationsMarked: {
             /** @description How many became read */
@@ -15564,6 +15584,11 @@ export interface operations {
                     winbackEnabled?: boolean;
                     winbackDays?: number;
                     winbackText?: string | null;
+                    comebackEnabled?: boolean;
+                    comebackHabit?: boolean;
+                    comebackDays?: number;
+                    marketingFromHour?: number;
+                    marketingToHour?: number;
                     /** @default false */
                     onlineBookingEnabled?: boolean;
                     shopFulfillment?: ("pickup_at_salon" | "shipping")[];
@@ -15662,6 +15687,11 @@ export interface operations {
                     winbackEnabled?: boolean;
                     winbackDays?: number;
                     winbackText?: string | null;
+                    comebackEnabled?: boolean;
+                    comebackHabit?: boolean;
+                    comebackDays?: number;
+                    marketingFromHour?: number;
+                    marketingToHour?: number;
                     onlineBookingEnabled?: boolean;
                     shopFulfillment?: ("pickup_at_salon" | "shipping")[];
                     shippingPriceGrosze?: number;
@@ -15718,7 +15748,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    kind: "days" | "hours" | "rebook" | "birthday" | "winback" | "review" | "waitlist" | "client_confirmation" | "client_rescheduled" | "client_cancelled";
+                    kind: "days" | "hours" | "rebook" | "birthday" | "winback" | "comeback" | "review" | "waitlist" | "client_confirmation" | "client_rescheduled" | "client_cancelled";
                     salonText?: string;
                 };
             };

@@ -163,6 +163,8 @@ export interface BookingPreset {
    * only the summary is left. Needs `serviceId` and `staffId`; otherwise the booking opens as usual.
    */
   at?: Slot;
+  /** N13: the same from a link (?start=…, an instant): the salon's day and hour are read later. */
+  start?: string;
   /** With `at`, from the search: held for a guest too, who then gives their details. */
   holdForGuest?: boolean;
   /** With `at`: the wishes of the last visit, to be sent again unless the client changes them. */
@@ -222,10 +224,38 @@ export function quickTime(
   start: ReturnType<typeof bookingStart>,
   preset: BookingPreset | undefined,
   signedIn: boolean,
+  /** The salon's, for the time of a link. */
+  timeZone?: string,
+  now = Date.now(),
 ): Slot | undefined {
   const chosen =
     signedIn && start.step === 'time' && !start.gone && start.staffId === preset?.staffId;
-  return chosen ? preset?.at : undefined;
+  if (!chosen) return undefined;
+  if (preset?.at || !preset?.start || !timeZone || !preset.staffId) return preset?.at;
+  // A link opened too late: the free times of today open as usual.
+  const at = new Date(preset.start);
+  if (!(at.getTime() > now)) return undefined;
+  const part = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(at)
+      .map(({ type, value }) => [type, value]),
+  );
+  return {
+    start: at.toISOString(),
+    date: `${part.year}-${part.month}-${part.day}`,
+    time: `${part.hour}:${part.minute}`,
+    staffIds: [preset.staffId],
+    // The held time comes back with its real price.
+    discountPercent: null,
+  };
 }
 
 /** Group the salon’s local slot times, omitting empty parts. */
