@@ -17,10 +17,11 @@ import {
 } from 'react';
 import { RebookOfferSection } from './RebookOfferSection';
 import { invalidateSaleStock, ProductSalesSection } from './ProductSalesSection';
+import { taxLines } from './taxLines';
 import { ToHandSection } from './ToHandSection';
 import { invalidateVisitVoucherPayments, VisitVoucherSection } from './VisitVoucherSection';
 import { CardLine, VisitClientCard, VisitCorrectionDialog } from './VisitCards';
-import { readVisitDue, settleVisit, VisitAmountChanged, visitMoney } from '../checkout';
+import { readVisitDue, settleVisit, VisitAmountChanged, visitMoney, visitTax } from '../checkout';
 import {
   AppState,
   BackHandler,
@@ -721,6 +722,10 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   const paid = completed && !!visit.paidAt;
   const discount = visit.discountGrosze ?? 0;
   const netGrosze = visit.priceGrosze === null ? null : visit.priceGrosze - discount;
+  const taxes =
+    completed && netGrosze !== null
+      ? taxLines(visitTax({ ...visit, productsGrosze }), props.locale)
+      : [];
   // A payment made without the checkout can still be corrected in place, as before.
   const paidPlainly = paid && !visit.checkoutMethod;
   const mayEdit = props.canChange && completed && mayCorrect && (paid || auto);
@@ -741,7 +746,8 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     const tip = visit!.checkoutMethod ? visit!.tipGrosze : 0;
     if (netGrosze === null || productsGrosze === undefined)
       return tip > 0 ? v.reverseWithTip : v.reversePayment;
-    const words = { amount: short(netGrosze + productsGrosze), tip: short(tip) };
+    const taxed = taxes.reduce((sum, [, cents]) => sum + cents, 0);
+    const words = { amount: short(netGrosze + productsGrosze + taxed), tip: short(tip) };
     const bonus = visit!.paidBonusGrosze ?? 0;
     return (
       fill(tip > 0 ? v.payTipReversed : v.payReversed, words) +
@@ -1095,6 +1101,16 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
               <Text style={[styles.value, styles.serviceName]}>{t.products.title}</Text>
               <Text style={styles.section}>{short(productsGrosze!)}</Text>
             </View>
+          </CardLine>
+        ) : null}
+        {taxes.length > 0 ? (
+          <CardLine>
+            {taxes.map(([label, cents]) => (
+              <View key={label} style={styles.service}>
+                <Text style={[styles.value, styles.serviceName]}>{label}</Text>
+                <Text style={styles.value}>{visitMoney(cents, salon.currency, props.locale)}</Text>
+              </View>
+            ))}
           </CardLine>
         ) : null}
         {(completed && visit.tipGrosze > 0) || (visit.paidBonusGrosze ?? 0) > 0 ? (

@@ -62,6 +62,8 @@ import { SalonLanguagesScreen } from './SalonLanguagesScreen';
 import { SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
 import type { SalonChoice } from './SalonsScreen';
 import { WhoSettlesSection } from './WhoSettlesSection';
+import { SalesTaxScreen } from './SalesTaxScreen';
+import { salesTaxWords } from './salesTaxWords';
 import { VatSettingsScreen } from './VatSettingsScreen';
 import { dayNetWords } from './dayNetWords';
 import {
@@ -950,11 +952,12 @@ export function SalonScreen(props: {
     },
     { key: 'photos', icon: '▧', title: s.photos, hint: s.photosHint },
   ];
+  const taxed = salon.country === 'US';
   const vat = {
     key: 'vat' as const,
     icon: '%',
-    title: dayNetWords[locale].settings,
-    hint: dayNetWords[locale].settingsHint,
+    title: taxed ? salesTaxWords[locale].title : dayNetWords[locale].settings,
+    hint: taxed ? salesTaxWords[locale].hint : dayNetWords[locale].settingsHint,
   };
   const menu = sections.flatMap((item) =>
     item.key === 'accounting' && salon.role === 'owner' ? [item, vat] : [item],
@@ -976,6 +979,17 @@ export function SalonScreen(props: {
         : [],
     [section, locale, location?.timezone, location?.country, form?.country],
   );
+  if (section === 'vat' && taxed)
+    return (
+      <SalesTaxScreen
+        api={api}
+        t={t}
+        locale={locale}
+        salon={salon}
+        backLabel={t.navigation.settings}
+        onBack={goBack}
+      />
+    );
   if (section === 'vat')
     return (
       <VatSettingsScreen

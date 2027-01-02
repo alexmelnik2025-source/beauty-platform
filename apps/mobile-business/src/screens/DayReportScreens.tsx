@@ -19,6 +19,7 @@ import { byMethod, dayNetWords, methodName } from './dayNetWords';
 import { counted, countWord, dayReportWords, payParts, withPercent } from './dayReportWords';
 import { DayNotes } from './PaymentNote';
 import { rateStepWords } from './rateStepWords';
+import { salesTaxWords } from './salesTaxWords';
 
 export type Shared = { locale: Locale; money: (amount: number) => string; t: Dictionary };
 
@@ -105,6 +106,11 @@ export function SalonDay({
           <MoneyRow label={w.products} value={money(report.productsGrosze)} />
           <MoneyRow label={names.specialists} value={minus(report.commissionGrosze, money)} />
         </Rows>
+      )}
+      {!net && !!report.salesTaxGrosze && (
+        <Text style={s.hint}>
+          {fill(salesTaxWords[locale].outside, { amount: money(report.salesTaxGrosze) })}
+        </Text>
       )}
     </>
   );

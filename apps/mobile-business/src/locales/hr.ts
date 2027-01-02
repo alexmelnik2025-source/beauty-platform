@@ -2371,6 +2371,7 @@ export const hr: Dictionary = {
       'staff.commission_set': 'Promijenjena provizija djelatnika',
       'location.vat_set': 'Promijenjene postavke PDV-a i provizija',
       'loyalty.bonus_rules.replaced': 'Promijenjena pravila dodjele bonusa',
+      'location.sales_tax_set': 'Promijenjen porez na promet',
       'service.reordered': 'Promijenjen redoslijed usluga',
       'service_category.reordered': 'Promijenjen redoslijed kategorija usluga',
       'staff.languages_changed': 'Promijenjeni jezici djelatnika',

@@ -2393,6 +2393,7 @@ export const ro: Dictionary = {
       'staff.commission_set': 'Comisionul specialistului modificat',
       'location.vat_set': 'Setările de TVA și procente modificate',
       'loyalty.bonus_rules.replaced': 'Regulile de acordare a bonusurilor modificate',
+      'location.sales_tax_set': 'Taxa pe vânzări modificată',
       'service.reordered': 'Ordinea serviciilor modificată',
       'service_category.reordered': 'Ordinea categoriilor de servicii modificată',
       'staff.languages_changed': 'Limbile specialistului modificate',

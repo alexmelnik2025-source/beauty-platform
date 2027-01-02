@@ -60,6 +60,8 @@ export type ShopPolicyChange =
 export type ShippingSettings = Pick<Location, 'shopFulfillment'> &
   Partial<Pick<Location, 'shippingPriceGrosze' | 'freeShippingFromGrosze' | 'shippingNote'>>;
 export type CounterProduct = components['schemas']['CounterProducts']['products'][number];
+/** With the percent of a salon in the USA, which is added to the sum of a sale. */
+export type CounterGoods = CounterProduct[] & { salesTaxPercent?: number };
 export type CounterVisit = components['schemas']['CounterClients']['visits'][number];
 export type CounterSale = components['schemas']['CounterSale'];
 export type CounterSaleBody =
@@ -1028,14 +1030,11 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     signal?: AbortSignal,
-  ): Promise<CounterProduct[]> {
-    const { products } = await this.authed<{ products: CounterProduct[] }>(
-      'GET',
-      counterPath(orgId, locationId) + '/products',
-      undefined,
-      signal,
-    );
-    return products;
+  ): Promise<CounterGoods> {
+    const { products, salesTaxPercent } = await this.authed<
+      components['schemas']['CounterProducts']
+    >('GET', counterPath(orgId, locationId) + '/products', undefined, signal);
+    return salesTaxPercent === undefined ? products : Object.assign(products, { salesTaxPercent });
   }
 
   /** The clients of today's visits; a specialist gets their own. */
@@ -1825,11 +1824,13 @@ export class BusinessApi {
     method?: PaymentMethod | null,
     bonusGrosze?: number,
     paymentNote?: string | null,
+    /** USA: what the client pays with sales tax, without the tip. */
+    dueGrosze?: number,
   ): Promise<AppointmentDetail> {
     return this.authed<AppointmentDetail>(
       'POST',
       `${appointmentPath(orgId, locationId, id)}/payment`,
-      paymentBody(version, paid, method, bonusGrosze, paymentNote),
+      paymentBody(version, paid, method, bonusGrosze, paymentNote, dueGrosze),
     );
   }
 

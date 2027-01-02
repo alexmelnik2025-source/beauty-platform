@@ -2375,6 +2375,7 @@ export const lv: Dictionary = {
       'staff.commission_set': 'Mainīta speciālista komisija',
       'location.vat_set': 'Mainīti PVN un komisijas iestatījumi',
       'loyalty.bonus_rules.replaced': 'Mainīti bonusu piešķiršanas noteikumi',
+      'location.sales_tax_set': 'Mainīts pārdošanas nodoklis',
       'service.reordered': 'Mainīta pakalpojumu secība',
       'service_category.reordered': 'Mainīta pakalpojumu kategoriju secība',
       'staff.languages_changed': 'Mainītas speciālista valodas',

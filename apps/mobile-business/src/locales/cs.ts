@@ -2364,6 +2364,7 @@ export const cs: Dictionary = {
       'staff.commission_set': 'Změněna provize specialisty',
       'location.vat_set': 'Změněno nastavení DPH a provizí',
       'loyalty.bonus_rules.replaced': 'Změněna pravidla připisování bonusů',
+      'location.sales_tax_set': 'Změněna daň z prodeje',
       'service.reordered': 'Změněno pořadí služeb',
       'service_category.reordered': 'Změněno pořadí kategorií služeb',
       'staff.languages_changed': 'Změněny jazyky specialisty',

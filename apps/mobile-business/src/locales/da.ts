@@ -2373,6 +2373,7 @@ export const da: Dictionary = {
       'staff.commission_set': 'Behandlerens provision ændret',
       'location.vat_set': 'Indstillinger for moms og provision ændret',
       'loyalty.bonus_rules.replaced': 'Regler for bonusoptjening ændret',
+      'location.sales_tax_set': 'Salgsskat ændret',
       'service.reordered': 'Behandlingernes rækkefølge ændret',
       'service_category.reordered': 'Behandlingskategoriernes rækkefølge ændret',
       'staff.languages_changed': 'Behandlerens sprog ændret',

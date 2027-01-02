@@ -2370,6 +2370,7 @@ export const sk: Dictionary = {
       'staff.commission_set': 'Zmenená provízia špecialistu',
       'location.vat_set': 'Zmenené nastavenia DPH a provízií',
       'loyalty.bonus_rules.replaced': 'Zmenené pravidlá pripisovania bonusov',
+      'location.sales_tax_set': 'Zmenená daň z predaja',
       'service.reordered': 'Zmenené poradie služieb',
       'service_category.reordered': 'Zmenené poradie kategórií služieb',
       'staff.languages_changed': 'Zmenené jazyky špecialistu',

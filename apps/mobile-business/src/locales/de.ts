@@ -2565,6 +2565,7 @@ export const de: Dictionary = {
       'staff.commission_set': 'Provision der Fachkraft geändert',
       'location.vat_set': 'MwSt.- und Provisionseinstellungen geändert',
       'loyalty.bonus_rules.replaced': 'Regeln für Bonusgutschriften geändert',
+      'location.sales_tax_set': 'Verkaufssteuer geändert',
       'service.reordered': 'Reihenfolge der Leistungen geändert',
       'service_category.reordered': 'Reihenfolge der Leistungskategorien geändert',
       'staff.languages_changed': 'Sprachen der Fachkraft geändert',

@@ -44,6 +44,7 @@ import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
 import { screenRead } from '../network';
 import { pluralForm } from '../plural';
+import { taxOf } from '../salesTax';
 import { useTabPage } from '../tabPage';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { CounterProductList, saleStyles } from './CounterProductList';
@@ -51,6 +52,8 @@ import { counterSaleWords, productCount } from './counterSaleWords';
 import { LoadingSkeleton, withNetworkTimeout } from './HistoryScreen';
 import { invalidateSaleStock } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
+import { salesTaxWords } from './salesTaxWords';
+import { taxLabel } from './taxLines';
 import { useCounterProducts } from './useCounterProducts';
 import { VisitActionLayout } from './VisitActionLayout';
 import { VisitCorrectionDialog } from './VisitCards';
@@ -296,6 +299,9 @@ export function CounterSaleScreen(props: {
                   }
                 />
               ))}
+              {sold!.salesTaxGrosze ? (
+                <SaleLine label={salesTaxWords[locale].title} value={money(sold!.salesTaxGrosze)} />
+              ) : null}
             </Card>
           </>
         )}
@@ -349,6 +355,10 @@ export function CounterSaleScreen(props: {
 
   if (step === 'payment') {
     const onBill = method === 'onBill';
+    // On the bill of a visit the tax is counted with the whole bill, at its checkout.
+    const percent = onBill ? undefined : products?.salesTaxPercent;
+    const tax = percent === undefined ? 0 : taxOf(total.amountGrosze, percent);
+    const toPay = total.amountGrosze + tax;
     const choices: PayChoice[] =
       buyer.kind === 'visit' && buyer.onBill ? ['onBill', ...METHODS] : [...METHODS];
     return (
@@ -358,12 +368,23 @@ export function CounterSaleScreen(props: {
         scrollableAction
         action={
           <Button
-            label={fill(onBill ? w.addToBill : w.sell, { amount: money(total.amountGrosze) })}
+            label={fill(onBill ? w.addToBill : w.sell, { amount: money(toPay) })}
             disabled={!method || lines.length === 0}
             busy={busy}
             onPress={() => {
               if (method)
-                return send(submission(saleBody(lines, buyer, method, sellerId, manages)));
+                return send(
+                  submission(
+                    saleBody(
+                      lines,
+                      buyer,
+                      method,
+                      sellerId,
+                      manages,
+                      percent === undefined ? undefined : toPay,
+                    ),
+                  ),
+                );
             }}
           />
         }
@@ -379,8 +400,11 @@ export function CounterSaleScreen(props: {
               value={money(totalGrosze)}
             />
           ))}
-          {lines.length > 1 ? (
-            <SaleLine label={w.total} value={money(total.amountGrosze)} strong />
+          {percent && tax ? (
+            <SaleLine label={taxLabel(percent, locale)} value={money(tax)} />
+          ) : null}
+          {lines.length > 1 || tax ? (
+            <SaleLine label={w.total} value={money(toPay)} strong />
           ) : null}
           {manages && !props.buyer ? (
             <Pressable

@@ -13,6 +13,7 @@ import {
   visitMoney,
   type Settlement,
 } from '../checkout';
+import { billTax } from '../salesTax';
 import { fill, type Dictionary } from '../i18n';
 import type { PaymentMethod } from '../payment';
 import { promoLine } from '../promoCodes';
@@ -25,6 +26,7 @@ import type { SalonChoice } from './SalonsScreen';
 import { ToHandSection } from './ToHandSection';
 import { UsTips, type UsTip } from './UsTips';
 import { usTipWords } from './usTipWords';
+import { taxLines } from './taxLines';
 import { VisitActionLayout } from './VisitActionLayout';
 import { VisitVoucherSection } from './VisitVoucherSection';
 import { type RestMethod, useVoucherBalance, VoucherSplit } from './VoucherSplit';
@@ -165,6 +167,7 @@ function CheckoutForm({
   const products = visit.productsGrosze ?? 0;
   const locked = visit.paidBonusGrosze ?? 0;
   const voucher = visit.voucherGrosze ?? 0;
+  const rates = visit.salesTax;
   const amounts = checkoutAmounts(
     price + extras.reduce((sum, s) => sum + s.priceGrosze, 0),
     products,
@@ -173,6 +176,7 @@ function CheckoutForm({
     typedTip ? custom : american ? Number(usTip ?? 0) : preset,
     voucher,
     american,
+    rates,
   );
   const tip = amounts.tip ?? 0;
   const mixed = method === 'mixed';
@@ -194,8 +198,25 @@ function CheckoutForm({
   const ask = tip > 0 && !!tipBy && tipBy !== 'cash' && !plain;
   const part = parseTip(cash) ?? 0;
   const invalidPart = mixed && (part <= 0 || part >= amounts.due);
-  const bonus = byBonus ? Math.min(visit.availableBonusGrosze ?? 0, dueGrosze) : 0;
-  const toPay = amounts.total - bonus;
+  const beforeTax = Math.max(0, amounts.net - locked + products - voucher);
+  const bonus = byBonus
+    ? Math.min(visit.availableBonusGrosze ?? 0, rates ? beforeTax : dueGrosze)
+    : 0;
+  // Bonuses pay for the service first, and what they pay for is not taxed.
+  const serviceBonus = Math.min(bonus, Math.max(0, amounts.net - locked));
+  const bonusTax = billTax(
+    rates,
+    amounts.net - locked - serviceBonus,
+    products - (bonus - serviceBonus),
+  );
+  const tax = (byBonus ? undefined : amounts.tax) ?? bonusTax;
+  const due = rates
+    ? Math.max(
+        0,
+        amounts.net - locked + products - bonus + tax.serviceTax + tax.productTax - voucher,
+      )
+    : amounts.due - bonus;
+  const toPay = rates ? due + tip : amounts.total - bonus;
   // The server's checkout adds services and a discount, but does not know these ways to pay.
   const blocked =
     plain &&
@@ -254,6 +275,7 @@ function CheckoutForm({
         method: method === 'bonus' ? (toPay > 0 ? restMethod : null) : method,
         tipGrosze: tip,
         ...(method === 'bonus' ? { bonusGrosze: bonus } : {}),
+        ...(rates ? { taxedDueGrosze: due } : {}),
       });
       return;
     }
@@ -574,7 +596,7 @@ function CheckoutForm({
             locale={locale}
             salon={salon}
             appointmentId={visit.id}
-            toPayGrosze={visit.priceGrosze === null ? null : price}
+            toPayGrosze={visit.priceGrosze === null ? null : rates ? dueGrosze + voucher : price}
             serviceName={visit.service.name}
             openLabel={w.partVoucher}
             onTotal={onVouchers}
@@ -620,6 +642,12 @@ function CheckoutForm({
       <View style={american ? s.card : { gap: 10 }}>
         {line(t.visit.service, money(amounts.net))}
         {products > 0 ? line(t.products.title, money(products)) : null}
+        {taxLines(
+          rates && { ...rates, serviceTaxGrosze: tax.serviceTax, productTaxGrosze: tax.productTax },
+          locale,
+        ).map(([label, cents]) => (
+          <View key={label}>{line(label, money(cents))}</View>
+        ))}
         {line(
           american
             ? usTipWords[locale].tip + (usTip && usTip !== 'custom' ? ` ${usTip}%` : '')

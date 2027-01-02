@@ -2400,6 +2400,7 @@ export const el: Dictionary = {
       'staff.commission_set': 'Άλλαξε η προμήθεια ειδικού',
       'location.vat_set': 'Άλλαξαν οι ρυθμίσεις ΦΠΑ και ποσοστών',
       'loyalty.bonus_rules.replaced': 'Άλλαξαν οι κανόνες για τα μπόνους',
+      'location.sales_tax_set': 'Άλλαξε ο φόρος πωλήσεων',
       'service.reordered': 'Άλλαξε η σειρά των υπηρεσιών',
       'service_category.reordered': 'Άλλαξε η σειρά των κατηγοριών υπηρεσιών',
       'staff.languages_changed': 'Άλλαξαν οι γλώσσες ειδικού',

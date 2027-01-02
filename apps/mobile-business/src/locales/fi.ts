@@ -2378,6 +2378,7 @@ export const fi: Dictionary = {
       'staff.commission_set': 'Tekijän provisiota muutettu',
       'location.vat_set': 'ALV- ja provisioasetuksia muutettu',
       'loyalty.bonus_rules.replaced': 'Bonusten kertymissääntöjä muutettu',
+      'location.sales_tax_set': 'Myyntiveroa muutettu',
       'service.reordered': 'Palvelujen järjestystä muutettu',
       'service_category.reordered': 'Palveluryhmien järjestystä muutettu',
       'staff.languages_changed': 'Tekijän kieliä muutettu',

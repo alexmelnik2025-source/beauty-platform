@@ -2370,6 +2370,7 @@ export const ru: Dictionary = {
       'staff.commission_set': 'Изменена комиссия мастера',
       'location.vat_set': 'Изменены настройки VAT и процентов',
       'loyalty.bonus_rules.replaced': 'Изменены правила начисления бонусов',
+      'location.sales_tax_set': 'Изменён налог с продаж',
       'service.reordered': 'Изменён порядок услуг',
       'service_category.reordered': 'Изменён порядок категорий услуг',
       'staff.languages_changed': 'Изменены языки мастера',

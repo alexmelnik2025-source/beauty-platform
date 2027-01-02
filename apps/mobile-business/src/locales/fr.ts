@@ -2495,6 +2495,7 @@ export const fr: Dictionary = {
       'staff.commission_set': 'Commission du spécialiste modifiée',
       'location.vat_set': 'Paramètres de TVA et de commission modifiés',
       'loyalty.bonus_rules.replaced': 'Règles de cumul des bonus modifiées',
+      'location.sales_tax_set': 'Taxe de vente modifiée',
       'service.reordered': 'Ordre des prestations modifié',
       'service_category.reordered': 'Ordre des catégories de prestations modifié',
       'staff.languages_changed': 'Langues du spécialiste modifiées',

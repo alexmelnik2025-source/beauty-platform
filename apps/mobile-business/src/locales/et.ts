@@ -2380,6 +2380,7 @@ export const et: Dictionary = {
       'staff.commission_set': 'Spetsialisti komisjonitasu muudetud',
       'location.vat_set': 'Käibemaksu ja komisjonitasu seaded muudetud',
       'loyalty.bonus_rules.replaced': 'Boonuste kogumise reeglid muudetud',
+      'location.sales_tax_set': 'Müügimaksu muudeti',
       'service.reordered': 'Teenuste järjestus muudetud',
       'service_category.reordered': 'Teenuste kategooriate järjestus muudetud',
       'staff.languages_changed': 'Spetsialisti keeled muudetud',
