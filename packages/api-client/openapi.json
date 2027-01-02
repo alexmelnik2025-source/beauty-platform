@@ -2057,6 +2057,28 @@
                       }
                     ]
                   },
+                  "brandColor": {
+                    "description": "Owner only. The colour clients see on the salon page and in the booking",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "#111111",
+                          "#A72B61",
+                          "#761F35",
+                          "#52674A",
+                          "#086965",
+                          "#7352A3",
+                          "#BBDFF9",
+                          "#F8E492",
+                          "#DFD2BA"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "shopLowStockAt": {
                     "anyOf": [
                       {
@@ -27866,6 +27888,11 @@
                   "phone": {
                     "nullable": true,
                     "type": "string"
+                  },
+                  "brandColor": {
+                    "description": "The salon’s brand colour, \"#A72B61\"; null = none (black). Always sent",
+                    "nullable": true,
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -29666,6 +29693,11 @@
               "phone": {
                 "nullable": true,
                 "type": "string"
+              },
+              "brandColor": {
+                "description": "The salon’s brand colour, \"#A72B61\"; null = none (black). Always sent",
+                "nullable": true,
+                "type": "string"
               }
             },
             "required": [
@@ -30109,6 +30141,11 @@
                       "type": "string"
                     },
                     "phone": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "brandColor": {
+                      "description": "The salon’s brand colour, \"#A72B61\"; null = none (black). Always sent",
                       "nullable": true,
                       "type": "string"
                     }
@@ -39581,6 +39618,11 @@
             },
             "description": "Languages the salon speaks with clients, in the salon’s order"
           },
+          "brandColor": {
+            "description": "The salon’s brand colour, \"#A72B61\"; null = none (black). Always sent",
+            "nullable": true,
+            "type": "string"
+          },
           "description": {
             "nullable": true,
             "type": "string"
@@ -40061,6 +40103,11 @@
                 ]
               },
               "description": "Languages the salon speaks with clients, in the salon’s order"
+            },
+            "brandColor": {
+              "description": "The salon’s brand colour, \"#A72B61\"; null = none (black). Always sent",
+              "nullable": true,
+              "type": "string"
             },
             "description": {
               "nullable": true,
@@ -46340,6 +46387,11 @@
               "phone": {
                 "nullable": true,
                 "type": "string"
+              },
+              "brandColor": {
+                "description": "The salon’s brand colour, \"#A72B61\"; null = none (black). Always sent",
+                "nullable": true,
+                "type": "string"
               }
             },
             "required": [
@@ -46701,6 +46753,11 @@
               ]
             },
             "description": "Languages the salon speaks with clients, in the salon’s order"
+          },
+          "brandColor": {
+            "description": "The salon’s brand colour, \"#A72B61\"; null = none (black). Always sent",
+            "nullable": true,
+            "type": "string"
           },
           "description": {
             "nullable": true,
