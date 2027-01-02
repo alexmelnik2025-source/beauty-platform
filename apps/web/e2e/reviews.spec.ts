@@ -520,7 +520,7 @@ test('a client reviews the visit; the salon page shows the reviews', async ({
       .first()
       .click();
     const card = app.getByRole('region', { name: 'Twoja opinia' });
-    await expect(card).toContainText('Jak oceniasz wizytę u Nazar?');
+    await expect(app.getByRole('heading', { name: 'Jak oceniasz wizytę u Nazar?' })).toBeVisible();
     await card.getByRole('radio', { name: '4 z 5' }).click();
     await card.getByLabel('Kilka słów (opcjonalnie)').fill('Dobra broda, polecam.');
     await card.getByRole('button', { name: 'Wyślij opinię' }).click();

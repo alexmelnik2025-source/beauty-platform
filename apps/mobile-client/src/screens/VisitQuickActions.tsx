@@ -175,7 +175,7 @@ function Actions(props: QuickActionsProps) {
         }}
       />
     ) : null,
-    props.calendar && !main ? (
+    props.calendar ? (
       <SoftButton
         key="calendar"
         outline

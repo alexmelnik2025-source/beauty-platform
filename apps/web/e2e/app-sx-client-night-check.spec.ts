@@ -6,7 +6,7 @@ import { visitProductsWords } from '../../mobile-client/src/screens/visitProduct
 import { enlargeText } from './app-audit-client-fixture';
 import { expectAuditTextFits } from './audit-business';
 import { mockBookingSteps } from './booking-steps-fixture';
-import { openClientTab } from './client-tabs';
+import { openClientTab, putAside } from './client-tabs';
 import { serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -209,6 +209,7 @@ for (const locale of ['pl', 'ru'] as const) {
         const heading = region.getByRole('heading', { name: visitProductsWords[locale].title });
         await enlargeText(heading, width);
         await expectAuditTextFits(heading);
+        await putAside(region, name, locale).click();
         const delivery = region.getByRole('button', {
           name: words.delivery + ': ' + name,
           exact: true,

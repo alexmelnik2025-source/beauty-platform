@@ -1,5 +1,5 @@
 import { homeWords } from '../../mobile-client/src/screens/homeWords';
-import { openClientTab } from './client-tabs';
+import { openClientTab, putAside } from './client-tabs';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { bookingUrl } from '../../mobile-client/src/api';
 import { encodeQr } from '../../mobile-client/src/qr';
@@ -89,10 +89,7 @@ test('returning to a slow visit shares reads and the review rating is one keyboa
     await openClientTab(page, 'visits');
     const past = page.getByRole('tab', { name: 'Minione' });
     const open = page.getByRole('button', { name: '10:00 Classic, Studio' });
-    const save = page.getByRole('button', {
-      name: t.visitProducts.saveForNext + ': Serum',
-      exact: true,
-    });
+    const save = putAside(page, 'Serum');
     await past.click();
     await open.click();
     await expect(save).toBeVisible();

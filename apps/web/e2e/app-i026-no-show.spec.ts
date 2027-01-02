@@ -172,10 +172,10 @@ test('I026: correcting a missed visit lifts the phone-only rule for the same cli
       }),
     );
     const missedRow = await check(missed, 'no_show');
-    async function rebook(row: typeof missedRow) {
+    async function rebook(row: typeof missedRow, again: string) {
       await row.click();
       const button = (name: string) => client.getByRole('button', { name, exact: true });
-      await button('Umów ponownie').click();
+      await button(again).click();
       await client
         .getByRole('button', { name: /^\d{2}:\d{2}/ })
         .first()
@@ -183,7 +183,7 @@ test('I026: correcting a missed visit lifts the phone-only rule for the same cli
       await button('Pomiń').click();
       await button('Zarezerwuj').click();
     }
-    await rebook(missedRow);
+    await rebook(missedRow, 'Umów ponownie');
     await expect(client.getByText(/Ten salon prosi Cię o rezerwację telefoniczną/)).toBeVisible();
     expect(await upcoming()).toEqual([]);
     // The owner corrects the manual mark via the status endpoint.
@@ -194,7 +194,8 @@ test('I026: correcting a missed visit lifts the phone-only rule for the same cli
       }),
     );
     const row = await check(fixed, 'completed');
-    await rebook(row);
+    // After a visit that took place the nearest times are offered at once; here the whole calendar.
+    await rebook(row, 'Inny termin');
     await expect(client.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
     const visits = await upcoming();
     expect(visits).toHaveLength(1);

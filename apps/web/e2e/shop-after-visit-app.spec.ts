@@ -1,4 +1,4 @@
-import { openClientTab, openVisitsSignIn } from './client-tabs';
+import { openClientTab, openVisitsSignIn, putAside } from './client-tabs';
 import { stepCalendarDay } from './calendar-day-navigation';
 import { execFileSync } from 'node:child_process';
 import {
@@ -267,13 +267,18 @@ test('"Czym Cię stylizowaliśmy" in the client app (task Q3, screen C)', async 
     ).toBeVisible();
     await expect(used.getByText('Pomada Reuzel różowa')).toBeVisible();
     await expect(used.getByText('Wosk matowy')).toBeVisible();
+    await expect(used.getByText(/Nie masz jeszcze kolejnej wizyty/)).toHaveCount(0);
+    await putAside(used, 'Wosk matowy').click();
     await expect(used.getByText(description)).toBeVisible();
-    await expect(used.getByText(/Nie masz jeszcze kolejnej wizyty/)).toBeVisible();
     await used
       .getByRole('button', { name: 'Odłóż do odbioru w salonie: Wosk matowy', exact: true })
       .click();
     await expect(used.getByText('Zamówiono. Odbiór i płatność w salonie.')).toBeVisible();
+    await putAside(used, 'Pomada Reuzel różowa').click();
     await used.getByRole('button', { name: /Odłóż na następną wizytę: Pomada/ }).click();
+    await expect(used.getByText(/Nie masz jeszcze kolejnej wizyty/)).toBeVisible();
+    // Ordered for pickup, it can still wait for the next visit too.
+    await putAside(used, 'Wosk matowy').click();
     await used.getByRole('button', { name: /Odłóż na następną wizytę: Wosk/ }).click();
     const chosen = used
       .getByRole('status')

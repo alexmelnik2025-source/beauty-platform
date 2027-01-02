@@ -1512,7 +1512,7 @@ export function BookingScreen(props: {
               details={[
                 hold.serviceName,
                 hold.staffName,
-                durationText(staffDuration(hold.staffId), t.units),
+                `${staffDuration(hold.staffId)} ${t.visits.minutes}`,
               ].join(' · ')}
               salon={salon.name}
               address={salonAddress(salon)}

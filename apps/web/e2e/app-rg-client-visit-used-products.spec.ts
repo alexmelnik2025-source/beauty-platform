@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openClientTab } from './client-tabs';
+import { openClientTab, putAside } from './client-tabs';
 import { serveApp } from './mobile-app';
 
 const detail = '**/v1/client/appointments/visit';
@@ -93,6 +93,7 @@ for (const width of [320, 390]) {
       await expect(price).toBeVisible();
       expect((await card.boundingBox())!.y).toBeLessThan((await price.boundingBox())!.y);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await putAside(card, product.name).click();
       await card.getByRole('button', { name: 'Odłóż do odbioru w salonie: Krem' }).click();
       await expect(card.getByRole('status')).toHaveText('Zamówiono. Odbiór i płatność w salonie.');
       expect(orders).toEqual([{ productId: product.id, quantity: 1 }]);

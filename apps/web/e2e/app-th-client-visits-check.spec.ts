@@ -5,7 +5,7 @@ import { bookingProductsWords } from '../../mobile-client/src/screens/bookingPro
 import { visitProductsWords } from '../../mobile-client/src/screens/visitProductsWords';
 import { waitlistOfferWords } from '../../mobile-client/src/screens/waitlistOfferWords';
 import { auditLocales, enlargeText } from './app-audit-client-fixture';
-import { openClientTab } from './client-tabs';
+import { openClientTab, putAside } from './client-tabs';
 import { serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -181,6 +181,8 @@ for (const locale of auditLocales)
         await expect(page.getByText(t.error.network, { exact: true })).toHaveCount(0);
         await (await terms).finished();
         await expect(page.getByRole('heading', { name: products.title })).toBeVisible();
+        await target(putAside(page, 'Krem', locale));
+        await putAside(page, 'Krem', locale).click();
         await target(button(products.pickup + ': Krem'));
         await target(button(t.visitProducts.saveForNext + ': Krem'));
         const delivery = button(bookingProductsWords[locale].delivery + ': Krem');
