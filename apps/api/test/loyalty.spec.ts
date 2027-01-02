@@ -1211,7 +1211,7 @@ describe('paying with this salon’s bonuses', () => {
         await ctx
           .http()
           .get(`${base}/reports/till-close`)
-          .query({ date })
+          .query({ date: localToday(Date.parse(paid.body.paidAt), TZ) })
           .set(owner.auth)
           .expect(200)
       ).body;
@@ -1426,7 +1426,7 @@ describe('paying with this salon’s bonuses', () => {
     const till = await ctx
       .http()
       .get(`${base}/reports/till-close`)
-      .query({ date: paid.body.date })
+      .query({ date: localToday(Date.parse(paid.body.paidAt), TZ) })
       .set(owner.auth)
       .expect(200);
     expect(till.body).toMatchObject({

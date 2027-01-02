@@ -158,7 +158,10 @@ test('the owner marks how the client paid; the report shows the payment methods'
   await expect(card.getByRole('button', { name: 'Cofnij opłatę (zwrot)' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(card).toBeHidden();
-  // "Kasa dnia" counts the payment at once, by method (task 228).
+  // The earlier visit still earns its revenue, but the money arrived today.
+  await expect(till).toContainText('Kasa dnia: 0,00');
+  await expect(till).not.toContainText('nieopłacone');
+  await page.goto('/pl/app/calendar');
   await expect(till).toContainText(/Kasa dnia: 90,00\s*zł/);
   await expect(till).toContainText(/Gotówka 90,00\s*zł/);
   await expect(till).not.toContainText('nieopłacone');

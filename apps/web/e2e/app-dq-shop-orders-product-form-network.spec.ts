@@ -54,6 +54,7 @@ test('retry a stalled list and verify a lost pickup response without repeating t
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await hand.click();
   expect(writes).toBe(0);
+  await page.getByRole('radio', { name: pl.visit.paymentMethods.cash, exact: true }).click();
   await page
     .getByRole('button', { name: o.confirmHand, exact: true })
     .evaluate((el: HTMLElement) => {

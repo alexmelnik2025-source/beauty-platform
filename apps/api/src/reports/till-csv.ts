@@ -44,6 +44,33 @@ interface TillCsvTexts {
   kind: Record<TillCsvKind, string>;
 }
 
+export const voucherRefundNote: Record<CsvLocale, string> = {
+  pl: 'Zwrot za kartę podarunkową',
+  uk: 'Повернення за подарунковий сертифікат',
+  ru: 'Возврат за подарочный сертификат',
+  en: 'Gift voucher refund',
+  lt: 'Pinigų grąžinimas už dovanų kuponą',
+  de: 'Erstattung eines Geschenkgutscheins',
+  fr: 'Remboursement de la carte cadeau',
+  es: 'Reembolso de tarjeta regalo',
+  it: 'Rimborso buono regalo',
+  pt: 'Reembolso do cartão presente',
+  lv: 'Naudas atmaksa par dāvanu karti',
+  et: 'Kinkekaardi tagasimakse',
+  cs: 'Vrácení peněz za dárkový poukaz',
+  sk: 'Vrátenie peňazí za darčekovú poukážku',
+  nl: 'Terugbetaling cadeaubon',
+  ro: 'Rambursare voucher cadou',
+  bg: 'Възстановяване на сума за подаръчен ваучер',
+  hr: 'Povrat novca za poklon bon',
+  sl: 'Vračilo denarja za darilni bon',
+  da: 'Tilbagebetaling af gavekort',
+  sv: 'Återbetalning av presentkort',
+  fi: 'Lahjakortin hyvitys',
+  el: 'Επιστροφή χρημάτων για δωροκάρτα',
+  hu: 'Ajándékutalvány visszatérítése',
+};
+
 const TEXTS: Record<CsvLocale, TillCsvTexts> = {
   pl: {
     header: [

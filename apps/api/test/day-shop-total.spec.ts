@@ -257,3 +257,53 @@ describe('shop orders in the total of the day', () => {
     expect(await get('/settlement', { date: today })).toEqual(before);
   });
 });
+
+it.each(['cash', 'card', 'blik', 'transfer', 'other'])(
+  'N40 counts pickup paid by %s once at handover',
+  async (method) => {
+    const { id } = await order();
+    const hand = () =>
+      ctx
+        .http()
+        .post(`${base}/shop/orders/${id}/status`)
+        .set(staff.auth)
+        .send({ status: 'delivered', pickupPaymentMethod: method });
+    const results = await Promise.all([hand(), hand()]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(await ctx.prisma.productSale.count()).toBe(1);
+    const sales = await ctx
+      .http()
+      .get(`${base}/day-sales`)
+      .query({ date: today })
+      .set(owner.auth)
+      .expect(200);
+    expect(sales.body.sales).toMatchObject([{ id, paymentMethod: method, totalGrosze: 11470 }]);
+    const payments = [{ method, amountGrosze: 11470 }];
+    expect(await tillOf(today)).toEqual({ total: 11470, payments });
+    expect(await summaryOf(today)).toMatchObject({ totalGrosze: 11470, payments });
+    const drawer = await get('/till-close', { date: today });
+    expect(drawer.expectedCashGrosze).toBe(method === 'cash' ? 11470 : 0);
+    expect((await get('/till-close', { date: addDays(today, 1) })).unclosedDay).toBe(
+      method === 'cash' ? today : null,
+    );
+  },
+);
+
+it('N40 leaves pickups without a recorded method under other and rejects pickup tender for a courier', async () => {
+  const courier = await order(true);
+  const pickup = await order();
+  const post = (id: string, method: string) =>
+    ctx
+      .http()
+      .post(`${base}/shop/orders/${id}/status`)
+      .set(owner.auth)
+      .send({ status: 'delivered', pickupPaymentMethod: method });
+  await post(courier.id, 'cash').expect(400);
+  await post(pickup.id, 'invalid').expect(400);
+  expect(await ctx.prisma.productSale.count()).toBe(0);
+  await change(pickup.id, 'delivered').expect(200);
+  expect(await tillOf(today)).toEqual({
+    total: 11470,
+    payments: [{ method: 'other', amountGrosze: 11470 }],
+  });
+});

@@ -1,3 +1,5 @@
+import type { PaymentMethod } from '../payment';
+import { PaymentMethodPicker } from './PaymentMethodPicker';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   Image,
@@ -401,7 +403,8 @@ export function HandoverSheet(
     visitStaffId?: string;
     credit?: Credit;
     onClose: () => void;
-    onHand?: (saleStaffId?: string | null) => void;
+    collectPayment?: boolean;
+    onHand?: (saleStaffId?: string | null, method?: PaymentMethod) => void;
     onCancel?: () => void;
     children?: ReactNode;
   },
@@ -411,6 +414,7 @@ export function HandoverSheet(
   const [choice, choose] = useState<Choice>();
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [method, setMethod] = useState<PaymentMethod | null>(null);
   const name =
     choice?.name ??
     credit?.saleStaffName ??
@@ -471,13 +475,19 @@ export function HandoverSheet(
                 </Text>
               )}
               {props.children}
+              {props.collectPayment && (
+                <PaymentMethodPicker t={t} value={method} onChange={setMethod} disabled={busy} />
+              )}
               {onHand && (
                 <Button
                   label={o.confirmHand}
-                  disabled={busy || !validItems(props.items)}
+                  disabled={busy || !validItems(props.items) || (props.collectPayment && !method)}
                   // Keep Button’s press lock until the parent can render its busy state.
                   onPress={async () =>
-                    onHand(choice && choice.id !== credit?.saleStaffId ? choice.id : undefined)
+                    onHand(
+                      choice && choice.id !== credit?.saleStaffId ? choice.id : undefined,
+                      method ?? undefined,
+                    )
                   }
                 />
               )}

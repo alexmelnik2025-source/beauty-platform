@@ -413,7 +413,7 @@ it('two consecutive services for one client, products at every visit, specialist
     .http()
     .get(base + '/reports/till-close')
     .set(owner.auth)
-    .query({ date: yesterday })
+    .query({ date: localToday(Date.now(), tz) })
     .expect(200);
   const products = 4 * 2500;
   const total = 10500 + 6000 + 14000 + products;

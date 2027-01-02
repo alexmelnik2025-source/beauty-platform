@@ -5,12 +5,15 @@ import type { components } from '@beauty/api-client';
 import { LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { addDays, formatDay, formatPrice, toLocal, todayIn } from '@/lib/time';
 import { useSession } from '../Session';
+import type { PaymentMethod } from '@/lib/types';
+import { PaymentMethodPicker } from '../calendar/PaymentMethodPicker';
 import { FieldError } from '../ui';
 
 export type ShippingOrder = components['schemas']['ShippingOrder'];
 
 export type ShippingChange = {
   status: Exclude<ShippingOrder['status'], 'new'>;
+  pickupPaymentMethod?: PaymentMethod;
   carrier?: string;
   trackingNumber?: string;
 };
@@ -40,6 +43,7 @@ export function ShippingOrderRow({
   const { timezone } = useSession().location;
   const [form, setForm] = useState<'ship' | 'cancel' | null>(null);
   const [carrier, setCarrier] = useState('inpost');
+  const [method, setMethod] = useState<PaymentMethod | null>(null);
   const [number, setNumber] = useState('');
   const lock = useRef(false);
   const status = order.status;
@@ -77,11 +81,12 @@ export function ShippingOrderRow({
   }
 
   async function change(next: ShippingChange['status']) {
-    if (lock.current) return;
+    if (lock.current || (pickup && next === 'delivered' && !method)) return;
     lock.current = true;
     try {
       const changed = await onChange({
         status: next,
+        ...(pickup && next === 'delivered' && method && { pickupPaymentMethod: method }),
         ...(next === 'shipped' && { carrier, trackingNumber: number.trim() }),
       });
       if (changed) setForm(null);
@@ -108,7 +113,11 @@ export function ShippingOrderRow({
             <span className="small muted">
               {['#' + order.id.slice(0, 8).toUpperCase(), order.email].filter(Boolean).join(' · ')}
             </span>
-            <span className="small muted">{o.atSalon.payment}</span>
+            <span className="small muted">
+              {pickup && status === 'delivered'
+                ? t.appointment.paymentMethods[order.pickupPaymentMethod ?? 'other']
+                : o.atSalon.payment}
+            </span>
           </>
         ) : (
           <span>{[order.street, order.postalCode, order.city].filter(Boolean).join(' ')}</span>
@@ -129,6 +138,9 @@ export function ShippingOrderRow({
       </span>
       {!closed && (
         <div className="stack" style={{ gridColumn: '1 / -1' }}>
+          {!form && pickup && deliverable && (
+            <PaymentMethodPicker value={method} onChange={setMethod} disabled={busy} />
+          )}
           {!form && (
             <div className="row order-row__actions">
               {status === 'new' && (
@@ -155,7 +167,7 @@ export function ShippingOrderRow({
               {deliverable && (
                 <button
                   className="btn btn--small"
-                  disabled={busy}
+                  disabled={busy || (pickup && !method)}
                   onClick={() => void change('delivered')}
                 >
                   {pickup ? o.atSalon.handOver : s.deliver}

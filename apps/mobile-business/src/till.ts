@@ -1,5 +1,5 @@
 import type { SalonReport, TillClose } from './api';
-import { isTillAmount } from './tillCheck';
+import { isGrosze, isTillAmount, validOtherPayment } from './tillClose';
 
 type TillPayment = {
   method: SalonReport['payments'][number]['method'] | 'bonusy';
@@ -36,11 +36,7 @@ function closingPayments(
     rows.push({ method: 'cash', revenueGrosze: cash });
   }
   for (const row of close.otherPayments) {
-    if (
-      !isTillAmount(row?.totalGrosze) ||
-      !['card', 'blik', 'transfer', 'other'].includes(row.method)
-    )
-      return null;
+    if (!validOtherPayment(row)) return null;
     rows.push({ method: row.method, revenueGrosze: row.totalGrosze });
   }
   rows.sort((a, b) => b.revenueGrosze - a.revenueGrosze);
@@ -96,7 +92,7 @@ export function tillOf(
   const revenueGrosze = closing
     ? methods.reduce((sum, row) => sum + row.revenueGrosze, 0)
     : totals.revenueGrosze;
-  if (!isTillAmount(revenueGrosze)) return tillOf(report, date);
+  if (!isGrosze(revenueGrosze)) return tillOf(report, date);
   return {
     revenueGrosze,
     currency: report.location.currency,

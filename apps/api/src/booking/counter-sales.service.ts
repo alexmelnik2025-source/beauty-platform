@@ -428,7 +428,7 @@ export class CounterSalesService {
         ms: o.deliveredAt!.getTime(),
         items: items(o.items),
         totalGrosze: o.totalGrosze,
-        paymentMethod: 'other' as const,
+        paymentMethod: o.paymentMethod,
         sellerName: null,
         recordedByName: null,
       })),

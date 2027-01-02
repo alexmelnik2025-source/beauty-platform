@@ -686,7 +686,12 @@ describe('chain G — financial reconciliation (CH-G)', () => {
     );
 
     const till = (
-      await ctx.http().get(`${base}/reports/till-close`).query({ date }).set(owner.auth).expect(200)
+      await ctx
+        .http()
+        .get(`${base}/reports/till-close`)
+        .query({ date: localToday(Date.now(), TZ) })
+        .set(owner.auth)
+        .expect(200)
     ).body;
     expect(till.visitsCashGrosze).toBe(12666);
     expect(till.expectedCashGrosze).toBe(12666);
@@ -696,7 +701,7 @@ describe('chain G — financial reconciliation (CH-G)', () => {
         .http()
         .put(`${base}/reports/till-close`)
         .set(owner.auth)
-        .send({ date, countedCashGrosze: 12666 });
+        .send({ date: localToday(Date.now(), TZ), countedCashGrosze: 12666 });
     const closes = await Promise.all([close(), close()]);
     for (const r of closes) expect(r.status).toBeLessThan(500);
     expect(await ctx.prisma.tillClose.count()).toBe(1);

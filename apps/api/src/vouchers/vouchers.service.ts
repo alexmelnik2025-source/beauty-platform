@@ -614,8 +614,8 @@ export class VouchersService {
         'The voucher cannot end before today',
       );
     }
-    const updated = await this.prisma.giftVoucher.update({
-      where: { id: voucherId },
+    const [updated] = await this.prisma.giftVoucher.updateManyAndReturn({
+      where: { id: voucherId, locationId, cancelledAt: null },
       data: {
         ...(input.validUntil !== undefined && {
           validUntil: input.validUntil ? dateValue(input.validUntil) : null,
@@ -625,6 +625,8 @@ export class VouchersService {
         ...(input.paymentMethod !== undefined && { paymentMethod: input.paymentMethod }),
       },
     });
+    if (!updated)
+      throw new AppException(HttpStatus.CONFLICT, 'VOUCHER_CANCELLED', 'The voucher was cancelled');
     return this.toVoucher(updated, location, await this.names([updated.createdByUserId]));
   }
 
@@ -633,18 +635,38 @@ export class VouchersService {
     m: MembershipContext,
     locationId: string,
     voucherId: string,
+    userId: string,
   ): Promise<GiftVoucherResponse> {
     const location = await this.access.writable(m, locationId);
-    const voucher = await this.prisma.giftVoucher.findFirst({
-      where: { id: voucherId, locationId },
-    });
-    if (!voucher) throw notFound('Gift voucher');
-    const updated = voucher.cancelledAt
-      ? voucher
-      : await this.prisma.giftVoucher.update({
-          where: { id: voucherId },
-          data: { cancelledAt: new Date() },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      // Redemption takes the same lock. Refund only what is left when we get it.
+      await tx.$queryRaw`SELECT id FROM gift_voucher WHERE id = ${voucherId}::uuid AND location_id = ${locationId}::uuid FOR UPDATE`;
+      const voucher = await tx.giftVoucher.findFirst({ where: { id: voucherId, locationId } });
+      if (!voucher) throw notFound('Gift voucher');
+      if (voucher.cancelledAt) return voucher;
+      const cancelledAt = new Date();
+      const cancelled = await tx.giftVoucher.update({
+        where: { id: voucherId },
+        data: { cancelledAt, refundGrosze: voucher.balanceGrosze },
+      });
+      if (voucher.paymentMethod === 'cash' && voucher.balanceGrosze > 0) {
+        const user = await tx.user.findUnique({ where: { id: userId }, select: { name: true } });
+        await tx.tillMovement.create({
+          data: {
+            locationId,
+            voucherRefundId: voucherId,
+            kind: 'out',
+            amountGrosze: voucher.balanceGrosze,
+            date: dateValue(localToday(+cancelledAt, location.timezone)),
+            createdAt: cancelledAt,
+            createdByUserId: userId,
+            createdByName: user?.name ?? '',
+            note: 'Voucher refund',
+          },
         });
+      }
+      return cancelled;
+    });
     return this.toVoucher(updated, location, await this.names([updated.createdByUserId]));
   }
 }

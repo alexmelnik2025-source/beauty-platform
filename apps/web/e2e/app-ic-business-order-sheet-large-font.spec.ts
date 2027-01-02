@@ -100,6 +100,7 @@ test('a pickup cancelled by the customer during handover stays identifiable afte
   await page.getByRole('button', { name: o.title, exact: true }).click();
   await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
   await page.getByRole('button', { name: /#AB12CD34/ }).click();
+  await page.getByRole('radio', { name: pl.visit.paymentMethods.cash, exact: true }).click();
   await page
     .getByRole('button', { name: o.confirmHand, exact: true })
     .evaluate((el: HTMLElement) => {

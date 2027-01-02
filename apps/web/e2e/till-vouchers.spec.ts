@@ -1,3 +1,4 @@
+import { setPaymentOnVisitDay } from './till-fixture';
 import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
@@ -130,6 +131,7 @@ test('vouchers in the till: a visit paid partly with a voucher, a voucher sold f
       data: { version: visit.version, paid: true, method: 'cash' },
     }),
   );
+  setPaymentOnVisitDay(booked.id);
 
   // Task 615: Jan also bought a 45 zł pomade at the visit — paid in cash with it.
   const pomade = await json<{ id: string }>(
