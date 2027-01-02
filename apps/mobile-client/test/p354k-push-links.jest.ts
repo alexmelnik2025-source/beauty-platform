@@ -57,6 +57,7 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('../src/storage', () => ({
   tokenStore: { get: jest.fn(), set: async () => {} },
   recentSalonsStore: { get: async () => [] },
+  searchHistoryStore: { get: async () => [], clear: async () => undefined },
 }));
 jest.mock('../src/ui', () => ({
   colors: {},

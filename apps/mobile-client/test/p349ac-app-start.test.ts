@@ -35,6 +35,7 @@ vi.mock('react-native-safe-area-context', async () => ({
 vi.mock('../src/storage', () => ({
   tokenStore: { get: vi.fn(async () => null), set: vi.fn() },
   recentSalonsStore: { get: async () => [] },
+  searchHistoryStore: { get: async () => [], clear: async () => undefined },
 }));
 vi.mock('../src/visitCopyStore', () => ({
   visitCopyStore: { get: async () => null, set: vi.fn(), clear: vi.fn() },

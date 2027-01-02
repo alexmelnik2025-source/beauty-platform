@@ -125,6 +125,8 @@ it.each(['truncated JSON', 'network disconnect'])(
         vouchers: [],
         voucherOrders: [],
         favorites: [],
+        favoriteSpecialists: [],
+        searchAlerts: [],
         basket: [],
         orders: [],
         bookingBans: [],

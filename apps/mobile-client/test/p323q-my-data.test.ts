@@ -47,6 +47,8 @@ const data = {
   vouchers: [],
   voucherOrders: [],
   favorites: [],
+  favoriteSpecialists: [],
+  searchAlerts: [],
   basket: [],
   orders: [],
   bookingBans: [],

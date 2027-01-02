@@ -24,6 +24,7 @@ const entry: DirectorySalon = {
   longitude: null,
   currency: 'PLN',
   priceFromGrosze: null,
+  priceServiceName: null,
   staffSpeaking: null,
   specialties: [],
   photoUrl: null,

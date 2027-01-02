@@ -61,6 +61,8 @@ import { VouchersView } from './VouchersView';
 import { WalletTabs, type WalletTab } from './WalletTabs';
 import { walletWords } from './walletWords';
 import { profileWords } from './profile/words';
+import { FavoritePeople, FavoriteTabs, type FavoriteKind } from './FavoritePeople';
+import { searchWords } from '../locales/searchWords';
 import { FavoritesView, registerFavoriteSession, removeEntry } from './FavoritesView';
 import { VisitScreen, visitLabels } from './VisitScreen';
 import { WaitlistOfferCard, type OfferResult } from './WaitlistOfferCard';
@@ -343,6 +345,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     if (!profile) return registerFavoriteSession(api, onSessionEnded);
   }, [api, profile, onSessionEnded]);
   const [previousSection, setPreviousSection] = useState(section);
+  const [favoriteKind, setFavoriteKind] = useState<FavoriteKind>('salons');
   const [tab, setTab] = useState<Tab>(profile ? (props.initialWallet ?? 'bonuses') : 'upcoming');
   const [profileOverview, setProfileOverview] = useState(profile && !props.initialWallet);
   const [data, setData] = useState<TabData | null>(null);
@@ -773,9 +776,21 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       </View>
     </>
   );
+  const people = !profileOverview && tab === 'favorites' && favoriteKind === 'specialists';
   const content = (
     <>
-      {error ? (
+      {!profileOverview && tab === 'favorites' ? (
+        <FavoriteTabs
+          words={searchWords[locale]}
+          label={t.favorites.tab}
+          selected={favoriteKind}
+          onSelect={setFavoriteKind}
+        />
+      ) : null}
+      {people ? (
+        <FavoritePeople api={api} t={t} locale={locale} visible={visible} onBook={props.onBook} />
+      ) : null}
+      {error && !people ? (
         <View style={{ gap: 12 }}>
           <ErrorText>{errorText(error.cause, t)}</ErrorText>
           <Button
@@ -788,7 +803,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           />
         </View>
       ) : null}
-      {!profileOverview && !error && !panel ? <LoadingCards label={t.loading} /> : null}
+      {!profileOverview && !error && !panel && !people ? <LoadingCards label={t.loading} /> : null}
       {panel?.tab === 'bonuses' ? (
         <BonusesView
           t={t}
@@ -811,7 +826,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           onSessionEnded={onSessionEnded}
         />
       ) : null}
-      {panel?.tab === 'favorites' ? (
+      {panel?.tab === 'favorites' && !people ? (
         <FavoritesView
           t={t}
           locale={locale}

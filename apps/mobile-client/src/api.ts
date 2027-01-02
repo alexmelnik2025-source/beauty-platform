@@ -32,6 +32,7 @@ import type {
 } from '@beauty/api-client';
 import type { components } from '@beauty/api-client';
 import { appLocale, pickLocale } from './i18n';
+import type { alertQuery, OfferQuery, OfferSearch, SearchAlert, Suggestions } from './offers';
 
 /**
  * The client app's connection to the API: sign-in with an emailed code (no password, no
@@ -1065,6 +1066,33 @@ export class ClientApi {
     );
   }
 
+  /**
+   * Specialists who do the service at the price, place and time asked for. POST keeps the phone's
+   * place out of the address. No sign-in and no cache: free times change by the minute.
+   */
+  searchOffers(query: OfferQuery, locale: Locale, signal?: AbortSignal): Promise<OfferSearch> {
+    return this.call<OfferSearch>(
+      'POST',
+      '/v1/public/offers/search',
+      query,
+      undefined,
+      { 'accept-language': locale },
+      signal,
+    );
+  }
+
+  /** While typing: services, specialists and salons. */
+  suggestions(q: string, locale: Locale, signal?: AbortSignal): Promise<Suggestions> {
+    return this.call<Suggestions>(
+      'POST',
+      '/v1/public/offers/suggestions',
+      { q },
+      undefined,
+      { 'accept-language': locale },
+      signal,
+    );
+  }
+
   /** A salon's page: address, description, hours, price list, specialists. No sign-in. */
   salon(slug: string, options?: PublicReadOptions): Promise<PublicLocation> {
     return this.cachedPublic<PublicLocation>(
@@ -1114,6 +1142,39 @@ export class ClientApi {
   /** Takes a salon off the favourites (no error when it is not there). */
   removeFavorite(slug: string): Promise<void> {
     return this.authed<void>('DELETE', `/v1/client/favorites/${encodeURIComponent(slug)}`);
+  }
+
+  /** "Favourite specialists", newest first, with the nearest free time of each. */
+  favoriteSpecialists(): Promise<components['schemas']['FavoriteSpecialists']> {
+    return this.authed('GET', '/v1/client/favorite-specialists');
+  }
+
+  /** The heart only saves: nobody is told and no notification is turned on. */
+  addFavoriteSpecialist(staffId: string): Promise<void> {
+    return this.authed<void>(
+      'PUT',
+      `/v1/client/favorite-specialists/${encodeURIComponent(staffId)}`,
+    );
+  }
+
+  removeFavoriteSpecialist(staffId: string): Promise<void> {
+    return this.authed<void>(
+      'DELETE',
+      `/v1/client/favorite-specialists/${encodeURIComponent(staffId)}`,
+    );
+  }
+
+  /** "Tell me when a time opens up" for a search that found nobody. */
+  searchAlerts(): Promise<components['schemas']['SearchAlerts']> {
+    return this.authed('GET', '/v1/client/search-alerts');
+  }
+
+  addSearchAlert(query: NonNullable<ReturnType<typeof alertQuery>>): Promise<SearchAlert> {
+    return this.authed<SearchAlert>('POST', '/v1/client/search-alerts', query);
+  }
+
+  removeSearchAlert(id: string): Promise<void> {
+    return this.authed<void>('DELETE', `/v1/client/search-alerts/${encodeURIComponent(id)}`);
   }
 
   /** Task 51: the signed-in client's waiting lists in every salon, soonest day first. */

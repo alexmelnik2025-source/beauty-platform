@@ -21,6 +21,7 @@ const salon = {
   longitude: null,
   distanceKm: null,
   priceFromGrosze: null,
+  priceServiceName: null,
   staffSpeaking: null,
   photoUrl: null,
   rating: null,
@@ -36,6 +37,7 @@ const page: PublicSalonDirectory = {
   languageCounts: {},
   specialtyCounts: {},
   openNowCount: 0,
+  correctedQuery: null,
 };
 
 it.each([

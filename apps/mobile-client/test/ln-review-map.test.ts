@@ -205,6 +205,7 @@ const salon: DirectorySalon = {
   currency: 'PLN',
   languages: [],
   priceFromGrosze: null,
+  priceServiceName: null,
   staffSpeaking: null,
   specialties: [],
   photoUrl: null,

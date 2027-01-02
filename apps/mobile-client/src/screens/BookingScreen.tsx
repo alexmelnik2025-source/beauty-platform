@@ -116,7 +116,7 @@ import { visitCardWords } from './visitCardWords';
 import { WishesRow } from './VisitWishes';
 import { WaitlistPanel } from './WaitlistPanel';
 import { clockText } from '../us';
-import { accentFill, themedStyles, useBranded } from '../theme';
+import { accentFill, themedStyles, useBranded, useTheme } from '../theme';
 
 /** A booking error in the client's words (the same texts as the web booking page). */
 function bookingErrorText(error: unknown, t: Dictionary): string {
@@ -296,6 +296,7 @@ const BookingDay = memo(function BookingDay({
   busy: boolean;
   onSelect: (date: string) => void;
 }) {
+  useTheme();
   const styles = useBranded(sheet);
   const chip = dayChip(date, locale);
   return (
@@ -334,7 +335,11 @@ export function BookingScreen(props: {
   const b = t.book;
   const [start] = useState(() => bookingStart(salon, props.preset));
   /** "Book again" with a time: it is held at once, and the summary is the only step. */
-  const [chosenTime] = useState(() => quickTime(start, props.preset, Boolean(props.person)));
+  // From the search a guest's time is held at once too; the contact details then come as usual.
+  const [firstTime] = useState(() =>
+    quickTime(start, props.preset, Boolean(props.person || props.preset?.holdForGuest)),
+  );
+  const [chosenTime] = useState(() => (props.person ? firstTime : undefined));
   const [quick, setQuick] = useState(Boolean(chosenTime));
   const [chosenStep, setStep] = useState<BookingStep | 'summary' | 'wishes'>(
     chosenTime ? 'summary' : start.step,
@@ -805,7 +810,7 @@ export function BookingScreen(props: {
         if (quick) {
           setDay(slot.date);
           setStep('time');
-        }
+        } else if (slot === firstTime) setDay(slot.date);
         if (e instanceof ApiError && e.status === 401) return onSessionEnded();
         const { held } = attempt;
         if (held && heldTooLong(e)) {
@@ -835,6 +840,7 @@ export function BookingScreen(props: {
       staffId,
       hold,
       quick,
+      firstTime,
       asksDetails,
       reloadSlots,
       setError,
@@ -847,10 +853,10 @@ export function BookingScreen(props: {
   const holdChosenTime = useEffectEvent((slot: Slot) => void pickTime(slot));
   const quickStarted = useRef(false);
   useEffect(() => {
-    if (!chosenTime || quickStarted.current) return;
+    if (!firstTime || quickStarted.current) return;
     quickStarted.current = true;
-    holdChosenTime(chosenTime);
-  }, [chosenTime]);
+    holdChosenTime(firstTime);
+  }, [firstTime]);
 
   function updateContact(field: 'name' | 'email' | 'phone', value: string) {
     setFailure(null);
