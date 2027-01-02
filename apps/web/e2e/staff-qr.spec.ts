@@ -15,7 +15,7 @@ import { openBusinessMenu, serveApp } from './mobile-app';
  * Task Q2 (part 3): the QR code of each specialist. The owner picks a specialist in the cabinet's
  * "Instagram i Twoja strona" and gets their code (PNG / SVG / print) whose link carries
  * `utm_source=qr&staff=…`; the same in the business app's "Link do rezerwacji". A client who
- * scans it sees "Umawiasz się do: Kasia" and, after choosing a service, Kasia's free times at once.
+ * scans it opens Kasia's page, and from there sees "Umawiasz się do: Kasia" and, after choosing a service, Kasia's free times at once.
  * Screenshots Q2-staff-qr-cabinet, Q2-staff-qr-booking, Q2-staff-qr-app.
  */
 
@@ -158,7 +158,20 @@ test('each specialist has a QR code; scanning it books with them (task Q2)', asy
   const phone = await browser.newContext({ viewport: PHONE, isMobile: true, locale: 'pl-PL' });
   try {
     const client = await phone.newPage();
-    await client.goto(`/s/${salon.slug}?utm_source=qr&staff=${salon.kasia}`);
+    // Owner 02.01.2027: the code opens the specialist's page; the booking goes on from there.
+    const scan = async () => {
+      await client.goto(`/s/${salon.slug}?utm_source=qr&staff=${salon.kasia}`);
+      await expect(client).toHaveURL(`/pl/b/${salon.slug}/kasia?utm_source=qr`);
+      await expect(client.getByRole('heading', { name: 'Kasia', level: 1 })).toBeVisible();
+      await client.getByRole('link', { name: 'Umów wizytę', exact: true }).click();
+    };
+    // Kasia does one service: straight to her times.
+    await scan();
+    await expect(client.locator('.progress [aria-current="step"]')).toHaveText('Termin');
+    await expect(client.getByRole('heading', { name: 'Strzyżenie męskie' })).toBeVisible();
+    // All the services of the salon with Kasia chosen.
+    const services = `/pl/b/${salon.slug}?utm_source=qr&staff=${salon.kasia}&step=service`;
+    await client.goto(services);
     await expect(client.getByRole('heading', { name: NAME })).toBeVisible();
     const banner = client.getByTestId('qr-staff');
     await expect(banner).toContainText('Umawiasz się do: Kasia');
@@ -168,7 +181,7 @@ test('each specialist has a QR code; scanning it books with them (task Q2)', asy
     await expect(client.locator('.progress [aria-current="step"]')).toHaveText('Termin');
     await expect(client.getByRole('button', { name: /Kasia/ })).toHaveCount(0);
     // Back to the services: "Inny specjalista" and the usual choice.
-    await client.goto(`/s/${salon.slug}?utm_source=qr&staff=${salon.kasia}`);
+    await client.goto(services);
     await expect(banner).toBeVisible();
     await banner.getByRole('button', { name: 'Inny specjalista' }).click();
     await expect(banner).toHaveCount(0);
@@ -177,7 +190,7 @@ test('each specialist has a QR code; scanning it books with them (task Q2)', asy
     await expect(client.getByRole('button', { name: /Kasia/ })).toBeVisible();
     await expect(client.getByRole('button', { name: /Marek/ })).toBeVisible();
     // A service Kasia does not do: the usual choice of who does it.
-    await client.goto(`/s/${salon.slug}?utm_source=qr&staff=${salon.kasia}`);
+    await client.goto(services);
     await client.getByRole('button', { name: /Trymowanie brody/ }).click();
     await expect(client.locator('.progress [aria-current="step"]')).toHaveText('Specjalista');
     await expect(client.getByRole('button', { name: /Marek/ })).toBeVisible();

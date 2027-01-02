@@ -44,7 +44,7 @@ services:
       APP_WEB_URL: ${APP_WEB_URL:?Set APP_WEB_URL in .env}
       MAIL_TRANSPORT: smtp
       SMTP_URL: ${SMTP_URL:?Set SMTP_URL to an SMTP relay you control}
-      MAIL_FROM: '${MAIL_FROM:-Beauty Platform <no-reply@example.invalid>}'
+      MAIL_FROM: '${MAIL_FROM:-VIBNI <no-reply@example.invalid>}'
       PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS:-}
       PUSH_TRANSPORT: webpush
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}

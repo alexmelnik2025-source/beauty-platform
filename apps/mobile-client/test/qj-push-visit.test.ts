@@ -11,6 +11,7 @@ vi.mock('react-native', () => ({
   View: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('../src/screens/VisitScreen', () => ({ VisitScreen: vi.fn(() => null) }));
+vi.mock('../src/screens/OfflineVisit', () => ({ OfflineVisit: () => null }));
 vi.mock('../src/ui', () => ({
   Button: vi.fn(() => null),
   ErrorText: vi.fn(() => null),

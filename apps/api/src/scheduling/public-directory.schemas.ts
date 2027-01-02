@@ -75,6 +75,7 @@ export const publicDirectorySchema = responseSchema(
         addressLine: z.string(),
         city: z.string(),
         postalCode: z.string(),
+        state: z.string().nullable().describe('"TX" in the USA, null elsewhere'),
         languages: z.array(languageSchema),
         latitude: z.number().nullable(),
         longitude: z.number().nullable(),
@@ -85,6 +86,11 @@ export const publicDirectorySchema = responseSchema(
          * counting each specialist's own price; free services are left out. Null when every service is free.
          */
         priceFromGrosze: z.number().int().nullable(),
+        /**
+         * Owner 02.01.2027: when the words name a service, `priceFromGrosze` is the price of it ("od
+         * 120 zł" for a haircut, never the salon's cheapest styling) and this is its name; else null.
+         */
+        priceServiceName: z.string().nullable(),
         /**
          * Task 160: how many active specialists speak the `language` asked for (task 192: at least one
          * of them); null without it.
@@ -120,6 +126,8 @@ export const publicDirectorySchema = responseSchema(
      * right now — the number on the "Otwarte teraz" chip.
      */
     openNowCount: z.number().int(),
+    /** "Wyniki dla: …": nothing is written as typed in `q`, this was searched instead; else null. */
+    correctedQuery: z.string().nullable(),
     page: z.number().int(),
     pageSize: z.number().int(),
     total: z.number().int(),

@@ -11,6 +11,7 @@ import type {
   StaffMember,
 } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
+import { latinSlug } from '../organizations/slug';
 import { PrismaService } from '../prisma/prisma.service';
 import { photoUrl } from './photos.service';
 import type {
@@ -70,14 +71,68 @@ function toService(service: ServiceWithStaff): ServiceResponse {
 function toStaff(staff: StaffWithServices): StaffResponse {
   // Task 373: the commission is pay — only owners and managers read it, from the reports API
   // (also the commission on products, owner 08.12.2026).
-  const { services, photo, leftAt, commissionPermille, productCommissionPermille, ...rest } = staff;
+  const {
+    services,
+    photo,
+    leftAt,
+    commissionPermille,
+    productCommissionPermille,
+    oldHandles,
+    ...rest
+  } = staff;
   return {
     ...rest,
+    handle: staff.handle ?? staff.id,
     serviceIds: services.map((s) => s.serviceId).sort(),
     photoUrl: photo ? photoUrl(photo.id) : null,
     createdAt: staff.createdAt.toISOString(),
     updatedAt: staff.updatedAt.toISOString(),
   };
+}
+
+/** Pages of the salon at the same place in the address (apps/web: /b/<salon>/…). */
+const RESERVED = ['privacy', 'regulamin'];
+
+/** Handles of the salon's links, current and earlier; locked, so that two never become the same. */
+async function takenHandles(tx: Prisma.TransactionClient, locationId: string, except?: string) {
+  await tx.$queryRaw`SELECT id FROM location WHERE id = ${locationId}::uuid FOR NO KEY UPDATE`;
+  const staff = await tx.staffMember.findMany({
+    where: { locationId, ...(except ? { id: { not: except } } : {}) },
+    select: { handle: true, oldHandles: true },
+  });
+  return new Set([...RESERVED, ...staff.flatMap((s) => [s.handle, ...s.oldHandles])]);
+}
+
+/** "Łukasz" → "lukasz", the second one "lukasz-2". */
+async function newHandle(tx: Prisma.TransactionClient, locationId: string, name: string) {
+  const taken = await takenHandles(tx, locationId);
+  const base = latinSlug(name, 34) || 'specialist';
+  let handle = base;
+  for (let n = 2; taken.has(handle); n++) handle = `${base}-${n}`;
+  return handle;
+}
+
+/** The salon asked for another link: the previous one still leads to the same specialist. */
+async function changedHandle(
+  tx: Prisma.TransactionClient,
+  locationId: string,
+  staffId: string,
+  handle: string,
+) {
+  if ((await takenHandles(tx, locationId, staffId)).has(handle)) {
+    throw new AppException(
+      HttpStatus.CONFLICT,
+      'HANDLE_TAKEN',
+      'Another specialist of this salon has this link',
+      [{ path: 'handle', message: 'taken' }],
+    );
+  }
+  const before = await tx.staffMember.findUniqueOrThrow({
+    where: { id: staffId },
+    select: { handle: true, oldHandles: true },
+  });
+  const old = [...before.oldHandles, ...(before.handle ? [before.handle] : [])];
+  return { handle, oldHandles: [...new Set(old)].filter((h) => h !== handle) };
 }
 
 const withStaff = {
@@ -509,6 +564,7 @@ export class CatalogService {
       const created = await tx.staffMember.create({
         data: {
           ...fields,
+          handle: await newHandle(tx, locationId, fields.displayName),
           // QA 30.11 (B14): a new specialist speaks the salon's language unless told otherwise.
           languages: languages ?? spokenLocale(location.defaultLocale),
           locationId,
@@ -532,11 +588,17 @@ export class CatalogService {
     await this.access.writable(m, locationId, 'manageTeam');
     const previous = await this.findStaff(locationId, staffId);
     if (previous.leftAt && input.active && m.role === 'staff') throw forbidden();
-    const { version, ...fields } = input;
+    const { version, handle, ...fields } = input;
     const staff = await this.prisma.$transaction(async (tx) => {
+      const link = handle === undefined ? {} : await changedHandle(tx, locationId, staffId, handle);
       const result = await tx.staffMember.updateMany({
         where: { id: staffId, locationId, version },
-        data: { ...fields, ...(input.active ? { leftAt: null } : {}), version: { increment: 1 } },
+        data: {
+          ...fields,
+          ...link,
+          ...(input.active ? { leftAt: null } : {}),
+          version: { increment: 1 },
+        },
       });
       if (result.count !== 1) throw versionConflict('staff member');
       await this.record(
@@ -546,7 +608,7 @@ export class CatalogService {
         'staff.updated',
         'staff_member',
         staffId,
-        Object.keys(fields),
+        Object.keys(input).filter((field) => field !== 'version'),
       );
       return tx.staffMember.findUniqueOrThrow({ where: { id: staffId }, include: withServices });
     });

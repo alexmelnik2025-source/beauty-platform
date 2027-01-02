@@ -1,14 +1,16 @@
+import { checkRegisterNumber, checkTaxNumber, type NumberProblem } from '../common/company-numbers';
 import {
   clientShopOpened,
   locationCountries,
   locationMarket,
+  salonState,
   registrationCountry,
 } from '../shop/country-settings';
 import { menuItem, menuQuery, saveDrinkMenu, type MenuRow } from './location-drinks';
 import { wishQuestions } from '../booking/visit-wishes';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
-import { AppException } from '../common/app-exception';
+import { AppException, forbidden } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import { APP_CONFIG, type AppConfig } from '../config/config';
@@ -93,6 +95,46 @@ function assertLegalTexts(
   if (switchingOn || removingText || losingText) throw legalTextsRequired();
 }
 
+const NUMBER_PROBLEMS: Record<NumberProblem, string> = {
+  nip: 'must be 10 digits',
+  krs: 'must be 10 digits',
+  vat: "must be the VAT number of the company's country: its prefix and 2–12 letters or digits",
+  register: 'at most 30 characters',
+  ein: 'must be 9 digits',
+  ssn: 'must be an EIN, never a Social Security number',
+};
+
+/**
+ * The numbers sent, as the country writes them. A number saved earlier is not checked again: the
+ * country may have changed since, and that must not stop the owner from saving anything else.
+ */
+function companyNumbers(
+  country: string,
+  input: { nip?: string; registryNumber?: string },
+  saved?: Pick<Organization, 'nip' | 'registryNumber'>,
+): { nip?: string | null; registryNumber?: string | null } {
+  const numbers: { nip?: string | null; registryNumber?: string | null } = {};
+  const problems: { path: string; message: string }[] = [];
+  const checks = { nip: checkTaxNumber, registryNumber: checkRegisterNumber };
+  for (const path of ['nip', 'registryNumber'] as const) {
+    const text = input[path];
+    if (text === undefined || (saved && text === saved[path])) continue;
+    const checked = checks[path](country, text);
+    if ('problem' in checked) {
+      problems.push({ path, message: NUMBER_PROBLEMS[checked.problem] });
+    } else numbers[path] = checked.value;
+  }
+  if (problems.length > 0) {
+    throw new AppException(
+      HttpStatus.BAD_REQUEST,
+      'VALIDATION_ERROR',
+      'Request validation failed',
+      problems,
+    );
+  }
+  return numbers;
+}
+
 function toOrganization(
   org: Organization,
   role: MembershipRole,
@@ -150,7 +192,9 @@ export class OrganizationsService {
   ): Promise<OrganizationResponse> {
     const organization = await this.prisma.$transaction(async (tx) => {
       const country = await registrationCountry(tx, input.country);
-      const org = await tx.organization.create({ data: { ...input, country } });
+      const org = await tx.organization.create({
+        data: { ...input, ...companyNumbers(country, input), country },
+      });
       await tx.membership.create({
         data: { userId, organizationId: org.id, role: 'owner', status: 'active' },
       });
@@ -194,9 +238,11 @@ export class OrganizationsService {
   ): Promise<OrganizationResponse> {
     const org = await this.prisma.$transaction(async (tx) => {
       if (input.country) await registrationCountry(tx, input.country);
+      const where = { id: membership.organizationId };
+      const saved = await tx.organization.findUniqueOrThrow({ where });
       const updated = await tx.organization.update({
-        where: { id: membership.organizationId },
-        data: input,
+        where,
+        data: { ...input, ...companyNumbers(input.country ?? saved.country, input, saved) },
       });
       await this.audit.record(
         {
@@ -240,6 +286,7 @@ export class OrganizationsService {
             data: {
               ...fields,
               country: market.country,
+              state: salonState(market.country, fields.state),
               currency: market.currency,
               timezone: fields.timezone ?? market.timezone,
               slug,
@@ -329,6 +376,7 @@ export class OrganizationsService {
         ? 'manageSettings'
         : undefined,
     );
+    if (input.brandColor !== undefined && membership.role !== 'owner') throw forbidden();
 
     const { version, drinkMenu, controlledAccounting, settlementMode, countCash, ...fields } =
       input;
@@ -347,6 +395,11 @@ export class OrganizationsService {
           );
           await moveSalon(tx, before, to);
         }
+        if (before && (fields.country !== undefined || fields.state !== undefined))
+          fields.state = salonState(
+            fields.country ?? before.country,
+            fields.state === undefined ? before.state : fields.state,
+          );
         const result = await tx.location.updateMany({
           where: { id: locationId, organizationId: membership.organizationId, version },
           data: {

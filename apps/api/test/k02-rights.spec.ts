@@ -181,7 +181,9 @@ function send(route: Route, ids: Ids, auth?: Auth) {
           ? TODAY
           : p.name === 'month'
             ? TODAY.slice(0, 7)
-            : String(sample(p.schema ?? {}, p.name, ids));
+            : p.name === 'start'
+              ? `${TODAY}T10:00:00Z`
+              : String(sample(p.schema ?? {}, p.name, ids));
     }
     if (p.in === 'header' && p.required) request.set(p.name, 'k02-request-key');
   }
@@ -635,6 +637,7 @@ describe('inside one company', () => {
     `GET ${ORG}/customers/export.csv`,
     `GET ${ORG}/customers/{customerId}/export`,
     `GET ${LOC}/reports/day-net`,
+    `GET ${LOC}/reports/sales-tax-settings`,
     `GET ${LOC}/reports/vat-settings`,
     `PATCH ${ORG}`,
     `PATCH ${LOC}/appointments/{appointmentId}/products/{saleId}`,
@@ -646,12 +649,14 @@ describe('inside one company', () => {
     `POST ${ORG}/staff-categories`,
     `PUT ${LOC}/gift-voucher-settings`,
     `PUT ${LOC}/reports/commissions/{staffId}`,
+    `PUT ${LOC}/reports/sales-tax-settings`,
     `PUT ${LOC}/reports/vat-settings`,
   ];
   /** Refused to everybody while the salon does not settle shifts (settlement.spec.ts). */
   const SWITCHED_OFF = [`PUT ${LOC}/reports/settlement`, `PUT ${LOC}/reports/settlement/reminder`];
   /** The data is refused only after the rights were checked: 400 here is "may, but not this". */
   const LATER = [
+    `GET ${LOC}/appointments/price`,
     `POST ${LOC}/appointments`,
     `POST ${LOC}/appointments/{appointmentId}/reschedule`,
     `PUT ${LOC}/service-categories/order`,

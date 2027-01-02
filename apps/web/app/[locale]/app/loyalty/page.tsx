@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { BonusRulesForm } from '@/components/loyalty/BonusRulesForm';
 import { TiersForm } from '@/components/loyalty/TiersForm';
-import { useSession } from '@/components/Session';
+import { useSession, useSalonTag } from '@/components/Session';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { currencySymbol, formatPrice } from '@/lib/time';
 import type { LoyaltyProgram, ProductList, LoyaltyTransaction, Service } from '@/lib/types';
 
@@ -85,7 +85,7 @@ function toRules(p: LoyaltyProgram, locationId: string): Record<string, string> 
 
 /** Salon cashback, spending limits and optional advanced rules. */
 export default function LoyaltyPage() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const session = useSession();
   const org = `/v1/organizations/${session.orgId}`;
   const base = `${org}/locations/${session.location.id}`;
@@ -138,7 +138,7 @@ export default function LoyaltyPage() {
   }, [base, org, loadProgram, t]);
 
   if (!program || !form) return error ? <ErrorBox>{error}</ErrorBox> : <Spinner />;
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
   // The program has one set of numbers for the currencies of all branches: both are named.
   const currencies = program.currencies ?? [session.location.currency];
   const symbol = currencies.map((currency) => currencySymbol(currency, tag)).join(' / ');

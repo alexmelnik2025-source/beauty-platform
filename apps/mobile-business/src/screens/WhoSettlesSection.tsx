@@ -1,9 +1,10 @@
 import { useId } from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { Switch, Text, View } from 'react-native';
 import type { Dictionary } from '../i18n';
 import { SETTLEMENT_MODES } from '../settleWindow';
 import { Card, colors, Pressable, switchTouchTarget } from '../ui';
 import type { SalonDraft } from './SalonDraft';
+import { themedStyles } from '../theme';
 
 /** "Who settles the day": three choices and, apart from them, counting the cash. */
 export function WhoSettlesSection({ draft, t }: { draft: SalonDraft; t: Dictionary }) {
@@ -75,7 +76,7 @@ export function WhoSettlesSection({ draft, t }: { draft: SalonDraft; t: Dictiona
   );
 }
 
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   option: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 10 },
   line: { borderTopWidth: 1, borderColor: colors.line },
   words: { flex: 1, gap: 2 },
@@ -88,9 +89,9 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  on: { borderColor: colors.ink, backgroundColor: colors.ink },
+  on: { borderColor: colors.accent, backgroundColor: colors.accent },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.card },
   label: { fontSize: 16, fontWeight: '700', color: colors.ink },
   hint: { fontSize: 14, color: colors.muted },
   title: { fontSize: 20, fontWeight: '700', color: colors.ink, marginTop: 8 },
-});
+}));

@@ -1,3 +1,4 @@
+import { lookWords } from '../src/locales/lookWords';
 import { describe, expect, it, vi } from 'vitest';
 import {
   analysisAmount,
@@ -186,9 +187,12 @@ describe('«Цель на месяц»', () => {
 
 describe('the menu row', () => {
   const ids = (role: 'owner' | 'manager' | 'staff', grants = {}, hasProfile = true) =>
-    businessMenuSections(DICTIONARIES.ru, businessMenuAccess(role, grants), hasProfile)[0]!.map(
-      (row) => row.id,
-    );
+    businessMenuSections(
+      DICTIONARIES.ru,
+      businessMenuAccess(role, grants),
+      hasProfile,
+      lookWords.ru,
+    )[0]!.map((row) => row.id);
   it('follows the owner’s switch, right below «Мой график»', () => {
     expect(ids('staff')).toEqual(['schedule']);
     // The reports of the same right stand in «Работа» too, after it.

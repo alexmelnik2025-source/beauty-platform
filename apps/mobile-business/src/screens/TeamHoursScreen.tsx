@@ -3,7 +3,7 @@ import { FormScrollView as ScrollView } from '../FormScrollView';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type StaffList } from '../api';
 import { errorText } from '../errors';
 import { StaffDragHandle } from './StaffDragHandle';
@@ -15,6 +15,7 @@ import { canMoveSpecialist, uncertainWrite } from '../team';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { ScheduleScreen } from './ScheduleScreen';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 function checkedStaff(rows: StaffList): StaffList {
   const ids = new Set<string>();
@@ -353,7 +354,7 @@ export function TeamHoursScreen(props: {
                 style={[
                   styles.line,
                   { transform: [{ translateY }] },
-                  active && { zIndex: 1, borderColor: colors.ink },
+                  active && { zIndex: 1, borderColor: colors.accent },
                 ]}
               >
                 <Pressable
@@ -447,7 +448,7 @@ export function TeamHoursScreen(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, gap: 10 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   line: {
@@ -486,4 +487,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   name: { fontSize: 16, fontWeight: '600', color: colors.ink },
-});
+}));

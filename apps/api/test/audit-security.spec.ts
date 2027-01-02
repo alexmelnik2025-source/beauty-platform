@@ -168,6 +168,8 @@ function clientVisitRoutes(): string[] {
         .map((p) => p.replace(/^\/+|\/+$/g, ''))
         .filter(Boolean)
         .join('/');
+      // A search alert has no visit; its own owner check is in search-alerts.spec.ts.
+      if (path.startsWith('v1/client/search-alerts')) continue;
       if (path.startsWith('v1/client/') && path.includes(':id'))
         out.push(`${RequestMethod[method]} /${path}`);
     }

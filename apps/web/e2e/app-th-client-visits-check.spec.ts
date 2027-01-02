@@ -5,7 +5,7 @@ import { bookingProductsWords } from '../../mobile-client/src/screens/bookingPro
 import { visitProductsWords } from '../../mobile-client/src/screens/visitProductsWords';
 import { waitlistOfferWords } from '../../mobile-client/src/screens/waitlistOfferWords';
 import { auditLocales, enlargeText } from './app-audit-client-fixture';
-import { openClientTab } from './client-tabs';
+import { openClientTab, putAside } from './client-tabs';
 import { serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -181,6 +181,8 @@ for (const locale of auditLocales)
         await expect(page.getByText(t.error.network, { exact: true })).toHaveCount(0);
         await (await terms).finished();
         await expect(page.getByRole('heading', { name: products.title })).toBeVisible();
+        await target(putAside(page, 'Krem', locale));
+        await putAside(page, 'Krem', locale).click();
         await target(button(products.pickup + ': Krem'));
         await target(button(t.visitProducts.saveForNext + ': Krem'));
         const delivery = button(bookingProductsWords[locale].delivery + ': Krem');
@@ -228,14 +230,18 @@ test.describe('Empty visits', () => {
     await reply('appointments/next/photos', { items: [] });
     await reply('appointments/next/coupons', { available: [], applied: [] });
     let reads = 0;
-    await page.route('**/v1/client/appointments?scope=upcoming', (r) =>
-      r.fulfill({ json: { items: ++reads === 1 ? [] : [next] } }),
-    );
+    let booked = false;
+    await page.route('**/v1/client/appointments?scope=upcoming', (r) => {
+      reads++;
+      return r.fulfill({ json: { items: booked ? [next] : [] } });
+    });
     await page.goto(app.url);
     await openClientTab(page, 'visits');
     await enlargeText(page.getByText(t.visits.emptyUpcoming, { exact: true }));
     const refresh = page.getByRole('button', { name: t.visits.refresh, exact: true });
     await target(refresh);
+    booked = true;
+    const before = reads;
     await refresh.evaluate((el: HTMLElement) => {
       el.click();
       el.click();
@@ -247,7 +253,7 @@ test.describe('Empty visits', () => {
     await row.click();
     expect((await products).ok()).toBe(true);
     await expect(page.getByText(/^Classic · Ola · 30 /)).toBeVisible();
-    expect(reads).toBe(2);
+    expect(reads).toBe(before + 1);
     await expect(page.getByText(visitProductsWords.ru.empty, { exact: true })).toHaveCount(0);
     await expect(page.getByText(t.visitProducts.title + ': 0')).toHaveCount(0);
   });

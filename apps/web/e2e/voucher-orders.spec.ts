@@ -20,7 +20,9 @@ for (const role of ['owner', 'staff'] as const)
     const responses: Record<string, unknown> = {
       'auth/refresh': { accessToken: 'test' },
       me: { user: { name: 'Anna' }, organizations: [{ id: 'o' }] },
-      locations: [{ id: 'l', name: 'Salon', currency: 'PLN', timezone: 'Europe/Warsaw' }],
+      locations: [
+        { id: 'l', name: 'Salon', country: 'PL', currency: 'PLN', timezone: 'Europe/Warsaw' },
+      ],
       permissions: { me: { role, access: role, permissions: { sellVouchers: true } } },
       'gift-vouchers': {
         vouchers: [],

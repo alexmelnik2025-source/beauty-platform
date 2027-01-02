@@ -1,6 +1,8 @@
+import { clockText, offersBlik } from '../american';
 import { memo, useMemo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { moneyLocale } from '../money';
-import { BackHandler, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { BackHandler, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { offeredMethods } from '../payment';
 import type {
   AppointmentDetail,
   BusinessApi,
@@ -24,6 +26,7 @@ import { typedVoucher, voucherRefusal } from '../vouchers';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { settlementMode, shortDate } from '../settleWindow';
 import type { SalonChoice } from './SalonsScreen';
+import { salesTaxWords } from './salesTaxWords';
 import { ToHandSection } from './ToHandSection';
 import { withNetworkTimeout } from './HistoryScreen';
 import { type CloseInput, dayRead, matchesClose, useDayRead } from './TillCloseSection';
@@ -31,6 +34,7 @@ import { DayCloseButton } from './DaySummaryScreen';
 import { DayNotes, PaymentNote, TipAndNote } from './PaymentNote';
 import { VisitActionLayout } from './VisitActionLayout';
 import { type RestMethod, useVoucherBalance, VoucherSplit } from './VoucherSplit';
+import { themedStyles } from '../theme';
 
 type Props = { api: BusinessApi; salon: SalonChoice; date: string; t: Dictionary; locale: Locale };
 type VisitCustomer = NonNullable<AppointmentDetail['customer']>;
@@ -348,12 +352,14 @@ function VisitPayment({
   // The last visit completes by itself only half an hour later: paying marks it as "came".
   const over = v.completed || !!v.ended;
   const canPay = over && !v.marked;
-  const methods: Method[] =
+  const all: Method[] =
     v.paid && !v.marked ? ['cash', 'card', 'blik'] : ['cash', 'card', 'blik', 'voucher'];
+  const methods = offeredMethods(all, v.method, method);
   const selected = v.method ?? method;
   return (
     <Card>
-      <Line label={v.time + ' ' + v.customer} value={money(v.amountGrosze)} />
+      <Line label={clockText(v.time) + ' ' + v.customer} value={money(v.amountGrosze)} />
+      {!!v.taxGrosze && <Line label={salesTaxWords[locale].title} value={money(v.taxGrosze)} />}
       {v.bonusGrosze > 0 && (
         <Line label={'🔒 ' + t.visit.paymentMethods.bonusy} value={money(v.bonusGrosze)} />
       )}
@@ -362,11 +368,11 @@ function VisitPayment({
       {!over ? (
         <Text style={s.muted}>{t.accounting.unfinished}</Text>
       ) : v.method === 'mixed' ? (
-        <Text>
+        <Text style={{ color: colors.text }}>
           {t.checkout.mixed} ({t.checkout.mixedHint})
         </Text>
       ) : v.method === 'transfer' || v.method === 'other' ? (
-        <Text>{labels[v.method]}</Text>
+        <Text style={{ color: colors.text }}>{labels[v.method]}</Text>
       ) : (
         v.dueGrosze > 0 && (
           <View style={s.methods}>
@@ -415,7 +421,7 @@ function VisitPayment({
         <PaymentNote
           t={t}
           note={note}
-          about={v.time + ' ' + v.customer}
+          about={clockText(v.time) + ' ' + v.customer}
           save={v.noteLocked ? undefined : saveNote}
         />
       )}
@@ -424,7 +430,7 @@ function VisitPayment({
           kind="link"
           compact
           label={t.accounting.cameNot}
-          a11yLabel={t.accounting.cameNot + ': ' + v.time + ' ' + v.customer}
+          a11yLabel={t.accounting.cameNot + ': ' + clockText(v.time) + ' ' + v.customer}
           disabled={busy}
           onPress={noShow}
         />
@@ -477,7 +483,7 @@ function VisitPayment({
             />
             {ask && (
               <>
-                <Text>{t.checkout.out}</Text>
+                <Text style={{ color: colors.text }}>{t.checkout.out}</Text>
                 <Button
                   kind="secondary"
                   label={t.checkout.now}
@@ -533,13 +539,19 @@ function VisitPayment({
   );
 }
 
+/** Card and BLIK are one sum; a salon without BLIK has only the card. */
+function cardLabel({ visits }: Shift, t: Dictionary) {
+  const { card, blik } = t.visit.paymentMethods;
+  return offersBlik() || visits.some((v) => v.method === 'blik') ? card + ' / ' + blik : card;
+}
+
 function ShiftTotals({ row, t, money }: { row: Shift; t: Dictionary; money: Money }) {
   const labels = t.visit.paymentMethods;
   const tips = row.visits.reduce((sum, v) => sum + v.tipGrosze, 0);
   return (
     <Card>
       <Line label={labels.cash} value={money(row.cashGrosze)} />
-      <Line label={labels.card + ' / ' + labels.blik} value={money(row.cardGrosze)} />
+      <Line label={cardLabel(row, t)} value={money(row.cardGrosze)} />
       <Line label={t.accounting.total} value={money(row.cashGrosze + row.cardGrosze)} />
       {tips > 0 && <Line label={t.accounting.dayTips} value={money(tips)} />}
       {row.tipsOutGrosze !== 0 && (
@@ -587,10 +599,7 @@ const ShiftCard = memo(function ShiftCard({
         {person.missing ? ' · ' + w.missing + ' ' + person.missing : ''}
       </Text>
       <Line label={t.visit.paymentMethods.cash} value={money(person.cashGrosze)} />
-      <Line
-        label={t.visit.paymentMethods.card + ' / ' + t.visit.paymentMethods.blik}
-        value={money(person.cardGrosze)}
-      />
+      <Line label={cardLabel(person, t)} value={money(person.cardGrosze)} />
       {!!person.tipsOutGrosze && <Line label={w.tips} value={money(-person.tipsOutGrosze)} />}
       {(!manager || !person.settled) && (
         <Button
@@ -822,7 +831,10 @@ function SettlementDay(props: ScreenProps) {
     [run, api, orgId, locationId, date],
   );
   const cash = parseTillAmount(counted);
-  const fiscal = fiscalReport(total, split, services, products);
+  // The register's total has the sales tax in it, which belongs to neither part.
+  const taxGrosze = day?.salesTaxGrosze ?? 0;
+  const parts = split && !taxGrosze;
+  const fiscal = fiscalReport(total, parts, services, products);
   const finish = () => {
     if (row) void run(() => api.settlement(orgId, locationId, date, row), { finish: true });
   };
@@ -961,8 +973,8 @@ function SettlementDay(props: ScreenProps) {
         />
       </View>
       <Heading>{heading}</Heading>
-      {!day && !error && <Text>{t.loading}</Text>}
-      {day && !day.staff.length && <Text>{w.empty}</Text>}
+      {!day && !error && <Text style={{ color: colors.text }}>{t.loading}</Text>}
+      {day && !day.staff.length && <Text style={{ color: colors.text }}>{w.empty}</Text>}
       {row ? (
         <>
           <Text style={s.muted}>{row.missing ? w.mark : w.allMarked}</Text>
@@ -1095,19 +1107,36 @@ function SettlementDay(props: ScreenProps) {
                 <Card>
                   {amountField(w.counted, counted, (counted) => editTill({ counted }))}
                   <Line label={w.expected} value={money(till.expectedCashGrosze)} />
+                  {!!till.salesTaxCashGrosze && (
+                    <Text style={s.muted}>
+                      {fill(salesTaxWords[locale].inCash, {
+                        amount: money(till.salesTaxCashGrosze),
+                      })}
+                    </Text>
+                  )}
                   {result(counted, till.expectedCashGrosze)}
                 </Card>
                 <Card>
                   {amountField(w.fiscal, total, (total) => editTill({ total }))}
-                  <Line label={w.app} value={money(day.servicesGrosze + day.productsGrosze)} />
-                  {result(total, day.servicesGrosze + day.productsGrosze, w.report)}
-                  <Button
-                    label={w.split}
-                    kind="link"
-                    expanded={split}
-                    onPress={() => editTill({ split: !split })}
+                  <Line
+                    label={w.app}
+                    value={money(day.servicesGrosze + day.productsGrosze + taxGrosze)}
                   />
-                  {split && (
+                  {taxGrosze > 0 && (
+                    <Text style={s.muted}>
+                      {fill(salesTaxWords[locale].inCash, { amount: money(taxGrosze) })}
+                    </Text>
+                  )}
+                  {result(total, day.servicesGrosze + day.productsGrosze + taxGrosze, w.report)}
+                  {!taxGrosze && (
+                    <Button
+                      label={w.split}
+                      kind="link"
+                      expanded={split}
+                      onPress={() => editTill({ split: !split })}
+                    />
+                  )}
+                  {parts && (
                     <>
                       {splitPart(
                         w.services,
@@ -1144,7 +1173,7 @@ function SettlementDay(props: ScreenProps) {
   );
 }
 
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   body: { padding: 16, gap: 12, flexGrow: 1 },
   row: {
     flexDirection: 'row',
@@ -1174,8 +1203,8 @@ const s = StyleSheet.create({
     color: colors.ink,
     fontSize: 14,
   },
-  light: { color: colors.card },
-  active: { backgroundColor: colors.ink, borderColor: colors.ink },
+  light: { color: colors.onAccent },
+  active: { backgroundColor: colors.accent, borderColor: colors.accent },
   missing: { borderColor: colors.danger, borderStyle: 'dashed' },
   input: {
     fontSize: 16,
@@ -1187,4 +1216,4 @@ const s = StyleSheet.create({
     color: colors.ink,
   },
   note: { padding: 12, borderRadius: 12, backgroundColor: colors.soft },
-});
+}));

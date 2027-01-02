@@ -1,5 +1,5 @@
 /**
- * Types of the Beauty Platform API, generated from its OpenAPI document — never written by hand.
+ * Types of the VIBNI API, generated from its OpenAPI document — never written by hand.
  * The source is the zod response schemas in apps/api; after changing the API:
  *   OPENAPI_WRITE=1 pnpm --filter @beauty/api exec vitest run test/openapi.spec.ts
  *   pnpm --filter @beauty/api-client generate
@@ -20,6 +20,8 @@ export type Currency = NonNullable<
 
 /** The salon page for clients (`GET /v1/public/locations/{slug}`). */
 export type PublicLocation = Schemas['PublicLocation'];
+/** Owner 02.01.2027: one specialist's own page (`GET …/specialists/{handle}`). */
+export type SpecialistPage = Schemas['SpecialistPage'];
 export type PublicFreeToday = Schemas['PublicFreeToday'];
 /** Booking terms and privacy policy of a salon (`GET …/legal`). */
 export type PublicLegalTexts = Schemas['PublicLegalTexts'];
@@ -28,6 +30,7 @@ export type Availability = Schemas['Availability'];
 export type Slot = Schemas['Slot'];
 /** A slot kept for 10 minutes while the client confirms. */
 export type Hold = Schemas['Hold'];
+export type HoldExtended = Schemas['HoldExtended'];
 export type CodeSent = Schemas['CodeSent'];
 export type BookingConfirmed = Schemas['BookingConfirmed'];
 /** An appointment as the client sees it (manage link). */
@@ -108,6 +111,7 @@ export type TimeOff = Schemas['TimeOff'];
 export type Appointment = Schemas['Appointment'];
 export type AppointmentStatus = Appointment['status'];
 export type AppointmentDetail = Schemas['AppointmentDetail'];
+export type VisitPriceQuote = Schemas['VisitPriceQuote'];
 export type Customer = Schemas['Customer'];
 export type CustomerDetail = Schemas['CustomerDetail'];
 export type CustomerTags = Schemas['CustomerTags'];
@@ -224,3 +228,6 @@ export type SalonReviews = Schemas['SalonReviews'];
 /** Task 50c: the salon's waiting list in the cabinet. */
 export type SalonWaitlist = Schemas['SalonWaitlist'];
 export type SalonWaitlistEntry = Schemas['SalonWaitlistEntry'];
+/** "Delete account" of a client: what it loses, cancels and keeps, and the answer after it. */
+export type AccountDeletion = Schemas['ClientAccountDeletion'];
+export type AccountDeleted = Schemas['ClientAccountDeleted'];

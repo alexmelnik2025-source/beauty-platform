@@ -3,6 +3,7 @@
  * scheduling/time.ts). Local date = 'YYYY-MM-DD' in the salon's time zone.
  */
 import type { Currency } from '@beauty/api-client';
+import { isTwelveHour } from './us';
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
@@ -80,6 +81,29 @@ export function clockToMinutes(value: string): number {
 
 export function minutesToClock(minutes: number): string {
   return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+}
+
+/**
+ * "15:30" — a moment (ISO) in this time zone; "3:30 PM" with the tag of a US salon (lib/us.ts
+ * `salonTag`). Pass more options for a date with the time.
+ */
+export function formatMoment(
+  iso: string,
+  timeZone: string,
+  localeTag: string,
+  options?: Intl.DateTimeFormatOptions,
+): string {
+  return (
+    new Intl.DateTimeFormat(localeTag, {
+      ...options,
+      timeZone,
+      hour: isTwelveHour(localeTag) ? 'numeric' : '2-digit',
+      minute: '2-digit',
+    })
+      .format(new Date(iso))
+      // Browsers differ in the space before PM (a narrow one in some).
+      .replace(/\u202f/g, ' ')
+  );
 }
 
 /** "piątek, 23 października" in the reader's language. */
@@ -166,10 +190,15 @@ export function currencyName(currency: string, localeTag: string): string {
 
 /**
  * Owner 26.12: money in Polish zloty reads "zł" in every interface language, never "PLN" —
- * "1 234,50 zł". Zloty is formatted the Polish way; other currencies the reader's own way.
+ * "1 234,50 zł". Zloty is formatted the Polish way; other currencies the reader's own way, but
+ * dollars read "$20" in English and Spanish, never "US$20" (launch in the USA, 01.01.2027).
  */
 export function moneyTag(currency: string, localeTag: string): string {
-  return currency.toUpperCase() === 'PLN' ? 'pl-PL' : localeTag;
+  const code = currency.toUpperCase();
+  if (code === 'PLN') return 'pl-PL';
+  if (code === 'USD' && localeTag === 'en-GB') return 'en-US';
+  if (code === 'USD' && localeTag === 'es-ES') return 'es-US';
+  return localeTag;
 }
 
 /** The currency next to a field label: "zł" for zloty, otherwise the ISO code as before. */

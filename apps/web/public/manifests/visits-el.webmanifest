@@ -1,8 +1,8 @@
 {
   "id": "/c",
-  "name": "GESTALT · Τα ραντεβού μου",
+  "name": "VIBNI · Τα ραντεβού μου",
   "short_name": "Ραντεβού",
-  "description": "Τα ραντεβού σας σε όλα τα κομμωτήρια",
+  "description": "Τα ραντεβού σας σε όλα τα σαλόνια",
   "lang": "el",
   "start_url": "/el/c",
   "scope": "/",

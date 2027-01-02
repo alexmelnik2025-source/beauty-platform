@@ -5,6 +5,7 @@ import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { Button, colors, ErrorText, Heading } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
+import { useTheme } from '../theme';
 
 // Returning to the same booking while its public salon data is loading can reuse the GET.
 const pendingByApi = new WeakMap<ClientApi, Map<string, Promise<PublicLocation>>>();
@@ -101,6 +102,7 @@ const BookingStatus = memo(function BookingStatus(props: {
   failure: { cause: unknown } | null;
   retry: () => void;
 }) {
+  useTheme();
   const { failure, retry } = props;
 
   return (

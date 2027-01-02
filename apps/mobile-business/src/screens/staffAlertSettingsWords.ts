@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 export const alertSettingsWords = {
   pl: {
     conflict: 'Ktoś zmienił ustawienia. Sprawdź najnowsze wartości przed zapisaniem.',
@@ -178,7 +179,7 @@ export const alertSettingsWords = {
     after: 'Recordar tras',
     hours: '{n} h',
     lowStock: 'Se acaba un producto (el límite se ajusta en el producto)',
-    shopOrders: 'Nuevo pedido en la tienda y pedido anulado por el cliente',
+    shopOrders: 'Nuevo pedido en la tienda y pedido cancelado por el cliente',
     syncFailure:
       'La sincronización con Base falla 2 veces seguidas (propietario, también por correo)',
     monthlySummary:
@@ -230,7 +231,7 @@ export const alertSettingsWords = {
     lowStock: 'Um produto está a acabar (o limite define-se no produto)',
     shopOrders: 'Nova encomenda na loja e encomenda cancelada pelo cliente',
     syncFailure:
-      'A sincronização com o Base falha 2 vezes seguidas (proprietário, também por email)',
+      'A sincronização com a Base falha 2 vezes seguidas (proprietário, também por email)',
     monthlySummary:
       'Resumo do mês no dia 1 às 9:00: receita, pagamentos, faltas (proprietário, também por email)',
     masterStatement:
@@ -343,7 +344,7 @@ export const alertSettingsWords = {
     morningSummary:
       'Dagplanning om 8:30: afspraken, nieuwe klanten, drankjes en producten om klaar te leggen (elke specialist krijgt de eigen dag)',
     unclosedVisits: 'Om 22:00: afspraken van vandaag die niet zijn afgesloten',
-    awaitingApproval: 'Een online boeking wacht op bevestiging',
+    awaitingApproval: 'Een onlineboeking wacht op bevestiging',
     after: 'Herinneren na',
     hours: '{n} uur',
     lowStock: 'Een product is bijna op (de grens stel je in bij het product)',
@@ -578,3 +579,24 @@ export const alertSettingsWords = {
     saved: 'Mentve.',
   },
 } as const;
+
+speakAmerican(alertSettingsWords, {
+  en: {
+    morningSummary:
+      'Plan of the day at 8:30 AM — appointments, new clients, drinks, products to prepare (each specialist gets their own day)',
+    unclosedVisits: 'At 10:00 PM — today’s appointments that are not closed',
+    shopOrders: 'A new shop order, and an order canceled by the client',
+    syncFailure: 'Sync with Base failed twice in a row (owner, also by email)',
+    monthlySummary:
+      'Summary of the month on the 1st at 9:00 AM — revenue, payouts, no-shows (owner, also by email)',
+    masterStatement:
+      'A statement for each specialist on the 1st at 9:00 AM — only their appointments and payout (also by email)',
+    noShowRebookOffer: '“Offer a new time” button on a “No-show” appointment',
+    noShowRebookOfferHint: 'The client receives one email with a booking link per appointment.',
+    tillDifference: '“Close out the register”: warn when the cash or card difference is over',
+  },
+  es: {
+    conflict: 'Alguien cambió los ajustes. Verifique los valores más recientes antes de guardar.',
+    unclosedVisits: 'A las 10:00 p. m.: citas de hoy sin cerrar',
+  },
+});

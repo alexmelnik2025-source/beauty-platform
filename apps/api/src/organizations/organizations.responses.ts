@@ -1,5 +1,6 @@
 import { menuItemSchema } from './location-drinks';
 import { clientShopFlag } from '../booking/products.schemas';
+import { brandColorField } from '../common/brand-color';
 import { offeredDrinkSchema } from '../booking/visit-wishes';
 import { z } from 'zod';
 import { languageSchema, localeSchema, membershipRoleSchema } from '../common/enums.schemas';
@@ -11,9 +12,17 @@ export const organizationSchema = responseSchema(
   z.strictObject({
     id: z.string(),
     name: z.string(),
-    nip: z.string().nullable().describe('Polish tax number'),
+    nip: z
+      .string()
+      .nullable()
+      .describe(
+        'Tax number of the country of registration: NIP, VAT number or EIN; null without access to settings',
+      ),
     address: z.string().nullable().describe('Registered address; null without access to settings'),
-    registryNumber: z.string().nullable().describe('KRS; null for a sole trader'),
+    registryNumber: z
+      .string()
+      .nullable()
+      .describe('Company register number (KRS in Poland); null without one'),
     country: z.string(),
     role: membershipRoleSchema.describe('Your role in this organization'),
     createdAt: z.string(),
@@ -66,6 +75,7 @@ export const locationSchema = responseSchema(
     addressLine: z.string(),
     city: z.string(),
     postalCode: z.string(),
+    state: z.string().nullable().describe('"TX" in the USA, null elsewhere'),
     latitude: z.number().nullable(),
     longitude: z.number().nullable(),
     phone: z.string().nullable(),
@@ -144,6 +154,7 @@ export const locationSchema = responseSchema(
     languages: z
       .array(languageSchema)
       .describe('Languages the salon speaks with clients, in the salon’s order'),
+    brandColor: brandColorField,
     description: z.string().nullable(),
     bookingTerms: z
       .string()

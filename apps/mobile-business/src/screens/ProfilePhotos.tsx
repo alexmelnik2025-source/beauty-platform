@@ -464,7 +464,7 @@ function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: Port
   return (
     <View style={{ gap: 8 }}>
       {rows && (!editable || rows.length > 0) && (
-        <Text>
+        <Text style={{ color: colors.text }}>
           {rows.length} / {portfolioLimit}
         </Text>
       )}
@@ -482,14 +482,14 @@ function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: Port
               onPress={() => setSelected(work)}
             >
               <Thumbnail url={api.absoluteUrl(work.url)} label={work.caption} />
-              <Text>
+              <Text style={{ color: colors.text }}>
                 {work.caption} · {work.serviceName}
               </Text>
             </Pressable>
             {editable &&
               (removing === work.id ? (
                 <>
-                  <Text>{t.salon.photoRemoveAsk}</Text>
+                  <Text style={{ color: colors.text }}>{t.salon.photoRemoveAsk}</Text>
                   <Button
                     busy={deleteBusy}
                     disabled={locked}
@@ -517,8 +517,10 @@ function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: Port
       })}
       {rows && editable && rows.length < portfolioLimit && (
         <>
-          <Text>{p.service}</Text>
-          {services?.length === 0 && <Text>{t.staffProfile.noServices}</Text>}
+          <Text style={{ color: colors.text }}>{p.service}</Text>
+          {services?.length === 0 && (
+            <Text style={{ color: colors.text }}>{t.staffProfile.noServices}</Text>
+          )}
           {services?.map((s) => (
             <Button
               key={s.id}
@@ -529,7 +531,7 @@ function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: Port
               onPress={() => setService(s.id)}
             />
           ))}
-          <Text>{p.caption}</Text>
+          <Text style={{ color: colors.text }}>{p.caption}</Text>
           <FormField
             accessibilityLabel={p.caption}
             editable={!locked}
@@ -583,7 +585,7 @@ function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: Port
               accessibilityLabel={selected.caption}
               style={{ flex: 1, minHeight: 160 }}
             />
-            <Text>
+            <Text style={{ color: colors.text }}>
               {selected.caption} · {selected.serviceName}
             </Text>
           </ScrollView>

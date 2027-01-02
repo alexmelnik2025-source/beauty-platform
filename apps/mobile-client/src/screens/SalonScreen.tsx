@@ -1,6 +1,10 @@
 import { useLargeText } from './useLargeText';
 import { ServiceCard } from './ServiceCard';
 import { changeFavorite, favoriteFailure } from './FavoritesView';
+import { Heart } from './search/parts';
+import { useFavoriteSpecialists } from '../favoriteSpecialists';
+import { searchWords } from '../locales/searchWords';
+import { cardSkills, skillNames } from '../offers';
 import { SalonShop } from './SalonShop';
 import { staffLanguageCodes } from '../staffLanguageCodes';
 import { SalonAction } from './SalonAction';
@@ -26,7 +30,6 @@ import {
   Linking,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   useWindowDimensions,
   View,
@@ -75,6 +78,8 @@ import type { VoucherSalon } from '../voucherBuy';
 import { SalonMap } from '../SalonMap';
 import { hasCoordinates } from '../location';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { formatPhone } from '../phone';
+import { accentFill, BrandContext, themedStyles, useBranded } from '../theme';
 
 function hasText(value: unknown): boolean {
   return typeof value === 'string' && value.trim().length > 0;
@@ -107,9 +112,10 @@ export function SalonScreen(props: {
   onViewed?: (salon: { slug: string; name: string }) => void;
 }) {
   const large = useLargeText();
+  const [salon, setSalon] = useState<PublicLocation | null>(null);
+  const styles = useBranded(sheet, salon?.brandColor);
   const body = large ? styles.largeBody : styles.body;
   const { api, t, locale, signedIn, onFavoriteChanged } = props;
-  const [salon, setSalon] = useState<PublicLocation | null>(null);
   // Task 120: "Wolne dziś" — who can still be booked today.
   const [availability, setAvailability] = useState<{ date: string; ids: Set<string> } | null>(null);
   // Only re-render the price list when the salon's local date changes.
@@ -275,6 +281,11 @@ export function SalonScreen(props: {
       }
     }
   }, [api, saved, props.slug, onFavoriteChanged]);
+
+  const [peopleError, setPeopleError] = useState('');
+  const people = useFavoriteSpecialists(api, signedIn, (e) =>
+    setPeopleError(favoriteFailure(api, e, tRef.current)),
+  );
 
   // Task 151: "Poleć salon" — the booking link in the phone's share sheet (or copied on the web).
   const share = useCallback(async () => {
@@ -508,7 +519,11 @@ export function SalonScreen(props: {
             {!!favoriteError && saved === null && (
               <Button label={t.retry} onPress={() => setFavoriteAttempt((n) => n + 1)} />
             )}
-            {!!shareInfo && shareFromHeader && <Text role="status">{shareInfo}</Text>}
+            {!!shareInfo && shareFromHeader && (
+              <Text style={{ color: colors.plain }} role="status">
+                {shareInfo}
+              </Text>
+            )}
           </View>
         </View>
         <SalonTabs
@@ -560,6 +575,7 @@ export function SalonScreen(props: {
                       currency={salon.currency}
                       locale={locale}
                       t={t}
+                      taxed={salon.plusTax?.services}
                       onPress={() => props.onBook(salon, { serviceId: s.id, chooseStaff: true })}
                     />
                   ))}
@@ -611,7 +627,13 @@ export function SalonScreen(props: {
               {choose ? (
                 <MarketAddress t={t} locale={locale} />
               ) : products ? (
-                <SalonShop shop={products} t={t} locale={locale} onOpen={setProductId} />
+                <SalonShop
+                  shop={products}
+                  taxed={salon.plusTax?.products}
+                  t={t}
+                  locale={locale}
+                  onOpen={setProductId}
+                />
               ) : null}
             </Section>
           </View>
@@ -625,66 +647,87 @@ export function SalonScreen(props: {
         >
           {salon.staff.length > 0 ? (
             <Section title={t.salon.team}>
+              {peopleError ? <ErrorText>{peopleError}</ErrorText> : null}
               {salon.staff.map((m) => {
                 const codes = staffLanguageCodes(m.languages, t);
                 const name = codes ? m.displayName + ', ' + codes.label : m.displayName;
                 const availabilityId = `${teamId}-today-${m.id}`;
-                const ratingId = `${teamId}-rating-${m.id}`;
+                const aboutId = `${teamId}-about-${m.id}`;
                 const availabilityLabel = freeToday?.has(m.id) ? t.salon.freeToday : null;
                 const rating =
                   m.rating != null && m.reviewCount > 0
                     ? ratingText(m, t.catalog.rating, locale)
                     : null;
+                const about = [
+                  rating && ratingText(m, '★ {rating} ({n})', locale),
+                  ...skillNames(cardSkills(m), searchWords[locale]),
+                ]
+                  .filter(Boolean)
+                  .join(' · ');
                 return (
-                  <View key={m.id} style={{ gap: 6 }}>
-                    <Pressable
-                      role="button"
-                      accessibilityLabel={
-                        Platform.OS === 'web'
-                          ? name
-                          : [name, availabilityLabel, rating].filter(Boolean).join(', ')
-                      }
-                      aria-describedby={
-                        [availabilityLabel && availabilityId, rating && ratingId]
-                          .filter(Boolean)
-                          .join(' ') || undefined
-                      }
-                      onPress={() => props.onBook(salon, { staffId: m.id })}
-                      style={[styles.person, large && styles.stack]}
-                    >
-                      <View style={{ alignItems: 'center' }}>
-                        {m.photoUrl ? (
-                          <Image
-                            source={{ uri: `${API_URL}${m.photoUrl}` }}
-                            accessibilityLabel={m.displayName}
-                            style={styles.avatar}
-                          />
-                        ) : (
-                          <View style={[styles.avatar, styles.initial]}>
-                            <Text style={styles.initialText}>
-                              {m.displayName.slice(0, 1).toUpperCase()}
+                  <View key={m.id} style={styles.member}>
+                    <View style={styles.memberRow}>
+                      <Pressable
+                        role="button"
+                        accessibilityLabel={
+                          Platform.OS === 'web'
+                            ? name
+                            : [name, availabilityLabel, about].filter(Boolean).join(', ')
+                        }
+                        aria-describedby={
+                          [availabilityLabel && availabilityId, about && aboutId]
+                            .filter(Boolean)
+                            .join(' ') || undefined
+                        }
+                        onPress={() => props.onBook(salon, { staffId: m.id })}
+                        style={[styles.person, { flex: 1, minWidth: 0 }, large && styles.stack]}
+                      >
+                        <View style={{ alignItems: 'center' }}>
+                          {m.photoUrl ? (
+                            <Image
+                              source={{ uri: `${API_URL}${m.photoUrl}` }}
+                              accessibilityLabel={m.displayName}
+                              style={styles.avatar}
+                            />
+                          ) : (
+                            <View style={[styles.avatar, styles.initial]}>
+                              <Text style={styles.initialText}>
+                                {m.displayName.slice(0, 1).toUpperCase()}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                        <View style={large ? undefined : { flex: 1, minWidth: 0 }}>
+                          <Text style={[body, { fontWeight: '700' }]}>{m.displayName}</Text>
+                          {about ? (
+                            <Text nativeID={aboutId} style={styles.small}>
+                              {about}
                             </Text>
-                          </View>
-                        )}
-                        {rating && (
-                          <Text nativeID={ratingId} style={styles.ratingBadge}>
-                            {rating}
-                          </Text>
-                        )}
-                      </View>
-                      <View style={large ? undefined : { flex: 1, minWidth: 0 }}>
-                        <Text style={body}>{m.displayName}</Text>
-                        {codes && <Text style={styles.small}>{codes.text}</Text>}
-                        {availabilityLabel ? (
-                          <Text nativeID={availabilityId} role="note" style={styles.freeToday}>
-                            ● {availabilityLabel}
-                          </Text>
-                        ) : null}
-                        {specialtyText(m, t.specialty) ? (
-                          <Text style={styles.small}>{specialtyText(m, t.specialty)}</Text>
-                        ) : null}
-                      </View>
-                    </Pressable>
+                          ) : null}
+                          {codes && <Text style={styles.small}>{codes.text}</Text>}
+                          {availabilityLabel ? (
+                            <Text nativeID={availabilityId} role="note" style={styles.freeToday}>
+                              ● {availabilityLabel}
+                            </Text>
+                          ) : null}
+                          {specialtyText(m, t.specialty) ? (
+                            <Text style={styles.small}>{specialtyText(m, t.specialty)}</Text>
+                          ) : null}
+                        </View>
+                      </Pressable>
+                      {people.saved ? (
+                        <Heart
+                          saved={people.saved.has(m.id)}
+                          name={m.displayName}
+                          t={t}
+                          busy={people.changing === m.id}
+                          onPress={() => {
+                            setPeopleError('');
+                            void people.toggle(m.id);
+                          }}
+                        />
+                      ) : null}
+                    </View>
                     <StaffPortfolio staff={m} t={t.salon} />
                   </View>
                 );
@@ -726,7 +769,13 @@ export function SalonScreen(props: {
             </View>
           ) : null}
           <View style={styles.actionList}>
-            <VoucherCheck api={api} t={t} locale={locale} slug={salon.slug} />
+            <VoucherCheck
+              api={api}
+              t={t}
+              locale={locale}
+              slug={salon.slug}
+              timeZone={salon.timezone}
+            />
             <SalonAction
               icon="share"
               title={t.salon.share}
@@ -758,7 +807,7 @@ export function SalonScreen(props: {
           {salon.phone ? (
             <Button
               kind="secondary"
-              label={`${t.salon.call} ${salon.phone}`}
+              label={`${t.salon.call} ${formatPhone(salon.phone)}`}
               onPress={() => void Linking.openURL(`tel:${salon.phone}`)}
             />
           ) : null}
@@ -803,10 +852,12 @@ export function SalonScreen(props: {
     </View>
   );
   return (
-    <View style={{ flex: 1 }}>
-      {page}
-      {productPage ? <View style={{ flex: 1 }}>{productPage}</View> : null}
-    </View>
+    <BrandContext.Provider value={salon.brandColor ?? null}>
+      <View style={{ flex: 1 }}>
+        {page}
+        {productPage ? <View style={{ flex: 1 }}>{productPage}</View> : null}
+      </View>
+    </BrandContext.Provider>
   );
 }
 
@@ -819,6 +870,7 @@ function SalonHours({
   t: Dictionary;
   locale: Locale;
 }) {
+  const styles = useBranded(sheet);
   const large = useLargeText();
   const body = large ? styles.largeBody : styles.body;
   return (
@@ -844,11 +896,12 @@ function SalonStatus({
   t: Dictionary;
   locale: Locale;
 }) {
+  const styles = useBranded(sheet);
   // Task 362: "Otwarte · do 20:00" — refreshed every minute while the page is open.
   const large = useLargeText();
   const minute = useCurrentMinute();
   const status = openStatus(salon, salonNow(minute * 60_000, salon.timezone));
-  const label = openStatusText(status, t.salon, locale);
+  const label = openStatusText(status, t.salon, locale, salon.timezone);
   return (
     <Text
       style={[large ? styles.largeBody : styles.body, styles.openStatus]}
@@ -870,6 +923,7 @@ export function SalonGallery({
   salon: Pick<PublicLocation, 'name' | 'photos'>;
   unavailable?: string;
 }) {
+  const styles = useBranded(sheet);
   const window = useWindowDimensions();
   const [width, setWidth] = useState(window.width);
   const [index, setIndex] = useState(0);
@@ -915,6 +969,7 @@ export function SalonGallery({
 }
 
 function Section(props: { title: string; children: ReactNode }) {
+  const styles = useBranded(sheet);
   return (
     <Card>
       <Text role="heading" aria-level={2} style={styles.section}>
@@ -925,7 +980,7 @@ function Section(props: { title: string; children: ReactNode }) {
   );
 }
 
-const styles = StyleSheet.create({
+const sheet = themedStyles(() => ({
   voucher: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -935,9 +990,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 16,
     borderRadius: 16,
-    backgroundColor: colors.ink,
+    ...accentFill(),
   },
-  voucherText: { flexShrink: 1, color: colors.card, fontSize: 16, fontWeight: '700' },
+  voucherText: { flexShrink: 1, color: colors.onAccent, fontSize: 16, fontWeight: '700' },
   stack: { flexDirection: 'column', alignItems: 'stretch' },
   actions: {
     position: 'absolute',
@@ -948,7 +1003,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   saved: {
-    backgroundColor: 'white',
+    backgroundColor: colors.card,
     borderRadius: 22,
     paddingHorizontal: 12,
     alignItems: 'center',
@@ -959,7 +1014,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'white',
+    backgroundColor: colors.card,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -968,14 +1023,14 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 22,
     right: 14,
-    backgroundColor: colors.ink,
-    color: 'white',
+    backgroundColor: colors.hero,
+    color: colors.onHero,
     borderRadius: 12,
     paddingHorizontal: 9,
     paddingVertical: 3,
   },
   header: {
-    backgroundColor: 'white',
+    backgroundColor: colors.card,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     marginTop: -12,
@@ -1000,7 +1055,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   footer: {
-    backgroundColor: 'white',
+    backgroundColor: colors.card,
     borderTopColor: colors.line,
     borderTopWidth: 1,
     paddingHorizontal: 16,
@@ -1023,18 +1078,19 @@ const styles = StyleSheet.create({
   largeText: { color: colors.muted, fontSize: 15 },
   body: { color: colors.ink, fontSize: 15, lineHeight: 21 },
   section: { color: colors.ink, fontSize: 17, fontWeight: '700' },
-  group: { color: colors.accent, fontSize: 13, fontWeight: '700', letterSpacing: 1, marginTop: 4 },
+  group: { color: colors.ink, fontSize: 13, fontWeight: '700', letterSpacing: 1, marginTop: 4 },
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 },
   person: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  ratingBadge: {
-    backgroundColor: colors.soft,
-    marginTop: -4,
-    paddingHorizontal: 6,
-    borderRadius: 8,
-    fontSize: 12,
-    color: colors.ink,
+  member: {
+    gap: 10,
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.card,
   },
+  memberRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.line },
   initial: { alignItems: 'center', justifyContent: 'center' },
   initialText: { color: colors.ink, fontSize: 18, fontWeight: '700' },
-});
+}));

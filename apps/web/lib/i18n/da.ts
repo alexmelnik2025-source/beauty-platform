@@ -347,6 +347,10 @@ export const da: Dict = {
     afternoon: 'Eftermiddag',
     evening: 'Aften',
     heldFor: 'Tiden er reserveret til dig i {time}',
+    extendAsk: '2 minutter tilbage. Vil du forlænge?',
+    extendAskLess: 'Under et minut tilbage. Vil du forlænge?',
+    extendHold: 'Forlæng',
+    extendRefused: 'Tiden kan ikke forlænges mere. Gør bookingen færdig nu.',
     yourDetails: 'Dine oplysninger',
     name: 'For- og efternavn',
     phone: 'Telefon',
@@ -492,7 +496,7 @@ export const da: Dict = {
     downloadData: 'Hent mine data',
     downloadDataHint:
       'En fil med de data, salonerne har om dig: kundekort, samtykker, tider og bonus (GDPR).',
-    receiveVisitSummary: 'Modtag en liste over de produkter, der blev brugt under dit besøg',
+    receiveVisitSummary: 'Modtag en liste over de produkter, der er brugt under dine besøg',
     installLead:
       'Dine tider altid ved hånden – med et ikon på telefonen, uden at lede efter links i dine mails.',
     appName: 'Tider',
@@ -512,7 +516,7 @@ export const da: Dict = {
   visitProducts: {
     title: 'Varer til afhentning',
     statusReserved: 'Ligger klar i salonen – betal ved din tid',
-    statusHanded: 'Købt',
+    statusHanded: 'Afhentet',
     statusExpired: 'Ikke afhentet – reservationen er udløbet',
     giveBack: 'Fortryd',
     total: 'Varer i alt: {amount} (betaling i salonen)',
@@ -555,6 +559,23 @@ export const da: Dict = {
     statusExpired: 'Udløbet',
     statusCancelled: 'Annulleret',
     payAtSalon: 'Du betaler med gavekortet i salonen ved dit besøg.',
+  },
+  artist: {
+    nearest: 'Næste ledige tider',
+    noTimes: 'ingen ledige tider til og med {date}',
+    speaks: 'Taler: {languages}',
+    works: 'Arbejder',
+    reviews: {
+      one: '{n} anmeldelse',
+      few: '{n} anmeldelser',
+      many: '{n} anmeldelser',
+      other: '{n} anmeldelser',
+    },
+    openApp: 'Åbn i VIBNI-appen',
+    gone: '{name} tager ikke længere imod her',
+    goneLead: '{salon} byder dig velkommen hos de andre behandlere.',
+    seeSalon: 'Se salonen',
+    description: 'Book online: {name}, {salon}. Arbejder, priser og ledige tider.',
   },
   shareSalon: {
     share: 'Anbefal til venner',

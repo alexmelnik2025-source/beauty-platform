@@ -1,8 +1,9 @@
 import { useLargeText } from './screens/useLargeText';
 import { colors } from './ui';
-import { StyleSheet, Text, type TextProps } from 'react-native';
+import { Text, type TextProps } from 'react-native';
 import type { ClientLoyaltyCard } from './api';
 import { fill, type Dictionary } from './i18n';
+import { themedStyles } from './theme';
 
 export function TierBadge({ t, tier }: { t: Dictionary; tier: ClientLoyaltyCard['tier'] }) {
   const rawName = tier?.current?.name;
@@ -30,7 +31,7 @@ function BadgeText({ style, ...props }: TextProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   badge: {
     maxWidth: '40%',
     overflow: 'hidden',
@@ -43,9 +44,9 @@ const styles = StyleSheet.create({
   },
   top: { backgroundColor: colors.ink, borderColor: colors.ink, color: colors.card },
   silver: {
-    backgroundColor: colors.line,
+    backgroundColor: colors.silver,
     borderColor: colors.silverBorder,
     color: colors.silverText,
     backgroundImage: `linear-gradient(135deg, ${colors.silverEdge}, ${colors.silverHighlight}, ${colors.silverEdge})`,
   },
-});
+}));

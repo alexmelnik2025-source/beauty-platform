@@ -2,11 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { LanguagePicker, type Spoken } from '@/components/Languages';
-import { useSession } from '@/components/Session';
+import { MyLink } from '@/components/ShareBooking';
+import { useSession, useClock, useSalonTag } from '@/components/Session';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
 import { api } from '@/lib/api';
-import { errorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, useI18n } from '@/lib/i18n';
 import type { Staff, WorkingHours } from '@/lib/types';
+import { formatMoment } from '@/lib/time';
+import { weekDays } from '@/lib/us';
 
 type Hours = WorkingHours;
 
@@ -15,7 +18,9 @@ type Hours = WorkingHours;
  * manager changes them).
  */
 export default function MySchedulePage() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
+  const tag = useSalonTag();
+  const clock = useClock();
   const session = useSession();
   const base = `/v1/organizations/${session.orgId}/locations/${session.location.id}`;
   const [hours, setHours] = useState<Hours | null>(null);
@@ -77,16 +82,10 @@ export default function MySchedulePage() {
   }
 
   const when = (local: string) =>
-    new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
-      timeZone: 'UTC',
-      day: 'numeric',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-    }).format(new Date(`${local}:00Z`));
+    formatMoment(`${local}:00Z`, 'UTC', tag, { day: 'numeric', month: 'short' });
   /** Task 336: special days (other hours on one date) are shown too. */
   const dayName = (date: string) =>
-    new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+    new Intl.DateTimeFormat(tag, {
       timeZone: 'UTC',
       weekday: 'long',
       day: 'numeric',
@@ -131,17 +130,19 @@ export default function MySchedulePage() {
               </button>
               <FieldError id="my-languages-error" text={languagesError} />
             </section>
+            {mine?.active && session.location.onlineBookingEnabled ? <MyLink staff={mine} /> : null}
             <section className="section">
               <h2>{t.team.hours}</h2>
               <div>
-                {t.weekdays.map((name, i) => {
-                  const day = hours.weekly.find((d) => d.weekday === i + 1)?.intervals ?? [];
+                {weekDays(session.location.timezone).map((weekday) => {
+                  const name = t.weekdays[weekday - 1]!;
+                  const day = hours.weekly.find((d) => d.weekday === weekday)?.intervals ?? [];
                   return (
                     <div key={name} className="day-row">
                       <span>{name}</span>
                       <span className={day.length ? '' : 'muted'}>
                         {day.length
-                          ? day.map((d) => `${d.start}–${d.end}`).join(', ')
+                          ? day.map((d) => `${clock(d.start)}–${clock(d.end)}`).join(', ')
                           : t.team.dayOff}
                       </span>
                     </div>
@@ -158,7 +159,7 @@ export default function MySchedulePage() {
                       <span>{dayName(d.date)}</span>
                       <span className={d.intervals.length ? '' : 'muted'}>
                         {d.intervals.length
-                          ? d.intervals.map((i) => `${i.start}–${i.end}`).join(', ')
+                          ? d.intervals.map((i) => `${clock(i.start)}–${clock(i.end)}`).join(', ')
                           : t.team.dayOff}
                       </span>
                     </div>

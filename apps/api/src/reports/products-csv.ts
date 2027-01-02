@@ -11,7 +11,7 @@
  */
 
 import type { PaymentMethod } from '../generated/prisma/client';
-import { amount, cell, reportTextCell, type CsvLocale } from './visits-csv';
+import { amount, cell, reportTextCell, SALES_TAX, type CsvLocale } from './visits-csv';
 
 export interface ProductsCsvLine {
   /** The visit's date and time in the salon's own time. */
@@ -27,6 +27,8 @@ export interface ProductsCsvLine {
   vatGrosze: number;
   /** How a counter sale was paid; null = sold at a visit or in an order. */
   counterMethod?: PaymentMethod | null;
+  /** The line's part of the sales tax of its bill; only for a whole salon in the USA. */
+  salesTaxGrosze?: number;
 }
 
 type Header = [
@@ -111,7 +113,7 @@ const HEADERS: Record<CsvLocale, { header: Header; total: string }> = {
     total: 'Total',
   },
   lt: {
-    header: ['Data', 'Laikas', 'Specialistas', 'Produktas', 'Kiekis', 'Kaina', 'Suma'],
+    header: ['Data', 'Laikas', 'Specialistas', 'Prekė', 'Kiekis', 'Kaina', 'Suma'],
     total: 'Iš viso',
   },
   de: {
@@ -123,7 +125,7 @@ const HEADERS: Record<CsvLocale, { header: Header; total: string }> = {
     total: 'Total',
   },
   es: {
-    header: ['Fecha', 'Hora', 'Profesional', 'Producto', 'Cantidad', 'Precio', 'Importe'],
+    header: ['Fecha', 'Hora', 'Especialista', 'Producto', 'Cantidad', 'Precio', 'Importe'],
     total: 'Total',
   },
   it: {
@@ -131,7 +133,7 @@ const HEADERS: Record<CsvLocale, { header: Header; total: string }> = {
     total: 'Totale',
   },
   pt: {
-    header: ['Data', 'Hora', 'Profissional', 'Produto', 'Quantidade', 'Preço', 'Valor'],
+    header: ['Data', 'Hora', 'Especialista', 'Produto', 'Quantidade', 'Preço', 'Valor'],
     total: 'Total',
   },
   lv: {
@@ -392,22 +394,26 @@ export function productsCsv(lines: ProductsCsvLine[], locale: CsvLocale, withCos
   const costHeaders = lines.some((l) => l.vatGrosze) ? NET_COST_HEADERS : COST_HEADERS;
   // Only files with counter sales have the column, so the others stay as accountants know them.
   const withCounter = lines.some((l) => l.counterMethod);
+  const withTax = lines.some((l) => l.salesTaxGrosze !== undefined);
   const out = [
     [
       ...t.header,
       ...(withCost ? costHeaders[locale] : []),
       ...(withCounter ? [COUNTER[locale].header] : []),
+      ...(withTax ? [SALES_TAX[locale]] : []),
     ]
       .map(cell)
       .join(';'),
   ];
   let quantity = 0;
   let total = 0;
+  let tax = 0;
   let margin: number | null = null;
   for (const l of lines) {
     const sum = l.quantity * l.unitPriceGrosze;
     quantity += l.quantity;
     total += sum;
+    tax += l.salesTaxGrosze ?? 0;
     const lineMargin =
       l.unitCostGrosze === null ? null : sum - l.vatGrosze - l.quantity * l.unitCostGrosze;
     if (lineMargin !== null) margin = (margin ?? 0) + lineMargin;
@@ -429,6 +435,7 @@ export function productsCsv(lines: ProductsCsvLine[], locale: CsvLocale, withCos
         ...(withCounter
           ? [l.counterMethod ? cell(COUNTER[locale].methods[l.counterMethod]) : '']
           : []),
+        ...(withTax ? [amount(l.salesTaxGrosze ?? 0, locale)] : []),
       ].join(';'),
     );
   }
@@ -443,6 +450,7 @@ export function productsCsv(lines: ProductsCsvLine[], locale: CsvLocale, withCos
       amount(total, locale),
       ...(withCost ? ['', margin === null ? '' : amount(margin, locale)] : []),
       ...(withCounter ? [''] : []),
+      ...(withTax ? [amount(tax, locale)] : []),
     ].join(';'),
   );
   return `\uFEFF${out.join('\r\n')}\r\n`;

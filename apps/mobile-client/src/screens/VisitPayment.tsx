@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Platform, StyleSheet, Switch, Text, View } from 'react-native';
+import { Platform, Switch, Text, View } from 'react-native';
 import type { ClientAppointment, Locale, VisitCoupons } from '../api';
 import { FormFeedback } from '../FormFeedback';
 import type { FormFailure } from '../errors';
@@ -8,10 +8,12 @@ import type { Dictionary } from '../i18n';
 import { colors, switchTouchTarget } from '../ui';
 import { fill } from '../i18n';
 import { visitDue } from '../visitDue';
+import { receiptLines, withTax } from '../clientTax';
 import { promoWords } from './booking/promoWords';
 import { useLargeText } from './useLargeText';
 import { visitCardWords } from './visitCardWords';
 import { walletWords } from './walletWords';
+import { themedStyles } from '../theme';
 
 type CouponRow = {
   id: string;
@@ -97,6 +99,8 @@ export function VisitPayment(props: {
   visit: ClientAppointment;
   /** Products put aside for the visit are paid together with it. */
   productsGrosze: number;
+  /** USA: sales tax will be added on the products. */
+  productsTaxed?: boolean;
   coupons?: VisitCoupons;
   /** Coupons can be changed until the salon's deadline; after it they are plain lines. */
   couponsOpen: boolean;
@@ -183,9 +187,45 @@ export function VisitPayment(props: {
       <View accessible style={[styles.total, large && styles.stacked]}>
         <Text style={styles.totalLabel}>{words.toPay}</Text>
         <Text style={[styles.totalAmount, !large && { marginLeft: 'auto' }]}>
-          {knownTotal ? money(visitDue(visit, props.productsGrosze)) : '—'}
+          {knownTotal
+            ? withTax(
+                money(visitDue(visit, props.productsGrosze)),
+                visit.plusTax || (props.productsTaxed && props.productsGrosze > 0),
+                locale,
+              )
+            : '—'}
         </Text>
       </View>
+    </View>
+  );
+}
+
+/** A paid visit at a salon in the USA: what was bought, the sales tax, the tip and the total. */
+export function VisitReceipt(props: {
+  receipt: NonNullable<ClientAppointment['receipt']>;
+  currency: string;
+  locale: Locale;
+}) {
+  const large = useLargeText();
+  const shown = receiptLines(props.receipt, props.locale);
+  const money = (n: number) =>
+    (n < 0 ? '−' : '') + formatPrice(Math.abs(n), props.currency, props.locale);
+  const rows = (list: [string, number][]) =>
+    list.map(([label, sum], i) => <PaymentRow key={i} label={label} amount={money(sum)} />);
+  return (
+    <View role="region" aria-label={shown.title} style={styles.card} testID="visit-receipt">
+      <Text role="heading" aria-level={2} style={styles.title}>
+        {shown.title}
+      </Text>
+      {rows(shown.items)}
+      {rows(shown.lines)}
+      <View accessible style={[styles.total, large && styles.stacked]}>
+        <Text style={styles.totalLabel}>{shown.total[0]}</Text>
+        <Text style={[styles.totalAmount, !large && { marginLeft: 'auto' }]}>
+          {money(shown.total[1])}
+        </Text>
+      </View>
+      <Text style={styles.note}>{shown.paid}</Text>
     </View>
   );
 }
@@ -195,10 +235,13 @@ export function PaidFromWallet({
   payment,
   currency,
   locale,
+  earned = true,
 }: {
   payment: NonNullable<ClientAppointment['payment']>;
   currency: string;
   locale: Locale;
+  /** false: the card of the visit already says what it brought. */
+  earned?: boolean;
 }) {
   const words = walletWords[locale];
   const money = (amount: number) => formatPrice(amount, currency, locale);
@@ -207,7 +250,7 @@ export function PaidFromWallet({
       {payment.bonusGrosze > 0 ? (
         <PaymentRow label={words.visitBonus} amount={`−${money(payment.bonusGrosze)}`} />
       ) : null}
-      {payment.earnedBonusGrosze > 0 ? (
+      {earned && payment.earnedBonusGrosze > 0 ? (
         <PaymentRow label={words.visitEarned} amount={`+${money(payment.earnedBonusGrosze)}`} />
       ) : null}
       {(Array.isArray(payment.vouchers) ? payment.vouchers : []).map(
@@ -258,12 +301,12 @@ export function PaymentRow(props: {
         ) : null}
         {toggle ? (
           <Switch
-            {...(web ? { activeThumbColor: colors.card } : {})}
+            {...(web ? { activeThumbColor: colors.onAccent } : {})}
             accessibilityLabel={[props.label, props.amount, props.note].filter(Boolean).join(', ')}
             accessibilityRole={web ? undefined : 'switch'}
             accessibilityState={{ checked: toggle.on, disabled: toggle.disabled }}
-            trackColor={{ true: colors.ink, false: colors.placeholder }}
-            thumbColor={colors.card}
+            trackColor={{ true: colors.accent, false: colors.placeholder }}
+            thumbColor={toggle.on ? colors.onAccent : colors.card}
             style={[web ? styles.webSwitch : switchTouchTarget, toggle.disabled && styles.off]}
             value={toggle.on}
             disabled={toggle.disabled}
@@ -275,7 +318,7 @@ export function PaymentRow(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   card: {
     backgroundColor: colors.card,
     borderRadius: 14,
@@ -330,4 +373,4 @@ const styles = StyleSheet.create({
   },
   totalLabel: { flexShrink: 1, fontSize: 15, fontWeight: '700', color: colors.ink },
   totalAmount: { maxWidth: '100%', fontSize: 24, fontWeight: '800', color: colors.ink },
-});
+}));

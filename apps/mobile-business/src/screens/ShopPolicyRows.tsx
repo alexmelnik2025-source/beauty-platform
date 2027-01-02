@@ -26,6 +26,7 @@ import { locationCache } from '../salonReadCache';
 import { useScreenLifetime } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
 import { holdLabel, shopPolicyWords } from './shopPolicyWords';
+import { themedStyles } from '../theme';
 
 function validPolicy(saved: Location, change: ShopPolicyChange) {
   const { shopReservationDays: days, shopLowStockAt: stock, shopPaused } = saved;
@@ -151,7 +152,7 @@ export function ShopPolicyRows({
           <Switch
             trackColor={{ true: colors.accent, false: colors.line }}
             ios_backgroundColor={colors.line}
-            thumbColor={colors.card}
+            thumbColor={(location.shopPaused ?? false) ? colors.onAccent : colors.knob}
             style={switchTouchTarget}
             accessibilityLabel={w.pause}
             disabled={disabled}
@@ -260,7 +261,7 @@ export function ShopPolicyRows({
                               height: 22,
                               borderRadius: 11,
                               borderWidth: days === n ? 7 : 2,
-                              borderColor: days === n ? colors.ink : colors.line,
+                              borderColor: days === n ? colors.accent : colors.line,
                             }}
                           />
                         </Pressable>
@@ -308,7 +309,7 @@ export function ShopPolicyRows({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -321,4 +322,4 @@ const styles = StyleSheet.create({
   },
   title: { fontWeight: '600', fontSize: 16, color: colors.ink },
   muted: { color: colors.muted, fontSize: 14 },
-});
+}));

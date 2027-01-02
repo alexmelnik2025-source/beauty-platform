@@ -9,6 +9,7 @@ import type {
   MembershipRole,
   MembershipStatus,
   PaymentMethod,
+  Skill,
   Specialty,
 } from '../generated/prisma/client';
 
@@ -72,6 +73,19 @@ export const specialtySchema = z.enum([
   'makeup',
   'massage',
 ] satisfies Specialty[]);
+
+/** What a specialist is good at: a short fixed list, marked by the salon (owner 02.01.2027). */
+export const skillSchema = z.enum([
+  'curly_hair',
+  'long_hair',
+  'fade',
+  'beard_styling',
+  'kids',
+  'blonde',
+  'grey_coverage',
+  'nail_art',
+  'sensitive_skin',
+] satisfies Skill[]);
 
 /** Interface and email languages. */
 export const localeSchema = z.enum([

@@ -72,6 +72,20 @@ export function remaining(product: BookingProduct) {
   return Number.isSafeInteger(stock) && stock > 0 ? Math.min(stock, MAX_PIECES) : 0;
 }
 
+/** What the salon used at the last visit that took place, without what already goes to the next. */
+export async function usedLastTime(
+  api: Pick<ClientApi, 'appointments' | 'usedProducts'>,
+  slug: string,
+) {
+  const history = await withNetworkTimeout(api.appointments('past'));
+  const visit = Array.isArray(history?.items) && lastCompletedVisit(history.items, slug);
+  if (!visit) return [];
+  const used = await withNetworkTimeout(api.usedProducts(visit.id));
+  return Array.isArray(used?.products)
+    ? used.products.filter((p) => p && p.available === true && p.reservedForNext === false)
+    : [];
+}
+
 export async function loadBookingProducts(
   api: Pick<ClientApi, 'appointments' | 'usedProducts' | 'salonProducts'>,
   slug: string,

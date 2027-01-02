@@ -113,6 +113,7 @@ test('the files outside the dictionaries know every language', () => {
     expect(JSON.parse(publicFile(`manifests/visits-${locale}.webmanifest`))).toMatchObject({
       lang: locale,
       start_url: `/${locale}/c`,
+      name: expect.stringMatching(/^VIBNI · ./),
       short_name: DICTIONARIES[locale].visits.appName,
     });
   }

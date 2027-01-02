@@ -1,4 +1,5 @@
 import { Image } from 'react-native';
+import { colors } from '../../theme';
 
 import all from './icons/all.png';
 import barber from './icons/barber.png';
@@ -30,7 +31,8 @@ export function HomeIcon({ name, size = 32 }: { name: keyof typeof images; size?
       accessible={false}
       aria-hidden
       source={images[name]}
-      style={{ width: size, height: size }}
+      // The pictures are black lines: they are repainted only where black cannot be seen.
+      style={{ width: size, height: size, ...(colors.dark && { tintColor: colors.ink }) }}
     />
   );
 }

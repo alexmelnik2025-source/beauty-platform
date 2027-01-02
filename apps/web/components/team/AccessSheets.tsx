@@ -14,6 +14,9 @@ import type {
   StaffCategory,
 } from '@/lib/types';
 import { FieldError, Sheet } from '../ui';
+import { normalizePhone } from '@/lib/phone';
+import { isUsTimeZone } from '@/lib/us';
+import { useSession } from '../Session';
 
 export type { Member, PermissionMap };
 export type Category = StaffCategory;
@@ -454,6 +457,7 @@ export function InviteSheet({
   onSent: (email: string) => void;
 }) {
   const { t, locale } = useI18n();
+  const american = isUsTimeZone(useSession().location.timezone);
   const [form, setForm] = useState({
     email: presetEmail ?? '',
     phone: presetPhone ?? '',
@@ -478,7 +482,9 @@ export function InviteSheet({
     // Task 699: an empty or wrong e-mail or phone — said under the field before sending, instead
     // of the browser's bubble; the cursor goes there.
     const email = form.email.trim();
-    const phone = form.phone.replace(/[\s()-]/g, '');
+    // Ten digits are an American number in the USA; elsewhere the field asks for "+…" as before.
+    const typed = american ? normalizePhone(form.phone, '1') : form.phone;
+    const phone = typed.replace(/[\s()-]/g, '');
     const local: { field: InviteField; text: string } | null = !email
       ? { field: 'email', text: t.onboarding.fieldRequired }
       : !EMAIL_SHAPE.test(email)
@@ -499,7 +505,7 @@ export function InviteSheet({
         method: 'POST',
         body: {
           email: form.email,
-          phone: form.phone,
+          phone: typed,
           role: form.role,
           locationIds: [locationId],
           locale: form.locale,
@@ -566,7 +572,7 @@ export function InviteSheet({
             type="tel"
             required
             autoComplete="off"
-            placeholder="+48 600 100 200"
+            placeholder={american ? '+1 212-555-0123' : '+48 600 100 200'}
             value={form.phone}
             {...invalid('phone')}
             onChange={(e) => edit('phone', { phone: e.target.value })}

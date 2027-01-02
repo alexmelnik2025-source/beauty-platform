@@ -48,6 +48,8 @@ export const createHoldSchema = z.object({
     .optional(),
   /** Task Q2: the specialist whose QR code was scanned (only with channel "qr"). */
   channelStaffId: z.uuid().optional(),
+  /** Owner 02.01.2027, the booking funnel: the random id of this attempt (POST …/booking-events). */
+  attemptId: z.uuid().optional(),
 });
 
 export const sendCodeSchema = z.object({
@@ -101,6 +103,8 @@ export const confirmSchema = z.object({
    * visit is already in the client app. The code just confirmed the email.
    */
   signIn: z.boolean().default(false),
+  /** With signIn: web — the httpOnly cookie; mobile (the client app) — `session` in the answer. */
+  clientType: z.enum(['web', 'mobile']).default('web'),
   /** Task 80: answers from the optional last step; questions the salon does not ask are ignored. */
   wishes: visitWishesInputSchema.optional(),
   payNoticeAccepted,
@@ -174,6 +178,14 @@ const customerInput = z.object({
 
 const visitDuration = z.number().int().min(5).max(1440).multipleOf(5).optional();
 
+/** A visit about to be written down: who does what and when. */
+export const visitPriceSchema = z.object({
+  serviceId: z.uuid(),
+  staffId: z.uuid(),
+  start: instant,
+});
+export type VisitPriceQuery = z.infer<typeof visitPriceSchema>;
+
 export const createAppointmentSchema = z
   .object({
     serviceId: z.uuid(),
@@ -201,6 +213,18 @@ export const createAppointmentSchema = z
     paid: z.boolean().default(false),
     /** Task 227: with paid, how the client paid (optional). */
     paymentMethod: paymentMethodSchema.optional(),
+    dueGrosze: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe(
+        'With paid: the sum on the screen, the sales tax in the USA included (GET …/appointments/price). Another one on the server → 409 VERSION_CONFLICT; left out while there is tax → 409 SALES_TAX_ADDED. Nothing is saved then',
+      ),
+  })
+  .refine((v) => v.dueGrosze === undefined || v.paid, {
+    message: 'dueGrosze is only for a paid visit',
+    path: ['dueGrosze'],
   })
   .refine((v) => [v.customerId, v.customer, v.waitlistEntryId].filter(Boolean).length === 1, {
     message: 'give either customerId or customer',

@@ -1,3 +1,4 @@
+import { addressText } from '../common/usa';
 import { Inject, Injectable } from '@nestjs/common';
 import { notFound } from '../common/app-exception';
 import { generateToken, hashToken } from '../common/crypto';
@@ -89,7 +90,7 @@ export class VisitCalendarService {
       start: appointment.startAt,
       end: appointment.endAt,
       summary,
-      location: `${location.name}, ${location.addressLine}, ${location.postalCode} ${location.city}`,
+      location: `${location.name}, ${addressText(location)}`,
       description,
       url: manageLink,
       cancelled: appointment.status === 'cancelled',

@@ -3,11 +3,13 @@ import { exportOrder } from '../shop/order-export';
 import { orderRows, owned } from '../shop/shipping.service';
 import { readChoice } from './client-market';
 import { Injectable } from '@nestjs/common';
+import { banEnds, BookingBansService } from '../cancellation-guard/booking-bans.service';
 import { RateLimiterService } from '../common/rate-limiter.service';
 import { sameText } from '../common/same-text';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal } from '../scheduling/time';
 import type { ClientExportResponse, ClientExportSalon } from './client-export.responses';
+import { dateString } from '../vouchers/vouchers.service';
 import { toClientOrder } from '../vouchers/voucher-orders.service';
 import { ClientVouchersService } from './client-vouchers.service';
 import type { ClientAuth } from './client.service';
@@ -27,6 +29,7 @@ export class ClientExportService {
     private readonly prisma: PrismaService,
     private readonly limiter: RateLimiterService,
     private readonly vouchers: ClientVouchersService,
+    private readonly bans: BookingBansService,
   ) {}
 
   async export(auth: ClientAuth, now = new Date()): Promise<ClientExportResponse> {
@@ -36,6 +39,14 @@ export class ClientExportService {
       where: { id: auth.personId },
       include: {
         market: true,
+        favoriteStaff: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            createdAt: true,
+            staff: { select: { displayName: true, location: { select: { name: true } } } },
+          },
+        },
+        searchAlerts: { orderBy: { createdAt: 'asc' } },
         basket: { include: { items: { orderBy: basketOrder }, pickups: true } },
       },
     });
@@ -84,39 +95,45 @@ export class ClientExportService {
     });
 
     // Task 617: the waiting list keeps the client by e-mail, favorites and sessions by person.
-    const [waitlist, favorites, sessions, orders, vouchers, voucherOrders] = await Promise.all([
-      this.prisma.waitlistEntry.findMany({
-        where: { email: sameText(auth.email) },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        include: {
-          location: {
-            select: { name: true, organizationId: true, organization: { select: { name: true } } },
+    const [waitlist, favorites, sessions, orders, vouchers, voucherOrders, bans] =
+      await Promise.all([
+        this.prisma.waitlistEntry.findMany({
+          where: { email: sameText(auth.email) },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          include: {
+            location: {
+              select: {
+                name: true,
+                organizationId: true,
+                organization: { select: { name: true } },
+              },
+            },
+            service: { select: { name: true } },
+            staff: { select: { displayName: true } },
           },
-          service: { select: { name: true } },
-          staff: { select: { displayName: true } },
-        },
-      }),
-      this.prisma.clientFavorite.findMany({
-        where: { personId: auth.personId },
-        orderBy: { createdAt: 'asc' },
-        include: { location: { select: { name: true } } },
-      }),
-      this.prisma.clientSession.findMany({
-        where: { personId: auth.personId, expiresAt: { gt: now } },
-        orderBy: { createdAt: 'asc' },
-      }),
-      this.prisma.shopOrder.findMany({
-        where: owned(auth.personId, auth.email),
-        include: orderRows,
-        orderBy: { createdAt: 'asc' },
-      }),
-      this.vouchers.list(auth),
-      this.prisma.giftVoucherOrder.findMany({
-        where: { personId: auth.personId },
-        include: { location: true },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      }),
-    ]);
+        }),
+        this.prisma.clientFavorite.findMany({
+          where: { personId: auth.personId },
+          orderBy: { createdAt: 'asc' },
+          include: { location: { select: { name: true } } },
+        }),
+        this.prisma.clientSession.findMany({
+          where: { personId: auth.personId, expiresAt: { gt: now } },
+          orderBy: { createdAt: 'asc' },
+        }),
+        this.prisma.shopOrder.findMany({
+          where: owned(auth.personId, auth.email),
+          include: orderRows,
+          orderBy: { createdAt: 'asc' },
+        }),
+        this.vouchers.list(auth),
+        this.prisma.giftVoucherOrder.findMany({
+          where: { personId: auth.personId },
+          include: { location: true },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        }),
+        this.bans.ofClient(auth.email),
+      ]);
     const salonOf = (organizationId: string) =>
       customers.find((c) => c.organizationId === organizationId);
     const waitlistBySalon = new Map<string, typeof waitlist>();
@@ -280,6 +297,17 @@ export class ClientExportService {
         salon: f.location.name,
         since: f.createdAt.toISOString(),
       })),
+      favoriteSpecialists: person.favoriteStaff.map((f) => ({
+        specialist: f.staff.displayName,
+        salon: f.staff.location.name,
+        since: f.createdAt.toISOString(),
+      })),
+      searchAlerts: person.searchAlerts.map((a) => ({
+        q: (a.conditions as { q?: string }).q ?? null,
+        date: dateString(a.date),
+        status: a.status,
+        createdAt: a.createdAt.toISOString(),
+      })),
       basket: (person.basket?.items ?? []).map((item) => ({
         product: item.name,
         salon: item.salonName,
@@ -293,6 +321,12 @@ export class ClientExportService {
             ?.pickupAt.toISOString() ?? null,
       })),
       orders: orders.map((o) => ({ orderId: o.clientOrderId ?? o.id, ...exportOrder(o) })),
+      bookingBans: bans.map((b) => ({
+        company: b.organization.name,
+        rule: b.rule === 'phone_only' ? ('phone_only' as const) : ('approval' as const),
+        since: dateString(b.since),
+        until: dateString(banEnds(b.since)),
+      })),
       sessions: sessions.map((k) => ({
         clientType: k.clientType,
         userAgent: k.userAgent,

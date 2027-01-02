@@ -8,7 +8,6 @@ import {
   Modal,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -48,6 +47,7 @@ import {
 import { formWords } from './productFormWords';
 import { PurchaseVat, purchaseLabel, Toggle } from './ProductPurchase';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 function Field({
   stacked,
@@ -540,7 +540,7 @@ export function ProductForm({ api, t, locale, salon, vat, onCancel, onSaved }: P
       {Platform.OS === 'web' && (
         <Text
           aria-hidden
-          style={s.measure}
+          style={[{ color: colors.text }, s.measure]}
           onLayout={(e) => setLargeText(e.nativeEvent.layout.height > 26)}
         >
           M
@@ -664,7 +664,7 @@ export function ProductForm({ api, t, locale, salon, vat, onCancel, onSaved }: P
                             }}
                             style={s.icon}
                           >
-                            <Text>←</Text>
+                            <Text style={{ color: colors.text }}>←</Text>
                           </Pressable>
                         )}
                         <Pressable
@@ -680,7 +680,7 @@ export function ProductForm({ api, t, locale, salon, vat, onCancel, onSaved }: P
                             })
                           }
                         >
-                          <Text>×</Text>
+                          <Text style={{ color: colors.text }}>×</Text>
                         </Pressable>
                       </View>
                     )}
@@ -718,9 +718,9 @@ export function ProductForm({ api, t, locale, salon, vat, onCancel, onSaved }: P
                     key={category}
                     disabled={fixed}
                     onPress={() => patch({ category })}
-                    style={[s.pill, f.category === category && { backgroundColor: colors.ink }]}
+                    style={[s.pill, f.category === category && { backgroundColor: colors.accent }]}
                   >
-                    <Text style={{ color: f.category === category ? colors.card : colors.ink }}>
+                    <Text style={{ color: f.category === category ? colors.onAccent : colors.ink }}>
                       {w.categories[i]}
                     </Text>
                   </Pressable>
@@ -947,7 +947,7 @@ export function ProductForm({ api, t, locale, salon, vat, onCancel, onSaved }: P
                           style={[
                             s.photo,
                             { width: 52, height: 52 },
-                            v.photoId === id && { borderColor: colors.ink },
+                            v.photoId === id && { borderColor: colors.accent },
                           ]}
                         />
                       </Pressable>
@@ -980,7 +980,7 @@ export function ProductForm({ api, t, locale, salon, vat, onCancel, onSaved }: P
     </KeyboardAvoidingView>
   );
 }
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
@@ -1027,14 +1027,14 @@ const s = StyleSheet.create({
   },
   variant: { paddingVertical: 8, gap: 4, borderTopWidth: 1, borderColor: colors.line },
   primary: {
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
     borderRadius: 32,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 54,
     padding: 10,
   },
-  action: { fontSize: 16, fontWeight: '700', color: colors.card },
+  action: { fontSize: 16, fontWeight: '700', color: colors.onAccent },
   overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
   sheet: {
     backgroundColor: colors.card,
@@ -1052,4 +1052,4 @@ const s = StyleSheet.create({
     alignSelf: 'center',
     backgroundColor: colors.line,
   },
-});
+}));

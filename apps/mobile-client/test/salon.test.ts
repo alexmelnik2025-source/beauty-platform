@@ -10,6 +10,7 @@ import {
   openStatus,
   openStatusText,
   salonNow,
+  salonPriceText,
   serviceGroups,
   specialtyText,
 } from '../src/salon';
@@ -22,11 +23,13 @@ const salon = (name: string, city: string, addressLine = 'ul. Prosta 1'): Direct
   addressLine,
   city,
   postalCode: '00-001',
+  state: null,
   languages: ['pl'],
   latitude: null,
   longitude: null,
   currency: 'PLN',
   priceFromGrosze: 5000,
+  priceServiceName: null,
   staffSpeaking: null,
   specialties: ['barber'],
   photoUrl: null,
@@ -44,6 +47,7 @@ const location = (patch: Partial<PublicLocation> = {}): PublicLocation => ({
   addressLine: 'ul. Józefa Bema 91',
   city: 'Warszawa',
   postalCode: '01-233',
+  state: null,
   phone: null,
   timezone: 'Europe/Warsaw',
   currency: 'PLN',
@@ -55,6 +59,7 @@ const location = (patch: Partial<PublicLocation> = {}): PublicLocation => ({
   photos: [],
   wishQuestions: { mood: true, drinks: [], note: true },
   codeChannels: ['email'],
+  bookingHorizonDays: 60,
   categories: [],
   services: [],
   staff: [],
@@ -69,6 +74,7 @@ const service = (id: string, categoryId: string | null) => ({
   durationMinutes: 45,
   priceGrosze: 9000,
   priceFromGrosze: 9000,
+  priceServiceName: null,
   priceToGrosze: 9000,
   durationFromMinutes: 45,
   durationToMinutes: 45,
@@ -147,17 +153,8 @@ describe('salon page', () => {
     expect(
       specialtyText(
         {
-          id: 'k',
-          displayName: 'Kasia',
-          bio: null,
-          languages: [],
           specialties: ['barber', 'hairdresser'],
           customSpecialty: 'Trycholog',
-          serviceIds: [],
-          prices: [],
-          photoUrl: null,
-          rating: null,
-          reviewCount: 0,
         },
         pl.specialty,
       ),
@@ -297,4 +294,13 @@ describe('nearbyOnly (task 401)', () => {
     ];
     expect(nearbyOnly(salons).map((s) => s.slug)).toEqual(['a', 'b']);
   });
+});
+
+it('names the service whose price is shown when the words named a service', () => {
+  const salon = { priceFromGrosze: 14000, currency: 'PLN', priceServiceName: null };
+  const text = (more: object) =>
+    salonPriceText({ ...salon, ...more }, pl, 'pl')?.replace(/\s/g, ' ');
+  expect(text({})).toBe('Usługi od 140 zł');
+  expect(text({ priceServiceName: 'Strzyżenie męskie' })).toBe('Strzyżenie męskie · od 140 zł');
+  expect(text({ priceFromGrosze: null })).toBeUndefined();
 });

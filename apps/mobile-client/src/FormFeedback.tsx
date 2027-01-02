@@ -2,12 +2,14 @@ import { memo, useId, useRef } from 'react';
 import { View } from 'react-native';
 import type { FormFailure } from './errors';
 import { Button, colors, ErrorText } from './ui';
+import { useTheme } from './theme';
 
 export const FormFeedback = memo(function FormFeedback(props: {
   failure: FormFailure | null;
   retryLabel: string;
   busy?: boolean;
 }) {
+  useTheme();
   const { failure, retryLabel, busy } = props;
   const retrying = useRef(false);
   const message = failure?.message?.trim();

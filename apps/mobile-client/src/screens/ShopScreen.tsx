@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, ScrollView, Text, View } from 'react-native';
 import type {
   ClientApi,
   ClientAppointment,
@@ -23,7 +23,7 @@ import type {
 import { ApiError } from '../api';
 import { API_URL } from '../config';
 import { errorText } from '../errors';
-import { formatMoment } from '../format';
+import { formatMoment, salonAddress } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { ClientMarketContext } from '../clientMarket';
 import { MarketCard } from './market/MarketCard';
@@ -61,6 +61,8 @@ import {
 } from './market/basketStock';
 import { useSavedProducts } from './market/useSavedProducts';
 import { ShippingCheckout } from './ShippingCheckout';
+import { themedStyles, useTheme } from '../theme';
+import type { BoughtAgain } from '../buyAgain';
 
 const photoUri = (id: string) => `${API_URL}/v1/public/photos/${encodeURIComponent(id)}`;
 
@@ -87,6 +89,9 @@ type ShopProps = {
   onSessionEnded: () => void;
   onOpenSalon: (salon: { slug: string; name: string }) => void;
   onBookWith: (salon: { slug: string; name: string }, productId: string) => void;
+  /** An order to repeat: its products go to the basket, which opens; taken once. */
+  again?: BoughtAgain;
+  onAgainTaken?: () => void;
 };
 
 // Keep quantities and the corresponding seller/variant rows across navigation and sign-in.
@@ -117,7 +122,10 @@ function useShopBasket({ api, personId, onSessionEnded }: ShopProps) {
     },
     onSessionEnded,
   );
-  return { shared, basket, setBasket, cartRows, setCartRows, refreshCart };
+  // The basket of the account is there one render after the Market opens for the first time.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => setSettled(true), []);
+  return { shared, settled, basket, setBasket, cartRows, setCartRows, refreshCart };
 }
 
 export function ShopScreen({ routeKey, ...props }: ShopProps & { routeKey: number }) {
@@ -175,7 +183,7 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
       : undefined);
   const pending = !!market && !profile && !market.error;
   const blocked = !!profile && !country && (!!profile.selection || profile.countries.length !== 1);
-  const [sheet, setSheet] = useState<{ courier?: string } | null>(null);
+  const [sheet, setSheet] = useState<{ courier?: string; gone?: string[] } | null>(null);
   const [open, setOpen] = useState<OpenCard | null>(
     props.initialCardId ? { id: props.initialCardId, offerId: '' } : null,
   );
@@ -312,6 +320,42 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
     setSheet(courier ? { courier: offer.salon.slug } : {});
   }
 
+  async function repeat({ rows, gone, courier }: BoughtAgain) {
+    setSheet({ courier, gone });
+    const here: typeof rows = [];
+    for (const line of rows) {
+      const { marketOfferId, quantity } = line;
+      const kept =
+        !!marketOfferId &&
+        (await shared?.actions.change(marketOfferId, (now) => Math.max(now, quantity)));
+      if (!kept) here.push(line);
+    }
+    if (!here.length) return;
+    // All at once: two sizes of one product are two rows of the basket.
+    const ids = new Set(here.map(({ row }) => row.id));
+    setCartRows((current) => [
+      ...current.filter((row) => !ids.has(row.id)),
+      ...here.map(
+        ({ row }) => current.find((kept) => kept.id === row.id && basket.has(kept.id)) ?? row,
+      ),
+    ]);
+    setBasket((current) =>
+      here.reduce(
+        (next, { row, quantity }) =>
+          setQuantity(next, row.id, Math.max(next.get(row.id) ?? 0, quantity)),
+        current,
+      ),
+    );
+  }
+  const { again, settled } = props;
+  const repeatOrder = useEffectEvent((order: BoughtAgain) => {
+    props.onAgainTaken?.();
+    void repeat(order);
+  });
+  useEffect(() => {
+    if (again && settled) repeatOrder(again);
+  }, [again, settled]);
+
   return (
     <>
       <View
@@ -438,6 +482,7 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
           items={cartRows}
           basket={basket}
           initialCourier={sheet.courier}
+          gone={sheet.gone}
           onChange={setBasket}
           onFresh={refreshCart}
           onChooseCountry={() => {
@@ -646,6 +691,7 @@ const OfferRow = memo(function OfferRow({
   onOpenSalon?: (salon: { slug: string; name: string }) => void;
   onBookWith: (salon: { slug: string; name: string }, productId: string) => void;
 }) {
+  useTheme();
   const [reservedFor, setReservedFor] = useState('');
   const [address, setAddress] = useState('');
   useEffect(() => {
@@ -653,8 +699,7 @@ const OfferRow = memo(function OfferRow({
     const controller = new AbortController();
     api.salon(o.salon.slug, { locale, signal: controller.signal }).then(
       (salon) => {
-        if (!controller.signal.aborted && salon)
-          setAddress([salon.addressLine, salon.city].filter(Boolean).join(', '));
+        if (!controller.signal.aborted && salon) setAddress(salonAddress(salon));
       },
       () => {},
     );
@@ -673,9 +718,7 @@ const OfferRow = memo(function OfferRow({
           <Text style={styles.price}>{marketPrice(o.priceGrosze, o.currency, locale)}</Text>
         </View>
       </View>
-      <Text style={styles.small}>
-        {[o.salon.addressLine, o.salon.city].filter(Boolean).join(', ') || address}
-      </Text>
+      <Text style={styles.small}>{salonAddress(o.salon) || address}</Text>
       {!o.available && !reservedFor && (
         <Text role="status" style={styles.small}>
           {t.shop.soldOut}
@@ -692,7 +735,7 @@ const OfferRow = memo(function OfferRow({
             onPress={() => onDelivery(o)}
           />
           {o.freeShippingFromGrosze != null && (
-            <Text>
+            <Text style={{ color: colors.plain }}>
               {fill(t.shipping.free, {
                 price: marketPrice(o.freeShippingFromGrosze, o.currency, locale),
               })}
@@ -750,7 +793,7 @@ const OfferRow = memo(function OfferRow({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   group: { gap: 14 },
   screen: { padding: 20, paddingBottom: 128, gap: 14 },
   top: { flexDirection: 'row', marginLeft: -8 },
@@ -764,4 +807,4 @@ const styles = StyleSheet.create({
   offerSalon: { flexBasis: 140, flexGrow: 1, minWidth: 0 },
   offerTop: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'baseline', gap: 12 },
   done: { color: colors.ink, fontSize: 15, lineHeight: 21, fontWeight: '600', marginTop: 8 },
-});
+}));

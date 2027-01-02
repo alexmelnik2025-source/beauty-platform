@@ -30,7 +30,13 @@ vi.mock('react-native-safe-area-context', () => ({
   SafeAreaProvider: container,
 }));
 vi.mock('expo-status-bar', () => ({ StatusBar: () => null }));
-vi.mock('../src/storage', () => ({ readLocale: async () => 'pl', tokenStore: phone }));
+vi.mock('../src/storage', () => ({
+  readLocale: async () => 'pl',
+  tokenStore: phone,
+  readOpenTheme: () => 'Classic',
+  readTheme: async () => 'Classic',
+  saveOpenTheme: async () => true,
+}));
 vi.mock('../src/ui', async () => ({
   BusinessNetworkContext: (await import('react')).createContext(null),
   colors: {},

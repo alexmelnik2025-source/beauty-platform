@@ -1,3 +1,4 @@
+import { lookWords } from '../src/locales/lookWords';
 import { expect, it } from 'vitest';
 import { businessMenuAccess, businessMenuSections } from '../src/businessMenu';
 import { DICTIONARIES } from '../src/i18n';
@@ -7,9 +8,12 @@ it.each(['pl', 'en', 'uk', 'ru'] as const)(
   (locale) => {
     const t = DICTIONARIES[locale];
     const menu = (permissions: Parameters<typeof businessMenuAccess>[1]) =>
-      businessMenuSections(t, businessMenuAccess('staff', permissions), false).map((rows) =>
-        rows.map(({ id, label }) => ({ id, label })),
-      );
+      businessMenuSections(
+        t,
+        businessMenuAccess('staff', permissions),
+        false,
+        lookWords[locale],
+      ).map((rows) => rows.map(({ id, label }) => ({ id, label })));
     const shared = [
       { id: 'reviews', label: t.reviews.open },
       { id: 'vouchers', label: t.vouchers.open },
@@ -32,10 +36,13 @@ it.each(['owner', 'manager', 'staff'] as const)(
       manageShop: true,
       viewReports: true,
     });
-    const ids = businessMenuSections(DICTIONARIES.pl, access, true)
+    const ids = businessMenuSections(DICTIONARIES.pl, access, true, lookWords.pl)
       .flat()
       .map(({ id }) => id);
     expect(ids.includes('history')).toBe(role === 'owner');
+    // The salon's colour is the owner's; a specialist finds their own colours next to the profile.
+    expect(ids.includes('brand')).toBe(role === 'owner');
+    expect(ids.includes('look')).toBe(role !== 'staff');
     expect(ids.includes('waitlist')).toBe(role !== 'staff');
     expect(ids.includes('myWaitlist')).toBe(role === 'staff');
   },

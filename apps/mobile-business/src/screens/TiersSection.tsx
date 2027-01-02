@@ -3,7 +3,7 @@ import { currencySign } from '../money';
 import { useFormDraft } from '../formDrafts';
 import { loyaltySections, useLoyaltyLoad } from './useLoyaltyLoad';
 import { useRef, useState } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type LoyaltyTiers } from '../api';
 import { inCurrencies, loyaltyMoney } from '../loyalty';
 import { loyaltyCount, loyaltyWords } from '../loyaltyWords';
@@ -20,6 +20,7 @@ import { MAX_TIERS, tierRows, tiersToSave, type TierRow } from '../tiers';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
 import { editableRuleRows, type RuleRowChanges } from './BonusRulesSection';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 function completeTiers(data: LoyaltyTiers) {
   return (
@@ -353,7 +354,7 @@ function TiersEditor(props: TiersProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   stacked: { flexDirection: 'column', alignItems: 'stretch' },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   tier: { gap: 6, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.line },
@@ -369,4 +370,4 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.ink,
   },
-});
+}));

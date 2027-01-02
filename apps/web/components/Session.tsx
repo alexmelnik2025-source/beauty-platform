@@ -12,8 +12,11 @@ import {
 } from 'react';
 import type { AccessLevel } from '@/lib/access';
 import { api, ApiError, hasAccessToken, restoreSession, setAccessToken } from '@/lib/api';
-import { errorText, useI18n } from '@/lib/i18n';
+import { errorText, I18nProvider, useI18n } from '@/lib/i18n';
+import { americanWords, withoutGdpr } from '@/lib/i18n/american';
+import type { Dict } from '@/lib/i18n/pl';
 import type { Location, Me, PermissionCatalog, Role } from '@/lib/types';
+import { clockText, isTwelveHour, isUsTimeZone, salonTag } from '@/lib/us';
 import { Spinner } from './ui';
 
 interface SessionValue {
@@ -36,6 +39,47 @@ export function useSession(): SessionValue {
   const value = useContext(SessionContext);
   if (!value) throw new Error('useSession outside SessionProvider');
   return value;
+}
+
+/**
+ * The tag for dates, times and money in the cabinet: the reader's language, with American English
+ * or Spanish when the open salon is in the USA (lib/us.ts). Use it instead of LOCALE_TAGS[locale].
+ */
+export function useSalonTag(): string {
+  const { locale } = useI18n();
+  return salonTag(locale, useContext(SessionContext)?.location.timezone);
+}
+
+/** What stands before the cents in a typed amount: "49,50"; "49.50" in the USA. */
+export const decimalMark = (tag: string) => (isTwelveHour(tag) ? '.' : ',');
+
+/** "15:30" of the API → the text for the eye in the open salon ("3:30 PM" in the USA). */
+export function useClock(): (time: string) => string {
+  const tag = useSalonTag();
+  return useCallback((time: string) => clockText(time, tag), [tag]);
+}
+
+/** The words of the open salon: American ones in the USA; null while they are on their way. */
+function useSalonWords(timeZone: string | undefined): Dict | null {
+  const { locale, t: usual } = useI18n();
+  const american = isUsTimeZone(timeZone);
+  const t = useMemo(() => (american ? withoutGdpr(usual) : usual), [american, usual]);
+  const wanted = locale === 'en' && american;
+  const [own, setOwn] = useState<{ t: Dict; words: Dict }>();
+  useEffect(() => {
+    if (!wanted) return;
+    let gone = false;
+    import('@/lib/i18n/enUS').then(
+      ({ enUS }) => !gone && setOwn({ t, words: americanWords(t, enUS) }),
+      // Without the file the cabinet still opens, in the usual English.
+      () => !gone && setOwn({ t, words: t }),
+    );
+    return () => {
+      gone = true;
+    };
+  }, [wanted, t]);
+  if (!wanted) return t;
+  return own?.t === t ? own.words : null;
 }
 
 const remember = (key: string, value?: string): string | null => {
@@ -148,6 +192,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [value, load, signOut],
   );
 
+  const words = useSalonWords(value?.location.timezone);
+
   if (failure) {
     const logout = failure.action === 'logout';
     return (
@@ -160,6 +206,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     );
   }
   if (onboarding && needsOrg) return <>{children}</>;
-  if (!full) return <Spinner />;
-  return <SessionContext.Provider value={full}>{children}</SessionContext.Provider>;
+  if (!full || !words) return <Spinner />;
+  return (
+    <I18nProvider locale={locale} t={words}>
+      <SessionContext.Provider value={full}>{children}</SessionContext.Provider>
+    </I18nProvider>
+  );
 }

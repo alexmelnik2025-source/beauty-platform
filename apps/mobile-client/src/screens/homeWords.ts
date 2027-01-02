@@ -12,7 +12,7 @@ const copy = {
   de: ['Mein Standort', 'Salons und Leistungen suchen', 'Am besten bewertet'],
   fr: ['Ma position', 'Chercher salons et prestations', 'Les mieux notés'],
   es: ['Mi ubicación', 'Buscar salones y servicios', 'Mejor valorados'],
-  it: ['La mia posizione', 'Cerca saloni e servizi', 'I più votati'],
+  it: ['La mia posizione', 'Cerca saloni e servizi', 'Più apprezzati'],
   pt: ['A minha localização', 'Procurar salões e serviços', 'Mais bem avaliados'],
   lv: ['Mana atrašanās vieta', 'Meklēt salonus un pakalpojumus', 'Augstāk vērtētie'],
   et: ['Minu asukoht', 'Otsi salonge ja teenuseid', 'Parima hinnanguga'],

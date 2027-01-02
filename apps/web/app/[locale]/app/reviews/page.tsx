@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { can } from '@/lib/access';
-import { useSession } from '@/components/Session';
+import { useSession, useSalonTag } from '@/components/Session';
 import { SalonReply } from '@/components/reviews/SalonReply';
 import { StarFilter } from '@/components/reviews/StarFilter';
 import { Stars } from '@/components/reviews/Stars';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
 import { api, ApiError, apiResponse } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { useSubmitLock } from '@/lib/submit-lock';
 import type { ReviewSettings, SalonReviews } from '@/lib/types';
 
@@ -33,7 +33,7 @@ export default function ReviewsPage() {
 
 function Reviews() {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
   const session = useSession();
   const { orgId, location, role } = session;
   const base = `/v1/organizations/${orgId}/locations/${location.id}`;

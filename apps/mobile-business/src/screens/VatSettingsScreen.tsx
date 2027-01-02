@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type ComponentRef } from 'react';
-import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Text, TextInput, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type VatSettings } from '../api';
 import { parsePercent } from '../commissions';
 import {
@@ -24,6 +24,7 @@ import { SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
 import { withNetworkTimeout } from './HistoryScreen';
 import { inventoryCache } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 type VatRate = (typeof vatRates)[number];
 const noEdits: VatEdits = {};
@@ -84,7 +85,7 @@ function Choice<T extends string | boolean>(props: {
             onPress={() => props.onChange(value)}
             style={[s.option, index > 0 && s.divider, on && s.optionOn]}
           >
-            <Text style={[s.bold, on && { color: colors.card }]}>{label}</Text>
+            <Text style={[s.bold, on && { color: colors.onAccent }]}>{label}</Text>
           </Pressable>
         );
       })}
@@ -376,7 +377,7 @@ export function VatSettingsScreen(props: {
   );
 }
 
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: colors.background },
   back: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, alignSelf: 'flex-start' },
   content: { padding: 12, paddingTop: 0, paddingBottom: 32, gap: 12 },
@@ -399,13 +400,13 @@ const s = StyleSheet.create({
     maxWidth: '100%',
     marginLeft: 'auto',
     borderWidth: 1,
-    borderColor: colors.ink,
+    borderColor: colors.accent,
     borderRadius: 10,
     overflow: 'hidden',
   },
   option: { paddingHorizontal: 13, alignItems: 'center', justifyContent: 'center', flexShrink: 1 },
-  optionOn: { backgroundColor: colors.ink },
-  divider: { borderLeftWidth: 1, borderColor: colors.ink },
+  optionOn: { backgroundColor: colors.accent },
+  divider: { borderLeftWidth: 1, borderColor: colors.accent },
   rate: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -415,7 +416,7 @@ const s = StyleSheet.create({
     maxWidth: '100%',
     paddingHorizontal: 14,
     borderWidth: 2,
-    borderColor: colors.ink,
+    borderColor: colors.accent,
     borderRadius: 10,
   },
   input: {
@@ -429,4 +430,4 @@ const s = StyleSheet.create({
     textAlign: 'right',
     ...Platform.select({ web: { fieldSizing: 'content' } }),
   },
-});
+}));

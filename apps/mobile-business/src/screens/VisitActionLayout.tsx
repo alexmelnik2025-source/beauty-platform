@@ -12,6 +12,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { colors } from '../ui';
+import { themedStyles } from '../theme';
 
 function ActionRow({ children, style, ...props }: ViewProps) {
   const { width, fontScale } = useWindowDimensions();
@@ -23,7 +24,7 @@ function ActionRow({ children, style, ...props }: ViewProps) {
       {Platform.OS === 'web' && (
         <Text
           aria-hidden
-          style={styles.measure}
+          style={[{ color: colors.text }, styles.measure]}
           onLayout={({ nativeEvent }) => setLargeText(nativeEvent.layout.height > 28)}
         >
           M
@@ -90,7 +91,7 @@ export function VisitActionLayout({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   measure: { position: 'absolute', opacity: 0, fontSize: 16 },
   stack: { flexDirection: 'column' },
   full: { flexGrow: 0, flexBasis: 'auto' },
@@ -98,4 +99,4 @@ const styles = StyleSheet.create({
   actionScroll: { flexGrow: 0, flexShrink: 0, maxHeight: '50%' },
   footer: { paddingHorizontal: 16, paddingVertical: 8, gap: 4, backgroundColor: colors.card },
   pill: { borderRadius: 24, overflow: 'hidden' },
-});
+}));

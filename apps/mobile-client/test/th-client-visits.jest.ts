@@ -7,6 +7,7 @@ import { WaitlistOfferCard } from '../src/screens/WaitlistOfferCard';
 jest.mock('react-native', () => ({ Text: 'span', View: 'div' }));
 const mockActions = new Map<string, () => void>();
 jest.mock('../src/ui', () => ({
+  colors: {},
   Button: ({ label, onPress }: { label: string; onPress: () => void }) => {
     mockActions.set(label, onPress);
     return label;

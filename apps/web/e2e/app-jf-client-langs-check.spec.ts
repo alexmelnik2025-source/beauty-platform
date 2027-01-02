@@ -21,6 +21,7 @@ const salon = {
   addressLine: 'Prosta 1',
   city: 'Warszawa',
   postalCode: '00-001',
+  state: null,
   phone: null,
   timezone: 'Europe/Warsaw',
   currency: 'PLN',
@@ -219,6 +220,7 @@ async function prepare(page: Page, locale: Locale) {
   await reply('**/v1/public/locations/' + salon.slug + '/products', salonStock([]));
   await reply('**/v1/public/shop/products?*', { products: [] });
   await reply('**/v1/client/favorites', { items: [] });
+  await reply('**/v1/client/favorite-specialists', { items: [] });
 }
 
 function entries(value: object, prefix = ''): [string, string][] {

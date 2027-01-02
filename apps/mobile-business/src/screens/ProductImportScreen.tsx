@@ -6,7 +6,6 @@ import {
   Modal,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -35,6 +34,7 @@ import { importWords, foundProducts } from './importWords';
 import type { SalonChoice } from './SalonsScreen';
 import { simpleShopWords } from './simpleShopWords';
 import { shopPolicyWords } from './shopPolicyWords';
+import { themedStyles } from '../theme';
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
@@ -486,7 +486,7 @@ function Channel({
           height: 28,
           padding: 3,
           borderRadius: 14,
-          backgroundColor: value ? colors.ink : colors.line,
+          backgroundColor: value ? colors.accent : colors.line,
           alignItems: value ? 'flex-end' : 'flex-start',
         }}
       >
@@ -617,7 +617,7 @@ function ProductChoices({
 
 const gaps = listGap(12);
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   page: { flex: 1, backgroundColor: colors.background },
   grow: { flex: 1, minWidth: 0 },
   back: { paddingHorizontal: 16, justifyContent: 'center', marginTop: 8 },
@@ -653,8 +653,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checked: { backgroundColor: colors.ink, borderColor: colors.ink },
-  tick: { color: colors.card, fontSize: 16, fontWeight: '800' },
+  checked: { backgroundColor: colors.accent, borderColor: colors.accent },
+  tick: { color: colors.onAccent, fontSize: 16, fontWeight: '800' },
   product: {
     backgroundColor: colors.card,
     paddingHorizontal: 14,
@@ -681,4 +681,4 @@ const styles = StyleSheet.create({
     opacity: 0.4,
   },
   dim: { opacity: 0.45 },
-});
+}));

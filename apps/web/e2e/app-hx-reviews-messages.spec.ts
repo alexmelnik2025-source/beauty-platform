@@ -57,7 +57,8 @@ async function expectWrapped(text: Locator) {
     await text.evaluate((el) => {
       const range = document.createRange();
       range.selectNodeContents(el);
-      const lines = [...range.getClientRects()];
+      // The space at the end of a wrapped line hangs over the edge and is not drawn.
+      const lines = [...range.getClientRects()].filter((line) => line.width > 6);
       const box = el.getBoundingClientRect();
       return (
         lines.length > 1 &&

@@ -120,7 +120,7 @@ const TEXTS: Record<
   pt: {
     subject: 'Convite para a equipa',
     text: (org, link, phone) =>
-      `${org} convida-o(a) a juntar-se à equipa.\n\nPara aceitar, abra o link (válido durante 7 dias) e inicie sessão com o código que enviaremos para este e-mail. Não precisa de palavra-passe nem de registo:\n${link}\n\nTambém pode iniciar sessão na aplicação do salão com este e-mail${phone ? ` ou com o número ${phone}` : ''}.\n\nSe não esperava este convite, ignore este e-mail.`,
+      `${org} convida-o(a) a juntar-se à equipa.\n\nPara aceitar, abra a ligação (válida durante 7 dias) e inicie sessão com o código que enviaremos para este e-mail. Não precisa de palavra-passe nem de registo:\n${link}\n\nTambém pode iniciar sessão na aplicação do salão com este e-mail${phone ? ` ou com o número ${phone}` : ''}.\n\nSe não esperava este convite, ignore este e-mail.`,
   },
   lv: {
     subject: 'Uzaicinājums pievienoties komandai',

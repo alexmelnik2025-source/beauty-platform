@@ -84,6 +84,7 @@ function appointment(past = false): ClientAppointment {
       city: 'Warszawa',
       addressLine: 'Prosta 5',
       postalCode: '00-001',
+      state: null,
       phone: null,
     },
     changeableUntil: date + 'T08:00:00Z',
@@ -223,7 +224,7 @@ for (const change of ['cancelled', 'moved'] as const)
     release();
     if (change === 'moved') {
       await expectFits(page.getByText(/Bez suszenia/));
-      await expect(page.getByText(/14:30/)).toBeVisible();
+      await expect(page.getByRole('status').filter({ hasText: '14:30' })).toBeVisible();
       await expect(note).toHaveValue('Bez perfum');
       await expect(
         page.getByRole('button', { name: visitCardWords.pl.save, exact: true }),

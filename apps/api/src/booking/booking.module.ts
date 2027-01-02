@@ -13,6 +13,8 @@ import {
   MyClientsController,
 } from './appointments.controller';
 import { AppointmentsService } from './appointments.service';
+import { BookingFunnelController } from './booking-funnel.controller';
+import { BookingFunnelService } from './booking-funnel.service';
 import { CalendarController } from './calendar.controller';
 import { CalendarService } from './calendar.service';
 import { CounterSalesController } from './counter-sales.controller';
@@ -46,6 +48,7 @@ import { RebookReminderService } from './rebook-reminder.service';
   imports: [OrganizationsModule, SchedulingModule, LoyaltyModule, CancellationGuardModule],
   controllers: [
     PublicBookingController,
+    BookingFunnelController,
     AppointmentsController,
     CustomersController,
     MyClientsController,
@@ -64,6 +67,7 @@ import { RebookReminderService } from './rebook-reminder.service';
   providers: [
     AutoCompleteService,
     AppointmentWriter,
+    BookingFunnelService,
     AppointmentsService,
     CalendarService,
     CustomerPrivacyService,
@@ -82,8 +86,10 @@ import { RebookReminderService } from './rebook-reminder.service';
     { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
   ],
   exports: [
+    BookingFunnelService,
     AppointmentWriter,
     AppointmentsService,
+    CustomerPrivacyService,
     NotificationsService,
     OutboxService,
     PublicBookingService,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { BusinessApi, CounterProduct } from '../api';
+import type { BusinessApi, CounterGoods, CounterProduct } from '../api';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { screenRead } from '../network';
@@ -26,7 +26,7 @@ export function useCounterProducts(
   { orgId, locationId }: SalonChoice,
   active = true,
 ) {
-  const [products, setProducts] = useState<CounterProduct[] | null>(null);
+  const [products, setProducts] = useState<CounterGoods | null>(null);
   const [error, setError] = useState<string | null>(null);
   const pending = useRef<AbortController | null>(null);
   const load = useCallback(

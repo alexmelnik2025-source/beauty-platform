@@ -191,7 +191,7 @@ describe('setups that exist today still start', () => {
     expect(
       parseConfig({
         ...settings,
-        MAIL_FROM: 'Beauty Platform <no-reply@example.invalid>',
+        MAIL_FROM: 'VIBNI <no-reply@example.invalid>',
         PLATFORM_ADMIN_EMAILS: '',
         CORS_ORIGINS: '',
       }),

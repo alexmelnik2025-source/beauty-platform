@@ -1,9 +1,10 @@
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { percentText } from '../commissions';
 import type { Locale } from '../api';
 import { colors, Pressable } from '../ui';
 import { hasVatRate, purchaseNet } from './productFormModel';
 import { formWords } from './productFormWords';
+import { themedStyles } from '../theme';
 
 export function Toggle({
   label,
@@ -41,7 +42,7 @@ export function Toggle({
           width: 48,
           padding: 3,
           borderRadius: 18,
-          backgroundColor: value ? colors.ink : colors.line,
+          backgroundColor: value ? colors.accent : colors.line,
           alignItems: value ? 'flex-end' : 'flex-start',
         }}
       >
@@ -93,9 +94,9 @@ export function PurchaseVat({
   );
 }
 
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   grow: { flex: 1, minWidth: 0 },
   text: { color: colors.ink, fontSize: 16 },
   caption: { color: colors.muted, fontSize: 13 },
-});
+}));

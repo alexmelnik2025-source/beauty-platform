@@ -13,6 +13,7 @@ import { FormFeedback } from '../../FormFeedback';
 import { errorText, formFailure } from '../../errors';
 import type { Dictionary } from '../../i18n';
 import { Button, ErrorText } from '../../ui';
+import { colors } from '../../theme';
 
 const words = {
   pl: { pay: 'Zapłać bonusami', cancel: 'Cofnij wybór bonusów', paid: 'Opłacono bonusami' },
@@ -206,7 +207,7 @@ export function VisitBonus({
   if (paid && row) return row({ amount: paid, on: true, disabled: true, label: label.paid });
   if (paid)
     return (
-      <Text>
+      <Text style={{ color: colors.plain }}>
         {label.paid} {formatPrice(paid, currency, locale)}
       </Text>
     );

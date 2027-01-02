@@ -3,6 +3,9 @@ import { useEffect, useState } from 'react';
 import type { components } from '@beauty/api-client';
 import { api } from '@/lib/api';
 import { LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { salonTimeZones } from '@/lib/country';
+import { US_STATES, US_TIME_ZONES, usTimeZone } from '@/lib/us';
+import { stateWords } from './stateWords';
 import { FieldError } from './ui';
 
 type Countries = components['schemas']['LocationCountries'];
@@ -94,5 +97,59 @@ export function CountryField({
         </button>
       )}
     </div>
+  );
+}
+
+/** Time zones for a salon of this country: the American ones only in the USA, and only there. */
+export function zonesOf(country: string, localeTag: string): { timeZone: string; label: string }[] {
+  const all = salonTimeZones(localeTag);
+  if (country !== 'US') return all.filter((z) => !usTimeZone(z.timeZone));
+  return US_TIME_ZONES.flatMap((zone) => all.filter((z) => z.timeZone === zone));
+}
+
+/** "Texas (TX)": the state of a salon in the USA. Choosing one also suggests its time zone. */
+export function StateField({
+  value,
+  onChange,
+  error,
+  disabled,
+}: {
+  value: string;
+  onChange: (code: string, timeZone: string) => void;
+  error?: string;
+  disabled?: boolean;
+}) {
+  const { locale } = useI18n();
+  const w = stateWords[locale];
+  return (
+    <label className="field">
+      <span>{w.state}</span>
+      <select
+        name="state"
+        autoComplete="address-level1"
+        required
+        value={value}
+        disabled={disabled}
+        aria-invalid={Boolean(error) || undefined}
+        aria-describedby={error ? 'salon-state-error' : undefined}
+        onChange={(e) => {
+          const state = US_STATES.find((s) => s.code === e.target.value);
+          if (state) onChange(state.code, state.timeZone);
+        }}
+      >
+        {value ? null : (
+          <option disabled value="">
+            —
+          </option>
+        )}
+        {US_STATES.map((s) => (
+          <option key={s.code} value={s.code}>
+            {s.name} ({s.code})
+          </option>
+        ))}
+      </select>
+      <FieldError id="salon-state-error" text={error} />
+      <span className="small muted">{w.hint}</span>
+    </label>
   );
 }

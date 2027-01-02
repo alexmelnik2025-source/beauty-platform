@@ -8,10 +8,10 @@ import {
   Platform,
   type PointerEvent,
   Pressable,
-  StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { themedStyles } from './theme';
 
 // Line segments in a 22-point viewport keep the outlines scalable on all three platforms.
 type Point = readonly [number, number];
@@ -291,7 +291,7 @@ export function TabBarLens<T extends string>({
     </View>
   );
 }
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   bar: {
     marginHorizontal: 12,
     paddingVertical: 4,
@@ -342,4 +342,4 @@ const styles = StyleSheet.create({
   label: { maxWidth: '100%', fontSize: 11, textAlign: 'center' },
   icon: { width: 22, height: 22 },
   circle: { position: 'absolute', borderRadius: 10, borderWidth: 1.75 },
-});
+}));

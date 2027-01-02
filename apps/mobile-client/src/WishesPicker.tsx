@@ -1,5 +1,5 @@
 import { memo, useCallback, useLayoutEffect, useRef } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import { API_URL } from './config';
 import type { WishField } from './errors';
 import { FieldGroup } from './FormFeedback';
@@ -16,6 +16,7 @@ import {
   type VisitWishes,
   type WishQuestions,
 } from './wishes';
+import { themedStyles, useBranded, useTheme } from './theme';
 
 /**
  * Task 80: the client's wishes — one tap per answer (a second tap clears it) and a short
@@ -33,6 +34,7 @@ export function WishesPicker(props: {
   disabled?: boolean;
   onChange: (value: VisitWishes) => void;
 }) {
+  const styles = useBranded(sheet);
   const { t, questions, onChange, onChoice, booking, page, invalid, disabled } = props;
   const value = props.value ?? NO_WISHES;
   const w = t.wishStep;
@@ -140,7 +142,7 @@ export function WishesPicker(props: {
                         style={styles.photo}
                       />
                     ) : booking ? null : (
-                      <Text>☕</Text>
+                      <Text style={{ color: colors.plain }}>☕</Text>
                     )}
                     <Text style={[styles.choiceText, selected && styles.choiceTextOn]}>
                       {item.name}
@@ -198,6 +200,8 @@ const WishChoice = memo(function WishChoice(props: {
   disabled?: boolean;
   toggle: (field: 'mood' | 'drink', choice: NonNullable<VisitWishes['mood' | 'drink']>) => void;
 }) {
+  useTheme();
+  const styles = useBranded(sheet);
   return (
     <Pressable
       accessibilityRole="button"
@@ -213,7 +217,7 @@ const WishChoice = memo(function WishChoice(props: {
   );
 });
 
-const styles = StyleSheet.create({
+const sheet = themedStyles(() => ({
   box: {
     gap: 12,
     padding: 14,
@@ -239,17 +243,17 @@ const styles = StyleSheet.create({
   card: { borderRadius: 16, minHeight: 52 },
   tile: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   photo: { width: 32, height: 32, borderRadius: 4 },
-  choiceOn: { borderColor: colors.ink, backgroundColor: colors.ink },
+  choiceOn: { borderColor: colors.accentEdge, backgroundColor: colors.accent },
   choiceText: { minWidth: 0, flexShrink: 1, color: colors.ink, fontSize: 14, fontWeight: '600' },
-  choiceTextOn: { color: colors.card },
+  choiceTextOn: { color: colors.onAccent },
   input: {
     minHeight: 76,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.field,
     borderRadius: 10,
     padding: 10,
     fontSize: 15,
     color: colors.ink,
   },
   count: { color: colors.muted, fontSize: 12, alignSelf: 'flex-end' },
-});
+}));

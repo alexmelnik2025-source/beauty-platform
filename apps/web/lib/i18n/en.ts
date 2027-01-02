@@ -198,7 +198,7 @@ export const en: Dict = {
     WAITLIST_DATE: 'Choose a day from today to the last day the salon takes bookings for.',
     NOT_COMPLETED: 'First mark that the client came.',
     BARCODE_TAKEN: 'Another product of the salon already has this barcode.',
-    OUT_OF_STOCK: 'Not enough pieces in stock — correct the stock in “Produkty”.',
+    OUT_OF_STOCK: 'Not enough pieces in stock — correct the stock in “Products”.',
     PRODUCT_RESERVED:
       'Clients have pieces of this product reserved. Cancel its reservations first.',
     EAN_TAKEN: 'A card with this EAN is already in the catalogue — pick it from the list.',
@@ -758,6 +758,10 @@ export const en: Dict = {
     afternoon: 'Afternoon',
     evening: 'Evening',
     heldFor: 'This time is held for you for {time}',
+    extendAsk: '2 minutes left. Need more time?',
+    extendAskLess: 'Less than a minute left. Need more time?',
+    extendHold: 'Extend',
+    extendRefused: 'There is no more extra time. Please finish your booking now.',
     yourDetails: 'Your details',
     name: 'Full name',
     phone: 'Phone',
@@ -1015,6 +1019,30 @@ export const en: Dict = {
     statusCancelled: 'Cancelled',
     payAtSalon: 'You pay with the voucher at the salon, at your visit.',
   },
+  artist: {
+    nearest: 'Next available',
+    noTimes: 'no free times until {date}',
+    speaks: 'Speaks: {languages}',
+    works: 'Work',
+    reviews: {
+      one: '{n} review',
+      few: '{n} reviews',
+      many: '{n} reviews',
+      other: '{n} reviews',
+    },
+    openApp: 'Open in the VIBNI app',
+    gone: '{name} no longer takes bookings here',
+    goneLead: '{salon} invites you to its other specialists.',
+    seeSalon: 'See the salon',
+    description: 'Book online: {name}, {salon}. Work, prices and free times.',
+  },
+  myLink: {
+    title: 'My link',
+    lead: 'For Instagram, TikTok and a business card',
+    note: 'The link leads to you at {salon}. If you change salons, it will show the other specialists of this one.',
+    share: 'Share',
+    failed: 'Could not share. Select the link and copy it.',
+  },
   shareSalon: {
     share: 'Recommend to friends',
     shareText: '{name} — book online: {url}',
@@ -1090,6 +1118,7 @@ export const en: Dict = {
       'location.cancellation_guard_set': 'Cancellation protection changed',
       'location.review_settings_set': 'Review settings changed',
       'location.staff_alert_settings_set': 'Notification settings changed',
+      'location.sales_tax_set': 'Sales tax changed',
       'location.vat_set': 'VAT and commission settings changed',
       'review.reply_set': 'Replied to a review',
       'review.reply_removed': 'Removed a reply to a review',
@@ -2053,6 +2082,23 @@ export const en: Dict = {
     rebookHint:
       'One email after each visit, from the salon, with a link to book the same specialist. Only to clients who agreed to the salon’s messages and have nothing booked ahead. Every email has an unsubscribe link.',
     /** Task Q6: "Settings" as a list of sections, each opening its own card. */
+    /** The salon's own colour (owner only); `brandColors` in the order of BRAND_COLORS. */
+    brandColor: 'Brand colour',
+    brandColorHint:
+      'Clients see it only on your salon’s page and while booking. Nothing else changes.',
+    brandColorText: 'We choose the text on buttons ourselves, so that it is easy to read.',
+    brandColorPreview: 'What clients see',
+    brandColors: [
+      'Black',
+      'Rose',
+      'Burgundy',
+      'Olive',
+      'Teal',
+      'Purple',
+      'Light blue',
+      'Yellow',
+      'Sand',
+    ],
     sections: {
       booking: 'Link, times, reminders, place on the map',
       salon: 'Name, address, currency, languages, photos',

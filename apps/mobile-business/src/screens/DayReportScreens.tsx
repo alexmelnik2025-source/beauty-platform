@@ -1,5 +1,6 @@
+import { clockText } from '../american';
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 import type { Locale } from '../api';
 import { minus, result } from '../dayNet';
 import {
@@ -18,6 +19,8 @@ import { byMethod, dayNetWords, methodName } from './dayNetWords';
 import { counted, countWord, dayReportWords, payParts, withPercent } from './dayReportWords';
 import { DayNotes } from './PaymentNote';
 import { rateStepWords } from './rateStepWords';
+import { salesTaxWords } from './salesTaxWords';
+import { themedStyles } from '../theme';
 
 export type Shared = { locale: Locale; money: (amount: number) => string; t: Dictionary };
 
@@ -104,6 +107,11 @@ export function SalonDay({
           <MoneyRow label={w.products} value={money(report.productsGrosze)} />
           <MoneyRow label={names.specialists} value={minus(report.commissionGrosze, money)} />
         </Rows>
+      )}
+      {!net && !!report.salesTaxGrosze && (
+        <Text style={s.hint}>
+          {fill(salesTaxWords[locale].outside, { amount: money(report.salesTaxGrosze) })}
+        </Text>
       )}
     </>
   );
@@ -420,7 +428,7 @@ function ListRow({
         : '';
   const content = (
     <>
-      <Text style={s.time}>{row.time}</Text>
+      <Text style={s.time}>{row.time && clockText(row.time)}</Text>
       <View style={[s.about, narrow && s.whole]}>
         <Text style={s.name}>{title}</Text>
         <Text style={s.hint}>{hint}</Text>
@@ -459,7 +467,7 @@ function BagIcon() {
   );
 }
 
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   card: {
     backgroundColor: colors.card,
     borderRadius: 16,
@@ -542,4 +550,4 @@ const s = StyleSheet.create({
     borderTopRightRadius: 5,
   },
   bag: { width: 18, height: 14, borderWidth: 2, borderColor: colors.ink, borderRadius: 3 },
-});
+}));

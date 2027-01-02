@@ -1,3 +1,4 @@
+import { US_STATES } from '../common/usa';
 import { menuInput } from './location-drinks';
 import { offeredDrinkSchema } from '../booking/visit-wishes';
 import { z } from 'zod';
@@ -18,21 +19,15 @@ export const languagesSchema = z
 export const createOrganizationSchema = z.object({
   country: country.optional(),
   name: z.string().trim().min(1).max(120),
-  /** Polish tax id; spaces and dashes are removed. */
-  nip: z
-    .string()
-    .transform((value) => value.replace(/[\s-]/g, ''))
-    .pipe(z.string().regex(/^\d{10}$/, 'must be 10 digits'))
-    .optional(),
+  /**
+   * The tax number of the country the company is registered in: NIP in Poland, VAT number in the
+   * EU, EIN in the USA. Checked by that country in the service.
+   */
+  nip: z.string().max(40).optional(),
   /** Registered address of the company, for the base legal texts. */
   address: z.string().trim().min(1).max(200).optional(),
-  /** KRS of a registered company; empty = a sole trader without one. */
-  registryNumber: z
-    .string()
-    .transform((value) => value.replace(/[\s-]/g, ''))
-    .pipe(z.string().regex(/^(\d{10})?$/, 'must be 10 digits'))
-    .transform((value) => value || null)
-    .optional(),
+  /** KRS in Poland, a free register number in other countries; empty = none. */
+  registryNumber: z.string().max(100).optional(),
 });
 
 export const updateOrganizationSchema = createOrganizationSchema.partial();
@@ -51,6 +46,19 @@ const legalText = z
   .transform((value) => (value === '' ? null : value))
   .nullable();
 
+/** The brand colours a salon can choose; "#111111" is the same as none and is kept as null. */
+export const BRAND_COLORS = [
+  '#111111',
+  '#A72B61',
+  '#761F35',
+  '#52674A',
+  '#086965',
+  '#7352A3',
+  '#BBDFF9',
+  '#F8E492',
+  '#DFD2BA',
+] as const;
+
 /** The reminder times a salon can choose (task 22). */
 export const REMINDER_HOURS = [0, 2, 3, 6, 12, 24, 48] as const;
 /** Task 164: minutes a freed time is held for the first client on the waiting list; 0 = off. */
@@ -66,6 +74,8 @@ const locationFields = {
   addressLine: z.string().trim().min(1).max(200),
   city: z.string().trim().min(1).max(100),
   postalCode: z.string().trim().min(3).max(12),
+  /** Only for a salon in the USA, where it is required. */
+  state: z.enum(US_STATES).nullable(),
   latitude: z.number().min(-90).max(90).nullable(),
   longitude: z.number().min(-180).max(180).nullable(),
   phone: z
@@ -157,6 +167,7 @@ export const createLocationSchema = z.object({
   latitude: locationFields.latitude.optional(),
   longitude: locationFields.longitude.optional(),
   country: country.optional(),
+  state: locationFields.state.optional(),
   timezone: locationFields.timezone.optional(),
   currency: locationFields.currency.optional(),
   phone: locationFields.phone.optional(),
@@ -199,6 +210,12 @@ export const updateLocationSchema = z
   .object(locationFields)
   .partial()
   .extend({
+    brandColor: z
+      .enum(BRAND_COLORS)
+      .nullable()
+      .transform((color) => (color === '#111111' ? null : color))
+      .optional()
+      .describe('Owner only. The colour clients see on the salon page and in the booking'),
     shopLowStockAt: z.number().int().min(0).max(100_000).nullable().optional(),
     shopPaused: z.boolean().optional(),
     controlledAccounting: z

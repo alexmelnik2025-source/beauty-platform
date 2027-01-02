@@ -131,6 +131,7 @@ export function FormField({
         }
         aria-invalid={invalid}
         style={[
+          { color: colors.text },
           { minHeight: 44, minWidth: 44 },
           style,
           error && { borderWidth: 1, borderColor: colors.danger },

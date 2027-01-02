@@ -802,7 +802,7 @@ describe('push texts', () => {
         'appointment.awaiting_approval',
       ]) {
         const message = pushMessage(locale, { type, appointmentId: null, data });
-        expect(message.title).not.toMatch(/\{|GESTALT/);
+        expect(message.title).not.toMatch(/\{|GESTALT|VIBNI/);
         expect(message.url.startsWith(`/${locale}/app/`)).toBe(true);
       }
     }

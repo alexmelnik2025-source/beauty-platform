@@ -1,9 +1,10 @@
 /**
  * Salons outside Poland (launch task L5): the country of a salon follows from its time zone, and
  * the time zone suggests the currency and the phone code. The lists cover the EU, the rest of
- * Europe, the CIS, Albania and Turkey.
+ * Europe, the CIS, Albania and Turkey, and the USA (lib/us.ts).
  */
 import type { Currency } from '@beauty/api-client';
+import { US_TIME_ZONES, usTimeZone } from './us';
 
 /** The country of a time zone. Europe/Kiev is the name the server (ICU) knows for Kyiv. */
 const REGION_BY_TIME_ZONE: Record<string, string> = {
@@ -59,6 +60,7 @@ const REGION_BY_TIME_ZONE: Record<string, string> = {
   'Asia/Dushanbe': 'TJ',
   'Asia/Ashgabat': 'TM',
   'Europe/Moscow': 'RU',
+  ...Object.fromEntries(US_TIME_ZONES.map((zone) => [zone, 'US'])),
 };
 
 const CURRENCY_BY_REGION: Record<string, Currency> = {
@@ -88,11 +90,12 @@ const CURRENCY_BY_REGION: Record<string, Currency> = {
   TM: 'TMT',
   BY: 'BYN',
   RU: 'RUB',
+  US: 'USD',
 };
 
 /** "PL" for Europe/Warsaw; Poland when the zone is not one of the listed countries. */
 export function regionForTimeZone(timeZone: string): string {
-  return REGION_BY_TIME_ZONE[timeZone] ?? 'PL';
+  return REGION_BY_TIME_ZONE[usTimeZone(timeZone) ?? timeZone] ?? 'PL';
 }
 
 /** The usual currency of the salon's country; euro in the euro area and Montenegro. */
@@ -101,7 +104,7 @@ export function currencyForTimeZone(timeZone: string): Currency {
 }
 
 /**
- * Time zones a salon can choose: one per country (Kazakhstan and Uzbekistan have more), the ones
+ * Time zones a salon can choose: one per country (the USA, Kazakhstan and Uzbekistan have more), the ones
  * this browser knows. Poland first, then by country name in the reader's language.
  */
 export function salonTimeZones(localeTag: string): { timeZone: string; label: string }[] {
@@ -120,7 +123,7 @@ export function salonTimeZones(localeTag: string): { timeZone: string; label: st
 
 /** "Turcja (Istanbul)": the country in the reader's language and the zone's city. */
 export function timeZoneLabel(timeZone: string, localeTag: string): string {
-  const region = REGION_BY_TIME_ZONE[timeZone];
+  const region = REGION_BY_TIME_ZONE[usTimeZone(timeZone) ?? timeZone];
   const city = (timeZone.split('/').pop() ?? timeZone).replace(/_/g, ' ');
   if (!region) return timeZone;
   const country = new Intl.DisplayNames([localeTag], { type: 'region' }).of(region) ?? region;
@@ -129,12 +132,16 @@ export function timeZoneLabel(timeZone: string, localeTag: string): string {
 
 /** The country the browser's time zone is in, when it is a listed one. */
 export function browserCountry(): string | undefined {
-  return REGION_BY_TIME_ZONE[Intl.DateTimeFormat().resolvedOptions().timeZone];
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return REGION_BY_TIME_ZONE[usTimeZone(zone) ?? zone];
 }
 
-/** The browser's own time zone when it is one a salon can choose (Kyiv as the server names it). */
+/**
+ * The browser's own time zone when it is one a salon can choose (Kyiv as the server names it,
+ * the nearest of the US ones for Detroit, Boise and the like).
+ */
 export function browserSalonTimeZone(): string {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const named = zone === 'Europe/Kyiv' ? 'Europe/Kiev' : zone;
+  const named = zone === 'Europe/Kyiv' ? 'Europe/Kiev' : (usTimeZone(zone) ?? zone);
   return REGION_BY_TIME_ZONE[named] ? named : 'Europe/Warsaw';
 }

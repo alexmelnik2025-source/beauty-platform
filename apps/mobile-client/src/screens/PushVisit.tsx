@@ -4,6 +4,9 @@ import { ApiError, type ClientAppointment } from '../api';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { errorText } from '../errors';
 import { Button, ErrorText, LoadingCards } from '../ui';
+import { useVisitMemory } from '../useVisitMemory';
+import { noConnection, visitMemory } from '../visitMemory';
+import { OfflineVisit } from './OfflineVisit';
 import { VisitScreen } from './VisitScreen';
 
 type Props = Omit<ComponentProps<typeof VisitScreen>, 'visit'> & { id: string };
@@ -35,6 +38,14 @@ function VisitRequest({ id, ...props }: Props) {
   const [visit, setVisit] = useState<{ api: Props['api']; data: ClientAppointment }>();
   const [error, setError] = useState<{ cause: unknown }>();
   const [attempt, setAttempt] = useState(0);
+  const { visits, offline, readAt } = useVisitMemory(api);
+  const copy = offline ? visits?.find((saved) => saved.id === id) : undefined;
+  // The connection is back: what could not be read is asked for again.
+  const [wasOffline, setWasOffline] = useState(offline);
+  if (wasOffline !== offline) {
+    setWasOffline(offline);
+    if (!offline && error && noConnection(error.cause)) setAttempt(attempt + 1);
+  }
   useEffect(() => {
     if (leaving.current) return;
     const controller = new AbortController();
@@ -57,7 +68,10 @@ function VisitRequest({ id, ...props }: Props) {
         if (controller.signal.aborted || (api.signedIn && api.sessionId !== session)) return;
         controller.abort();
         if (!api.signedIn || (cause instanceof ApiError && cause.status === 401)) sessionEnded();
-        else setError({ cause });
+        else {
+          if (noConnection(cause)) visitMemory(api)?.failed(cause);
+          setError({ cause });
+        }
       },
     );
     return () => {
@@ -65,6 +79,23 @@ function VisitRequest({ id, ...props }: Props) {
     };
   }, [api, id, attempt]);
   if (visit?.api === api && api.signedIn) return <VisitScreen {...props} visit={visit.data} />;
+  if (copy && api.signedIn)
+    return (
+      <OfflineVisit
+        api={api}
+        t={t}
+        locale={props.locale}
+        visit={copy}
+        readAt={readAt}
+        onBack={() => {
+          if (leaving.current) return;
+          leaving.current = true;
+          request.current?.abort();
+          props.onBack();
+        }}
+        onSessionEnded={onSessionEnded}
+      />
+    );
   return (
     <ScrollView contentContainerStyle={{ padding: 20, gap: 12 }}>
       <Button

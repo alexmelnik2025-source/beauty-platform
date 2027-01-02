@@ -1,7 +1,7 @@
 {
   "id": "/app",
-  "name": "GESTALT · Salon",
-  "short_name": "GESTALT",
+  "name": "VIBNI · Salon",
+  "short_name": "VIBNI",
   "description": "Kalendarz i wizyty salonu",
   "lang": "pl",
   "start_url": "/pl/app",

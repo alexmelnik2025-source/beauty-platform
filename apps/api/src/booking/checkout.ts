@@ -2,8 +2,9 @@ import { HttpStatus } from '@nestjs/common';
 import { z } from 'zod';
 import { AppException } from '../common/app-exception';
 import { Prisma, type Appointment, type Location } from '../generated/prisma/client';
+import { addsSalesTax, billTax, salesTaxHistory, sumTax } from '../reports/sales-tax';
 import { visitPrice } from '../scheduling/happy-hours';
-import { localToday } from '../scheduling/time';
+import { instantToLocal, localToday } from '../scheduling/time';
 import { linkVoucherToVisitClient } from '../vouchers/voucher-owner';
 import { versionConflict } from './appointment-writer';
 
@@ -29,7 +30,13 @@ export const checkoutSchema = z
     discountGrosze: amount.default(0),
     tipGrosze: amount,
     payTipNow: z.boolean().optional(),
-    totalGrosze: z.number().int().nonnegative(),
+    totalGrosze: z
+      .number()
+      .int()
+      .nonnegative()
+      .describe(
+        'Everything the client pays now, with the tip and, in the USA, the sales tax. Another sum on the server → 409 VERSION_CONFLICT and nothing is taken',
+      ),
   })
   .refine((v) => v.voucherGrosze === undefined || v.method === 'voucher', {
     path: ['voucherGrosze'],
@@ -73,6 +80,19 @@ export async function checkoutLines(tx: Tx, id: string) {
     productsGrosze: sales.reduce((s, p) => s + p.quantity * p.unitPriceGrosze, 0),
     voucherGrosze: uses._sum.amountGrosze ?? 0,
   };
+}
+
+/** The sales tax of a bill by the rates of the visit's own day; null outside the USA. */
+export async function taxForBill(
+  db: Tx,
+  visit: Pick<Visit, 'startAt'> & { location: Pick<Location, 'id' | 'country' | 'timezone'> },
+  bill: Parameters<typeof billTax>[1],
+  productsGrosze: number,
+) {
+  const history = await salesTaxHistory(db, visit.location);
+  if (!history) return null;
+  const { date } = instantToLocal(visit.startAt.getTime(), visit.location.timezone);
+  return billTax(history(date), bill, productsGrosze);
 }
 
 async function movement(
@@ -172,6 +192,50 @@ async function takeVoucher(
   await linkVoucherToVisitClient(tx, voucher.id, visit.id);
 }
 
+/**
+ * USA: a bill can become smaller than what gift vouchers have already paid for it, for example when
+ * the owner lowers the sales tax. What is too much goes back, from the last payment first: that one
+ * is undone and written again with the smaller sum, so the history of the voucher shows both.
+ * The caller holds the row of the visit.
+ */
+export async function returnExcess(
+  tx: Tx,
+  appointmentId: string,
+  excessGrosze: number,
+  userId: string,
+): Promise<void> {
+  const uses = await tx.giftVoucherUse.findMany({
+    where: { appointmentId, undoneAt: null },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+  });
+  let left = excessGrosze;
+  for (const { id, voucherId, amountGrosze, note, createdByUserId, createdAt, checkout } of uses) {
+    if (left <= 0) break;
+    const back = Math.min(left, amountGrosze);
+    left -= back;
+    await tx.giftVoucherUse.update({
+      where: { id },
+      data: { undoneAt: new Date(), undoneByUserId: userId },
+    });
+    if (amountGrosze > back)
+      await tx.giftVoucherUse.create({
+        data: {
+          appointmentId,
+          voucherId,
+          amountGrosze: amountGrosze - back,
+          note,
+          checkout,
+          createdByUserId,
+          createdAt,
+        },
+      });
+    await tx.giftVoucher.update({
+      where: { id: voucherId },
+      data: { balanceGrosze: { increment: back } },
+    });
+  }
+}
+
 /** Called after the versioned payment update has locked the visit. Recompute the amount on the server. */
 export async function checkout(
   tx: Tx,
@@ -188,8 +252,21 @@ export async function checkout(
   const discountGrosze = visit.discountGrosze + input.discountGrosze;
   const { productsGrosze, voucherGrosze } = await checkoutLines(tx, visit.id);
   const serviceDue = priceGrosze - discountGrosze - visit.bonusServiceGrosze;
-  // A voucher used before pays for the products of the visit too.
-  const due = serviceDue + productsGrosze - voucherGrosze;
+  const tax = await taxForBill(
+    tx,
+    visit,
+    {
+      priceGrosze,
+      discountGrosze,
+      bonusServiceGrosze: visit.bonusServiceGrosze,
+      bonusProductGrosze: 0,
+    },
+    productsGrosze,
+  );
+  // A voucher used before pays for the products of the visit too, and for the sales tax.
+  const left = serviceDue + productsGrosze + sumTax(tax) - voucherGrosze;
+  const voucherReturnedGrosze = addsSalesTax(visit.location) ? Math.max(0, -left) : 0;
+  const due = left + voucherReturnedGrosze;
   const { tipGrosze, cashGrosze } = input;
   // The voucher's part is a voucher payment of its own; the visit keeps how the rest was paid.
   const method = input.restMethod ?? input.method;
@@ -205,6 +282,7 @@ export async function checkout(
   const paymentMethod = method === 'mixed' ? 'card' : method === 'voucher' ? 'other' : method;
   const ask = tipGrosze > 0 && method !== 'cash';
   if (ask !== (input.payTipNow !== undefined)) throw versionConflict();
+  if (voucherReturnedGrosze) await returnExcess(tx, visit.id, voucherReturnedGrosze, userId);
   if (input.method === 'voucher') await takeVoucher(tx, visit, input, due, userId);
   if (input.payTipNow) await movement(tx, visit, userId, tipGrosze, 'out');
   const data = {
@@ -218,13 +296,14 @@ export async function checkout(
     tipGrosze,
     tipMethod: tipGrosze ? paymentMethod : null,
     tipPaidOut: !!input.payTipNow,
+    ...tax,
   } as const;
   // Happy hours cover only the booked service: added ones cost the same before and after them,
   // so what happy hours took off stays the difference between the two prices.
   const listPriceGrosze =
     visit.listPriceGrosze === null ? null : visit.listPriceGrosze + extrasGrosze;
   await tx.appointment.update({ where: { id: visit.id }, data: { ...data, listPriceGrosze } });
-  return data;
+  return { settled: data, returned: voucherReturnedGrosze };
 }
 
 export async function undoCheckout(tx: Tx, visit: Visit, userId: string) {
@@ -238,11 +317,14 @@ export async function undoCheckout(tx: Tx, visit: Visit, userId: string) {
       where: { id: use.id, undoneAt: null },
       data: { undoneAt: new Date(), undoneByUserId: userId },
     });
-    if (changed.count)
-      await tx.giftVoucher.update({
-        where: { id: use.voucherId },
+    if (changed.count) {
+      const returned = await tx.giftVoucher.updateMany({
+        where: { id: use.voucherId, cancelledAt: null },
         data: { balanceGrosze: { increment: use.amountGrosze } },
       });
+      // The client could not use it there, and the till has already given back what was left.
+      if (!returned.count) throw voucherRefused('VOUCHER_CANCELLED', 'The voucher was cancelled');
+    }
   }
   if (visit.tipPaidOut) await movement(tx, visit, userId, visit.tipGrosze, 'in');
   const extrasGrosze = sumOf(visit.checkoutServices as { priceGrosze: number }[]);

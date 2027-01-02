@@ -1,5 +1,5 @@
 import { visitProductsWords } from '../../mobile-client/src/screens/visitProductsWords';
-import { openClientTab } from './client-tabs';
+import { openClientTab, putAside } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -270,10 +270,7 @@ for (const [index, locale] of auditLocales.entries()) {
       );
 
       await open(completed, 'completed');
-      await expect(used.getByText(labels.noNext, { exact: true })).toBeVisible();
-      await expect(
-        used.getByRole('button', { name: labels.saveForNext + ': ' + wax.name, exact: true }),
-      ).toBeEnabled();
+      await expect(putAside(used, wax.name, locale)).toBeEnabled();
       day.setUTCHours(15);
       const next = await book(day);
       await open(completed, 'completed');
@@ -283,6 +280,7 @@ for (const [index, locale] of auditLocales.entries()) {
         name: labels.saveForNext + ': ' + wax.name,
         exact: true,
       });
+      await putAside(used, wax.name, locale).click();
       await save.click();
       await expect(used.getByRole('status')).toContainText(
         fill(labels.savedForNext, { when: next.time + ' · ' + formatDay(next.date, locale) }),

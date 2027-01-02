@@ -194,7 +194,9 @@ it('wraps a long courier tracking number at 320 px with double-size text', async
   const line = text.mock.calls.find(
     ([p]) => Array.isArray(p.children) && p.children.includes(trackingNumber),
   );
-  expect(line?.[0].style).toMatchObject({ overflowWrap: 'anywhere' });
+  expect(Object.assign({}, ...[line?.[0].style].flat())).toMatchObject({
+    overflowWrap: 'anywhere',
+  });
 });
 it('still shows the valid products when a ticket contains incomplete lines', async () => {
   const partial = JSON.parse(

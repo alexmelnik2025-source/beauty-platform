@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 export const formWords = {
   pl: {
     invalidEan: 'Sprawdź cyfry kodu EAN.',
@@ -1523,3 +1524,22 @@ export const formWords = {
     duplicate: 'Ez a változat már létezik.',
   },
 };
+
+speakAmerican(formWords, {
+  en: {
+    search: 'Choose from the catalog or scan a code',
+    cost: 'Per unit',
+    shipping: 'Delivery',
+  },
+  es: {
+    invalidEan: 'Verifique las cifras del código EAN.',
+    review: 'Código enviado a revisión. El producto no se ha agregado.',
+    closeAndCheck: 'Cerrar sin guardar y verificar la lista',
+    unknown:
+      'No se pudo confirmar el guardado. Verifique los productos y borradores antes de agregarlo de nuevo.',
+    checkCode: 'Uno de los códigos está ocupado. Verifique este código.',
+    add: '+ Agregar variante',
+    camera: 'Sin acceso a la cámara. Ingrese el código a mano.',
+    invalid: 'Verifique el valor.',
+  },
+});

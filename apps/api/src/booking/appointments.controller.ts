@@ -62,9 +62,11 @@ import {
   customerTagsSchema,
   myClientListSchema,
   visitCouponsSchema,
+  visitPriceQuoteSchema,
   type CustomerSegmentsResponse,
   type CustomerTagsResponse,
   type MyClientListResponse,
+  type VisitPriceQuote,
 } from './booking.responses';
 import {
   approveSchema,
@@ -77,6 +79,7 @@ import {
   rescheduleSchema,
   setStatusSchema,
   updateCustomerSchema,
+  visitPriceSchema,
   type ApproveInput,
   type CancelInput,
   type CreateAppointmentInput,
@@ -87,6 +90,7 @@ import {
   type RescheduleInput,
   type SetStatusInput,
   type UpdateCustomerInput,
+  type VisitPriceQuery,
 } from './booking.schemas';
 import {
   CustomersService,
@@ -124,6 +128,25 @@ export class AppointmentsController {
     @Query(new ZodValidationPipe(listAppointmentsSchema)) query: ListAppointmentsQuery,
   ): Promise<AppointmentResponse[]> {
     return this.appointments.list(m, auth.userId, locationId, query);
+  }
+
+  @Get('price')
+  @ApiOperation({
+    summary: 'What a visit at this time costs, with the sales tax in the USA',
+    description:
+      'For the form of a visit that has already taken place and is paid: show the sum and send it as dueGrosze. For whoever may add a visit for this specialist.',
+  })
+  @ApiQuery({ name: 'serviceId' })
+  @ApiQuery({ name: 'staffId' })
+  @ApiQuery({ name: 'start', example: '2027-01-02T15:00:00Z' })
+  @ApiZodResponse(visitPriceQuoteSchema)
+  price(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Query(new ZodValidationPipe(visitPriceSchema)) query: VisitPriceQuery,
+  ): Promise<VisitPriceQuote> {
+    return this.appointments.priceQuote(m, auth.userId, locationId, query);
   }
 
   @Post()

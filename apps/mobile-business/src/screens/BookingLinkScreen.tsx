@@ -10,16 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  BackHandler,
-  Clipboard,
-  Platform,
-  ScrollView,
-  Share,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { BackHandler, Clipboard, Platform, ScrollView, Share, Text, View } from 'react-native';
 import type { BusinessApi, Location, StaffList } from '../api';
 import { WEB_URL } from '../config';
 import { errorText } from '../errors';
@@ -48,6 +39,7 @@ import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
 import { menuLocationCache } from './ClientsNowCard';
 import { locationCache } from './MessagesScreen';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 const noSubscription = () => () => {};
 
@@ -182,7 +174,9 @@ export function MenuBookingLink({
         style={styles.cardTitle}
       >
         <Text style={styles.qrTitle}>{t.businessMenu.booking}</Text>
-        <Text aria-hidden>›</Text>
+        <Text style={{ color: colors.text }} aria-hidden>
+          ›
+        </Text>
       </Pressable>
       {url ? (
         <Text selectable style={styles.link}>
@@ -570,7 +564,7 @@ export function MyLinkScreen({
   }, [onBack]);
 
   const bookable = staff.active && hasStaffId(staff) && location?.onlineBookingEnabled;
-  const url = (bookable && salonLinks(location)?.staffQr(staff.id)) || null;
+  const url = (bookable && salonLinks(location)?.staffPage(staff)) || null;
   async function run(copy: boolean, action: (url: string) => Promise<ShareResult>) {
     if (!url || busy.current) return;
     busy.current = true;
@@ -631,32 +625,48 @@ export function MyLinkScreen({
         <>
           <Text style={styles.muted}>{s.linkLead}</Text>
           <Card>
-            <QrCode
-              link={url}
-              label={fill(t.bookingLink.staffQrAlt, { name: staff.displayName })}
-              testID="my-qr"
-            >
-              <Text style={styles.qrName}>{staff.displayName}</Text>
-              <Text style={[styles.muted, styles.qrCaption]}>{salonName(location, salon)}</Text>
-              <Text selectable testID="my-link" style={[styles.smallLink, styles.qrCaption]}>
-                {url}
-              </Text>
-            </QrCode>
+            {/* Short to read; the whole address when it has to be copied by hand. */}
+            <Text selectable testID="my-link" style={styles.myLink}>
+              {feedback?.copy && feedback.result === 'failed'
+                ? url
+                : url.slice(url.lastIndexOf('/s/') + 3).replace('/', ' / ')}
+            </Text>
+            <View style={styles.pair}>
+              <View style={styles.half}>
+                <Button
+                  kind="secondary"
+                  label={s.copy}
+                  disabled={pending}
+                  onPress={() => void run(true, copy)}
+                />
+              </View>
+              <View style={styles.half}>
+                <Button label={s.send} disabled={pending} onPress={() => void run(false, send)} />
+              </View>
+            </View>
+            <ShareFeedback
+              t={t}
+              result={feedback?.result ?? null}
+              copied={t.bookingLink.copied}
+              failed={feedback?.copy ? s.copyFailed : t.bookingLink.failed}
+            />
           </Card>
-          <Button label={s.send} disabled={pending} onPress={() => void run(false, send)} />
-          <Button
-            kind="secondary"
-            label={s.copy}
-            disabled={pending}
-            onPress={() => void run(true, copy)}
-          />
-          <ShareFeedback
-            t={t}
-            result={feedback?.result ?? null}
-            copied={t.bookingLink.copied}
-            failed={feedback?.copy ? s.copyFailed : t.bookingLink.failed}
-          />
-          <Text style={styles.note}>{s.hint}</Text>
+          <Card>
+            <View style={styles.qrRow}>
+              <View style={styles.smallQr}>
+                <QrCode
+                  link={url}
+                  label={fill(t.bookingLink.staffQrAlt, { name: staff.displayName })}
+                  testID="my-qr"
+                />
+              </View>
+              <View style={styles.qrWords}>
+                <Text style={styles.qrTitle}>{t.bookingLink.qrTitle}</Text>
+                <Text style={styles.muted}>{t.bookingLink.qrScan}</Text>
+              </View>
+            </View>
+          </Card>
+          <Text style={styles.note}>{fill(s.hint, { salon: salonName(location, salon) })}</Text>
         </>
       )}
     </ScrollView>
@@ -706,7 +716,7 @@ const StaffChip = memo(function StaffChip({
       onPress={() => onSelect(id)}
       style={[styles.chip, selected && styles.chipOn]}
     >
-      <Text style={[styles.chipText, selected && { color: colors.card }]}>{name}</Text>
+      <Text style={[styles.chipText, selected && { color: colors.onAccent }]}>{name}</Text>
     </Pressable>
   );
 });
@@ -825,12 +835,11 @@ function codeShareTools(): TextShareTools {
   return { copy: nav ? (text) => nav.clipboard.writeText(text) : undefined };
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, gap: 12 },
   link: { fontSize: 16, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
   start: { flexDirection: 'row' },
-  smallLink: { marginTop: 6, fontSize: 13, color: colors.muted },
   note: {
     padding: 16,
     borderRadius: 14,
@@ -840,7 +849,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 21,
   },
-  warn: { color: colors.accent, fontSize: 15, fontWeight: '600' },
+  warn: { color: colors.ink, fontSize: 15, fontWeight: '600' },
   info: { color: colors.success, fontSize: 15 },
   shareError: { color: colors.danger, fontSize: 15 },
   cardTitle: {
@@ -850,9 +859,16 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   qrTitle: { flexShrink: 1, fontSize: 17, fontWeight: '700', color: colors.ink },
+  myLink: { textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.ink },
+  pair: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  half: { flexGrow: 1, flexBasis: 120 },
+  qrRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
+  // Big enough to be read from this screen by another phone.
+  smallQr: { width: 176, minHeight: 164 },
+  qrWords: { flexGrow: 1, flexShrink: 1, flexBasis: 100, gap: 4 },
   qrCard: { alignItems: 'center', gap: 4, paddingVertical: 8 },
-  qr: { backgroundColor: colors.card, position: 'relative' },
-  module: { position: 'absolute', backgroundColor: colors.black },
+  qr: { backgroundColor: colors.qrPaper, position: 'relative' },
+  module: { position: 'absolute', backgroundColor: colors.qrInk },
   qrName: {
     maxWidth: '100%',
     textAlign: 'center',
@@ -874,7 +890,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { fontSize: 15, color: colors.ink },
   qrCaption: { maxWidth: '100%', textAlign: 'center' },
   qrScan: { maxWidth: '100%', textAlign: 'center', fontSize: 15, color: colors.ink },
@@ -883,4 +899,4 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
   },
-});
+}));

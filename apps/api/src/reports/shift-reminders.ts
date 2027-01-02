@@ -16,7 +16,7 @@ export const reminderActionSchema = z.strictObject({
 });
 export type ReminderAction = z.infer<typeof reminderActionSchema>;
 
-export type Site = Pick<Location, 'id' | 'timezone' | 'settlementMode' | 'countCash'>;
+export type Site = Pick<Location, 'id' | 'country' | 'timezone' | 'settlementMode' | 'countCash'>;
 
 export async function pendingShifts(
   db: Prisma.TransactionClient,
@@ -155,6 +155,7 @@ export async function reminderStillPending(
     select: {
       id: true,
       organizationId: true,
+      country: true,
       timezone: true,
       settlementMode: true,
       countCash: true,

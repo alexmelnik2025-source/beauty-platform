@@ -14,6 +14,7 @@ const visit: ClientAppointment = {
     city: 'Warszawa',
     addressLine: '',
     postalCode: '',
+    state: null,
     phone: null,
   },
   service: { id: 'cut', name: 'Classic', durationMinutes: 45, priceGrosze: 8000 },
@@ -109,7 +110,11 @@ for (const locale of auditLocales) {
 
     test('an offline first list retries and shows the empty state', async ({ page }) => {
       await reply(page, upcoming, { items: [] });
-      await page.route(upcoming, (route) => route.abort('internetdisconnected'), { times: 1 });
+      // The start screen reads the same visits first.
+      let offline = true;
+      await page.route(upcoming, (route) =>
+        offline ? route.abort('internetdisconnected') : route.fallback(),
+      );
       await page.goto(app.url);
       await openClientTab(page, 'visits');
       const alert = page.getByRole('alert');
@@ -120,6 +125,7 @@ for (const locale of auditLocales) {
       await expect(empty).toHaveCount(0);
       const retry = button(page, t.retry);
       await expectFits(retry);
+      offline = false;
       await retry.click();
       await expectFits(empty);
       await expect(alert).toHaveCount(0);

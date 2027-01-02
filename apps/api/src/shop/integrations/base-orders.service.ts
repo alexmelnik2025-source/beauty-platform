@@ -302,7 +302,7 @@ export class BaseOrdersService {
         fullName: customer?.name ?? 'Klient salonu',
         email: customer?.email ?? null,
         phone: customer?.phone ?? null,
-        comment: `${r.afterVisitPickup ? 'Odbiór po wizycie' : 'Odbiór przy wizycie'} ${this.when(r)} · ${r.location.name} · Beauty Platform`,
+        comment: `${r.afterVisitPickup ? 'Odbiór po wizycie' : 'Odbiór przy wizycie'} ${this.when(r)} · ${r.location.name} · VIBNI`,
         reference: r.id,
         product: {
           productId: r.product?.externalRef?.slice(prefix.length) ?? '',

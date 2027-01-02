@@ -24,6 +24,7 @@ import { withNetworkTimeout } from './HistoryScreen';
 import { SaleProductRow, SheetHandle } from './SaleProductRow';
 import { saleProductsWords } from './saleProductsWords';
 import { usedProductsWords } from './usedProductsWords';
+import { themedStyles } from '../theme';
 
 const NONE: string[] = [];
 
@@ -340,9 +341,9 @@ const UsedProductRow = memo(function UsedProductRow({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   submit: {
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
     borderRadius: 28,
     minHeight: 48,
     alignItems: 'center',
@@ -350,9 +351,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
-  submitLabel: { color: colors.card, fontWeight: '700', fontSize: 16 },
+  submitLabel: { color: colors.onAccent, fontWeight: '700', fontSize: 16 },
   disabled: { opacity: 0.6 },
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'flex-end' },
+  overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
   sheet: {
     height: '85%',
     backgroundColor: colors.card,
@@ -376,7 +377,7 @@ const styles = StyleSheet.create({
   search: {
     minHeight: 44,
     borderRadius: 14,
-    backgroundColor: '#f4f4f2',
+    backgroundColor: colors.background,
     fontSize: 16,
     padding: 10,
     color: colors.ink,
@@ -403,6 +404,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checked: { backgroundColor: colors.ink },
+  checked: { backgroundColor: colors.accent },
   tick: { color: 'white' },
-});
+}));

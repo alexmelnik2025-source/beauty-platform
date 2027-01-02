@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 import type { Locale } from '../api';
 import { pluralForm } from '../plural';
 
@@ -394,3 +395,9 @@ export function holdLabel(locale: Locale, n: number) {
   const form = plural === 'one' ? 0 : plural === 'few' ? 1 : 2;
   return n + ' ' + shopPolicyWords[locale].days[form];
 }
+
+speakAmerican(shopPolicyWords, {
+  en: {
+    unit: 'units',
+  },
+});

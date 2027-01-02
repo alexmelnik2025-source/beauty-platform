@@ -12,11 +12,13 @@ import type { MembershipContext } from '../common/request-context';
 import { isWriteConflict, serializable } from '../common/serializable';
 import type { Location, PaymentMethod, Prisma } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
+import { voucherMoney } from '../vouchers/voucher-money';
 import { PrismaService } from '../prisma/prisma.service';
 import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
 import type { TillCloseResponse } from './reports.responses';
 import type { CloseTillInput, TillMovementInput, VisitsCsvQuery } from './reports.schemas';
 import { tillCsv, type TillCsvLine } from './till-csv';
+import { US_GIFT_CARD_WORDS } from '../vouchers/us-gift-card-words';
 
 /** Task 239: how far back "Kasa nie została zamknięta" looks for a day with cash. */
 const UNCLOSED_LOOKBACK_DAYS = 14;
@@ -60,21 +62,13 @@ export async function otherPaymentsOfDay(
         discountGrosze: true,
         bonusServiceGrosze: true,
         bonusProductGrosze: true,
+        serviceTaxGrosze: true,
+        productTaxGrosze: true,
         voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true, checkout: true } },
         productSales: { select: { quantity: true, unitPriceGrosze: true } },
       },
     }),
-    prisma.giftVoucher.groupBy({
-      by: ['paymentMethod'],
-      where: {
-        locationId: location.id,
-        paymentMethod: { in: methods },
-        cancelledAt: null,
-        createdAt: { gte: from, lt: to },
-      },
-      _count: { _all: true },
-      _sum: { amountGrosze: true },
-    }),
+    voucherMoney(prisma, location.id, { gte: from, lt: to }),
     deliveredOrders(prisma, location.id, { gte: from, lt: to }),
     counterSales(prisma, location.id, { gte: from, lt: to }),
   ]);
@@ -82,31 +76,45 @@ export async function otherPaymentsOfDay(
     const collected = method === 'other' ? orders.pickupsGrosze : 0;
     const cod = method === 'other' ? orders.courierGrosze : 0;
     const sales = counter.byMethod.get(method) ?? 0;
+    const shopTax =
+      (counter.taxByMethod.get(method) ?? 0) + (method === 'other' ? orders.taxGrosze : 0);
     const own = visits.filter((a) => a.paymentMethod === method);
     const tenders = own.map(visitTender);
     const productsGrosze = tenders.reduce(
-      (sum, t, i) => sum + Math.min(t.productTender, t.received - own[i]!.splitCashGrosze),
+      (sum, t, i) =>
+        sum + Math.max(0, Math.min(t.productTender, t.received - own[i]!.splitCashGrosze)),
+      0,
+    );
+    // Split cash covers the sales tax last, like everywhere.
+    const visitsTax = tenders.reduce(
+      (sum, t, i) =>
+        sum + Math.min(t.taxTender, t.received + t.taxTender - own[i]!.splitCashGrosze),
       0,
     );
     const visitsGrosze = own.reduce(
       (sum, v, i) =>
-        sum + tenders[i]!.received - v.splitCashGrosze + (v.tipMethod === method ? v.tipGrosze : 0),
+        sum +
+        tenders[i]!.received +
+        tenders[i]!.taxTender -
+        v.splitCashGrosze +
+        (v.tipMethod === method ? v.tipGrosze : 0),
       0,
     );
-    const sold = vouchers.find((v) => v.paymentMethod === method);
-    const vouchersGrosze = sold?._sum.amountGrosze ?? 0;
+    const sold = vouchers.get(method);
+    const vouchersGrosze = sold?.grosze ?? 0;
     return {
       method,
       visits: own.length,
       visitsGrosze,
       productsGrosze: productsGrosze + collected + sales,
-      vouchers: sold?._count._all ?? 0,
+      vouchers: sold?.sold ?? 0,
       vouchersGrosze,
       ...(sales ? { counterSalesGrosze: sales } : {}),
       ...(cod ? { cashOnDeliveryGrosze: cod } : {}),
-      totalGrosze: visitsGrosze + vouchersGrosze + cod + collected + sales,
+      ...(visitsTax + shopTax ? { salesTaxGrosze: visitsTax + shopTax } : {}),
+      totalGrosze: visitsGrosze + vouchersGrosze + cod + collected + sales + shopTax,
     };
-  }).filter((row) => row.visits > 0 || row.vouchers > 0 || row.totalGrosze > 0);
+  }).filter((row) => row.visits > 0 || row.vouchers > 0 || row.totalGrosze !== 0);
 }
 
 const dayNotStarted = (): AppException =>
@@ -301,7 +309,8 @@ export class TillCloseService {
     movementId: string,
   ): Promise<TillCloseResponse> {
     const location = await this.access.writable(m, locationId);
-    const where = { id: movementId, locationId, tipAppointmentId: null };
+    // What belongs to a visit or to a gift voucher is undone there, with its other half.
+    const where = { id: movementId, locationId, tipAppointmentId: null, voucherUseId: null };
     const row = await this.prisma.tillMovement.findFirst({ where, select: { date: true } });
     if (!row || !(await this.prisma.tillMovement.deleteMany({ where })).count)
       throw notFound('Till movement');
@@ -346,7 +355,9 @@ export class TillCloseService {
         kind: mv.kind,
         amountGrosze: mv.amountGrosze,
         expectedGrosze: null,
-        note: mv.note,
+        note: mv.voucherCode
+          ? `${US_GIFT_CARD_WORDS[query.locale].cashOut}: ${mv.voucherCode}`
+          : mv.note,
         by: mv.createdByName,
         nonCashGrosze: null,
       })),
@@ -410,6 +421,7 @@ export class TillCloseService {
       controlled: location.countCash,
       expectedCashGrosze: cash.expected,
       visitsCashGrosze: cash.visits,
+      ...(cash.tax ? { salesTaxCashGrosze: cash.tax } : {}),
       ...(cash.counter ? { counterSalesCashGrosze: cash.counter } : {}),
       visitsVoucherGrosze: cash.visitsVouchers,
       visitsProductsGrosze: cash.products,
@@ -424,6 +436,7 @@ export class TillCloseService {
         ...(mv.tipAppointmentId
           ? { tipAppointmentId: mv.tipAppointmentId, tipStaffName: mv.tipStaffName ?? '' }
           : {}),
+        ...(mv.voucherCode ? { voucherCode: mv.voucherCode } : {}),
         kind: mv.kind,
         amountGrosze: mv.amountGrosze,
         note: mv.note,
@@ -535,8 +548,8 @@ export class TillCloseService {
    */
   private async cash(location: Location, date: string, db: Prisma.TransactionClient = this.prisma) {
     const [
-      { cash: visits, vouchers: visitsVouchers, products },
-      { byMethod },
+      { cash: visits, vouchers: visitsVouchers, products, tax },
+      { byMethod, taxByMethod },
       vouchers,
       movements,
     ] = await Promise.all([
@@ -556,16 +569,18 @@ export class TillCloseService {
     const cashIn = sum('in');
     const cashOut = sum('out');
     const counter = byMethod.get('cash') ?? 0;
+    const counterTax = taxByMethod.get('cash') ?? 0;
     return {
       // The apps add up the lines of the till, so counter sales are in the two sums they know.
-      visits: visits + counter,
+      visits: visits + counter + counterTax,
       visitsVouchers,
       products: products + counter,
       counter,
+      tax: tax + counterTax,
       vouchers,
       cashIn,
       cashOut,
-      expected: visits + counter + vouchers + cashIn - cashOut,
+      expected: visits + counter + counterTax + vouchers + cashIn - cashOut,
       movements,
     };
   }
@@ -580,7 +595,7 @@ export class TillCloseService {
     location: Location,
     date: string,
     db: Prisma.TransactionClient,
-  ): Promise<{ cash: number; vouchers: number; products: number }> {
+  ): Promise<{ cash: number; vouchers: number; products: number; tax: number }> {
     const rows = await db.appointment.findMany({
       where: {
         locationId: location.id,
@@ -598,6 +613,8 @@ export class TillCloseService {
         discountGrosze: true,
         bonusServiceGrosze: true,
         bonusProductGrosze: true,
+        serviceTaxGrosze: true,
+        productTaxGrosze: true,
         voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true, checkout: true } },
         productSales: { select: { quantity: true, unitPriceGrosze: true } },
       },
@@ -605,38 +622,34 @@ export class TillCloseService {
     let cash = 0;
     let vouchers = 0;
     let products = 0;
+    let tax = 0;
     for (const a of rows) {
       const tender = visitTender(a);
-      cash += a.splitCashGrosze || tender.received;
-      vouchers += tender.voucher;
-      products += a.splitCashGrosze
-        ? Math.max(0, a.splitCashGrosze - (tender.received - tender.productTender))
-        : tender.productTender;
+      const paid = a.splitCashGrosze || tender.received + tender.taxTender;
+      cash += paid;
+      vouchers += tender.voucher + tender.taxVoucher;
+      products += Math.max(
+        0,
+        Math.min(tender.productTender, paid - (tender.received - tender.productTender)),
+      );
+      tax += Math.max(0, paid - tender.received);
     }
-    return { cash, vouchers, products };
+    return { cash, vouchers, products, tax };
   }
 
   /**
-   * Task 547: what gift vouchers sold that day (salon time) for cash brought — not cancelled ones
-   * (a cancelled voucher's money was given back).
+   * Task 547: what gift vouchers sold that day (salon time) for cash brought, minus what was
+   * given back for vouchers cancelled that day.
    */
   private async vouchersCash(
     location: Location,
     date: string,
     db: Prisma.TransactionClient,
   ): Promise<number> {
-    const sum = await db.giftVoucher.aggregate({
-      where: {
-        locationId: location.id,
-        paymentMethod: 'cash',
-        cancelledAt: null,
-        createdAt: {
-          gte: new Date(zonedToInstant(date, 0, location.timezone)),
-          lt: new Date(zonedToInstant(addDays(date, 1), 0, location.timezone)),
-        },
-      },
-      _sum: { amountGrosze: true },
+    const money = await voucherMoney(db, location.id, {
+      gte: new Date(zonedToInstant(date, 0, location.timezone)),
+      lt: new Date(zonedToInstant(addDays(date, 1), 0, location.timezone)),
     });
-    return sum._sum.amountGrosze ?? 0;
+    return money.get('cash')?.grosze ?? 0;
   }
 }

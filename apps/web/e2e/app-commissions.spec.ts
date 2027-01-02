@@ -41,14 +41,19 @@ async function checkLargeText(section: Locator) {
           return true;
         if (el instanceof HTMLInputElement) return el.scrollWidth > el.clientWidth + 1;
         const range = document.createRange();
-        range.selectNodeContents(el);
-        return Array.from(range.getClientRects()).some(
-          (line) =>
-            line.left < bounds.left - 1 ||
-            line.right > bounds.right + 1 ||
-            line.top < bounds.top - 1 ||
-            line.bottom > bounds.bottom + 1,
-        );
+        const node = el.firstChild;
+        // A trailing space may hang outside a wrapped line. Measure the visible words.
+        return [...(node?.textContent ?? '').matchAll(/\S+/g)].some((word) => {
+          range.setStart(node!, word.index);
+          range.setEnd(node!, word.index + word[0].length);
+          return [...range.getClientRects()].some(
+            (line) =>
+              line.left < bounds.left - 1 ||
+              line.right > bounds.right + 1 ||
+              line.top < bounds.top - 1 ||
+              line.bottom > bounds.bottom + 1,
+          );
+        });
       })
       .map((el) => el.textContent || el.getAttribute('aria-label'));
   });

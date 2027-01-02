@@ -1,6 +1,8 @@
+import { speakAmerican } from '../americanWords';
+import { intlLocale } from '../american';
 import { dateFormatter } from '../dateFormatter';
 import type { Locale } from '../api';
-import { INTL_LOCALE, isScheduleDate } from '../day';
+import { isScheduleDate } from '../day';
 import { pluralForm } from '../plural';
 
 export const reportLabels = {
@@ -268,10 +270,10 @@ export const reportLabels = {
     missing: 'Fehlt',
     inventory: 'Inventur',
     deliveries: 'Lieferungen',
-    unbookedHint: 'Ohne Buchung, abgesagte Termine nicht mitgezählt.',
+    unbookedHint: 'Ohne Buchung, stornierte Termine nicht mitgezählt.',
     discountHint: 'Rabatte sind im Umsatz bereits berücksichtigt.',
     occupancyHint: 'Gebuchte Stunden und Umsatz pro Dienstplanstunde.',
-    busyHoursHint: 'Beginn der Termine, ohne Absagen.',
+    busyHoursHint: 'Beginn der Termine, ohne Stornierungen.',
     byDayHint: 'Der beste Tag ist fett. Tippen Sie, um den Kalender zu öffnen.',
     tipsHint: 'Trinkgeld zählt nicht zum Umsatz des Salons.',
     productsHint: 'Verkäufe bei Terminen, getrennt von Leistungen.',
@@ -286,8 +288,8 @@ export const reportLabels = {
     noShowClientsHint: 'Mindestens ein versäumter Termin in den letzten 12 Monaten.',
     onceClientsHint: 'Ein Termin vor 1–12 Monaten, keine neue Buchung.',
     marketingHint: 'Einwilligungen der Kunden dieses Zeitraums.',
-    noticeHint: 'Nur von Kunden abgesagte Termine.',
-    leadHint: 'Ohne Absagen und nachträgliche Einträge.',
+    noticeHint: 'Nur von Kunden stornierte Termine.',
+    leadHint: 'Ohne Stornierungen und nachträgliche Einträge.',
     channelsHint: 'Quellen der Onlinebuchungen.',
     ratingsHint: 'Bewertungen zu Terminen in diesem Zeitraum.',
     vouchersHint: 'Umsatz entsteht beim Verkauf der Geschenkkarte.',
@@ -368,7 +370,7 @@ export const reportLabels = {
     inventory: 'Recuento',
     deliveries: 'Entregas',
     unbookedHint: 'Sin reservas, sin contar citas canceladas.',
-    discountHint: 'Los ingresos ya incluyen los descuentos.',
+    discountHint: 'Los ingresos ya reflejan los descuentos.',
     occupancyHint: 'Horas ocupadas e ingresos por hora de horario.',
     busyHoursHint: 'Horas de inicio de las citas, sin cancelaciones.',
     byDayHint: 'El mejor día va en negrita. Toque para abrir el calendario.',
@@ -466,7 +468,7 @@ export const reportLabels = {
     inventory: 'Inventário',
     deliveries: 'Entregas',
     unbookedHint: 'Sem marcações, excluindo as canceladas.',
-    discountHint: 'A receita já inclui os descontos.',
+    discountHint: 'A receita já reflete os descontos.',
     occupancyHint: 'Horas ocupadas e receita por hora de horário.',
     busyHoursHint: 'Horas de início das marcações, sem cancelamentos.',
     byDayHint: 'O melhor dia está a negrito. Toque para abrir o calendário.',
@@ -730,7 +732,7 @@ export const reportLabels = {
     marketingHint: 'Toestemming van klanten uit deze periode.',
     noticeHint: 'Alleen afspraken die klanten hebben geannuleerd.',
     leadHint: 'Zonder annuleringen en afspraken die achteraf zijn ingevoerd.',
-    channelsHint: 'Waar online boekingen vandaan komen.',
+    channelsHint: 'Waar onlineboekingen vandaan komen.',
     ratingsHint: 'Reviews van afspraken in deze periode.',
     vouchersHint: 'Omzet telt bij de verkoop van de cadeaubon.',
     csvHint: 'Afspraken zonder contactgegevens van klanten.',
@@ -1215,12 +1217,12 @@ export function reportDate(key: string, locale: Locale, includeYear = false) {
     : includeYear
       ? chartDates.dayYear
       : chartDates.day;
-  return format(INTL_LOCALE[locale], 'UTC').format(date).replace(/\.$/, '');
+  return format(intlLocale(locale), 'UTC').format(date).replace(/\.$/, '');
 }
 
 export function reportDates(from: string, to: string, locale: Locale) {
   if (!isScheduleDate(from) || !isScheduleDate(to) || from > to) return '—';
-  const format = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+  const format = new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: 'UTC',
     day: 'numeric',
     month: 'long',
@@ -1236,7 +1238,7 @@ export function reportPointTitle(key: string, locale: Locale) {
   const date = reportKeyDate(key);
   if (!date) return '—';
   const monthly = key.length === 7;
-  const title = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+  const title = new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: 'UTC',
     weekday: monthly ? undefined : 'long',
     day: monthly ? undefined : 'numeric',
@@ -1245,3 +1247,26 @@ export function reportPointTitle(key: string, locale: Locale) {
   }).format(date);
   return title.charAt(0).toLocaleUpperCase(locale) + title.slice(1);
 }
+
+speakAmerican(reportLabels, {
+  en: {
+    payments: 'Payments and register',
+    paid: ['paid appointment', 'paid appointments', 'paid appointments'],
+    visits: ['appointment', 'appointments', 'appointments'],
+    inventory: 'Inventory count',
+    busyHoursHint: 'Appointment start times, excluding cancellations.',
+    productsHint: 'Sales at appointments, separate from services.',
+    deliveriesHint: 'Only known current costs.',
+    newcomersHint: 'First appointment during the selected period.',
+    overdueClientsHint: '3+ appointments, past the usual interval, no next booking.',
+    onceClientsHint: 'One appointment 1–12 months ago, no next booking.',
+    leadHint: 'Excludes cancellations and entries after the appointment.',
+    ratingsHint: 'Reviews of appointments during this period.',
+    vouchersHint: 'Gift card revenue is counted at sale.',
+    csvHint: 'Appointments without client contact details.',
+    tillCsvHint: 'Cash in, cash out and register closeouts.',
+  },
+  es: {
+    vouchersHint: 'El ingreso se cuenta al vender la tarjeta de regalo.',
+  },
+});

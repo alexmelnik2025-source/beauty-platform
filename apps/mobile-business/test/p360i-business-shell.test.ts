@@ -7,6 +7,7 @@ import { BusinessTabPager, type MainTab } from '../src/BusinessTabPager';
 import { pl } from '../src/locales/pl';
 import type { SalonChoice } from '../src/screens/SalonsScreen';
 import { usePagerDrag, type PagerProps } from '../src/usePagerDrag';
+import { lookWords } from '../src/locales/lookWords';
 
 const { permissions, subscribe, day } = vi.hoisted(() => ({
   permissions: vi.fn<(org: string, signal: AbortSignal) => Promise<unknown>>(),
@@ -44,7 +45,13 @@ vi.mock('../src/api', () => ({
     }
   },
 }));
-vi.mock('../src/storage', () => ({ readLocale: async () => 'pl', tokenStore: {} }));
+vi.mock('../src/storage', () => ({
+  readLocale: async () => 'pl',
+  readOpenTheme: () => 'Classic',
+  readTheme: async () => 'Classic',
+  saveOpenTheme: async () => undefined,
+  tokenStore: {},
+}));
 vi.mock('../src/ui', async () => ({
   BusinessNetworkContext: (await import('react')).createContext(null),
   colors: {},
@@ -97,7 +104,7 @@ it('drops owner shortcuts on resume and keeps the new refresh pending when the a
   await act(async () => root.render(createElement(App)));
   const role = () => day.mock.lastCall![0].salon.role;
   const rows = () =>
-    businessMenuSections(pl, businessMenuAccess(role()), true)
+    businessMenuSections(pl, businessMenuAccess(role()), true, lookWords.pl)
       .flat()
       .map((row) => row.id);
   expect(rows()).toContain('history');
@@ -115,7 +122,8 @@ it('drops owner shortcuts on resume and keeps the new refresh pending when the a
   expect(second.aborted).toBe(false);
   await act(async () => fresh.resolve({ me: { role: 'unknown', permissions: {} } }));
   expect(role()).toBe('unknown');
-  expect(rows()).toEqual([]);
+  // The colours of one's own app are not a right of the salon.
+  expect(rows()).toEqual(['look']);
   expect(subscribe.mock.results[0]!.value.remove).toHaveBeenCalledOnce();
 });
 
@@ -125,8 +133,10 @@ it('keeps only explicitly granted rows for an unknown role even with a staff pro
     viewOwnEarnings: true,
   });
   expect(
-    businessMenuSections(pl, access, true).map((section) => section.map((row) => row.id)),
-  ).toEqual([['services'], ['reports']]);
+    businessMenuSections(pl, access, true, lookWords.pl).map((section) =>
+      section.map((row) => row.id),
+    ),
+  ).toEqual([['services', 'look'], ['reports']]);
 });
 
 function swipe(dx: number) {

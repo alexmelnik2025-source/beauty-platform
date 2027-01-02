@@ -58,6 +58,7 @@ it('keeps the first favorite for equivalent salon links and preserves same-name 
     todayHours: [],
     addressLine: 'Prosta 1',
     postalCode: '00-001',
+    state: null,
     city: 'Warszawa',
   };
   const branch = { ...first, slug: 'studio-2' };

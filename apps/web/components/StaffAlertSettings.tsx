@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useSession } from '@/components/Session';
+import { useSession, useSalonTag } from '@/components/Session';
 import { ErrorBox, FieldError } from '@/components/ui';
 import { api } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { useSubmitLock } from '@/lib/submit-lock';
 import { currencySymbol } from '@/lib/time';
 import type { StaffAlertSettings as Settings } from '@/lib/types';
@@ -30,7 +30,8 @@ const HOURS = [1, 2, 3, 4, 6, 8, 12, 24];
  * managers and a «Specjalista Pro» with salon settings see it.
  */
 export function StaffAlertSettings() {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
+  const tag = useSalonTag();
   const { orgId, location } = useSession();
   const base = `/v1/organizations/${orgId}/locations/${location.id}`;
   const words = t.notifications.settings;
@@ -145,7 +146,7 @@ export function StaffAlertSettings() {
                 <option key={amount} value={amount * 100}>
                   {fill(words.tillDifferenceValue, {
                     amount: String(amount),
-                    currency: currencySymbol(location.currency, LOCALE_TAGS[locale]),
+                    currency: currencySymbol(location.currency, tag),
                   })}
                 </option>
               ))}

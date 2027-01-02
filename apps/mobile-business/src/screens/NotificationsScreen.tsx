@@ -1,7 +1,7 @@
 import { serverNow } from '../serverClock';
 import { OfflineError, onReadRetry } from '../network';
 import { memo, useMemo, useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, BackHandler, FlatList, Platform, StyleSheet, Text, View } from 'react-native';
+import { AppState, BackHandler, FlatList, Platform, Text, View } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
 import { businessMenuAccess } from '../businessMenu';
 import { localToIso } from '../blocks';
@@ -40,6 +40,7 @@ import {
   useScreenLifetime,
   withNetworkTimeout,
 } from './HistoryScreen';
+import { themedStyles } from '../theme';
 
 type Load = 'initial' | 'refresh' | 'older';
 type LoadError = { action: Load; cause: unknown };
@@ -677,7 +678,7 @@ function Inbox(props: InboxProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   header: { gap: 12 },
   screen: { padding: 20 },
   queue: { flex: 1 },
@@ -701,4 +702,4 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   muted: { fontSize: 14, color: colors.muted, marginTop: 12 },
-});
+}));

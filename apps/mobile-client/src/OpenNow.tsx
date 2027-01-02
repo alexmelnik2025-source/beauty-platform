@@ -1,10 +1,11 @@
 import { useMemo, useSyncExternalStore } from 'react';
-import { StyleSheet, Text, type TextProps } from 'react-native';
+import { Text, type TextProps } from 'react-native';
 import type { DirectorySalon, Locale } from './api';
 import { fill, type Dictionary } from './i18n';
 import { oneDecimal } from './salonReviews';
 import { isValidInterval, openStatus, openStatusText, salonNow, type OpenStatus } from './salon';
 import { colors } from './ui';
+import { themedStyles } from './theme';
 
 // A page of salons often shares one local clock. Only today's hours differ between cards.
 type LocalTime = ReturnType<typeof salonNow>;
@@ -149,7 +150,7 @@ export function useOpenNow(props: OpenNowProps) {
     if (firstDate && firstDate !== now.date) return null;
     if (!firstDate) dates.set(timezone, now.date);
     const status = cardStatus(todayHours, now);
-    const text = openStatusText(status, t.salon, locale);
+    const text = openStatusText(status, t.salon, locale, timezone);
     return {
       text,
       element: (
@@ -205,6 +206,6 @@ export function salonRatingContent(props: RatingProps) {
   };
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   status: { color: colors.ink, fontSize: 14, fontWeight: '600', flexShrink: 1, maxWidth: '100%' },
-});
+}));

@@ -4,7 +4,6 @@ import {
   Modal,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -17,6 +16,7 @@ import { Card, colors, ErrorText, Pressable } from '../../ui';
 import { promoDiscount, promoProblem, promoWords } from './promoWords';
 import { SoftButton } from './SoftButton';
 import type { useHoldPromo } from './useHoldPromo';
+import { themedStyles } from '../../theme';
 
 /** The field and its button: the keyboard always leaves both in view, with the error under them. */
 function PromoField(props: {
@@ -310,7 +310,7 @@ function PromoForm({ t, locale, apply, close }: Parameters<typeof PromoSheet>[0]
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   friend: { gap: 12 },
   group: { gap: 10 },
   field: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -324,7 +324,7 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web' && { scrollMarginBlock: 8 }),
     backgroundColor: colors.background,
     borderWidth: 1,
-    borderColor: colors.background,
+    borderColor: colors.field,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -358,4 +358,4 @@ const styles = StyleSheet.create({
   sheet: { backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
   content: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 32 },
   sheetTitle: { flex: 1, minWidth: 0, fontSize: 21, fontWeight: '800', color: colors.ink },
-});
+}));

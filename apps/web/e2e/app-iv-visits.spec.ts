@@ -18,6 +18,7 @@ const visit: ClientAppointment = {
     slug: 'studio-iv',
     addressLine: '',
     postalCode: '',
+    state: null,
     city: '',
     phone: null,
   },

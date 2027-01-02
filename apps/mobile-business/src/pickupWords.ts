@@ -1,3 +1,4 @@
+import { speakAmerican } from './americanWords';
 import { DICTIONARIES, LOCALES, type Dictionary } from './i18n';
 
 export const pickupWords = {
@@ -161,3 +162,9 @@ export const pickupDesk = {
     missing: 'A rendelés nem található. Ellenőrizze a kódot.',
   },
 };
+
+speakAmerican(pickupDesk, {
+  es: {
+    missing: 'Pedido no encontrado. Verifique el código.',
+  },
+});

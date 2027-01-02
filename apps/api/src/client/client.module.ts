@@ -1,18 +1,27 @@
+import { AccountDeletionController } from './account-deletion.controller';
+import { AccountDeletionService } from './account-deletion.service';
 import { ClientBasketController } from './client-basket.controller';
 import { ClientOrdersController } from './client-orders.controller';
 import { ClientMarketController } from './client-market.controller';
 import { ClientShippingController } from './client-shipping.controller';
 import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { BookingModule } from '../booking/booking.module';
+import { CancellationGuardModule } from '../cancellation-guard/cancellation-guard.module';
 import { LoyaltyModule } from '../loyalty/loyalty.module';
+import { SchedulingModule } from '../scheduling/scheduling.module';
 import { ReviewsModule } from '../reviews/reviews.module';
 import { ShopModule } from '../shop/shop.module';
 import { VouchersModule } from '../vouchers/vouchers.module';
 import { WaitlistModule } from '../waitlist/waitlist.module';
-import { ClientGuard } from './client-auth';
+import { ClientGuard, DeletedClientInterceptor } from './client-auth';
 import { ClientCalendarController } from './client-calendar.controller';
 import { ClientFavoritesController } from './client-favorites.controller';
 import { ClientFavoritesService } from './client-favorites.service';
+import { FavoriteSpecialistsController } from './favorite-specialists.controller';
+import { FavoriteSpecialistsService } from './favorite-specialists.service';
+import { SearchAlertsController } from './search-alerts.controller';
+import { SearchAlertsService } from './search-alerts.service';
 import { ClientReviewsController } from './client-reviews.controller';
 import { ClientPushController } from './client-push.controller';
 import { ClientShopController } from './client-shop.controller';
@@ -29,13 +38,16 @@ import { ClientVouchersService } from './client-vouchers.service';
 @Module({
   imports: [
     BookingModule,
+    CancellationGuardModule,
     LoyaltyModule,
     WaitlistModule,
     ReviewsModule,
+    SchedulingModule,
     ShopModule,
     VouchersModule,
   ],
   controllers: [
+    AccountDeletionController,
     ClientBasketController,
     ClientOrdersController,
     ClientMarketController,
@@ -43,6 +55,8 @@ import { ClientVouchersService } from './client-vouchers.service';
     ClientController,
     ClientCalendarController,
     ClientFavoritesController,
+    FavoriteSpecialistsController,
+    SearchAlertsController,
     ClientWaitlistController,
     ClientReviewsController,
     ClientShopController,
@@ -51,12 +65,16 @@ import { ClientVouchersService } from './client-vouchers.service';
     ClientVoucherOrdersController,
   ],
   providers: [
+    AccountDeletionService,
     ClientService,
     ClientLoyaltyService,
     ClientExportService,
     ClientFavoritesService,
+    FavoriteSpecialistsService,
+    SearchAlertsService,
     ClientVouchersService,
     ClientGuard,
+    { provide: APP_INTERCEPTOR, useClass: DeletedClientInterceptor },
   ],
 })
 export class ClientModule {}

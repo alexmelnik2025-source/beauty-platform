@@ -759,6 +759,11 @@ export const pl = {
     afternoon: 'Po południu',
     evening: 'Wieczorem',
     heldFor: 'Termin czeka na Ciebie jeszcze {time}',
+    /** 2 minutes before the held time ends, and later when a minute is left. */
+    extendAsk: 'Zostały 2 minuty. Przedłużyć?',
+    extendAskLess: 'Zostało mniej niż minuta. Przedłużyć?',
+    extendHold: 'Przedłuż',
+    extendRefused: 'Nie można już przedłużyć. Dokończ rezerwację w tym czasie.',
     yourDetails: 'Twoje dane',
     name: 'Imię i nazwisko',
     phone: 'Telefon',
@@ -1015,6 +1020,32 @@ export const pl = {
     statusCancelled: 'Anulowana',
     payAtSalon: 'Kartą podarunkową płacisz w salonie, przy wizycie.',
   },
+  /** A specialist’s own page, where their link leads (owner 02.01.2027). */
+  artist: {
+    nearest: 'Najbliższe terminy',
+    noTimes: 'brak wolnych terminów do: {date}',
+    speaks: 'Mówi: {languages}',
+    works: 'Prace',
+    reviews: {
+      one: '{n} opinia',
+      few: '{n} opinie',
+      many: '{n} opinii',
+      other: '{n} opinii',
+    },
+    openApp: 'Otwórz w aplikacji VIBNI',
+    gone: '{name} już tu nie przyjmuje',
+    goneLead: '{salon} zaprasza do innych specjalistów.',
+    seeSalon: 'Zobacz salon',
+    description: 'Umów wizytę online: {name}, {salon}. Prace, ceny i wolne terminy.',
+  },
+  /** "Mój link" of a specialist in the cabinet. */
+  myLink: {
+    title: 'Mój link',
+    lead: 'Do Instagrama, TikToka i na wizytówkę',
+    note: 'Link prowadzi do Ciebie w {salon}. Gdy zmienisz salon, pokaże innych specjalistów tego salonu.',
+    share: 'Udostępnij',
+    failed: 'Nie udało się udostępnić. Zaznacz link i skopiuj go.',
+  },
   shareSalon: {
     share: 'Poleć salon znajomym',
     shareText: '{name} — umów się online: {url}',
@@ -1089,6 +1120,7 @@ export const pl = {
       'location.cancellation_guard_set': 'Zmieniono ochronę przed odwołaniami',
       'location.review_settings_set': 'Zmieniono ustawienia opinii',
       'location.staff_alert_settings_set': 'Zmieniono ustawienia powiadomień',
+      'location.sales_tax_set': 'Zmieniono podatek od sprzedaży',
       'location.vat_set': 'Zmieniono ustawienia VAT i procentów',
       'review.reply_set': 'Odpowiedziano na opinię',
       'review.reply_removed': 'Usunięto odpowiedź na opinię',
@@ -2047,6 +2079,23 @@ export const pl = {
     rebookTextPlaceholder: 'Np. Dawno Cię nie było — wpadnij na odświeżenie fryzury!',
     rebookHint:
       'Jeden e-mail po każdej wizycie, od salonu, z linkiem do rezerwacji u tego samego specjalisty. Tylko klientom, którzy zgodzili się na wiadomości salonu i nie mają kolejnej rezerwacji. Każdy e-mail ma link do wypisania się.',
+    /** The salon's own colour (owner only); `brandColors` in the order of BRAND_COLORS. */
+    brandColor: 'Kolor marki',
+    brandColorHint:
+      'Klient widzi go tylko na stronie Twojego salonu i podczas rezerwacji. Poza tym nic się nie zmienia.',
+    brandColorText: 'Tekst na przyciskach dobieramy sami, żeby był dobrze widoczny.',
+    brandColorPreview: 'Tak zobaczy klient',
+    brandColors: [
+      'Czarny',
+      'Różowy',
+      'Bordowy',
+      'Oliwkowy',
+      'Morski',
+      'Fioletowy',
+      'Błękitny',
+      'Żółty',
+      'Piaskowy',
+    ],
     /** Task Q6: "Ustawienia" as a list of sections, each opening its own card. */
     sections: {
       booking: 'Link, terminy, przypomnienia, miejsce na mapie',

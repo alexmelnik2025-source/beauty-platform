@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useId, useRef, useState, type ComponentRef } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { ApiError, type ClientApi, type Locale, type VisitReview } from './api';
 import { formFailure, isNetworkError, validationField, type FormFailure } from './errors';
 import { formatInstant } from './format';
@@ -9,6 +9,7 @@ import { reviewFieldError } from './salonReviews';
 import { recentReads } from './shop';
 import { withNetworkTimeout } from './withNetworkTimeout';
 import { Button, colors, FieldInput } from './ui';
+import { themedStyles, useTheme } from './theme';
 
 const visitReviews = recentReads<VisitReview>();
 const saving = new WeakMap<ClientApi, Map<string, Promise<VisitReview>>>();
@@ -44,9 +45,14 @@ export const ReviewCard = memo(function ReviewCard(props: {
   locale: Locale;
   visitId: string;
   staffName: string;
+  /** The salon's: the date reads the American way in the USA. */
+  timeZone?: string;
+  /** Inside the card of the visit, which asks the question itself; the words follow the stars. */
+  bare?: boolean;
   onSessionEnded?: () => void;
 }) {
-  const { api, t, locale, visitId, onSessionEnded } = props;
+  useTheme();
+  const { api, t, locale, visitId, bare, onSessionEnded } = props;
   const r = t.review;
   const [state, setState] = useState<VisitReview | null>(null);
   const [editing, setEditing] = useState(false);
@@ -157,14 +163,16 @@ export const ReviewCard = memo(function ReviewCard(props: {
 
   const until =
     !editing && state.canReview && state.reviewUntil
-      ? formatInstant(state.reviewUntil, locale, { day: 'numeric', month: 'long' })
+      ? formatInstant(state.reviewUntil, locale, { day: 'numeric', month: 'long' }, props.timeZone)
       : null;
 
   return (
-    <View style={styles.box} aria-label={r.title} role="region">
-      <Text role="heading" aria-level={2} style={styles.title}>
-        {r.title}
-      </Text>
+    <View style={bare ? styles.bare : styles.box} aria-label={r.title} role="region">
+      {bare ? null : (
+        <Text role="heading" aria-level={2} style={styles.title}>
+          {r.title}
+        </Text>
+      )}
       {thanks && !editing ? (
         <Text role="status" style={styles.thanks}>
           {r.thanks}
@@ -172,7 +180,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
       ) : null}
       {editing ? (
         <>
-          <Text style={styles.ask}>{fill(r.ask, { staff: props.staffName })}</Text>
+          {bare ? null : <Text style={styles.ask}>{fill(r.ask, { staff: props.staffName })}</Text>}
           <FieldGroup errorId={ratingErrorId} error={field === 'rating' ? r.badRating : undefined}>
             <RatingPicker
               rating={rating}
@@ -182,47 +190,51 @@ export const ReviewCard = memo(function ReviewCard(props: {
               chooseRating={chooseRating}
             />
           </FieldGroup>
-          <FieldInput
-            error={field === 'text' ? r.badText : undefined}
-            editable={!busy}
-            accessibilityLabel={r.text}
-            placeholder={r.text}
-            placeholderTextColor={colors.muted}
-            value={text}
-            onChangeText={(value) => {
-              setText(value);
-              setFailure(null);
-              if (field === 'text') setField(undefined);
-            }}
-            multiline
-            style={styles.input}
-          />
-          <View role="group" accessibilityLabel={r.shareWho} style={styles.audience}>
-            {[false, true].map((privateChoice) => {
-              const selected = privateChoice === Boolean(onlySalon);
-              const label = privateChoice ? r.shareSalon : r.shareAll;
-              return (
-                <Pressable
-                  key={label}
-                  accessibilityRole="button"
-                  accessibilityLabel={label}
-                  accessibilityState={{ selected, disabled: busy }}
-                  aria-pressed={selected}
-                  disabled={busy}
-                  style={[styles.option, selected && styles.selected]}
-                  onPress={() => {
-                    setOnlySalon(privateChoice);
-                    setFailure(null);
-                  }}
-                >
-                  <Text style={[styles.text, selected && styles.selectedText]}>{label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          {onlySalon ? <Text style={styles.muted}>{r.shareSalonHint}</Text> : null}
-          <FormFeedback failure={failure} retryLabel={t.retry} busy={busy} />
-          <Button label={r.send} busy={busy} onPress={() => void send()} />
+          {bare && !rating ? null : (
+            <>
+              <FieldInput
+                error={field === 'text' ? r.badText : undefined}
+                editable={!busy}
+                accessibilityLabel={r.text}
+                placeholder={r.text}
+                placeholderTextColor={colors.muted}
+                value={text}
+                onChangeText={(value) => {
+                  setText(value);
+                  setFailure(null);
+                  if (field === 'text') setField(undefined);
+                }}
+                multiline
+                style={styles.input}
+              />
+              <View role="group" accessibilityLabel={r.shareWho} style={styles.audience}>
+                {[false, true].map((privateChoice) => {
+                  const selected = privateChoice === Boolean(onlySalon);
+                  const label = privateChoice ? r.shareSalon : r.shareAll;
+                  return (
+                    <Pressable
+                      key={label}
+                      accessibilityRole="button"
+                      accessibilityLabel={label}
+                      accessibilityState={{ selected, disabled: busy }}
+                      aria-pressed={selected}
+                      disabled={busy}
+                      style={[styles.option, selected && styles.selected]}
+                      onPress={() => {
+                        setOnlySalon(privateChoice);
+                        setFailure(null);
+                      }}
+                    >
+                      <Text style={[styles.text, selected && styles.selectedText]}>{label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {onlySalon ? <Text style={styles.muted}>{r.shareSalonHint}</Text> : null}
+              <FormFeedback failure={failure} retryLabel={t.retry} busy={busy} />
+              <Button label={r.send} busy={busy} onPress={() => void send()} />
+            </>
+          )}
         </>
       ) : state.review ? (
         <>
@@ -274,6 +286,7 @@ const RatingPicker = memo(function RatingPicker({
   r: Dictionary['review'];
   chooseRating: (rating: number) => void;
 }) {
+  useTheme();
   const stars = useRef<(ComponentRef<typeof Pressable> | null)[]>([]);
   useEffect(() => {
     if (errorId && !busy) stars.current[(rating || 1) - 1]?.focus();
@@ -320,7 +333,8 @@ const RatingPicker = memo(function RatingPicker({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
+  bare: { gap: 10, marginTop: 6 },
   box: {
     gap: 10,
     padding: 16,
@@ -343,13 +357,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
   },
-  selected: { backgroundColor: colors.ink, borderColor: colors.ink },
-  selectedText: { color: colors.card },
+  selected: { backgroundColor: colors.accent, borderColor: colors.accentEdge },
+  selectedText: { color: colors.onAccent },
   stars: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   starButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   star: { fontSize: 32, color: colors.muted },
-  starOn: { color: colors.accent },
-  given: { fontSize: 22, color: colors.accent, letterSpacing: 2 },
+  starOn: { color: colors.ink },
+  given: { fontSize: 22, color: colors.ink, letterSpacing: 2 },
   off: { color: colors.muted },
   text: { fontSize: 15, color: colors.ink, lineHeight: 21 },
   muted: { color: colors.muted, fontSize: 13 },
@@ -365,11 +379,11 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 80,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.field,
     borderRadius: 10,
     padding: 10,
     fontSize: 15,
     color: colors.ink,
     textAlignVertical: 'top',
   },
-});
+}));

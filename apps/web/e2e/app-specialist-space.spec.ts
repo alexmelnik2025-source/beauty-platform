@@ -38,6 +38,7 @@ const person = {
   locationId: 'loc',
   userId: 'user',
   displayName: 'Лена',
+  handle: 'lena',
   active: true,
   languages: ['pl'],
   specialties: [],
@@ -184,14 +185,18 @@ test('my link: the code, the link, sending and copying', async ({ page, context 
   await open(page);
   await button(page, s.myLink).click();
   const link = page.getByTestId('my-link');
-  await expect(link).toHaveText(new RegExp(`/s/gestalt\\?utm_source=qr&staff=${STAFF}$`));
+  await expect(link).toHaveText('gestalt / lena');
   await expect(page.getByTestId('my-qr')).toHaveAccessibleName(/Лена/);
-  await expect(page.getByText(s.hint, { exact: true })).toBeVisible();
+  // Drawn, and big enough for another phone to read.
+  await expect
+    .poll(async () => (await page.getByTestId('my-qr').boundingBox())?.width ?? 0)
+    .toBeGreaterThan(120);
+  await expect(page.getByText(s.hint.replace('{salon}', 'GESTALT'), { exact: true })).toBeVisible();
   await shot(page, 'mm-link');
   await button(page, s.copy).click();
   await expect(page.getByText(t.bookingLink.copied, { exact: true })).toBeVisible();
-  const address = (await link.textContent())!;
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(address);
+  const address = await page.evaluate(() => navigator.clipboard.readText());
+  expect(address).toMatch(/^https?:\/\/[^?]+\/s\/gestalt\/lena$/);
   await button(page, s.send).click();
   await expect
     .poll(() => page.evaluate(() => JSON.stringify((window as { shared?: unknown }).shared) ?? ''))

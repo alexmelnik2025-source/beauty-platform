@@ -72,6 +72,8 @@ async function renderSettings() {
         locale: 'pl',
         t: pl,
         onLocale: vi.fn(),
+        onAppearance: () => {},
+        onDeleteAccount: () => {},
         onSignOut: vi.fn(),
         onSessionEnded: vi.fn(),
         busy: new Set<string>(),

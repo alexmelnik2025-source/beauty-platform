@@ -55,7 +55,7 @@ it('uses only published countries with a supported currency, independent of comp
     .expect(200);
   expect(choices.body.map((c: { country: string }) => c.country)).toEqual(
     // Poland first; Germany has an unknown currency here. The Market does not matter.
-    'PL AT BE BG CY CZ DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PT RO SE SI SK'.split(' '),
+    'PL AT BE BG CY CZ DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PT RO SE SI SK US'.split(' '),
   );
   const org = await ctx
     .http()

@@ -1,3 +1,4 @@
+import { lookWords } from '../src/locales/lookWords';
 import { expect, test } from '@jest/globals';
 import { businessMenuAccess, businessMenuSections, businessMenuTitles } from '../src/businessMenu';
 import { pl } from '../src/locales/pl';
@@ -5,13 +6,14 @@ import { pl } from '../src/locales/pl';
 test.each(['owner', 'manager', 'staff'] as const)(
   '%s keeps permitted sections without tab duplicates',
   (role) => {
-    const rows = businessMenuSections(pl, businessMenuAccess(role), true).flat();
+    const rows = businessMenuSections(pl, businessMenuAccess(role), true, lookWords.pl).flat();
     const ids = rows.map((row) => row.id);
     const management = [
       'team',
       'services',
       'guard',
-      ...(role === 'owner' ? ['history'] : []),
+      ...(role === 'owner' ? ['history', 'brand'] : []),
+      'look',
       'settings',
       'messages',
       'waitlist',
@@ -34,9 +36,12 @@ test.each(['owner', 'manager', 'staff'] as const)(
 
 test('a specialist sees work, clients, then whatever the owner opened in the salon', () => {
   const sections = (permissions: Parameters<typeof businessMenuAccess>[1], hasProfile = true) =>
-    businessMenuSections(pl, businessMenuAccess('staff', permissions), hasProfile).map((rows) =>
-      rows.map((row) => row.id),
-    );
+    businessMenuSections(
+      pl,
+      businessMenuAccess('staff', permissions),
+      hasProfile,
+      lookWords.pl,
+    ).map((rows) => rows.map((row) => row.id));
   expect(businessMenuTitles(pl, true)).toEqual(['Praca', 'Klienci', 'Salon']);
   expect(sections({})).toEqual([
     ['schedule'],
@@ -62,7 +67,12 @@ test('a specialist sees work, clients, then whatever the owner opened in the sal
 
 test('front desk uses its orders tab, while a shop manager keeps the orders shortcut', () => {
   const rows = (manageShop: boolean) =>
-    businessMenuSections(pl, businessMenuAccess('staff', { frontDesk: true, manageShop }), true)
+    businessMenuSections(
+      pl,
+      businessMenuAccess('staff', { frontDesk: true, manageShop }),
+      true,
+      lookWords.pl,
+    )
       .flat()
       .map((row) => row.id);
   expect(rows(false)).not.toContain('orders');
@@ -72,7 +82,7 @@ test('front desk uses its orders tab, while a shop manager keeps the orders shor
 test('filters reviews and vouchers independently of the other sections', () => {
   const access = businessMenuAccess('owner');
   for (const id of ['reviews', 'vouchers'] as const) {
-    const ids = businessMenuSections(pl, { ...access, [id]: false }, true)
+    const ids = businessMenuSections(pl, { ...access, [id]: false }, true, lookWords.pl)
       .flat()
       .map((row) => row.id);
     expect(ids).not.toContain(id);

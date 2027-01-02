@@ -1,3 +1,4 @@
+import { clockText, plainLocale } from '../american';
 import { changeSaleStaff, reservationAction } from '../orderSales';
 import { ClientOrdersCard, OrderCard, OrderTab } from './OrderCard';
 import {
@@ -42,6 +43,7 @@ import { pickupDesk, pickupWords } from '../pickupWords';
 import { fill, type Dictionary } from '../i18n';
 import { Button, colors, ErrorText, Heading, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
+import { taxLabel } from './taxLines';
 import { invalidateVisitReservations } from './ToHandSection';
 import { invalidateSaleStock } from './ProductSalesSection';
 
@@ -50,6 +52,9 @@ export { shippingCache };
 const DeliveryRow = memo(function DeliveryRow(props: Parameters<typeof ShippingOrderRow>[0]) {
   return <ShippingOrderRow key={props.order.status} {...props} />;
 });
+
+/** What the client pays at the desk: in the USA with the sales tax. */
+const orderTotal = (row: ShippingOrder) => row.salesTax?.totalGrosze ?? row.totalGrosze;
 
 // Preserve the JSX (including handlers) for unchanged rows. Confirmations,
 // errors and stale reads render separately from the normal row.
@@ -139,7 +144,9 @@ export function ShopOrdersScreen(props: Props) {
           <Button label={t.retry} onPress={() => retry((n) => n + 1)} />
         </>
       ) : error === null ? (
-        <Text role="status">{t.loading}</Text>
+        <Text style={{ color: colors.text }} role="status">
+          {t.loading}
+        </Text>
       ) : null}
     </ScrollView>
   );
@@ -362,6 +369,10 @@ function Orders({
     try {
       const updated = await api.updateShippingOrder(salon.orgId, salon.locationId, order.id, {
         status,
+        // The server refuses another sum than the one on the screen.
+        ...(status === 'delivered' && order.salesTax
+          ? { totalGrosze: order.salesTax.totalGrosze }
+          : {}),
       });
       // A partial reply cannot replace the pickup or confirm a handover.
       if (
@@ -581,7 +592,7 @@ function Orders({
   const visitAmount = (row: VisitOrder) =>
     visitMoney(row.totalGrosze, data?.currency ?? salon.currency, locale, true);
   const shopAmount = (row: ShippingOrder) =>
-    visitMoney(row.totalGrosze, row.currency, locale, true);
+    visitMoney(orderTotal(row), row.currency, locale, true);
   const orderItems = (order: WaitingOrder) =>
     (order.kind === 'visit' ? [order.row] : order.row.items).map((item) => ({
       name: item.name + (item.quantity > 1 ? ' × ' + item.quantity : ''),
@@ -630,7 +641,12 @@ function Orders({
         <View
           key={row.id}
           role="group"
-          accessibilityLabel={[row.name, client, row.visitDate, row.visitTime].join(' · ')}
+          accessibilityLabel={[
+            row.name,
+            client,
+            row.visitDate,
+            row.visitTime && clockText(row.visitTime),
+          ].join(' · ')}
         >
           <OrderCard
             api={api}
@@ -718,7 +734,7 @@ function Orders({
             role="group"
             accessibilityLabel={
               order.kind === 'visit'
-                ? [order.row.name, client, order.date, order.time].join(' · ')
+                ? [order.row.name, client, order.date, clockText(order.time)].join(' · ')
                 : client + ' · ' + number(order.row)
             }
           >
@@ -782,7 +798,11 @@ function Orders({
   }
   const total = (orders: WaitingOrder[]) =>
     visitMoney(
-      orders.reduce((sum, order) => sum + order.row.totalGrosze, 0),
+      orders.reduce(
+        (sum, order) =>
+          sum + (order.kind === 'visit' ? order.row.totalGrosze : orderTotal(order.row)),
+        0,
+      ),
       orders[0]?.currency ?? salon.currency,
       locale,
       true,
@@ -802,14 +822,17 @@ function Orders({
       rows.push(entry.card);
       groups.set(date, rows);
     }
-    const format = new Intl.DateTimeFormat(locale, {
+    const format = new Intl.DateTimeFormat(plainLocale(locale), {
       day: 'numeric',
       month: 'long',
       timeZone: 'UTC',
     });
     return [...groups].map(([date, rows]) => (
       <View key={date} style={{ gap: 8 }}>
-        <Text accessibilityRole="header" style={{ fontWeight: '700', fontSize: 16 }}>
+        <Text
+          accessibilityRole="header"
+          style={{ color: colors.text, fontWeight: '700', fontSize: 16 }}
+        >
           {date === today ? t.day.today : format.format(new Date(date))}
         </Text>
         <View style={{ backgroundColor: colors.card, borderRadius: 16, overflow: 'hidden' }}>
@@ -924,7 +947,9 @@ function Orders({
         )}
         {((error === null && !data) ||
           (reading && !visibleVisits.length && !visibleShipping.length)) && (
-          <Text role="status">{t.loading}</Text>
+          <Text style={{ color: colors.text }} role="status">
+            {t.loading}
+          </Text>
         )}
         {!searching &&
           data &&
@@ -933,7 +958,11 @@ function Orders({
           !stale &&
           !visibleShipping.length && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Text style={{ flex: 1 }} role="status" accessibilityLiveRegion="polite">
+              <Text
+                style={{ color: colors.text, flex: 1 }}
+                role="status"
+                accessibilityLiveRegion="polite"
+              >
                 {done ? o.emptyDone : o.emptyOpen}
               </Text>
               <Button
@@ -1031,7 +1060,7 @@ function Orders({
             onCancel={visit.canCancel ? () => void act(visit, 'cancel') : undefined}
           >
             {!visit.canHandOver && (
-              <Text>
+              <Text style={{ color: colors.text }}>
                 {visit.visitStatus === 'completed' ? o.reserved : t.products.toHandAfterCame}
               </Text>
             )}
@@ -1053,10 +1082,18 @@ function Orders({
             onHand={() => void collect(shop, 'delivered')}
             onCancel={() => void collect(shop, 'cancelled')}
           >
-            <Text>{[number(shop), shop.email].filter(Boolean).join(' · ')}</Text>
+            <Text style={{ color: colors.text }}>
+              {[number(shop), shop.email].filter(Boolean).join(' · ')}
+            </Text>
             <Text style={{ color: colors.muted }}>
               {pickupWords[locale].payment}. {o.shopPayment}
             </Text>
+            {shop.salesTax?.taxGrosze ? (
+              <Text style={{ color: colors.muted }}>
+                {taxLabel(shop.salesTax.percent, locale)}:{' '}
+                {visitMoney(shop.salesTax.taxGrosze, shop.currency, locale)}
+              </Text>
+            ) : null}
             {shop.status === 'new' ? (
               <OrderButton
                 kind="secondary"
@@ -1066,7 +1103,9 @@ function Orders({
                 onPress={() => void collect(shop, 'accepted')}
               />
             ) : (
-              <Text role="status">{pickupDesk[locale].ready}</Text>
+              <Text style={{ color: colors.text }} role="status">
+                {pickupDesk[locale].ready}
+              </Text>
             )}
           </HandoverSheet>
         ) : (
@@ -1087,8 +1126,10 @@ function Orders({
                   when={pickupTime(shop)}
                   pickup
                 />
-                <Text>{[number(shop), shop.email].filter(Boolean).join(' · ')}</Text>
-                <Text>{pickupWords[locale].payment}</Text>
+                <Text style={{ color: colors.text }}>
+                  {[number(shop), shop.email].filter(Boolean).join(' · ')}
+                </Text>
+                <Text style={{ color: colors.text }}>{pickupWords[locale].payment}</Text>
               </>
             ) : (
               <DeliveryRow

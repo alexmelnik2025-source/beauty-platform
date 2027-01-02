@@ -316,6 +316,7 @@ test('a completed visit offers delivery after the client selects a country', asy
   await page.getByRole('tab', { name: 'Minione' }).click();
   await page.getByRole('button', { name: '10:00 Classic, Studio' }).click();
   await choose();
+  await page.getByRole('button', { name: 'Odłóż: Krem' }).click();
   await expect(page.getByRole('button', { name: 'Zamów z dostawą: Krem' })).toBeVisible();
 });
 

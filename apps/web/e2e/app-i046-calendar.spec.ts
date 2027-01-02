@@ -9,6 +9,8 @@ const createdAt = today + 'T06:00:00Z';
 const staff: StaffList = Array.from({ length: 15 }, (_, i) => ({
   id: 's' + i,
   displayName: 'Anna ' + i,
+  handle: 'anna-' + i,
+  skills: [],
   locationId: 'loc',
   userId: null,
   bio: null,

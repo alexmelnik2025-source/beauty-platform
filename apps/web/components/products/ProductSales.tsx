@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
-import { errorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
 import type { Product, ProductList, VisitProductSales } from '@/lib/types';
 import { parseBarcode } from '@/lib/barcode';
 import { ErrorBox, FieldError } from '../ui';
+import { useSalonTag } from '../Session';
 
 /** Task 673: the fields of a visit's product sale that can show an error under them. */
 type SaleField = 'code' | 'product' | 'quantity';
@@ -24,16 +25,19 @@ export function ProductSales({
   currency,
   canChange,
   completed,
+  onSold,
 }: {
   base: string;
   appointmentId: string;
   currency: string;
   canChange: boolean;
   completed: boolean;
+  /** A product joined or left the bill of the visit. */
+  onSold?: () => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const p = t.products;
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
   const [products, setProducts] = useState<Product[]>([]);
   /** QA 30.11 (B10): pieces clients put aside for their visits — not free for others. */
   const [held, setHeld] = useState<Record<string, number>>({});
@@ -113,6 +117,7 @@ export function ProductSales({
     setActionError(null);
     try {
       setSales(await action());
+      onSold?.();
       // Task 430: the pieces left in stock changed with the sale.
       if (canChange) {
         try {

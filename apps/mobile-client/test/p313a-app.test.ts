@@ -11,6 +11,7 @@ import { Button, ErrorText } from '../src/ui';
 
 let receive: (event: { url: string }) => void;
 const initial = vi.fn<() => Promise<string | null>>();
+vi.mock('expo-secure-store', () => ({ getItem: () => null }));
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   AppState: { addEventListener: () => ({ remove: vi.fn() }) },
@@ -35,6 +36,7 @@ vi.mock('react-native-safe-area-context', async () => ({
 vi.mock('../src/storage', () => ({
   tokenStore: { get: vi.fn(async () => null), set: vi.fn() },
   recentSalonsStore: { get: async () => [] },
+  searchHistoryStore: { get: async () => [], clear: async () => undefined },
 }));
 vi.mock('../src/ui', async () => ({
   colors: {},
@@ -62,6 +64,7 @@ vi.mock('../src/screens/ProfileEmpty', async () => ({
 }));
 vi.mock('../src/screens/SignInScreen', () => ({ SignInForm: () => null }));
 vi.mock('../src/screens/HomeScreen', () => ({ HomeScreen: () => null }));
+vi.mock('../src/screens/home/HomeVisit', () => ({ HomeVisit: () => null }));
 vi.mock('../src/screens/VisitsScreen', () => ({ VisitsScreen: vi.fn(() => null) }));
 vi.mock('../src/screens/SalonScreen', () => ({ SalonScreen: vi.fn(() => null) }));
 vi.mock('../src/screens/CatalogScreen', () => ({ CatalogScreen: () => null }));

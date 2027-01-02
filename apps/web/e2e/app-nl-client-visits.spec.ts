@@ -1,4 +1,4 @@
-import { openClientTab } from './client-tabs';
+import { openClientTab, putAside } from './client-tabs';
 import { expect, test } from '@playwright/test';
 import { serveApp } from './mobile-app';
 
@@ -129,15 +129,17 @@ for (const width of [320, 390]) {
     await page.getByText('Minione', { exact: true }).click();
     await expect(page.getByRole('button', { name: 'Powtórz', exact: true })).toBeEnabled();
     await page.getByRole('button', { name: '10:00 Strzyżenie, Salon NL' }).click();
-    await expect(page.getByText('Twoja opinia', { exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Twoja opinia', exact: true })).toBeVisible();
     const used = page.getByTestId('used-products');
     await expect(used.getByRole('heading', { name: 'Czym Cię stylizowaliśmy' })).toBeVisible();
+    await putAside(used, 'Olejek').click();
     await expect(
       used.getByRole('button', { name: 'Odłóż na następną wizytę: Olejek', exact: true }),
     ).toBeVisible();
+    // The next visit is offered here only for a product that waits for it.
     await expect(
       used.getByRole('button', { name: 'Umów kolejną wizytę', exact: true }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }

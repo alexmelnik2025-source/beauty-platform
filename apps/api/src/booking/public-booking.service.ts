@@ -1,10 +1,11 @@
 import { promoFields, quotePromo, recheckMovedPromo, promoSnapshotFields } from './visit-promo';
+import { plusTax } from '../reports/sales-tax';
 import type { PromoRequest } from './promo.schemas';
 import { locationWithMenu, type MenuRow } from '../organizations/location-drinks';
 import { randomInt } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { createClientSession, type NewClientSession } from '../client/client-session';
-import { AppException, notFound } from '../common/app-exception';
+import { createClientSession, keepAccount, type NewClientSession } from '../client/client-session';
+import { AppException, DeliveryTimeout, notFound } from '../common/app-exception';
 import { generateToken, hashToken } from '../common/crypto';
 import { RateLimiterService } from '../common/rate-limiter.service';
 import {
@@ -15,6 +16,7 @@ import {
   type Service,
   type VerificationCode,
 } from '../generated/prisma/client';
+import { BookingBansService } from '../cancellation-guard/booking-bans.service';
 import { CancellationGuardService } from '../cancellation-guard/cancellation-guard.service';
 import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import { VisitCoupons } from '../loyalty/visit-coupons';
@@ -25,7 +27,10 @@ import { refundVisitVouchers } from '../vouchers/voucher-refund';
 import { SmsService } from '../sms/sms.service';
 import { AvailabilityService } from '../scheduling/availability.service';
 import { instantToLocal } from '../scheduling/time';
+import { sameText } from '../common/same-text';
+import { inWindow } from '../waitlist/waitlist-rules';
 import { AppointmentWriter, slotTaken, timesFor } from './appointment-writer';
+import { BookingFunnelService } from './booking-funnel.service';
 import { manageLinkExpiry } from './manage-link';
 import { renderCodeEmail, renderCodeSms } from './booking-templates';
 import type {
@@ -36,13 +41,18 @@ import type {
   SignedInConfirmInput,
 } from './booking.schemas';
 import { OutboxService } from './outbox.service';
-import type { HoldResponse, PublicAppointmentResponse } from './public-booking.responses';
+import type {
+  HoldExtendedResponse,
+  HoldResponse,
+  PublicAppointmentResponse,
+} from './public-booking.responses';
 import { acceptedWishes, toWishes, wishQuestions, type VisitWishesInput } from './visit-wishes';
 import { offerFor } from '../scheduling/staff-prices';
 import { moveChosenToVisit, putAsideChosen, type ChosenProductResult } from '../shop/put-aside';
 
 export const HOLD_MINUTES = 10;
-const CODE_MINUTES = 10;
+/** More time for a client who needs it (WCAG 2.2.1): each time HOLD_MINUTES from now. */
+export const MAX_HOLD_EXTENSIONS = 10;
 const MAX_CODE_SENDS = 3;
 const MAX_CODE_ATTEMPTS = 5;
 const MINUTE_MS = 60_000;
@@ -76,6 +86,15 @@ const holdExpired = (): AppException =>
     'The 10 minutes to confirm have passed. Choose the time again',
   );
 
+/**
+ * The same time taken again and again instead of extended. An app that does not know the detail
+ * shows its usual "this time is taken, choose another one".
+ */
+const heldTooLong = (): AppException =>
+  new AppException(HttpStatus.CONFLICT, 'SLOT_TAKEN', 'This time cannot be held any longer', [
+    { path: 'releaseHoldToken', message: 'HOLD_NOT_EXTENDABLE' },
+  ]);
+
 const tooManyAttempts = (): AppException =>
   new AppException(
     HttpStatus.TOO_MANY_REQUESTS,
@@ -108,6 +127,8 @@ export class PublicBookingService {
     private readonly ledger: LoyaltyLedger,
     private readonly happyHours: HappyHoursService,
     private readonly guard: CancellationGuardService,
+    private readonly bans: BookingBansService,
+    private readonly funnel: BookingFunnelService,
   ) {}
 
   async findBookable(slug: string): Promise<Location> {
@@ -152,9 +173,18 @@ export class PublicBookingService {
       window,
       { staffIds: input.staffIds, excludeAppointmentId: previous?.id },
     );
-    if (free.length === 0) throw slotTaken();
+    const event = {
+      locationId: location.id,
+      attemptId: input.attemptId,
+      previousHoldId: previous?.id,
+      channel: input.channel,
+    };
+    if (free.length === 0) {
+      this.funnel.lost(event);
+      throw slotTaken();
+    }
 
-    const candidates = await this.leastBusyFirst(free, location, input.start);
+    const candidates = await this.leastBusyFirst(free, location, input.start, previous?.id);
     // Task Q2: a specialist's QR code counts only for a specialist of this salon.
     const channelStaffId =
       input.channel === 'qr' &&
@@ -166,6 +196,7 @@ export class PublicBookingService {
     const expiresAt = new Date(Date.now() + HOLD_MINUTES * MINUTE_MS);
 
     // "Any staff member": try the least busy one, then the next if someone was faster.
+    let refusal = slotTaken();
     for (const staffId of candidates) {
       try {
         const { hold, times, price } = await this.placeHold(
@@ -182,6 +213,7 @@ export class PublicBookingService {
             channelStaffId,
           },
         );
+        this.funnel.held({ ...event, holdId: hold.id });
         const local = instantToLocal(input.start, location.timezone);
         return {
           holdId: hold.id,
@@ -195,14 +227,20 @@ export class PublicBookingService {
           staffName: hold.staff.displayName,
           serviceName: service.name,
           ...price,
+          changeableUntil: new Date(this.changeableUntil(hold, location)).toISOString(),
           currency: location.currency,
         };
       } catch (error) {
-        if (error instanceof AppException && error.code === 'SLOT_TAKEN') continue;
+        if (error instanceof AppException && error.code === 'SLOT_TAKEN') {
+          if (error.details) refusal = error;
+          continue;
+        }
         throw error;
       }
     }
-    throw slotTaken();
+    // With details it is the client's own time, held for too long: nobody took it.
+    if (!refusal.details) this.funnel.lost(event);
+    throw refusal;
   }
 
   /**
@@ -211,7 +249,7 @@ export class PublicBookingService {
    */
   async holdForWaitlist(
     location: Location,
-    input: { serviceId: string; staffId?: string; start: number },
+    input: { serviceId: string; staffId?: string; staffIds?: string[]; start: number },
     contact: { name: string; email: string; phone: string | null; locale: Locale },
     minutes: number,
   ): Promise<{ id: string } | null> {
@@ -226,6 +264,7 @@ export class PublicBookingService {
       input.staffId,
       input.start,
       window,
+      { staffIds: input.staffIds },
     );
     const holdContact: HoldContact = {
       name: contact.name,
@@ -304,12 +343,60 @@ export class PublicBookingService {
     return { appointment: this.toPublic(appointment), manageToken };
   }
 
+  /**
+   * "2 minutes left. Extend?": the slot stays held for HOLD_MINUTES from now. The row lock keeps
+   * it in turn with the confirmation and with the job that marks holds expired: whichever is
+   * first wins, and an ended hold never comes back. A code already sent lasts as long as the hold.
+   */
+  async extendHold(holdId: string, holdToken: string): Promise<HoldExtendedResponse> {
+    await this.activeHold(holdId, holdToken);
+    return this.prisma.$transaction(async (tx) => {
+      const endsAt = await this.lockHold(tx, holdId);
+      const hold = await tx.appointment.findUniqueOrThrow({
+        where: { id: holdId },
+        select: { startAt: true, holdExtensions: true },
+      });
+      const now = Date.now();
+      // The second tap of a double tap: the time was given a moment ago, so it is not counted.
+      if (endsAt.getTime() > now + (HOLD_MINUTES - 1) * MINUTE_MS) {
+        return {
+          expiresAt: endsAt.toISOString(),
+          extensionsLeft: MAX_HOLD_EXTENSIONS - hold.holdExtensions,
+        };
+      }
+      // Not the salon's minimum notice: the client got this time within it and may confirm it
+      // until the hold ends.
+      if (hold.holdExtensions >= MAX_HOLD_EXTENSIONS || hold.startAt.getTime() <= now) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'HOLD_NOT_EXTENDABLE',
+          'This time cannot be held any longer',
+        );
+      }
+      const expiresAt = new Date(now + HOLD_MINUTES * MINUTE_MS);
+      const { holdExtensions } = await tx.appointment.update({
+        where: { id: holdId },
+        data: { holdExpiresAt: expiresAt, holdExtensions: { increment: 1 } },
+        select: { holdExtensions: true },
+      });
+      await tx.verificationCode.updateMany({
+        where: { appointmentId: holdId },
+        data: { expiresAt },
+      });
+      return {
+        expiresAt: expiresAt.toISOString(),
+        extensionsLeft: MAX_HOLD_EXTENSIONS - holdExtensions,
+      };
+    });
+  }
+
   /** Releases a hold the client no longer wants (e.g. closed the form). */
   async releaseHold(holdId: string, holdToken: string): Promise<void> {
-    await this.prisma.appointment.updateMany({
+    const { count } = await this.prisma.appointment.updateMany({
       where: { id: holdId, holdTokenHash: hashToken(holdToken), status: 'held' },
       data: { status: 'expired' },
     });
+    if (count) this.funnel.released(holdId);
   }
 
   // ── 2. Contact details and email code ─────────────────
@@ -355,10 +442,6 @@ export class PublicBookingService {
     // Every SMS costs money: at most 5 per phone number an hour.
     if (channel === 'sms') this.limiter.hit(`code:phone:${input.phone}`, 5, 60 * MINUTE_MS);
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    // A code never outlives its hold.
-    const expiresAt = new Date(
-      Math.min(Date.now() + CODE_MINUTES * MINUTE_MS, hold.holdExpiresAt!.getTime()),
-    );
     const contact: HoldContact = {
       name: input.name,
       phone: input.phone,
@@ -370,9 +453,10 @@ export class PublicBookingService {
     };
 
     const codeHash = this.codeHash(hold.id, code);
-    const before = await this.prisma.$transaction(async (tx) => {
+    const { expiresAt, ...before } = await this.prisma.$transaction(async (tx) => {
       // Serialize resends on the hold, including the first send (no code row yet).
-      await this.lockHold(tx, hold.id);
+      // A code lasts exactly as long as its hold: at most HOLD_MINUTES, never longer.
+      const expiresAt = await this.lockHold(tx, hold.id);
       // A wrong guess counted right now must not be lost if this code is taken back.
       await tx.$queryRaw`
         SELECT id FROM verification_code WHERE appointment_id = ${hold.id}::uuid FOR UPDATE`;
@@ -415,7 +499,7 @@ export class PublicBookingService {
           sendCount: { increment: 1 },
         },
       });
-      return { holdContact, locale, code: existing };
+      return { holdContact, locale, code: existing, expiresAt };
     });
 
     // Sent after the commit: a slow provider must not hold the row and a connection.
@@ -435,14 +519,17 @@ export class PublicBookingService {
       }
     } catch (error) {
       // The sending error is what the client has to see, also when the code stays as it is.
+      // No answer in time: the letter may still come, so its code stays the only valid one.
+      if (error instanceof DeliveryTimeout) throw error;
       await this.takeBackCode(hold.id, codeHash, before).catch(() => undefined);
       throw error;
     }
+    this.funnel.codeSent(hold.id, input.email);
     return { codeExpiresAt: expiresAt.toISOString(), channel };
   }
 
   /**
-   * A code that was not delivered: the previous one works again and the send is not counted.
+   * A code the provider refused: the previous one works again and the send is not counted.
    * Nothing changes when a newer code replaced it or the visit was booked meanwhile. How often
    * a client may try stays limited by the hourly limits, which are never given back.
    */
@@ -453,7 +540,8 @@ export class PublicBookingService {
   ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       // The same order of locks as in `sendCode`; an expired or booked hold is left alone.
-      await this.lockHold(tx, holdId);
+      // The hold may have been extended meanwhile, and the previous code lasts as long as it.
+      const expiresAt = await this.lockHold(tx, holdId);
       const where = { appointmentId: holdId, codeHash };
       const { code } = before;
       const { count } = code
@@ -462,7 +550,7 @@ export class PublicBookingService {
             data: {
               email: code.email,
               codeHash: code.codeHash,
-              expiresAt: code.expiresAt,
+              expiresAt,
               attempts: code.attempts,
               sendCount: code.sendCount,
             },
@@ -521,9 +609,12 @@ export class PublicBookingService {
     });
     if (verified instanceof AppException) throw verified;
     const { hold, code } = verified;
+    this.funnel.codeRight(hold.id);
     const contact = hold.holdContact as unknown as HoldContact;
     // An SMS code confirms the phone, not the email address.
     const emailConfirmed = contact.codeChannel !== 'sms';
+    // "My visits" is keyed by email: sign in only when the code went to that email.
+    const signIn = input.signIn && emailConfirmed;
     const { needsApproval, owedGrosze } = await this.checkGuard(
       hold,
       contact,
@@ -542,19 +633,21 @@ export class PublicBookingService {
         owedGrosze,
         products: input.products,
         promoCode: input.promoCode,
+        // Booked by a client the app is signed in for from this moment on: the session the server
+        // gives with it is what counts, as for a client who signed in first.
+        bookedInApp: signIn && input.clientType === 'mobile',
       });
-      // "My visits" is keyed by email: sign in only when the code went to that email.
-      const clientSession =
-        input.signIn && emailConfirmed
-          ? await createClientSession(tx, {
-              email: contact.email,
-              locale: contact.locale,
-              clientType: 'web',
-              userAgent,
-            })
-          : null;
+      const clientSession = signIn
+        ? await createClientSession(tx, {
+            email: contact.email,
+            locale: contact.locale,
+            clientType: input.clientType,
+            userAgent,
+          })
+        : null;
       return { appointment, clientSession };
     });
+    this.funnel.booked(hold.id, contact.email);
 
     return {
       appointment: this.toPublic(confirmed.appointment),
@@ -600,6 +693,7 @@ export class PublicBookingService {
     const manageToken = generateToken();
 
     const appointment = await this.prisma.$transaction(async (tx) => {
+      await keepAccount(tx, email);
       await tx.appointment.updateMany({
         where: { id: hold.id, status: 'held' },
         data: { locale: input.locale },
@@ -622,6 +716,7 @@ export class PublicBookingService {
       await tx.verificationCode.deleteMany({ where: { appointmentId: hold.id } });
       return confirmed;
     });
+    this.funnel.booked(hold.id, email);
     return {
       appointment: this.toPublic(appointment),
       manageToken,
@@ -654,7 +749,8 @@ export class PublicBookingService {
   }
 
   async getByToken(token: string): Promise<PublicAppointmentResponse> {
-    return this.toPublic(await this.byToken(token));
+    const appointment = await this.byToken(token);
+    return { ...this.toPublic(appointment), ...(await this.plusTax(appointment)) };
   }
 
   /**
@@ -735,39 +831,53 @@ export class PublicBookingService {
   ): Promise<PublicAppointmentResponse> {
     this.assertChangeable(appointment);
     const updated = await this.prisma.$transaction(async (tx) => {
-      const result = await tx.appointment.updateMany({
-        where: { id: appointment.id, status: 'confirmed', version: appointment.version },
-        data: {
-          status: 'cancelled',
-          cancelledAt: new Date(),
-          cancelledBy: 'customer',
-          cancelReason: reason ?? null,
-          version: { increment: 1 },
-        },
-      });
-      if (result.count !== 1) throw tooLate();
-      const version = appointment.version + 1;
-      await this.ledger.settleReservation(tx, appointment, false);
-      const voucherRefundGrosze = await refundVisitVouchers(tx, appointment, null);
-      // The coupons were not used after all: the client gets them back.
-      const couponsReturned = await this.visitCoupons.releaseForVisit(tx, appointment.id);
-      await this.writer.event(tx, appointment.id, 'cancelled', 'customer', null, {
-        reason: reason ?? null,
-        ...(couponsReturned > 0 ? { couponsReturned } : {}),
-        ...(voucherRefundGrosze > 0 ? { voucherRefundGrosze } : {}),
-      });
-      await this.outbox.enqueue(tx, 'client_cancelled', { appointmentId: appointment.id, version });
-      await this.outbox.enqueue(tx, 'salon_client_cancelled', {
-        appointmentId: appointment.id,
-        version,
-        reason: reason ?? null,
-      });
+      await this.cancelIn(tx, appointment, reason);
       return tx.appointment.findUniqueOrThrow({
         where: { id: appointment.id },
         include: { location: locationWithMenu, service: true, staff: true },
       });
     });
     return this.toPublic(updated);
+  }
+
+  /**
+   * The client's cancellation itself, inside the caller's transaction and whatever the salon's
+   * deadline is: a client who deletes their account leaves every visit that has not started.
+   */
+  async cancelIn(
+    tx: Prisma.TransactionClient,
+    appointment: Appointment & { location: Location },
+    reason: string | undefined,
+    accountDeleted = false,
+  ): Promise<void> {
+    const result = await tx.appointment.updateMany({
+      where: { id: appointment.id, status: 'confirmed', version: appointment.version },
+      data: {
+        status: 'cancelled',
+        cancelledAt: new Date(),
+        cancelledBy: 'customer',
+        cancelReason: reason ?? null,
+        version: { increment: 1 },
+      },
+    });
+    if (result.count !== 1) throw tooLate();
+    const version = appointment.version + 1;
+    await this.ledger.settleReservation(tx, appointment, false);
+    const voucherRefundGrosze = await refundVisitVouchers(tx, appointment, null);
+    // The coupons were not used after all: the client gets them back.
+    const couponsReturned = await this.visitCoupons.releaseForVisit(tx, appointment.id);
+    await this.writer.event(tx, appointment.id, 'cancelled', 'customer', null, {
+      reason: reason ?? null,
+      ...(couponsReturned > 0 ? { couponsReturned } : {}),
+      ...(voucherRefundGrosze > 0 ? { voucherRefundGrosze } : {}),
+    });
+    await this.outbox.enqueue(tx, 'client_cancelled', { appointmentId: appointment.id, version });
+    await this.outbox.enqueue(tx, 'salon_client_cancelled', {
+      appointmentId: appointment.id,
+      version,
+      reason: reason ?? null,
+      ...(accountDeleted ? { accountDeleted } : {}),
+    });
   }
 
   /** Moves to another free time on behalf of the client, until the salon's deadline. */
@@ -954,6 +1064,10 @@ export class PublicBookingService {
         ? { name, phone: contact.phone, locale: contact.locale, ...wishes }
         : {},
     });
+    if (emailConfirmed) {
+      await this.bans.putOnCard(tx, customer);
+      await this.endWaiting(tx, hold, contact.email);
+    }
     await tx.consentRecord.createMany({
       data: [
         {
@@ -1025,6 +1139,45 @@ export class PublicBookingService {
     return { ...appointment, chosenProducts };
   }
 
+  /**
+   * The client booked what they were waiting for (this service and day, a time and a specialist
+   * that suit the entry): the entry is done and a time held for it goes back. An entry for other
+   * hours or another specialist waits on.
+   */
+  private async endWaiting(
+    tx: Prisma.TransactionClient,
+    visit: Appointment & { location: Location },
+    email: string,
+  ): Promise<void> {
+    const { date, time } = instantToLocal(visit.startAt.getTime(), visit.location.timezone);
+    const entries = await tx.waitlistEntry.findMany({
+      where: {
+        locationId: visit.locationId,
+        serviceId: visit.serviceId,
+        email: sameText(email),
+        date: new Date(`${date}T00:00:00Z`),
+        status: { in: ['waiting', 'notified', 'offered'] },
+        OR: [{ staffId: null }, { staffId: visit.staffId }],
+      },
+    });
+    const minutes = (visit.endAt.getTime() - visit.startAt.getTime()) / MINUTE_MS;
+    for (const entry of entries) {
+      // Taking an offer marks its own entry.
+      if (entry.offerAppointmentId === visit.id || !inWindow(entry, [{ time }], minutes).length)
+        continue;
+      const [done] = await tx.waitlistEntry.updateManyAndReturn({
+        where: { id: entry.id, status: { in: ['waiting', 'notified', 'offered'] } },
+        data: { status: 'booked' },
+        select: { offerAppointmentId: true },
+      });
+      if (done?.offerAppointmentId)
+        await tx.appointment.updateMany({
+          where: { id: done.offerAppointmentId, status: 'held' },
+          data: { status: 'expired' },
+        });
+    }
+  }
+
   /** Writes one hold for `staffId` at `start` at that specialist's price; SLOT_TAKEN if not free. */
   private async placeHold(
     location: Location,
@@ -1056,12 +1209,24 @@ export class PublicBookingService {
       bookedOnlineAt: Date.now(),
     });
     const created = await this.writer.write(staffId, times, async (tx) => {
+      let holdExtensions = 0;
       if (hold.previousId) {
-        const released = await tx.appointment.updateMany({
+        const [released] = await tx.appointment.updateManyAndReturn({
           where: { id: hold.previousId, locationId: location.id, status: 'held' },
           data: { status: 'expired' },
+          select: { staffId: true, startAt: true, blockedUntil: true, holdExtensions: true },
         });
-        if (!released.count) throw holdExpired();
+        if (!released) throw holdExpired();
+        // The same specialist's same time held anew is an extension too, by another way.
+        if (
+          released.staffId === staffId &&
+          released.startAt < times.blockedUntil &&
+          released.blockedUntil > times.startAt
+        ) {
+          // Thrown inside the transaction: the previous hold stays as it was.
+          if (released.holdExtensions >= MAX_HOLD_EXTENSIONS) throw heldTooLong();
+          holdExtensions = released.holdExtensions + 1;
+        }
       }
       return tx.appointment.create({
         data: {
@@ -1074,6 +1239,7 @@ export class PublicBookingService {
           ...times,
           holdExpiresAt: hold.expiresAt,
           holdTokenHash: hold.holdTokenHash,
+          holdExtensions,
           ...(hold.holdContact
             ? { holdContact: hold.holdContact as unknown as Prisma.InputJsonValue }
             : {}),
@@ -1124,6 +1290,7 @@ export class PublicBookingService {
     payNoticeAccepted: boolean | null,
   ): Promise<{ needsApproval: boolean; owedGrosze: number | null }> {
     const organizationId = hold.location.organizationId;
+    const ban = emailConfirmed ? await this.keptBan(organizationId, contact.email) : null;
     const customers = await this.prisma.customer.findMany({
       where: {
         organizationId,
@@ -1138,12 +1305,13 @@ export class PublicBookingService {
       mark = await this.guard.check(hold.locationId, customer.id);
       if (mark) break;
     }
-    if (!mark) return { needsApproval: false, owedGrosze: null };
-    if (mark.action === 'approval') return { needsApproval: true, owedGrosze: null };
-    if (mark.action === 'prepay' && payNoticeAccepted) {
+    if (!mark && !ban) return { needsApproval: false, owedGrosze: null };
+    if ((mark?.action ?? ban?.rule) === 'approval')
+      return { needsApproval: true, owedGrosze: null };
+    if (mark?.action === 'prepay' && payNoticeAccepted) {
       return { needsApproval: false, owedGrosze: mark.noShowAmountGrosze };
     }
-    if (mark.action === 'prepay' && payNoticeAccepted === false)
+    if (mark?.action === 'prepay' && payNoticeAccepted === false)
       throw payFirst(mark, hold, emailConfirmed);
     await this.prisma.appointment.updateMany({
       where: {
@@ -1154,7 +1322,8 @@ export class PublicBookingService {
       },
       data: { status: 'expired' },
     });
-    if (mark.action === 'phone_only') {
+    this.funnel.released(hold.id);
+    if (!mark || mark.action === 'phone_only') {
       throw new AppException(
         HttpStatus.FORBIDDEN,
         'BOOKING_PHONE_ONLY',
@@ -1162,6 +1331,23 @@ export class PublicBookingService {
       );
     }
     throw payFirst(mark, hold, emailConfirmed);
+  }
+
+  /**
+   * The salon's ban from before this client deleted their account. When the salon has a card with
+   * the e-mail already, the ban moves onto it first, so that it can be seen and lifted there.
+   */
+  private async keptBan(organizationId: string, email: string) {
+    const ban = await this.bans.find(organizationId, email);
+    if (!ban) return null;
+    return this.prisma.$transaction(async (tx) => {
+      const card = await tx.customer.findUnique({
+        where: { organizationId_email: { organizationId, email } },
+      });
+      if (!card) return ban;
+      await this.bans.putOnCard(tx, card);
+      return null;
+    });
   }
 
   /** Share one budget across preview, confirmation and later application. */
@@ -1194,10 +1380,12 @@ export class PublicBookingService {
     };
   }
 
-  private async lockHold(tx: Prisma.TransactionClient, id: string) {
+  /** Locks a live hold and returns when it ends. */
+  private async lockHold(tx: Prisma.TransactionClient, id: string): Promise<Date> {
     const [hold] = await tx.$queryRaw<{ hold_expires_at: Date | null }[]>`
       SELECT hold_expires_at FROM appointment WHERE id = ${id}::uuid AND status = 'held' FOR UPDATE`;
     if (!hold?.hold_expires_at || hold.hold_expires_at.getTime() <= Date.now()) throw holdExpired();
+    return hold.hold_expires_at;
   }
 
   private async activeHold(
@@ -1249,26 +1437,19 @@ export class PublicBookingService {
     }
   }
 
-  /** Order candidates so the least busy staff member that day is tried first. */
+  /**
+   * Order candidates so the least busy specialist of the salon's day is tried first: by the part of
+   * their working time that is taken, not by the number of visits. Equal ones keep the salon's order.
+   */
   private async leastBusyFirst(
     staffIds: string[],
     location: Location,
     start: number,
+    excludeAppointmentId?: string,
   ): Promise<string[]> {
     if (staffIds.length <= 1) return staffIds;
-    const dayStart = new Date(start - 12 * 60 * MINUTE_MS);
-    const dayEnd = new Date(start + 12 * 60 * MINUTE_MS);
-    const counts = await this.prisma.appointment.groupBy({
-      by: ['staffId'],
-      where: {
-        locationId: location.id,
-        staffId: { in: staffIds },
-        status: 'confirmed',
-        startAt: { gte: dayStart, lt: dayEnd },
-      },
-      _count: { _all: true },
-    });
-    const load = new Map(counts.map((c) => [c.staffId, c._count._all]));
+    const { date } = instantToLocal(start, location.timezone);
+    const load = await this.availability.dayLoad(location, staffIds, date, excludeAppointmentId);
     return [...staffIds].sort((a, b) => (load.get(a) ?? 0) - (load.get(b) ?? 0));
   }
 
@@ -1282,6 +1463,12 @@ export class PublicBookingService {
     await this.outbox.enqueue(tx, clientKind, payload);
     await this.outbox.enqueue(tx, salonKind, payload);
     await this.outbox.enqueueReminder(tx, appointment);
+  }
+
+  /** "Plus tax" beside the price of an upcoming visit; nothing outside the USA. */
+  async plusTax(a: Pick<Appointment, 'status'> & { location: Location }) {
+    const taxed = a.status === 'confirmed' && (await plusTax(this.prisma, a.location)).services;
+    return taxed ? { plusTax: true as const } : {};
   }
 
   toPublic(
@@ -1317,7 +1504,9 @@ export class PublicBookingService {
         addressLine: a.location.addressLine,
         city: a.location.city,
         postalCode: a.location.postalCode,
+        state: a.location.state,
         phone: a.location.phone,
+        brandColor: a.location.brandColor,
       },
       changeableUntil: new Date(until).toISOString(),
       canChange: a.status === 'confirmed' && Date.now() < until,

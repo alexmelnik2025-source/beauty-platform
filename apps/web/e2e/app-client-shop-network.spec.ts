@@ -3,7 +3,7 @@ import { cartText } from '../../mobile-client/src/shop';
 import { visitProductsWords } from '../../mobile-client/src/screens/visitProductsWords';
 import { productCount } from '../../mobile-client/src/screens/marketWords';
 import { enlargeText, expectFits } from './app-audit-client-fixture';
-import { openClientTab } from './client-tabs';
+import { openClientTab, putAside } from './client-tabs';
 import {
   recentMarketSalons,
   openSalonProductFromMarket,
@@ -258,6 +258,7 @@ test('used products stay visible after disconnection and can be put aside for th
   await page.getByRole('tab', { name: 'Minione' }).click();
   await page.getByRole('button', { name: /Strzyżenie, Studio/ }).click();
   const card = page.getByRole('region', { name: pl.visitProducts.usedTitle });
+  await putAside(card, 'Serum').click();
   await doubleTap(
     card.getByRole('button', { name: pl.visitProducts.saveForNext + ': Serum' }),
     () => writes,

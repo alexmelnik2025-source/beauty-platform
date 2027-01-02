@@ -4,6 +4,7 @@ import { expect, test, type Route } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { auditLocales, enlargeText, expectFits } from './app-audit-client-fixture';
 import { serveApp } from './mobile-app';
+import { mockSalonNames, searchFor } from './salon-search';
 
 const salon = {
   name: 'Studio Sfera',
@@ -58,6 +59,7 @@ for (const locale of auditLocales) {
       page,
     }) => {
       const t = DICTIONARIES[locale];
+      await mockSalonNames(page);
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       const base = '**/v1/public/locations/' + salon.slug;
       await page.route('https://tile.openstreetmap.org/**', (route) =>
@@ -159,9 +161,9 @@ for (const locale of auditLocales) {
         await expectFits(page.getByText(t.catalog.openNowEmpty, { exact: true }));
         await button(t.catalog.openNow + ' ×').click();
         const search = page.getByRole('searchbox', { name: t.catalog.search, exact: true });
-        await search.fill('missing salon');
+        await searchFor(search, 'missing salon');
         await expect(page.getByText(t.catalog.noMatch, { exact: true })).toBeVisible();
-        await search.fill(salon.name);
+        await searchFor(search, salon.name);
         const card = page.getByRole('article', { name: salon.name });
         await expectFits(card.getByRole('button', { name: t.catalog.open }));
         await button(t.catalog.viewMap).click();

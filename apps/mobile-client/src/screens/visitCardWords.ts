@@ -1,4 +1,5 @@
 import type { Locale } from '../api';
+import { americanWords } from '../us';
 
 const missingStaffName = {
   pl: 'Brak imienia mistrza',
@@ -190,20 +191,23 @@ export const visitCardWords = {
     unsaved: 'Enregistrer les modifications ?',
     discard: 'Ne pas enregistrer',
   },
-  es: {
-    updated: 'Datos actuales de la cita',
-    route: 'Ruta',
-    call: 'Llamar',
-    calendar: 'Calendario',
-    changeUntil: 'Cambiar o cancelar hasta el {when}',
-    payment: 'Pago',
-    toPay: 'A pagar en el salón',
-    wishes: 'Preferencias',
-    add: 'Añadir',
-    save: 'Guardar',
-    unsaved: '¿Guardar los cambios?',
-    discard: 'No guardar',
-  },
+  es: americanWords(
+    {
+      updated: 'Datos actuales de la cita',
+      route: 'Ruta',
+      call: 'Llamar',
+      calendar: 'Calendario',
+      changeUntil: 'Cambiar o cancelar hasta el {when}',
+      payment: 'Pago',
+      toPay: 'A pagar en el salón',
+      wishes: 'Preferencias',
+      add: 'Añadir',
+      save: 'Guardar',
+      unsaved: '¿Guardar los cambios?',
+      discard: 'No guardar',
+    },
+    { add: 'Agregar' },
+  ),
   it: {
     updated: 'Dati aggiornati dell’appuntamento',
     route: 'Percorso',
@@ -337,7 +341,7 @@ export const visitCardWords = {
     calendar: 'U kalendar',
     changeUntil: 'Promjena ili otkazivanje do {when}',
     payment: 'Plaćanje',
-    toPay: 'Za platiti u salonu',
+    toPay: 'Za plaćanje u salonu',
     wishes: 'Želje',
     add: 'Dodaj',
     save: 'Spremi',

@@ -255,6 +255,12 @@ export const visitProductsSchema = responseSchema(
   'VisitProducts',
   z.strictObject({
     currency: z.string(),
+    plusTax: z
+      .literal(true)
+      .optional()
+      .describe(
+        'Salon in the USA, products not paid for yet: sales tax will be added to them when paying ("plus tax")',
+      ),
     canChange: z
       .boolean()
       .describe('The visit is still ahead and confirmed: products may be added or taken back'),

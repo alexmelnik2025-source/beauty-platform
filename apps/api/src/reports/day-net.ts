@@ -66,6 +66,21 @@ export function allocate(total: number, weights: number[]): number[] {
   return parts;
 }
 
+/** The product tax of every bill, split over its lines by their amounts. */
+export function splitTax(lines: { bill: string; tax: number; amount: number }[]): number[] {
+  const bills = new Map<string, number[]>();
+  lines.forEach(({ bill }, i) => bills.set(bill, [...(bills.get(bill) ?? []), i]));
+  const result = lines.map(() => 0);
+  for (const own of bills.values()) {
+    const parts = allocate(
+      lines[own[0]!]!.tax,
+      own.map((i) => lines[i]!.amount),
+    );
+    own.forEach((i, n) => (result[i] = parts[n]!));
+  }
+  return result;
+}
+
 /** Only the methods used, most money first; "unknown" comes last. */
 export const paymentList = (payments: Map<Method, number>) =>
   [...payments]
@@ -116,6 +131,7 @@ export function dayNet(
     deliveryFees: number;
     monthTopUp: number;
     payments: Map<Method, number>;
+    salesTax?: number;
   },
   rules: DayRules,
   lines: DayLine[],
@@ -191,5 +207,6 @@ export function dayNet(
     tipsGrosze: day.tips,
     vouchersSoldGrosze: day.vouchersSold,
     deliveryFeesGrosze: day.deliveryFees,
+    ...(day.salesTax !== undefined ? { salesTaxGrosze: day.salesTax } : {}),
   };
 }

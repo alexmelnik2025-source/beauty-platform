@@ -15,6 +15,7 @@ const notification = (id: string, data = { appointmentId: id } as Record<string,
   notification: { request: { identifier: id, content: { data } } },
 });
 
+jest.mock('../src/screens/home/HomeVisit', () => ({ HomeVisit: () => null }));
 jest.mock('expo-notifications', () => ({
   getLastNotificationResponse: () => mockInitial,
   clearLastNotificationResponse: () => {
@@ -52,6 +53,7 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('../src/storage', () => ({
   tokenStore: { get: jest.fn(), set: async () => {} },
   recentSalonsStore: { get: async () => [] },
+  searchHistoryStore: { get: async () => [], clear: async () => undefined },
 }));
 jest.mock('../src/ui', () => ({
   colors: {},

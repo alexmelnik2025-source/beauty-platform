@@ -1,3 +1,4 @@
+import { intlLocale } from '../american';
 import { FormGroup, FormScrollView as ScrollView } from '../FormScrollView';
 import { onReadRetry, OfflineError } from '../network';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
@@ -14,7 +15,6 @@ import {
   View,
 } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type Location } from '../api';
-import { INTL_LOCALE } from '../day';
 import { errorText } from '../errors';
 
 import { fill, type Dictionary } from '../i18n';
@@ -38,6 +38,7 @@ import { Button, colors, ErrorText, Heading, Pressable, switchTouchTarget } from
 import { locationCache } from '../salonReadCache';
 import type { SalonChoice } from './SalonsScreen';
 import { LoadingSkeleton, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
+import { themedStyles } from '../theme';
 
 // Ignore stale previews when the draft changes or the sheet closes.
 export class MessagePreviewRequests {
@@ -61,11 +62,11 @@ type MessageEdits = Partial<MessagesForm> & { customText?: boolean };
 type MessageRow = NotificationKind | 'hold';
 type FieldError = MessagesProblem | 'emptyText';
 
-const switchColors = {
-  trackColor: { true: colors.ink, false: colors.line },
-  thumbColor: colors.card,
-  ...Platform.select({ web: { activeThumbColor: colors.card } }),
-};
+const switchColors = (on: boolean) => ({
+  trackColor: { true: colors.accent, false: colors.line },
+  thumbColor: on ? colors.onAccent : colors.knob,
+  ...Platform.select({ web: { activeThumbColor: colors.onAccent } }),
+});
 const switches = {
   days: 'reminderDaysOn',
   hours: 'reminderHoursBefore',
@@ -321,7 +322,7 @@ export function MessagesScreen(props: {
             style={switchTouchTarget}
             value={!!enabled}
             disabled={busy}
-            {...switchColors}
+            {...switchColors(!!enabled)}
             onValueChange={() => {
               if (enabled) void save({ ...savedForm!, [key]: kind === 'hours' ? 0 : false });
               else open();
@@ -631,7 +632,7 @@ export function MessagesScreen(props: {
                             if (invalidText) setFieldError(null);
                             edit({ customText: enabled });
                           }}
-                          {...switchColors}
+                          {...switchColors(customTextEnabled)}
                         />
                       </View>
                       {customTextEnabled && (
@@ -771,7 +772,7 @@ function Letter({
   if ((text && text.length > 500) || (paused && !letter && kind !== 'birthday')) return null;
   const example = kind === 'birthday' ? birthdayExampleDates(form, sendDaysBefore) : null;
   const dayMonth = (date: Date) =>
-    new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+    new Intl.DateTimeFormat(intlLocale(locale), {
       timeZone: 'UTC',
       day: 'numeric',
       month: 'long',
@@ -807,7 +808,9 @@ function Letter({
           <Text role="heading" style={styles.title}>
             {letter.subject}
           </Text>
-          <Text selectable>{letter.text}</Text>
+          <Text style={{ color: colors.text }} selectable>
+            {letter.text}
+          </Text>
         </>
       ) : error ? (
         <>
@@ -815,7 +818,7 @@ function Letter({
           <Button label={t.retry} kind="link" onPress={() => setRetry(retry + 1)} />
         </>
       ) : (
-        <Text>{t.loading}</Text>
+        <Text style={{ color: colors.text }}>{t.loading}</Text>
       )}
     </View>
   );
@@ -831,12 +834,12 @@ function Chip(props: { label: string; on: boolean; onPress: () => void }) {
       onPress={props.onPress}
       style={[styles.chip, props.on && styles.chipOn]}
     >
-      <Text style={[styles.chipText, props.on && { color: '#fff' }]}>{props.label}</Text>
+      <Text style={[styles.chipText, props.on && { color: colors.onAccent }]}>{props.label}</Text>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay },
   sheet: {
     maxHeight: '90%',
@@ -882,7 +885,7 @@ const styles = StyleSheet.create({
   switchLabel: { flex: 1, minWidth: 0, fontSize: 15, color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
   small: { color: colors.muted, fontSize: 13 },
-  info: { color: '#2e7d32', fontSize: 15 },
+  info: { color: colors.success, fontSize: 15 },
   input: {
     minHeight: 44,
     minWidth: 44,
@@ -915,6 +918,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { maxWidth: '100%', fontSize: 15, color: colors.ink },
-});
+}));

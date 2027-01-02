@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 export const statementLabels = {
   pl: {
     title: 'Moje rozliczenie',
@@ -82,9 +83,9 @@ export const statementLabels = {
     visits: 'Rendez-vous',
     revenue: 'Recettes des prestations',
     commission: 'Commission',
-    commissionPercent: 'Commission ({percent}%)',
+    commissionPercent: 'Commission ({percent} %)',
     products: 'Produits vendus',
-    productCommission: 'Commission sur produits ({percent}%)',
+    productCommission: 'Commission sur produits ({percent} %)',
     tips: 'Pourboires',
     payout: 'À verser',
     empty: 'Aucun rendez-vous ce mois-ci',
@@ -95,11 +96,11 @@ export const statementLabels = {
     visits: 'Citas',
     revenue: 'Ingresos por servicios',
     commission: 'Comisión',
-    commissionPercent: 'Comisión ({percent}%)',
+    commissionPercent: 'Comisión ({percent} %)',
     products: 'Productos vendidos',
-    productCommission: 'Comisión de productos ({percent}%)',
+    productCommission: 'Comisión de productos ({percent} %)',
     tips: 'Propinas',
-    payout: 'Por pagar',
+    payout: 'A cobrar',
     empty: 'No hay citas este mes',
     denied: 'Sin acceso a la liquidación.',
   },
@@ -312,3 +313,11 @@ export const statementLabels = {
     denied: 'Nincs hozzáférése az elszámoláshoz.',
   },
 };
+
+speakAmerican(statementLabels, {
+  en: {
+    visits: 'Appointments',
+    payout: 'Payout',
+    empty: 'No appointments this month.',
+  },
+});

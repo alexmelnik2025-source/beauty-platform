@@ -1,33 +1,15 @@
 import { z } from 'zod';
 import { publicAppointmentSchema } from '../booking/public-booking.responses';
-import { localeSchema } from '../common/enums.schemas';
+import { visitTaxFields } from '../reports/sales-tax';
 import { responseSchema } from '../common/openapi';
+import { clientPersonSchema } from './person.responses';
+
+export { clientPersonSchema, type PersonResponse } from './person.responses';
 
 export const visitBonusSchema = responseSchema(
   'VisitBonus',
   z.strictObject({ availableGrosze: z.number().int() }),
 );
-
-export const clientPersonSchema = responseSchema(
-  'ClientPerson',
-  z.strictObject({
-    id: z.string(),
-    email: z.string(),
-    locale: localeSchema,
-    receiveVisitSummary: z
-      .boolean()
-      .describe(
-        '«Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push)',
-      ),
-    birthday: z
-      .string()
-      .nullable()
-      .describe(
-        '"Mój dzień urodzin": the day and month the client typed ("MM-DD", no year); null = not given',
-      ),
-  }),
-);
-export type PersonResponse = z.infer<typeof clientPersonSchema>;
 
 /** Task 180d: what the booking form fills in for a signed-in client. */
 export const clientContactSchema = responseSchema(
@@ -109,6 +91,30 @@ export const clientAppointmentSchema = responseSchema(
       })
       .optional()
       .describe('Of a completed and paid visit (not in lists), from the salon’s ledger'),
+    receipt: z
+      .strictObject({
+        items: z
+          .array(
+            z.strictObject({
+              name: z.string(),
+              quantity: z.number().int(),
+              amountGrosze: z.number().int().describe('Quantity × price, before discounts'),
+            }),
+          )
+          .describe('Services, then products'),
+        discountGrosze: z.number().int().describe('Discounts; 0 = none'),
+        bonusGrosze: z.number().int().describe('Paid with salon bonuses; 0 = none'),
+        subtotalGrosze: z.number().int().describe('Items − discounts − bonuses, without tax'),
+        ...visitTaxFields,
+        tipGrosze: z.number().int(),
+        totalGrosze: z.number().int().describe('Subtotal + sales tax + tip, also with vouchers'),
+        method: z
+          .string()
+          .nullable()
+          .describe('cash, card, blik, transfer, other, mixed or voucher; null = not said'),
+      })
+      .optional()
+      .describe('Only from a salon in the USA, of a completed and paid visit (not in lists)'),
     canRate: z
       .boolean()
       .describe(

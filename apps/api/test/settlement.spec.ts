@@ -513,7 +513,7 @@ describe('CO3', () => {
     ] as const) {
       for (const row of rows) {
         const message = pushMessage(locale, row);
-        expect(message.title + ' ' + message.body).not.toMatch(/\{|GESTALT|undefined/);
+        expect(message.title + ' ' + message.body).not.toMatch(/\{|GESTALT|VIBNI|undefined/);
         expect(message.url).toBe(`/${locale}/app/calendar?date=${date}`);
       }
     }

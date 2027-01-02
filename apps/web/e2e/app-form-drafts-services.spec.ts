@@ -57,6 +57,8 @@ test.beforeEach(async ({ page }) => {
           locationId: route.request().url().split('/').at(-2)!,
           userId: 'owner',
           displayName: 'Anna',
+          handle: 'anna',
+          skills: [],
           active: true,
           sortOrder: 0,
           bio: null,

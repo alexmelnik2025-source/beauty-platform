@@ -10,6 +10,7 @@ import {
 import { freshAddress } from './addresses';
 import { listTo, textOf, waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { searchFor } from './salon-search';
 
 /**
  * Task Q3 in the client app: a visit with a product put aside is cancelled; its card in "Moje
@@ -232,14 +233,17 @@ test('"Przenieść produkty na nowy termin?" in the client app (task Q3)', async
       .getByRole('tabpanel', { name: 'Główna' })
       .getByRole('button', { name: 'Szukaj salonów i usług', exact: true })
       .click();
-    await app.getByLabel(searchLabel, { exact: true }).fill(SALON);
+    await searchFor(app.getByLabel(searchLabel, { exact: true }), SALON);
     const salonCard = app.getByRole('article', { name: SALON });
     const status = salonCard.getByLabel(/^(Otwarte|Zamknięte)/);
     await expectLargeTextToFit(status);
+    // The filter of all salons, not of a search by name.
+    await searchFor(app.getByLabel(searchLabel, { exact: true }), '');
     await app.getByTestId('catalog-filters').click();
     const openFilter = app.getByRole('button', { name: /^Otwarte teraz/ });
     await expectTouchTarget(openFilter);
     await app.getByRole('button', { name: /^Pokaż wyniki/ }).click();
+    await searchFor(app.getByLabel(searchLabel, { exact: true }), SALON);
     await salonCard.getByRole('button', { name: 'Zobacz salon' }).click();
     await app.getByRole('tab', { name: 'O salonie', exact: true }).click();
     const showQr = app.getByRole('button', { name: 'Pokaż kod QR' });

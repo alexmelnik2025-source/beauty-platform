@@ -1,3 +1,4 @@
+import { lookWords } from '../src/locales/lookWords';
 import { expect, it } from 'vitest';
 import * as menu from '../src/businessMenu';
 import { pl } from '../src/locales/pl';
@@ -8,7 +9,7 @@ function sections(
   hasProfile: boolean,
 ) {
   return menu
-    .businessMenuSections(pl, menu.businessMenuAccess(role, grants), hasProfile)
+    .businessMenuSections(pl, menu.businessMenuAccess(role, grants), hasProfile, lookWords.pl)
     .map((rows) => rows.map(({ id }) => id));
 }
 
@@ -19,7 +20,14 @@ it('keeps specialist grouping private to the menu module', () => {
 it.each(['owner', 'manager'] as const)('keeps the %s menu independent of staff grants', (role) => {
   for (const grants of [undefined, null, {}, { manageTeam: false, viewReports: false }]) {
     expect(sections(role, grants, false)).toEqual([
-      ['team', 'services', 'guard', ...(role === 'owner' ? ['history'] : []), 'settings'],
+      [
+        'team',
+        'services',
+        'guard',
+        ...(role === 'owner' ? ['history', 'brand'] : []),
+        'look',
+        'settings',
+      ],
       ['messages', 'waitlist', 'reviews', 'happy', 'vouchers', 'loyalty', 'reports', 'orders'],
     ]);
   }

@@ -1,3 +1,4 @@
+import { clockText, hourText } from './american';
 import { useRef, useState, useLayoutEffect, type ComponentRef } from 'react';
 import { Platform, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { colors, Button, Pressable } from './ui';
@@ -9,12 +10,16 @@ function Wheel({
   field,
   value,
   label,
+  text = (n) => String(n).padStart(2, '0'),
+  spoken = String,
   onChange,
 }: {
   values: number[];
   field: string;
   value: number;
   label: string;
+  text?: (n: number) => string;
+  spoken?: (n: number) => string;
   onChange: (v: number) => void;
 }) {
   const { fontScale } = useWindowDimensions();
@@ -102,7 +107,7 @@ function Wheel({
             <Pressable
               key={n}
               accessibilityRole="button"
-              accessibilityLabel={label + ' ' + n}
+              accessibilityLabel={label + ' ' + spoken(n)}
               accessibilityState={{ selected: n === value }}
               aria-pressed={n === value}
               onPress={() => {
@@ -112,8 +117,8 @@ function Wheel({
               }}
               style={{ height: row, alignItems: 'center', justifyContent: 'center' }}
             >
-              <Text style={{ fontWeight: n === value ? '700' : '400' }}>
-                {String(n).padStart(2, '0')}
+              <Text style={{ color: colors.text, fontWeight: n === value ? '700' : '400' }}>
+                {text(n)}
               </Text>
             </Pressable>
           ))}
@@ -151,6 +156,8 @@ export function TimeWheels({
         label={t.touch.hours}
         values={Array.from({ length: end ? 25 : 24 }, (_, i) => i)}
         value={hour}
+        text={(n) => hourText(n, String(n).padStart(2, '0'))}
+        spoken={(n) => hourText(n, String(n))}
         onChange={(n) => onChange(clock(n * 60 + (n === 24 ? 0 : minute)))}
       />
       <Wheel
@@ -189,7 +196,7 @@ export function CalendarTimePicker({
     if (!times.includes(total)) times.push(total);
     return (
       <View>
-        <Text>{label}</Text>
+        <Text style={{ color: colors.text }}>{label}</Text>
         <select
           aria-label={label}
           value={value}
@@ -201,7 +208,7 @@ export function CalendarTimePicker({
             .sort((a, b) => a - b)
             .map((n) => (
               <option key={n} value={clock(n)}>
-                {clock(n)}
+                {clockText(clock(n))}
               </option>
             ))}
         </select>
@@ -211,7 +218,7 @@ export function CalendarTimePicker({
   return (
     <View>
       <Button
-        label={label + ' · ' + value}
+        label={label + ' · ' + clockText(value)}
         kind="secondary"
         expanded={open && !disabled}
         disabled={disabled}

@@ -150,7 +150,7 @@ const HEADERS = {
       'Iš viso arbatpinigių',
       'Vidutinis įvertinimas',
       'Iš viso nuolaidų',
-      'Iš viso už produktus',
+      'Iš viso už prekes',
       'Pastaba',
     ],
     yes: 'taip',

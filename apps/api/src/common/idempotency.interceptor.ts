@@ -25,7 +25,13 @@ const TTL_MS = 24 * 60 * 60 * 1000;
  * one per user action; if the connection drops and the request is retried with the
  * same key, the stored response is returned instead of doing the action twice.
  */
-export const Idempotent = (): MethodDecorator => SetMetadata(IDEMPOTENT, true);
+export const Idempotent = (options: IdempotentOptions = {}): MethodDecorator =>
+  SetMetadata(IDEMPOTENT, options);
+
+interface IdempotentOptions {
+  /** A secret in the answer: given once, never stored, so a repeated request comes without it. */
+  once?: string;
+}
 
 @Injectable()
 export class IdempotencyInterceptor implements NestInterceptor {
@@ -37,14 +43,23 @@ export class IdempotencyInterceptor implements NestInterceptor {
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
-    if (!this.reflector.get<boolean>(IDEMPOTENT, context.getHandler())) return next.handle();
+    const options = this.reflector.get<IdempotentOptions | undefined>(
+      IDEMPOTENT,
+      context.getHandler(),
+    );
+    if (!options) return next.handle();
     const request = context.switchToHttp().getRequest<AppRequest>();
     const key = request.header('idempotency-key');
     if (!key) return next.handle();
-    return from(this.handle(request, key, next));
+    return from(this.handle(request, key, next, options));
   }
 
-  private async handle(request: AppRequest, key: string, next: CallHandler): Promise<unknown> {
+  private async handle(
+    request: AppRequest,
+    key: string,
+    next: CallHandler,
+    options: IdempotentOptions,
+  ): Promise<unknown> {
     if (!IDEMPOTENCY_KEY.test(key)) {
       throw new AppException(
         HttpStatus.BAD_REQUEST,
@@ -72,7 +87,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
         skipDuplicates: true,
         select: { id: true },
       });
-      if (claim) return this.execute(claim.id, next);
+      if (claim) return this.execute(claim.id, next, options);
 
       const existing = await keys.findUnique({ where: { scope_key: { scope, key } } });
       if (!existing || existing.expiresAt.getTime() <= Date.now()) continue;
@@ -100,7 +115,11 @@ export class IdempotencyInterceptor implements NestInterceptor {
     );
   }
 
-  private async execute(id: string, next: CallHandler): Promise<unknown> {
+  private async execute(
+    id: string,
+    next: CallHandler,
+    { once }: IdempotentOptions,
+  ): Promise<unknown> {
     const keys = this.prisma.idempotencyKey;
     // Only unfinished requests have a short lease. Renew it for slow handlers.
     // The row id changes when the lease is reclaimed, so a late worker cannot
@@ -125,13 +144,18 @@ export class IdempotencyInterceptor implements NestInterceptor {
 
     // The handler has already succeeded. Only the response write is safe to retry.
     const expiresAt = new Date(Date.now() + TTL_MS);
+    let stored = body;
+    if (once && body && typeof body === 'object') {
+      const { [once]: _secret, ...rest } = body as Record<string, unknown>;
+      stored = rest;
+    }
     const save = () =>
       keys.update({
         where: { id },
         data: {
           completed: true,
           expiresAt,
-          responseBody: body == null ? Prisma.JsonNull : (body as Prisma.InputJsonValue),
+          responseBody: stored == null ? Prisma.JsonNull : (stored as Prisma.InputJsonValue),
         },
       });
     try {

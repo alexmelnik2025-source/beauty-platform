@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 /** How the VAT settings name what they apply to. */
 export const dayMoneyWords = {
   ru: {
@@ -105,3 +106,12 @@ export const dayMoneyWords = {
     products: 'Kozmetikumok',
   },
 };
+
+speakAmerican(dayMoneyWords, {
+  en: {
+    products: 'Products',
+  },
+  es: {
+    products: 'Productos',
+  },
+});

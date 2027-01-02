@@ -8,6 +8,7 @@ import { Button, colors, Heading, switchTouchTarget } from '../../ui';
 import { marketWords, productCount } from '../marketWords';
 import { priceSelection, type priceRange, type Filters } from './catalog';
 import { PriceRange } from './PriceRange';
+import { switchPaint } from '../../theme';
 
 export function FilterScreen(props: {
   locale: Locale;
@@ -69,7 +70,9 @@ export function FilterScreen(props: {
             gap: 8,
           }}
         >
-          <Text style={[{ maxWidth: '100%', fontSize: 16 }, !large && { flex: 1 }]}>
+          <Text
+            style={[{ color: colors.plain, maxWidth: '100%', fontSize: 16 }, !large && { flex: 1 }]}
+          >
             {words.available}
           </Text>
           <Switch
@@ -77,13 +80,14 @@ export function FilterScreen(props: {
             style={switchTouchTarget}
             trackColor={{ true: colors.ink, false: colors.line }}
             thumbColor={colors.card}
+            {...switchPaint(colors, !!draft.available)}
             value={!!draft.available}
             onValueChange={(available) => setDraft({ ...draft, available })}
           />
         </View>
         {range && (
           <View style={{ gap: 6 }}>
-            <Text style={{ fontSize: 16 }}>{words.price}</Text>
+            <Text style={{ color: colors.plain, fontSize: 16 }}>{words.price}</Text>
             <PriceRange
               range={range}
               locale={locale}

@@ -187,6 +187,10 @@ describe('waiting list', () => {
       .expect(202);
     const code = ctx.mail.lastTo(ANNA)?.text.match(/\b(\d{6})\b/)?.[1];
     await ctx.http().post(`${path}/confirm`).send({ holdToken: hold.holdToken, code }).expect(200);
+    // What the client waited for is booked: nothing more is offered for that day.
+    expect(
+      await ctx.prisma.waitlistEntry.findFirstOrThrow({ where: { email: ANNA } }),
+    ).toMatchObject({ status: 'booked' });
     expect(await waitlist.sweep()).toBe(0);
     await ctx.http().post(`/v1/public/waitlist/${token}/cancel`).expect(200);
     expect(
@@ -1134,6 +1138,101 @@ describe('waiting list: "od – do" and confirming a held time (owner 08.12.2026
     const until = Date.parse(listed.body.items[0].offerExpiresAt) - Date.now();
     expect(until).toBeGreaterThan(29 * 60_000);
     expect(until).toBeLessThanOrEqual(30 * 60_000);
+  });
+
+  it('booking a time outside the client’s hours leaves them on the list; a suitable one ends it and frees the held time', async () => {
+    const day = dayAhead(3);
+    const { nine, one } = await twoTimesFull(day);
+    await join(day, ANNA, { windowFrom: '12:00', windowTo: '19:00' }).expect(201);
+    const book = async (minute: number) => {
+      const { body: hold } = await ctx
+        .http()
+        .post(`/v1/public/locations/${slug}/holds`)
+        .send({
+          serviceId,
+          staffId,
+          start: new Date(zonedToInstant(day, minute, TZ)).toISOString(),
+        })
+        .expect(201);
+      const path = `/v1/public/holds/${hold.holdId}`;
+      const contact = { name: 'Anna Kowalska', phone: '+48600111222', email: ANNA, locale: 'pl' };
+      await ctx
+        .http()
+        .post(`${path}/code`)
+        .send({ holdToken: hold.holdToken, ...contact, acceptTerms: true })
+        .expect(202);
+      const code = ctx.mail.lastTo(ANNA)?.text.match(/\b(\d{6})\b/)?.[1];
+      await ctx
+        .http()
+        .post(`${path}/confirm`)
+        .send({ holdToken: hold.holdToken, code })
+        .expect(200);
+    };
+    const entry = () => ctx.prisma.waitlistEntry.findFirstOrThrow({ where: { email: ANNA } });
+    await cancelVisit(nine);
+    await book(9 * 60);
+    expect((await entry()).status).toBe('waiting');
+
+    await cancelVisit(one);
+    expect(await waitlist.sweep()).toBe(1);
+    const offered = await entry();
+    expect(offered.status).toBe('offered');
+    // The offer holds 13:00 for the entry; the client books another suitable time by themselves.
+    await ctx
+      .http()
+      .put(`${base}/staff/${staffId}/working-hours`)
+      .set(owner.auth)
+      .send({
+        days: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
+          weekday,
+          intervals: [{ start: '09:00', end: '16:00' }],
+        })),
+      })
+      .expect(200);
+    await book(15 * 60);
+    expect((await entry()).status).toBe('booked');
+    expect(
+      await ctx.prisma.appointment.findUniqueOrThrow({
+        where: { id: offered.offerAppointmentId! },
+      }),
+    ).toMatchObject({ status: 'expired' });
+  });
+
+  it('"any specialist": the client’s hours are checked against each specialist’s own time of the service', async () => {
+    const slots = [{ time: '13:00', staffIds: ['quick', 'slow'] }];
+    const own = new Map([
+      ['quick', 30],
+      ['slow', 90],
+    ]);
+    expect(inWindow({ windowFrom: 780, windowTo: 840 }, slots, 60, own)).toEqual([
+      { time: '13:00', staffIds: ['quick'] },
+    ]);
+    expect(inWindow({ windowFrom: 780, windowTo: 800 }, slots, 60, own)).toEqual([]);
+
+    // Kasia needs 90 minutes for what the price list says takes 45: 09:00–10:30.
+    const day = dayAhead(3);
+    await ctx.prisma.staffService.updateMany({
+      where: { staffId, serviceId },
+      data: { durationMinutes: 90 },
+    });
+    await ctx
+      .http()
+      .put(`${base}/staff/${staffId}/working-hours`)
+      .set(owner.auth)
+      .send({
+        days: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
+          weekday,
+          intervals: [{ start: '09:00', end: '10:30' }],
+        })),
+      })
+      .expect(200);
+    const short = { staffId: undefined, windowFrom: '09:00', windowTo: '10:00' };
+    await join(day, ANNA, short).expect(201);
+    expect(await waitlist.sweep()).toBe(0);
+    expectError(
+      (await join(day, BOB, { ...short, windowTo: '10:30' }).expect(409)).body,
+      'SLOTS_AVAILABLE',
+    );
   });
 
   it('a signed-in client: push + the app show the held time; confirm in the app books it, only for its owner', async () => {

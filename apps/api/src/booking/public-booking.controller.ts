@@ -17,7 +17,7 @@ import {
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { Public } from '../auth/decorators';
-import { setClientCookie } from '../client/client-session';
+import { setClientCookie, toPerson } from '../client/client-session';
 import { notFound } from '../common/app-exception';
 import { Idempotent } from '../common/idempotency.interceptor';
 import { ApiZodBody, ApiZodResponse } from '../common/openapi';
@@ -43,10 +43,12 @@ import {
 import {
   bookingConfirmedSchema,
   codeSentSchema,
+  holdExtendedSchema,
   holdSchema,
   publicAppointmentSchema,
   type BookingConfirmedResponse,
   type CodeSentResponse,
+  type HoldExtendedResponse,
   type HoldResponse,
   type PublicAppointmentResponse,
 } from './public-booking.responses';
@@ -74,7 +76,9 @@ export class PublicBookingController {
   @ApiOperation({
     summary: '1. Hold a slot for 10 minutes',
     description:
-      'start = a slot "start" from the availability list. Omit staffId for "any staff member". Send releaseHoldToken to free a previous hold.',
+      'start = a slot "start" from the availability list. Omit staffId for "any staff member". Send releaseHoldToken to free a previous hold. ' +
+      'The same specialist and time again counts as an extension (see …/extend): after 10 of them ' +
+      '409 SLOT_TAKEN with details releaseHoldToken: HOLD_NOT_EXTENDABLE, and the previous hold stays.',
   })
   @ApiZodBody(createHoldSchema)
   @ApiZodResponse(holdSchema, HttpStatus.CREATED)
@@ -121,13 +125,15 @@ export class PublicBookingController {
 
   @Post('holds/:holdId/confirm')
   @HttpCode(HttpStatus.OK)
-  @Idempotent()
+  @Idempotent({ once: 'session' })
   @ApiOperation({
     summary: '3. Confirm with the code — the appointment is booked',
     description:
       'Returns manageToken for the "manage my appointment" link (also sent by email). ' +
       'signIn=true (web): also signs the client in to "My visits" on this device — the session ' +
       'cookie is set and signedIn is true; accountCreated says the email had no account before. ' +
+      'With clientType=mobile (the client app) the session comes in `session` instead, once, and ' +
+      'the visit counts as booked in the app. Only after a code sent by email. ' +
       '"Dodaj produkt do wizyty": products (optional, up to 10) are put aside for the visit; ' +
       'the response lists what happened to each, and the booking succeeds even if some could not be.',
   })
@@ -148,8 +154,10 @@ export class PublicBookingController {
       body,
       req.header('user-agent') ?? null,
     );
-    // The session token never goes into the body (nor into the stored idempotent response).
-    if (clientSession) {
+    // The website's session token never goes into the body; the app's is not stored with the
+    // idempotent response (`once`), so it is given only to whoever entered the code.
+    const mobile = body.clientType === 'mobile';
+    if (clientSession && !mobile) {
       setClientCookie(res, clientSession.token, clientSession.expiresAt, this.secureCookies);
     }
     return {
@@ -157,8 +165,40 @@ export class PublicBookingController {
       manageToken,
       signedIn: clientSession !== null,
       accountCreated: clientSession?.created ?? false,
+      ...(clientSession && mobile
+        ? {
+            session: {
+              token: clientSession.token,
+              expiresAt: clientSession.expiresAt.toISOString(),
+              person: toPerson(clientSession.person),
+            },
+          }
+        : {}),
       ...(products ? { products } : {}),
     };
+  }
+
+  @Post('holds/:holdId/extend')
+  @HttpCode(HttpStatus.OK)
+  @Idempotent()
+  @ApiOperation({
+    summary: 'Keep the held slot for 10 more minutes from now (at most 10 times)',
+    description:
+      'Offered 2 minutes before the hold ends. A code already sent stays valid until the new end; ' +
+      'its attempts and sends are not given back. A second tap right after the first changes ' +
+      'nothing. 410 HOLD_EXPIRED when the hold is over, 409 HOLD_NOT_EXTENDABLE after 10 times ' +
+      'or when the visit should have started already; the hold then keeps its end.',
+  })
+  @ApiZodBody(releaseHoldSchema)
+  @ApiZodResponse(holdExtendedSchema)
+  extend(
+    @Req() req: AppRequest,
+    @Param('holdId', holdIdPipe) holdId: string,
+    @Body(new ZodValidationPipe(releaseHoldSchema)) body: { holdToken: string },
+  ): Promise<HoldExtendedResponse> {
+    // A hold needs this once in 10 minutes, so one address keeps about 15 of them extended.
+    this.limiter.hit(`hold:extend:ip:${req.ip}`, 15, 10 * MINUTE);
+    return this.booking.extendHold(holdId, body.holdToken);
   }
 
   @Post('holds/:holdId/release')
