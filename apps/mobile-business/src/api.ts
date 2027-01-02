@@ -3441,8 +3441,53 @@ export class BusinessApi {
       changes,
     );
   }
+
+  /** The evening report of a day: only the points the person chose. */
+  dailyReport(orgId: string, locationId: string, date: string, signal?: AbortSignal) {
+    return this.authed<DailyReport>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/daily-report?date=${enc(date)}`,
+      undefined,
+      signal,
+    );
+  }
+
+  /** One's own settings; the owner can also read a colleague's. */
+  dailyReportSettings(
+    orgId: string,
+    locationId: string,
+    membershipId?: string,
+    signal?: AbortSignal,
+  ) {
+    return this.authed<DailyReportSettings>(
+      'GET',
+      dailySettingsPath(orgId, locationId, membershipId),
+      undefined,
+      signal,
+    );
+  }
+
+  saveDailyReportSettings(
+    orgId: string,
+    locationId: string,
+    changes: Partial<DailyReportSettings> & { version: number },
+    membershipId?: string,
+  ) {
+    return this.authed<DailyReportSettings>(
+      'PUT',
+      dailySettingsPath(orgId, locationId, membershipId),
+      changes,
+    );
+  }
 }
 
+const dailySettingsPath = (orgId: string, locationId: string, membershipId?: string) =>
+  `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/daily-report/settings` +
+  (membershipId ? `?membershipId=${enc(membershipId)}` : '');
+
+export type DailyReport = components['schemas']['DailyReport'];
+export type DailyReportSettings = components['schemas']['DailyReportSettings'];
+export type DailyReportSection = DailyReportSettings['sections'][number];
 export type StaffAlertSettings = components['schemas']['StaffAlertSettings'];
 export type MonthlyGoal = components['schemas']['MonthlyGoal'];
 export type MyAnalysis = components['schemas']['MyAnalysis'];

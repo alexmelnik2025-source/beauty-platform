@@ -66,6 +66,8 @@ import { handyWords } from '../handyTimes';
 import { WhoSettlesSection } from './WhoSettlesSection';
 import { SalesTaxScreen } from './SalesTaxScreen';
 import { salesTaxWords } from './salesTaxWords';
+import { DailyReportSettingsScreen } from './DailyReportSettingsScreen';
+import { dailyReportWords } from './dailyReportWords';
 import { VatSettingsScreen } from './VatSettingsScreen';
 import { dayNetWords } from './dayNetWords';
 import {
@@ -119,7 +121,11 @@ const sectionFields: Partial<Record<SettingsSection, readonly (keyof SalonEdits)
   legal: LEGAL_KEYS,
 };
 /** These draw their own pages and answer Android "back" themselves. */
-const ownPages: readonly (string | null)[] = ['vat', 'languages', 'legal'];
+const ownPages: readonly (string | null)[] = ['vat', 'dailyReport', 'languages', 'legal'];
+/** Settings that are not the salon's own fields and are saved on their own screen. */
+type OwnPage = 'vat' | 'dailyReport';
+const isOwnPage = (section: string | null): section is OwnPage =>
+  section === 'vat' || section === 'dailyReport';
 
 // A partial response must never become the baseline for the next edit.
 function checkLocation(value: Location, salon: SalonChoice, changes?: object) {
@@ -226,7 +232,7 @@ export function SalonScreen(props: {
   const { api, t, locale, salon, onBack, onRenamed } = props;
   const s = t.salon;
   const updateCurrency = useContext(SalonCurrencyContext);
-  const [section, setSection] = useState<SettingsSection | 'vat' | null>(
+  const [section, setSection] = useState<SettingsSection | OwnPage | null>(
     props.initialSection ?? null,
   );
   const [fieldProblem, setFieldProblem] = useState<FieldProblem | null>(null);
@@ -307,7 +313,7 @@ export function SalonScreen(props: {
       !!section &&
       (section === sentTo
         ? draft.dirty
-        : section !== 'vat' && draft.changedIn(sectionFields[section] ?? [])),
+        : !isOwnPage(section) && draft.changedIn(sectionFields[section] ?? [])),
   );
   // These sections follow their own values, so typing does not redraw the whole screen.
   useSalonValue(draft, () =>
@@ -533,14 +539,14 @@ export function SalonScreen(props: {
         ? t.settings.changed.online
         : section === 'handy'
           ? t.settings.changed.rules
-          : section && section !== 'photos'
+          : section && section !== 'photos' && section !== 'dailyReport'
             ? t.settings.changed[section]
             : '',
     busy,
     save,
     discard: () => {
       if (section === sentTo) discard();
-      else if (section && section !== 'vat') draft?.revert(sectionFields[section] ?? []);
+      else if (section && !isOwnPage(section)) draft?.revert(sectionFields[section] ?? []);
       setError('');
       setFieldProblem(null);
       setDrinkErrors({});
@@ -972,8 +978,18 @@ export function SalonScreen(props: {
     title: taxed ? salesTaxWords[locale].title : dayNetWords[locale].settings,
     hint: taxed ? salesTaxWords[locale].hint : dayNetWords[locale].settingsHint,
   };
+  const dailyReport = {
+    key: 'dailyReport' as const,
+    icon: '▤',
+    title: dailyReportWords[locale].title,
+    hint: dailyReportWords[locale].menuHint,
+  };
   const menu = sections.flatMap((item) =>
-    item.key === 'accounting' && salon.role === 'owner' ? [item, vat] : [item],
+    item.key !== 'accounting'
+      ? [item]
+      : salon.role === 'owner'
+        ? [item, vat, dailyReport]
+        : [item, dailyReport],
   );
   const stepKeys = Object.keys(steps ?? {}) as (keyof SalonProfileSteps)[];
   const nextStep = stepKeys.find((key) => !steps?.[key]);
@@ -1015,6 +1031,17 @@ export function SalonScreen(props: {
         onTeam={() => {
           if (props.openPercents) leaveProfile(props.openPercents);
         }}
+      />
+    );
+  if (section === 'dailyReport')
+    return (
+      <DailyReportSettingsScreen
+        api={api}
+        t={t}
+        locale={locale}
+        salon={salon}
+        backLabel={t.navigation.settings}
+        onBack={goBack}
       />
     );
   if (section === 'languages')

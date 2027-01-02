@@ -25,6 +25,8 @@ export function businessMenuAccess(role: Me['role'], permissions?: Grants | null
     analysis: role === 'staff' && can('viewOwnEarnings'),
     services: can('manageServices'),
     settings: can('manageSettings'),
+    /** The evening report; the owner also has to share it (the server checks). */
+    dailyReport: can('viewReports'),
     reports: can('viewReports') || can('viewOwnEarnings'),
     history: role === 'owner',
     /** The colour clients see; only the owner decides on it. */

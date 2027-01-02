@@ -1,6 +1,6 @@
 import { clockText } from './american';
 import type { BusinessApi, Locale, NotificationList } from './api';
-import { addDays, calendarDate, DEFAULT_TIME_ZONE, salonFormatter } from './day';
+import { addDays, calendarDate, DEFAULT_TIME_ZONE, isScheduleDate, salonFormatter } from './day';
 
 /** The bell of the business app: what happened with visits, newest first — plain functions. */
 
@@ -197,6 +197,8 @@ export type InboxDestination =
   | { screen: 'visit'; id: string }
   | { screen: 'settlement'; date: string }
   | { screen: 'day'; date: string }
+  | { screen: 'dailyReport'; date: string }
+  | { screen: 'dailyReportSettings' }
   | { screen: 'stock' | 'orders' | 'shopSettings' | 'vouchers' | 'reviews' };
 
 export function noticeDestination(n: Notice, canOpenShop: boolean): InboxDestination | null {
@@ -207,6 +209,10 @@ export function noticeDestination(n: Notice, canOpenShop: boolean): InboxDestina
     case 'summary.morning':
     case 'appointment.awaiting_approval':
       return { screen: 'day', date: n.data.date };
+    case 'summary.daily':
+      return typeof n.data.date === 'string' && isScheduleDate(n.data.date)
+        ? { screen: 'dailyReport', date: n.data.date }
+        : null;
     case 'shop.low_stock':
       return canOpenShop ? { screen: 'stock' } : null;
     case 'shop.order_new':
