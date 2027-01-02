@@ -79,6 +79,7 @@ function setup() {
     shippingOrders,
     updateShippingOrder,
     shopOrders: async () => ({ orders: [], openCount: 0, currency: 'PLN' }),
+    orderReturns: async () => ({ orders: [] }),
   } as unknown as BusinessApi;
   const mount = () =>
     act(async () =>

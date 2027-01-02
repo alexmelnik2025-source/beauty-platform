@@ -109,6 +109,7 @@ async function openMenu(role: Role) {
     waitlist: vi.fn().mockResolvedValue({ items: [] }),
     shopOrders: vi.fn().mockResolvedValue({ orders: [], currency: 'PLN' }),
     shippingOrders: async () => ({ orders: [] }),
+    orderReturns: async () => ({ orders: [] }),
     counterProducts: vi.fn().mockResolvedValue([]),
   };
   await act(async () =>

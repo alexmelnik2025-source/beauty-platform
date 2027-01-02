@@ -110,6 +110,9 @@ export type SpecialistPage = components['schemas']['SpecialistPage'];
 export type NearestTime = components['schemas']['PublicNearestTime'];
 export type TimeAlternatives = components['schemas']['TimeAlternatives'];
 export type ShopList = components['schemas']['PublicShopList'];
+export type MarketHome = components['schemas']['MarketHome'];
+export type MasterPicks = components['schemas']['MasterPicks'];
+export type MyCosmetics = components['schemas']['MyCosmetics'];
 export type ShopProduct = components['schemas']['PublicShopProduct'];
 export type ShopOffer = ShopProduct['offers'][number];
 /** Task A20L: the signed-in client's Market basket and the order made from it. */
@@ -268,6 +271,21 @@ export function parseEmail(input: string): string | null {
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
 type JsonBody = Record<string, unknown> & { locale?: Locale };
+/** What the Market catalogue is asked for; the filters and the order work on all its pages. */
+export type ShopQuery = {
+  q?: string;
+  category?: ShopCategory;
+  page?: number;
+  /** 'start', or the mark of the next page. */
+  cursor?: string;
+  pageSize?: number;
+  sort?: 'priceAsc' | 'priceDesc';
+  brand?: string;
+  salon?: string;
+  available?: boolean;
+  minPriceGrosze?: number;
+  maxPriceGrosze?: number;
+};
 type MarketRead = { country?: string; signal: AbortSignal };
 type PublicReadOptions = { locale: Locale; signal?: AbortSignal; refresh?: boolean };
 const PUBLIC_CACHE_TTL_MS = 30_000;
@@ -573,6 +591,25 @@ export class ClientApi {
       `/v1/client/appointments/${encodeURIComponent(id)}/products`,
       { productId, quantity, ...options },
     );
+  }
+
+  /** What the specialist of this visit recommended and still can be bought. */
+  masterPicks(id: string): Promise<MasterPicks> {
+    return this.authed<MasterPicks>(
+      'GET',
+      `/v1/client/appointments/${encodeURIComponent(id)}/products/picks`,
+    );
+  }
+
+  /** N62: used at my visits, recommended by my specialist and bought by me, each on its own. */
+  myCosmetics(country?: string, signal?: AbortSignal): Promise<MyCosmetics> {
+    const query = country ? '?country=' + encodeURIComponent(country) : '';
+    return this.authed<MyCosmetics>('GET', '/v1/client/cosmetics' + query, undefined, {}, signal);
+  }
+
+  /** N65: the reminder to buy a product again, on or off. */
+  buyAgainReminders(reminders: boolean): Promise<{ reminders: boolean }> {
+    return this.authed('PUT', '/v1/client/cosmetics/reminders', { reminders });
   }
 
   /** Task Q3 (screen C): products used at my visit, and my next visit in that salon. */
@@ -1083,13 +1120,20 @@ export class ClientApi {
    * it (cheapest available first). No sign-in. At the launch each is picked up and paid at the
    * salon.
    */
-  shop(
-    query: { q?: string; category?: ShopCategory; page?: number } = {},
-    market?: MarketRead,
-  ): Promise<ShopList> {
-    const params = new URLSearchParams({ page: String(query.page ?? 1), pageSize: '24' });
+  shop(query: ShopQuery = {}, market?: MarketRead): Promise<ShopList> {
+    // The server knows its pages by a mark; a number is for a server that does not give one.
+    const params = new URLSearchParams(
+      query.cursor ? { cursor: query.cursor } : { page: String(query.page ?? 1) },
+    );
+    params.set('pageSize', String(query.pageSize ?? 24));
     if (query.q?.trim()) params.set('q', query.q.trim());
     if (query.category) params.set('category', query.category);
+    if (query.sort) params.set('sort', query.sort);
+    if (query.brand) params.set('brand', query.brand);
+    if (query.salon) params.set('salon', query.salon);
+    if (query.available) params.set('available', 'true');
+    if (query.minPriceGrosze != null) params.set('minPriceGrosze', String(query.minPriceGrosze));
+    if (query.maxPriceGrosze != null) params.set('maxPriceGrosze', String(query.maxPriceGrosze));
     if (market?.country) params.set('country', market.country);
     return this.call<ShopList>(
       'GET',
@@ -1098,6 +1142,24 @@ export class ClientApi {
       market ? (this.token ?? undefined) : undefined,
       {},
       market?.signal,
+    );
+  }
+
+  /** N60: the Market home. Signed in, it also has what is this client's own. */
+  marketHome(
+    query: { country?: string; city?: string; near?: string },
+    signal: AbortSignal,
+  ): Promise<MarketHome> {
+    const params = new URLSearchParams(
+      Object.entries(query).filter((entry): entry is [string, string] => !!entry[1]),
+    );
+    return this.call<MarketHome>(
+      'GET',
+      `/v1/public/shop/home?${params}`,
+      undefined,
+      this.token ?? undefined,
+      {},
+      signal,
     );
   }
 

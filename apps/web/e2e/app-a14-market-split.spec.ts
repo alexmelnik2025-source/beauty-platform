@@ -131,7 +131,8 @@ test('changing country clears every page and blocks the previous basket even for
   await page.route('**/v1/public/shop/products?*', (r) => {
     const params = new URL(r.request().url()).searchParams;
     const country = params.get('country');
-    const page = Number(params.get('page'));
+    // The first page is asked with a mark; this shop gives none for the next ones.
+    const page = Number(params.get('page') ?? 1);
     reads.push(country + '-' + page);
     const offer = { ...product.offers[0], currency: 'EUR', productId: 'local-' + page };
     return r.fulfill({

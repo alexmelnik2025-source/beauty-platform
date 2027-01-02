@@ -61,7 +61,7 @@ vi.mock('../src/ui', () => ({
   MarketRootMark: () => null,
   ErrorText: () => null,
 }));
-vi.mock('../src/clientLocation', () => ({}));
+vi.mock('../src/clientLocation', () => ({ clientLocation: async () => null }));
 vi.mock('../src/screens/MarketAddress', () => ({ MarketAddress: () => null }));
 vi.mock('../src/screens/MarketFilters', () => ({
   MarketFilters: ({ children }: Props) => children,

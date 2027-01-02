@@ -9,7 +9,7 @@ import { owned } from './shipping.service';
 
 type Db = Prisma.TransactionClient;
 type Client = { id: string; email: string };
-const fields = {
+export const offerFields = {
   id: true,
   locationId: true,
   marketOfferId: true,
@@ -23,9 +23,9 @@ const fields = {
   sellerOffer: { select: { sellerId: true, variantId: true } },
   location: { select: { slug: true, name: true, city: true } },
 } satisfies Prisma.ProductSelect;
-type Offer = Prisma.ProductGetPayload<{ select: typeof fields }>;
+type Offer = Prisma.ProductGetPayload<{ select: typeof offerFields }>;
 
-function item(p: Offer) {
+export function offerItem(p: Offer) {
   return {
     productId: p.id,
     marketOfferId: p.marketOfferId,
@@ -61,7 +61,7 @@ async function salonItems(
           id: true,
           products: {
             where: pickupWhere(market),
-            select: fields,
+            select: offerFields,
             orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
             skip,
             take: HOME_LIMIT,
@@ -135,7 +135,7 @@ async function personal(db: Db, market: CountrySettings, client: Client): Promis
   );
   const visit = upcoming.find((v) => v.locationId === next[0]?.locationId);
   const home: MarketHome = {};
-  if (visit) home.nextVisit = { ...visitInfo(visit), items: next.map(item) };
+  if (visit) home.nextVisit = { ...visitInfo(visit), items: next.map(offerItem) };
 
   // Match the immutable recipient, specialist, seller and variant, as on the visit page.
   const picks = mine
@@ -161,7 +161,7 @@ async function personal(db: Db, market: CountrySettings, client: Client): Promis
         },
       ],
     },
-    select: fields,
+    select: offerFields,
   });
   const current = await availableOffers(db, market, rows);
   const byOffer = new Map(current.map((p) => [p.marketOfferId, p]));
@@ -169,7 +169,7 @@ async function personal(db: Db, market: CountrySettings, client: Client): Promis
     const rec = v.recommendation!;
     const items = rec.items.flatMap((i) => {
       const p = byOffer.get(i.marketOfferId);
-      return p && p.locationId === v.locationId && matchesPick(i, p) ? [item(p)] : [];
+      return p && p.locationId === v.locationId && matchesPick(i, p) ? [offerItem(p)] : [];
     });
     if (!items.length) continue;
     items.sort((a, b) => a.priceGrosze - b.priceGrosze || a.productId.localeCompare(b.productId));
@@ -184,13 +184,13 @@ async function personal(db: Db, market: CountrySettings, client: Client): Promis
   const byProduct = new Map(current.map((p) => [p.id, p]));
   const again = purchases.flatMap(({ productId, locationId }) => {
     const p = byProduct.get(productId);
-    return p && p.locationId === locationId ? [item(p)] : [];
+    return p && p.locationId === locationId ? [offerItem(p)] : [];
   });
   if (again.length) home.buyAgain = again.slice(0, HOME_LIMIT);
   return home;
 }
 
-async function purchaseHistory(db: Db, client: Client) {
+export async function purchaseHistory(db: Db, client: Client) {
   const customer = { email: client.email, anonymizedAt: null };
   const orders = await db.shopOrderItem.findMany({
     where: {
@@ -273,7 +273,7 @@ export async function marketHome(db: Db, query: HomeQuery, token?: string): Prom
   const nearby = await salonItems(db, market, [...distances.keys()], 'nearby');
   if (nearby.length)
     home.nearby = nearby.map((p) => ({
-      ...item(p),
+      ...offerItem(p),
       distanceKm: distances.get(p.locationId) ?? null,
     }));
   return home;

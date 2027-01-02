@@ -139,6 +139,7 @@ it('ranks available offers first, counts sellers once and excludes hidden seller
     products: [
       {
         sellerCount: 2,
+        offerCount: 3,
         fromPriceGrosze: 300,
         offers: [{ productId: best.id, available: true }],
       },
@@ -152,7 +153,7 @@ it('ranks available offers first, counts sellers once and excludes hidden seller
   expect((await list({ available: 'true' })).products[0]?.fromPriceGrosze).toBe(400);
   await ctx.prisma.seller.update({ where: { id: other.sellerId }, data: { status: 'blocked' } });
   expect(await list({ cursor: 'start' })).toMatchObject({
-    products: [{ sellerCount: 1, fromPriceGrosze: 400 }],
+    products: [{ sellerCount: 1, offerCount: 2, fromPriceGrosze: 400 }],
     facets: { salons: [{ slug: salon.slug, count: 1 }] },
   });
   expect((await list({ salon: other.slug })).total).toBe(0);

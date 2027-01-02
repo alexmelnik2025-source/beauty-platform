@@ -8,11 +8,12 @@ import {
   visitPickupNotice,
   type VisitPickupPayload,
 } from '../shop/visit-pickup-notice';
+import { buyAgainMail, type BuyAgainPayload } from '../shop/buy-again-reminder';
 import { MASTER_PICKS } from '../shop/master-picks';
 import { safeError } from '../common/safe-error';
 import { masterPicksMail } from '../shop/master-picks-mail';
 import { comebackMail } from './comeback';
-import { COMEBACK, isMarketing, takeMarketingTurn } from './marketing-limit';
+import { BUY_AGAIN, COMEBACK, isMarketing, takeMarketingTurn } from './marketing-limit';
 import { AvailabilityService } from '../scheduling/availability.service';
 import {
   BIRTHDAY,
@@ -946,6 +947,8 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     }
     if (row.type === COMEBACK)
       return comebackMail(this.prisma, this.config, this.availability!, row.payload.appointmentId);
+    if (row.type === BUY_AGAIN)
+      return buyAgainMail(this.prisma, this.config, row.payload as unknown as BuyAgainPayload);
     if (row.type === WINBACK) return winbackMail(this.prisma, this.config, row.payload);
     if (row.type === REBOOK_REMINDER) {
       return rebookMail(

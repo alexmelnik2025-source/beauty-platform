@@ -12,7 +12,7 @@ export const homeQuery = z.strictObject({
 export type HomeQuery = z.infer<typeof homeQuery>;
 
 export const HOME_LIMIT = 12;
-const item = z.strictObject({
+export const homeItem = z.strictObject({
   productId: z.uuid(),
   marketOfferId: z.uuid(),
   catalogProductId: z.uuid(),
@@ -28,7 +28,7 @@ const visit = z.strictObject({
   appointmentId: z.uuid(),
   startAt: z.iso.datetime(),
   timezone: z.string(),
-  items: z.array(item).min(1).max(HOME_LIMIT),
+  items: z.array(homeItem).min(1).max(HOME_LIMIT),
 });
 
 export const marketHomeSchema = responseSchema(
@@ -36,9 +36,9 @@ export const marketHomeSchema = responseSchema(
   z.strictObject({
     nextVisit: visit.optional(),
     masterPicks: visit.extend({ recommendationId: z.uuid(), staff: z.string() }).optional(),
-    buyAgain: z.array(item).min(1).max(HOME_LIMIT).optional(),
+    buyAgain: z.array(homeItem).min(1).max(HOME_LIMIT).optional(),
     nearby: z
-      .array(item.extend({ distanceKm: z.number().nonnegative().nullable() }))
+      .array(homeItem.extend({ distanceKm: z.number().nonnegative().nullable() }))
       .min(1)
       .max(HOME_LIMIT)
       .optional(),

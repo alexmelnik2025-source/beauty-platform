@@ -17,6 +17,7 @@ GET /v1/client/appointments/:id/products
 GET /v1/client/appointments/:id/products/picks
 GET /v1/client/appointments/:id/products/used
 GET /v1/client/appointments/:id/review
+GET /v1/client/cosmetics
 GET /v1/client/export
 GET /v1/client/favorite-specialists
 GET /v1/client/favorites
@@ -74,6 +75,7 @@ PUT /v1/client/appointments/:id/bonus
 PUT /v1/client/appointments/:id/promo-code
 PUT /v1/client/appointments/:id/review
 PUT /v1/client/appointments/:id/wishes
+PUT /v1/client/cosmetics/reminders
 PUT /v1/client/favorite-specialists/:staffId
 PUT /v1/client/favorites/:slug
 PUT /v1/client/invib/:workId/consent
