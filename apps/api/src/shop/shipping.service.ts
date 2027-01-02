@@ -1,3 +1,4 @@
+import { lockPublication } from '../common/platform-access';
 import { checkPicks } from './master-picks';
 import { requireLots, restoreRemainingLots } from './cosmetic-stock';
 import { Inject, Injectable } from '@nestjs/common';
@@ -266,6 +267,7 @@ export class ShippingService {
       const source = offers.length ? 'market' : 'salon';
       if (offers.length && offers.length !== refs.length) throw notFound('Product');
       const productIds = offers.length ? offers.map((p) => p.id) : refs;
+      if (source === 'market') await lockPublication(tx, [location.id]);
       await lockProducts(tx, location.id, productIds);
       if (pickupAt) await pickupTimes(tx, location, pickupAt);
       const products = await tx.product.findMany({

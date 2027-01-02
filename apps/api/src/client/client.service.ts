@@ -1,3 +1,4 @@
+import { bookable, bookingStops } from '../common/platform-access';
 import { applyPromo } from '../booking/visit-promo';
 import type { PromoRequest } from '../booking/promo.schemas';
 import { locationWithMenu } from '../organizations/location-drinks';
@@ -70,7 +71,7 @@ export interface ClientAuth {
 }
 
 const include = {
-  location: locationWithMenu,
+  location: { include: { ...locationWithMenu.include, platformAccess: bookingStops } },
   service: true,
   staff: true,
 } satisfies Prisma.AppointmentInclude;
@@ -546,7 +547,6 @@ export class ClientService {
     coupons: LoyaltyCoupon[],
     canRate: boolean,
   ): ClientAppointmentResponse {
-    const bookable = a.location.onlineBookingEnabled && a.service.active;
     return {
       ...this.booking.toPublic(a),
       canRate,
@@ -558,13 +558,14 @@ export class ClientService {
         name: c.name,
         discountGrosze: c.discountGrosze ?? 0,
       })),
-      bookAgain: bookable
-        ? {
-            slug: a.location.slug,
-            serviceId: a.service.id,
-            staffId: a.staff.active ? a.staff.id : null,
-          }
-        : null,
+      bookAgain:
+        bookable(a.location) && a.service.active
+          ? {
+              slug: a.location.slug,
+              serviceId: a.service.id,
+              staffId: a.staff.active ? a.staff.id : null,
+            }
+          : null,
     };
   }
 

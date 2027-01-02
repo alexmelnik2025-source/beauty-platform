@@ -1,3 +1,4 @@
+import { channelOpen } from '../common/platform-access';
 import { locationWithMenu } from '../organizations/location-drinks';
 import { wishQuestions } from '../booking/visit-wishes';
 import { Controller, Get, Inject, Param, Query, Req } from '@nestjs/common';
@@ -98,6 +99,7 @@ export class PublicLocationsController {
             select: { serviceId: true, priceGrosze: true, durationMinutes: true },
           },
           portfolio: {
+            where: { location: channelOpen('invib') },
             select: workFields,
             orderBy: { createdAt: 'asc' },
           },
@@ -302,7 +304,7 @@ export class PublicLocationsController {
 
   private async findBookable(slug: string): Promise<Location> {
     const location = await this.prisma.location.findUnique({
-      where: { slug: slug.toLowerCase() },
+      where: { slug: slug.toLowerCase(), ...channelOpen('booking') },
       ...locationWithMenu,
     });
     if (!location || !location.onlineBookingEnabled) {

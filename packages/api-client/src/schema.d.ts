@@ -1128,7 +1128,7 @@ export interface paths {
         };
         /**
          * A salon or staff photo
-         * @description A new photo always gets a new link, so browsers may keep it for a year.
+         * @description Portfolio images require a fresh access check. Other photo URLs are immutable.
          */
         get: operations["PublicPhotosController_get"];
         put?: never;
@@ -5657,6 +5657,58 @@ export interface paths {
         get: operations["HealthController_check"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/locations/{locationId}/platform-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Access history, newest first. Highest non-reply version per channel determines status, initially open at version 0. */
+        get: operations["PlatformAccessController_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Stop or restore one channel without changing salon settings */
+        patch: operations["PlatformAccessController_change"];
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/platform-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Decisions and replies for this salon, newest first */
+        get: operations["SalonAccessController_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/platform-access/{stopId}/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One owner reply per stop, identified by channel and version in history */
+        post: operations["SalonAccessController_reply"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10795,6 +10847,34 @@ export interface components {
                 } | null;
             };
         };
+        PlatformAccessDecision: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            channel: "booking" | "market" | "invib";
+            version: number;
+            /** @enum {string} */
+            action: "stop" | "resume" | "reply";
+            text: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            actorUserId: string;
+        };
+        PlatformAccessHistory: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            channel: "booking" | "market" | "invib";
+            version: number;
+            /** @enum {string} */
+            action: "stop" | "resume" | "reply";
+            text: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            actorUserId: string;
+        }[];
         PortfolioPhotos: {
             id: string;
             url: string;
@@ -11480,6 +11560,30 @@ export interface components {
             requestHours: number;
             /** @description 0 = never saved (defaults: off) */
             version: number;
+        };
+        SalonAccessHistory: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            channel: "booking" | "market" | "invib";
+            version: number;
+            /** @enum {string} */
+            action: "stop" | "resume" | "reply";
+            text: string;
+            /** Format: date-time */
+            createdAt: string;
+        }[];
+        SalonAccessReply: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            channel: "booking" | "market" | "invib";
+            version: number;
+            /** @enum {string} */
+            action: "stop" | "resume" | "reply";
+            text: string;
+            /** Format: date-time */
+            createdAt: string;
         };
         SalonProfileSteps: {
             cover: boolean;
@@ -23619,6 +23723,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    PlatformAccessController_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformAccessHistory"];
+                };
+            };
+        };
+    };
+    PlatformAccessController_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    channel: "booking" | "market" | "invib";
+                    version: number;
+                    stopped: boolean;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformAccessDecision"];
+                };
+            };
+        };
+    };
+    SalonAccessController_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonAccessHistory"];
+                };
+            };
+        };
+    };
+    SalonAccessController_reply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                stopId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonAccessReply"];
                 };
             };
         };

@@ -70,10 +70,12 @@ PATCH /v1/admin/sellers/:id/status
 
 404 404 404 404 404 401
 GET /v1/admin/cosmetics/:id
+GET /v1/admin/locations/:locationId/platform-access
 GET /v1/admin/locations/currency-review
 GET /v1/admin/outbox
 GET /v1/admin/outbox/failed
 PATCH /v1/admin/cosmetics/:id
+PATCH /v1/admin/locations/:locationId/platform-access
 POST /v1/admin/outbox/retry
 
 pass 403 403 403 404 401
@@ -82,12 +84,14 @@ DELETE /v1/organizations/:orgId/staff-categories/:categoryId
 GET /v1/organizations/:orgId/audit-log
 GET /v1/organizations/:orgId/customers/:customerId/export
 GET /v1/organizations/:orgId/customers/export.csv
+GET /v1/organizations/:orgId/locations/:locationId/platform-access
 GET /v1/organizations/:orgId/sellers/:sellerId/offers/:productId/compliance/:complianceId
 GET /v1/organizations/:orgId/sellers/:sellerId/profile
 PATCH /v1/organizations/:orgId
 PATCH /v1/organizations/:orgId/staff-categories/:categoryId
 POST /v1/organizations/:orgId/customers/:customerId/anonymize
 POST /v1/organizations/:orgId/locations
+POST /v1/organizations/:orgId/locations/:locationId/platform-access/:stopId/reply
 POST /v1/organizations/:orgId/sellers
 POST /v1/organizations/:orgId/sellers/:sellerId/offers/:productId/compliance
 POST /v1/organizations/:orgId/staff-categories

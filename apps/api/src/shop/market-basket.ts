@@ -1,3 +1,4 @@
+import { channelOpen } from '../common/platform-access';
 import { randomUUID } from 'node:crypto';
 import { AppException, notFound } from '../common/app-exception';
 import { hashToken } from '../common/crypto';
@@ -392,6 +393,7 @@ export function setBasketPickup(
         slug: slug.toLowerCase(),
         id: { in: basket.items.map((i) => i.locationId) },
         onlineBookingEnabled: true,
+        ...channelOpen('market'),
         shopPaused: false,
         shopFulfillment: { has: 'pickup_at_salon' },
       },

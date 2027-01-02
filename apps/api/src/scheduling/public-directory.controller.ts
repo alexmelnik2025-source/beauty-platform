@@ -1,3 +1,4 @@
+import { channelOpen } from '../common/platform-access';
 import { Controller, Get, Query, Req } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Public } from '../auth/decorators';
@@ -53,6 +54,7 @@ function catalogueWhere(
   const and: Prisma.LocationWhereInput[] = [
     {
       onlineBookingEnabled: true,
+      ...channelOpen('booking'),
       staffMembers: { some: BOOKABLE_STAFF },
     },
   ];

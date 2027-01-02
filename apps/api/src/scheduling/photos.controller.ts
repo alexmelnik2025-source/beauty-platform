@@ -260,7 +260,7 @@ export class PublicPhotosController {
   @Get(':photoId')
   @ApiOperation({
     summary: 'A salon or staff photo',
-    description: 'A new photo always gets a new link, so browsers may keep it for a year.',
+    description: 'Portfolio images require a fresh access check. Other photo URLs are immutable.',
   })
   async get(
     @Req() req: AppRequest,
@@ -270,7 +270,10 @@ export class PublicPhotosController {
     this.limiter.hit(`public:photo:ip:${req.ip}`, 1200, 60_000);
     const photo = await this.photos.file(photoId);
     res.setHeader('Content-Type', photo.contentType);
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader(
+      'Cache-Control',
+      photo.artistId ? 'no-store' : 'public, max-age=31536000, immutable',
+    );
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'");
     res.end(Buffer.from(photo.data));

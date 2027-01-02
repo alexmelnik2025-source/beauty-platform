@@ -1,3 +1,4 @@
+import { bookable, bookingStops, channelOpen } from '../common/platform-access';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, notFound } from '../common/app-exception';
 import { PrismaService } from '../prisma/prisma.service';
@@ -39,6 +40,7 @@ export class ClientFavoritesService {
             city: true,
             postalCode: true,
             onlineBookingEnabled: true,
+            platformAccess: bookingStops,
           },
         },
       },
@@ -48,25 +50,33 @@ export class ClientFavoritesService {
     const today = await todayHoursOf(
       this.prisma,
       rows
-        .filter((row) => row.location.onlineBookingEnabled)
+        .filter((row) => bookable(row.location))
         .map(({ location: l }) => ({ id: l.id, timezone: l.timezone, staff: l.staffMembers })),
     );
     return {
-      items: rows.map(
-        ({ createdAt, location: { id, staffMembers: _s, onlineBookingEnabled, ...salon } }) => ({
+      items: rows.map(({ createdAt, location }) => {
+        const {
+          id,
+          staffMembers: _staff,
+          onlineBookingEnabled: _enabled,
+          platformAccess: _access,
+          ...salon
+        } = location;
+        const open = bookable(location);
+        return {
           ...salon,
-          bookable: onlineBookingEnabled,
+          bookable: open,
           addedAt: createdAt.toISOString(),
-          todayHours: onlineBookingEnabled ? (today.get(id)?.intervals ?? []) : [],
-        }),
-      ),
+          todayHours: open ? (today.get(id)?.intervals ?? []) : [],
+        };
+      }),
     };
   }
 
   /** Saving a salon twice keeps the first date. Only salons open for online booking. */
   async add(client: ClientAuth, slug: string): Promise<void> {
     const location = await this.prisma.location.findFirst({
-      where: { slug: slug.toLowerCase(), onlineBookingEnabled: true },
+      where: { slug: slug.toLowerCase(), onlineBookingEnabled: true, ...channelOpen('booking') },
       select: { id: true },
     });
     if (!location) throw notFound('Location');
