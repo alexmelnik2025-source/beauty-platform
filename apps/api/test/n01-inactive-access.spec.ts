@@ -232,7 +232,7 @@ it('keeps the access of a specialist who is still on in another branch of the sa
   const get = (url: string) => ctx.http().get(url).set(kasia.auth);
   const everywhere = async (status: number) => {
     await get(org).expect(status);
-    await get('/v1/notifications?organizationId=' + orgId).expect(status);
+    await get('/v1/me/notifications?organizationId=' + orgId).expect(status);
     const { body } = await get('/v1/me').expect(200);
     expect(body.organizations).toHaveLength(status === 200 ? 1 : 0);
   };

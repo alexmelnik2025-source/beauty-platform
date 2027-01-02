@@ -425,12 +425,7 @@ export class BusinessApi {
       return decode(await checkedResponse(response));
     };
     return this.network
-      ? this.network.send(
-          send,
-          init.method === 'GET',
-          init.signal,
-          init.method === 'GET' ? path : undefined,
-        )
+      ? this.network.send(send, init.method === 'GET', init.signal, path)
       : send();
   }
 
@@ -515,8 +510,13 @@ export class BusinessApi {
   }
 
   /** Salons (locations) of the organization the person may open. */
-  locations(orgId: string): Promise<LocationList> {
-    return this.authed<LocationList>('GET', `/v1/organizations/${enc(orgId)}/locations`);
+  locations(orgId: string, signal?: AbortSignal): Promise<LocationList> {
+    return this.authed<LocationList>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations`,
+      undefined,
+      signal,
+    );
   }
 
   /** Task 131: one salon with everything the owner or a manager may change. */
