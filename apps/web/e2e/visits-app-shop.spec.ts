@@ -125,7 +125,7 @@ test('"Sklep" in the client app lists products from salons, picked up at the sal
     const prefix = PRODUCT.slice(0, -1);
     await search.fill(prefix);
     await expect(item).toBeVisible();
-    await expect(app.getByRole('button', { name: 'Broda', exact: true })).toHaveCount(0);
+    // The categories are of the whole Market, not of this search: another salon may sell for beards.
     await app.getByRole('button', { name: 'Stylizacja', exact: true }).click();
     await expect(item).toBeVisible();
     await search.fill(PRODUCT + 'xxx');

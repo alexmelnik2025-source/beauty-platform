@@ -15,7 +15,7 @@ export type RestMethod = NonNullable<Checkout['restMethod']>;
 type Answer = { key: string; balance?: VisitVoucherBalance; error?: string };
 
 /**
- * The voucher whose code is typed while settling a visit. Asks the server once the code is
+ * The voucher whose code is typed at checkout. Asks the server once the code is
  * complete, and again after `refusal`: the payment said the voucher is not what the screen showed.
  */
 export function useVoucherBalance({
@@ -28,7 +28,8 @@ export function useVoucherBalance({
 }: {
   api: BusinessApi;
   salon: SalonChoice;
-  visitId: string;
+  /** null for a separate counter sale. */
+  visitId: string | null;
   code: string;
   t: Dictionary;
   refusal?: unknown;
@@ -50,7 +51,11 @@ export function useVoucherBalance({
     if (!wanted) return;
     const controller = screenRead(() => setRound((n) => n + 1));
     const { signal } = controller;
-    dayRead(signal, api.visitVoucherBalance(orgId, locationId, visitId, wanted, signal)).then(
+    const request =
+      visitId === null
+        ? api.counterVoucherBalance(orgId, locationId, wanted, signal)
+        : api.visitVoucherBalance(orgId, locationId, visitId, wanted, signal);
+    dayRead(signal, request).then(
       (balance) => {
         if (!signal.aborted) setAnswer({ key, balance });
       },

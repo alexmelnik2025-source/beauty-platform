@@ -79,6 +79,7 @@ function setup() {
     shippingOrders,
     updateShippingOrder,
     shopOrders: async () => ({ orders: [], openCount: 0, currency: 'PLN' }),
+    orderReturns: async () => ({ orders: [] }),
   } as unknown as BusinessApi;
   const mount = () =>
     act(async () =>
@@ -178,6 +179,11 @@ it('checks a pickup again when the handover reply drops one product', async () =
   updateShippingOrder.mockResolvedValue({ ...pickup, status: 'delivered', items: items.slice(1) });
   await mount();
   await press(card());
+  const cardPayment = buttons.get(pl.visit.paymentMethods.card)!;
+  expect(cardPayment.accessibilityRole).toBe('radio');
+  await act(async () => {
+    cardPayment.onPress!({} as never);
+  });
   await press(pl.businessMenu.orders.confirmHand, true);
   expect(updateShippingOrder).toHaveBeenCalledTimes(1);
   expect(shippingOrders).toHaveBeenCalledTimes(2);

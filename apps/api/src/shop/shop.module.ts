@@ -1,3 +1,5 @@
+import { SalonReturnsController } from './order-returns.controller';
+import { OrderReturnsService } from './order-returns.service';
 import { MasterPicksController } from './master-picks.controller';
 import { ShopStockController } from './shop-stock.controller';
 import { CosmeticsController } from './cosmetics.controller';
@@ -13,6 +15,8 @@ import { BaseApi } from './integrations/base-api';
 import { BaseOrdersService } from './integrations/base-orders.service';
 import { ShopFeedController } from './integrations/feed.controller';
 import { ShopFeedService } from './integrations/feed.service';
+import { BaseCountsController } from './integrations/base-counts.controller';
+import { BaseCountsService } from './integrations/base-counts.service';
 import { ShopIntegrationsController } from './integrations/integrations.controller';
 import { ShopIntegrationsService } from './integrations/integrations.service';
 import { SecretBox } from './integrations/secret-box';
@@ -32,12 +36,14 @@ import { ShopService } from './shop.service';
     MasterPicksController,
     PublicShippingController,
     SalonShippingController,
+    SalonReturnsController,
     SellersController,
     CosmeticsController,
     ShopStockController,
     ShopCatalogController,
     PublicShopController,
     ShopIntegrationsController,
+    BaseCountsController,
     ShopFeedController,
     VisitReservationsController,
     ShopOrdersController,
@@ -45,11 +51,13 @@ import { ShopService } from './shop.service';
   providers: [
     ProductFormService,
     ShippingService,
+    OrderReturnsService,
     ShippingMail,
     MarketOrdersService,
     SellersService,
     ShopService,
     ShopIntegrationsService,
+    BaseCountsService,
     BaseApi,
     BaseOrdersService,
     SecretBox,
@@ -57,6 +65,12 @@ import { ShopService } from './shop.service';
     ShopFeedService,
     ReservationsService,
   ],
-  exports: [MarketOrdersService, ShippingService, ShopService, ReservationsService],
+  exports: [
+    OrderReturnsService,
+    MarketOrdersService,
+    ShippingService,
+    ShopService,
+    ReservationsService,
+  ],
 })
 export class ShopModule {}

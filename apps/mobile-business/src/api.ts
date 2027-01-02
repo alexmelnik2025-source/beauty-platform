@@ -19,9 +19,13 @@ import type {
   CatalogSearch,
   Product,
   ProductList,
+  PurchasePrices,
+  StockOrders,
+  BaseStock,
   SalonReport,
   StockHistory,
   Stocktake,
+  InternalUseResult,
   StockDelivery,
   StaffCommissions,
   TillCheck,
@@ -60,6 +64,10 @@ export type ProductFormBody = ProductFormSettings['drafts'][number];
 export type ShippingOrder = components['schemas']['ShippingOrder'];
 export type ShippingAction =
   paths['/v1/organizations/{orgId}/locations/{locationId}/shop/orders/{orderId}/status']['post']['requestBody']['content']['application/json'];
+export type OrderReturns = components['schemas']['OrderReturns'];
+export type OrderReturn = components['schemas']['OrderReturn'];
+export type ReturnAction =
+  paths['/v1/organizations/{orgId}/locations/{locationId}/shop/orders/{orderId}/returns/{returnId}/status']['post']['requestBody']['content']['application/json'];
 export type ShopPolicyChange =
   { shopReservationDays: number } | { shopPaused: boolean } | { shopLowStockAt: number | null };
 export type ShippingSettings = Pick<Location, 'shopFulfillment'> &
@@ -308,9 +316,13 @@ export type {
   CatalogSearch,
   Product,
   ProductList,
+  PurchasePrices,
+  StockOrders,
+  BaseStock,
   SalonReport,
   StockHistory,
   Stocktake,
+  InternalUseResult,
   StockDelivery,
   StaffCommissions,
   TillCheck,
@@ -412,6 +424,15 @@ interface ApiSession {
   refreshing?: Promise<boolean>;
   /** The phone could not save this refresh token: it works until the app is closed. */
   unsavedToken?: string;
+}
+
+/** One line of a delivery; the price, batch and expiry date only when written. */
+export interface DeliveryItem {
+  productId: string;
+  quantity: number;
+  unitPriceGrosze?: number;
+  lotCode?: string;
+  expiresOn?: string;
 }
 
 export class BusinessApi {
@@ -1188,6 +1209,15 @@ export class BusinessApi {
     return visits;
   }
 
+  counterVoucherBalance(org: string, loc: string, code: string, signal?: AbortSignal) {
+    return this.authed<VisitVoucherBalance>(
+      'GET',
+      `${counterPath(org, loc)}/gift-voucher-balance/${enc(code)}`,
+      undefined,
+      signal,
+    );
+  }
+
   /** The same key never sells twice, so a sale without an answer is repeated with it. */
   sellOverCounter(
     orgId: string,
@@ -1394,6 +1424,39 @@ export class BusinessApi {
     );
   }
 
+  /** N67: who counts the goods, what waits for Base and which counts differ. */
+  baseStock(orgId: string, locationId: string): Promise<BaseStock> {
+    return this.authed<BaseStock>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/shop/integrations/base/stock`,
+    );
+  }
+
+  baseStockMaster(
+    orgId: string,
+    locationId: string,
+    master: BaseStock['master'],
+  ): Promise<BaseStock> {
+    return this.authed<BaseStock>(
+      'PUT',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/shop/integrations/base/stock/master`,
+      { master },
+    );
+  }
+
+  resolveBaseStock(
+    orgId: string,
+    locationId: string,
+    productId: string,
+    choice: { use: 'base' | 'vibni'; vibni: number; base: number },
+  ): Promise<BaseStock> {
+    return this.authed<BaseStock>(
+      'POST',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/shop/integrations/base/stock/${enc(productId)}/resolve`,
+      choice,
+    );
+  }
+
   /**
    * Task 439: "Dostawa" — the pieces that arrived are added to the stock by the server in one
    * step (a product that did not count its pieces starts counting). Owners and managers.
@@ -1403,15 +1466,11 @@ export class BusinessApi {
     locationId: string,
     productId: string,
     quantity: number,
+    idempotencyKey?: string,
   ): Promise<Product> {
-    return this.authed<Product>(
-      'POST',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/${enc(productId)}/restock`,
-      { quantity },
-    );
+    return this.changeStock(orgId, locationId, productId, 'restock', { quantity }, idempotencyKey);
   }
 
-  /** Task 441: "Historia magazynu" — the product's last stock changes. Owners and managers. */
   /** Task 445: "Odpis" — pieces used in the salon, damaged or lost. */
   writeOffProduct(
     orgId: string,
@@ -1419,11 +1478,61 @@ export class BusinessApi {
     productId: string,
     quantity: number,
     note?: string,
+    idempotencyKey?: string,
   ): Promise<Product> {
-    return this.authed<Product>(
-      'POST',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/${enc(productId)}/write-off`,
+    return this.changeStock(
+      orgId,
+      locationId,
+      productId,
+      'write-off',
       note ? { quantity, note } : { quantity },
+      idempotencyKey,
+    );
+  }
+
+  private changeStock(
+    orgId: string,
+    locationId: string,
+    productId: string,
+    action: 'restock' | 'write-off',
+    body: { quantity: number; note?: string },
+    idempotencyKey?: string,
+  ): Promise<Product> {
+    return this.withSession(() => {
+      const init = this.requestInit('POST', body, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/${enc(productId)}/${action}`,
+        init,
+        readJson<Product>,
+      );
+    });
+  }
+
+  /** N71 "Do pracy": pieces leave the shelf for work; `staffId` null = for everybody. */
+  internalUse(
+    orgId: string,
+    locationId: string,
+    productId: string,
+    use: { quantity: number; staffId: string | null },
+    idempotencyKey: string,
+  ): Promise<InternalUseResult> {
+    return this.withSession(() => {
+      const init = this.requestInit('POST', use, true);
+      init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/${enc(productId)}/internal-use`,
+        init,
+        readJson<InternalUseResult>,
+      );
+    });
+  }
+
+  /** N71: taken by mistake; the pieces come back once, however often it is asked. */
+  cancelInternalUse(orgId: string, locationId: string, useId: string): Promise<InternalUseResult> {
+    return this.authed<InternalUseResult>(
+      'POST',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/internal-use/${enc(useId)}/cancel`,
     );
   }
 
@@ -1449,11 +1558,13 @@ export class BusinessApi {
   delivery(
     orgId: string,
     locationId: string,
-    items: { productId: string; quantity: number }[],
+    items: DeliveryItem[],
     idempotencyKey?: string,
+    /** N73: the supplier, the currency with its rate and the transport, when written. */
+    extra?: object,
   ): Promise<StockDelivery> {
     return this.withSession(() => {
-      const init = this.requestInit('POST', { items }, true);
+      const init = this.requestInit('POST', { items, ...extra }, true);
       if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
       return this.receive(
         `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/delivery`,
@@ -1461,6 +1572,45 @@ export class BusinessApi {
         readJson<StockDelivery>,
       );
     });
+  }
+
+  /** N75: the order drafts and what is on the way. */
+  stockOrders(orgId: string, locationId: string, signal?: AbortSignal): Promise<StockOrders> {
+    return this.authed<StockOrders>('GET', stockOrdersPath(orgId, locationId), undefined, signal);
+  }
+
+  saveStockOrder(orgId: string, locationId: string, order: object): Promise<StockOrders> {
+    return this.authed<StockOrders>('PUT', stockOrdersPath(orgId, locationId) + '/draft', order);
+  }
+
+  /** Only a mark: a person sent the order to the supplier. */
+  stockOrderSent(
+    orgId: string,
+    locationId: string,
+    orderId: string,
+    version: number,
+  ): Promise<StockOrders> {
+    return this.authed<StockOrders>(
+      'POST',
+      `${stockOrdersPath(orgId, locationId)}/${enc(orderId)}/sent`,
+      { version },
+    );
+  }
+
+  closeStockOrder(orgId: string, locationId: string, orderId: string): Promise<StockOrders> {
+    return this.authed<StockOrders>(
+      'POST',
+      `${stockOrdersPath(orgId, locationId)}/${enc(orderId)}/close`,
+      {},
+    );
+  }
+
+  /** N73: what one piece cost in the last deliveries with a price. */
+  purchasePrices(orgId: string, locationId: string, productId: string): Promise<PurchasePrices> {
+    return this.authed<PurchasePrices>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/${enc(productId)}/purchase-prices`,
+    );
   }
 
   stockHistory(orgId: string, locationId: string, productId: string): Promise<StockHistory> {
@@ -1555,6 +1705,48 @@ export class BusinessApi {
       'POST',
       shippingOrdersPath(orgId, locationId) + '/' + enc(orderId) + '/status',
       action,
+    );
+  }
+
+  /** N51: orders with a return or a complaint. Without the buyer's contacts. */
+  orderReturns(orgId: string, locationId: string, signal?: AbortSignal) {
+    return this.authed<{ orders: OrderReturns[] }>(
+      'GET',
+      shippingOrdersPath(orgId, locationId).replace(/orders$/, 'returns'),
+      undefined,
+      signal,
+    );
+  }
+
+  /** The same decision again answers the same; another one is refused (409). */
+  decideReturn(orgId: string, locationId: string, claim: OrderReturn, action: ReturnAction) {
+    return this.authed<OrderReturn>(
+      'POST',
+      shippingOrdersPath(orgId, locationId) +
+        `/${enc(claim.orderId)}/returns/${enc(claim.id)}/status`,
+      action,
+    );
+  }
+
+  /** A private photo of the buyer: only with the session, so an address alone shows nothing. */
+  returnPhoto(
+    orgId: string,
+    locationId: string,
+    claim: Pick<OrderReturn, 'id' | 'orderId'>,
+    slot: number,
+    signal?: AbortSignal,
+  ): Promise<Blob> {
+    const path =
+      shippingOrdersPath(orgId, locationId) +
+      `/${enc(claim.orderId)}/returns/${enc(claim.id)}/photos/${slot}`;
+    return this.withSession(
+      () =>
+        this.receive(
+          path,
+          this.requestInit('GET', undefined, true, this.requestLocale, signal),
+          (response) => response.blob(),
+        ),
+      signal,
     );
   }
 
@@ -1962,11 +2154,12 @@ export class BusinessApi {
     paymentNote?: string | null,
     /** USA: what the client pays with sales tax, without the tip. */
     dueGrosze?: number,
+    refundReason?: string,
   ): Promise<AppointmentDetail> {
     return this.authed<AppointmentDetail>(
       'POST',
       `${appointmentPath(orgId, locationId, id)}/payment`,
-      paymentBody(version, paid, method, bonusGrosze, paymentNote, dueGrosze),
+      paymentBody(version, paid, method, bonusGrosze, paymentNote, dueGrosze, refundReason),
     );
   }
 
@@ -3213,11 +3406,11 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     movement: { date: string; kind: 'in' | 'out'; amountGrosze: number; note: string },
-    idempotencyKey?: string,
+    idempotencyKey: string,
   ): Promise<TillClose> {
     return this.withSession(() => {
       const init = this.requestInit('POST', movement, true);
-      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
       return this.receive(
         `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/till-movements`,
         init,
@@ -3696,6 +3889,8 @@ function apiError(status: number, data: unknown): ApiError {
 }
 
 const enc = encodeURIComponent;
+const stockOrdersPath = (org: string, loc: string) =>
+  `/v1/organizations/${enc(org)}/locations/${enc(loc)}/stock-orders`;
 const promoPath = (org: string, loc: string) =>
   `/v1/organizations/${enc(org)}/locations/${enc(loc)}/promo-codes`;
 const shippingOrdersPath = (org: string, loc: string) =>

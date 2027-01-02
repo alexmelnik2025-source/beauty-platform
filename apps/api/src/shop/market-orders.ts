@@ -13,15 +13,9 @@ import type {
   PlacedMarketOrderResponse,
 } from './market-basket.schemas';
 import { markHeld } from './put-aside';
+import { orderNumber } from './order-link';
 import { queueClientOrderMail } from './shipping-mail';
-import {
-  orderNumber,
-  orderRows,
-  owned,
-  ShippingService,
-  ticket,
-  type Order,
-} from './shipping.service';
+import { orderRows, owned, ShippingService, ticket, type Order } from './shipping.service';
 
 type Tx = Prisma.TransactionClient;
 type Client = { personId: string; email: string };
@@ -244,6 +238,12 @@ export async function forgetOrders(tx: Tx, email: string, organizationId: string
         city: null,
       },
     });
+  const claims = { orderId: { in: rows.map((o) => o.id) } };
+  await tx.shopReturnPhoto.deleteMany({ where: { claim: claims } });
+  await tx.shopReturn.updateMany({
+    where: claims,
+    data: { description: null, rejectionReason: null },
+  });
   const clientOrderIds = rows.flatMap((o) => o.clientOrderId ?? []);
   await tx.shopOrderMail.deleteMany({
     where: {

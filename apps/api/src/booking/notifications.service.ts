@@ -9,9 +9,11 @@ import type {
   OpenVisitsResponse,
 } from '../common/system.responses';
 import { activeMembership, activeMembershipSql } from '../organizations/membership-access';
+import { mayViewEarnings, membershipPermissions } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal, zonedToInstant } from '../scheduling/time';
 import { alertMembership } from '../staff-alerts/alert-membership';
+import { ORDER_WORDS } from '../staff-alerts/staff-alert-texts';
 import { openVisitWhere } from '../staff-alerts/open-visits';
 
 /** Appointment events that people in the salon are told about. */
@@ -85,14 +87,16 @@ export class NotificationsService {
       include: {
         location: true,
         service: { select: { name: true } },
-        staff: { select: { id: true, displayName: true, userId: true } },
+        staff: { select: { id: true, displayName: true, userId: true, active: true } },
         customer: { select: { name: true } },
       },
     });
     const orgId = appointment.location.organizationId;
 
+    const pickup = type === 'appointment.product_added' && appointment.status === 'completed';
     const staffUserIds = new Set<string>();
-    if (appointment.staff.userId) staffUserIds.add(appointment.staff.userId);
+    if (appointment.staff.userId && (!pickup || appointment.staff.active))
+      staffUserIds.add(appointment.staff.userId);
     if (previousStaffId && previousStaffId !== appointment.staffId) {
       const previous = await tx.staffMember.findUnique({ where: { id: previousStaffId } });
       if (previous?.userId) staffUserIds.add(previous.userId);
@@ -114,11 +118,9 @@ export class NotificationsService {
             : []),
         ],
       },
-      select: { userId: true },
+      select: { userId: true, user: pickup && { select: { locale: true } } },
     });
-    const recipients = [...new Set(members.map((m) => m.userId))].filter(
-      (id) => id !== actorUserId,
-    );
+    const recipients = members.filter((member) => member.userId !== actorUserId);
     if (recipients.length === 0) return;
 
     const local = instantToLocal(appointment.startAt.getTime(), appointment.location.timezone);
@@ -146,12 +148,19 @@ export class NotificationsService {
       ...(products.length ? { products } : {}),
     };
     await tx.notification.createMany({
-      data: recipients.map((userId) => ({
+      data: recipients.map(({ userId, user }) => ({
         userId,
         organizationId: orgId,
         type,
         appointmentId,
-        data,
+        data: pickup
+          ? {
+              ...data,
+              products: products.map(
+                (product) => ORDER_WORDS[user.locale].pickup + ' · ' + product,
+              ),
+            }
+          : data,
       })),
     });
   }
@@ -194,19 +203,29 @@ export class NotificationsService {
       const today = instantToLocal(Date.now(), location.timezone).date;
       news = Prisma.sql`AND n.type <> 'visits.unclosed'
         AND (n.type <> 'summary.morning' OR n.data->>'date' = ${today})`;
-    } else if (organizationId) {
-      const member = await this.prisma.membership.findFirst({
-        where: { userId, ...activeMembership({ organizationId }) },
-        select: { id: true },
-      });
-      if (!member) throw notFound('Organization');
     }
+
+    // A stored statement can outlive the permission that allowed it to be sent.
+    const memberships = await this.prisma.membership.findMany({
+      where: organizationId
+        ? { userId, ...activeMembership({ organizationId }) }
+        : activeMembership({ userId }),
+      include: { staffCategory: true },
+    });
+    if (organizationId && !memberships.length) throw notFound('Organization');
+    const allowed = memberships
+      .filter((m) => mayViewEarnings(m.role, membershipPermissions(m)))
+      .map((m) => m.id);
+    const statementAccess = allowed.length
+      ? Prisma.sql`m.id::text IN (${Prisma.join(allowed)})`
+      : Prisma.sql`FALSE`;
 
     return Prisma.sql`n.user_id = ${userId}::uuid ${news}
       AND EXISTS (
         SELECT 1 ${salons}
           AND m.organization_id = n.organization_id AND l.id::text = n.data->>'locationId'
           AND (n.type NOT IN ('review.new', 'review.private') OR m.role IN ('owner', 'manager'))
+          AND (n.type <> 'statement.monthly' OR ${statementAccess})
           AND (${assigned} OR n.type IN (${Prisma.join(Object.values(KINDS))}))
       )`;
   }

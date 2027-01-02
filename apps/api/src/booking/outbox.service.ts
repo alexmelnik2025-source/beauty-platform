@@ -3,11 +3,17 @@ import { plusTax } from '../reports/sales-tax';
 import { CancellationGuardService } from '../cancellation-guard/cancellation-guard.service';
 import { channelOpen } from '../common/platform-access';
 import { PLATFORM_ACCESS_MAIL, platformAccessMail } from '../admin/platform-access.mail';
+import {
+  VISIT_PICKUP,
+  visitPickupNotice,
+  type VisitPickupPayload,
+} from '../shop/visit-pickup-notice';
+import { buyAgainMail, type BuyAgainPayload } from '../shop/buy-again-reminder';
 import { MASTER_PICKS } from '../shop/master-picks';
 import { safeError } from '../common/safe-error';
 import { masterPicksMail } from '../shop/master-picks-mail';
 import { comebackMail } from './comeback';
-import { COMEBACK, isMarketing, takeMarketingTurn } from './marketing-limit';
+import { BUY_AGAIN, COMEBACK, isMarketing, takeMarketingTurn } from './marketing-limit';
 import { AvailabilityService } from '../scheduling/availability.service';
 import {
   BIRTHDAY,
@@ -847,6 +853,15 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         this.prisma,
         (row.payload as unknown as { eventId: string }).eventId,
       );
+    if (row.type === VISIT_PICKUP) {
+      const notice = await visitPickupNotice(
+        this.prisma,
+        row.payload as unknown as VisitPickupPayload,
+      );
+      if (!notice) return null;
+      slot.push = notice.push;
+      return [notice.mail];
+    }
     if (row.type === POINTS_EXPIRING) return this.renderPointsExpiring(row);
     if (row.type === STAFF_DAILY_REPORT)
       return dailyMail(this.prisma, row.payload as unknown as DailyMailPayload);
@@ -932,6 +947,8 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     }
     if (row.type === COMEBACK)
       return comebackMail(this.prisma, this.config, this.availability!, row.payload.appointmentId);
+    if (row.type === BUY_AGAIN)
+      return buyAgainMail(this.prisma, this.config, row.payload as unknown as BuyAgainPayload);
     if (row.type === WINBACK) return winbackMail(this.prisma, this.config, row.payload);
     if (row.type === REBOOK_REMINDER) {
       return rebookMail(

@@ -202,9 +202,10 @@ test('F028: returning a collected order restores the last pieces for other clien
   const option = sales.getByLabel('Wybierz produkt').locator('option', { hasText: 'Pomada' });
   await expect(option).toBeDisabled();
   await sales.getByRole('button', { name: 'Usuń — Pomada' }).click();
+  // A sale removed from the visit puts the client's reservation back (N69).
+  await expect(option).toContainText('odłożone dla klientów: 2');
   await expect(option).toBeEnabled();
-  await expect(option).toContainText('zostało 2 szt.');
-  await checkStock(2, 0, 0);
+  await checkStock(2, 2, 0);
   await open('/pl/app/shop');
   const products = page.getByTestId('products');
   await products.getByRole('button', { name: 'Szczegóły: Pomada' }).click();
@@ -213,6 +214,6 @@ test('F028: returning a collected order restores the last pieces for other clien
   const history = products.getByTestId('stock-history');
   await expect(history).toContainText('Sprzedaż · -2 szt. → 0');
   await expect(history).toContainText('Sprzedaż usunięta · +2 szt. → 2');
-  await expect(await clientPickup()).toBeEnabled();
+  await expect(await clientPickup()).toBeDisabled();
   await client.close();
 });

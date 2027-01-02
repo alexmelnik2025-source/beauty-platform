@@ -1315,6 +1315,8 @@ export const sl: Dictionary = {
       correction: 'Ročna sprememba',
       write_off: 'Odpis',
       stocktake: 'Inventura',
+      internal_use: 'Za delo',
+      internal_use_removed: 'Za delo – preklicano',
     },
     historyRow: '{change} kos. → {after}',
     historyNotCounted: 'ne štejemo',
@@ -1343,6 +1345,7 @@ export const sl: Dictionary = {
     stockCsvHint:
       'Vsi izdelki: cena, zaloga, meja »pohaja pri«, kaj naročiti, nabavna cena in prodaja v 30 dneh — za naročilo pri dobavitelju.',
     stockCsvFailed: 'Datoteke ni bilo mogoče shraniti.',
+    lotExpired: 'Na zalogi je serija s pretečenim rokom. Prodaja je blokirana.',
     outOfStock: 'Na zalogi ni dovolj kosov — popravite zalogo v »Trgovina«.',
     reserved:
       'Stranke imajo rezervirane kose tega izdelka. Najprej prekličite njegove rezervacije.',

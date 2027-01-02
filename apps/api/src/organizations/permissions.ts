@@ -187,6 +187,11 @@ export function worksWithAllVisits(
   return permissions.viewAllAppointments && permissions.manageAllAppointments;
 }
 
+/** Personal statements and analysis follow the same access as the period report. */
+export function mayViewEarnings(role: MembershipRole, permissions: Permissions): boolean {
+  return role !== 'staff' || permissions.viewReports || permissions.viewOwnEarnings;
+}
+
 /** Effective permissions of a loaded membership row. */
 export function membershipPermissions(membership: {
   role: MembershipRole;

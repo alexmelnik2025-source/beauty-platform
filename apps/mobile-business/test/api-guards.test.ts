@@ -56,12 +56,19 @@ async function request(run: (api: BusinessApi) => Promise<unknown>) {
   return calls[0]!;
 }
 
+it('always sends the same retry key for the same till movement', async () => {
+  const send = (api: BusinessApi) => api.addTillMovement('o', 'l', movement, key);
+  const original = await request(send);
+  expect(original).toMatchObject({
+    method: 'POST',
+    path: salon + '/reports/till-movements',
+    body: movement,
+    key,
+  });
+  expect(await request(send)).toEqual(original);
+});
+
 const posts: [string, unknown, (api: BusinessApi, ...args: [string?]) => Promise<unknown>][] = [
-  [
-    salon + '/reports/till-movements',
-    movement,
-    (a, ...k) => a.addTillMovement('o', 'l', movement, ...k),
-  ],
   [salon + '/gift-vouchers', voucher, (a, ...k) => a.sellGiftVoucher('o', 'l', voucher, ...k)],
   [
     salon + '/gift-vouchers/v/redeem',
@@ -92,6 +99,16 @@ const posts: [string, unknown, (api: BusinessApi, ...args: [string?]) => Promise
   ],
   [salon + '/staff', staff, (a, ...k) => a.createStaff('o', 'l', staff, ...k)],
   [org + '/customers', customer, (a, ...k) => a.createCustomer('o', customer, ...k)],
+  [
+    salon + '/products/p/restock',
+    { quantity: 2 },
+    (a, ...k) => a.restockProduct('o', 'l', 'p', 2, ...k),
+  ],
+  [
+    salon + '/products/p/write-off',
+    { quantity: 3, note: 'Damaged' },
+    (a, ...k) => a.writeOffProduct('o', 'l', 'p', 3, 'Damaged', ...k),
+  ],
   [salon + '/products/delivery', { items }, (a, ...k) => a.delivery('o', 'l', items, ...k)],
   [
     salon + '/products/stocktake',

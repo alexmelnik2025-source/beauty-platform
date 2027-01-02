@@ -990,6 +990,10 @@ model Location {
   tillCardCounts      TillCardCount[]
   tillMovements       TillMovement[]
   products            Product[]
+  archivedStockProducts ArchivedStockProduct[]
+  internalUses        StockInternalUse[]
+  stockDeliveries     StockDelivery[]
+  stockOrders         StockOrder[]
   productSales        ProductSale[]
   counterSales        CounterSale[]
   productReservations ProductReservation[]
@@ -1080,6 +1084,7 @@ model StaffMember {
   /// Only for shared calendar locks and busy intervals across branches.
   calendarPersonId          String?     @map("calendar_person_id") @db.Uuid
   creditedSales             ProductSale[]
+  internalUses              StockInternalUse[]
   recommendations           ProductReservation[]
   shiftSettlements          ShiftSettlement[]
   shiftReminders            ShiftReminder[]
@@ -1776,6 +1781,7 @@ model Appointment {
   service             Service                  @relation(fields: [serviceId], references: [id], onDelete: Restrict)
   customer            Customer?                @relation(fields: [customerId], references: [id], onDelete: SetNull)
   events              AppointmentEvent[]
+  paymentCorrections  VisitPaymentCorrection[]
   verificationCode    VerificationCode?
   accessTokens        AppointmentAccessToken[]
   loyaltyEntries      LoyaltyTransaction[]
@@ -1795,6 +1801,7 @@ model Appointment {
   @@index([customerId])
   @@index([status, holdExpiresAt])
   @@index([status, endAt])
+  @@index([locationId, paidAt])
   /// N37: search alerts start from what changed.
   @@index([updatedAt])
   @@map("appointment")
@@ -1858,6 +1865,46 @@ model BookingFunnelDay {
   @@id([locationId, day, source, audience])
   @@index([day])
   @@map("booking_funnel_day")
+}
+
+/// A refund or subsequent payment for a visit already accounted for in an earlier month.
+/// The first refund also preserves the original bill for historical reports and payroll.
+model VisitPaymentCorrection {
+  id                    String         @id @default(uuid(7)) @db.Uuid
+  locationId            String         @map("location_id") @db.Uuid
+  appointmentId         String         @map("appointment_id") @db.Uuid
+  version               Int
+  refunded              Boolean
+  recordedAt            DateTime       @map("recorded_at") @db.Timestamptz(3)
+  actorUserId           String         @map("actor_user_id") @db.Uuid
+  actorName             String         @map("actor_name")
+  reason                String         @db.VarChar(300)
+  paidAt                DateTime       @map("paid_at") @db.Timestamptz(3)
+  paymentMethod         PaymentMethod? @map("payment_method")
+  checkoutMethod        String?        @map("checkout_method")
+  priceGrosze           Int            @map("price_grosze")
+  listPriceGrosze       Int?           @map("list_price_grosze")
+  discountGrosze        Int            @map("discount_grosze")
+  productsGrosze        Int            @map("products_grosze")
+  splitCashGrosze       Int            @map("split_cash_grosze")
+  bonusServiceGrosze    Int            @map("bonus_service_grosze")
+  bonusProductGrosze    Int            @map("bonus_product_grosze")
+  voucherGrosze         Int            @map("voucher_grosze")
+  checkoutVoucherGrosze Int            @map("checkout_voucher_grosze")
+  tipGrosze             Int            @map("tip_grosze")
+  tipMethod             PaymentMethod? @map("tip_method")
+  tipPaidOut            Boolean        @map("tip_paid_out")
+  /// USA: the sales tax of that bill and its rates.
+  serviceTaxGrosze      Int            @default(0) @map("service_tax_grosze")
+  productTaxGrosze      Int            @default(0) @map("product_tax_grosze")
+  serviceTaxRate        Int?           @map("service_tax_rate")
+  productTaxRate        Int?           @map("product_tax_rate")
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+
+  @@unique([appointmentId, version])
+  @@index([locationId, recordedAt])
+  @@map("visit_payment_correction")
 }
 
 /// Full history of an appointment: who changed what and when.
@@ -1995,6 +2042,8 @@ model Person {
   /// «Czym Cię stylizowaliśmy» (owner 08.12.2026): false = no list of the products used at a
   /// visit, neither by email nor by push ("Otrzymuj listę produktów użytych podczas wizyty").
   receiveVisitSummary Boolean  @default(true) @map("receive_visit_summary")
+  /// N65: false = no reminder about a product the client buys regularly.
+  buyAgainReminders   Boolean  @default(true) @map("buy_again_reminders")
   /// Owner 26.12.2026: "Mój dzień urodzin" typed by the client ("MM-DD", no year); copied to the
   /// client's salon cards (Customer.birthday), where the salon may still change its own card.
   birthday            String?  @db.Char(5)
@@ -2874,8 +2923,9 @@ model SalesTaxSetting {
 
 /// Task 232: "Zamknij kasę" — the cash the owner or a manager counted in the till at the end of
 /// a day, beside what the visits paid in cash that day should have brought. One per salon day;
-/// counting again replaces it. Only a note — no payment systems.
+/// recounting archives the previous count. Only a note — no payment systems.
 model TillClose {
+  revisions            TillCloseRevision[]
   fiscalTotalGrosze    Int?     @map("fiscal_total_grosze")
   fiscalServicesGrosze Int?     @map("fiscal_services_grosze")
   fiscalProductsGrosze Int?     @map("fiscal_products_grosze")
@@ -2900,6 +2950,26 @@ model TillClose {
   @@map("till_close")
 }
 
+/// Superseded counts only. The latest one stays in TillClose, including pre-migration counts.
+model TillCloseRevision {
+  closeId              String   @map("close_id") @db.Uuid
+  closedAt             DateTime @map("closed_at") @db.Timestamptz(3)
+  closedByUserId       String?  @map("closed_by_user_id") @db.Uuid
+  closedByName         String   @map("closed_by_name")
+  countedCashGrosze    Int      @map("counted_cash_grosze")
+  expectedCashGrosze   Int      @map("expected_cash_grosze")
+  note                 String?
+  nonCashChecked       Boolean  @map("non_cash_checked")
+  fiscalTotalGrosze    Int?     @map("fiscal_total_grosze")
+  fiscalServicesGrosze Int?     @map("fiscal_services_grosze")
+  fiscalProductsGrosze Int?     @map("fiscal_products_grosze")
+
+  close TillClose @relation(fields: [closeId], references: [id], onDelete: Restrict)
+
+  @@id([closeId, closedAt])
+  @@map("till_close_revision")
+}
+
 enum TillMovementKind {
   /// Cash put into the till (e.g. change at the start of the day).
   in
@@ -2913,6 +2983,11 @@ enum TillMovementKind {
 /// with a note why. The till close (task 232) expects the cash visits plus what was put in
 /// minus what was taken out. Only a note — no payment systems.
 model TillMovement {
+  /// One automatic cash payout for the unused balance of a cancelled gift voucher.
+  voucherRefundId String?          @unique @map("voucher_refund_id") @db.Uuid
+  removedAt        DateTime?        @map("removed_at") @db.Timestamptz(3)
+  removedByUserId  String?          @map("removed_by_user_id") @db.Uuid
+  removedByName    String?          @map("removed_by_name")
   tipAppointmentId String?          @map("tip_appointment_id") @db.Uuid
   tipStaffId       String?          @map("tip_staff_id") @db.Uuid
   tipStaffName     String?          @map("tip_staff_name")
@@ -2976,9 +3051,29 @@ enum ProductStatus {
   @@map("product_status")
 }
 
+/// Closed public price intervals. The current interval starts at Product.priceSince.
+model OfferPriceHistory {
+  id               BigInt   @id @default(autoincrement())
+  productId        String   @map("product_id") @db.Uuid
+  product          Product  @relation(fields: [productId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  country          String   @db.Char(2)
+  currency         String   @db.Char(3)
+  catalogProductId String?  @map("catalog_product_id") @db.Uuid
+  variantLabel     String?  @map("variant_label")
+  priceGrosze      Int      @map("price_grosze")
+  startedAt        DateTime @map("started_at") @db.Timestamptz(6)
+  endedAt          DateTime @map("ended_at") @db.Timestamptz(6)
+
+  @@index([productId, endedAt])
+  @@map("offer_price_history")
+}
+
 /// Task 394: "Produkty" — what the salon sells at the visit (pomade, shampoo…). Only the salon's
 /// own list with a price; no stock and no payment systems.
 model Product {
+  priceHistory         OfferPriceHistory[]
+  priceSince           DateTime @default(dbgenerated("clock_timestamp()")) @map("price_since") @db.Timestamptz(6)
+  lowestPrice30dGrosze Int?     @map("lowest_price_30d_grosze")
   /// Separate checkout reference for published Market offers. Stock always uses id.
   marketOfferId String @unique @default(dbgenerated("gen_random_uuid()")) @map("market_offer_id") @db.Uuid
   /// One market for price, compare-at price and purchase cost. Unresolved legacy prices stay unpriced for purchases.
@@ -3011,6 +3106,8 @@ model Product {
   /// AU-C7: when owners and managers were told «Kończy się»; cleared when the stock is above
   /// lowStockAt again, so they are told once per running low.
   lowStockNotifiedAt   DateTime?     @map("low_stock_notified_at") @db.Timestamptz(3)
+  /// N75: pieces in a box of the supplier; null = they come one by one.
+  packSize             Int?          @map("pack_size")
   /// Task 448: "Cena zakupu" — what the salon pays the supplier for one; null = not written.
   /// Seen only by owners and managers.
   purchasePriceGrosze  Int?          @map("purchase_price_grosze")
@@ -3039,9 +3136,14 @@ model Product {
   catalogProduct CatalogProduct?      @relation(fields: [catalogProductId], references: [id], onDelete: SetNull)
   visitUses      VisitUsedProduct[]
   sales          ProductSale[]
+  internalUses   StockInternalUse[]
+  deliveryLines  StockDeliveryLine[]
+  orderLines     StockOrderLine[]
   reservations   ProductReservation[]
   nextVisits     NextVisitProduct[]
   stockMovements StockMovement[]
+  baseStockOutbox BaseStockOutbox[]
+  baseStockGap BaseStockGap?
   stockBalances  StockBalance[]
   sellerOffer    SellerOffer?
 
@@ -3255,14 +3357,33 @@ enum StockMovementKind {
   write_off
   /// Task 456: "Inwentaryzacja" — the pieces counted on the shelf.
   stocktake
+  /// N70: "Do pracy" — pieces the salon uses up itself.
+  internal_use
+  /// N70: taken to work by mistake, the pieces came back.
+  internal_use_removed
 
   @@map("stock_movement_kind")
+}
+
+model ArchivedStockProduct {
+  id                  String @id @db.Uuid
+  locationId          String @map("location_id") @db.Uuid
+  name                String
+  priceGrosze         Int @map("price_grosze")
+  purchasePriceGrosze Int? @map("purchase_price_grosze")
+  supplier            String?
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  movements StockMovement[]
+
+  @@index([locationId])
+  @@map("archived_stock_product")
 }
 
 /// Task 440: "Historia magazynu" — every change of a product's pieces in stock, who and when.
 model StockMovement {
   id              String            @id @default(uuid(7)) @db.Uuid
-  productId       String            @map("product_id") @db.Uuid
+  productId       String?            @map("product_id") @db.Uuid
   kind            StockMovementKind
   /// Pieces added (+) or taken (−).
   change          Int
@@ -3270,13 +3391,209 @@ model StockMovement {
   quantityAfter   Int?              @map("quantity_after")
   /// Task 443: why the pieces were written off, in the salon's own words.
   note            String?
+  /// N72: what a delivery cost, in the salon's currency; null = the price was not known then.
+  costGrosze      BigInt?           @map("cost_grosze")
   createdByUserId String?           @map("created_by_user_id") @db.Uuid
   createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  archivedProductId String? @map("archived_product_id") @db.Uuid
+  archivedProduct ArchivedStockProduct? @relation(fields: [archivedProductId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  product Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  baseStockOutbox BaseStockOutbox?
+  internalUse     StockInternalUse?
+  deliveryLine    StockDeliveryLine?
 
   @@index([productId, createdAt])
+  @@index([archivedProductId, createdAt])
   @@map("stock_movement")
+}
+
+/// N72: one delivery with what was written about it. Only the number of pieces is ever required.
+model StockDelivery {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  locationId      String   @map("location_id") @db.Uuid
+  supplier        String?
+  /// Of the prices and the transport below; the rate turns them into the salon's currency.
+  currency        String   @db.Char(3)
+  /// null = the salon's own currency.
+  exchangeRate    Decimal? @map("exchange_rate") @db.Decimal(14, 6)
+  shippingGrosze  Int?     @map("shipping_grosze")
+  /// N75: the order it came from.
+  orderId         String?  @map("order_id") @db.Uuid
+  createdByUserId String?  @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  location Location            @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  order    StockOrder?         @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  lines    StockDeliveryLine[]
+
+  @@index([locationId, createdAt])
+  @@index([orderId])
+  @@map("stock_delivery")
+}
+
+model StockDeliveryLine {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  deliveryId      String    @map("delivery_id") @db.Uuid
+  movementId      String    @unique @map("movement_id") @db.Uuid
+  /// null when the product was removed from the list later.
+  productId       String?   @map("product_id") @db.Uuid
+  name            String
+  quantity        Int
+  /// As on the invoice, in the delivery's currency, without VAT.
+  unitPriceGrosze Int?      @map("unit_price_grosze")
+  /// One piece with its part of the transport, in the salon's currency.
+  unitCostGrosze  Int?      @map("unit_cost_grosze")
+  lotCode         String?   @map("lot_code")
+  expiresOn       DateTime? @map("expires_on") @db.Date
+
+  delivery StockDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  movement StockMovement @relation(fields: [movementId], references: [id], onDelete: Cascade)
+  product  Product?      @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([deliveryId])
+  @@index([productId])
+  @@map("stock_delivery_line")
+}
+
+enum StockOrderStatus {
+  draft
+  /// A person said it was sent: its pieces are on the way.
+  sent
+  received
+  /// Not needed, or the rest will not come.
+  closed
+
+  @@map("stock_order_status")
+}
+
+/// N75: what the salon means to order. The platform never buys or sends anything itself.
+/// One draft for each supplier (a partial unique index, see the migration).
+model StockOrder {
+  id              String           @id @default(uuid(7)) @db.Uuid
+  locationId      String           @map("location_id") @db.Uuid
+  supplier        String?
+  status          StockOrderStatus @default(draft)
+  version         Int              @default(1)
+  leadDays        Int              @map("lead_days")
+  reserveWeeks    Int              @map("reserve_weeks")
+  createdByUserId String?          @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sentByUserId    String?          @map("sent_by_user_id") @db.Uuid
+  sentAt          DateTime?        @map("sent_at") @db.Timestamptz(3)
+  closedAt        DateTime?        @map("closed_at") @db.Timestamptz(3)
+
+  location   Location         @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  lines      StockOrderLine[]
+  deliveries StockDelivery[]
+
+  @@index([locationId, status])
+  @@map("stock_order")
+}
+
+model StockOrderLine {
+  id               String  @id @default(uuid(7)) @db.Uuid
+  orderId          String  @map("order_id") @db.Uuid
+  /// null when the product was removed from the list later.
+  productId        String? @map("product_id") @db.Uuid
+  name             String
+  quantity         Int
+  receivedQuantity Int     @default(0) @map("received_quantity")
+
+  order   StockOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product?   @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@unique([orderId, productId])
+  @@index([productId])
+  @@map("stock_order_line")
+}
+
+/// N70 "Do pracy": what left the shelf for work, for whom and at which purchase price of that day.
+/// The cost of materials is counted here once; a delivery is never an expense of its own.
+model StockInternalUse {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  locationId        String    @map("location_id") @db.Uuid
+  /// null when the product was removed from the list later.
+  productId         String?   @map("product_id") @db.Uuid
+  movementId        String    @unique @map("movement_id") @db.Uuid
+  name              String
+  quantity          Int
+  /// null = the purchase price was not written then.
+  unitCostGrosze    Int?      @map("unit_cost_grosze")
+  currency          String?   @db.Char(3)
+  /// null = for everybody.
+  staffId           String?   @map("staff_id") @db.Uuid
+  createdByUserId   String?   @map("created_by_user_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  cancelledAt       DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  cancelledByUserId String?   @map("cancelled_by_user_id") @db.Uuid
+
+  location Location      @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  product  Product?      @relation(fields: [productId], references: [id], onDelete: SetNull)
+  movement StockMovement @relation(fields: [movementId], references: [id], onDelete: Cascade)
+  staff    StaffMember?  @relation(fields: [staffId], references: [id], onDelete: NoAction)
+
+  @@index([locationId, createdAt])
+  @@index([locationId, cancelledAt])
+  @@index([productId])
+  @@index([staffId])
+  @@map("stock_internal_use")
+}
+
+/// One local movement, addressed to the connection and warehouse at the time of sale.
+/// The movement UUID is the delivery key. Quantities below describe a single API request.
+model BaseStockOutbox {
+  movementId    String    @id @map("movement_id") @db.Uuid
+  productId     String    @map("product_id") @db.Uuid
+  integrationId String?   @map("integration_id") @db.Uuid
+  externalRef   String    @map("external_ref")
+  warehouseId   String?   @map("warehouse_id")
+  reservationId String?   @map("reservation_id") @db.Uuid
+  baseBefore    Int?      @map("base_before")
+  target        Int?
+  attemptedAt   DateTime? @map("attempted_at") @db.Timestamptz(3)
+  confirmedAt   DateTime? @map("confirmed_at") @db.Timestamptz(3)
+  /// N67: what Base has to add when a person chose the salon's count; null = the movement's own.
+  change        Int?
+  attempts      Int       @default(0)
+  /// N67: closed by a person's choice, neither sent nor found in Base.
+  settled       Boolean   @default(false)
+
+  movement    StockMovement       @relation(fields: [movementId], references: [id], onDelete: Cascade)
+  product     Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
+  reservation ProductReservation? @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+
+  @@index([productId, confirmedAt])
+  @@index([reservationId])
+  @@map("base_stock_outbox")
+}
+
+/// N67 "Nie zgadza się": pieces the salon has more (or fewer) than the last count of Base and the
+/// movements Base does not know yet say. Only until the counts agree.
+model BaseStockGap {
+  productId     String   @id @map("product_id") @db.Uuid
+  integrationId String   @map("integration_id") @db.Uuid
+  gap           Int
+  remote        Int
+  checkedAt     DateTime @map("checked_at") @db.Timestamptz(3)
+
+  product     Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  integration ShopIntegration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+
+  @@index([integrationId])
+  @@map("base_stock_gap")
+}
+
+/// N67 "Kto liczy towar".
+enum BaseStockMaster {
+  /// The salon follows the count of Base.
+  base
+  /// Base gets the count of the salon; a different count waits for a person.
+  vibni
+
+  @@map("base_stock_master")
 }
 
 /// Task 394: a product sold at a visit, with its name and price at the time of the sale.
@@ -3344,6 +3661,7 @@ model CounterSale {
   location Location      @relation(fields: [locationId], references: [id], onDelete: Cascade)
   customer Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
   lines    ProductSale[]
+  voucherUse GiftVoucherUse?
 
   @@index([locationId, createdAt])
   @@index([customerId])
@@ -3377,6 +3695,7 @@ enum ProductReservationStatus {
 /// for at a visit. Keeps the name and price of that moment; while `reserved` on a live visit it
 /// is taken from what clients see as available (the stock itself changes only at the sale).
 model ProductReservation {
+  baseStockOutbox BaseStockOutbox[]
   recommendedById String?      @map("recommended_by_id") @db.Uuid
   recommendedBy   StaffMember? @relation(fields: [recommendedById], references: [id], onDelete: NoAction)
   lotAllocations LotAllocation[]
@@ -3437,6 +3756,8 @@ model NextVisitProduct {
 /// Task 490: "Bon podarunkowy" — a gift voucher the salon sold (at its own till, no payment
 /// systems). The client pays visits or products with it, in parts, until nothing is left.
 model GiftVoucher {
+  /// Unused balance paid back on cancellation. Null for cancellations predating refund tracking.
+  refundGrosze    Int?           @map("refund_grosze")
   id              String         @id @default(uuid(7)) @db.Uuid
   locationId      String         @map("location_id") @db.Uuid
   /// What the client shows at the till: 8 letters and digits, unique in the salon.
@@ -3469,6 +3790,7 @@ model GiftVoucher {
   @@index([personId])
   @@index([code])
   @@index([locationId, createdAt])
+  @@index([locationId, cancelledAt])
   @@map("gift_voucher")
 }
 
@@ -3549,7 +3871,9 @@ model GiftVoucherUse {
   undoneByUserId  String?   @map("undone_by_user_id") @db.Uuid
   /// Task 540: the visit it paid for ("Zapłać bonem" in the visit card); null = paid at the till.
   appointmentId   String?   @map("appointment_id") @db.Uuid
+  counterSaleId   String?   @unique @map("counter_sale_id") @db.Uuid
 
+  counterSale CounterSale? @relation(fields: [counterSaleId], references: [id], onDelete: Cascade)
   voucher     GiftVoucher  @relation(fields: [voucherId], references: [id], onDelete: Cascade)
   appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
 
@@ -3587,6 +3911,7 @@ model ShopIntegration {
   syncEveryMinutes       Int                     @default(60) @map("sync_every_minutes")
   /// When the last renewal (by schedule or "Synchronizuj teraz") started; null = never.
   lastSyncAt             DateTime?               @map("last_sync_at") @db.Timestamptz(3)
+  stockMaster            BaseStockMaster         @default(base) @map("stock_master")
   /// Task Q4 (part 5): products put aside for a visit go to Base as orders, in these Base order
   /// statuses (new / handed over / cancelled). Off until the seller turns it on.
   ordersEnabled          Boolean                 @default(false) @map("orders_enabled")
@@ -3599,6 +3924,7 @@ model ShopIntegration {
 
   location Location      @relation(fields: [locationId], references: [id], onDelete: Cascade)
   runs     ShopSyncRun[]
+  gaps     BaseStockGap[]
 
   @@unique([locationId, provider])
   @@map("shop_integration")
@@ -3730,6 +4056,11 @@ model ClientOrder {
 }
 
 model ShopOrder {
+  /// Actual tender at handover. Null for courier deliveries and legacy pickups.
+  pickupPaymentMethod PaymentMethod? @map("pickup_payment_method")
+  returns        ShopReturn[]
+  /// Pickup deadline already announced, or creation time for a courier reminder.
+  remindedFor    DateTime?       @map("reminded_for") @db.Timestamptz(3)
   /// Null only for orders written by an older server while this version is being deployed.
   clientOrderId  String?         @map("client_order_id") @db.Uuid
   /// Null when unknown, or when an order of one salon mixes its sellers.
@@ -3811,6 +4142,7 @@ model RecommendationItem {
 }
 
 model ShopOrderItem {
+  returns         ShopReturnItem[]
   /// Attribution snapshots survive changes to the visit or seller.
   recommendationId String? @map("recommendation_id") @db.Uuid
   sellerId         String? @map("seller_id") @db.Uuid
@@ -3833,7 +4165,79 @@ model ShopOrderItem {
   @@map("shop_order_item")
 }
 
+enum ShopReturnKind {
+  withdrawal
+  damaged
+  wrong_item
+  complaint
+
+  @@map("shop_return_kind")
+}
+
+enum ShopReturnStatus {
+  submitted
+  accepted
+  received
+  refunded
+  rejected
+
+  @@map("shop_return_status")
+}
+
+model ShopReturn {
+  id              String           @id @default(uuid(7)) @db.Uuid
+  orderId         String           @map("order_id") @db.Uuid
+  requestId       String           @map("request_id") @db.Uuid
+  kind            ShopReturnKind
+  description     String?
+  status          ShopReturnStatus @default(submitted)
+  submittedAt     DateTime         @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  acceptedAt      DateTime?        @map("accepted_at") @db.Timestamptz(3)
+  receivedAt      DateTime?        @map("received_at") @db.Timestamptz(3)
+  rejectedAt      DateTime?        @map("rejected_at") @db.Timestamptz(3)
+  rejectionReason String?          @map("rejection_reason")
+  /// Off-platform payment reported by the seller, in the order currency.
+  refundGrosze    Int?             @map("refund_grosze")
+  refundDate      DateTime?        @map("refund_date") @db.Date
+  refundedById    String?          @map("refunded_by_id") @db.Uuid
+  order           ShopOrder        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  items           ShopReturnItem[]
+  photos          ShopReturnPhoto[]
+
+  @@unique([orderId, requestId])
+  @@map("shop_return")
+}
+
+model ShopReturnItem {
+  returnId    String        @map("return_id") @db.Uuid
+  orderItemId String        @map("order_item_id") @db.Uuid
+  quantity    Int
+  /// Null until inspected. Only this many pieces can go back on sale.
+  resellable  Int?
+  claim       ShopReturn    @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  orderItem   ShopOrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@id([returnId, orderItemId])
+  @@index([orderItemId])
+  @@map("shop_return_item")
+}
+
+/// Private to the order, never part of the public photo gallery.
+model ShopReturnPhoto {
+  returnId    String     @map("return_id") @db.Uuid
+  slot        Int
+  contentType String     @map("content_type")
+  data        Bytes
+  claim       ShopReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+
+  @@id([returnId, slot])
+  @@map("shop_return_photo")
+}
+
 model ShopOrderMail {
+  notice        String?
+  deadline      DateTime? @db.Timestamptz(3)
+  pushedAt      DateTime? @map("pushed_at") @db.Timestamptz(3)
   id            String    @id @default(uuid(7)) @db.Uuid
   orderId       String    @map("order_id") @db.Uuid
   order         ShopOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)

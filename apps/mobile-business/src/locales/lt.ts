@@ -1322,6 +1322,8 @@ export const lt: Dictionary = {
       correction: 'Pakeista ranka',
       write_off: 'Nurašymas',
       stocktake: 'Inventorizacija',
+      internal_use: 'Darbui',
+      internal_use_removed: 'Darbui – atšaukta',
     },
     historyRow: '{change} vnt. → {after}',
     historyNotCounted: 'neskaičiuojame',
@@ -1350,6 +1352,7 @@ export const lt: Dictionary = {
     stockCsvHint:
       'Visos prekės: kaina, kiekis sandėlyje, ribinis kiekis, ką užsakyti, pirkimo kaina ir kiek parduota per 30 dienų – užsakymui iš tiekėjo.',
     stockCsvFailed: 'Nepavyko išsaugoti failo.',
+    lotExpired: 'Sandėlyje yra partija, kurios galiojimas baigėsi. Pardavimas užblokuotas.',
     outOfStock: 'Sandėlyje per mažai vienetų – pataisykite prekės likutį skiltyje „Parduotuvė“.',
     reserved: 'Klientai yra rezervavę šios prekės. Pirmiausia atšaukite jos rezervacijas.',
     removeSaleFor: 'Pašalinti prekę – {name}',

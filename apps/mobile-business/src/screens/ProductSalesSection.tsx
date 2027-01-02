@@ -146,6 +146,7 @@ type ProductSalesProps = {
   hideEmptyUsed?: boolean;
   /** The visit shows only the total; the list with its buttons is elsewhere. */
   totalOnly?: boolean;
+  onRemoved?: () => void;
   onTotal?: (value: number) => void;
   /** The bill of an open visit: its products and, for whoever may sell, "Sale +". */
   placeSales?: (bill: ReactNode) => void;
@@ -176,7 +177,7 @@ function VisitSales(props: ProductSalesProps) {
   const words = usedProductsWords[props.locale];
   const [products, setProducts] = useState<VisitSaleProduct[]>([]);
   const [sales, setSales] = useState<VisitProductSales | null>(null);
-  const { onTotal, onSales } = props;
+  const { onTotal, onSales, onRemoved } = props;
   // In the same commit as the end of the sale: the old sum is never offered for payment.
   useLayoutEffect(() => {
     if (!sales) return;
@@ -257,7 +258,10 @@ function VisitSales(props: ProductSalesProps) {
       if (pending && 'saleStaffId' in pending) {
         if (sellerMatches(sold, pending)) setError('');
       } else if (pending && 'removedId' in pending) {
-        if (!sold.sales.some((row) => row.id === pending.removedId)) setError('');
+        if (!sold.sales.some((row) => row.id === pending.removedId)) {
+          setError('');
+          onRemoved?.();
+        }
       } else if (pending && quantity(sold, pending.id) > pending.before) {
         pending.confirmed?.();
         setError('');
@@ -276,7 +280,7 @@ function VisitSales(props: ProductSalesProps) {
     return () => {
       active = false;
     };
-  }, [api, salon, appointmentId, canChange, readAttempt]);
+  }, [api, salon, appointmentId, canChange, readAttempt, onRemoved]);
 
   useEffect(() => {
     if (!canChange) return;
@@ -414,7 +418,7 @@ function VisitSales(props: ProductSalesProps) {
       onPress={() =>
         void run(
           () => api.removeProductSale(salon.orgId, salon.locationId, appointmentId, s.id),
-          undefined,
+          onRemoved,
           { removedId: s.id },
         )
       }
@@ -596,6 +600,10 @@ function VisitSales(props: ProductSalesProps) {
           products={products}
           cart={cart}
           onCart={setCart}
+          onAdded={() => {
+            invalidateSaleStock(salon, false);
+            setCatalogueAttempt((n) => n + 1);
+          }}
           busy={busy}
           error={error}
           onClose={() => {

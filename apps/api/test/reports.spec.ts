@@ -2023,13 +2023,17 @@ describe('salon report', () => {
         .http()
         .post(base + '/appointments/' + id + '/payment')
         .set(owner.auth)
-        .send({ version, paid, ...(paid ? { method: 'card' } : {}) })
+        .send({ version, paid, ...(paid ? { method: 'card' } : { reason: 'Korekta' }) })
         .expect(200);
     expect(await paidOut()).toBe(3200);
     const refunded = await payment(1, false);
-    expect(await paidOut()).toBe(0);
+    expect(await paidOut()).toBe(3200);
+    const current = async () =>
+      (await report(owner.auth, { from: today, to: today }).expect(200)).body;
+    expect((await current()).totals.revenueGrosze).toBe(-8000);
     await set(45.5);
     await payment(refunded.body.version, true);
+    expect((await current()).totals.revenueGrosze).toBe(0);
     expect(await paidOut()).toBe(3200);
   });
 

@@ -13,13 +13,15 @@ import {
   requireMatchingMarket,
   requireSalonSaleMarket,
 } from '../shop/country-settings';
-import { offerFields } from '../shop/import-fields';
+import { manualBaseStock, offerFields } from '../shop/import-fields';
 import { heldQuantities } from '../shop/put-aside';
 import { instantToLocal, localToday } from '../scheduling/time';
 import { AppointmentsService } from './appointments.service';
+import { landedCosts } from './delivery-cost';
 import { creditedStaff, saleStaffSelect, saleStaffView } from './sale-staff';
-import { movement, returnStock, takeStock } from './sale-stock';
+import { freeStock, lowStock, movement, returnStock, takeStock } from './sale-stock';
 import { stockCsv, toOrder } from './stock-csv';
+import { receiveOrder } from './stock-orders.service';
 import { retaxProducts } from '../reports/sales-tax';
 import { finishMarkedShift } from '../reports/settlement';
 import { vatHistory } from '../reports/vat';
@@ -29,6 +31,7 @@ import type {
   CreateProductInput,
   DeliveryInput,
   DeliveryResponse,
+  PurchasePricesResponse,
   RestockProductInput,
   StocktakeInput,
   StocktakeResponse,
@@ -42,9 +45,15 @@ import type {
 
 /** The most pieces a product may have in stock (as in the product form). */
 const MAX_STOCK = 100_000;
+/** As `purchasePriceGrosze` of a product. */
+const MAX_PURCHASE_PRICE = 10_000_000;
 
 /** Serialize single-product changes with sales, orders and visit reservations. */
-async function lockStock(tx: Prisma.TransactionClient, locationId: string, productId: string) {
+export async function lockStock(
+  tx: Prisma.TransactionClient,
+  locationId: string,
+  productId: string,
+) {
   const [product] = await tx.$queryRaw<Pick<Product, 'id' | 'stockQuantity'>[]>`
     SELECT id, stock_quantity AS "stockQuantity" FROM product
     WHERE id = ${productId}::uuid AND location_id = ${locationId}::uuid AND status = 'active'
@@ -54,7 +63,7 @@ async function lockStock(tx: Prisma.TransactionClient, locationId: string, produ
 }
 
 /** The pieces are there, but clients wait for them: the stock is right, the reservations must go. */
-const productReserved = () =>
+export const productReserved = () =>
   new AppException(
     HttpStatus.CONFLICT,
     'PRODUCT_RESERVED',
@@ -81,10 +90,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 const seesPurchasePrice = (m: MembershipContext) => m.role !== 'staff' || m.permissions.manageShop;
 
-const toProduct = (
+export const toProduct = (
   p: Product,
   shopLowStockAt: number | null,
   purchasePrice = true,
+  held = 0,
 ): ProductResponse => {
   const effectiveLowStockAt = p.lowStockAt ?? shopLowStockAt;
   return {
@@ -105,7 +115,7 @@ const toProduct = (
     stockQuantity: p.stockQuantity,
     lowStockAt: p.lowStockAt,
     effectiveLowStockAt,
-    lowStock: p.stockQuantity !== null && p.stockQuantity <= (effectiveLowStockAt ?? -1),
+    lowStock: lowStock(p.stockQuantity, held, effectiveLowStockAt),
     purchasePriceGrosze: purchasePrice ? p.purchasePriceGrosze : null,
     supplier: p.supplier,
     barcode: p.barcode,
@@ -186,7 +196,7 @@ const isUniqueViolation = (error: unknown): boolean =>
  * it; one product per code in a salon (409 BARCODE_TAKEN), everyone in the salon sees it.
  *
  * Task 433: with `lowStockAt` the product says "Kończy się" (`lowStock`) once that many pieces or
- * fewer are left, so the owner orders more in time.
+ * fewer are free after reservations, so the owner orders more in time.
  *
  * Task Q3: a product may be the salon's offer in the platform's shop — `catalogProductId` points
  * to its card in the catalogue (see ../shop), `inSalonShop` shows it to clients on the salon's
@@ -213,10 +223,12 @@ export class ProductsService {
       orderBy: [{ active: 'desc' }, { name: 'asc' }, { id: 'asc' }],
     });
     const seesPurchase = seesPurchasePrice(m);
-    const [vat, sold, held, clientShop] = await Promise.all([
+    const [manualStock, vat, sold, inWork, held, clientShop] = await Promise.all([
+      seesPurchase ? manualBaseStock(this.prisma, products) : null,
       // Of the owner's VAT settings only the rate, and only with the purchase prices it belongs to.
       seesPurchase ? vatHistory(this.prisma, locationId) : null,
       this.sold30Days(locationId),
+      this.inWork30Days(locationId),
       heldQuantities(
         this.prisma,
         products.map((p) => p.id),
@@ -228,7 +240,10 @@ export class ProductsService {
       ...(vat ? { productVatPercent: permille == null ? null : permille / 10 } : {}),
       ...(clientShop ? {} : { clientShop }),
       products: products.map((p) => ({
-        ...toProduct(p, location.shopLowStockAt, seesPurchase),
+        ...toProduct(p, location.shopLowStockAt, seesPurchase, held.get(p.id)),
+        ...(manualStock && p.externalRef?.startsWith('base:')
+          ? { baseStockMode: manualStock.has(p.id) ? ('manual' as const) : ('base' as const) }
+          : {}),
         ...(!clientShop
           ? { canPublishToMarket: false }
           : p.courier !== null
@@ -238,10 +253,27 @@ export class ProductsService {
       sold30Days: [...sold]
         .map(([productId, quantity]) => ({ productId, quantity }))
         .sort((a, b) => a.productId.localeCompare(b.productId)),
+      inWork30Days: inWork,
       reserved: [...held]
         .map(([productId, quantity]) => ({ productId, quantity }))
         .sort((a, b) => a.productId.localeCompare(b.productId)),
     };
+  }
+
+  /** N70 "W pracy": pieces taken for work in the last 30 days and not taken back. */
+  private async inWork30Days(locationId: string) {
+    const rows = await this.prisma.stockInternalUse.groupBy({
+      by: ['productId'],
+      where: {
+        locationId,
+        productId: { not: null },
+        cancelledAt: null,
+        createdAt: { gte: new Date(Date.now() - 30 * DAY_MS) },
+      },
+      _sum: { quantity: true },
+      orderBy: { productId: 'asc' },
+    });
+    return rows.map((r) => ({ productId: r.productId!, quantity: r._sum.quantity ?? 0 }));
   }
 
   /** Task 461: how fast each product sells — pieces sold at the visits of the last 30 days, up to now. */
@@ -294,10 +326,17 @@ export class ProductsService {
       orderBy: [{ active: 'desc' }, { name: 'asc' }, { id: 'asc' }],
     });
     const day = instantToLocal(Date.now(), location.timezone).date;
-    const sold = await this.sold30Days(locationId);
+    const [sold, held] = await Promise.all([
+      this.sold30Days(locationId),
+      heldQuantities(
+        this.prisma,
+        products.map((p) => p.id),
+      ),
+    ]);
     const lines = products
       .map((p) => ({
-        ...toProduct(p, location.shopLowStockAt),
+        ...toProduct(p, location.shopLowStockAt, true, held.get(p.id)),
+        freeQuantity: freeStock(p.stockQuantity, held.get(p.id)),
         lowStockAt: p.lowStockAt ?? location.shopLowStockAt,
         sold30Days: sold.get(p.id) ?? 0,
       }))
@@ -348,71 +387,112 @@ export class ProductsService {
     userId: string,
     locationId: string,
     productId: string,
-    input: UpdateProductInput,
+    { expectedStockQuantity, baseStockMode, ...input }: UpdateProductInput,
     catalogImport?: { tx: Prisma.TransactionClient },
   ): Promise<ProductResponse> {
     const location = await this.access.writable(m, locationId, 'manageShop');
-    return toProduct(
-      await this.writeProduct(catalogImport?.tx, async (tx) => {
-        // Task 622: locked, so a sale at the same moment does not make the correction wrong.
-        await tx.$queryRaw`SELECT id FROM product WHERE id = ${productId}::uuid FOR UPDATE`;
-        const before = await tx.product.findFirst({
-          where: { id: productId, locationId, status: 'active' },
-        });
-        if (!before) throw notFound('Product');
-        if (before.courier !== null && input.inMarketplace && !location.marketVerified)
-          throw forbidden();
-        if (input.inMarketplace) await requireMarketCountry(tx, location.country);
-        if (input.priceGrosze !== undefined || input.purchasePriceGrosze !== undefined)
-          await productMarket(tx, locationId, before);
-        checkOffer({ ...before, ...input });
-        if (input.catalogProductId && input.catalogProductId !== before.catalogProductId) {
-          await this.cardExists(tx, input.catalogProductId);
-        }
-        const result = await tx.product.updateMany({
-          where: { id: productId, locationId, status: 'active' },
-          data:
-            !catalogImport &&
-            before.priceAfterPromotionGrosze !== null &&
-            input.priceGrosze !== undefined &&
-            input.priceGrosze !== before.priceGrosze
-              ? { ...input, priceAfterPromotionGrosze: null, compareAtPriceGrosze: null }
-              : input,
-        });
-        if (result.count !== 1) throw notFound('Product');
-        const after = await tx.product.findUniqueOrThrow({ where: { id: productId } });
-        // IMP1 uses this same writer. Only a salon edit relinquishes import
-        // ownership, under the product lock and in the same transaction.
-        if (!catalogImport && before.externalRef) {
-          const managed = await offerFields(tx, before, after);
-          await managed.record(
-            productId,
-            {},
-            { organizationId: m.organizationId, actorUserId: userId },
+    return this.writeProduct(catalogImport?.tx, async (tx) => {
+      // Task 622: locked, so a sale at the same moment does not make the correction wrong.
+      await tx.$queryRaw`SELECT id FROM product WHERE id = ${productId}::uuid FOR UPDATE`;
+      const before = await tx.product.findFirst({
+        where: { id: productId, locationId, status: 'active' },
+      });
+      if (!before) throw notFound('Product');
+      if (expectedStockQuantity !== undefined && expectedStockQuantity !== before.stockQuantity)
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'STOCK_CHANGED',
+          'Stock changed while editing',
+          undefined,
+          {
+            changedProducts: [
+              {
+                productId,
+                expectedQuantity: expectedStockQuantity,
+                currentQuantity: before.stockQuantity,
+              },
+            ],
+          },
+        );
+      const fromBase = before.externalRef?.startsWith('base:');
+      if (baseStockMode && !fromBase)
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'NOT_BASE_PRODUCT',
+          'This product is not linked to Base',
+        );
+      if (before.courier !== null && input.inMarketplace && !location.marketVerified)
+        throw forbidden();
+      if (input.inMarketplace) await requireMarketCountry(tx, location.country);
+      if (input.priceGrosze !== undefined || input.purchasePriceGrosze !== undefined)
+        await productMarket(tx, locationId, before);
+      checkOffer({ ...before, ...input });
+      if (input.catalogProductId && input.catalogProductId !== before.catalogProductId) {
+        await this.cardExists(tx, input.catalogProductId);
+      }
+      const after = Object.keys(input).length
+        ? await tx.product.update({
+            where: { id: productId, locationId, status: 'active' },
+            data:
+              !catalogImport &&
+              before.priceAfterPromotionGrosze !== null &&
+              input.priceGrosze !== undefined &&
+              input.priceGrosze !== before.priceGrosze
+                ? { ...input, priceAfterPromotionGrosze: null, compareAtPriceGrosze: null }
+                : input,
+          })
+        : before;
+      // IMP1 uses this same writer. Only a salon edit relinquishes import
+      // ownership, under the product lock and in the same transaction.
+      if (!catalogImport && before.externalRef) {
+        const managed = await offerFields(tx, before, after, baseStockMode === 'base');
+        // From now on the count in Base decides, whatever was moved here before.
+        if (baseStockMode === 'base')
+          await tx.baseStockOutbox.updateMany({
+            where: { productId, confirmedAt: null },
+            data: { confirmedAt: new Date() },
+          });
+        // Legacy clients do not send an expected count. For checked edits
+        // enforce the choice under the lock even if sync was just resumed.
+        if (
+          fromBase &&
+          managed.followedStock &&
+          expectedStockQuantity !== undefined &&
+          before.stockQuantity !== after.stockQuantity &&
+          baseStockMode !== 'manual'
+        )
+          throw new AppException(
+            HttpStatus.CONFLICT,
+            'BASE_STOCK_CONFIRMATION_REQUIRED',
+            'Confirm stopping Base stock updates',
           );
-        }
-        // Task 440: a number written by hand (a sale at the same moment is its own movement).
-        if (input.stockQuantity !== undefined && after.stockQuantity !== before.stockQuantity) {
-          await movement(
-            tx,
-            productId,
-            'correction',
-            (after.stockQuantity ?? 0) - (before.stockQuantity ?? 0),
-            after.stockQuantity,
-            userId,
-          );
-        }
-        return after;
-      }),
-      location.shopLowStockAt,
-    );
+        await managed.record(
+          productId,
+          {},
+          { organizationId: m.organizationId, actorUserId: userId },
+        );
+      }
+      // Task 440: a number written by hand (a sale at the same moment is its own movement).
+      if (input.stockQuantity !== undefined && after.stockQuantity !== before.stockQuantity) {
+        await movement(
+          tx,
+          productId,
+          'correction',
+          (after.stockQuantity ?? 0) - (before.stockQuantity ?? 0),
+          after.stockQuantity,
+          userId,
+        );
+      }
+      const held = await heldQuantities(tx, [after.id]);
+      return toProduct(after, location.shopLowStockAt, true, held.get(after.id));
+    });
   }
 
   /** The catalogue importer commits the card, offer and inventory count together. */
-  private async writeProduct(
+  private async writeProduct<T>(
     transaction: Prisma.TransactionClient | undefined,
-    write: (tx: Prisma.TransactionClient) => Promise<Product>,
-  ): Promise<Product> {
+    write: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
     try {
       return await (transaction ? write(transaction) : this.prisma.$transaction(write));
     } catch (error: unknown) {
@@ -437,16 +517,26 @@ export class ProductsService {
     input: RestockProductInput,
   ): Promise<ProductResponse> {
     const location = await this.access.writable(m, locationId, 'manageShop');
-    const product = await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       const before = await lockStock(tx, locationId, productId);
       const after = await tx.product.update({
         where: { id: before.id },
         data: { stockQuantity: afterDelivery(before.stockQuantity, input.quantity) },
       });
-      await movement(tx, productId, 'delivery', input.quantity, after.stockQuantity, userId);
-      return after;
+      await movement(
+        tx,
+        productId,
+        'delivery',
+        input.quantity,
+        after.stockQuantity,
+        userId,
+        null,
+        undefined,
+        after.purchasePriceGrosze === null ? null : after.purchasePriceGrosze * input.quantity,
+      );
+      const held = await heldQuantities(tx, [after.id]);
+      return toProduct(after, location.shopLowStockAt, true, held.get(after.id));
     });
-    return toProduct(product, location.shopLowStockAt);
   }
 
   /** Task 456: "Inwentaryzacja" — the pieces counted on the shelf replace what was written. */
@@ -531,20 +621,94 @@ export class ProductsService {
     locationId: string,
     input: DeliveryInput,
   ): Promise<DeliveryResponse> {
-    await this.access.writable(m, locationId, 'manageShop');
+    const location = await this.access.writable(m, locationId, 'manageShop');
+    const currency = input.currency ?? location.currency;
+    const foreign = currency !== location.currency;
     const ids = input.items.map((c) => c.productId);
+    const priced = input.items.some((item) => item.unitPriceGrosze != null);
+    if (foreign ? priced && input.exchangeRate === undefined : input.exchangeRate !== undefined)
+      throw new AppException(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', 'Check the rate', [
+        {
+          path: 'exchangeRate',
+          message: foreign ? 'Write the rate of that day' : 'The same currency has no rate',
+        },
+      ]);
+    const costs = landedCosts(
+      input.items.map(({ quantity, unitPriceGrosze = null }) => ({ quantity, unitPriceGrosze })),
+      input.shippingGrosze ?? 0,
+      input.exchangeRate ?? 1,
+    );
+    const unitCosts = costs.map((cost, i) =>
+      cost === null ? null : Math.round(cost / input.items[i]!.quantity),
+    );
+    const tooMuch = unitCosts.findIndex((cost) => cost !== null && cost > MAX_PURCHASE_PRICE);
+    if (tooMuch >= 0)
+      throw new AppException(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', 'Check the price', [
+        { path: `items.${tooMuch}.unitPriceGrosze`, message: 'Too much for one piece' },
+      ]);
     let pieces = 0;
     await this.prisma.$transaction(async (tx) => {
+      if (input.orderId) await receiveOrder(tx, locationId, input.orderId, input.items);
       await tx.$queryRaw`SELECT id FROM product WHERE id = ANY(${ids}::uuid[]) AND location_id = ${locationId}::uuid ORDER BY id FOR UPDATE`;
       const found = await tx.product.findMany({
         where: { id: { in: ids }, locationId, status: 'active' },
       });
       if (found.length !== ids.length) throw notFound('Product');
-      const before = new Map(found.map((p) => [p.id, p.stockQuantity]));
-      for (const { productId, quantity } of input.items) {
-        const after = afterDelivery(before.get(productId.toLowerCase()) ?? null, quantity);
-        await tx.product.update({ where: { id: productId }, data: { stockQuantity: after } });
-        await movement(tx, productId, 'delivery', quantity, after, userId);
+      const before = new Map(found.map((p) => [p.id, p]));
+      const { id: deliveryId } = await tx.stockDelivery.create({
+        data: {
+          locationId,
+          supplier: input.supplier ?? null,
+          currency,
+          exchangeRate: foreign ? (input.exchangeRate ?? null) : null,
+          shippingGrosze: input.shippingGrosze ?? null,
+          orderId: input.orderId ?? null,
+          createdByUserId: userId,
+        },
+      });
+      for (const [i, item] of input.items.entries()) {
+        const { productId, quantity } = item;
+        const product = before.get(productId.toLowerCase())!;
+        const after = afterDelivery(product.stockQuantity, quantity);
+        const unitCostGrosze = unitCosts[i]!;
+        // The newest price is the purchase price of the product, as the owner would write it.
+        const repriced = unitCostGrosze !== null && unitCostGrosze !== product.purchasePriceGrosze;
+        if (repriced) await productMarket(tx, locationId, product);
+        await tx.product.update({
+          where: { id: productId },
+          data: {
+            stockQuantity: after,
+            ...(repriced ? { purchasePriceGrosze: unitCostGrosze } : {}),
+          },
+        });
+        // Without a price of its own a delivery keeps the one the product has at this moment.
+        const costGrosze =
+          costs[i] ??
+          (product.purchasePriceGrosze === null ? null : product.purchasePriceGrosze * quantity);
+        const movementId = await movement(
+          tx,
+          productId,
+          'delivery',
+          quantity,
+          after,
+          userId,
+          null,
+          undefined,
+          costGrosze,
+        );
+        await tx.stockDeliveryLine.create({
+          data: {
+            deliveryId,
+            movementId,
+            productId,
+            name: product.name,
+            quantity,
+            unitPriceGrosze: item.unitPriceGrosze ?? null,
+            unitCostGrosze,
+            lotCode: item.lotCode ?? null,
+            expiresOn: item.expiresOn ? new Date(item.expiresOn) : null,
+          },
+        });
         pieces += quantity;
       }
     });
@@ -561,7 +725,7 @@ export class ProductsService {
     input: WriteOffProductInput,
   ): Promise<ProductResponse> {
     const location = await this.access.writable(m, locationId, 'manageShop');
-    const product = await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       const { id, stockQuantity } = await lockStock(tx, locationId, productId);
       if (stockQuantity === null) {
         throw new AppException(
@@ -592,9 +756,47 @@ export class ProductsService {
         userId,
         input.note || null,
       );
-      return after;
+      return toProduct(after, location.shopLowStockAt, true, held.get(after.id));
     });
-    return toProduct(product, location.shopLowStockAt);
+  }
+
+  /** N72: what one piece cost in the last deliveries that had a price, and how it changed. */
+  async purchasePrices(
+    m: MembershipContext,
+    locationId: string,
+    productId: string,
+  ): Promise<PurchasePricesResponse> {
+    const location = await this.access.writable(m, locationId, 'manageShop');
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, locationId, status: 'active' },
+      select: { id: true },
+    });
+    if (!product) throw notFound('Product');
+    const lines = await this.prisma.stockDeliveryLine.findMany({
+      where: { productId, unitPriceGrosze: { not: null }, unitCostGrosze: { not: null } },
+      include: { delivery: true },
+      orderBy: [{ delivery: { createdAt: 'desc' } }, { id: 'desc' }],
+      take: 51,
+    });
+    return {
+      currency: location.currency,
+      prices: lines.slice(0, 50).map((line, i) => {
+        const cost = line.unitCostGrosze!;
+        const earlier = lines[i + 1]?.unitCostGrosze;
+        return {
+          id: line.id,
+          at: line.delivery.createdAt.toISOString(),
+          date: instantToLocal(line.delivery.createdAt.getTime(), location.timezone).date,
+          supplier: line.delivery.supplier,
+          quantity: line.quantity,
+          unitPriceGrosze: line.unitPriceGrosze!,
+          priceCurrency: line.delivery.currency,
+          exchangeRate: line.delivery.exchangeRate?.toNumber() ?? null,
+          unitCostGrosze: cost,
+          changePercent: earlier ? Math.round(((cost - earlier) * 1000) / earlier) / 10 : null,
+        };
+      }),
+    };
   }
 
   /** Task 440: "Historia magazynu" — the last 100 changes of the pieces in stock, newest first. */
@@ -606,10 +808,29 @@ export class ProductsService {
     const location = await this.access.writable(m, locationId, 'manageShop');
     const product = await this.prisma.product.findFirst({
       where: { id: productId, locationId, status: 'active' },
+      select: { id: true },
     });
-    if (!product) throw notFound('Product');
+    if (
+      !product &&
+      !(await this.prisma.archivedStockProduct.findFirst({
+        where: { id: productId, locationId },
+        select: { id: true },
+      }))
+    )
+      throw notFound('Product');
     const rows = await this.prisma.stockMovement.findMany({
-      where: { productId },
+      // A concurrent removal may have moved the history since the check above.
+      where: {
+        OR: [
+          { productId, product: { locationId } },
+          { archivedProductId: productId, archivedProduct: { locationId } },
+        ],
+      },
+      include: {
+        internalUse: {
+          select: { id: true, cancelledAt: true, staff: { select: { displayName: true } } },
+        },
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 100,
     });
@@ -634,6 +855,15 @@ export class ProductsService {
           time: local.time,
           byName: (r.createdByUserId && names.get(r.createdByUserId)) || null,
           note: r.note,
+          ...(r.internalUse
+            ? {
+                internalUse: {
+                  id: r.internalUse.id,
+                  staffName: r.internalUse.staff?.displayName ?? null,
+                  cancelled: r.internalUse.cancelledAt !== null,
+                },
+              }
+            : {}),
         };
       }),
     };
@@ -646,6 +876,23 @@ export class ProductsService {
       const { id } = await lockStock(tx, locationId, productId);
       const held = await heldQuantities(tx, [id]);
       if (held.has(id)) throw productReserved();
+      // Keep the journal independent of the live offer, its barcode and its balances.
+      const snapshot = await tx.product.findUniqueOrThrow({
+        where: { id },
+        select: {
+          id: true,
+          locationId: true,
+          name: true,
+          priceGrosze: true,
+          purchasePriceGrosze: true,
+          supplier: true,
+        },
+      });
+      await tx.archivedStockProduct.create({ data: snapshot });
+      await tx.stockMovement.updateMany({
+        where: { productId: id },
+        data: { productId: null, archivedProductId: id },
+      });
       await tx.product.delete({ where: { id } });
     });
   }
@@ -859,7 +1106,7 @@ export class ProductsService {
       reservedPrice = reservation.unitPriceGrosze;
       recommendedById = reservation.recommendedById;
     }
-    const stockTaken = await takeStock(tx, product, input.quantity, userId);
+    const stockTaken = await takeStock(tx, product, input.quantity, userId, reservationId);
     const sale = await tx.productSale.create({
       data: {
         locationId,
@@ -923,8 +1170,8 @@ export class ProductsService {
       const sale = await tx.productSale.findFirst({
         where: { id: saleId, appointmentId, locationId },
       });
+      if (!sale) throw notFound('Product sale');
       if (
-        sale &&
         visit?.paid_at &&
         sale.createdAt <= visit.paid_at &&
         (await tx.loyaltyTransaction.count({
@@ -936,11 +1183,25 @@ export class ProductsService {
           'VISIT_ALREADY_PAID',
           'Refund the payment before removing products that earned cashback',
         );
+      // Serialize the return and the restored hold with sales. Unlink before
+      // DELETE, which otherwise clears the only reference to this handover.
+      if (sale.productId) {
+        await lockStock(tx, locationId, sale.productId);
+        const handed = await tx.productReservation.findFirst({
+          where: { saleId, appointmentId, locationId, productId: sale.productId, status: 'handed' },
+          select: { id: true },
+        });
+        await returnStock(tx, sale, userId, handed?.id);
+        if (handed)
+          await tx.productReservation.update({
+            where: { id: handed.id },
+            data: { saleId: null, status: 'reserved' },
+          });
+      }
       const result = await tx.productSale.deleteMany({
         where: { id: saleId, appointmentId, locationId },
       });
-      if (!sale || result.count !== 1) throw notFound('Product sale');
-      await returnStock(tx, sale, userId);
+      if (result.count !== 1) throw notFound('Product sale');
       await retaxProducts(tx, appointmentId, visit?.product_tax_rate ?? null);
     });
     await finishMarkedShift(this.prisma, m, userId, appointment);

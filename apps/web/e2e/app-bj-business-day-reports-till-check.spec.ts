@@ -117,6 +117,12 @@ for (const [locale, width, role, currency, cash] of [
             totals: day
               ? { ...base.totals, completed: 1, paid: 1, visits: 1, revenueGrosze: cash }
               : base.totals,
+            amounts: {
+              turnoverGrosze: day ? cash : 0,
+              commissionsGrosze: 0,
+              tipsDueGrosze: 0,
+              payoutGrosze: 0,
+            },
             ownerEarningsGrosze: own ? 987654321 : 0,
             payouts: [],
             series: [],

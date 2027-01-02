@@ -488,7 +488,11 @@ describe('paying at the salon', () => {
       .post(`${salon.base}/gift-vouchers/${voucher!.id}/cancel`)
       .set(owner.auth)
       .expect(200);
-    expect((await till()).vouchersCashGrosze).toBe(0);
+    expect(await till()).toMatchObject({
+      vouchersCashGrosze: 20_000,
+      cashOutGrosze: 20_000,
+      expectedCashGrosze: 0,
+    });
     expect((await wallet(anna)).items).toMatchObject([{ status: 'cancelled', canGive: false }]);
   });
 

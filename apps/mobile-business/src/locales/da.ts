@@ -1317,6 +1317,8 @@ export const da: Dictionary = {
       correction: 'Rettet manuelt',
       write_off: 'Afskrivning',
       stocktake: 'Optælling',
+      internal_use: 'Til brug i salonen',
+      internal_use_removed: 'Brug i salonen fortrudt',
     },
     historyRow: '{change} stk. → {after}',
     historyNotCounted: 'tælles ikke',
@@ -1345,6 +1347,7 @@ export const da: Dictionary = {
     stockCsvHint:
       'Alle varer: pris, på lager, grænse for advarsel, hvad der skal bestilles, købspris og salg på 30 dage – til bestilling hos leverandøren.',
     stockCsvFailed: 'Filen kunne ikke gemmes.',
+    lotExpired: 'Et parti på lageret er udløbet. Salget er blokeret.',
     outOfStock: 'Der er ikke nok stk. på lager – ret lagertallet under »Shop«.',
     reserved: 'Kunder har reserveret denne vare. Annuller først reservationerne.',
     removeSaleFor: 'Fjern vare – {name}',

@@ -1368,6 +1368,8 @@ export const de: Dictionary = {
       correction: 'Manuell geändert',
       write_off: 'Abschreibung',
       stocktake: 'Inventur',
+      internal_use: 'Für die Arbeit',
+      internal_use_removed: 'Für die Arbeit – zurückgenommen',
     },
     historyRow: '{change} Stk. → {after}',
     historyNotCounted: 'nicht erfasst',
@@ -1396,6 +1398,7 @@ export const de: Dictionary = {
     stockCsvHint:
       'Alle Produkte mit Preis, Bestand, Warnschwelle, Nachbestellmenge, Einkaufspreis und Absatz in 30 Tagen für die Bestellung beim Lieferanten.',
     stockCsvFailed: 'Datei konnte nicht gespeichert werden.',
+    lotExpired: 'Eine Charge im Lager ist abgelaufen. Verkauf gesperrt.',
     outOfStock: 'Bestand zu niedrig. Aktualisieren Sie den Bestand unter „Shop“.',
     reserved: 'Kunden haben dieses Produkt reserviert. Stornieren Sie zuerst die Reservierungen.',
     removeSaleFor: 'Produkt entfernen – {name}',

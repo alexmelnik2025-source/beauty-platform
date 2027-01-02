@@ -1,4 +1,5 @@
 import { clockText, plainLocale } from '../american';
+import type { PaymentMethod } from '../payment';
 import { changeSaleStaff, reservationAction } from '../orderSales';
 import { ClientOrdersCard, OrderCard, OrderTab } from './OrderCard';
 import {
@@ -37,6 +38,7 @@ import { reservations, OrdersBusy, OrderButton, ShippingOrderRow } from './Shipp
 import { errorText } from '../errors';
 import { visitMoney } from '../checkout';
 import { calendarDate, DEFAULT_TIME_ZONE, todayIn, timeIn } from '../day';
+import { OrderReturnsSection } from './OrderReturnsSection';
 import { PickupSearch } from './PickupSearch';
 import { matchPickup, isPickupCode, normalizeCode } from '../pickupCode';
 import { pickupDesk, pickupWords } from '../pickupWords';
@@ -345,13 +347,17 @@ function Orders({
     [salon, scope, reloadShipping],
   );
 
-  async function collect(order: ShippingOrder, status: 'accepted' | 'delivered' | 'cancelled') {
+  async function collect(
+    order: ShippingOrder,
+    status: 'accepted' | 'delivered' | 'cancelled',
+    method?: PaymentMethod,
+  ) {
     if (submitting.current || pendingShipments.current > 0 || stale) return;
     submitting.current = true;
     setBusy(true);
     setActionError(null);
     try {
-      const failed = await tryPickup(order, status);
+      const failed = await tryPickup(order, status, method);
       if (!failed && status !== 'accepted') setCode('');
       if (failed) setActionError({ id: order.id, message: failed.message });
     } finally {
@@ -365,15 +371,22 @@ function Orders({
   async function tryPickup(
     order: ShippingOrder,
     status: 'accepted' | 'delivered' | 'cancelled',
+    pickupPaymentMethod?: PaymentMethod,
   ): Promise<Failure | null> {
     try {
-      const updated = await api.updateShippingOrder(salon.orgId, salon.locationId, order.id, {
-        status,
-        // The server refuses another sum than the one on the screen.
-        ...(status === 'delivered' && order.salesTax
-          ? { totalGrosze: order.salesTax.totalGrosze }
-          : {}),
-      });
+      const updated = await api.updateShippingOrder(
+        salon.orgId,
+        salon.locationId,
+        order.id,
+        status === 'delivered'
+          ? {
+              status,
+              pickupPaymentMethod,
+              // The server refuses another sum than the one on the screen.
+              ...(order.salesTax ? { totalGrosze: order.salesTax.totalGrosze } : {}),
+            }
+          : { status },
+      );
       // A partial reply cannot replace the pickup or confirm a handover.
       if (
         !validShippingOrder(updated) ||
@@ -480,7 +493,7 @@ function Orders({
   }
 
   /** "Wydaj" on a card of one client: every order that is ready, one after another. */
-  async function handAll(ready: WaitingOrder[]) {
+  async function handAll(ready: WaitingOrder[], method?: PaymentMethod) {
     if (submitting.current || pendingShipments.current > 0) return;
     if (stale && ready.some((order) => order.kind === 'pickup')) return;
     submitting.current = true;
@@ -495,7 +508,7 @@ function Orders({
         const failed =
           order.kind === 'visit'
             ? await tryReservation(order.row, 'hand-over')
-            : await tryPickup(order.row, 'delivered');
+            : await tryPickup(order.row, 'delivered', method);
         if (!failed) {
           handed.push(order.id);
           if (order.kind === 'visit') visits.push(order.id);
@@ -977,6 +990,16 @@ function Orders({
               />
             </View>
           )}
+        {canShip && !searching && (
+          <OrderReturnsSection
+            api={api}
+            salon={salon}
+            t={t}
+            locale={locale}
+            open={!done}
+            orders={shipping}
+          />
+        )}
         {done ? (
           history()
         ) : (
@@ -1005,7 +1028,10 @@ function Orders({
           when={orderDetail(together.orders[0]!)}
           amount={total(together.orders.filter(handable))}
           onClose={close}
-          onHand={() => void handAll(together.orders.filter(handable))}
+          collectPayment={together.orders.some(
+            (order) => order.kind === 'pickup' && handable(order),
+          )}
+          onHand={(_, method) => void handAll(together.orders.filter(handable), method)}
         >
           <Text style={{ color: colors.muted }}>
             {[
@@ -1079,7 +1105,8 @@ function Orders({
             when={`${pickupTime(shop)} (±15 ${t.touch.minuteUnit})`}
             amount={shopAmount(shop)}
             onClose={close}
-            onHand={() => void collect(shop, 'delivered')}
+            collectPayment
+            onHand={(_, method) => void collect(shop, 'delivered', method)}
             onCancel={() => void collect(shop, 'cancelled')}
           >
             <Text style={{ color: colors.text }}>
@@ -1129,7 +1156,11 @@ function Orders({
                 <Text style={{ color: colors.text }}>
                   {[number(shop), shop.email].filter(Boolean).join(' · ')}
                 </Text>
-                <Text style={{ color: colors.text }}>{pickupWords[locale].payment}</Text>
+                <Text style={{ color: colors.text }}>
+                  {shop.status === 'delivered'
+                    ? t.visit.paymentMethods[shop.pickupPaymentMethod ?? 'other']
+                    : pickupWords[locale].payment}
+                </Text>
               </>
             ) : (
               <DeliveryRow

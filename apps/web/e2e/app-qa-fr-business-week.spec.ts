@@ -28,6 +28,7 @@ import { createRoleSalon } from './app-roles-business-fixture';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
 import { visitCheckout } from './visit-checkout';
+import { setPaymentsOnVisitDay } from './till-fixture';
 
 const serum = 'Serum do brody';
 const balm = 'Balsam do brody';
@@ -434,6 +435,8 @@ for (const width of [320, 1280]) {
             await expectStock(request, f, openingStock);
             await page.getByTestId('day-summary-back').click();
             await performVisit(page, outcome);
+            // The phone shows another day than the server: as if they had paid on the day.
+            setPaymentsOnVisitDay(f.base.split('/').pop()!);
             await expectStock(request, f, stock);
 
             const client = await json<VisitProducts>(await request.get(f.clientProducts));

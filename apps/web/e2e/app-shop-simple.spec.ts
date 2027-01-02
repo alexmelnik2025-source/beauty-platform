@@ -132,6 +132,7 @@ async function install(page: Page) {
   });
   await page.route(base + '/shop/orders', (route) => route.fulfill({ json: { orders: shop } }));
   await page.route(base + '/shop/orders/*/status', (route) => {
+    expect(route.request().postDataJSON().pickupPaymentMethod).toBe('card');
     handed.push('pickup');
     shop[0] = { ...pickup, ...route.request().postDataJSON() };
     return route.fulfill({ json: shop[0] });
@@ -308,6 +309,7 @@ for (const [width, locale] of [
       await marek.getByRole('button', { name: new RegExp('^' + w.hand) }).click();
       await expect(sheet).toContainText('340');
       await shot(page, `${width}-4c-confirm`);
+      await sheet.getByRole('radio', { name: t.visit.paymentMethods.card, exact: true }).click();
       await sheet.getByRole('button', { name: o.confirmHand, exact: true }).click();
       await expect(marek).toHaveCount(0);
       expect(handed).toEqual(['a', 'b', 'pickup']);
@@ -322,6 +324,7 @@ for (const [width, locale] of [
       await open(page);
       await button(page, w.hand + ' · 6').click();
       await page.getByRole('button', { name: new RegExp('^' + w.hand + ' · Marek') }).click();
+      await page.getByRole('radio', { name: t.visit.paymentMethods.card, exact: true }).click();
       await page.getByTestId('order-sheet').getByRole('button', { name: o.confirmHand }).click();
       await expect(page.getByRole('alert')).toHaveText(
         fill(w.partial, {

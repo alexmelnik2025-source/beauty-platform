@@ -427,7 +427,7 @@ describe('"Zamknij kasę" (task 232)', () => {
       amountGrosze: 1000,
       note: 'Ręczniki',
     };
-    await expect(api.addTillMovement('o1', 'l1', movement)).resolves.toMatchObject({
+    await expect(api.addTillMovement('o1', 'l1', movement, 'till-move-01')).resolves.toMatchObject({
       cashOutGrosze: 1000,
     });
     await expect(api.removeTillMovement('o1', 'l1', 'm1')).resolves.toMatchObject({

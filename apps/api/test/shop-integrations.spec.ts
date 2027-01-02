@@ -1,3 +1,4 @@
+import { takeStock } from '../src/booking/sale-stock';
 import dns from 'node:dns';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppException } from '../src/common/app-exception';
@@ -10,6 +11,7 @@ import {
   createOrgWithLocation,
   createTestApp,
   expectError,
+  LOCATION,
   resetState,
   signUp,
   type SignedInUser,
@@ -1019,6 +1021,435 @@ describe('Renewing prices and stock from Base (part 2)', () => {
       select: { stockQuantity: true },
       orderBy: { externalRef: 'asc' },
     });
+
+  describe('Base stock outbox (N66)', () => {
+    const method = 'updateInventoryProductsStock';
+    const writes = () => calls.filter(([name]) => name === method).map(([, , params]) => params);
+    const salon = () => base.split('/shop/')[0];
+    const pending = () =>
+      ctx.prisma.baseStockOutbox.findMany({
+        where: { confirmedAt: null },
+        include: { movement: true },
+        orderBy: { movementId: 'asc' },
+      });
+    const renew = async () => {
+      await ctx.prisma.shopIntegration.updateMany({ data: { lastSyncAt: null } });
+      return (await sync().expect(200)).body;
+    };
+    const reported = (quantity: number) => {
+      const products = fakeBase.getInventoryProductsList!.products as Record<
+        string,
+        { stock: object }
+      >;
+      products['9001']!.stock = { bl_201: quantity };
+    };
+    const enableWrites = () => {
+      vi.spyOn(ctx.app.get(BaseApi), 'stockWritesEnabled', 'get').mockReturnValue(true);
+      fakeBase[method] = { counter: 1, warnings: {} };
+    };
+    let productId: string;
+    const writeOff = (user = owner) =>
+      ctx
+        .http()
+        .post(salon() + '/products/' + productId + '/write-off')
+        .set(user.auth)
+        .send({ quantity: 1 });
+    beforeEach(async () => {
+      await connect();
+      await configure();
+      await importBoth();
+      productId = (
+        await ctx.prisma.product.findFirstOrThrow({ where: { externalRef: 'base:307:9001' } })
+      ).id;
+      expect(await ctx.prisma.baseStockOutbox.count()).toBe(0);
+    });
+
+    it('keeps a counter sale through retries, reimport and scheduled preview, then returns it once', async () => {
+      const sell = () =>
+        ctx
+          .http()
+          .post(salon() + '/counter-sales')
+          .set(owner.auth)
+          .set('Idempotency-Key', 'n66-sale')
+          .send({
+            paymentMethod: 'cash',
+            items: [{ productId, quantity: 2, available: 12, unitPriceGrosze: 6999 }],
+          })
+          .expect(201);
+      const [first, second] = await Promise.all([sell(), sell()]);
+      expect(first.body.id).toBe(second.body.id);
+      await importBoth();
+      expect((await stock())[0]?.stockQuantity).toBe(10);
+      reported(11);
+      expect(await ctx.app.get(ShopIntegrationsService).syncDue()).toBe(1);
+      expect((await stock())[0]?.stockQuantity).toBe(9);
+      expect(await pending()).toMatchObject([
+        {
+          productId,
+          baseBefore: 11,
+          target: 9,
+          attemptedAt: null,
+          movement: { kind: 'sale', change: -2 },
+        },
+      ]);
+      expect((await renew()).errorCode).toBeNull();
+      expect((await stock())[0]?.stockQuantity).toBe(9);
+      const cancel = () =>
+        ctx
+          .http()
+          .post(salon() + '/counter-sales/' + first.body.id + '/cancel')
+          .set(owner.auth)
+          .expect(200);
+      await Promise.all([cancel(), cancel()]);
+      await renew();
+      expect((await stock())[0]?.stockQuantity).toBe(11);
+      expect((await pending()).map((row) => row.movement.change)).toEqual([-2, 2]);
+      expect(writes()).toEqual([]);
+    });
+
+    it('rolls back the movement and outbox together and ignores unrelated products', async () => {
+      await expect(
+        ctx.prisma.$transaction(async (tx) => {
+          await takeStock(tx, { id: productId, stockQuantity: 12 }, 1, owner.userId);
+          expect(await tx.baseStockOutbox.count()).toBe(1);
+          throw new Error('rollback');
+        }),
+      ).rejects.toThrow('rollback');
+      expect((await stock())[0]?.stockQuantity).toBe(12);
+      expect(await ctx.prisma.stockMovement.count({ where: { kind: 'sale' } })).toBe(0);
+      await ctx
+        .http()
+        .post(salon() + '/products')
+        .set(owner.auth)
+        .send({ name: 'Local', priceGrosze: 100, stockQuantity: 2 })
+        .expect(201);
+      expect(await pending()).toHaveLength(0);
+    });
+
+    it('sends one absolute count for a batch and leaves later movements unconfirmed', async () => {
+      enableWrites();
+      await writeOff().expect(200);
+      await ctx
+        .http()
+        .post(salon() + '/products/' + productId + '/restock')
+        .set(owner.auth)
+        .send({ quantity: 3 })
+        .expect(200);
+      await ctx
+        .http()
+        .post(salon() + '/products/stocktake')
+        .set(owner.auth)
+        .send({ counts: [{ productId, quantity: 13, expectedQuantity: 14 }] })
+        .expect(200);
+      expect((await pending()).map((row) => row.movement.change)).toEqual([-1, 3, -1]);
+      duringBaseReply(method, async () => {
+        await writeOff().expect(200);
+      });
+      expect((await renew()).errorCode).toBeNull();
+      expect(writes()).toEqual([{ inventory_id: 307, products: { '9001': { bl_201: 13 } } }]);
+      expect(await pending()).toMatchObject([{ attemptedAt: null, movement: { change: -1 } }]);
+      reported(13);
+      await renew();
+      reported(12);
+      await renew();
+      expect((await stock())[0]?.stockQuantity).toBe(12);
+      expect(writes()).toHaveLength(2);
+      expect(await pending()).toHaveLength(0);
+    });
+
+    it.each([true, false])(
+      'reconciles an unconfirmed request before retrying (applied: %s)',
+      async (applied) => {
+        enableWrites();
+        await writeOff().expect(200);
+        fakeBase[method] = { counter: 0, warnings: { '9001': 'unconfirmed' } };
+        expect((await renew()).errorCode).toBe('BASE_ERROR');
+        expect(await pending()).toMatchObject([{ target: 11, attemptedAt: expect.any(Date) }]);
+        fakeBase[method] = { counter: 1 };
+        if (applied) reported(11);
+        expect((await renew()).errorCode).toBeNull();
+        expect(writes()).toHaveLength(applied ? 1 : 2);
+        expect(writes().at(-1)).toEqual({
+          inventory_id: 307,
+          products: { '9001': { bl_201: 11 } },
+        });
+        expect((await stock())[0]?.stockQuantity).toBe(11);
+        expect(await pending()).toHaveLength(0);
+      },
+    );
+
+    it('does not guess when a lost reply is followed by a different warehouse count', async () => {
+      enableWrites();
+      await writeOff().expect(200);
+      duringBaseReply(method, async () => {
+        throw new Error('lost reply');
+      });
+      expect((await renew()).errorCode).toBe('BASE_UNREACHABLE');
+      reported(8);
+      await renew();
+      expect(writes()).toHaveLength(1);
+      expect((await stock())[0]?.stockQuantity).toBe(11);
+      expect(await pending()).toMatchObject([{ baseBefore: 12, target: 11 }]);
+    });
+
+    it.each([true, false])(
+      'does not replay into another account (disconnect: %s)',
+      async (disconnect) => {
+        enableWrites();
+        await writeOff().expect(200);
+        if (disconnect) await ctx.http().delete(base).set(owner.auth).expect(200);
+        await connect(OTHER_TOKEN);
+        await configure();
+        await renew();
+        expect((await stock())[0]?.stockQuantity).toBe(11);
+        expect(await pending()).toHaveLength(1);
+        expect(writes()).toEqual([]);
+      },
+    );
+
+    it('keeps shop edits separate from the right to sync a connection', async () => {
+      enableWrites();
+      const manager = await addManager();
+      const member = { userId: staffUser.userId, organizationId: orgId };
+      await writeOff(staffUser).expect(403);
+      await ctx.prisma.membership.updateMany({
+        where: member,
+        data: { staffAccess: 'specialist_pro', permissionOverrides: { manageShop: true } },
+      });
+      await writeOff(staffUser).expect(200);
+      const send = (user: SignedInUser) =>
+        ctx
+          .http()
+          .post(base + '/sync')
+          .set(user.auth);
+      await send(staffUser).expect(403);
+      await ctx.prisma.membership.deleteMany({ where: member });
+      await send(staffUser).expect(404);
+      const other = await ctx
+        .http()
+        .post('/v1/organizations/' + orgId + '/locations')
+        .set(owner.auth)
+        .send({ ...LOCATION, name: 'Second' })
+        .expect(201);
+      await ctx
+        .http()
+        .post(base.replace(locationId, other.body.id) + '/sync')
+        .set(manager.auth)
+        .expect(404);
+      expect(writes()).toHaveLength(0);
+      await send(manager).expect(200);
+      expect(writes()).toHaveLength(1);
+    });
+
+    describe('"Kto liczy towar" and "Nie zgadza się" (N67)', () => {
+      const screen = async (user = owner) =>
+        (await ctx.http().get(`${base}/stock`).set(user.auth).expect(200)).body;
+      const master = (value: string, user = owner) =>
+        ctx.http().put(`${base}/stock/master`).set(user.auth).send({ master: value });
+      const choose = (body: object, user = owner, id = productId) =>
+        ctx.http().post(`${base}/stock/${id}/resolve`).set(user.auth).send(body);
+      const count = async () =>
+        (await ctx.prisma.product.findUniqueOrThrow({ where: { id: productId } })).stockQuantity;
+
+      it('shows what waits for Base and what it already has, and sends nothing', async () => {
+        shape('BaseStock', await screen());
+        await writeOff().expect(200);
+        expect(await screen()).toMatchObject({
+          master: 'base',
+          sending: false,
+          waiting: 1,
+          queue: [{ kind: 'write_off', change: -1, status: 'waiting', attempts: 0, target: null }],
+          differences: [],
+        });
+        await renew();
+        expect((await screen()).queue).toMatchObject([{ baseBefore: 12, target: 11 }]);
+        reported(11);
+        await renew();
+        expect(await screen()).toMatchObject({
+          waiting: 0,
+          queue: [{ status: 'inBase', attempts: 0 }],
+          differences: [],
+        });
+        expect(writes()).toEqual([]);
+      });
+
+      it('keeps the salon’s count where VIBNI counts, also at a repeated import', async () => {
+        expect((await master('vibni').expect(200)).body).toMatchObject({ master: 'vibni' });
+        await writeOff().expect(200);
+        reported(9);
+        await renew();
+        const data = fakeBase.getInventoryProductsData!.products as Record<
+          string,
+          { stock: object }
+        >;
+        data['9001']!.stock = { bl_201: 9 };
+        await importBoth();
+        // Base has 9 and does not know of the one written off.
+        expect(await count()).toBe(11);
+        expect((await screen()).differences).toMatchObject([{ productId, vibni: 11, base: 8 }]);
+        // The price still comes from Base, and a later sale changes both sides alike.
+        await writeOff().expect(200);
+        expect((await screen()).differences).toMatchObject([{ vibni: 10, base: 7 }]);
+        // A product that left the catalogue keeps its pieces.
+        changeBase();
+        await renew();
+        expect((await stock())[1]?.stockQuantity).toBe(3);
+        expect(writes()).toEqual([]);
+      });
+
+      it('takes the count of Base once, on a person’s word', async () => {
+        await master('vibni').expect(200);
+        await writeOff().expect(200);
+        reported(9);
+        await renew();
+        await fails(choose({ use: 'base', vibni: 11, base: 9 }), 409, 'STOCK_CHANGED');
+        // It would be taken over silently at the next renewal.
+        await fails(master('base'), 409, 'BASE_STOCK_DIFFERENCES');
+        expect((await screen()).master).toBe('vibni');
+        const body = { use: 'base', vibni: 11, base: 8 };
+        const both = await Promise.all([choose(body), choose(body)]);
+        expect(both.map((r) => r.status)).toEqual([200, 200]);
+        shape('BaseStock', both[0]!.body);
+        expect(await count()).toBe(8);
+        expect(
+          await ctx.prisma.stockMovement.findMany({
+            where: { productId, kind: 'correction', change: -3 },
+            select: { quantityAfter: true, createdByUserId: true },
+          }),
+        ).toEqual([{ quantityAfter: 8, createdByUserId: owner.userId }]);
+        await renew();
+        expect(await count()).toBe(8);
+        expect((await screen()).differences).toEqual([]);
+        await master('base').expect(200);
+      });
+
+      it('queues the salon’s count for Base once and sends it as one absolute number', async () => {
+        await master('vibni').expect(200);
+        reported(9);
+        await renew();
+        const body = { use: 'vibni', vibni: 12, base: 9 };
+        await Promise.all([choose(body).expect(200), choose(body).expect(200)]);
+        expect(await count()).toBe(12);
+        expect(await screen()).toMatchObject({
+          waiting: 1,
+          queue: [{ kind: 'correction', change: 3, status: 'waiting' }],
+          differences: [],
+        });
+        await renew();
+        expect((await screen()).differences).toEqual([]);
+        expect(writes()).toEqual([]);
+        enableWrites();
+        await writeOff().expect(200);
+        await renew();
+        expect(writes()).toEqual([{ inventory_id: 307, products: { '9001': { bl_201: 11 } } }]);
+        expect(await screen()).toMatchObject({
+          sending: true,
+          waiting: 0,
+          queue: [
+            { change: -1, status: 'sent', attempts: 1 },
+            { change: 3, status: 'sent', attempts: 1 },
+          ],
+        });
+        reported(11);
+        await renew();
+        expect(await count()).toBe(11);
+        expect(writes()).toHaveLength(1);
+      });
+
+      it.each(['base', 'vibni'] as const)('lets a person settle a lost reply (%s)', async (use) => {
+        enableWrites();
+        await writeOff().expect(200);
+        duringBaseReply(method, async () => {
+          throw new Error('lost reply');
+        });
+        await renew();
+        reported(8);
+        await renew();
+        expect(await screen()).toMatchObject({
+          waiting: 1,
+          differences: [{ vibni: 11, base: 8 }],
+        });
+        await choose({ use, vibni: 11, base: 8 }).expect(200);
+        await renew();
+        expect(await count()).toBe(use === 'base' ? 8 : 11);
+        expect(writes()).toHaveLength(use === 'base' ? 1 : 2);
+        if (use === 'vibni')
+          expect(writes().at(-1)).toEqual({
+            inventory_id: 307,
+            products: { '9001': { bl_201: 11 } },
+          });
+        expect(await screen()).toMatchObject({ waiting: 0, differences: [] });
+      });
+
+      it('settles a sale written for the account before, and forgets its differences', async () => {
+        await master('vibni').expect(200);
+        reported(9);
+        await renew();
+        expect((await screen()).differences).toHaveLength(1);
+        await writeOff().expect(200);
+        await connect(OTHER_TOKEN);
+        expect((await screen()).differences).toEqual([]);
+        reported(5);
+        await renew();
+        // Whether the old account counted the write-off nobody knows.
+        expect((await screen()).differences).toMatchObject([{ vibni: 11, base: 5 }]);
+        await choose({ use: 'base', vibni: 11, base: 5 }).expect(200);
+        await master('base').expect(200);
+        reported(4);
+        await renew();
+        expect(await count()).toBe(4);
+      });
+
+      it('shows a count that differs from a product corrected by hand', async () => {
+        await ctx
+          .http()
+          .patch(`${salon()}/products/${productId}`)
+          .set(owner.auth)
+          .send({ stockQuantity: 10, expectedStockQuantity: 12, baseStockMode: 'manual' })
+          .expect(200);
+        reported(7);
+        await renew();
+        expect(await count()).toBe(10);
+        // −2 by hand is not in Base yet.
+        expect((await screen()).differences).toMatchObject([{ vibni: 10, base: 5 }]);
+      });
+
+      it('is for the owner and the manager of this salon', async () => {
+        const body = { use: 'base', vibni: 1, base: 1 };
+        await choose(body).expect(200);
+        const manager = await addManager();
+        await screen(manager);
+        await master('vibni', manager).expect(200);
+        const member = { userId: staffUser.userId, organizationId: orgId };
+        const refused = async (user: SignedInUser, status: number) => {
+          await ctx.http().get(`${base}/stock`).set(user.auth).expect(status);
+          await master('base', user).expect(status);
+          await choose(body, user).expect(status);
+        };
+        for (const staffAccess of ['specialist_pro', 'reception'] as const) {
+          await ctx.prisma.membership.updateMany({
+            where: member,
+            data: { staffAccess, permissionOverrides: { manageShop: true } },
+          });
+          await refused(staffUser, 403);
+        }
+        await ctx.prisma.membership.deleteMany({ where: member });
+        await refused(staffUser, 404);
+        const stranger = await signUp(ctx, 'other@example.com');
+        const other = await createOrgWithLocation(ctx, stranger, 'Other');
+        await refused(stranger, 404);
+        const otherBase = `/v1/organizations/${other.orgId}/locations/${other.locationId}/shop/integrations/base/stock`;
+        await fails(ctx.http().get(otherBase).set(stranger.auth), 409, 'BASE_NOT_CONNECTED');
+        await ctx
+          .http()
+          .post(`${otherBase}/${productId}/resolve`)
+          .set(stranger.auth)
+          .send(body)
+          .expect(404);
+        expect((await screen()).master).toBe('vibni');
+      });
+    });
+  });
 
   it('refuses another salon’s location without touching its Base or stock', async () => {
     await connect();

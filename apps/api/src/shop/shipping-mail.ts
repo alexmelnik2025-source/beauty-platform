@@ -5,199 +5,23 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
-import { salonWords } from '../common/usa';
 import { APP_CONFIG, type AppConfig } from '../config/config';
-import type { Locale, Location, Prisma, ShopOrderStatus } from '../generated/prisma/client';
+import type {
+  Locale,
+  Location,
+  Prisma,
+  ShopOrder,
+  ShopOrderMail,
+  ShopOrderStatus,
+} from '../generated/prisma/client';
 import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { orderPushText, orderSubject, subjects } from './order-texts';
+import { ClientPushService } from '../client-push/client-push.service';
+import { formatWhen } from '../booking/booking-templates';
+import { expiresAt } from './order-deadline';
+import { orderNumber } from './order-link';
 
-const subjects: Record<
-  Locale,
-  Record<'new' | 'accepted' | 'shipped' | 'cancelled' | 'code', string>
-> = {
-  pl: {
-    new: 'Nowe zamówienie',
-    accepted: 'Zamówienie przyjęte',
-    shipped: 'Zamówienie wysłane',
-    cancelled: 'Zamówienie anulowane',
-    code: 'Kod potwierdzenia zamówienia',
-  },
-  en: {
-    new: 'New order',
-    accepted: 'Order accepted',
-    shipped: 'Order shipped',
-    cancelled: 'Order cancelled',
-    code: 'Order confirmation code',
-  },
-  ru: {
-    new: 'Новый заказ',
-    accepted: 'Заказ принят',
-    shipped: 'Заказ отправлен',
-    cancelled: 'Заказ отменён',
-    code: 'Код подтверждения заказа',
-  },
-  uk: {
-    new: 'Нове замовлення',
-    accepted: 'Замовлення прийнято',
-    shipped: 'Замовлення відправлено',
-    cancelled: 'Замовлення скасовано',
-    code: 'Код підтвердження замовлення',
-  },
-  sq: {
-    new: 'Porosi e re',
-    accepted: 'Porosia u pranua',
-    shipped: 'Porosia u dërgua',
-    cancelled: 'Porosia u anulua',
-    code: 'Kodi i konfirmimit të porosisë',
-  },
-  tr: {
-    new: 'Yeni sipariş',
-    accepted: 'Sipariş kabul edildi',
-    shipped: 'Sipariş gönderildi',
-    cancelled: 'Sipariş iptal edildi',
-    code: 'Sipariş onay kodu',
-  },
-  lt: {
-    new: 'Naujas užsakymas',
-    accepted: 'Užsakymas priimtas',
-    shipped: 'Užsakymas išsiųstas',
-    cancelled: 'Užsakymas atšauktas',
-    code: 'Užsakymo patvirtinimo kodas',
-  },
-  de: {
-    new: 'Neue Bestellung',
-    accepted: 'Bestellung angenommen',
-    shipped: 'Bestellung versandt',
-    cancelled: 'Bestellung storniert',
-    code: 'Bestätigungscode für die Bestellung',
-  },
-  fr: {
-    new: 'Nouvelle commande',
-    accepted: 'Commande acceptée',
-    shipped: 'Commande expédiée',
-    cancelled: 'Commande annulée',
-    code: 'Code de confirmation de la commande',
-  },
-  es: {
-    new: 'Nuevo pedido',
-    accepted: 'Pedido aceptado',
-    shipped: 'Pedido enviado',
-    cancelled: 'Pedido cancelado',
-    code: 'Código de confirmación del pedido',
-  },
-  it: {
-    new: 'Nuovo ordine',
-    accepted: 'Ordine accettato',
-    shipped: 'Ordine spedito',
-    cancelled: 'Ordine annullato',
-    code: 'Codice di conferma dell’ordine',
-  },
-  pt: {
-    new: 'Nova encomenda',
-    accepted: 'Encomenda aceite',
-    shipped: 'Encomenda enviada',
-    cancelled: 'Encomenda cancelada',
-    code: 'Código de confirmação da encomenda',
-  },
-  lv: {
-    new: 'Jauns pasūtījums',
-    accepted: 'Pasūtījums pieņemts',
-    shipped: 'Pasūtījums nosūtīts',
-    cancelled: 'Pasūtījums atcelts',
-    code: 'Pasūtījuma apstiprinājuma kods',
-  },
-  et: {
-    new: 'Uus tellimus',
-    accepted: 'Tellimus on vastu võetud',
-    shipped: 'Tellimus on saadetud',
-    cancelled: 'Tellimus on tühistatud',
-    code: 'Tellimuse kinnituskood',
-  },
-  cs: {
-    new: 'Nová objednávka',
-    accepted: 'Objednávka přijata',
-    shipped: 'Objednávka odeslána',
-    cancelled: 'Objednávka zrušena',
-    code: 'Potvrzovací kód objednávky',
-  },
-  sk: {
-    new: 'Nová objednávka',
-    accepted: 'Objednávka prijatá',
-    shipped: 'Objednávka odoslaná',
-    cancelled: 'Objednávka zrušená',
-    code: 'Kód na potvrdenie objednávky',
-  },
-  nl: {
-    new: 'Nieuwe bestelling',
-    accepted: 'Bestelling geaccepteerd',
-    shipped: 'Bestelling verzonden',
-    cancelled: 'Bestelling geannuleerd',
-    code: 'Bevestigingscode voor de bestelling',
-  },
-  ro: {
-    new: 'Comandă nouă',
-    accepted: 'Comandă acceptată',
-    shipped: 'Comandă expediată',
-    cancelled: 'Comandă anulată',
-    code: 'Codul de confirmare a comenzii',
-  },
-  bg: {
-    new: 'Нова поръчка',
-    accepted: 'Поръчката е приета',
-    shipped: 'Поръчката е изпратена',
-    cancelled: 'Поръчката е отменена',
-    code: 'Код за потвърждение на поръчката',
-  },
-  hr: {
-    new: 'Nova narudžba',
-    accepted: 'Narudžba je prihvaćena',
-    shipped: 'Narudžba je poslana',
-    cancelled: 'Narudžba je otkazana',
-    code: 'Kod za potvrdu narudžbe',
-  },
-  sl: {
-    new: 'Novo naročilo',
-    accepted: 'Naročilo je sprejeto',
-    shipped: 'Naročilo je poslano',
-    cancelled: 'Naročilo je preklicano',
-    code: 'Koda za potrditev naročila',
-  },
-  da: {
-    new: 'Ny ordre',
-    accepted: 'Ordren er accepteret',
-    shipped: 'Ordren er sendt',
-    cancelled: 'Ordren er annulleret',
-    code: 'Bekræftelseskode til ordren',
-  },
-  sv: {
-    new: 'Ny beställning',
-    accepted: 'Beställningen är mottagen',
-    shipped: 'Beställningen är skickad',
-    cancelled: 'Beställningen är avbruten',
-    code: 'Bekräftelsekod för beställningen',
-  },
-  fi: {
-    new: 'Uusi tilaus',
-    accepted: 'Tilaus hyväksytty',
-    shipped: 'Tilaus lähetetty',
-    cancelled: 'Tilaus peruttu',
-    code: 'Tilauksen vahvistuskoodi',
-  },
-  el: {
-    new: 'Νέα παραγγελία',
-    accepted: 'Η παραγγελία έγινε δεκτή',
-    shipped: 'Η παραγγελία στάλθηκε',
-    cancelled: 'Η παραγγελία ακυρώθηκε',
-    code: 'Κωδικός επιβεβαίωσης παραγγελίας',
-  },
-  hu: {
-    new: 'Új rendelés',
-    accepted: 'Rendelés elfogadva',
-    shipped: 'Rendelés feladva',
-    cancelled: 'Rendelés törölve',
-    code: 'A rendelés megerősítő kódja',
-  },
-};
 export const codeSubject = (locale: Locale) => subjects[locale].code;
 
 type Salon = Pick<Location, 'email' | 'defaultLocale' | 'name' | 'organizationId' | 'timezone'>;
@@ -247,9 +71,7 @@ export async function queueOrderMail(
           el: 'Έτοιμη για παραλαβή',
           hu: 'Átvehető',
         }[order.locale]
-      : salonWords(subjects, order.locale, salon.timezone, {
-          en: { cancelled: 'Order canceled' },
-        })[order.status];
+      : orderSubject(order.locale, salon.timezone, order.status);
   const number = order.status === 'shipped' ? order.trackingNumber : null;
   const tracking =
     order.carrier === 'inpost'
@@ -269,14 +91,20 @@ export async function queueOrderMail(
   // Empty once the salon erased the client (forgetOrders).
   if (order.email)
     await tx.shopOrderMail.create({
-      data: { orderId: order.id, recipient: order.email, locale: order.locale, subject, text },
+      data: {
+        orderId: order.id,
+        recipient: order.email,
+        locale: order.locale,
+        subject,
+        text,
+        notice: order.status === 'cancelled' ? 'cancelled' : null,
+      },
     });
   if (order.status === 'new') await queueSalonMail(tx, order.id, salon);
 }
 
-/** Names nothing but the salon's own order. */
-async function queueSalonMail(tx: Prisma.TransactionClient, orderId: string, salon: Salon) {
-  const recipient =
+async function salonRecipient(tx: Prisma.TransactionClient, salon: Salon) {
+  return (
     salon.email ??
     (
       await tx.membership.findFirst({
@@ -284,9 +112,19 @@ async function queueSalonMail(tx: Prisma.TransactionClient, orderId: string, sal
         select: { user: { select: { email: true } } },
         orderBy: { createdAt: 'asc' },
       })
-    )?.user.email;
+    )?.user.email
+  );
+}
+
+/** Names nothing but the salon's own order. */
+export async function queueSalonMail(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+  salon: Salon,
+  subject: string = subjects[salon.defaultLocale].new,
+) {
+  const recipient = await salonRecipient(tx, salon);
   if (!recipient) return;
-  const subject = subjects[salon.defaultLocale].new;
   await tx.shopOrderMail.create({
     data: {
       orderId,
@@ -295,6 +133,33 @@ async function queueSalonMail(tx: Prisma.TransactionClient, orderId: string, sal
       subject,
       text: subject + ' ' + orderId,
     },
+  });
+}
+
+export async function queueReminder(
+  tx: Prisma.TransactionClient,
+  order: Pick<ShopOrder, 'id' | 'email' | 'locale' | 'pickupAt'>,
+  salon: Salon & Pick<Location, 'timezone'>,
+  deadline: Date,
+  statusUrl: string,
+) {
+  const pickup = !!order.pickupAt;
+  // Same operational mailbox as the new order. Never give it the buyer's private link.
+  const recipient = pickup ? order.email : await salonRecipient(tx, salon);
+  if (!recipient) return;
+  const locale = pickup ? order.locale : salon.defaultLocale;
+  const notice = pickup ? 'pickup' : 'courier';
+  const subject = subjects[locale][notice];
+  const text = [
+    salon.name + ' · ' + orderNumber(order.id),
+    subject,
+    pickup ? formatWhen(deadline, salon.timezone, locale) : null,
+    pickup ? statusUrl : null,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  await tx.shopOrderMail.create({
+    data: { orderId: order.id, recipient, locale, subject, text, notice, deadline },
   });
 }
 
@@ -338,6 +203,7 @@ export class ShippingMail implements OnModuleInit, OnModuleDestroy {
     private readonly db: PrismaService,
     private readonly mail: MailService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly clientPush: ClientPushService,
   ) {}
   onModuleInit() {
     if (this.config.OUTBOX_POLL_MS > 0) {
@@ -348,6 +214,60 @@ export class ShippingMail implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy() {
     clearInterval(this.timer);
   }
+  /** Retry mail independently of Expo. A stale reminder must never invite a second trip. */
+  private async prepareNotice(row: ShopOrderMail) {
+    const order = await this.db.shopOrder.findUnique({
+      where: { id: row.orderId },
+      select: {
+        email: true,
+        status: true,
+        pickupAt: true,
+        createdAt: true,
+        location: {
+          select: {
+            name: true,
+            timezone: true,
+            shopReservationDays: true,
+            organizationId: true,
+            email: true,
+            defaultLocale: true,
+          },
+        },
+      },
+    });
+    if (!order) return false;
+    const salon = order.location;
+    if (row.notice === 'courier') {
+      return (
+        !order.pickupAt &&
+        order.status === 'new' &&
+        expiresAt(order.createdAt, salon) > Date.now() &&
+        row.recipient === (await salonRecipient(this.db, salon))
+      );
+    }
+    if (!order.email || row.recipient !== order.email) return false;
+    if (row.notice === 'pickup') {
+      if (
+        !order.pickupAt ||
+        !['new', 'accepted'].includes(order.status) ||
+        !row.deadline ||
+        row.deadline.getTime() <= Date.now() ||
+        expiresAt(order.pickupAt, salon) !== row.deadline.getTime()
+      )
+        return false;
+    } else if (order.status !== 'cancelled') return false;
+    if (!row.pushedAt) {
+      await this.clientPush.notify({
+        type: row.notice === 'pickup' ? 'order_pickup_reminder' : 'order_cancelled',
+        email: row.recipient,
+        locale: row.locale,
+        text: (locale) => orderPushText(locale, salon, orderNumber(row.orderId), row.deadline),
+      });
+      await this.db.shopOrderMail.update({ where: { id: row.id }, data: { pushedAt: new Date() } });
+    }
+    return true;
+  }
+
   async flush() {
     if (this.running) return;
     this.running = true;
@@ -362,6 +282,10 @@ export class ShippingMail implements OnModuleInit, OnModuleDestroy {
           RETURNING id`;
         if (!claim) break;
         const row = await this.db.shopOrderMail.findUniqueOrThrow({ where: { id: claim.id } });
+        if (row.notice && !(await this.prepareNotice(row))) {
+          await this.db.shopOrderMail.delete({ where: { id: row.id } });
+          continue;
+        }
         try {
           await this.mail.sendWithDeadline(
             { to: row.recipient, subject: row.subject, text: row.text, lang: row.locale },

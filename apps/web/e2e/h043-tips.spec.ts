@@ -1,3 +1,4 @@
+import { setPaymentOnVisitDay } from './till-fixture';
 import type { Location, Staff } from '@beauty/api-client';
 import { expect, test } from '@playwright/test';
 import { addDays } from '../lib/time';
@@ -26,21 +27,21 @@ test('H043: a visit tip reaches the specialist and owner without increasing reve
   const staff: Staff[] = await team.json();
   const specialist = staff.find((person) => person.displayName === 'EJ Staff')!;
   const day = addDays(salon.today, -1);
-  await expect(
-    await request.post(base + '/appointments', {
-      headers,
-      data: {
-        staffId: specialist.id,
-        serviceId: specialist.serviceIds[0],
-        start: day + 'T10:00:00Z',
-        alreadyHappened: true,
-        allowOutsideHours: true,
-        paid: true,
-        paymentMethod: 'cash',
-        customer: { name: 'Jan H043', phone: '+48500600043' },
-      },
-    }),
-  ).toBeOK();
+  const visit = await request.post(base + '/appointments', {
+    headers,
+    data: {
+      staffId: specialist.id,
+      serviceId: specialist.serviceIds[0],
+      start: day + 'T10:00:00Z',
+      alreadyHappened: true,
+      allowOutsideHours: true,
+      paid: true,
+      paymentMethod: 'cash',
+      customer: { name: 'Jan H043', phone: '+48500600043' },
+    },
+  });
+  await expect(visit).toBeOK();
+  setPaymentOnVisitDay((await visit.json()).id);
 
   await expect(
     await page.request.post('/v1/auth/refresh', {
@@ -92,7 +93,7 @@ test('H043: a visit tip reaches the specialist and owner without increasing reve
     .getByTestId('report-payouts')
     .getByRole('listitem')
     .filter({ hasText: 'EJ Staff' });
-  await expect(payout).toContainText(/przychód 80,00\s*zł.*napiwki 12,37\s*zł/);
+  await expect(payout).toContainText(/przychód 80,00\s*zł.*napiwki do wypłaty 12,37\s*zł/);
   await expect(payout.locator('strong')).toHaveText(['EJ Staff', /12,37\s*zł/]);
   await expect(page.getByTestId('report-totals')).toContainText(/Przychód\s*80,00\s*zł/);
 });

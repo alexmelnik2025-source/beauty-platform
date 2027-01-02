@@ -117,16 +117,29 @@ it.each([undefined, 2300, 2499, 2499.1, Infinity])(
   'omits invalid or non-higher old price %s',
   async (compareAtPriceGrosze) => {
     await act(async () =>
-      root.render(h(OldPrice, { locale: 'ru', offer: { ...offer, compareAtPriceGrosze } })),
+      root.render(
+        h(OldPrice, {
+          locale: 'ru',
+          offer: { ...offer, lowestPrice30dGrosze: 3000, compareAtPriceGrosze },
+        }),
+      ),
     );
     expect(Text).not.toHaveBeenCalled();
   },
 );
 it('keeps the previous price decorative and wrappable', async () => {
   await act(async () =>
-    root.render(h(OldPrice, { locale: 'ru', offer: { ...offer, compareAtPriceGrosze: 99999999 } })),
+    root.render(
+      h(OldPrice, {
+        locale: 'ru',
+        offer: { ...offer, lowestPrice30dGrosze: 3000, compareAtPriceGrosze: 99999999 },
+      }),
+    ),
   );
-  expect(jest.mocked(Text).mock.lastCall![0]).toMatchObject({
+  expect(jest.mocked(Text).mock.lastCall![0].children).toContain(
+    'Самая низкая цена за 30 дней до снижения',
+  );
+  expect(jest.mocked(Text).mock.calls[0]![0]).toMatchObject({
     accessible: false,
     'aria-hidden': true,
     style: { textDecorationLine: 'line-through', overflowWrap: 'anywhere' },

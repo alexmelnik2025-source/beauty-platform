@@ -1315,6 +1315,8 @@ export const sk: Dictionary = {
       correction: 'Ručná zmena',
       write_off: 'Odpis',
       stocktake: 'Inventúra',
+      internal_use: 'Do prevádzky',
+      internal_use_removed: 'Do prevádzky – zrušené',
     },
     historyRow: '{change} ks → {after}',
     historyNotCounted: 'nesleduje sa',
@@ -1343,6 +1345,7 @@ export const sk: Dictionary = {
     stockCsvHint:
       'Všetky produkty: cena, stav skladu, hranica „Dochádza pri“, čo objednať, nákupná cena a predaj za 30 dní – na objednávku u dodávateľa.',
     stockCsvFailed: 'Súbor sa nepodarilo uložiť.',
+    lotExpired: 'Na sklade je šarža po dátume spotreby. Predaj je zablokovaný.',
     outOfStock: 'Na sklade je málo kusov – upravte stav produktu v časti „Obchod“.',
     reserved: 'Klienti majú kusy tohto produktu rezervované. Najprv zrušte jeho rezervácie.',
     removeSaleFor: 'Odstrániť produkt – {name}',

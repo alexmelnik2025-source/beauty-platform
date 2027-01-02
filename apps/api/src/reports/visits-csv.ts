@@ -72,6 +72,8 @@ interface CsvTexts {
   walkIn: string;
 }
 
+export const paidWithVoucher = (locale: CsvLocale) => TEXTS[locale].header[20];
+
 const TEXTS: Record<CsvLocale, CsvTexts> = {
   pl: {
     header: [

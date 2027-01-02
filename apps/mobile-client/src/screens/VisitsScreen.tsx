@@ -698,6 +698,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       onBook={props.onBook}
       onChanged={visitChanged}
       onSessionEnded={onSessionEnded}
+      onBuyAgain={props.onBuyAgain}
     />
   );
 
@@ -1143,16 +1144,20 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.screen}
           >
-            <View style={{ alignItems: 'flex-start', marginLeft: -8 }}>
-              <Button
-                kind="link"
-                label={`‹ ${visitCopy[locale].ordersTab}`}
-                a11yLabel={visitCopy[locale].ordersTab}
-                onPress={closeOrder}
-              />
-            </View>
-            {error && <ErrorText>{errorText(error.cause, t)}</ErrorText>}
             <OrderTicket
+              header={
+                <>
+                  <View style={{ alignItems: 'flex-start', marginLeft: -8 }}>
+                    <Button
+                      kind="link"
+                      label={`‹ ${visitCopy[locale].ordersTab}`}
+                      a11yLabel={visitCopy[locale].ordersTab}
+                      onPress={closeOrder}
+                    />
+                  </View>
+                  {error && <ErrorText>{errorText(error.cause, t)}</ErrorText>}
+                </>
+              }
               signedIn
               order={shown}
               t={t}

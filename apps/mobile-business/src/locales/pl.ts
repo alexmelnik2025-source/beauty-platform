@@ -1315,6 +1315,8 @@ export const pl = {
       correction: 'Zmiana ręczna',
       write_off: 'Odpis',
       stocktake: 'Inwentaryzacja',
+      internal_use: 'Do pracy',
+      internal_use_removed: 'Do pracy – cofnięte',
     },
     historyRow: '{change} szt. → {after}',
     historyNotCounted: 'nie liczymy',
@@ -1343,6 +1345,7 @@ export const pl = {
     stockCsvHint:
       'Wszystkie produkty: cena, w magazynie, kończy się przy, co zamówić, cena zakupu i ile sprzedano w 30 dni — do zamówienia u dostawcy.',
     stockCsvFailed: 'Nie udało się zapisać pliku.',
+    lotExpired: 'W magazynie jest przeterminowana partia. Sprzedaż zablokowana.',
     outOfStock: 'Za mało sztuk w magazynie — popraw stan produktu w „Sklep”.',
     reserved: 'Klienci mają zarezerwowane sztuki. Najpierw anuluj rezerwacje tego produktu.',
     removeSaleFor: 'Usuń produkt — {name}',

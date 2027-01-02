@@ -1,3 +1,4 @@
+import { checkoutSeller } from './checkout-seller';
 import { z } from 'zod';
 import { saleStaffFields } from '../booking/sale-staff';
 import { appointmentStatusSchema } from '../common/enums.schemas';
@@ -126,6 +127,7 @@ const cardMedia = {
 const variantFields = {
   variantLabel: z.string().optional(),
   compareAtPriceGrosze: money('Original price').optional(),
+  lowestPrice30dGrosze: money('Lowest offer price in the 30 days before this reduction').optional(),
   courier: z.boolean().optional(),
 };
 const card = z.strictObject({
@@ -185,6 +187,7 @@ const publicOffer = z.strictObject({
     })
     .optional()
     .describe('Product detail only. Approved label of the next available LOT of this offer.'),
+  checkoutSeller,
   marketOfferId,
   ...variantFields,
   variantPhotoId: z.string().optional(),
@@ -219,6 +222,7 @@ export const publicSalonProductsSchema = responseSchema(
       .array(
         z.strictObject({
           inMarketplace: z.boolean().optional(),
+          checkoutSeller,
           marketOfferId,
           ...cardMedia,
           ...variantFields,
@@ -263,6 +267,11 @@ export const publicShopListSchema = responseSchema(
           .describe(
             'Distinct matching sellers. In cursor mode offers contains only the best match.',
           ),
+        offerCount: z
+          .number()
+          .int()
+          .optional()
+          .describe('Matching offers of the card: sellers and sizes together'),
       }),
     ),
     nextCursor: z
@@ -387,6 +396,7 @@ export const usedProductsSchema = responseSchema(
           photoId: z.string().nullable(),
           available: z.boolean().describe('false = none left to put aside right now'),
           description: z.string().optional(),
+          checkoutSeller,
           pickupStatus: z.enum(['reserved', 'handed']).optional(),
           reservedForNext: z
             .boolean()

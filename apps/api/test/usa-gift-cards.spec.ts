@@ -347,7 +347,12 @@ describe('the small rest in cash', () => {
       .expect(404);
     await post(`/${card.id}/cancel`).expect(200);
     expectError((await cashOut(card.id, 402).expect(409)).body, 'VOUCHER_CANCELLED');
-    expect(await ctx.prisma.tillMovement.count()).toBe(0);
+    // Nothing but the refund of the cancelled card went out of the till.
+    expect(
+      await ctx.prisma.tillMovement.findMany({
+        select: { voucherRefundId: true, voucherUseId: true },
+      }),
+    ).toEqual([{ voucherRefundId: card.id, voucherUseId: null }]);
   });
 
   it('is in the files in the language of the reader', async () => {

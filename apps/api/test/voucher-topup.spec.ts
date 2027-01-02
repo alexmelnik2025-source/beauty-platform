@@ -144,8 +144,10 @@ const balance = async () =>
     })
   ).balanceGrosze;
 const uses = () => ctx.prisma.giftVoucherUse.findMany({ orderBy: { createdAt: 'asc' } });
-const report = async (path: string, query: object = { date: DAY }) =>
-  (await ctx.http().get(`${base}/reports${path}`).query(query).set(owner.auth).expect(200)).body;
+const report = async (
+  path: string,
+  query: object = { date: path === '/till-close' ? localToday(Date.now(), TZ) : DAY },
+) => (await ctx.http().get(`${base}/reports${path}`).query(query).set(owner.auth).expect(200)).body;
 
 describe('the balance under the code', () => {
   it('says only the balance, the last day and the status', async () => {

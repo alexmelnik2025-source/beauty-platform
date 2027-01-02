@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createOrgWithLocation,
   createTestApp,
@@ -274,12 +274,18 @@ async function mixedDay() {
   await visit(olga, 6, { paymentMethod: 'transfer', sales: [{ price: 101 }] });
   // Paid and refunded, over and never paid, not over, cancelled.
   const refunded = await visit(olga, 7, { customerId: ewa });
-  await ctx
-    .http()
-    .post(`${base}/appointments/${refunded.id}/payment`)
-    .set(owner.auth)
-    .send({ paid: false, version: refunded.version })
-    .expect(200);
+  // The reversal in this fixture happened on the day of the visit, before month-end.
+  vi.useFakeTimers({ toFake: ['Date'], now: refunded.endAt });
+  try {
+    await ctx
+      .http()
+      .post(`${base}/appointments/${refunded.id}/payment`)
+      .set(owner.auth)
+      .send({ paid: false, version: refunded.version })
+      .expect(200);
+  } finally {
+    vi.useRealTimers();
+  }
   await visit(ilian, 8, { paidAt: null, paymentMethod: null, sales: [{ price: 500 }] });
   await visit(ilian, 9, { paidAt: null, paymentMethod: null, status: 'confirmed' });
   await visit(ilian, 10, { paidAt: null, paymentMethod: null, status: 'cancelled' });

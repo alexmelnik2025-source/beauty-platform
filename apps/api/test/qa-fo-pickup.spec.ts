@@ -6,6 +6,7 @@ import {
   createTestApp,
   expectError,
   LEGAL_TEXTS,
+  LOCATION,
   resetState,
   signUp,
   type SignedInUser,
@@ -218,7 +219,7 @@ async function accounting(pieces: number, productsGrosze: number, expectedCashGr
     .http()
     .get(base + '/reports/till-close')
     .set(owner.auth)
-    .query({ date: day })
+    .query({ date: localToday(Date.now(), tz) })
     .expect(200);
   expect(till.body).toMatchObject({ visitsProductsGrosze: productsGrosze, expectedCashGrosze });
   const report = await ctx
@@ -265,7 +266,7 @@ it('hands both products to the client at their reserved prices and closes the pa
     .http()
     .put(base + '/reports/till-close')
     .set(owner.auth)
-    .send({ date: day, countedCashGrosze: 15900 })
+    .send({ date: localToday(Date.now(), tz), countedCashGrosze: 15900 })
     .expect(200);
   expect(closed.body.close).toMatchObject({ expectedCashGrosze: 15900, differenceGrosze: 0 });
 });
@@ -463,4 +464,60 @@ it('settles an older no-show that still has a waiting reservation on the next ex
   ]);
   await inventory(oil, 1, 0);
   await accounting(0, 0, 0);
+});
+
+it('notifies the salon once when the client orders a product after the visit', async () => {
+  await ctx
+    .http()
+    .put(visit + '/used-products/' + wax)
+    .set(owner.auth)
+    .send({ used: true })
+    .expect(200);
+  await finish('completed');
+  const { locationId } = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visitId } });
+  const branch = await ctx
+    .http()
+    .post('/v1/organizations/' + orgId + '/locations')
+    .set(owner.auth)
+    .send({ ...LOCATION, name: 'Other branch' })
+    .expect(201);
+  const manager = await signUp(ctx, 'pickup-manager@example.org');
+  const other = await signUp(ctx, 'pickup-staff@example.org');
+  const reception = await signUp(ctx, 'pickup-desk@example.org');
+  const branchManager = await signUp(ctx, 'pickup-branch@example.org');
+  const removed = await signUp(ctx, 'pickup-removed@example.org');
+  const outsider = await signUp(ctx, 'pickup-elsewhere@example.org');
+  await createOrgWithLocation(ctx, outsider, 'Other studio');
+  for (const user of [manager, other, reception, branchManager, removed]) {
+    const member = await ctx.prisma.membership.create({
+      data: {
+        organizationId: orgId,
+        userId: user.userId,
+        role: user === other || user === reception ? 'staff' : 'manager',
+        staffAccess: user === reception ? 'reception' : 'specialist',
+        locations: { create: { locationId: user === branchManager ? branch.body.id : locationId } },
+      },
+    });
+    if (user === removed) await ctx.prisma.membership.delete({ where: { id: member.id } });
+  }
+  const pickup = () =>
+    ctx
+      .http()
+      .post(clientProducts + '/pickup')
+      .send({ productId: wax })
+      .expect(200);
+  await Promise.all([pickup(), pickup()]);
+  const rows = await ctx.prisma.notification.findMany({
+    where: { appointmentId: visitId, type: 'appointment.product_added' },
+  });
+  expect(rows.map((r) => r.userId).sort()).toEqual(
+    [owner.userId, manager.userId, specialist.userId].sort(),
+  );
+  expect(rows[0]!.data).toMatchObject({ products: [expect.stringContaining('Wosk ×1')] });
+  const service = ctx.app.get(ReservationsService);
+  const lastDay = new Date(Date.now() + 2.5 * 86_400_000);
+  await Promise.all([service.expireOverdue(lastDay), service.expireOverdue(lastDay)]);
+  expect(await ctx.prisma.notificationOutbox.count({ where: { type: 'visit_pickup_order' } })).toBe(
+    1,
+  );
 });

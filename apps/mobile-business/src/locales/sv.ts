@@ -1321,6 +1321,8 @@ export const sv: Dictionary = {
       correction: 'Manuell ändring',
       write_off: 'Avskrivning',
       stocktake: 'Inventering',
+      internal_use: 'För arbete i salongen',
+      internal_use_removed: 'För arbete i salongen – ångrat',
     },
     historyRow: '{change} st. → {after}',
     historyNotCounted: 'räknas inte',
@@ -1349,6 +1351,7 @@ export const sv: Dictionary = {
     stockCsvHint:
       'Alla produkter: pris, antal i lager, gräns för när de börjar ta slut, vad som ska beställas, inköpspris och antal sålda på 30 dagar – för beställning hos leverantören.',
     stockCsvFailed: 'Det gick inte att spara filen.',
+    lotExpired: 'Ett parti i lager har passerat utgångsdatumet. Försäljningen är spärrad.',
     outOfStock: 'För få i lager – uppdatera lagersaldot i ”Butik”.',
     reserved: 'Kunder har reserverat den här produkten. Avbryt reservationerna först.',
     removeSaleFor: 'Ta bort produkt – {name}',

@@ -6,6 +6,7 @@ import { stepCalendarDay } from './calendar-day-navigation';
 import { openClientTab, openVisitsSignIn } from './client-tabs';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { setPaymentOnVisitDay } from './till-fixture';
 
 async function json<T>(response: APIResponse): Promise<T> {
   await expect(response).toBeOK();
@@ -99,14 +100,14 @@ test('I031: two specialists settle, the owner covers the third and balances the 
     await expect(
       await request.post('/v1/invitations/' + token + '/accept', { headers: user.headers }),
     ).toBeOK();
-    await create(base + '/appointments', {
+    const visit = await create(base + '/appointments', {
       serviceId: service.id,
       staffId: profile.id,
       start: date + 'T' + (10 + index) + ':00:00Z',
       alreadyHappened: true,
       customer: { name: 'Jan Kowalski', phone: '+48600000031', email },
     });
-    team.push({ ...v, id: profile.id, refresh: user.refresh });
+    team.push({ ...v, id: profile.id, visitId: visit.id, refresh: user.refresh });
   }
   const business = await serveApp('mobile-business');
   const clientApp = await serveApp('mobile-client');
@@ -165,8 +166,11 @@ test('I031: two specialists settle, the owner covers the third and balances the 
       if (!covered) await button(staff, 'Zakończ zmianę').click();
       await expect(button(payer, 'Zmiana zakończona')).toBeDisabled();
       await expect(line(payer, 'Razem')).toContainText(money(v.price));
+      // The test settles yesterday: as if they had paid on the day.
+      setPaymentOnVisitDay(v.visitId);
       if (covered) {
         await button(boss, /Wróć/).click();
+        await button(boss, 'Odśwież').click();
         await button(staff, 'Odśwież').click();
         await expect(button(staff, 'Zmiana zakończona')).toBeDisabled();
         await expect(line(staff, 'Razem')).toContainText(money(v.price));

@@ -1,3 +1,4 @@
+import { checkoutSeller } from './checkout-seller';
 import { z } from 'zod';
 import { responseSchema } from '../common/openapi';
 
@@ -37,7 +38,16 @@ export const myPicks = responseSchema(
         slug: z.string(),
         country: z.string(),
         currency: z.string(),
-        items: z.array(pick.extend({ comparisons: z.array(price) })),
+        items: z.array(
+          pick.extend({
+            productId: z.uuid(),
+            catalogProductId: z.uuid(),
+            brand: z.string().nullable(),
+            photoId: z.string().nullable(),
+            checkoutSeller,
+            comparisons: z.array(price),
+          }),
+        ),
       })
       .nullable(),
   }),

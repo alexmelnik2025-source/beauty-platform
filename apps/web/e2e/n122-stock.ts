@@ -216,6 +216,8 @@ export function stockScenarios(locale: 'pl' | 'de', url: () => string) {
     await twice(button(page, pickupDesk[locale].ready + ' · #AB12CD34'), endpoint);
     await expect(page.getByTestId('order-sheet')).toHaveCount(0);
     await hand.click();
+    // How it was paid is said before the order is handed over.
+    await page.getByRole('radio', { name: t.visit.paymentMethods.cash, exact: true }).click();
     await twice(button(page, o.confirmHand), endpoint);
     await expect(page.getByText(o.emptyOpen, { exact: true })).toBeVisible();
     expect(statuses).toEqual(['accepted', 'delivered']);

@@ -8,12 +8,14 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { ApiError, type BusinessApi, type Product, type Stocktake } from '../api';
+import { countWords } from '../../../shared/countWords';
+import { ApiError, type BusinessApi, type Locale, type Product, type Stocktake } from '../api';
 import { errorText } from '../errors';
 import { invalidateSaleStock } from './ProductSalesSection';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
 import { screenRead } from '../network';
+import { byCode, settleCount, type CountEntry } from '../scan';
 import {
   stockSubmission,
   stockRejected,
@@ -22,6 +24,8 @@ import {
   type DeliveryLine,
 } from '../stock';
 import { Button, colors, ErrorText } from '../ui';
+import { ProductScanner } from './ProductScanner';
+import { StockRow } from './StockParts';
 import { useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
 import { themedStyles } from '../theme';
@@ -57,6 +61,8 @@ function stocktakeTotals(lines: DeliveryLine[]) {
   }
   return { changed: lines.length, missingPieces, extraPieces };
 }
+
+const signed = (n: number) => (n > 0 ? `+${n}` : `−${-n}`);
 
 function validQuantity(value: number) {
   return Number.isSafeInteger(value) && value >= 0;
@@ -101,7 +107,7 @@ export function loadStocktake(
 }
 
 // Plain strings are drafts from older versions.
-const EMPTY_COUNTS: Record<string, string | { value: string; before: number | null }> = {};
+const EMPTY_COUNTS: Record<string, string | CountEntry> = {};
 
 const StocktakeRow = memo(function StocktakeRow({
   product,
@@ -178,11 +184,16 @@ export function StocktakeCard(props: {
   api: BusinessApi;
   t: Dictionary;
   salon: SalonChoice;
+  locale?: Locale;
+  vat?: number | null;
+  /** A product with a scanned code was added: read the list again. */
+  onAdded?: () => void;
   products: Product[];
   onRefresh: (products: Product[]) => void;
   onSaved: (result: Stocktake) => void;
 }) {
-  const { api, t, salon, products } = props;
+  const { api, t, salon, products, locale = 'pl' } = props;
+  const w = countWords[locale];
   const { fontScale } = useWindowDimensions();
   // Browser text adjustment changes the input height without changing fontScale.
   const [largeInput, setLargeInput] = useState(false);
@@ -255,11 +266,66 @@ export function StocktakeCard(props: {
   const changeCount = useCallback(
     (id: string, value: string, before: number | null) => {
       setUnconfirmed(null);
-      setDrafts((previous) => ({ ...previous, [id]: { value, before } }));
+      setDrafts((previous) => ({
+        ...previous,
+        [id]: { value, before, at: new Date().toISOString() },
+      }));
       setError((previous) => (previous?.productId && previous.productId !== id ? previous : null));
     },
     [setDrafts, setUnconfirmed],
   );
+
+  /** One piece more. Counting starts from the first scan, not from the number in the app. */
+  function scan(code: string) {
+    const found = byCode(products, code);
+    if (!found) return 'unknown';
+    const plusOne = (current: typeof EMPTY_COUNTS): CountEntry => {
+      const entry = current[found.id];
+      const value = typeof entry === 'string' ? entry : entry?.value;
+      const count = String((stocktakeCount(value, null) ?? 0) + 1);
+      return typeof entry === 'object'
+        ? { ...entry, value: count }
+        : { value: count, before: found.stockQuantity, at: new Date().toISOString() };
+    };
+    setUnconfirmed(null);
+    setDrafts((current) => ({ ...current, [found.id]: plusOne(current) }));
+    setError(null);
+    return { text: `${found.name}: ${plusOne(drafts).value}` };
+  }
+
+  // A piece sold while the salon counts is taken off the count, so nobody counts again.
+  const moved = products.flatMap((product) => {
+    const entry = drafts[product.id];
+    return typeof entry === 'object' && entry.at && entry.before !== product.stockQuantity
+      ? [product.id]
+      : [];
+  });
+  const settle = useEffectEvent(async (ids: string[], signal: AbortSignal) => {
+    for (const id of ids) {
+      const stock = products.find((product) => product.id === id)?.stockQuantity ?? null;
+      const history = await withNetworkTimeout(
+        api.stockHistory(salon.orgId, salon.locationId, id),
+        signal,
+      ).catch(() => null);
+      if (signal.aborted) return;
+      if (!Array.isArray(history?.movements)) continue;
+      setDrafts((current) => {
+        const entry = current[id];
+        const settled =
+          typeof entry === 'object' && entry.before !== stock
+            ? settleCount(entry, stock, history.movements)
+            : null;
+        return settled ? { ...current, [id]: settled } : current;
+      });
+    }
+  });
+  const movedIds = busy || unconfirmed ? '' : moved.join(' ');
+  useEffect(() => {
+    if (!movedIds) return;
+    const controller = new AbortController();
+    void settle(movedIds.split(' '), controller.signal);
+    return () => controller.abort();
+  }, [movedIds]);
 
   const changes: DeliveryLine[] = [];
   let invalid = false;
@@ -293,6 +359,16 @@ export function StocktakeCard(props: {
         onChange={changeCount}
       />
     );
+  });
+  const counted = products.flatMap((product) => {
+    const entry = drafts[product.id];
+    const count = stocktakeCount(
+      typeof entry === 'string' ? entry : entry?.value,
+      product.stockQuantity,
+    );
+    return entry !== undefined && typeof count === 'number'
+      ? [{ product, count, during: typeof entry === 'object' ? (entry.during ?? 0) : 0 }]
+      : [];
   });
   const disabled = loadFailed || invalid || (!unconfirmed && changes.length === 0);
 
@@ -377,8 +453,46 @@ export function StocktakeCard(props: {
         <Text role="heading" aria-level={3} style={styles.title}>
           {p.stocktakeTitle}
         </Text>
+        <ProductScanner
+          t={t}
+          locale={locale}
+          disabled={busy || loadFailed}
+          onScan={scan}
+          add={props.onAdded && { api, salon, vat: props.vat, onSaved: props.onAdded }}
+        />
         {rows.length === 0 ? <Text style={styles.muted}>{p.empty}</Text> : null}
         {rows}
+        {counted.length ? (
+          <View testID="stocktake-differences" style={{ marginTop: 14 }}>
+            <Text role="heading" aria-level={4} style={styles.title}>
+              {w.differences}
+            </Text>
+            {counted.map(({ product, count, during }, i) => {
+              const was = product.stockQuantity;
+              const diff = was === null ? 0 : count - was;
+              return (
+                <StockRow
+                  key={product.id}
+                  last={i === counted.length - 1}
+                  label={product.name}
+                  sub={[
+                    was === null ? p.stocktakeWasNone : fill(w.expected, { n: String(was) }),
+                    during !== 0 && fill(w.during, { n: signed(during) }),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  value={diff === 0 ? `${count} ✓` : `${count} · ${signed(diff)}`}
+                  warn={diff < 0}
+                />
+              );
+            })}
+            {counted.length < products.length ? (
+              <Text style={styles.muted}>
+                {fill(w.rest, { n: String(products.length - counted.length) })}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
         {error && !error.productId ? <ErrorText>{error.message}</ErrorText> : null}
         <View style={{ marginTop: 8, gap: 8 }}>
           {loadFailed ? <Button kind="secondary" label={t.retry} onPress={retry} /> : null}

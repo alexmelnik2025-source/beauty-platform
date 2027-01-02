@@ -1318,6 +1318,8 @@ export const et: Dictionary = {
       correction: 'Käsitsi muudatus',
       write_off: 'Mahakandmine',
       stocktake: 'Inventuur',
+      internal_use: 'Salongi tarbeks',
+      internal_use_removed: 'Salongi tarbeks – tühistatud',
     },
     historyRow: '{change} tk → {after}',
     historyNotCounted: 'ei arvestata',
@@ -1346,6 +1348,7 @@ export const et: Dictionary = {
     stockCsvHint:
       'Kõik tooted: hind, laoseis, lõppemise piir, mida tellida, ostuhind ja mitu tükki 30 päevaga müüdi – tarnijalt tellimiseks.',
     stockCsvFailed: 'Faili salvestamine ebaõnnestus.',
+    lotExpired: 'Laos on aegunud partii. Müük on blokeeritud.',
     outOfStock: 'Laos pole piisavalt tooteid – parandage laoseisu jaotises „Pood“.',
     reserved: 'Kliendid on seda toodet reserveerinud. Tühistage enne selle toote reserveeringud.',
     removeSaleFor: 'Eemalda toode – {name}',

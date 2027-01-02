@@ -5,6 +5,7 @@ import { expect, test } from '@playwright/test';
 import { addDays, formatDay, formatPrice } from '../lib/time';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
+import { setPaymentOnVisitDay } from './till-fixture';
 
 type Salon = {
   slug: string;
@@ -159,6 +160,9 @@ test('GESTALT salon day: book, reschedule, collect a product and balance the til
     await card.getByRole('button', { name: 'Opłacono', exact: true }).click();
     await expect(card.getByTestId('paid-chip')).toHaveText('✓ Opłacono · Gotówka');
     await owner.keyboard.press('Escape');
+    // The visit was moved to another day: as if the client had paid on that day.
+    setPaymentOnVisitDay(appointment.id);
+    await owner.reload();
     totals.set('cash', totals.get('cash')! + 12000 + 3995);
     await expect(till.locator('strong').first()).toHaveText('Kasa dnia: ' + money(sum()));
     for (const [method, label] of [

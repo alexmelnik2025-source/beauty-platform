@@ -33,7 +33,8 @@ export type Ticket = Omit<ShippingOrder, 'items'> & {
 };
 const pickupPath = (slug: string, scope: string) =>
   scope + '/locations/' + encodeURIComponent(slug) + '/shop/pickups';
-async function request<T>(path: string, init: RequestInit) {
+/** One request of the shop's order screens, outside ClientApi. */
+export async function request<T>(path: string, init: RequestInit) {
   const response = await fetch(API_URL + '/v1/' + path, init);
   if (!response.ok) {
     const result = await response.json().catch(() => null);
@@ -150,7 +151,7 @@ export async function orderPickup(
   return ticket;
 }
 
-async function clientHeaders() {
+export async function clientHeaders() {
   const token = await tokenStore.get();
   if (!token) throw new ApiError(401, 'Sign in again');
   return { authorization: 'Bearer ' + token, accept: media };

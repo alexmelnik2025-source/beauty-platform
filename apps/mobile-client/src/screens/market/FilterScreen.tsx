@@ -1,12 +1,12 @@
 import { useLargeText } from '../useLargeText';
-import { useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ScrollView, Switch, Text, View } from 'react-native';
 import type { Locale } from '../../api';
 import { emptyMarketSelection } from '../../shop';
 import { fill, type Dictionary } from '../../i18n';
 import { Button, colors, Heading, switchTouchTarget } from '../../ui';
 import { marketWords, productCount } from '../marketWords';
-import { priceSelection, type priceRange, type Filters } from './catalog';
+import { priceSelection, serverFilters, type priceRange, type Filters } from './catalog';
 import { PriceRange } from './PriceRange';
 import { switchPaint } from '../../theme';
 
@@ -17,6 +17,8 @@ export function FilterScreen(props: {
   t: Dictionary;
   range: ReturnType<typeof priceRange>;
   count: (filters: Filters) => number;
+  /** The same from the server, over the whole catalogue. */
+  countMatches?: (filters: Filters, signal: AbortSignal) => Promise<number>;
   onBack: () => void;
 }) {
   const large = useLargeText();
@@ -38,7 +40,26 @@ export function FilterScreen(props: {
   const words = marketWords[locale];
   const [selection, setDraft] = useState(props.selection);
   const draft = priceSelection(selection, range);
-  const count = props.count(draft);
+  const wanted = JSON.stringify(serverFilters(draft));
+  const [counted, setCounted] = useState({ wanted: '', count: 0 });
+  const onServer = !!props.countMatches;
+  const ask = useEffectEvent((signal: AbortSignal) => {
+    props
+      .countMatches?.(draft, signal)
+      .then((count) => !signal.aborted && setCounted({ wanted, count }))
+      // Without the number the button still sets the filters.
+      .catch(() => undefined);
+  });
+  useEffect(() => {
+    if (!onServer) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => ask(controller.signal), 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [onServer, wanted]);
+  const count = !onServer ? props.count(draft) : counted.wanted === wanted ? counted.count : 0;
   return (
     <View style={{ flex: 1, backgroundColor: colors.card, padding: 16 }}>
       <View

@@ -14,7 +14,8 @@ import { availableBalance } from '../loyalty/loyalty-expiry.service';
 import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import { PrismaService } from '../prisma/prisma.service';
 import { localToday } from '../scheduling/time';
-import { orderNumber, ShippingService } from '../shop/shipping.service';
+import { orderNumber } from '../shop/order-link';
+import { ShippingService } from '../shop/shipping.service';
 import { dateString, statusOf } from '../vouchers/vouchers.service';
 import type {
   AccountDeletedResponse,

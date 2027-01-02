@@ -1,3 +1,4 @@
+import { setPaymentOnVisitDay } from './till-fixture';
 import type { Location, Member, Service, Staff } from '@beauty/api-client';
 import { expect, test, type APIResponse } from '@playwright/test';
 import { addDays } from '../lib/time';
@@ -42,21 +43,21 @@ test('owner reconciles daily tenders, a withdrawal and a one-grosz shortage with
     [11, colleague, 'cash'],
     [12, specialist, 'card'],
   ] as const) {
-    await expect(
-      await request.post(base + '/appointments', {
-        headers,
-        data: {
-          staffId: person.id,
-          serviceId: person.serviceIds[0],
-          start: day + 'T' + hour + ':00:00Z',
-          alreadyHappened: true,
-          allowOutsideHours: true,
-          paid: true,
-          paymentMethod,
-          customer: { name: 'Jan Test', phone: '+48500600927' },
-        },
-      }),
-    ).toBeOK();
+    const visit = await request.post(base + '/appointments', {
+      headers,
+      data: {
+        staffId: person.id,
+        serviceId: person.serviceIds[0],
+        start: day + 'T' + hour + ':00:00Z',
+        alreadyHappened: true,
+        allowOutsideHours: true,
+        paid: true,
+        paymentMethod,
+        customer: { name: 'Jan Test', phone: '+48500600927' },
+      },
+    });
+    await expect(visit).toBeOK();
+    setPaymentOnVisitDay((await visit.json()).id);
   }
   await expect(
     await page.request.post('/v1/auth/refresh', {
@@ -157,6 +158,7 @@ test('a saved close remains visible when the last sale is reversed', async ({ pa
         from: url.searchParams.get('from'),
         to: url.searchParams.get('to'),
         totals: { completed: 0, paid: 0, revenueGrosze: 0 },
+        amounts: { turnoverGrosze: 0, commissionsGrosze: 0, tipsDueGrosze: 0, payoutGrosze: 0 },
         tips: { totalGrosze: 0 },
         payments: [],
         tillCloses: {

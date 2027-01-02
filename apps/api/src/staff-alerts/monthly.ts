@@ -6,6 +6,7 @@ import type { MembershipContext } from '../common/request-context';
 import type { NotificationData } from '../common/system.responses';
 import type { MailMessage } from '../mail/mail.service';
 import { LocationAccessService } from '../organizations/location-access.service';
+import { mayViewEarnings, membershipPermissions } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import type { SalonReport } from '../reports/reports.responses';
 import { ReportsService } from '../reports/reports.service';
@@ -166,6 +167,7 @@ export class MonthlyReports {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
       throw new AppException(HttpStatus.BAD_REQUEST, 'VALIDATION_FAILED', 'month: YYYY-MM');
     }
+    if (!mayViewEarnings(m.role, m.permissions)) throw forbidden();
     const staff = await this.staffFor(m, userId, locationId, staffId);
     const report = await this.salonReport(m.organizationId, locationId, month);
     return statementOf(report, month, staff.id, staff.displayName);
@@ -200,9 +202,9 @@ export async function monthlyMail(
       ...alertMembership(location.organizationId, payload.locationId),
       ...(summary ? { role: 'owner' as const } : {}),
     },
-    select: { user: { select: { email: true, locale: true, name: true } } },
+    include: { staffCategory: true, user: { select: { email: true, locale: true, name: true } } },
   });
-  if (!member) return null;
+  if (!member || !mayViewEarnings(member.role, membershipPermissions(member))) return null;
   const { email, locale, name } = member.user;
   const w = MONTHLY_WORDS[locale];
   const money = (grosze: number, currency: string) => formatMoney(grosze, currency, locale);

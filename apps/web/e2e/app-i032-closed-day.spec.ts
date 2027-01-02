@@ -9,6 +9,7 @@ import { stepCalendarDay } from './calendar-day-navigation';
 import { openClientTab, openVisitsSignIn } from './client-tabs';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { setPaymentOnVisitDay } from './till-fixture';
 
 async function json<T>(response: APIResponse): Promise<T> {
   await expect(response).toBeOK();
@@ -59,6 +60,7 @@ test('I032: correcting a manually paid visit after closing preserves the till co
       },
     }),
   );
+  setPaymentOnVisitDay(visit.id);
   const fiscal = { totalGrosze: 8000, servicesGrosze: 8000, productsGrosze: 0 };
   const till = base + '/reports/till-close';
   const close = await json<TillClose>(

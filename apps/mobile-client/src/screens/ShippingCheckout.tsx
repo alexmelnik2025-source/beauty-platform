@@ -1,3 +1,4 @@
+import { CheckoutInfo } from './market/CheckoutInfo';
 import { missingOrderEmail } from './orderWords';
 import {
   useContext,
@@ -659,6 +660,10 @@ export function ShippingCheckout({
         <Heading>{productName}</Heading>
         <Text style={{ color: colors.plain }}>{offer.salon.name}</Text>
         {content}
+        <CheckoutInfo
+          locale={locale}
+          items={[{ name: productName ?? '', checkoutSeller: offer.checkoutSeller }]}
+        />
       </ScrollView>
       {!loading && (
         <View style={{ paddingHorizontal: 20, paddingVertical: 12, gap: 8 }}>

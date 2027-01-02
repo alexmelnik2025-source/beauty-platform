@@ -7,6 +7,8 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { calendarErrorText, fill, useI18n } from '@/lib/i18n';
 import {
+  todayIn,
+  toLocal,
   clockToMinutes,
   formatDay,
   formatPrice,
@@ -82,11 +84,13 @@ export function AppointmentSheet({
   const [actionError, setActionError] = useState<{ at: ActionAt; text: string } | null>(null);
   const errorAt = (at: ActionAt) => (actionError?.at === at ? actionError.text : '');
   // Task Q3 (screen D): a product handed over is a new sale — the sales list reloads.
+  const [reservationKey, setReservationKey] = useState(0);
   const [salesKey, setSalesKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [move, setMove] = useState({ date: '', time: '', staffId: '', outside: false });
   const moveAttempt = useRef<{ request: string; key: string } | null>(null);
   const [askOutside, setAskOutside] = useState(false);
+  const [refundReason, setRefundReason] = useState('');
   const [reason, setReason] = useState('');
   const [cancelledBy, setCancelledBy] = useState<'salon' | 'customer'>('salon');
   /**
@@ -167,6 +171,7 @@ export function AppointmentSheet({
     try {
       await action();
       if (at === 'payment') {
+        setRefundReason('');
         setCheckout(false);
         setUseBonus(false);
       }
@@ -260,6 +265,7 @@ export function AppointmentSheet({
         <FieldError id="visit-coupons-error" text={errorAt('coupons')} />
       </>
     ) : null;
+  const needsReason = a.paidAt && toLocal(a.start, tz).date.slice(0, 7) < todayIn(tz).slice(0, 7);
   const footer =
     mode === 'view' && canChange && live ? (
       <>
@@ -344,17 +350,33 @@ export function AppointmentSheet({
     ) : mode === 'view' && canChange && a.status === 'completed' ? (
       // Confirm the remaining tender and any bonus contribution together.
       <>
+        {needsReason ? (
+          <label className="field">
+            <span>{t.calendar.tillMoveNote}</span>
+            <input
+              required
+              maxLength={300}
+              value={refundReason}
+              disabled={busy}
+              onChange={(e) => setRefundReason(e.target.value)}
+            />
+          </label>
+        ) : null}
         <button
           type="button"
           className={a.paidAt ? 'btn btn--quiet' : 'btn'}
-          disabled={busy}
+          disabled={busy || (!!needsReason && !refundReason.trim())}
           onClick={() =>
             void run(
               () =>
                 api(`${base}/appointments/${a.id}/payment`, {
                   method: 'POST',
                   body: a.paidAt
-                    ? { version: a.version, paid: false }
+                    ? {
+                        version: a.version,
+                        paid: false,
+                        ...(needsReason && { reason: refundReason.trim() }),
+                      }
                     : {
                         version: a.version,
                         paid: true,
@@ -563,6 +585,7 @@ export function AppointmentSheet({
       (a.status === 'confirmed' || a.status === 'completed') ? (
         // Task Q3 (screen D): products the client put aside for this visit.
         <VisitToHand
+          key={`reservations-${reservationKey}`}
           base={base}
           appointmentId={a.id}
           currency={session.location.currency}
@@ -590,6 +613,7 @@ export function AppointmentSheet({
       (a.status === 'completed' || (canChange && a.status === 'confirmed')) ? (
         // Task 395: products the client bought at the visit.
         <ProductSales
+          onRemoved={() => setReservationKey((k) => k + 1)}
           completed={a.status === 'completed'}
           key={salesKey}
           base={base}

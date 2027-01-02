@@ -310,6 +310,8 @@ test('FQ: a product with every service, the specialist’s calendar and the salo
     await openCalendar(page, salon.ownerEmail, salon.password, addDays(salon.day, -3));
     await expect(page.getByTestId('calendar-day').locator('button.event')).toHaveCount(3);
     const till = page.getByTestId('till');
+    await expect(till).toContainText(/Kasa dnia: 0,00/);
+    await page.goto('/pl/app/calendar?date=' + todayIn('Europe/Warsaw'));
     await expect(till).toContainText(/Kasa dnia: 380,00\s*zł/);
     await till.getByRole('button', { name: 'Zamknij kasę' }).click();
     const form = page.getByTestId('till-close-form');

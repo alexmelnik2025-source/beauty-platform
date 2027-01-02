@@ -1,4 +1,4 @@
-import type { Locale, ShopCategory, ShopOffer, ShopProduct } from '../../api';
+import type { Locale, ShopCategory, ShopOffer, ShopProduct, ShopQuery } from '../../api';
 import { baseName, filterMarketProducts, type MarketSelection } from '../../shop';
 
 // Keep the salon product id on each raw row. CartPickup and visit reservations use that id.
@@ -6,7 +6,12 @@ export type StockItem = ShopProduct & {
   catalogProductId?: string | null;
   country?: string;
   channel?: Channel;
+  /** From the server's own pages, where a card carries only its best offer. */
+  sellerCount?: number;
+  offerCount?: number;
 };
+/** A card of the catalogue, with how many sellers and offers stand behind it. */
+export type CatalogProduct = ShopProduct & Pick<StockItem, 'sellerCount' | 'offerCount'>;
 export type Channel = 'salon' | 'market';
 
 // The pickup and courier choices apply to one salon, channel and country.
@@ -39,7 +44,7 @@ export function cardId(item: StockItem) {
 }
 
 export function groupProducts(rows: StockItem[]) {
-  const groups = new Map<string, ShopProduct>();
+  const groups = new Map<string, CatalogProduct>();
   for (const row of rows) {
     const id = cardId(row);
     let card = groups.get(id);
@@ -91,6 +96,13 @@ export function priceBounds({ min, max }: Filters) {
   return { min: lower, max: upper };
 }
 
+/** Limits chosen in another country say nothing about prices in this one's money. */
+export function priceIn(currency: string | undefined, filters: Filters): Filters {
+  return currency && filters.currency && filters.currency !== currency
+    ? { ...filters, min: undefined, max: undefined, currency: undefined }
+    : filters;
+}
+
 // A hidden slider must never keep filtering stock in another currency.
 export function priceSelection(filters: Filters, range: ReturnType<typeof priceRange>): Filters {
   if (filters.min == null && filters.max == null) return filters;
@@ -102,6 +114,19 @@ export function priceSelection(filters: Filters, range: ReturnType<typeof priceR
   const min = clamp(bounds.min),
     max = clamp(bounds.max);
   return min === filters.min && max === filters.max ? filters : { ...filters, min, max };
+}
+
+/** The same choices for the server, which looks at the whole catalogue and not at the pages read. */
+export function serverFilters(filters: Filters): ShopQuery {
+  const { min, max } = priceBounds(filters);
+  return {
+    sort: filters.price === 'low' ? 'priceAsc' : filters.price === 'high' ? 'priceDesc' : undefined,
+    brand: filters.brand || undefined,
+    salon: filters.salon || undefined,
+    available: filters.available || undefined,
+    minPriceGrosze: min,
+    maxPriceGrosze: max,
+  };
 }
 
 // Filter before grouping so a price, availability and salon always refer to the same offer.

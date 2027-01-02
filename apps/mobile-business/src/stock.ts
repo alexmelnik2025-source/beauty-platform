@@ -1,4 +1,10 @@
-import { ApiError, type BusinessApi, type Product, type ProductList } from './api';
+import {
+  ApiError,
+  type BusinessApi,
+  type DeliveryItem,
+  type Product,
+  type ProductList,
+} from './api';
 import { fill, type Dictionary } from './i18n';
 
 export function needsReorder(
@@ -94,6 +100,16 @@ export function parseDelivery(value: string): number | null | undefined {
   return n === 0 ? undefined : n;
 }
 
+/** Supplier suggestions use free pieces. Do not edit the physical inventory. */
+export function forOrder<T extends { id: string; stockQuantity: number | null }>(
+  product: T,
+  held: ReadonlyMap<string, number>,
+) {
+  const reserved = held.get(product.id) ?? 0;
+  if (!reserved || product.stockQuantity == null) return product;
+  return { ...product, stockQuantity: Math.max(0, product.stockQuantity - reserved) };
+}
+
 /**
  * Task 465: the names in "Do zamówienia", grouped by supplier ("Hairgum — Pomada (Brak w
  * magazynie); bez dostawcy — Szampon (zostało 3 szt.)") so the owner sees whom to call. The
@@ -162,12 +178,12 @@ export function orderText<
   items: readonly T[],
   sold30: ReadonlyMap<string, number>,
   labels: { title: string; noSupplier: string; pieces: string },
+  /** N75: the numbers of the order draft instead of the suggestion. */
+  chosen?: ReadonlyMap<string, number>,
 ): string {
+  const pieces = (x: T) => chosen?.get(x.id) ?? orderQuantity(x, sold30.get(x.id) ?? 0);
   const lines = (list: readonly T[]) =>
-    list.map(
-      (x) =>
-        `- ${x.name} — ${labels.pieces.replace('{n}', String(orderQuantity(x, sold30.get(x.id) ?? 0)))}`,
-    );
+    list.map((x) => `- ${x.name} — ${labels.pieces.replace('{n}', String(pieces(x)))}`);
   if (items.every((x) => !x.supplier?.trim())) {
     return [`${labels.title}:`, ...lines(items)].join('\n');
   }
@@ -244,8 +260,18 @@ export async function checkDelivery(
 
 // Older drafts stored the submitted lines alone.
 // `supplier` is the filter a delivery was sent with.
-export type StockSubmission = { key: string; lines: DeliveryLine[]; supplier?: string };
+// `details` is everything else the request said (N73): the same key may only repeat the same body.
+export type StockSubmission = {
+  key: string;
+  lines: DeliveryLine[];
+  supplier?: string;
+  details?: { items: DeliveryItem[]; extra: object };
+};
 export type StockDraft = StockSubmission | DeliveryLine[] | null;
+
+export function newStockKey() {
+  return `stock-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
 
 export function stockSubmission(previous: StockDraft, lines: DeliveryLine[]): StockSubmission {
   if (previous && !Array.isArray(previous) && previous.lines.length === lines.length) {
@@ -260,7 +286,7 @@ export function stockSubmission(previous: StockDraft, lines: DeliveryLine[]): St
       return previous;
   }
   return {
-    key: `stock-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`,
+    key: newStockKey(),
     lines,
   };
 }

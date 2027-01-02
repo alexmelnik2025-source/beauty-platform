@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { addDays } from '../lib/time';
 import { freshAddress } from './addresses';
 import { createRoleSalon } from './app-roles-business-fixture';
+import { setPaymentsOnVisitDay } from './till-fixture';
 
 async function json<T>(response: APIResponse): Promise<T> {
   await expect(response).toBeOK();
@@ -89,6 +90,8 @@ test('settle a visit with stock and a tip, reconcile the drawer and show a speci
   await dialog.getByRole('button', { name: 'Zapłacono', exact: true }).click();
   await expect(dialog.getByTestId('paid-chip')).toBeVisible();
   await page.keyboard.press('Escape');
+  setPaymentsOnVisitDay(location!.id);
+  await page.reload();
   await page.getByRole('button', { name: 'Podsumowanie dnia' }).click();
   await expect(dialog).toContainText(/175,01\s*zł/);
   await expect(dialog).toContainText('EJ Colleague');

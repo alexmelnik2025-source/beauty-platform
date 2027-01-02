@@ -189,6 +189,8 @@ export async function counterSalon(
           appointmentId: body.appointmentId ?? null,
           totalGrosze: sold.reduce((sum, line) => sum + line.totalGrosze, 0),
           paymentMethod: body.paymentMethod,
+          voucherGrosze: body.voucherGrosze,
+          restMethod: body.restMethod,
           sellerName: staff.find((s) => s.id === seller)?.displayName ?? null,
           lines: sold,
         },

@@ -1,3 +1,4 @@
+import { checkoutOffer, checkoutCompany, sellerForCheckout } from './checkout-seller';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { Request } from 'express';
 import { AppException, notFound } from '../common/app-exception';
@@ -71,8 +72,14 @@ function media(c: CardWithPhoto) {
 function variantFields(p: Product) {
   return {
     ...(p.variantLabel ? { variantLabel: p.variantLabel } : {}),
-    ...(p.compareAtPriceGrosze != null && p.compareAtPriceGrosze > p.priceGrosze
-      ? { compareAtPriceGrosze: p.compareAtPriceGrosze }
+    ...(p.compareAtPriceGrosze != null &&
+    p.compareAtPriceGrosze > p.priceGrosze &&
+    p.lowestPrice30dGrosze != null &&
+    p.lowestPrice30dGrosze > p.priceGrosze
+      ? {
+          compareAtPriceGrosze: p.compareAtPriceGrosze,
+          lowestPrice30dGrosze: p.lowestPrice30dGrosze,
+        }
       : {}),
     ...(p.courier !== null ? { courier: p.courier } : {}),
   };
@@ -90,6 +97,7 @@ const toCard = (c: CardWithPhoto) => ({
 
 type OfferRow = Prisma.ProductGetPayload<{
   include: {
+    sellerOffer: typeof checkoutOffer;
     location: {
       select: {
         slug: true;
@@ -115,6 +123,7 @@ const toOffer = (
 ): PublicShopProductResponse['offers'][number] => ({
   ...variantFields(p),
   ...(p.variantPhotoId ? { variantPhotoId: p.variantPhotoId } : {}),
+  checkoutSeller: sellerForCheckout(p.sellerOffer),
   productId: p.id,
   marketOfferId: p.marketOfferId,
   priceGrosze: p.priceGrosze,
@@ -415,6 +424,7 @@ export class ShopService {
       select: {
         id: true,
         onlineBookingEnabled: true,
+        organization: checkoutCompany,
         country: true,
         currency: true,
         shopPaused: true,
@@ -431,7 +441,10 @@ export class ShopService {
       market?.country === location.country && market.currency === location.currency
         ? await this.prisma.product.findMany({
             where: { ...offerWhere(market, 'salon'), locationId: location.id },
-            include: { catalogProduct: { include: { gallery, photo: { select: { id: true } } } } },
+            include: {
+              sellerOffer: checkoutOffer,
+              catalogProduct: { include: { gallery, photo: { select: { id: true } } } },
+            },
             orderBy: [{ name: 'asc' }, { id: 'asc' }],
           })
         : [];
@@ -465,6 +478,7 @@ export class ShopService {
         )
         .map((p) => ({
           ...variantFields(p),
+          checkoutSeller: sellerForCheckout(p.sellerOffer, location.organization),
           inMarketplace: published.has(p.id),
           ...(published.has(p.id) ? { marketOfferId: p.marketOfferId } : {}),
           ...(p.catalogProduct ? media(p.catalogProduct) : {}),
@@ -508,10 +522,10 @@ export class ShopService {
           });
           const held = await heldQuantities(tx, ids);
           const byId = new Map(cards.map((c) => [c.id, c]));
-          const products = hits.map(({ id, sellerCount, offer }) => {
+          const products = hits.map(({ id, sellerCount, offerCount, offer }) => {
             const card = byId.get(id);
             if (!card || card.offers[0]?.id !== offer) throw notFound('Offer');
-            return { ...this.toPublicProduct(card, held), sellerCount };
+            return { ...this.toPublicProduct(card, held), sellerCount, offerCount };
           });
           return { ...result, products };
         },
@@ -586,6 +600,7 @@ export class ShopService {
       offers: {
         where: offerWhere,
         include: {
+          sellerOffer: checkoutOffer,
           location: {
             select: {
               slug: true,

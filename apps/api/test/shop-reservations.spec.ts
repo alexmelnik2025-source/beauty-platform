@@ -215,6 +215,14 @@ describe('products put aside for a visit (task Q3, part 4)', () => {
       where: { id: staffId },
       data: { productCommissionPermille: 100 },
     });
+    // The report counts what was paid (N42): the visit with its products is settled first.
+    const { version } = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } });
+    await ctx
+      .http()
+      .post(`${path}/payment`)
+      .set(owner.auth)
+      .send({ version, paid: true, method: 'card' })
+      .expect(200);
     const today = localToday(Date.now(), TZ);
     const report = await ctx
       .http()
@@ -1193,4 +1201,67 @@ describe('"Na wizycie użyto" in the client app (task Q3, screen C)', () => {
     await ctx.http().get(`${url}/used`).set(stranger).expect(404);
     await ctx.http().post(`${url}/next`).set(stranger).send({ productId: pomade.id }).expect(404);
   });
+});
+
+it('restores a handed reservation once, including its original price, and never frees it for another sale', async () => {
+  const { id: productId } = await product({
+    name: 'Wax',
+    stockQuantity: 2,
+    priceGrosze: 2500,
+    lowStockAt: 1,
+    inSalonShop: true,
+  });
+  const visit = await book(10);
+  const { body } = await ctx
+    .http()
+    .post(`/v1/public/appointments/${visit.token}/products`)
+    .send({ productId, quantity: 2 })
+    .expect(200);
+  const id = body.reservations[0].id;
+  const path = `${base}/appointments/${visit.id}`;
+  const hand = () => ctx.http().post(`${path}/reservations/${id}/hand-over`).set(owner.auth);
+  await came(visit.id);
+  await hand().expect(200);
+  const { saleId } = await ctx.prisma.productReservation.findUniqueOrThrow({ where: { id } });
+  const remove = () => ctx.http().delete(`${path}/products/${saleId}`).set(owner.auth);
+  expect((await Promise.all([remove(), remove()])).map((r) => r.status).sort()).toEqual([200, 404]);
+  expect(await ctx.prisma.productReservation.findUnique({ where: { id } })).toMatchObject({
+    status: 'reserved',
+    saleId: null,
+    quantity: 2,
+    unitPriceGrosze: 2500,
+  });
+  const stock = await ctx
+    .http()
+    .get(base + '/products')
+    .set(owner.auth)
+    .expect(200);
+  expect(stock.body).toMatchObject({
+    products: [{ id: productId, stockQuantity: 2, lowStock: true }],
+    reserved: [{ productId, quantity: 2 }],
+  });
+  const csv = await ctx
+    .http()
+    .get(base + '/products/export.csv?locale=en&toOrder=true')
+    .set(owner.auth)
+    .expect(200);
+  expect(csv.text).toContain('Wax;25.00;yes;2;1;yes;');
+  const sell = await ctx
+    .http()
+    .post(path + '/products')
+    .set(owner.auth)
+    .send({ productId, quantity: 1 })
+    .expect(409);
+  expectError(sell.body, 'OUT_OF_STOCK');
+  const edited = await ctx
+    .http()
+    .patch(base + '/products/' + productId)
+    .set(owner.auth)
+    .send({ priceGrosze: 2700 })
+    .expect(200);
+  expect(edited.body.lowStock).toBe(true);
+  await hand().expect(200);
+  expect(await ctx.prisma.productSale.findMany({ where: { productId } })).toMatchObject([
+    { quantity: 2, unitPriceGrosze: 2500 },
+  ]);
 });

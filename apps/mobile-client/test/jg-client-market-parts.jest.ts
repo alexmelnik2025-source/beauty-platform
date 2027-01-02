@@ -184,11 +184,22 @@ describe.each(['pl', 'en', 'uk', 'ru'] as const)('Market %s', (locale) => {
   });
   it('strikes through only a higher previous price', () => {
     const old = (compareAtPriceGrosze?: number) =>
-      render(h(OldPrice, { locale, offer: { ...offer, compareAtPriceGrosze } }));
+      render(
+        h(OldPrice, {
+          locale,
+          offer: { ...offer, lowestPrice30dGrosze: 3100, compareAtPriceGrosze },
+        }),
+      );
     expect(old()).toBe('');
     expect(old(2400)).toBe('');
     expect(old(2499)).toBe('');
-    expect(old(3500)).toBe('<s>' + price(3500) + '</s>');
+    const label = {
+      pl: 'Najniższa cena z 30 dni przed obniżką',
+      en: 'Lowest price in the 30 days before the reduction',
+      uk: 'Найнижча ціна за 30 днів до зниження',
+      ru: 'Самая низкая цена за 30 дней до снижения',
+    }[locale];
+    expect(old(3500)).toBe(`<s>${price(3500)}</s><span>${label} · ${price(3100)}</span>`);
   });
   it('loads the card and shows a decorative placeholder without a photo', async () => {
     const api = {

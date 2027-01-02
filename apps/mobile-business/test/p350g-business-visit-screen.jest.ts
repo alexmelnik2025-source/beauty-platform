@@ -36,6 +36,8 @@ jest.mock('react-native', () => ({
   useWindowDimensions: () => ({ width: 320, fontScale: 2 }),
   BackHandler: { addEventListener: () => ({ remove: () => {} }) },
   View: MockGroup,
+  Modal: MockGroup,
+  ScrollView: MockGroup,
   Text: MockControl,
   TextInput: MockControl,
 }));
@@ -399,4 +401,20 @@ it('records a client cancellation chosen by staff and resets the confirmation wh
   await press(t.visit.cancel);
   await press(t.visit.cancelYes);
   expect(cancel).toHaveBeenCalledWith('org', 'loc', 'a', 4, 'Telefon', 'customer');
+});
+
+it('asks for a reason before refunding a previous month at 320px with large text', async () => {
+  const { open, read } = screen();
+  read.mockResolvedValueOnce(paid);
+  const refund = jest.spyOn(api, 'setPaid').mockResolvedValueOnce({ ...visit, version: 6 });
+  await open();
+  await press(t.visit.edit);
+  await press(t.visit.unmarkPaid);
+  expect(find(t.visit.unpayYes)?.disabled).toBe(true);
+  await act(async () => find(t.day.tillMoveNote)!.onChangeText!('  '));
+  expect(find(t.visit.unpayYes)?.disabled).toBe(true);
+  await act(async () => find(t.day.tillMoveNote)!.onChangeText!('Korekta'));
+  await press(t.visit.unpayYes);
+  expect(refund).toHaveBeenCalledTimes(1);
+  expect(refund.mock.calls[0]?.at(-1)).toBe('Korekta');
 });

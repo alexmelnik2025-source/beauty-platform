@@ -1319,6 +1319,8 @@ export const en: Dictionary = {
       correction: 'Changed by hand',
       write_off: 'Write-off',
       stocktake: 'Stocktake',
+      internal_use: 'Salon use',
+      internal_use_removed: 'Salon use undone',
     },
     historyRow: '{change} pcs → {after}',
     historyNotCounted: 'not counted',
@@ -1347,6 +1349,7 @@ export const en: Dictionary = {
     stockCsvHint:
       'All products: price, in stock, runs low at, what to order, the purchase price and how many were sold in 30 days — for ordering from the supplier.',
     stockCsvFailed: 'Could not save the file.',
+    lotExpired: 'There is an expired batch in stock. Sale blocked.',
     outOfStock: 'Not enough units in stock — update the stock level in “Shop”.',
     reserved: 'Clients have pieces of this product reserved. Cancel its reservations first.',
     removeSaleFor: 'Remove product — {name}',

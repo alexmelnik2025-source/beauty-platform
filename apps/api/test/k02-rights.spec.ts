@@ -413,6 +413,14 @@ async function fill(orgId: string, locationId: string, tag: string): Promise<Ids
       rows: [{ key: 'A', name: 'x', price: 1, currency: null }],
     },
   });
+  const returned = await prisma.shopReturn.create({
+    data: {
+      orderId: order.id,
+      requestId: crypto.randomUUID(),
+      kind: 'damaged',
+      photos: { create: { slot: 1, contentType: 'image/png', data: Buffer.from('x') } },
+    },
+  });
   return {
     orgId,
     locationId,
@@ -441,6 +449,8 @@ async function fill(orgId: string, locationId: string, tag: string): Promise<Ids
     useId: use.id,
     code: voucher.code,
     orderId: order.id,
+    returnId: returned.id,
+    slot: '1',
     promoId: promo.id,
     feedId: feed.id,
   };
@@ -590,8 +600,8 @@ describe('inside one company', () => {
   }
 
   it('no list or report of one branch names anything of the other', async () => {
-    // Groups of permissions are the company's, the product catalogue is everybody's.
-    const shared = ['orgId', 'categoryId', 'cardId', 'date'];
+    // Groups of permissions are the company's, the product catalogue is everybody's; the date and the photo number are plain values.
+    const shared = ['orgId', 'categoryId', 'cardId', 'date', 'slot'];
     const foreign = Object.entries(there).filter(([name]) => !shared.includes(name));
     const leaks: string[] = [];
     for (const auth of [salon.manager.auth, reception, salon.kasia.auth]) {

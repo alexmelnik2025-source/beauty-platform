@@ -9,7 +9,8 @@ import { productRateHistory } from '../reports/product-rates';
 import { rateHistory } from '../reports/rate-steps';
 import type { SalonReport } from '../reports/reports.responses';
 import { addDays, localToday, zonedToInstant } from '../scheduling/time';
-import { MonthlyReports, seesEveryone, statementOf } from './monthly';
+import { mayViewEarnings } from '../organizations/permissions';
+import { MonthlyReports, statementOf } from './monthly';
 import { analysisPeriods, cohortStart, RETURN_WINDOWS, returningClients } from './my-analysis';
 
 const grosze = z.number().int();
@@ -74,8 +75,7 @@ export type MyAnalysis = z.infer<typeof myAnalysisSchema>;
  * specialist; whoever sees every specialist's numbers needs no switch. The only server gate; the
  * app's menu row follows `businessMenuAccess().analysis`.
  */
-export const mayViewAnalysis = (m: MembershipContext) =>
-  seesEveryone(m) || m.permissions.viewOwnEarnings === true;
+export const mayViewAnalysis = (m: MembershipContext) => mayViewEarnings(m.role, m.permissions);
 
 const goalOf = (row: MonthlyGoal | null): MonthlyGoal => ({
   amountGrosze: row?.amountGrosze ?? null,

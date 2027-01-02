@@ -1321,6 +1321,8 @@ export const it: Dictionary = {
       correction: 'Modifica manuale',
       write_off: 'Scarico',
       stocktake: 'Inventario',
+      internal_use: 'Uso in salone',
+      internal_use_removed: 'Uso in salone annullato',
     },
     historyRow: '{change} pz → {after}',
     historyNotCounted: 'non conteggiato',
@@ -1349,6 +1351,7 @@ export const it: Dictionary = {
     stockCsvHint:
       'Tutti i prodotti per l’ordine al fornitore, con prezzo, giacenza, soglia minima, quantità da ordinare, prezzo d’acquisto e vendite in 30 giorni.',
     stockCsvFailed: 'Impossibile salvare il file.',
+    lotExpired: 'In magazzino c’è un lotto scaduto. Vendita bloccata.',
     outOfStock: 'Scorte insufficienti. Aggiorni la giacenza in «Negozio».',
     reserved: 'Alcuni pezzi sono riservati ai clienti. Annulli prima le prenotazioni del prodotto.',
     removeSaleFor: 'Rimuovi prodotto · {name}',

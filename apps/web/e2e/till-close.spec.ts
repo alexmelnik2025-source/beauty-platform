@@ -1,3 +1,4 @@
+import { setPaymentOnVisitDay } from './till-fixture';
 import { stepCalendarDay } from './calendar-day-navigation';
 import {
   expect,
@@ -129,6 +130,7 @@ test('the owner closes the till: counted cash beside the cash visits of the day'
       data: { version: visit.version, paid: true, method: 'cash' },
     }),
   );
+  setPaymentOnVisitDay(booked.id);
 
   const context = await browser.newContext({ viewport: DESKTOP, locale: 'pl-PL' });
   const page = await context.newPage();

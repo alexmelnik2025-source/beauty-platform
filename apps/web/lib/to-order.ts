@@ -1,4 +1,14 @@
 /** Tasks 465, 473 — the same helpers as in apps/mobile-business/src/stock.ts (unit-tested there). */
+/** Supplier suggestions use free pieces. Do not edit the physical inventory. */
+export function forOrder<T extends { id: string; stockQuantity: number | null }>(
+  product: T,
+  held: ReadonlyMap<string, number>,
+) {
+  const reserved = held.get(product.id) ?? 0;
+  if (!reserved || product.stockQuantity == null) return product;
+  return { ...product, stockQuantity: Math.max(0, product.stockQuantity - reserved) };
+}
+
 /**
  * Task 465: the names in "Do zamówienia", grouped by supplier ("Hairgum — Pomada (Brak w
  * magazynie); bez dostawcy — Szampon (zostało 3 szt.)") so the owner sees whom to call. The
@@ -66,12 +76,12 @@ export function orderText<
   items: readonly T[],
   sold30: ReadonlyMap<string, number>,
   labels: { title: string; noSupplier: string; pieces: string },
+  /** N75: the numbers of the order draft instead of the suggestion. */
+  chosen?: ReadonlyMap<string, number>,
 ): string {
+  const pieces = (x: T) => chosen?.get(x.id) ?? orderQuantity(x, sold30.get(x.id) ?? 0);
   const lines = (list: readonly T[]) =>
-    list.map(
-      (x) =>
-        `- ${x.name} — ${labels.pieces.replace('{n}', String(orderQuantity(x, sold30.get(x.id) ?? 0)))}`,
-    );
+    list.map((x) => `- ${x.name} — ${labels.pieces.replace('{n}', String(pieces(x)))}`);
   if (items.every((x) => x.supplier === null || x.supplier.trim() === '')) {
     return [`${labels.title}:`, ...lines(items)].join('\n');
   }
