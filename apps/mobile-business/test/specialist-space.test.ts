@@ -91,6 +91,22 @@ describe('my booking link', () => {
     },
   );
 
+  it('a specialist’s own link is short, and its code holds exactly that link', () => {
+    const links = bookingLinks('https://app.example.com/', {
+      slug: 'gestalt',
+      defaultLocale: 'pl',
+    })!;
+    const link = links.staffPage({ id: STAFF, handle: 'nazar' });
+    expect(link).toBe('https://app.example.com/s/gestalt/nazar');
+    expect(decode(link)).toBe(link);
+    // No short name yet, or one that is the salon's own page: the id, which always works.
+    for (const handle of [undefined, null, '', 'privacy', 'regulamin', 'a/b'])
+      expect(links.staffPage({ id: STAFF, handle })).toBe(
+        `https://app.example.com/s/gestalt/${STAFF}`,
+      );
+    expect(links.staffPage({ id: ' ', handle: 'nazar' })).toBe('');
+  });
+
   it('opens the client app with the same specialist', () => {
     expect(parseDeepLink(`beauty-client://s/gestalt?utm_source=qr&staff=${STAFF}`)).toEqual({
       slug: 'gestalt',

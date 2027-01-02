@@ -13,10 +13,17 @@ export type FreeTime = SpecialistPage['times'][number];
 
 /** The address of a specialist's page after the language. */
 export function artistPage(slug: string, who: { handle: string; staffId: string }): string {
-  // These two words are the salon's own pages there: such a specialist is opened by their id.
-  const taken = who.handle === 'privacy' || who.handle === 'regulamin';
-  return `b/${slug}/${taken ? who.staffId : who.handle}`;
+  return `b/${slug}/${lastPart(who.handle, who.staffId)}`;
 }
+
+/** The link a specialist gives out: short, in the visitor's language (app/s/[slug]/[who]). */
+export function artistShortLink(slug: string, who: { handle: string; id: string }): string {
+  return `/s/${slug}/${lastPart(who.handle, who.id)}`;
+}
+
+/** These two words are the salon's own pages there: such a specialist is opened by their id. */
+const lastPart = (handle: string, id: string) =>
+  handle && handle !== 'privacy' && handle !== 'regulamin' ? handle : id;
 
 /** "1 godz. 20 min", "1 hr 20 min": the length of a visit in the reader's own short units. */
 export function lengthText(minutes: number, localeTag: string): string {
