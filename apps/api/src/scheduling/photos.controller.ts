@@ -28,6 +28,7 @@ import { CurrentAuth, Public } from '../auth/decorators';
 import { notFound } from '../common/app-exception';
 import {
   portfolioSchema,
+  teamPortfolioSchema,
   profileSchema,
   portfolioQuery,
   photoOrder,
@@ -103,6 +104,17 @@ export class LocationPhotosController {
     @Param('serviceId', uuid('Service')) id: string,
   ) {
     return this.photos.serviceImage(m, loc, id);
+  }
+
+  @Get('portfolio')
+  @ApiOperation({ summary: 'Works of every specialist of the salon' })
+  @ApiZodResponse(teamPortfolioSchema)
+  teamPortfolio(
+    @CurrentMembership() m: MembershipContext,
+    @CurrentAuth() auth: AuthContext,
+    @Param('locationId', uuid('Location')) loc: string,
+  ) {
+    return this.photos.teamPortfolio(m, auth.userId, loc);
   }
 
   @Get('portfolio/:staffId')

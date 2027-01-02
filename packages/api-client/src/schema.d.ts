@@ -1136,6 +1136,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/photos/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Works of every specialist of the salon */
+        get: operations["LocationPhotosController_teamPortfolio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/photos/portfolio/{staffId}": {
         parameters: {
             query?: never;
@@ -14279,6 +14296,19 @@ export interface components {
                 currentQuantity: number | null;
             }[];
         };
+        TeamPortfolio: {
+            staffId: string;
+            name: string;
+            photoUrl: string | null;
+            active: boolean;
+            editable: boolean;
+            works: {
+                id: string;
+                url: string;
+                caption: string;
+                serviceName: string;
+            }[];
+        }[];
         TeamRates: {
             /** @description Every specialist of the location, in the salon's order */
             staff: {
@@ -17204,6 +17234,27 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    LocationPhotosController_teamPortfolio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamPortfolio"];
+                };
             };
         };
     };

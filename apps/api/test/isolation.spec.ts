@@ -1090,6 +1090,7 @@ describe('role separation inside own salon (audit 08.12)', () => {
     // «Ждут места ко мне»: one's own only (specialist-clients.spec.ts).
     'GET /v1/organizations/:orgId/locations/:locationId/waitlist/mine',
     'GET /v1/organizations/:orgId/locations/:locationId/photos',
+    'GET /v1/organizations/:orgId/locations/:locationId/photos/portfolio',
     'GET /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId',
     'GET /v1/organizations/:orgId/locations/:locationId/photos/profile',
     'GET /v1/organizations/:orgId/locations/:locationId/products',

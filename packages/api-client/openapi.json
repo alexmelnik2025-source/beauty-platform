@@ -6018,6 +6018,42 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/photos/portfolio": {
+      "get": {
+        "operationId": "LocationPhotosController_teamPortfolio",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamPortfolio"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Works of every specialist of the salon",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/photos/portfolio/{staffId}": {
       "get": {
         "operationId": "LocationPhotosController_portfolio",
@@ -58759,6 +58795,66 @@
           "error"
         ],
         "additionalProperties": false
+      },
+      "TeamPortfolio": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "staffId": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "photoUrl": {
+              "nullable": true,
+              "type": "string"
+            },
+            "active": {
+              "type": "boolean"
+            },
+            "editable": {
+              "type": "boolean"
+            },
+            "works": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "caption": {
+                    "type": "string"
+                  },
+                  "serviceName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "url",
+                  "caption",
+                  "serviceName"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "staffId",
+            "name",
+            "photoUrl",
+            "active",
+            "editable",
+            "works"
+          ],
+          "additionalProperties": false
+        }
       },
       "TeamRates": {
         "type": "object",

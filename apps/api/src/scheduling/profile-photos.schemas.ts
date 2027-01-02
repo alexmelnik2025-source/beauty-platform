@@ -13,6 +13,22 @@ const workSchema = z.strictObject({
   serviceName: z.string(),
 });
 export const portfolioSchema = responseSchema('PortfolioPhotos', z.array(workSchema));
+/** N22: every specialist of the salon with their works, for "Zdjęcia" of the salon's app. */
+export const teamPortfolioSchema = responseSchema(
+  'TeamPortfolio',
+  z.array(
+    z.strictObject({
+      staffId: z.string(),
+      name: z.string(),
+      photoUrl: z.string().nullable(),
+      /** False: switched off in the salon, but the works stayed; they can only be removed. */
+      active: z.boolean(),
+      /** Whether the person asking may add and remove works here. */
+      editable: z.boolean(),
+      works: z.array(workSchema),
+    }),
+  ),
+);
 export const workFields = {
   id: true,
   caption: true,

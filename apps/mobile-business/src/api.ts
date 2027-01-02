@@ -167,6 +167,7 @@ export type VisitPhotoList = components['schemas']['VisitPhotoList'];
 /** Task 325: the salon's photos on the booking page. */
 export type SalonPhoto = components['schemas']['Photo'];
 export type SalonProfileSteps = components['schemas']['SalonProfileSteps'];
+export type TeamPortfolio = components['schemas']['TeamPortfolio'];
 export type PortfolioPhotos = components['schemas']['PortfolioPhotos'];
 export type ServiceList = components['schemas']['ServiceList'];
 export type PromoCodeList = components['schemas']['PromoCodeList'];
@@ -622,6 +623,11 @@ export class BusinessApi {
 
   portfolio(org: string, loc: string, id: string) {
     return this.authed<PortfolioPhotos>('GET', photosPath(org, loc) + '/portfolio/' + enc(id));
+  }
+
+  /** N22: every specialist with their works, for "Zdjęcia" → "Specjaliści". */
+  teamPortfolio(org: string, loc: string) {
+    return this.authed<TeamPortfolio>('GET', photosPath(org, loc) + '/portfolio');
   }
 
   addWork(org: string, loc: string, id: string, caption: string, serviceId: string, file: Upload) {

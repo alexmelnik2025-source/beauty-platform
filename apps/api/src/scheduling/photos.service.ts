@@ -238,6 +238,31 @@ export class PhotosService {
     return rows.map(workPhoto);
   }
 
+  /** N22: the works of the whole team at once; the salon's own list, not a second storage. */
+  async teamPortfolio(m: MembershipContext, userId: string, locationId: string) {
+    await this.access.readable(m, locationId);
+    const staff = await this.prisma.staffMember.findMany({
+      where: { locationId, OR: [{ active: true }, { portfolio: { some: {} } }] },
+      select: {
+        id: true,
+        displayName: true,
+        active: true,
+        userId: true,
+        photo: { select: { id: true } },
+        portfolio: { select: workFields, orderBy: { createdAt: 'asc' } },
+      },
+      orderBy: [{ active: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
+    });
+    return staff.map((s) => ({
+      staffId: s.id,
+      name: s.displayName,
+      photoUrl: s.photo && photoUrl(s.photo.id),
+      active: s.active,
+      editable: m.role !== 'staff' || s.userId === userId,
+      works: s.portfolio.map(workPhoto),
+    }));
+  }
+
   async editPortfolio(
     m: MembershipContext,
     userId: string,

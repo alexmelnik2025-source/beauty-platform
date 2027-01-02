@@ -285,6 +285,7 @@ GET /v1/organizations/:orgId/locations/:locationId/my-analysis
 GET /v1/organizations/:orgId/locations/:locationId/my-clients
 GET /v1/organizations/:orgId/locations/:locationId/my-statement
 GET /v1/organizations/:orgId/locations/:locationId/photos
+GET /v1/organizations/:orgId/locations/:locationId/photos/portfolio
 GET /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId
 GET /v1/organizations/:orgId/locations/:locationId/photos/profile
 GET /v1/organizations/:orgId/locations/:locationId/products
