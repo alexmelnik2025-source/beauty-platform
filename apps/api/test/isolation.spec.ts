@@ -118,6 +118,7 @@ function validBody(route: Route): object {
   if (p.endsWith('/sellers/:sellerId/profile')) return submission;
   if (p.endsWith('/sellers')) return { name: 'Shop', locationIds: [currentIds?.locationId] };
   if (p.endsWith('/shop/orders/:orderId/status')) return { status: 'accepted' };
+  if (p.endsWith('/result-photos')) return PNG;
   if (p.endsWith('/photos/order')) return { ids: [currentIds?.photoId] };
   if (
     p.endsWith('/photos/services/:serviceId') ||
@@ -396,6 +397,12 @@ function send(route: Route, url: string, user: SignedInUser) {
     case 'delete':
       return agent.delete(url).set(user.auth);
     case 'post':
+      if (route.path.endsWith('/result-photos')) {
+        return withType(
+          agent.post(url).query({ label: 'after', consent: 'true' }).set(user.auth),
+          validBody(route),
+        );
+      }
       if (route.path.endsWith('/sellers')) {
         return agent
           .post(url)
@@ -1061,6 +1068,7 @@ describe('role separation inside own salon (audit 08.12)', () => {
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/gift-voucher-balance/:code',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/gift-voucher-payments',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/photos',
+    'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/result-photos',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/products',
     // AU-C8: whether «Umów nowy termin» can be sent for a visit they may see.
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/rebook-offer',
@@ -1105,6 +1113,8 @@ describe('role separation inside own salon (audit 08.12)', () => {
     // Only their own sales can be cancelled (counter-sales.spec.ts).
     'POST /v1/organizations/:orgId/locations/:locationId/counter-sales',
     'POST /v1/organizations/:orgId/locations/:locationId/counter-sales/:saleId/cancel',
+    'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/result-photos',
+    'DELETE /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/result-photos',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/approve',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/cancel',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reschedule',

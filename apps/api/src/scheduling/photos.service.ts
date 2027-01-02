@@ -112,7 +112,11 @@ export async function readOriginalPhoto(req: Request) {
   return photo;
 }
 
-export async function resizePhoto(req: Request, side: number, square = false) {
+export async function resizePhoto(
+  req: Request,
+  side: number,
+  { square = false, reencode = false } = {},
+) {
   const { bytes, type } = await readImageBody(req);
   try {
     const source = sharp(bytes, { limitInputPixels: 40_000_000 });
@@ -120,6 +124,7 @@ export async function resizePhoto(req: Request, side: number, square = false) {
     // Re-encode tagged photos even when small: sharp strips metadata by default.
     const tagged = exif || xmp || iptc || icc || comments?.length;
     if (
+      !reencode &&
       !tagged &&
       !square &&
       width <= side &&
@@ -216,7 +221,7 @@ export class PhotosService {
 
   async serviceImage(m: MembershipContext, locationId: string, serviceId: string, req?: Request) {
     await this.access.writable(m, locationId, 'manageServices');
-    const data = req ? await resizePhoto(req, 640, true) : null;
+    const data = req ? await resizePhoto(req, 640, { square: true }) : null;
     await this.prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<
         { id: string }[]

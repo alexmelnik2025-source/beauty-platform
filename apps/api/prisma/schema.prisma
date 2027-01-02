@@ -1013,6 +1013,28 @@ model VisitPhoto {
   @@map("visit_photo")
 }
 
+/// N07: private salon records, never part of the client's example photos or portfolio.
+model ResultPhoto {
+  id            String   @id @default(uuid()) @db.Uuid
+  appointmentId String   @map("appointment_id") @db.Uuid
+  customerId    String   @map("customer_id") @db.Uuid
+  label         String
+  createdById   String   @map("created_by_id") @db.Uuid
+  consentAt     DateTime @default(now()) @map("consent_at") @db.Timestamptz(3)
+  requestKey    String   @map("request_key")
+  contentHash   String   @map("content_hash")
+  contentType   String   @map("content_type")
+  sizeBytes     Int      @map("size_bytes")
+  data          Bytes
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  customer    Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([appointmentId, requestKey])
+  @@index([customerId])
+  @@map("result_photo")
+}
+
 model StaffService {
   staffId         String @map("staff_id") @db.Uuid
   serviceId       String @map("service_id") @db.Uuid
@@ -1158,6 +1180,7 @@ model HappyHour {
 
 /// A salon's client. Belongs to the organization; no login in the MVP (client accounts come in 2.0).
 model Customer {
+  resultPhotos   ResultPhoto[]
   counterSales   CounterSale[]
   wishDrinkId    String?           @map("wish_drink_id") @db.Uuid
   wishDrinkName  String?           @map("wish_drink_name") @db.VarChar(30)
@@ -1342,6 +1365,8 @@ model Appointment {
   accessTokens        AppointmentAccessToken[]
   loyaltyEntries      LoyaltyTransaction[]
   wishPhotos          VisitPhoto[]
+  resultPhotos        ResultPhoto[]
+  resultPhotosRevokedAt DateTime?              @map("result_photos_revoked_at") @db.Timestamptz(3)
   review              VisitReview?
   usedProducts        VisitUsedProduct[]
   productSales        ProductSale[]

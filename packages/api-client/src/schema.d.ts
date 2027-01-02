@@ -2146,6 +2146,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/result-photos/{photoId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one private result photo with its one-hour signature */
+        get: operations["PublicVisitPhotosController_resultFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/photos": {
         parameters: {
             query?: never;
@@ -2161,6 +2178,28 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/result-photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Private before/after photos for staff with full visit access */
+        get: operations["ResultPhotosController_list"];
+        put?: never;
+        /**
+         * Add a private result photo (up to 6 per visit)
+         * @description Requires permission to change the visit and explicit consent. Without a key, repeating the same image and label returns the existing photo. 409 if full, withdrawn or expired.
+         */
+        post: operations["ResultPhotosController_add"];
+        /** Withdraw consent for this visit and erase all its result photos */
+        delete: operations["ResultPhotosController_revoke"];
         options?: never;
         head?: never;
         patch?: never;
@@ -11475,6 +11514,28 @@ export interface components {
                 amountGrosze: number;
             }[];
         };
+        ResultPhoto: {
+            id: string;
+            /** @description Signed link to the picture, valid for an hour (for <img>) */
+            url: string;
+            contentType: string;
+            sizeBytes: number;
+            createdAt: string;
+            /** @enum {string} */
+            label: "before" | "after";
+        };
+        ResultPhotoList: {
+            items: {
+                id: string;
+                /** @description Signed link to the picture, valid for an hour (for <img>) */
+                url: string;
+                contentType: string;
+                sizeBytes: number;
+                createdAt: string;
+                /** @enum {string} */
+                label: "before" | "after";
+            }[];
+        };
         ReviewSettings: {
             enabled: boolean;
             requestHours: number;
@@ -17599,6 +17660,32 @@ export interface operations {
             };
         };
     };
+    PublicVisitPhotosController_resultFile: {
+        parameters: {
+            query: {
+                exp: string;
+                sig: string;
+            };
+            header?: never;
+            path: {
+                photoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+        };
+    };
     AppointmentPhotosController_list: {
         parameters: {
             query?: never;
@@ -17618,6 +17705,87 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["VisitPhotoList"];
                 };
+            };
+        };
+    };
+    ResultPhotosController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultPhotoList"];
+                };
+            };
+        };
+    };
+    ResultPhotosController_add: {
+        parameters: {
+            query: {
+                /** @description The client agreed to store this result photo */
+                consent: "true";
+                label: "before" | "after";
+            };
+            header?: {
+                /** @description One key per upload (8–100 letters, digits, - or _) */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                locationId: string;
+                appointmentId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        /** @description The picture itself (not a form), at most 3 MB; the app shrinks it first */
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultPhoto"];
+                };
+            };
+        };
+    };
+    ResultPhotosController_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

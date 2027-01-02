@@ -34,8 +34,11 @@ import { VisitCalendarController } from './visit-calendar.controller';
 import { VisitCalendarService } from './visit-calendar.service';
 import {
   AppointmentPhotosController,
+  ResultPhotosController,
   PublicVisitPhotosController,
 } from './visit-photos.controller';
+import { PhotoLinks } from './photo-links';
+import { ResultPhotosService } from './result-photos.service';
 import { VisitPhotosService } from './visit-photos.service';
 import { RebookReminderController } from './rebook-reminder.controller';
 import { RebookReminderService } from './rebook-reminder.service';
@@ -54,6 +57,7 @@ import { RebookReminderService } from './rebook-reminder.service';
     VisitCalendarController,
     PublicVisitPhotosController,
     AppointmentPhotosController,
+    ResultPhotosController,
     RebookReminderController,
     ProductsController,
     CounterSalesController,
@@ -71,6 +75,8 @@ import { RebookReminderService } from './rebook-reminder.service';
     PublicBookingService,
     TimeBlocksService,
     VisitCalendarService,
+    PhotoLinks,
+    ResultPhotosService,
     VisitPhotosService,
     RebookReminderService,
     ProductsService,

@@ -223,6 +223,7 @@ POST /v1/organizations/:orgId/customers
 
 pass pass pass pass 404 401
 DELETE /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/products/:saleId
+DELETE /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/result-photos
 DELETE /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId/:photoId
 DELETE /v1/organizations/:orgId/locations/:locationId/photos/services/:serviceId
 DELETE /v1/organizations/:orgId/locations/:locationId/reports/till-movements/:movementId
@@ -242,6 +243,7 @@ GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/p
 GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/products
 GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/rebook-offer
 GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reservations
+GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/result-photos
 GET /v1/organizations/:orgId/locations/:locationId/availability
 GET /v1/organizations/:orgId/locations/:locationId/calendar
 GET /v1/organizations/:orgId/locations/:locationId/counter-sales/clients
@@ -304,6 +306,7 @@ POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reschedule
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reservations/:reservationId/cancel
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reservations/:reservationId/hand-over
+POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/result-photos
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/status
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/tier-discount
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/tier-discount/remove
@@ -370,6 +373,7 @@ GET /v1/public/locations/:slug/products
 GET /v1/public/locations/:slug/reviews
 GET /v1/public/locations/:slug/shop/pickups
 GET /v1/public/photos/:photoId
+GET /v1/public/result-photos/:photoId
 GET /v1/public/shop/orders/:token
 GET /v1/public/shop/products
 GET /v1/public/shop/products/:cardId
