@@ -1,16 +1,7 @@
 import { withNetworkTimeout } from './withNetworkTimeout';
 import { StatusBar } from 'expo-status-bar';
 import { Activity, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AppState,
-  BackHandler,
-  Linking,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { AppState, BackHandler, Linking, Platform, ScrollView, Text, View } from 'react-native';
 import {
   SafeAreaInsetsContext,
   SafeAreaProvider,
@@ -19,6 +10,8 @@ import {
 import {
   ApiError,
   ClientApi,
+  setRequestLocale,
+  type ClientAppointment,
   type ClientPerson,
   type ClientVoucherOrder,
   type Locale,
@@ -37,9 +30,11 @@ import { ClientTabPager } from './ClientTabPager';
 import { TabBar, type ClientTab } from './TabBar';
 import { BookingScreen } from './screens/BookingScreen';
 import { CatalogScreen } from './screens/CatalogScreen';
+import { DeleteAccountScreen } from './screens/DeleteAccountScreen';
 import { OpenBooking } from './screens/OpenBooking';
 import { SalonScreen } from './screens/SalonScreen';
 import { ClientMarketContext, useClientMarket } from './clientMarket';
+import type { BoughtAgain } from './buyAgain';
 import { ShopScreen } from './screens/ShopScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { LanguageRow } from './LanguageRow';
@@ -52,14 +47,26 @@ import type { VoucherSalon } from './voucherBuy';
 import { ProfileCatalogContext } from './screens/ProfileEmpty';
 import { rememberViewed, type RecentSalon } from './recent';
 import { recentOwner } from './recentOwner';
-import { recentSalonsStore, tokenStore } from './storage';
+import { HomeVisit } from './screens/home/HomeVisit';
+import { useVisitMemory } from './useVisitMemory';
+import { visitCopyStore } from './visitCopyStore';
+import { attachVisitMemory, noConnection } from './visitMemory';
+import { forgetFavoriteSpecialists } from './favoriteSpecialists';
+import { offerSlot, type Offer, type OfferTime, type SearchSubject } from './offers';
+import { rememberSearch } from './searchHistory';
+import { recentSalonsStore, searchHistoryStore, tokenStore } from './storage';
 import { Button, colors, ErrorText, LoadingCards, MarketRootContext } from './ui';
+import type { ThemeName } from './palette';
+import { AppearanceScreen } from './screens/AppearanceScreen';
+import { BrandContext, ThemeContext, themedStyles } from './theme';
+import { chooseTheme, startTheme } from './themeChoice';
 
 type Stage =
   | { kind: 'loading' }
   | { kind: 'failed'; error: unknown }
   | { kind: 'signIn' }
-  | { kind: 'visits'; person: ClientPerson };
+  /** `unchecked`: opened without internet from the phone's copy; the session is checked later. */
+  | { kind: 'visits'; person: ClientPerson; unchecked?: true };
 
 /** Screens opened over sign-in or "My visits". Back reveals the preceding screen. */
 type Finder =
@@ -69,8 +76,12 @@ type Finder =
       specialty?: Specialty;
       openNow?: boolean;
       bestRated?: boolean;
+      /** Opened from the notification of a search alert. */
+      alertId?: string;
     }
   | { kind: 'pushVisit'; id: string }
+  | { kind: 'deleteAccount' }
+  | { kind: 'appearance' }
   | { kind: 'buyVoucher'; salon?: VoucherSalon }
   | { kind: 'voucherOrder'; order: ClientVoucherOrder }
   | { kind: 'shop'; cardId?: string }
@@ -111,6 +122,23 @@ function DataTab({
   );
 }
 
+/** Every 5 seconds while the app is in use, when it is opened again and on the browser's event. */
+function whileOffline(ask: () => void) {
+  const retry = () => {
+    if (AppState.currentState !== 'background') ask();
+  };
+  const timer = setInterval(retry, 5000);
+  const subscription = AppState.addEventListener('change', (state) => {
+    if (state === 'active') ask();
+  });
+  if (Platform.OS === 'web') window.addEventListener('online', retry);
+  return () => {
+    clearInterval(timer);
+    subscription.remove();
+    if (Platform.OS === 'web') window.removeEventListener('online', retry);
+  };
+}
+
 /**
  * Client app: sign-in with an emailed code → my visits in every salon; the catalogue of
  * salons and a salon's page, with or without signing in.
@@ -128,7 +156,13 @@ export default function App() {
       }),
     [],
   );
+  // The upcoming visits, kept on the phone for the times without internet.
+  const memory = useMemo(() => attachVisitMemory(api, visitCopyStore), [api]);
+  const { offline } = useVisitMemory(api);
   const [locale, setLocale] = useState<Locale>(deviceLocale);
+  // The whole app is drawn again from here, and every open screen stays where it is.
+  const [theme, setTheme] = useState(startTheme);
+  const changeTheme = useCallback((next: ThemeName) => setTheme(chooseTheme(next)), []);
   const [stage, setStage] = useState<Stage>({ kind: 'loading' });
   const [finderPath, setFinderPath] = useState<Finder[]>([]);
   const finder = finderPath.at(-1);
@@ -158,12 +192,14 @@ export default function App() {
     // The birthday gift: "Moje bonusy", where the salon's coupon is.
     () => openWallet('bonuses'),
     () => openWallet('vouchers'),
+    (alertId) => setFinderPath([{ kind: 'catalog', alertId }]),
   );
   const resumeVisit = useRef<{ personId: string; id: string } | null>(null);
   const [visitsLogin, setVisitsLogin] = useState(false);
   const [marketRoot, setMarketRoot] = useState(false);
   const reopenMarket = useRef(false);
   const [marketKey, setMarketKey] = useState(0);
+  const [boughtAgain, setBoughtAgain] = useState<BoughtAgain>();
   const [visitDetail, setVisitDetail] = useState(false);
   const selectedTab = finderPath[0]?.kind === 'shop' ? 'market' : baseTab;
   const back = useCallback(() => setFinderPath((path) => path.slice(0, -1)), []);
@@ -209,7 +245,36 @@ export default function App() {
   }, [back, baseTab, closeMarket, finder, openWallet, visitsLogin]);
   const openSalon = ({ slug, name }: { slug: string; name: string }) =>
     setFinderPath([...finderPath, { kind: 'salon', slug, name }]);
-  const reloadVisits = () => setVisitsPage(({ key }) => ({ key: key + 1 }));
+  const reloadVisits = (visit?: ClientAppointment) => {
+    memory.changed(visit);
+    setVisitsPage(({ key }) => ({ key: key + 1 }));
+  };
+  /** A time of the search: the booking opens at its summary, and "Wróć" brings the results. */
+  const openOffer = (offer: Offer, time: OfferTime) =>
+    setFinderPath([
+      ...finderPath,
+      {
+        kind: 'open',
+        slug: offer.salon.slug,
+        name: offer.salon.name,
+        preset: {
+          serviceId: offer.service.id,
+          staffId: offer.staffId,
+          at: offerSlot(offer, time),
+          holdForGuest: true,
+        },
+      },
+    ]);
+  const bookSpecialist = (offer: Offer) =>
+    setFinderPath([
+      ...finderPath,
+      {
+        kind: 'open',
+        slug: offer.salon.slug,
+        name: offer.salon.name,
+        preset: { staffId: offer.staffId },
+      },
+    ]);
 
   // Grows when a salon is saved to or removed from "Favourites" on its page.
   const [favoritesVersion, setFavoritesVersion] = useState(0);
@@ -237,6 +302,11 @@ export default function App() {
     (order: ClientVoucherOrder) => setFinderPath([{ kind: 'voucherOrder', order }]),
     [],
   );
+  // "Buy again" in the history of orders: the Market opens on the basket.
+  const repeatOrder = useCallback((again: BoughtAgain) => {
+    setBoughtAgain(again);
+    setFinderPath([{ kind: 'shop' }]);
+  }, []);
   const buyVoucher = useCallback(() => setFinderPath([{ kind: 'buyVoucher' }]), []);
   const openBooking = useCallback(
     (slug: string, name: string, preset?: BookingPreset) =>
@@ -278,6 +348,28 @@ export default function App() {
       return [];
     });
   }, []);
+  /** "Ostatnie wyszukiwania": kept on this phone only. */
+  const [searches, setSearches] = useState<SearchSubject[]>([]);
+  useEffect(() => {
+    void searchHistoryStore.get().then((saved) => setSearches((now) => (now.length ? now : saved)));
+  }, []);
+  const searched = useCallback((subject: SearchSubject) => {
+    setSearches((old) => {
+      const next = rememberSearch(old, subject);
+      void searchHistoryStore.set(next);
+      return next;
+    });
+  }, []);
+  const forgetSearches = useCallback(() => {
+    setSearches([]);
+    void searchHistoryStore.clear().catch(() => undefined);
+  }, []);
+  /** The searches, like the salons looked at, are not for the next person on this phone. */
+  const forgetPerson = useCallback(() => {
+    forgetRecent();
+    forgetSearches();
+    forgetFavoriteSpecialists(api);
+  }, [forgetRecent, forgetSearches]);
   const openRecent = useCallback(
     (salon: RecentSalon) => openSalonFromHome(salon.slug, salon.name),
     [openSalonFromHome],
@@ -325,14 +417,18 @@ export default function App() {
   }, [openLink]);
 
   const lastPersonId = useRef<string | undefined>(undefined);
+  // The app was opened without internet: whose copy it shows is known, the session is not checked.
+  const unchecked = useRef(false);
   const signedIn = useCallback(
     (person: ClientPerson) => {
+      unchecked.current = false;
+      void memory.own(person);
       // The previous session ended on its own, and somebody else signed in.
-      if (lastPersonId.current && lastPersonId.current !== person.id) forgetRecent();
+      if (lastPersonId.current && lastPersonId.current !== person.id) forgetPerson();
       lastPersonId.current = person.id;
       // Or that happened while the app was closed.
       void recentOwner.claim(person.id).then((foreign) => {
-        if (foreign) forgetRecent();
+        if (foreign) forgetPerson();
       });
       // The language the client chose last time (it is also the language of the salons' emails).
       setLocale(appLocale(person.locale));
@@ -346,7 +442,7 @@ export default function App() {
       }
       setStage({ kind: 'visits', person });
     },
-    [forgetRecent],
+    [forgetPerson, memory],
   );
 
   const restoring = useRef(false);
@@ -360,6 +456,7 @@ export default function App() {
       if (!automatic)
         setStage((current) => (current.kind === 'loading' ? current : { kind: 'loading' }));
       try {
+        void memory.load();
         const person = await withNetworkTimeout(api.restore());
         if (version !== sessionVersion.current) return;
         if (
@@ -367,14 +464,39 @@ export default function App() {
           typeof person === 'object' &&
           !Array.isArray(person) &&
           Object.keys(person).length
-        )
+        ) {
+          const wasOffline = unchecked.current;
           signedIn(person);
-        else if (person != null || api.signedIn) {
+          if (wasOffline) void memory.read().catch(() => undefined);
+        } else if (person != null || api.signedIn) {
           // A saved token survived, but the profile response body could not be read.
           setStage({ kind: 'failed', error: new TypeError('Incomplete profile response') });
-        } else setStage({ kind: 'signIn' });
+        } else {
+          unchecked.current = false;
+          void memory.forget();
+          setStage({ kind: 'signIn' });
+        }
       } catch (error) {
         if (version !== sessionVersion.current) return;
+        // Already showing the copy: keep it until the server says something about the session.
+        if (unchecked.current && isNetworkError(error)) return;
+        if (api.signedIn && noConnection(error)) {
+          const owner = await memory.openOffline();
+          if (version !== sessionVersion.current) return;
+          if (owner) {
+            unchecked.current = true;
+            setLocale(appLocale(owner.locale));
+            setRequestLocale(appLocale(owner.locale));
+            setStage({
+              kind: 'visits',
+              unchecked: true,
+              person: { ...owner, email: '', receiveVisitSummary: false, birthday: null },
+            });
+            return;
+          }
+        }
+        unchecked.current = false;
+        memory.failed(error);
         // The phone's storage may be locked for a moment. If it stays unreadable, sign in again.
         const unreadable = !(error instanceof ApiError || isNetworkError(error));
         setStage(
@@ -385,7 +507,7 @@ export default function App() {
         restoring.current = false;
       }
     },
-    [api, signedIn],
+    [api, memory, signedIn],
   );
 
   useEffect(() => {
@@ -395,20 +517,25 @@ export default function App() {
   // Native platforms have no browser online event. Retry while the app is in use.
   useEffect(() => {
     if (stage.kind !== 'failed' || !isNetworkError(stage.error)) return;
-    const retry = () => {
-      if (AppState.currentState !== 'background') void start(true);
-    };
-    const timer = setTimeout(retry, 5000);
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void start(true);
-    });
-    if (Platform.OS === 'web') window.addEventListener('online', retry);
-    return () => {
-      clearTimeout(timer);
-      subscription.remove();
-      if (Platform.OS === 'web') window.removeEventListener('online', retry);
-    };
+    return whileOffline(() => void start(true));
   }, [stage, start]);
+
+  const signedOut = useCallback(() => {
+    resumeVisit.current = null;
+    lastPersonId.current = undefined;
+    void recentOwner.release();
+    void memory.forget();
+    forgetPerson();
+    setVisitsPage({ key: 0 });
+    setFinderPath((path) => path.filter((screen) => !isPrivate(screen)));
+    setStage({ kind: 'signIn' });
+  }, [forgetPerson, memory]);
+  const accountDeleted = useCallback(() => {
+    sessionVersion.current++;
+    signedOut();
+  }, [signedOut]);
+  const openAppearance = useCallback(() => setFinderPath([{ kind: 'appearance' }]), []);
+  const openDeleteAccount = useCallback(() => setFinderPath([{ kind: 'deleteAccount' }]), []);
 
   const signingOut = useRef<Promise<void> | null>(null);
   const signOut = useCallback(() => {
@@ -416,20 +543,12 @@ export default function App() {
     sessionVersion.current++;
     signingOut.current = api
       .signOut()
-      .then(() => {
-        resumeVisit.current = null;
-        lastPersonId.current = undefined;
-        void recentOwner.release();
-        forgetRecent();
-        setVisitsPage({ key: 0 });
-        setFinderPath((path) => path.filter((screen) => !isPrivate(screen)));
-        setStage({ kind: 'signIn' });
-      })
+      .then(signedOut)
       .finally(() => {
         signingOut.current = null;
       });
     return signingOut.current;
-  }, [api, forgetRecent]);
+  }, [api, signedOut]);
 
   const personId = stage.kind === 'visits' ? stage.person.id : undefined;
   const pushId = finder?.kind === 'pushVisit' ? finder.id : undefined;
@@ -439,10 +558,11 @@ export default function App() {
       resumeVisit.current = { personId, id: pushId };
       setVisitsLogin(true);
     }
+    void memory.forget();
     setVisitsPage({ key: 0 });
     setFinderPath((path) => path.filter((screen) => !isPrivate(screen)));
     setStage({ kind: 'signIn' });
-  }, [api, personId, pushId]);
+  }, [api, memory, personId, pushId]);
 
   // The tabs stay mounted in the background, including any private visit details.
   useEffect(() => {
@@ -456,9 +576,21 @@ export default function App() {
         // ClientApi clears only the rejected session. Keep it on network failures.
         if (!api.signedIn) sessionEnded();
       });
+      if (memory.isStale()) void memory.read().catch(() => undefined);
     });
     return () => subscription.remove();
-  }, [api, stage.kind, sessionEnded]);
+  }, [api, memory, stage.kind, sessionEnded]);
+
+  // Without internet the saved visits are shown. Ask again until the server answers.
+  useEffect(() => {
+    if (stage.kind !== 'visits' || !(offline || stage.unchecked)) return;
+    // A read got through first: the session can be checked at once.
+    if (!offline) void start(true);
+    return whileOffline(() => {
+      if (unchecked.current) void start(true);
+      else void memory.read().catch(() => !api.signedIn && sessionEnded());
+    });
+  }, [api, memory, offline, stage, start, sessionEnded]);
 
   const market = useClientMarket(
     api,
@@ -482,6 +614,7 @@ export default function App() {
         initialWallet={section === 'profile' ? wallet.tab : undefined}
         onVoucherOrder={openVoucherOrder}
         onBuyVoucher={buyVoucher}
+        onBuyAgain={repeatOrder}
         offerEntryId={section === 'visits' ? visitsPage.offerEntryId : undefined}
         section={section}
         onDetailChange={section === 'visits' ? setVisitDetail : undefined}
@@ -491,6 +624,8 @@ export default function App() {
         person={stage.person}
         onLocale={changeLocale}
         onSignOut={signOut}
+        onAppearance={openAppearance}
+        onDeleteAccount={openDeleteAccount}
         onSessionEnded={sessionEnded}
         onBook={openBooking}
         onOpenSalon={openSalonFromHome}
@@ -503,7 +638,7 @@ export default function App() {
   const content = (
     <SafeAreaProvider>
       <SafeAreaView style={styles.root}>
-        <StatusBar style="dark" />
+        <StatusBar style={colors.dark ? 'light' : 'dark'} />
         <View style={styles.content}>
           <View
             style={
@@ -555,6 +690,19 @@ export default function App() {
                       onBestRated={openCatalogBestRated}
                       onClear={clearRecent}
                       clearFailed={clearFailed}
+                      visit={
+                        stage.kind === 'visits' ? (
+                          <HomeVisit
+                            api={api}
+                            t={t}
+                            locale={locale}
+                            visible={!finder && baseTab === 'home'}
+                            onOpen={(id) => setFinderPath([{ kind: 'pushVisit', id }])}
+                            onBook={openBooking}
+                            onSessionEnded={sessionEnded}
+                          />
+                        ) : undefined
+                      }
                     />
                   ),
                   market: (
@@ -565,6 +713,8 @@ export default function App() {
                           t={t}
                           locale={locale}
                           routeKey={marketKey}
+                          again={boughtAgain}
+                          onAgainTaken={() => setBoughtAgain(undefined)}
                           active={selectedTab === 'market'}
                           initialCardId={finder?.kind === 'shop' ? finder.cardId : undefined}
                           onBack={closeMarket}
@@ -593,7 +743,7 @@ export default function App() {
                       accountScreen('visits')
                     ) : (
                       <View style={styles.guest}>
-                        <TabIcon id="visits" color={colors.accent} />
+                        <TabIcon id="visits" color={colors.ink} />
                         <Text role="heading" style={styles.title}>
                           {t.discovery.emptyVisits}
                         </Text>
@@ -638,6 +788,15 @@ export default function App() {
           {catalog ? (
             <View style={finder === catalog ? styles.fill : styles.hidden}>
               <CatalogScreen
+                key={catalog.alertId}
+                alertId={catalog.alertId}
+                signedIn={stage.kind === 'visits'}
+                history={searches}
+                onSearched={searched}
+                onClearHistory={forgetSearches}
+                onFavoriteChanged={favoriteChanged}
+                onTime={openOffer}
+                onBook={bookSpecialist}
                 api={api}
                 t={t}
                 locale={locale}
@@ -664,6 +823,20 @@ export default function App() {
               onChanged={reloadVisits}
             />
           )}
+          {finder?.kind === 'appearance' ? (
+            <AppearanceScreen t={t} locale={locale} onTheme={changeTheme} onBack={back} />
+          ) : null}
+          {/* Stays after the account is gone: it says what was cancelled. */}
+          {finder?.kind === 'deleteAccount' ? (
+            <DeleteAccountScreen
+              api={api}
+              t={t}
+              locale={locale}
+              onBack={back}
+              onDeleted={accountDeleted}
+              onSessionEnded={sessionEnded}
+            />
+          ) : null}
           {finder?.kind === 'buyVoucher' ? (
             <BuyVoucher
               api={api}
@@ -706,24 +879,26 @@ export default function App() {
             />
           ) : null}
           {finder?.kind === 'book' && (stage.kind === 'signIn' || stage.kind === 'visits') ? (
-            <BookingScreen
-              key={finder.salon.slug}
-              api={api}
-              t={t}
-              locale={locale}
-              salon={finder.salon}
-              person={stage.kind === 'visits' ? stage.person : undefined}
-              onSignedIn={signedIn}
-              onSessionEnded={sessionEnded}
-              preset={finder.preset}
-              onBack={back}
-              onChanged={reloadVisits}
-              onFinished={() => {
-                setFinderPath([]);
-                setBaseTab('visits');
-                reloadVisits();
-              }}
-            />
+            <BrandContext.Provider value={finder.salon.brandColor ?? null}>
+              <BookingScreen
+                key={finder.salon.slug}
+                api={api}
+                t={t}
+                locale={locale}
+                salon={finder.salon}
+                person={stage.kind === 'visits' ? stage.person : undefined}
+                onSignedIn={signedIn}
+                onSessionEnded={sessionEnded}
+                preset={finder.preset}
+                onBack={back}
+                onChanged={() => reloadVisits()}
+                onFinished={() => {
+                  setFinderPath([]);
+                  setBaseTab('visits');
+                  reloadVisits();
+                }}
+              />
+            </BrandContext.Provider>
           ) : null}
           {finder?.kind === 'salon' ? (
             <SalonScreen
@@ -773,14 +948,18 @@ export default function App() {
       </SafeAreaView>
     </SafeAreaProvider>
   );
-  return <ClientMarketContext.Provider value={market}>{content}</ClientMarketContext.Provider>;
+  return (
+    <ThemeContext.Provider value={theme}>
+      <ClientMarketContext.Provider value={market}>{content}</ClientMarketContext.Provider>
+    </ThemeContext.Provider>
+  );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   root: { flex: 1, backgroundColor: colors.background },
   content: { flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center' },
   fill: { flex: 1 },
   guest: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 16 },
   title: { fontSize: 22, fontWeight: '700', color: colors.ink },
   hidden: { display: 'none' },
-});
+}));

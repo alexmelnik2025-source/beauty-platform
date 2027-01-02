@@ -1,4 +1,5 @@
 import type { Locale } from '../api';
+import { americanWords } from '../us';
 
 export const basketWords = {
   pl: {
@@ -7,12 +8,15 @@ export const basketWords = {
     soldOut: 'Usuń wyprzedane produkty, aby złożyć zamówienie.',
     countryFailed: 'Nie udało się sprawdzić kraju. Produkty zostały w koszyku.',
   },
-  en: {
-    priceChanged: 'The price has changed: it was {before}, now it is {now}.',
-    totalChanged: 'The total has changed. Check it and order again.',
-    soldOut: 'Remove the sold-out products to place your order.',
-    countryFailed: 'We could not check your country. Your products are still in the basket.',
-  },
+  en: americanWords(
+    {
+      priceChanged: 'The price has changed: it was {before}, now it is {now}.',
+      totalChanged: 'The total has changed. Check it and order again.',
+      soldOut: 'Remove the sold-out products to place your order.',
+      countryFailed: 'We could not check your country. Your products are still in the basket.',
+    },
+    { countryFailed: 'We could not check your country. Your products are still in the cart.' },
+  ),
   uk: {
     priceChanged: 'Ціна змінилася: було {before}, стало {now}.',
     totalChanged: 'Сума змінилася. Перевірте її та замовте ще раз.',
@@ -55,12 +59,15 @@ export const basketWords = {
     soldOut: 'Retirez les produits épuisés pour commander.',
     countryFailed: 'Impossible de vérifier le pays. Les produits sont restés dans le panier.',
   },
-  es: {
-    priceChanged: 'El precio ha cambiado: antes {before}, ahora {now}.',
-    totalChanged: 'El total ha cambiado. Revíselo y haga el pedido de nuevo.',
-    soldOut: 'Quite los productos agotados para hacer el pedido.',
-    countryFailed: 'No se ha podido comprobar el país. Los productos siguen en la cesta.',
-  },
+  es: americanWords(
+    {
+      priceChanged: 'El precio ha cambiado: antes {before}, ahora {now}.',
+      totalChanged: 'El total ha cambiado. Revíselo y haga el pedido de nuevo.',
+      soldOut: 'Quite los productos agotados para hacer el pedido.',
+      countryFailed: 'No se ha podido comprobar el país. Los productos siguen en la cesta.',
+    },
+    { countryFailed: 'No se ha podido verificar el país. Los productos siguen en el carrito.' },
+  ),
   it: {
     priceChanged: 'Il prezzo è cambiato: prima {before}, ora {now}.',
     totalChanged: 'Il totale è cambiato. Lo controlli e ordini di nuovo.',

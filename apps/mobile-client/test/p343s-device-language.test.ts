@@ -7,6 +7,7 @@ import { Button, Pressable } from '../src/ui';
 import { DICTIONARIES } from '../src/i18n';
 import { tokenStore } from '../src/storage';
 
+vi.mock('expo-secure-store', () => ({ getItem: () => null }));
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   AppState: { addEventListener: () => ({ remove: vi.fn() }) },
@@ -28,6 +29,7 @@ vi.mock('react-native-safe-area-context', async () => ({
 vi.mock('../src/storage', () => ({
   tokenStore: { get: vi.fn(async () => null), set: vi.fn() },
   recentSalonsStore: { get: async () => [] },
+  searchHistoryStore: { get: async () => [], clear: async () => undefined },
 }));
 vi.mock('../src/ui', async () => ({
   colors: {},
@@ -59,6 +61,10 @@ vi.mock('../src/screens/ProfileEmpty', async () => ({
 }));
 vi.mock('../src/screens/SignInScreen', () => ({ SignInForm: () => null }));
 vi.mock('../src/screens/HomeScreen', () => ({ HomeScreen: () => null }));
+vi.mock('../src/screens/home/HomeVisit', () => ({ HomeVisit: () => null }));
+vi.mock('../src/visitCopyStore', () => ({
+  visitCopyStore: { get: async () => null, set: async () => {}, clear: async () => {} },
+}));
 vi.mock('../src/screens/VisitsScreen', () => ({
   VisitsScreen: ({
     locale,

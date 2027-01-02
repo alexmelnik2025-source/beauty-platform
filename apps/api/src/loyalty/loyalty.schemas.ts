@@ -161,6 +161,18 @@ export const setPaidSchema = z
      */
     method: paymentMethodSchema.nullable().optional(),
     paymentNote: paymentNote.optional(),
+    dueGrosze: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe(
+        'Without `checkout`: what the screen said is left to pay — services and products after discounts, minus vouchers and bonuses, plus the sales tax in the USA; no tip. Another sum on the server → 409 VERSION_CONFLICT, left out while the bill has sales tax → 409 SALES_TAX_ADDED, and nothing is saved. 0 when gift vouchers have paid more than the bill: the rest goes back to them. Ignored on a visit already paid',
+      ),
+  })
+  .refine((v) => v.dueGrosze === undefined || (v.paid && !v.checkout), {
+    path: ['dueGrosze'],
+    message: 'Only for a new payment without checkout',
   })
   .refine((v) => !v.checkout || (v.paid && v.method === undefined && !v.bonusGrosze), {
     path: ['checkout'],
@@ -212,6 +224,8 @@ export const replaceLoyaltyTiersSchema = z.object({
         /** Visits, or hundredths of the currency (by basis); 0 = every client. */
         threshold: z.number().int().min(0).max(100_000_000),
         discountPercent: z.number().int().min(0).max(100),
+        /** More bonuses in this tier, in tenths: 10 = ×1 … 30 = ×3. Left out (an older app): kept. */
+        bonusTenths: z.number().int().min(10).max(30).optional(),
       }),
     )
     .max(8)

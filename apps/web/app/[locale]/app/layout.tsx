@@ -14,7 +14,7 @@ export async function generateMetadata({
   const lang = isLocale(locale) ? (DASHBOARD_LOCALES.includes(locale) ? locale : 'en') : 'pl';
   return {
     manifest: `/manifests/salon-${lang}.webmanifest`,
-    appleWebApp: { capable: true, title: 'GESTALT', statusBarStyle: 'default' },
+    appleWebApp: { capable: true, title: 'VIBNI', statusBarStyle: 'default' },
     icons: { apple: '/icons/apple-touch-icon.png' },
   };
 }

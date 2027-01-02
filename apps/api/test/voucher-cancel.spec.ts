@@ -271,3 +271,97 @@ describe('voucher payments on visit cancellation (G002)', () => {
     });
   });
 });
+
+describe('a cancelled gift voucher and the money', () => {
+  const sellFor = async (paymentMethod: string) =>
+    (
+      await ctx
+        .http()
+        .post(vouchers)
+        .set(salon.owner.auth)
+        .send({ amountGrosze: 5000, paymentMethod })
+        .expect(201)
+    ).body.id as string;
+  const cancelVoucher = (id: string) =>
+    ctx.http().post(`${vouchers}/${id}/cancel`).set(salon.owner.auth).expect(200);
+  const till = async (date: string) =>
+    (
+      await ctx
+        .http()
+        .get(`${salon.base}/reports/till-close`)
+        .query({ date })
+        .set(salon.owner.auth)
+        .expect(200)
+    ).body;
+
+  it('takes only what was left on it from the till', async () => {
+    const today = dayAhead(0);
+    for (const method of ['cash', 'card']) {
+      const id = await sellFor(method);
+      await redeem(id, null, 2000);
+      await cancelVoucher(id);
+      await cancelVoucher(id);
+    }
+    expect(await till(today)).toMatchObject({
+      vouchersCashGrosze: 2000,
+      expectedCashGrosze: 2000,
+      otherPayments: [{ method: 'card', vouchers: 1, vouchersGrosze: 2000, totalGrosze: 2000 }],
+    });
+  });
+
+  it('cancelled later, it leaves the day of the sale as it was', async () => {
+    const id = await sellFor('cash');
+    await redeem(id, null, 2000);
+    const sold = new Date(at(dayAhead(-3), 12));
+    await ctx.prisma.giftVoucher.update({ where: { id }, data: { createdAt: sold } });
+    await cancelVoucher(id);
+    expect((await till(dayAhead(-3))).vouchersCashGrosze).toBe(5000);
+    expect((await till(dayAhead(0))).vouchersCashGrosze).toBe(-3000);
+  });
+
+  it('a paid visit cannot give money back to a cancelled voucher', async () => {
+    const visit = await bookInSalon(ctx, salon, at(dayAhead(3), 10));
+    await ctx.prisma.appointment.update({
+      where: { id: visit.id },
+      data: { startAt: new Date(Date.now() - 7_200_000), endAt: new Date(Date.now() - 3_600_000) },
+    });
+    const post = (action: string, body: object) =>
+      ctx
+        .http()
+        .post(`${salon.base}/appointments/${visit.id}/${action}`)
+        .set(salon.owner.auth)
+        .send(body);
+    const came = (await post('status', { version: visit.version, status: 'completed' }).expect(200))
+      .body;
+    const id = (
+      await ctx
+        .http()
+        .post(vouchers)
+        .set(salon.owner.auth)
+        .send({ amountGrosze: came.priceGrosze + 1000 })
+        .expect(201)
+    ).body.id as string;
+    const { code } = await voucher(id);
+    const paid = (
+      await post('payment', {
+        version: came.version,
+        paid: true,
+        checkout: {
+          method: 'voucher',
+          voucherCode: code,
+          tipGrosze: 0,
+          totalGrosze: came.priceGrosze,
+        },
+      }).expect(200)
+    ).body;
+    await cancelVoucher(id);
+    expectError(
+      (await post('payment', { version: paid.version, paid: false }).expect(409)).body,
+      'VOUCHER_CANCELLED',
+    );
+    expect(await voucher(id)).toMatchObject({ balanceGrosze: 1000, uses: [{ undoneAt: null }] });
+    expect(
+      (await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } })).paidAt,
+    ).not.toBeNull();
+  });
+});

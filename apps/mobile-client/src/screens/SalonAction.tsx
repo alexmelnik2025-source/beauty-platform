@@ -2,6 +2,7 @@ import { useLargeText } from './useLargeText';
 import { useId, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, Pressable } from '../ui';
+import { themedStyles, useBranded } from '../theme';
 
 export function SalonAction({
   icon,
@@ -18,6 +19,7 @@ export function SalonAction({
   expanded?: boolean;
   onPress: () => void;
 }) {
+  const styles = useBranded(sheet);
   const large = useLargeText();
   const hintId = useId();
   const lastShare = useRef(-Infinity);
@@ -78,7 +80,7 @@ export function SalonAction({
     </Pressable>
   );
 }
-const styles = StyleSheet.create({
+const sheet = themedStyles(() => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   border: { borderTopColor: colors.line, borderTopWidth: StyleSheet.hairlineWidth },
   title: { fontSize: 15, color: colors.ink },
@@ -91,19 +93,35 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  box: { width: 14, height: 13, borderWidth: 1.5, borderRadius: 2, marginTop: 3 },
+  box: {
+    width: 14,
+    height: 13,
+    borderWidth: 1.5,
+    borderRadius: 2,
+    marginTop: 3,
+    borderColor: colors.plain,
+  },
   handle: {
     position: 'absolute',
     top: 7,
     width: 8,
     height: 6,
     borderWidth: 1.5,
+    borderColor: colors.plain,
     borderTopLeftRadius: 5,
     borderTopRightRadius: 5,
     borderBottomWidth: 0,
   },
   ribbon: { position: 'absolute', top: 10, height: 15, width: 1.5, backgroundColor: colors.ink },
-  lid: { position: 'absolute', top: 12, width: 17, height: 5, borderRadius: 1, borderWidth: 1.5 },
+  lid: {
+    position: 'absolute',
+    top: 12,
+    width: 17,
+    height: 5,
+    borderRadius: 1,
+    borderWidth: 1.5,
+    borderColor: colors.plain,
+  },
   arrow: { fontSize: 19, color: colors.ink },
   chevron: { fontSize: 21, color: colors.muted },
-});
+}));

@@ -38,6 +38,21 @@ export function staffQrLink(
 }
 
 /**
+ * "Mój link" (owner 02.01.2027): a specialist's own short link, e.g. https://…/s/gestalt/nazar.
+ * It opens their page; the website counts visits from it as from their QR code.
+ */
+export function staffPageLink(
+  webUrl: string,
+  location: Pick<Location, 'slug'>,
+  staff: { id: string; handle?: string | null },
+): string {
+  const { id, handle } = staff;
+  // These two words are the salon's own pages at that address: such a specialist goes by id.
+  const own = handle && /^[a-z0-9-]+$/.test(handle) && !/^(privacy|regulamin)$/.test(handle);
+  return `${shortLink(webUrl, location)}/${own ? handle : encodeURIComponent(id)}`;
+}
+
+/**
  * Task 355: the salon's short link for an Instagram bio or a business card — opens booking in
  * the language of the client's phone (as "Krótki link" in the cabinet), e.g. https://…/s/gestalt.
  */
@@ -92,6 +107,11 @@ export function bookingLinks(
       // Both specialist views hide the QR and sharing actions for an empty link.
       if (!usableId(staffId)) return '';
       const link = staffQrLink(webUrl, salon, staffId);
+      return fitsQr(link) ? link : '';
+    },
+    staffPage: (staff: { id: string; handle?: string | null }) => {
+      if (!usableId(staff.id)) return '';
+      const link = staffPageLink(webUrl, salon, staff);
       return fitsQr(link) ? link : '';
     },
     embed: embedCode(webUrl, salon),

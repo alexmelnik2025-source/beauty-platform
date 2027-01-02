@@ -1,3 +1,5 @@
+import { LOCALE_TAGS } from '../booking/booking-templates';
+import { clockText, salonWords, shortDate } from '../common/usa';
 import type { Locale } from '../generated/prisma/client';
 import type { NotificationData } from '../common/system.responses';
 import { firstName, personField, pushBody, pushTitle, serviceField } from '../push/push-fit';
@@ -39,7 +41,11 @@ export function isAlertType(type: string): type is AlertType {
 export function alertPushMessage(
   locale: Locale,
   notification: { type: AlertType; appointmentId: string | null; data: unknown; id?: string },
+  timeZone: string,
 ): PushMessage {
+  const localeTag = LOCALE_TAGS[locale];
+  const dayText = (date: string) => shortDate(date, localeTag, timeZone);
+  const hour = (time: string) => clockText(time, localeTag, timeZone);
   const w = ALERT_WORDS[locale];
   const data = (notification.data ?? {}) as Partial<NotificationData>;
   const day = data.date ? `?date=${data.date}` : '';
@@ -47,12 +53,14 @@ export function alertPushMessage(
   const tag = `${notification.type}:${data.locationId ?? ''}:${data.date ?? ''}`;
   switch (notification.type) {
     case 'settlement.reminder': {
-      const words = SETTLEMENT_WORDS[locale];
+      const words = salonWords(SETTLEMENT_WORDS, locale, timeZone, {
+        en: { cover: 'The cash drawer for {date} can’t be closed. Settle for them?' },
+      });
       const shift = data.shift;
       const manager = shift?.kind === 'manager';
       const end = shift?.kind === 'end';
       const values = {
-        date: data.date ? data.date.slice(8) + '.' + data.date.slice(5, 7) : '',
+        date: data.date ? dayText(data.date) : '',
         n: shift?.missing ?? 0,
       };
       return {
@@ -94,7 +102,7 @@ export function alertPushMessage(
         body: pushBody([
           {
             items: visits.map((v) =>
-              [v.time, firstName(v.customerName), v.staffName].filter(Boolean).join(' '),
+              [hour(v.time), firstName(v.customerName), v.staffName].filter(Boolean).join(' '),
             ),
             separator: ' · ',
           },
@@ -121,16 +129,16 @@ export function alertPushMessage(
       };
     case 'shop.order_new':
     case 'shop.order_cancelled': {
-      const words = ORDER_WORDS[locale];
+      const words = salonWords(ORDER_WORDS, locale, timeZone, {
+        en: { cancelled: 'The client canceled an order' },
+      });
       const order = data.order;
       const pickup = order?.pickup;
       return {
         title: notification.type === 'shop.order_new' ? words.new : words.cancelled,
         body: [
           order?.number,
-          pickup
-            ? `${words.pickup}: ${pickup.date.slice(8)}.${pickup.date.slice(5, 7)} ${pickup.time}`
-            : words.shipping,
+          pickup ? `${words.pickup}: ${dayText(pickup.date)} ${hour(pickup.time)}` : words.shipping,
         ]
           .filter(Boolean)
           .join(' · '),
@@ -140,7 +148,10 @@ export function alertPushMessage(
       };
     }
     case 'voucher.order_new': {
-      const words = VOUCHER_ORDER_WORDS[locale];
+      const words = salonWords(VOUCHER_ORDER_WORDS, locale, timeZone, {
+        en: { title: 'New gift card' },
+        es: { title: 'Nueva tarjeta de regalo' },
+      });
       const order = data.voucherOrder;
       return {
         title: words.title,
@@ -185,11 +196,11 @@ export function alertPushMessage(
       };
     }
     case 'appointment.awaiting_approval': {
-      const when = data.date ? `${data.date.slice(8, 10)}.${data.date.slice(5, 7)}` : '';
+      const when = data.date ? dayText(data.date) : '';
       return {
         title: w.approvalTitle,
         body: pushBody([
-          [when, data.time].filter(Boolean).join(' '),
+          [when, data.time && hour(data.time)].filter(Boolean).join(' '),
           firstName(data.customerName),
           serviceField(data.serviceName),
           personField(data.staffName),

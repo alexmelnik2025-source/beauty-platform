@@ -5,17 +5,17 @@ import type { VisitWishesInput } from '../booking/visit-wishes';
 import { randomInt } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { loginCodeAttempt } from '../auth/code-login.service';
-import { notFound } from '../common/app-exception';
+import { DeliveryTimeout, notFound } from '../common/app-exception';
 import { hashToken } from '../common/crypto';
 import { RateLimiterService } from '../common/rate-limiter.service';
 import type {
   AppointmentStatus,
   ClientType,
   LoyaltyCoupon,
-  Person,
   Prisma,
 } from '../generated/prisma/client';
 import { MailService } from '../mail/mail.service';
+import { addsSalesTax, ratePercent, sumTax } from '../reports/sales-tax';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ClientRescheduleInput } from '../booking/booking.schemas';
 import { AppointmentWriter } from '../booking/appointment-writer';
@@ -26,7 +26,7 @@ import type { VisitCouponsResponse } from '../booking/booking.responses';
 import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import { VisitCoupons } from '../loyalty/visit-coupons';
 import { ReviewsService } from '../reviews/reviews.service';
-import { createClientSession } from './client-session';
+import { createClientSession, toPerson } from './client-session';
 import type {
   ClientAppointmentResponse,
   ClientContactResponse,
@@ -119,7 +119,9 @@ export class ClientService {
     try {
       await this.mail.sendCode({ to: input.email, subject, text, lang: input.locale });
     } catch (error) {
-      // An undelivered code gives way to the previous one, unless a newer code came meanwhile.
+      // No answer in time: the letter may still come, so its code stays the only valid one.
+      if (error instanceof DeliveryTimeout) throw error;
+      // A refused code gives way to the previous one, unless a newer code came meanwhile.
       await this.prisma
         .$transaction(async (tx) => {
           const { count } = await tx.clientLoginCode.deleteMany({
@@ -139,9 +141,34 @@ export class ClientService {
     input: VerifyClientCodeInput,
     userAgent: string | null,
   ): Promise<ClientSessionIssued> {
-    const stored = await this.prisma.clientLoginCode.findUnique({ where: { email: input.email } });
+    const useCode = await this.checkCode(input.email, input.code);
+    const session = await this.prisma.$transaction(async (tx) => {
+      await useCode(tx);
+      return createClientSession(tx, {
+        email: input.email,
+        locale: input.locale,
+        clientType: input.clientType,
+        userAgent,
+      });
+    });
+    return {
+      person: toPerson(session.person),
+      token: session.token,
+      expiresAt: session.expiresAt,
+    };
+  }
+
+  /**
+   * Throws when it is not the last code sent to this address; a wrong guess is counted at once.
+   * The result uses the code up, in the transaction of what it confirms.
+   */
+  async checkCode(
+    email: string,
+    code: string,
+  ): Promise<(tx: Prisma.TransactionClient) => Promise<void>> {
+    const stored = await this.prisma.clientLoginCode.findUnique({ where: { email } });
     const attempt = loginCodeAttempt(stored);
-    if (attempt.issuance.codeHash !== this.codeHash(input.email, input.code)) {
+    if (attempt.issuance.codeHash !== this.codeHash(email, code)) {
       const [updated] = await this.prisma.clientLoginCode.updateManyAndReturn({
         where: attempt.active(),
         data: { attempts: { increment: 1 } },
@@ -154,24 +181,12 @@ export class ClientService {
       }
       throw attempt.wrong(updated.attempts);
     }
-
-    const session = await this.prisma.$transaction(async (tx) => {
+    return async (tx) => {
       // The code is single use, even when two requests race with it.
       const used = await tx.clientLoginCode.deleteMany({ where: attempt.active() });
       if (used.count !== 1) {
         throw attempt.conflict(await tx.clientLoginCode.findUnique({ where: attempt.issuance }));
       }
-      return createClientSession(tx, {
-        email: input.email,
-        locale: input.locale,
-        clientType: input.clientType,
-        userAgent,
-      });
-    });
-    return {
-      person: this.toPerson(session.person),
-      token: session.token,
-      expiresAt: session.expiresAt,
     };
   }
 
@@ -204,9 +219,12 @@ export class ClientService {
   }
 
   async me(auth: ClientAuth): Promise<PersonResponse> {
-    return this.toPerson(
-      await this.prisma.person.findUniqueOrThrow({ where: { id: auth.personId } }),
-    );
+    return toPerson(await this.prisma.person.findUniqueOrThrow({ where: { id: auth.personId } }));
+  }
+
+  /** The account was deleted after the request was let in. */
+  async isGone({ personId }: ClientAuth): Promise<boolean> {
+    return (await this.prisma.person.count({ where: { id: personId } })) === 0;
   }
 
   /** Task 180d: the booking form of a signed-in client fills itself in. */
@@ -244,7 +262,7 @@ export class ClientService {
       }
       return saved;
     });
-    return this.toPerson(person);
+    return toPerson(person);
   }
 
   // ── Visits ────────────────────────────────────────────
@@ -277,7 +295,12 @@ export class ClientService {
       this.reviews.toRate(items, now),
     ]);
     return {
-      items: items.map((a) => this.toClient(a, coupons.get(a.id) ?? [], toRate.has(a.id))),
+      items: await Promise.all(
+        items.map(async (a) => ({
+          ...this.toClient(a, coupons.get(a.id) ?? [], toRate.has(a.id)),
+          ...(await this.booking.plusTax(a)),
+        })),
+      ),
     };
   }
 
@@ -339,10 +362,55 @@ export class ClientService {
     ]);
     return {
       ...this.toClient(a, coupons.get(a.id) ?? [], toRate.has(a.id)),
+      ...(await this.booking.plusTax(a)),
       ...(a.status === 'confirmed' && !a.reservedBonusGrosze && a.startAt.getTime() > Date.now()
         ? { availableBonusGrosze: await this.ledger.availableForVisit(this.prisma, a) }
         : {}),
       ...(a.status === 'completed' && a.paidAt ? { payment: await this.payment(auth, a) } : {}),
+      ...(a.status === 'completed' && a.paidAt && addsSalesTax(a.location)
+        ? { receipt: await this.receipt(a) }
+        : {}),
+    };
+  }
+
+  /** What was paid for the visit, line by line. Salons in the USA: their prices are without tax. */
+  private async receipt(
+    a: LoadedAppointment,
+  ): Promise<NonNullable<ClientAppointmentResponse['receipt']>> {
+    const products = await this.prisma.productSale.findMany({
+      where: { appointmentId: a.id },
+      select: { name: true, quantity: true, unitPriceGrosze: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    // Services added at checkout are in the price of the visit.
+    const extras = (a.checkoutServices ?? []) as { name: string; priceGrosze: number }[];
+    const ownPrice = extras.reduce((rest, s) => rest - s.priceGrosze, a.priceGrosze);
+    const items = [
+      { name: a.service.name, quantity: 1, amountGrosze: ownPrice },
+      ...extras.map((s) => ({ name: s.name, quantity: 1, amountGrosze: s.priceGrosze })),
+      ...products.map((p) => ({
+        name: p.name,
+        quantity: p.quantity,
+        amountGrosze: p.quantity * p.unitPriceGrosze,
+      })),
+    ];
+    const bonusGrosze = a.bonusServiceGrosze + a.bonusProductGrosze;
+    const subtotalGrosze = items.reduce(
+      (sum, item) => sum + item.amountGrosze,
+      -a.discountGrosze - bonusGrosze,
+    );
+    return {
+      items,
+      discountGrosze: a.discountGrosze,
+      bonusGrosze,
+      subtotalGrosze,
+      servicePercent: ratePercent(a.serviceTaxRate ?? 0),
+      productPercent: ratePercent(a.productTaxRate ?? 0),
+      serviceTaxGrosze: a.serviceTaxGrosze,
+      productTaxGrosze: a.productTaxGrosze,
+      tipGrosze: a.tipGrosze,
+      totalGrosze: subtotalGrosze + sumTax(a) + a.tipGrosze,
+      method: a.checkoutMethod ?? a.paymentMethod,
     };
   }
 
@@ -568,16 +636,6 @@ export class ClientService {
     };
   }
 
-  private toPerson(person: Person): PersonResponse {
-    return {
-      id: person.id,
-      email: person.email,
-      locale: person.locale,
-      receiveVisitSummary: person.receiveVisitSummary,
-      birthday: person.birthday,
-    };
-  }
-
   private codeHash(email: string, code: string): string {
     return hashToken(`client:${email}:${code}`);
   }
@@ -587,6 +645,7 @@ function couponVisit(a: LoadedAppointment) {
   return {
     id: a.id,
     organizationId: a.location.organizationId,
+    currency: a.location.currency,
     serviceId: a.serviceId,
     customerId: a.customerId,
     priceGrosze: a.priceGrosze,

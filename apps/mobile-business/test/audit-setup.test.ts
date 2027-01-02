@@ -7,6 +7,8 @@ const profile = (id: string, userId: string | null): StaffList[number] => ({
   id,
   userId,
   displayName: id,
+  handle: id,
+  skills: [],
   locationId: location,
   active: false,
   sortOrder: 0,

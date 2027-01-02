@@ -1,5 +1,6 @@
+import { clockText } from '../american';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, ScrollView, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale } from '../api';
 import { dayLabel, isScheduleDate, shortDay } from '../day';
 import { errorText } from '../errors';
@@ -13,6 +14,7 @@ import { waitlistWords } from '../waitlistWords';
 import { withNetworkTimeout } from './HistoryScreen';
 import { WaitlistContacts } from './WaitlistSection';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 const clockTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
@@ -130,7 +132,7 @@ function MyWaitlist(props: Props) {
                 {dateValid && windowValid ? ' · ' : ''}
                 {windowValid
                   ? client.windowFrom && client.windowTo
-                    ? `${client.windowFrom}–${client.windowTo}`
+                    ? clockText(`${client.windowFrom}–${client.windowTo}`)
                     : words.allDay
                   : ''}
               </Text>
@@ -256,7 +258,7 @@ function TakeClient({
     setAttempt((n) => n + 1);
   };
   const selected = times?.find((slot) => slot.start === start);
-  const time = selected?.label ?? selected?.time;
+  const time = selected && (selected.label ?? clockText(selected.time));
 
   async function book() {
     if (!time || saving.current) return;
@@ -298,14 +300,14 @@ function TakeClient({
             <Pressable
               key={slot.start}
               accessibilityRole="button"
-              accessibilityLabel={slot.label ?? slot.time}
+              accessibilityLabel={slot.label ?? clockText(slot.time)}
               accessibilityState={{ selected: slot.start === start }}
               disabled={busy}
               onPress={() => setStart(slot.start)}
               style={[styles.time, slot.start === start && styles.timeOn]}
             >
               <Text style={[styles.timeText, slot.start === start && styles.timeTextOn]}>
-                {slot.label ?? slot.time}
+                {slot.label ?? clockText(slot.time)}
               </Text>
             </Pressable>
           ))}
@@ -330,7 +332,7 @@ function TakeClient({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 16, gap: 12 },
   start: { flexDirection: 'row' },
   head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
@@ -365,7 +367,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
   },
-  timeOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  timeOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   timeText: { fontSize: 16, color: colors.ink },
-  timeTextOn: { color: colors.card },
-});
+  timeTextOn: { color: colors.onAccent },
+}));

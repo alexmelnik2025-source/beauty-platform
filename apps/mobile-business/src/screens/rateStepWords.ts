@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 export const rateStepWords = {
   ru: {
     title: 'Процент с услуг: {name}',
@@ -830,7 +831,7 @@ export const rateStepWords = {
     example: 'Με τζίρο {amount} ο ειδικός παίρνει',
     now: 'Τώρα από υπηρεσίες',
     month: '{amount} τον μήνα',
-    next: 'Ακόμη {amount} έως {percent}',
+    next: 'Ακόμη {amount} για {percent}',
     topUp: 'Συμπλήρωμα μήνα',
     invalid: 'Γράψτε ποσό μεγαλύτερο από το προηγούμενο',
     higher: 'Γράψτε ποσοστό μεγαλύτερο από το προηγούμενο',
@@ -839,7 +840,7 @@ export const rateStepWords = {
     productsTitle: 'Ποσοστό καλλυντικών: {name}',
     others: 'Σε ποιον άλλον θα οριστεί',
     everyone: 'Σε όλους',
-    change: '{name}: πριν {before}, τώρα {after}',
+    change: '{name}: ήταν {before}, θα είναι {after}',
     unset: '{names}: δεν έχει οριστεί ακόμη ποσοστό',
     same: '{names}: αυτό το ποσοστό ισχύει ήδη',
     productsStay: 'Το ποσοστό καλλυντικών δεν θα αλλάξει.',
@@ -888,3 +889,20 @@ export const rateStepWords = {
     team: 'Nem sikerült menteni: a csapat összetétele megváltozott. Ellenőrizze, ki van kijelölve, és próbálja újra.',
   },
 };
+
+speakAmerican(rateStepWords, {
+  en: {
+    productsTitle: 'Products commission: {name}',
+    productsStay: 'The products rate will not change.',
+  },
+  es: {
+    add: '+ Agregar tramo',
+    invalid: 'Ingrese un importe mayor que el anterior',
+    higher: 'Ingrese un porcentaje mayor que el anterior',
+    productsTitle: 'Porcentaje de productos: {name}',
+    productsStay: 'El porcentaje de productos no cambia.',
+    changed:
+      'El porcentaje de un especialista acaba de cambiar. No se ha guardado nada. Verifique los nuevos valores y guarde de nuevo.',
+    team: 'No se pudo guardar: el equipo ha cambiado. Verifique quién está marcado e inténtelo de nuevo.',
+  },
+});

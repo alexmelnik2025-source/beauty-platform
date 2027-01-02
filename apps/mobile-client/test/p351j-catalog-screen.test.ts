@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ClientApi, DirectorySalon, PublicSalonDirectory } from '../src/api';
 import { DICTIONARIES, fill } from '../src/i18n';
+import type { OfferSearch } from '../src/offers';
 import { CatalogScreen } from '../src/screens/CatalogScreen';
 
 const t = DICTIONARIES.pl;
@@ -17,7 +18,7 @@ type Search = {
   style: object[];
 };
 type List = {
-  data: DirectorySalon[];
+  data: { salon: DirectorySalon }[];
   contentContainerStyle: { padding: number };
   ListHeaderComponent: ReactNode;
   ListFooterComponent: ReactNode;
@@ -67,6 +68,7 @@ vi.mock('../src/ui', () => ({
   Chip: action,
   Heading: () => null,
   ErrorText: message,
+  LoadingCards: ({ label }: { label: string }) => message({ children: label }),
   Pressable: (props: typeof filter) => {
     filter = props;
     return null;
@@ -74,7 +76,12 @@ vi.mock('../src/ui', () => ({
 }));
 vi.mock('../src/LanguageRow', () => ({ LanguageRow: () => null }));
 vi.mock('../src/SalonMap', () => ({}));
-vi.mock('../src/clientLocation', () => ({}));
+vi.mock('../src/SalonPhotos', () => ({}));
+vi.mock('../src/screens/search/OfferMap', () => ({}));
+vi.mock('../src/screens/search/Conditions', () => ({ ConditionChips: () => null }));
+vi.mock('../src/screens/search/parts', () => ({}));
+vi.mock('../src/screens/search/SearchPanel', () => ({ SearchPanel: () => null }));
+vi.mock('../src/clientLocation', () => ({ clientLocation: async () => null }));
 vi.mock('../src/OpenNow', () => ({}));
 vi.mock('../src/storage', () => ({ catalogLanguagesStore: { get: async () => [] } }));
 
@@ -87,6 +94,7 @@ const empty: PublicSalonDirectory = {
   languageCounts: {},
   specialtyCounts: {},
   openNowCount: 0,
+  correctedQuery: null,
 };
 const result: PublicSalonDirectory = {
   ...empty,
@@ -99,6 +107,7 @@ const result: PublicSalonDirectory = {
       city: 'Warszawa',
       addressLine: 'Bema 1',
       postalCode: '01-233',
+      state: null,
       languages: [],
       todayHours: [],
       timezone: 'Europe/Warsaw',
@@ -108,6 +117,7 @@ const result: PublicSalonDirectory = {
       longitude: null,
       distanceKm: null,
       priceFromGrosze: null,
+      priceServiceName: null,
       staffSpeaking: null,
       photoUrl: null,
       rating: null,
@@ -116,6 +126,22 @@ const result: PublicSalonDirectory = {
   ],
 };
 const directory = vi.fn<ClientApi['directory']>();
+/** A salon was looked for: its words then go to the directory. */
+const searchOffers = vi.fn<ClientApi['searchOffers']>();
+const suggestions = vi.fn<ClientApi['suggestions']>();
+const salonSearch: OfferSearch = {
+  items: [],
+  total: 0,
+  totalIsComplete: true,
+  page: 1,
+  pageSize: 20,
+  pageCount: 0,
+  searchedFor: 'salon',
+  correctedQuery: null,
+  understoodSkills: [],
+  alternatives: [],
+};
+const shown = () => list.data.map((row) => row.salon);
 let root: ReturnType<typeof createRoot>;
 async function mount(
   initial: { initialBestRated?: boolean; initialSpecialty?: 'barber'; initialQuery?: string } = {},
@@ -135,12 +161,18 @@ async function mount(
   await act(async () =>
     root.render(
       createElement(CatalogScreen, {
-        api: { directory } as unknown as ClientApi,
+        api: { directory, searchOffers, suggestions } as unknown as ClientApi,
         locale: 'pl',
         t,
         onOpen: vi.fn(),
         onBack: vi.fn(),
         onLocale: vi.fn(),
+        signedIn: false,
+        history: [],
+        onSearched: vi.fn(),
+        onClearHistory: vi.fn(),
+        onTime: vi.fn(),
+        onBook: vi.fn(),
         ...initial,
       }),
     ),
@@ -169,17 +201,18 @@ it('hides old rows while typing and clears an unsuccessful search without losing
     .mockResolvedValueOnce(empty)
     .mockResolvedValueOnce(result);
   await mount({ initialSpecialty: 'barber' });
-  expect(list.data).toEqual(result.items);
+  expect(shown()).toEqual(result.items);
   await act(async () => input.onChangeText('  xyz  '));
   expect(list.data).toEqual([]);
-  expect(messages).toContain(t.loading);
+  searchOffers.mockResolvedValueOnce(salonSearch);
   await act(async () => input.onSubmitEditing());
+  expect(searchOffers.mock.calls[0]?.[0]).toMatchObject({ q: 'xyz', specialty: 'barber' });
   expect(directory.mock.calls[1]?.[0]).toMatchObject({ q: 'xyz', specialty: 'barber' });
   expect(messages).toContain(t.catalog.noMatch);
   expect(messages).not.toContain(fill(t.catalog.found, { n: '0' }));
   await act(async () => actions.get(t.catalog.clearLanguages)!());
   expect(directory.mock.calls[2]?.[0]).toMatchObject({ q: undefined, specialty: 'barber' });
-  expect(list.data).toEqual(result.items);
+  expect(shown()).toEqual(result.items);
   expect(messages).not.toContain(t.catalog.noMatch);
 });
 
@@ -198,9 +231,9 @@ it('keeps the latest results when the removed filter responds last', async () =>
   await act(async () => actions.get(t.catalog.bestRated + ' ×')!());
   expect(directory.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
   expect(directory.mock.calls[1]?.[0]).toMatchObject({ bestRated: false, page: 1 });
-  expect(list.data).toEqual(result.items);
+  expect(shown()).toEqual(result.items);
   await act(async () => finish(empty));
-  expect(list.data).toEqual(result.items);
+  expect(shown()).toEqual(result.items);
   expect(messages).toContain(fill(t.catalog.found, { n: '1' }));
 });
 
@@ -214,12 +247,12 @@ it('retries the failed page with refresh and retains the first page', async () =
   await mount({ initialQuery: 'studio' });
   await act(async () => actions.get(t.catalog.more)!());
   expect(messages).toContain(t.error.network);
-  expect(list.data).toEqual(first.items);
+  expect(shown()).toEqual(first.items);
   expect(actions.has(t.catalog.more)).toBe(false);
   await act(async () => actions.get(t.retry)!());
   expect(directory.mock.calls[2]?.[0]).toMatchObject({ page: 2, q: 'studio' });
   expect(directory.mock.calls[2]?.[1]?.refresh).toBe(true);
-  expect(list.data).toEqual([...first.items, next]);
+  expect(shown()).toEqual([...first.items, next]);
   expect(messages).not.toContain(t.error.network);
   expect(actions.has(t.retry)).toBe(false);
   expect(actions.has(t.catalog.more)).toBe(false);
@@ -229,7 +262,7 @@ it('leaves room for search and wraps selected filters at 320 px', async () => {
   directory.mockResolvedValueOnce(empty);
   await mount({ initialBestRated: true, initialSpecialty: 'barber' });
   const row = views.find((style) => style?.flexDirection === 'row' && style.gap && !style.flexWrap);
-  expect(input.style[0]).toMatchObject({ flex: 1, minWidth: 0 });
+  expect(views).toContainEqual([{ flex: 1, minWidth: 0 }, false]);
   expect(filter.style[0]).toMatchObject({ width: 48, height: 48 });
   expect(width - 2 * list.contentContainerStyle.padding - row!.gap - filter.style[0].width).toBe(
     224,

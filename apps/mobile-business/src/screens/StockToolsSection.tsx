@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { BusinessApi, Locale, Product, ProductList } from '../api';
 import { formatPrice, todayIn } from '../day';
 import { errorText } from '../errors';
@@ -15,6 +15,7 @@ import { DeliveryCard } from './DeliveryCard';
 import { withNetworkTimeout } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
 import { StocktakeCard } from './StocktakeCard';
+import { themedStyles } from '../theme';
 
 /**
  * "Magazyn" in the shop settings: everything done with the stock of many products at once —
@@ -343,7 +344,7 @@ export function StockToolsSection({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   operations: { gap: 8, padding: 14, borderRadius: 16, backgroundColor: colors.card },
   summary: { color: colors.ink, fontSize: 15, fontWeight: '600' },
   controls: { gap: 8 },
@@ -351,4 +352,4 @@ const styles = StyleSheet.create({
   text: { fontSize: 15, color: colors.ink },
   muted: { color: colors.muted, fontSize: 14 },
   warn: { color: colors.danger, fontSize: 14 },
-});
+}));

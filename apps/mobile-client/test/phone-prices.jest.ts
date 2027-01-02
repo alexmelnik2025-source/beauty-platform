@@ -29,7 +29,7 @@ it('falls back to the standard symbol when Hermes rejects narrowSymbol', () => {
     return new NumberFormat(locale, options);
   });
   try {
-    expect(marketPrice(1234, 'USD', 'en')).toBe('12.34 $');
+    expect(marketPrice(1234, 'USD', 'en')).toBe('$12.34');
     expect(marketPrice(1234, 'PLN', 'en')).toBe('12.34 zł');
     expect(marketPrice(1234, 'EUR', 'en')).toBe('12.34 €');
   } finally {

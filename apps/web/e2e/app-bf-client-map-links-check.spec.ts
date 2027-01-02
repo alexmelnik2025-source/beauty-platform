@@ -4,6 +4,7 @@ import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { auditLocales, enlargeText } from './app-audit-client-fixture';
 import { openVisitsSignIn } from './client-tabs';
 import { serveApp } from './mobile-app';
+import { mockSalonNames, searchFor } from './salon-search';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -92,6 +93,7 @@ for (const locale of auditLocales)
               })
             : r.abort('internetdisconnected'),
         );
+        await mockSalonNames(page);
         await page.goto(app.url);
         await enlargeText(page.getByText(homeWords(locale).search, { exact: true }), width);
         await button(homeWords(locale).search).click();
@@ -117,7 +119,7 @@ for (const locale of auditLocales)
         const card = page.getByRole('region', { name, exact: true });
         await expect(card.getByRole('heading', { name })).toBeFocused();
         await target(card.getByRole('button', { name: t.salon.book + ': ' + name }));
-        await page.getByRole('searchbox', { name: t.catalog.search }).fill('Iris');
+        await searchFor(page.getByRole('searchbox', { name: t.catalog.search }), 'Iris');
         await expect(map.getByRole('status')).toHaveText(t.catalog.mapEmpty);
         await expect(pins).toHaveCount(0);
         await expect(card).toHaveCount(0);

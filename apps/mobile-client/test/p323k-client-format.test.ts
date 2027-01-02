@@ -18,7 +18,7 @@ describe.each([
     expect(label).toContain(march);
     expect(label).toContain('00:00');
     expect(formatMoment('2028-03-01T00:00:00+05:45', zone, locale)).toBe(label);
-    expect(formatMoment(midnight, 'America/New_York', locale)).toContain(leapDay);
+    expect(formatMoment(midnight, 'America/Toronto', locale)).toContain(leapDay);
   });
 
   it('keeps the last cent of a large euro price', () => {

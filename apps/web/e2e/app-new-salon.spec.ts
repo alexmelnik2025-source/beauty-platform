@@ -83,7 +83,7 @@ test('business app: a person without a salon sets one up', async ({ browser, req
     await phone.getByRole('radio', { name: 'Czechy' }).click();
     const choose = phone.getByRole('button', { name: 'Zmień: Kraj salonu' });
     await choose.click();
-    await expect(phone.getByRole('radio')).toHaveCount(27);
+    await expect(phone.getByRole('radio')).toHaveCount(28);
     await phone.getByLabel('Szukaj: Kraj salonu').fill('czech');
     await phone.getByRole('radio', { name: 'Czechy' }).click();
     await expect(phone.getByLabel('Strefa czasowa: CZ (Prague)')).toBeVisible();

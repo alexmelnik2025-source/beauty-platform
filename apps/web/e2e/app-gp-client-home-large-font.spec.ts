@@ -4,6 +4,7 @@ import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { placeWords } from '../../mobile-client/src/screens/home/placeWords';
 import { recentMarketSalons, mockMarketSalon } from './market-fixture';
 import { serveApp } from './mobile-app';
+import { mockSalonNames, searchFor } from './salon-search';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.beforeAll(async () => {
@@ -112,6 +113,7 @@ test.beforeEach(async ({ page }) => {
       },
     }),
   );
+  await mockSalonNames(page);
   await page.goto(app.url);
   await doubleText(page.getByText(homeWords('pl').search, { exact: true }));
 });
@@ -134,7 +136,7 @@ test('home categories, location and salon search fit at 200%', async ({ page }) 
   const results = page.waitForResponse(
     (response) => new URL(response.url()).searchParams.get('q') === 'Studio',
   );
-  await search.fill('Studio');
+  await searchFor(search, 'Studio');
   await expect(search).toHaveValue('Studio');
   await results;
   const card = page.getByRole('article', { name: salon.name });

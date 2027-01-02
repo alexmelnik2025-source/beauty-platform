@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { encodeQr, qrRuns } from './qr';
+import { useTheme } from './theme';
 
 /** Light border around the code (4 modules, as the standard asks) — scanners need it. */
 const QUIET = 4;
@@ -62,6 +63,7 @@ export const QrView = memo(function QrView(props: {
   label: string;
   module?: number;
 }) {
+  useTheme();
   const { text, label } = props;
   const module =
     props.module && Number.isFinite(props.module) && props.module > 0 ? props.module : 6;

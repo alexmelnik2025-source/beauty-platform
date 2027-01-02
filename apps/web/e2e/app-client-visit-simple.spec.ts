@@ -22,6 +22,7 @@ const visit: ClientAppointment = {
     addressLine: 'ul. Łopuszańska 57/U1',
     city: 'Warszawa',
     postalCode: '02-232',
+    state: null,
     phone: '+48453354786',
   },
   service: { id: 'cut', name: 'Włosy i broda', durationMinutes: 80, priceGrosze: 20000 },

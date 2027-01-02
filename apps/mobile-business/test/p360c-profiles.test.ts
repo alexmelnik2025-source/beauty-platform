@@ -18,6 +18,8 @@ const empty: StaffList[number] = {
   bio: null,
   languages: [],
   specialties: [],
+  skills: [],
+  handle: 'me',
   customSpecialty: null,
   serviceIds: [],
   active: false,

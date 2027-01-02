@@ -215,7 +215,9 @@ it.each([
     expect(
       [...mounted].find(
         (c) =>
-          c.children === hour && Array.isArray(c.style) && c.style.some((s) => s?.width === 12),
+          c.children === String(hour) &&
+          Array.isArray(c.style) &&
+          c.style.some((s) => s?.width === 12),
       ),
     ).toBeDefined();
     act(() => cell.onPress!());

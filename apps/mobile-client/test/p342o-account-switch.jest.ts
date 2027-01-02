@@ -15,6 +15,7 @@ import { quantityOf } from '../src/screens/market/sharedBasket';
 import { recentOwner } from '../src/recentOwner';
 import { recentSalonsStore, tokenStore } from '../src/storage';
 
+jest.mock('../src/screens/home/HomeVisit', () => ({ HomeVisit: () => null }));
 jest.mock('../src/push', () => ({ useClientPush: () => {} }));
 jest.mock('expo-secure-store', () => {
   const values = new Map<string, string>();

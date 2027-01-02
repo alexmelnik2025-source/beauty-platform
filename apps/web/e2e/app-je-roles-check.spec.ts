@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page, type Request } from '@playwright/test';
 import { DICTIONARIES, LANGUAGE_NAMES } from '../../mobile-business/src/i18n';
+import { lookWords } from '../../mobile-business/src/locales/lookWords';
 import { freshAddress } from './addresses';
 import { createRoleSalon } from './app-roles-business-fixture';
 import { serveApp } from './mobile-app';
@@ -259,6 +260,8 @@ for (const level of levels) {
               [orders, orders, sections],
               [t.businessMenu.shopSettings, t.businessMenu.shopSettings, false],
               [t.profile.open, t.profile.title, !manages],
+              [lookWords[locale].look, lookWords[locale].look, true],
+              [lookWords[locale].brand, lookWords[locale].brand, level === 'owner'],
               [t.changeSalon, t.salons.title, level === 'owner'],
             ] as const;
             const language = button(t.language + ': ' + LANGUAGE_NAMES[locale]);

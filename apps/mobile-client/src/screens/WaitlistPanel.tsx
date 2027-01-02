@@ -9,16 +9,7 @@ import {
   useState,
   type ComponentRef,
 } from 'react';
-import {
-  Keyboard,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Keyboard, Platform, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { ApiError, type ClientApi, type Locale, type PublicLocation } from '../api';
 import { waitlistWords } from './waitlistWords';
 import { errorText, formFailure, isNetworkError, validationField } from '../errors';
@@ -28,6 +19,8 @@ import { fill, type Dictionary } from '../i18n';
 import { Button, colors, FieldInput, Pressable, switchTouchTarget } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { savedWaitlistState, type JoinedState } from '../waitlist';
+import { clockText } from '../us';
+import { switchPaint, themedStyles, useBranded, useColors } from '../theme';
 
 /** The waiting list's words for the API's refusals (task 50 rules). */
 function waitlistErrorText(error: unknown, t: Dictionary): string {
@@ -51,6 +44,8 @@ const endTimes = times.slice(1);
 const TimeChoice = memo(function TimeChoice(props: {
   label: string;
   value: string;
+  /** How the salon's country writes a time; `change` still gets "HH:MM". */
+  show: (time: string) => string;
   options: string[];
   disabled: boolean;
   error?: string;
@@ -58,6 +53,7 @@ const TimeChoice = memo(function TimeChoice(props: {
   change: (time: string) => void;
   clearFeedback: () => void;
 }) {
+  const styles = useBranded(sheet);
   const [open, setOpen] = useState(false);
   const errorId = useId();
   return (
@@ -67,7 +63,7 @@ const TimeChoice = memo(function TimeChoice(props: {
         accessibilityRole="button"
         accessibilityLabel={props.label}
         accessibilityHint={props.error}
-        accessibilityValue={{ text: props.value }}
+        accessibilityValue={{ text: props.show(props.value) }}
         accessibilityState={{ expanded: open, disabled: props.disabled }}
         aria-invalid={Boolean(props.error)}
         aria-describedby={props.error ? errorId : undefined}
@@ -78,8 +74,8 @@ const TimeChoice = memo(function TimeChoice(props: {
           setOpen(!open);
         }}
       >
-        <Text>
-          {props.label} · {props.value}
+        <Text style={{ color: colors.plain }}>
+          {props.label} · {props.show(props.value)}
         </Text>
       </Pressable>
       {open && (
@@ -92,7 +88,7 @@ const TimeChoice = memo(function TimeChoice(props: {
             <Pressable
               key={time}
               accessibilityRole="button"
-              accessibilityLabel={props.label + ' ' + time}
+              accessibilityLabel={props.label + ' ' + props.show(time)}
               aria-pressed={props.value === time}
               accessibilityState={{ selected: props.value === time, disabled: props.disabled }}
               style={styles.day}
@@ -103,7 +99,7 @@ const TimeChoice = memo(function TimeChoice(props: {
                 setOpen(false);
               }}
             >
-              <Text>{time}</Text>
+              <Text style={{ color: colors.plain }}>{props.show(time)}</Text>
             </Pressable>
           ))}
         </ScrollView>
@@ -124,8 +120,14 @@ export function WaitlistPanel(props: {
   duration: number;
   signedIn: boolean;
 }) {
+  const styles = useBranded(sheet);
+  const palette = useColors();
   const { api, t, locale, salon } = props;
   const w = t.waitlist;
+  const clock = useCallback(
+    (time: string) => clockText(time, locale, salon.timezone),
+    [locale, salon.timezone],
+  );
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const words = waitlistWords[locale];
@@ -194,8 +196,12 @@ export function WaitlistPanel(props: {
             )
             .map(([date]) => date)
             .sort()
-            .map((date) => ({ date, chip: dayChip(date, locale), label: formatDay(date, locale) })),
-    [open, props.signedIn, props.days, props.duration, limited, from, to, locale],
+            .map((date) => ({
+              date,
+              chip: dayChip(date, locale),
+              label: formatDay(date, locale, salon.timezone),
+            })),
+    [open, props.signedIn, props.days, props.duration, limited, from, to, locale, salon.timezone],
   );
   const windowKey = limited ? from + '/' + to : 'all';
   const clearWindowFeedback = useCallback(() => {
@@ -364,6 +370,7 @@ export function WaitlistPanel(props: {
         </Text>
         <Switch
           style={switchTouchTarget}
+          {...switchPaint(palette, limited)}
           accessibilityLabel={words.toggle}
           disabled={busy !== null}
           value={limited}
@@ -378,6 +385,7 @@ export function WaitlistPanel(props: {
           <TimeChoice
             label={words.from}
             value={from}
+            show={clock}
             controlRef={fromInput}
             error={windowError === 'windowFrom' ? words.invalid : undefined}
             disabled={busy !== null}
@@ -388,6 +396,7 @@ export function WaitlistPanel(props: {
           <TimeChoice
             label={words.to}
             value={to}
+            show={clock}
             disabled={busy !== null}
             controlRef={toInput}
             options={endTimes}
@@ -472,7 +481,7 @@ export function WaitlistPanel(props: {
           {joinedDates[lastDate]?.state === 'notified'
             ? w.notified
             : fill(w.joined, {
-                day: formatDay(lastDate, locale),
+                day: formatDay(lastDate, locale, salon.timezone),
               })}
         </Text>
       ) : null}
@@ -493,7 +502,7 @@ export function WaitlistPanel(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const sheet = themedStyles(() => ({
   windowRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   windowLabel: { flexGrow: 1, flexBasis: 140 },
   panel: {
@@ -510,7 +519,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.field,
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 12,
@@ -531,8 +540,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   invalidDay: { borderColor: colors.danger },
-  dayOn: { backgroundColor: colors.ink, borderColor: colors.ink, borderStyle: 'solid' },
+  dayOn: { backgroundColor: colors.accent, borderColor: colors.accentEdge, borderStyle: 'solid' },
   week: { color: colors.muted, fontSize: 12, textTransform: 'capitalize' },
   number: { color: colors.ink, fontSize: 17, fontWeight: '700' },
-  onText: { color: colors.card },
-});
+  onText: { color: colors.onAccent },
+}));

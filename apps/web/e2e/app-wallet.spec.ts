@@ -258,6 +258,7 @@ const visit: ClientAppointment = {
     addressLine: 'ul. Łopuszańska 57/U1',
     city: 'Warszawa',
     postalCode: '02-232',
+    state: null,
     phone: null,
   },
   service: { id: 'cut', name: 'Стрижка', durationMinutes: 60, priceGrosze: 16000 },

@@ -9,6 +9,7 @@ import {
   paymentMethodSchema,
 } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
+import { visitTaxFields } from '../reports/sales-tax';
 import { loyaltyRewardKindSchema } from '../loyalty/loyalty.schemas';
 
 const visitCouponFields = {
@@ -169,12 +170,25 @@ export const appointmentDetailSchema = responseSchema(
       .optional(),
     productsGrosze: z.number().int().optional(),
     voucherGrosze: z.number().int().optional(),
+    salesTax: z
+      .strictObject(visitTaxFields)
+      .optional()
+      .describe(
+        'Only for a salon in the USA, on top of every other amount here: left out elsewhere. Of a paid visit what was taken, with the products in productsGrosze. Before the payment what the bill as it is now would have; with services or a discount added at checkout count it again: (services after discounts and bonuses) × servicePercent and products × productPercent, each rounded once, half up. Vouchers and the tip do not change it',
+      ),
     availableBonusGrosze: z
       .number()
       .int()
       .optional()
       .describe(
         'Amount this visit can pay now from the client’s balance in this salon, in hundredths of its currency',
+      ),
+    availableBonusServiceGrosze: z
+      .number()
+      .int()
+      .optional()
+      .describe(
+        'Only for a salon in the USA. How much of availableBonusGrosze may pay for the service, by the rules of the programme and the gift vouchers already taken. A payment with bonuses pays for the service up to this sum and with the rest for the products: both are then taxed less by exactly that',
       ),
     history: z.array(
       z.strictObject({
@@ -188,6 +202,22 @@ export const appointmentDetailSchema = responseSchema(
   }),
 );
 export type AppointmentDetailResponse = z.infer<typeof appointmentDetailSchema>;
+
+export const visitPriceQuoteSchema = responseSchema(
+  'VisitPriceQuote',
+  z.strictObject({
+    priceGrosze: z.number().int().describe('With the specialist’s own price and happy hours'),
+    salesTax: z
+      .strictObject(visitTaxFields)
+      .optional()
+      .describe('Only for a salon in the USA, by the rates of the day of the visit'),
+    dueGrosze: z
+      .number()
+      .int()
+      .describe('The price with the sales tax: send it back as `dueGrosze` of the new visit'),
+  }),
+);
+export type VisitPriceQuote = z.infer<typeof visitPriceQuoteSchema>;
 
 export const customerSchema = responseSchema(
   'Customer',

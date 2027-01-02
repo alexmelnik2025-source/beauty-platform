@@ -1,27 +1,21 @@
+import { intlLocale } from '../american';
 import { calendarLoadWords } from '../locales/calendarLoadWords';
 import { useEffect, useId, useMemo, useState } from 'react';
-import {
-  BackHandler,
-  Platform,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { BackHandler, Platform, RefreshControl, ScrollView, Text, View } from 'react-native';
 import type { CalendarViewport } from '../CalendarGrid';
 import { onlyColumn } from '../calendarColumns';
 import { useCalendarNavigation } from '../calendarNavigation';
 import type { BusinessApi, Locale, Calendar } from '../api';
 import { monthWeeks, weekLoad, type LoadDay } from '../calendarLoad';
-import { addDays, dayTitle, INTL_LOCALE } from '../day';
+import { addDays, dayTitle } from '../day';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { Pressable } from '../ui';
 import { monthStart, weekStart } from '../week';
-import { colors, loadThemes } from '../colors';
+import { colors, loadTheme } from '../colors';
 import { LoadGrid } from './LoadGrid';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 type Selection = { anchor: string; action: 'open' | 'browse' | 'refresh' };
 type Props = {
@@ -65,7 +59,7 @@ export function WeekScreen({
     onOpenDay(date);
   }
   const w = t.week;
-  const theme = loadThemes.light;
+  const theme = loadTheme();
   const month = mode === 'month';
   const start = month ? monthStart : weekStart;
   const { orgId, locationId, role } = salon;
@@ -169,7 +163,7 @@ export function WeekScreen({
     }));
   function range(first: string, detail: 'short' | 'full' | 'year') {
     const format = (date: string, options: Intl.DateTimeFormatOptions) =>
-      new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+      new Intl.DateTimeFormat(intlLocale(locale), {
         ...options,
         timeZone: 'UTC',
       }).format(new Date(date));
@@ -185,11 +179,11 @@ export function WeekScreen({
     }
     if (detail === 'full') return dayTitle(first, locale) + ' – ' + dayTitle(last, locale);
     const day = (date: string) => format(date, { day: 'numeric', month: 'long' });
-    return (
-      (monthStart(first) === monthStart(last) ? Number(first.slice(-2)) : day(first)) +
-      '–' +
-      day(last)
-    );
+    const sameMonth = monthStart(first) === monthStart(last);
+    // "January 10–16" in the USA, "10–16 stycznia" elsewhere.
+    if (sameMonth && intlLocale(locale) === 'en-US')
+      return day(first) + '–' + Number(last.slice(-2));
+    return (sameMonth ? Number(first.slice(-2)) : day(first)) + '–' + day(last);
   }
   const visible = shown?.from ?? from;
   const rangeId = useId();
@@ -312,7 +306,7 @@ export function WeekScreen({
   );
 }
 
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   screen: { paddingVertical: 8, gap: 10 },
   row: {
     marginHorizontal: 14,
@@ -343,4 +337,4 @@ const s = StyleSheet.create({
   },
   action: { maxWidth: '100%', fontSize: 15, fontWeight: '600' },
   message: { marginHorizontal: 14 },
-});
+}));

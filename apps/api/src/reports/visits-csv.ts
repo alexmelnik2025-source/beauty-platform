@@ -269,8 +269,8 @@ const TEXTS: Record<CsvLocale, CsvTexts> = {
       'Kuponai',
       'Lygio nuolaida',
       'Happy hours',
-      'Komisinis atlygis',
-      'Produktai',
+      'Komisiniai',
+      'Prekės',
       'Apmokėta dovanų kortele',
     ],
     method: {
@@ -309,22 +309,22 @@ const TEXTS: Record<CsvLocale, CsvTexts> = {
       'Zahlungsart',
       'Trinkgeld',
       'Kategorie',
-      'Abgesagt am',
-      'Coupons',
+      'Storniert am',
+      'Gutscheine',
       'Stufenrabatt',
       'Happy Hours',
       'Provision',
       'Produkte',
-      'Mit Gutschein bezahlt',
+      'Mit Geschenkkarte bezahlt',
     ],
     method: { cash: 'bar', card: 'Karte', blik: 'BLIK', transfer: 'Überweisung', other: 'andere' },
     status: {
       confirmed: 'Geplant',
       completed: 'Abgeschlossen',
       no_show: 'Nicht erschienen',
-      cancelled: 'Vom Salon abgesagt',
+      cancelled: 'Vom Salon storniert',
     },
-    cancelledByClient: 'Vom Kunden abgesagt',
+    cancelledByClient: 'Vom Kunden storniert',
     online: 'Online',
     manual: 'Salon',
     yes: 'ja',
@@ -373,7 +373,7 @@ const TEXTS: Record<CsvLocale, CsvTexts> = {
     header: [
       'Fecha',
       'Hora',
-      'Profesional',
+      'Especialista',
       'Servicio',
       'Cliente',
       'Estado',
@@ -407,7 +407,7 @@ const TEXTS: Record<CsvLocale, CsvTexts> = {
       cancelled: 'Cancelada por el salón',
     },
     cancelledByClient: 'Cancelada por el cliente',
-    online: 'Online',
+    online: 'En línea',
     manual: 'Salón',
     yes: 'sí',
     no: 'no',
@@ -455,7 +455,7 @@ const TEXTS: Record<CsvLocale, CsvTexts> = {
     header: [
       'Data',
       'Hora',
-      'Profissional',
+      'Especialista',
       'Serviço',
       'Cliente',
       'Estado',
@@ -814,7 +814,7 @@ const TEXTS: Record<CsvLocale, CsvTexts> = {
       'Rezervacija',
       'Cijena',
       'Popust',
-      'Za platiti',
+      'Za plaćanje',
       'Plaćeno',
       'Način plaćanja',
       'Napojnica',
@@ -1093,7 +1093,7 @@ const TEXTS: Record<CsvLocale, CsvTexts> = {
       other: 'egyéb',
     },
     status: {
-      confirmed: 'Visszaigazolva',
+      confirmed: 'Közelgő',
       completed: 'Befejezve',
       no_show: 'Nem jött el',
       cancelled: 'A szalon lemondta',
@@ -1105,6 +1105,34 @@ const TEXTS: Record<CsvLocale, CsvTexts> = {
     no: 'nem',
     walkIn: 'Vendég adatlap nélkül',
   },
+};
+
+/** US sales tax: the column only salons there have. */
+export const SALES_TAX: Record<CsvLocale, string> = {
+  pl: 'Podatek od sprzedaży',
+  uk: 'Податок з продажу',
+  ru: 'Налог с продаж',
+  en: 'Sales tax',
+  lt: 'Pardavimo mokestis',
+  de: 'Verkaufssteuer',
+  fr: 'Taxe de vente',
+  es: 'Impuesto sobre las ventas',
+  it: 'Imposta sulle vendite',
+  pt: 'Imposto sobre vendas',
+  lv: 'Pārdošanas nodoklis',
+  et: 'Müügimaks',
+  cs: 'Daň z prodeje',
+  sk: 'Daň z predaja',
+  nl: 'Omzetbelasting',
+  ro: 'Taxă pe vânzări',
+  bg: 'Данък върху продажбите',
+  hr: 'Porez na prodaju',
+  sl: 'Davek na prodajo',
+  da: 'Salgsskat',
+  sv: 'Försäljningsskatt',
+  fi: 'Myyntivero',
+  el: 'Φόρος πωλήσεων',
+  hu: 'Forgalmi adó',
 };
 
 export interface CsvVisit {
@@ -1146,6 +1174,8 @@ export interface CsvVisit {
    * task 540), payments undone by "Cofnij płatność" left out; 0 = none.
    */
   voucherGrosze: number;
+  /** Sales tax taken on top of the visit and its products; only for a salon in the USA. */
+  salesTaxGrosze?: number;
 }
 
 /** One cell: quoted when it holds the separator, a quote or a line break; no formula injection. */
@@ -1173,7 +1203,8 @@ const optional = (hundredths: number, locale: CsvLocale): string =>
 
 export function visitsCsv(visits: CsvVisit[], locale: CsvLocale): string {
   const t = TEXTS[locale];
-  const lines = [t.header.map(cell).join(';')];
+  const withTax = visits.some((v) => v.salesTaxGrosze !== undefined);
+  const lines = [[...t.header, ...(withTax ? [SALES_TAX[locale]] : [])].map(cell).join(';')];
   for (const v of visits) {
     const status =
       v.status === 'cancelled' && v.cancelledBy === 'customer'
@@ -1203,6 +1234,7 @@ export function visitsCsv(visits: CsvVisit[], locale: CsvLocale): string {
         v.commissionGrosze === null ? '' : amount(v.commissionGrosze, locale),
         optional(v.productsGrosze, locale),
         optional(v.voucherGrosze, locale),
+        ...(withTax ? [amount(v.salesTaxGrosze ?? 0, locale)] : []),
       ].join(';'),
     );
   }

@@ -1,0 +1,31 @@
+import type { Locale } from '../../api';
+
+/** The label of the start screen's card of the nearest visit. */
+export const nearestVisitWords = {
+  pl: 'Najbliższa wizyta',
+  en: 'Next visit',
+  uk: 'Найближчий візит',
+  ru: 'Ближайший визит',
+  tr: 'Sıradaki randevu',
+  sq: 'Takimi i ardhshëm',
+  lt: 'Artimiausias vizitas',
+  de: 'Nächster Termin',
+  fr: 'Prochain rendez-vous',
+  es: 'Próxima cita',
+  it: 'Prossimo appuntamento',
+  pt: 'Próxima marcação',
+  lv: 'Tuvākā vizīte',
+  et: 'Järgmine visiit',
+  cs: 'Nejbližší návštěva',
+  sk: 'Najbližšia návšteva',
+  nl: 'Volgende afspraak',
+  ro: 'Următoarea programare',
+  bg: 'Следващо посещение',
+  hr: 'Sljedeći termin',
+  sl: 'Naslednji termin',
+  da: 'Næste tid',
+  sv: 'Nästa bokning',
+  fi: 'Seuraava varaus',
+  el: 'Επόμενο ραντεβού',
+  hu: 'Következő időpont',
+} satisfies Record<Locale, string>;

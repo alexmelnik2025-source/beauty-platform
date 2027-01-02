@@ -72,6 +72,8 @@ async function settings(response: Response) {
         locale: 'pl',
         t: pl,
         onLocale: vi.fn(),
+        onAppearance: () => {},
+        onDeleteAccount: () => {},
         onSessionEnded,
         onSignOut: vi.fn(),
         busy: new Set<string>(),
@@ -123,8 +125,11 @@ it.each(['truncated JSON', 'network disconnect'])(
         vouchers: [],
         voucherOrders: [],
         favorites: [],
+        favoriteSpecialists: [],
+        searchAlerts: [],
         basket: [],
         orders: [],
+        bookingBans: [],
         sessions: [],
       } satisfies ClientDataExport;
       request.mockResolvedValueOnce(new Response(JSON.stringify(fresh)));

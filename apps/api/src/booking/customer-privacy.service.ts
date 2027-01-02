@@ -3,6 +3,7 @@ import { exportedOrder, exportOrder } from '../shop/order-export';
 import { companyOrderRows, forgetOrders } from '../shop/market-orders';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { z } from 'zod';
+import { BookingBansService } from '../cancellation-guard/booking-bans.service';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import { sameText } from '../common/same-text';
@@ -141,6 +142,7 @@ export class CustomerPrivacyService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly bans: BookingBansService,
   ) {}
 
   async export(
@@ -293,44 +295,107 @@ export class CustomerPrivacyService {
     customerId: string,
     input: AnonymizeCustomerInput,
   ): Promise<AnonymizedCustomerResponse> {
-    return this.prisma.$transaction(async (tx) => {
-      // A first payment updates the visit before referencing the card to open a loyalty
-      // account. Take the same locks in the same order, otherwise both requests can deadlock.
-      await tx.$executeRaw`SELECT a.id FROM appointment a JOIN location l ON l.id = a.location_id
+    return this.prisma.$transaction((tx) => this.erase(tx, m, actorUserId, customerId, input));
+  }
+
+  /**
+   * The same erasure inside the caller's transaction: for the salon's owner above, and for a client
+   * who deletes their own account (`actorUserId` null: nobody of the salon did it).
+   */
+  async erase(
+    tx: Prisma.TransactionClient,
+    m: Pick<MembershipContext, 'organizationId' | 'role'>,
+    actorUserId: string | null,
+    customerId: string,
+    input: AnonymizeCustomerInput,
+  ): Promise<AnonymizedCustomerResponse> {
+    // A first payment updates the visit before referencing the card to open a loyalty
+    // account. Take the same locks in the same order, otherwise both requests can deadlock.
+    await tx.$executeRaw`SELECT a.id FROM appointment a JOIN location l ON l.id = a.location_id
         WHERE a.customer_id = ${customerId}::uuid AND l.organization_id = ${m.organizationId}::uuid
           AND a.status = 'completed' ORDER BY a.id FOR NO KEY UPDATE OF a`;
-      // Wait for bookings already referencing this card (FK key-share lock). Count in
-      // a separate statement so READ COMMITTED sees the visit that just committed.
-      await tx.$executeRaw`SELECT id FROM customer
+    // Wait for bookings already referencing this card (FK key-share lock). Count in
+    // a separate statement so READ COMMITTED sees the visit that just committed.
+    await tx.$executeRaw`SELECT id FROM customer
         WHERE id = ${customerId}::uuid AND organization_id = ${m.organizationId}::uuid FOR UPDATE`;
-      const customer = await this.ownersClient(m, customerId, tx);
-      if (customer.anonymizedAt) throw customerAnonymized();
-      const now = new Date();
-      const upcoming = await tx.appointment.count({
-        where: { customerId, status: { in: ['held', 'confirmed'] }, endAt: { gt: now } },
+    const customer = await this.ownersClient(m, customerId, tx);
+    if (customer.anonymizedAt) throw customerAnonymized();
+    const now = new Date();
+    const upcoming = await tx.appointment.count({
+      where: { customerId, status: { in: ['held', 'confirmed'] }, endAt: { gt: now } },
+    });
+    if (upcoming > 0) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'CUSTOMER_HAS_UPCOMING_VISITS',
+        'The client has upcoming visits: cancel them before erasing the data',
+        [{ path: 'upcoming', message: String(upcoming) }],
+      );
+    }
+    const erasedCard = {
+      name: ANONYMIZED_NAME,
+      phone: '',
+      email: null,
+      note: null,
+      tags: [],
+      birthday: null,
+      anonymizedAt: now,
+      version: customer.version + 1,
+    };
+    const result = await tx.customer.updateMany({
+      where: { id: customerId, organizationId: m.organizationId, version: input.version },
+      data: {
+        ...erasedCard,
+        wishMood: null,
+        wishDrink: null,
+        wishDrinkId: null,
+        wishDrinkName: null,
+        wishNote: null,
+      },
+    });
+    if (result.count !== 1) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'VERSION_CONFLICT',
+        'The client was changed by someone else. Reload and try again',
+      );
+    }
+    // Keep the consent decisions and timestamps without the client's network address.
+    await tx.consentRecord.updateMany({
+      where: { customerId, ip: { not: null } },
+      data: { ip: null },
+    });
+    await tx.cancellationGuardRelease.updateMany({
+      where: { customerId, location: { organizationId: m.organizationId } },
+      data: { note: null },
+    });
+    const visits = await tx.appointment.findMany({
+      where: { customerId, location: { organizationId: m.organizationId } },
+      select: { id: true },
+    });
+    const ids = visits.map((v) => v.id);
+    // Keep the audit trail and amounts, including old cancellations logged with free text.
+    // Older downloads of the client list kept the searched text, maybe this client's name.
+    await tx.$executeRaw`UPDATE audit_log SET metadata = jsonb_set(metadata, '{filters,search}', 'true')
+        WHERE organization_id = ${m.organizationId}::uuid AND action = 'customers.exported'
+          AND jsonb_typeof(metadata #> '{filters,search}') = 'string'`;
+    await tx.$executeRaw`UPDATE audit_log SET metadata = metadata - 'reason'
+        WHERE organization_id = ${m.organizationId}::uuid AND metadata ? 'reason'
+          AND ((entity_type = 'customer' AND entity_id = ${customerId}::uuid)
+            OR (entity_type = 'appointment' AND entity_id = ANY(${ids}::uuid[])))`;
+    if (ids.length > 0) {
+      // The payment belongs to this visit. The voucher itself may be someone else's gift.
+      await tx.giftVoucherUse.updateMany({
+        where: { appointmentId: { in: ids }, note: { not: null } },
+        data: { note: null },
       });
-      if (upcoming > 0) {
-        throw new AppException(
-          HttpStatus.CONFLICT,
-          'CUSTOMER_HAS_UPCOMING_VISITS',
-          'The client has upcoming visits: cancel them before erasing the data',
-          [{ path: 'upcoming', message: String(upcoming) }],
-        );
-      }
-      const erasedCard = {
-        name: ANONYMIZED_NAME,
-        phone: '',
-        email: null,
-        note: null,
-        tags: [],
-        birthday: null,
-        anonymizedAt: now,
-        version: customer.version + 1,
-      };
-      const result = await tx.customer.updateMany({
-        where: { id: customerId, organizationId: m.organizationId, version: input.version },
+      await tx.appointment.updateMany({
+        where: { id: { in: ids } },
         data: {
-          ...erasedCard,
+          note: null,
+          paymentNote: null,
+          cancelReason: null,
+          holdContact: Prisma.DbNull,
           wishMood: null,
           wishDrink: null,
           wishDrinkId: null,
@@ -338,140 +403,106 @@ export class CustomerPrivacyService {
           wishNote: null,
         },
       });
-      if (result.count !== 1) {
-        throw new AppException(
-          HttpStatus.CONFLICT,
-          'VERSION_CONFLICT',
-          'The client was changed by someone else. Reload and try again',
-        );
-      }
-      // Keep the consent decisions and timestamps without the client's network address.
-      await tx.consentRecord.updateMany({
-        where: { customerId, ip: { not: null } },
-        data: { ip: null },
-      });
-      await tx.cancellationGuardRelease.updateMany({
-        where: { customerId, location: { organizationId: m.organizationId } },
-        data: { note: null },
-      });
-      const visits = await tx.appointment.findMany({
-        where: { customerId, location: { organizationId: m.organizationId } },
-        select: { id: true },
-      });
-      const ids = visits.map((v) => v.id);
-      // Keep the audit trail and amounts, including old cancellations logged with free text.
-      // Older downloads of the client list kept the searched text, maybe this client's name.
-      await tx.$executeRaw`UPDATE audit_log SET metadata = jsonb_set(metadata, '{filters,search}', 'true')
-        WHERE organization_id = ${m.organizationId}::uuid AND action = 'customers.exported'
-          AND jsonb_typeof(metadata #> '{filters,search}') = 'string'`;
-      await tx.$executeRaw`UPDATE audit_log SET metadata = metadata - 'reason'
-        WHERE organization_id = ${m.organizationId}::uuid AND metadata ? 'reason'
-          AND ((entity_type = 'customer' AND entity_id = ${customerId}::uuid)
-            OR (entity_type = 'appointment' AND entity_id = ANY(${ids}::uuid[])))`;
-      if (ids.length > 0) {
-        // The payment belongs to this visit. The voucher itself may be someone else's gift.
-        await tx.giftVoucherUse.updateMany({
-          where: { appointmentId: { in: ids }, note: { not: null } },
-          data: { note: null },
-        });
-        await tx.appointment.updateMany({
-          where: { id: { in: ids } },
-          data: {
-            note: null,
-            paymentNote: null,
-            cancelReason: null,
-            holdContact: Prisma.DbNull,
-            wishMood: null,
-            wishDrink: null,
-            wishDrinkId: null,
-            wishDrinkName: null,
-            wishNote: null,
-          },
-        });
-        // Free text the client or staff typed when cancelling, also in the queued e-mails.
-        await tx.$executeRaw`UPDATE appointment_event SET data = data - 'reason' WHERE appointment_id = ANY(${ids}::uuid[]) AND data ? 'reason'`;
-        await tx.$executeRaw`UPDATE notification_outbox SET payload = payload - 'reason' WHERE payload ? 'reason' AND payload->>'appointmentId' = ANY(${ids})`;
-        await this.redactNotifications(tx, m.organizationId, customer.name, ids);
-        await tx.appointmentAccessToken.deleteMany({ where: { appointmentId: { in: ids } } });
-        // Task 80b: the client's example photos.
-        await tx.visitPhoto.deleteMany({ where: { appointmentId: { in: ids } } });
-      }
-      // "Refer a friend": the personal code goes, so it stops working and no reward is owed for
-      // friends still to come. Their visits keep the discount; what was credited stays in the
-      // ledger without a name. As somebody's friend this client is shown without a name from now.
-      await tx.referralCode.deleteMany({ where: { customerId } });
-      // Task A15: a specialist's picks keep a hash of the e-mail they were sent to.
-      await tx.recommendation.deleteMany({ where: { customerId } });
-      const kept = [...ids];
-      // Task A19L: the Market basket belongs to the client's account and can hold offers of other
-      // companies, so only this organization's part of it goes.
-      // Its lock also keeps an order from that basket out until this commits, so none is missed below.
-      if (customer.email) {
-        // After the visits above: a payment that was linking a voucher has finished by now.
-        kept.push(...(await unlinkVouchers(tx, customer.email, m.organizationId)));
-        await forgetBasketPart(tx, customer.email, m.organizationId);
-        kept.push(...(await forgetOrders(tx, customer.email, m.organizationId)));
-      }
-      // A retry of POST /customers must still return a valid card, even if it had no visits.
-      await tx.$executeRaw`UPDATE idempotency_key
+      // Free text the client or staff typed when cancelling, also in the queued e-mails.
+      await tx.$executeRaw`UPDATE appointment_event SET data = data - 'reason' WHERE appointment_id = ANY(${ids}::uuid[]) AND data ? 'reason'`;
+      await tx.$executeRaw`UPDATE notification_outbox SET payload = payload - 'reason' WHERE payload ? 'reason' AND payload->>'appointmentId' = ANY(${ids})`;
+      await this.redactNotifications(tx, m.organizationId, customer.name, ids);
+      await tx.appointmentAccessToken.deleteMany({ where: { appointmentId: { in: ids } } });
+      // Task 80b: the client's example photos.
+      await tx.visitPhoto.deleteMany({ where: { appointmentId: { in: ids } } });
+    }
+    // "Refer a friend": the personal code goes, so it stops working and no reward is owed for
+    // friends still to come. Their visits keep the discount; what was credited stays in the
+    // ledger without a name. As somebody's friend this client is shown without a name from now.
+    await tx.referralCode.deleteMany({ where: { customerId } });
+    // Task A15: a specialist's picks keep a hash of the e-mail they were sent to.
+    await tx.recommendation.deleteMany({ where: { customerId } });
+    if (customer.email) await this.eraseContact(tx, m.organizationId, customer.email, now);
+    // The salon itself wants to forget the client: a ban kept from an earlier account goes too.
+    if (actorUserId) await this.bans.forget(tx, m.organizationId, customer.email);
+    // A retry of POST /customers must still return a valid card, even if it had no visits.
+    await tx.$executeRaw`UPDATE idempotency_key
         SET response_body = response_body || ${JSON.stringify(erasedCard)}::jsonb
         WHERE response_body->>'id' = ${customer.id} AND response_body ? 'anonymizedAt'`;
-      // The answers kept for a day for repeated requests hold the contact too. The rows stay, so
-      // a late repeat still does nothing twice; it gets an empty answer.
-      await tx.$executeRaw`UPDATE idempotency_key SET response_body = 'null'::jsonb
-        WHERE response_body->>'id' = ANY(${kept})
-           OR response_body->'appointment'->>'id' = ANY(${kept})`;
-      await this.redactPaymentReplies(tx, customer.id, ids);
-      // Task 616: the waiting list keeps the client by e-mail, not by card. Open entries are
-      // closed (an offered time goes back), and the name, e-mail and phone leave every entry
-      // in the organization's salons.
-      if (customer.email) {
-        const where = {
-          email: sameText(customer.email),
-          location: { organizationId: m.organizationId },
-        };
-        const offered = await tx.waitlistEntry.findMany({
-          where: { ...where, status: 'offered', offerAppointmentId: { not: null } },
-          select: { offerAppointmentId: true },
-        });
-        await tx.waitlistEntry.updateMany({
-          where: { ...where, status: { in: ['waiting', 'notified', 'offered'] } },
-          data: { status: 'cancelled', cancelledAt: now },
-        });
-        const holds = offered.map((e) => e.offerAppointmentId!).filter(Boolean);
-        if (holds.length > 0) {
-          await tx.appointment.updateMany({
-            where: { id: { in: holds }, status: 'held', location: where.location },
-            data: { status: 'expired', holdContact: Prisma.DbNull },
-          });
-        }
-        // Unconfirmed bookings have no customerId. Expired holds can retain both the
-        // contact and a separate verification email, even after the contact ages out.
-        const expired = Prisma.sql`a.location_id = l.id AND l.organization_id = ${m.organizationId}::uuid
+    await this.emptyReplies(tx, ids);
+    await this.redactPaymentReplies(tx, customer.id, ids);
+    await this.audit.record(
+      {
+        organizationId: m.organizationId,
+        actorUserId,
+        action: 'customer.anonymized',
+        entityType: 'customer',
+        entityId: customerId,
+      },
+      tx,
+    );
+    return { id: customerId, anonymizedAt: now.toISOString(), visitsKept: ids.length };
+  }
+
+  /**
+   * What an organization keeps by the client's e-mail rather than on a card: vouchers, the Market
+   * basket, shop orders and the waiting list. A client may have these without ever having a card.
+   */
+  async eraseContact(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    email: string,
+    now = new Date(),
+  ): Promise<void> {
+    // Task A19L: the Market basket belongs to the client's account and can hold offers of other
+    // companies, so only this organization's part of it goes.
+    // Its lock also keeps an order from that basket out until this commits, so none is missed below.
+    // After the visits: a payment that was linking a voucher has finished by now.
+    const kept = await unlinkVouchers(tx, email, organizationId);
+    await forgetBasketPart(tx, email, organizationId);
+    kept.push(...(await forgetOrders(tx, email, organizationId)));
+    await this.emptyReplies(tx, kept);
+    // Task 616: the waiting list keeps the client by e-mail, not by card. Open entries are
+    // closed (an offered time goes back), and the name, e-mail and phone leave every entry
+    // in the organization's salons.
+    const where = {
+      email: sameText(email),
+      location: { organizationId: organizationId },
+    };
+    const offered = await tx.waitlistEntry.findMany({
+      where: { ...where, status: 'offered', offerAppointmentId: { not: null } },
+      select: { offerAppointmentId: true },
+    });
+    await tx.waitlistEntry.updateMany({
+      where: { ...where, status: { in: ['waiting', 'notified', 'offered'] } },
+      data: { status: 'cancelled', cancelledAt: now },
+    });
+    const holds = offered.map((e) => e.offerAppointmentId!).filter(Boolean);
+    if (holds.length > 0) {
+      await tx.appointment.updateMany({
+        where: { id: { in: holds }, status: 'held', location: where.location },
+        data: { status: 'expired', holdContact: Prisma.DbNull },
+      });
+    }
+    // Unconfirmed bookings have no customerId. Expired holds can retain both the
+    // contact and a separate verification email, even after the contact ages out.
+    const expired = Prisma.sql`a.location_id = l.id AND l.organization_id = ${organizationId}::uuid
           AND a.customer_id IS NULL
           AND (a.status = 'expired' OR (a.status = 'held' AND a.hold_expires_at <= ${now}))`;
-        await tx.$executeRaw`DELETE FROM verification_code c USING appointment a, location l
-          WHERE c.appointment_id = a.id AND ${expired} AND lower(c.email) = lower(${customer.email})`;
-        // Literal equality: "_" and "%" in an email must never match another person's hold.
-        await tx.$executeRaw`UPDATE appointment a SET hold_contact = NULL FROM location l
-          WHERE ${expired} AND lower(a.hold_contact->>'email') = lower(${customer.email})`;
-        await tx.waitlistEntry.updateMany({
-          where,
-          data: { name: ANONYMIZED_NAME, email: ANONYMIZED_EMAIL, phone: null },
-        });
-      }
-      await this.audit.record(
-        {
-          organizationId: m.organizationId,
-          actorUserId,
-          action: 'customer.anonymized',
-          entityType: 'customer',
-          entityId: customerId,
-        },
-        tx,
-      );
-      return { id: customerId, anonymizedAt: now.toISOString(), visitsKept: ids.length };
+    await tx.$executeRaw`DELETE FROM verification_code c USING appointment a, location l
+          WHERE c.appointment_id = a.id AND ${expired} AND lower(c.email) = lower(${email})`;
+    // Literal equality: "_" and "%" in an email must never match another person's hold.
+    await tx.$executeRaw`UPDATE appointment a SET hold_contact = NULL FROM location l
+          WHERE ${expired} AND lower(a.hold_contact->>'email') = lower(${email})`;
+    await tx.waitlistEntry.updateMany({
+      where,
+      data: { name: ANONYMIZED_NAME, email: ANONYMIZED_EMAIL, phone: null },
     });
+  }
+
+  /**
+   * The answers kept for a day for repeated requests hold the contact too. The rows stay, so
+   * a late repeat still does nothing twice; it gets an empty answer.
+   */
+  private async emptyReplies(tx: Prisma.TransactionClient, ids: string[]): Promise<void> {
+    await tx.$executeRaw`UPDATE idempotency_key SET response_body = 'null'::jsonb
+      WHERE response_body->>'id' = ANY(${ids})
+         OR response_body->'appointment'->>'id' = ANY(${ids})`;
   }
 
   private async redactNotifications(
@@ -553,7 +584,7 @@ export class CustomerPrivacyService {
   }
 
   private async ownersClient(
-    m: MembershipContext,
+    m: Pick<MembershipContext, 'organizationId' | 'role'>,
     customerId: string,
     db: Prisma.TransactionClient = this.prisma,
   ) {

@@ -235,7 +235,7 @@ export function ShippingSettingsCard({
           <Switch
             trackColor={{ true: colors.accent, false: colors.line }}
             ios_backgroundColor={colors.line}
-            thumbColor={colors.card}
+            thumbColor={checked ? colors.onAccent : colors.knob}
             style={switchTouchTarget}
             accessibilityLabel={toggleError ? s.enable + '. ' + toggleError : s.enable}
             value={checked}
@@ -299,7 +299,7 @@ export function ShippingSettingsCard({
         />
       )}
       {showDetails && saved && (
-        <Text role="status" accessibilityLiveRegion="polite">
+        <Text style={{ color: colors.text }} role="status" accessibilityLiveRegion="polite">
           {t.salon.saved}
         </Text>
       )}
@@ -324,7 +324,7 @@ function ShippingField({
 }) {
   return (
     <>
-      <Text>{label}</Text>
+      <Text style={{ color: colors.text }}>{label}</Text>
       <FormField
         accessibilityLabel={label}
         value={value}

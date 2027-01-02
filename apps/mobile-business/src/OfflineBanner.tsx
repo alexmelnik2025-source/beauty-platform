@@ -1,7 +1,8 @@
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import type { Dictionary } from './i18n';
 import type { BusinessNetwork } from './network';
 import { Pressable, colors } from './ui';
+import { themedStyles } from './theme';
 
 export function OfflineBanner({
   notice,
@@ -38,7 +39,7 @@ export function OfflineBanner({
     </View>
   );
 }
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   card: {
     padding: 14,
     gap: 8,
@@ -50,7 +51,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 16, fontWeight: '700', color: colors.ink },
   retry: {
     borderRadius: 999,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
     alignSelf: 'flex-start',
     maxWidth: '100%',
     justifyContent: 'center',
@@ -58,6 +59,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 8,
   },
-  retryText: { textAlign: 'center', color: colors.card, fontSize: 16, fontWeight: '700' },
+  retryText: { textAlign: 'center', color: colors.onAccent, fontSize: 16, fontWeight: '700' },
   hint: { fontSize: 14, color: colors.muted },
-});
+}));

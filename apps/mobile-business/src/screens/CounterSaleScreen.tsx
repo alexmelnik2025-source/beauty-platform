@@ -1,12 +1,7 @@
+import { usPhone } from '../phone';
+import { clockText } from '../american';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import {
-  BackHandler,
-  type ScrollViewInstance,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { BackHandler, type ScrollViewInstance, Text, TextInput, View } from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -42,19 +37,24 @@ import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
 import { screenRead } from '../network';
 import { pluralForm } from '../plural';
+import { taxOf } from '../salesTax';
 import { useTabPage } from '../tabPage';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { CounterProductList, saleStyles } from './CounterProductList';
 import { counterSaleWords, productCount } from './counterSaleWords';
 import { LoadingSkeleton, withNetworkTimeout } from './HistoryScreen';
 import { invalidateSaleStock } from './ProductSalesSection';
+import { offeredMethods } from '../payment';
 import type { SalonChoice } from './SalonsScreen';
+import { salesTaxWords } from './salesTaxWords';
+import { taxLabel } from './taxLines';
 import { useCounterProducts } from './useCounterProducts';
 import { VisitActionLayout } from './VisitActionLayout';
 import { VisitCorrectionDialog } from './VisitCards';
+import { themedStyles } from '../theme';
 
 type Step = 'products' | 'buyer' | 'payment' | 'done' | 'cancelled';
-const METHODS = ['cash', 'card', 'blik'] as const;
+const ALL_METHODS = ['cash', 'card', 'blik'] as const;
 
 /**
  * "Sprzedaż": products, who buys (a specialist always says it), the payment and the result.
@@ -294,6 +294,9 @@ export function CounterSaleScreen(props: {
                   }
                 />
               ))}
+              {sold!.salesTaxGrosze ? (
+                <SaleLine label={salesTaxWords[locale].title} value={money(sold!.salesTaxGrosze)} />
+              ) : null}
             </Card>
           </>
         )}
@@ -347,8 +350,13 @@ export function CounterSaleScreen(props: {
 
   if (step === 'payment') {
     const onBill = method === 'onBill';
+    // On the bill of a visit the tax is counted with the whole bill, at its checkout.
+    const percent = onBill ? undefined : products?.salesTaxPercent;
+    const tax = percent === undefined ? 0 : taxOf(total.amountGrosze, percent);
+    const toPay = total.amountGrosze + tax;
+    const ways = offeredMethods(ALL_METHODS);
     const choices: PayChoice[] =
-      buyer.kind === 'visit' && buyer.onBill ? ['onBill', ...METHODS] : [...METHODS];
+      buyer.kind === 'visit' && buyer.onBill ? ['onBill', ...ways] : ways;
     return (
       <VisitActionLayout
         contentStyle={saleStyles.screen}
@@ -356,12 +364,23 @@ export function CounterSaleScreen(props: {
         scrollableAction
         action={
           <Button
-            label={fill(onBill ? w.addToBill : w.sell, { amount: money(total.amountGrosze) })}
+            label={fill(onBill ? w.addToBill : w.sell, { amount: money(toPay) })}
             disabled={!method || lines.length === 0}
             busy={busy}
             onPress={() => {
               if (method)
-                return send(submission(saleBody(lines, buyer, method, sellerId, manages)));
+                return send(
+                  submission(
+                    saleBody(
+                      lines,
+                      buyer,
+                      method,
+                      sellerId,
+                      manages,
+                      percent === undefined ? undefined : toPay,
+                    ),
+                  ),
+                );
             }}
           />
         }
@@ -377,8 +396,11 @@ export function CounterSaleScreen(props: {
               value={money(totalGrosze)}
             />
           ))}
-          {lines.length > 1 ? (
-            <SaleLine label={w.total} value={money(total.amountGrosze)} strong />
+          {percent && tax ? (
+            <SaleLine label={taxLabel(percent, locale)} value={money(tax)} />
+          ) : null}
+          {lines.length > 1 || tax ? (
+            <SaleLine label={w.total} value={money(toPay)} strong />
           ) : null}
           {manages && !props.buyer ? (
             <Pressable
@@ -627,7 +649,7 @@ function BuyerStep(props: {
               mark={clientInitials(visit.name)}
               title={visit.name}
               hint={[
-                timeIn(visit.start, props.timeZone),
+                clockText(timeIn(visit.start, props.timeZone)),
                 visit.serviceName,
                 ...(props.manages ? [visit.staffName] : []),
               ].join(' · ')}
@@ -670,7 +692,7 @@ function BuyerStep(props: {
               key={client.id}
               mark={clientInitials(client.name)}
               title={client.name}
-              hint={client.phone ?? ''}
+              hint={usPhone(client.phone ?? '')}
               onPress={() => onChoose(foundBuyer(client, visits ?? []))}
             />
           ))}
@@ -790,7 +812,7 @@ export function BackLink({ label, onPress }: { label: string; onPress: () => voi
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   back: { alignSelf: 'flex-start', justifyContent: 'center' },
   backText: { fontSize: 16, fontWeight: '600', color: colors.ink },
   text: { fontSize: 16, color: colors.ink },
@@ -816,8 +838,8 @@ const styles = StyleSheet.create({
   },
   sign: { fontSize: 20, fontWeight: '700', color: colors.ink },
   count: { minWidth: 20, textAlign: 'center', fontSize: 18, fontWeight: '700', color: colors.ink },
-  on: { backgroundColor: colors.ink, borderColor: colors.ink },
-  onText: { color: colors.card },
+  on: { backgroundColor: colors.accent, borderColor: colors.accent },
+  onText: { color: colors.onAccent },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     justifyContent: 'center',
@@ -831,8 +853,8 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 15, fontWeight: '600', color: colors.ink },
   note: { borderRadius: 14, padding: 14, gap: 2, backgroundColor: colors.soft },
   noteTitle: { fontSize: 15, fontWeight: '700', color: colors.ink },
-  good: { backgroundColor: '#e7f3e8' },
-  goodText: { color: '#1f5e24', fontSize: 15 },
+  good: { backgroundColor: colors.successSurface },
+  goodText: { color: colors.successText, fontSize: 15 },
   methods: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   method: {
     flexGrow: 1,
@@ -878,13 +900,13 @@ const styles = StyleSheet.create({
     width: 66,
     height: 66,
     borderRadius: 33,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkMark: { color: colors.card, fontSize: 30, fontWeight: '700' },
+  checkMark: { color: colors.onAccent, fontSize: 30, fontWeight: '700' },
   doneTitle: { fontSize: 26, fontWeight: '700', color: colors.ink, textAlign: 'center' },
   center: { textAlign: 'center', marginBottom: 8 },
   cancel: { alignItems: 'center', justifyContent: 'center', minHeight: 48 },
   cancelText: { color: colors.danger, fontSize: 16, fontWeight: '600' },
-});
+}));

@@ -116,6 +116,17 @@ export const clientLoyaltyCardSchema = z.strictObject({
         'one is also in the fields of the card itself',
     ),
   tier: loyaltyTierStatusSchema.nullable().describe('My tier in this salon; null = no tiers'),
+  tiers: z
+    .array(
+      z.strictObject({
+        name: z.string(),
+        threshold: z.number().int().describe('Visits or hundredths of `tier.currency`'),
+        discountPercent: z.number().int(),
+        bonusTenths: z.number().int().describe('10 = ×1, 15 = ×1.5'),
+      }),
+    )
+    .optional()
+    .describe('Every tier of the salon, the lowest first; empty = no tiers'),
   bonuses: z
     .array(
       z.strictObject({

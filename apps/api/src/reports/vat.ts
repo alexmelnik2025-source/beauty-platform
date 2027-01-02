@@ -41,13 +41,16 @@ function dayRules(settings?: Settings) {
 export type DayRules = ReturnType<typeof dayRules>;
 export type VatHistory = (date: string) => DayRules;
 
-/** The VAT rules of a salon by its local day; without any row prices are taken in full. */
+/**
+ * The VAT rules of a salon by its local day; without any row prices are taken in full. In the USA
+ * there is none, even if the salon set it before it moved there.
+ */
 export async function vatHistory(
   db: Pick<Prisma.TransactionClient, 'vatSetting'>,
   locationId: string,
 ): Promise<VatHistory> {
   const rows = await db.vatSetting.findMany({
-    where: { locationId },
+    where: { locationId, location: { country: { not: 'US' } } },
     orderBy: { fromDate: 'desc' },
   });
   const days = rows.map((row) => ({

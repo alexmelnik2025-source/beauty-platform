@@ -1,3 +1,4 @@
+import { rebookWords } from '../../mobile-client/src/screens/rebookWords';
 import { waitlistWords } from '../../mobile-client/src/screens/waitlistWords';
 import { windowControls } from './waitlist-window-controls';
 import { openClientTab } from './client-tabs';
@@ -281,8 +282,8 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
     await page.getByRole('tab', { name: visitCopy[locale].pastTab, exact: true }).click();
     await row.click();
     const stars = page.getByRole('radiogroup', { name: t.review.rating });
-    await button(t.review.send).click();
-    await expect(stars).toHaveAttribute('aria-invalid', 'true');
+    await expect(stars).toBeVisible();
+    await expect(button(t.review.send)).toHaveCount(0);
     for (const n of [1, 2, 3, 4, 5]) {
       const star = stars.getByRole('radio', {
         name: fill(t.review.outOf, { n: String(n) }),
@@ -294,7 +295,8 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
       await expect(stars.getByRole('radio', { checked: true })).toHaveCount(1);
     }
 
-    await button(t.visit.bookAgain).click();
+    await expectTarget(button(rebookWords[locale].other));
+    await button(rebookWords[locale].other).click();
     await button(t.waitlist.open).click();
     const hours = windowControls(page, locale);
     await expectFits(page.getByText(waitlistWords[locale].toggle, { exact: true }));

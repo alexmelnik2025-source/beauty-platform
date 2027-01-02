@@ -1,20 +1,15 @@
+import { phoneExample } from '../american';
 import { memo, useState } from 'react';
 import { chipStyles } from './chipStyles';
 import { FormField } from '../formFields';
-import {
-  Platform,
-  StyleSheet,
-  Text,
-  View,
-  useWindowDimensions,
-  type LayoutChangeEvent,
-} from 'react-native';
+import { Platform, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { CLIENT_LANGUAGES, type ContactsForm } from '../clientContacts';
 import type { Dictionary } from '../i18n';
 import { LANGUAGE_NAMES } from '../i18n';
 import type { ClientProblem } from '../newVisit';
 import { dialForTimeZone } from '../phone';
 import { colors, Pressable } from '../ui';
+import { themedStyles } from '../theme';
 
 // Browser text autosizing changes the rendered line height without changing fontScale.
 // Measure a single line once per screen, not once per list item.
@@ -63,7 +58,7 @@ export const ClientContactsFields = memo(function ClientContactsFields(props: {
               ? key === 'name'
                 ? k.badName
                 : key === 'phone'
-                  ? k.badPhone
+                  ? phoneExample(k.badPhone)
                   : k.badEmail
               : undefined
         }
@@ -114,7 +109,7 @@ export const ClientContactsFields = memo(function ClientContactsFields(props: {
                 onPress={() => onChange({ ...form, locale: code })}
                 style={[styles.chip, on && styles.chipOn]}
               >
-                <Text style={[styles.chipText, on && { color: colors.card }]}>{name}</Text>
+                <Text style={[styles.chipText, on && { color: colors.onAccent }]}>{name}</Text>
               </Pressable>
             );
           })}
@@ -124,7 +119,7 @@ export const ClientContactsFields = memo(function ClientContactsFields(props: {
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   field: { gap: 4, marginBottom: 10 },
   label: { fontSize: 12, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
@@ -146,6 +141,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { ...chipStyles.label, fontSize: 15, color: colors.ink },
-});
+}));

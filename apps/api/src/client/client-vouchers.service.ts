@@ -4,6 +4,7 @@ import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal, localToday } from '../scheduling/time';
 import { toClientOrder } from '../vouchers/voucher-orders.service';
+import { neverExpires } from '../vouchers/us-gift-cards';
 import { dateString, statusOf } from '../vouchers/vouchers.service';
 import type {
   AddClientVoucherInput,
@@ -14,7 +15,7 @@ import type {
 import type { ClientAuth } from './client.service';
 
 const include = {
-  location: { select: { name: true, currency: true, timezone: true } },
+  location: { select: { name: true, currency: true, timezone: true, country: true } },
   order: true,
   uses: {
     where: { undoneAt: null },
@@ -45,6 +46,7 @@ function toClient(v: Loaded, { email, personId }: ClientAuth): ClientVoucher {
     balanceGrosze: v.balanceGrosze,
     currency: v.location.currency,
     validUntil: v.validUntil ? dateString(v.validUntil) : null,
+    ...(neverExpires(v.location) && { neverExpires: true as const }),
     status,
     soldDate: instantToLocal(v.createdAt.getTime(), timezone).date,
     orderId: bought ? order.id : null,
@@ -60,6 +62,7 @@ function toClient(v: Loaded, { email, personId }: ClientAuth): ClientVoucher {
         date: instantToLocal(u.createdAt.getTime(), timezone).date,
         amountGrosze: u.amountGrosze,
         serviceName: mine ? u.appointment!.service.name : null,
+        ...(u.cashOut && { cashOut: true as const }),
       };
     }),
   };

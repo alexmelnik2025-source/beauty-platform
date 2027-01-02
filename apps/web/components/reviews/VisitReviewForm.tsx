@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
+import { salonTag } from '@/lib/us';
 import type { VisitReview } from '@/lib/types';
 import { FieldError } from '../ui';
 import { SalonReply } from './SalonReply';
@@ -23,7 +24,16 @@ function problemPathOf(err: unknown): 'rating' | 'text' | null {
   return null;
 }
 
-export function VisitReviewForm({ endpoint, staffName }: { endpoint: string; staffName: string }) {
+export function VisitReviewForm({
+  endpoint,
+  staffName,
+  timeZone,
+}: {
+  endpoint: string;
+  staffName: string;
+  /** The salon's: the date reads the American way in the USA. */
+  timeZone: string;
+}) {
   const { t, locale } = useI18n();
   const [state, setState] = useState<VisitReview | null>(null);
   const [editing, setEditing] = useState(false);
@@ -81,7 +91,7 @@ export function VisitReviewForm({ endpoint, staffName }: { endpoint: string; sta
   if (!state || (!state.canReview && !state.review)) return null;
 
   const until = state.reviewUntil
-    ? new Intl.DateTimeFormat(LOCALE_TAGS[locale], { day: 'numeric', month: 'long' }).format(
+    ? new Intl.DateTimeFormat(salonTag(locale, timeZone), { day: 'numeric', month: 'long' }).format(
         new Date(state.reviewUntil),
       )
     : null;

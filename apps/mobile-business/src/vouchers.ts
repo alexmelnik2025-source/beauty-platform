@@ -9,6 +9,7 @@ import { addDays, dayTitle, formatPrice, type DayLocale } from './day';
 import { errorText } from './errors';
 import { fill, type Dictionary } from './i18n';
 import { parseTip, tipInput } from './tip';
+import { usCardWords } from './usGiftCards';
 
 /** Task 492: the errors of "Bony podarunkowe" in the person's language; the rest as usual. */
 export function voucherErrorText(error: unknown, t: Dictionary): string {
@@ -25,6 +26,10 @@ export function voucherErrorText(error: unknown, t: Dictionary): string {
         return v.errorVisitNotPayable;
       case 'VISIT_COVERED':
         return v.visitCovered;
+      case 'VOUCHER_BALANCE_CHANGED':
+      case 'VOUCHER_CASH_OUT_LIMIT':
+      case 'VOUCHER_CASHED_OUT':
+        return t.checkout.voucherChanged;
       case 'VOUCHER_DATE_PAST':
         return v.errorDatePast;
       case 'NOT_FOUND':
@@ -73,20 +78,25 @@ function isVoucherDay(value: unknown): value is string {
   return typeof value === 'string' && !!value && parseValidUntil(value) === value;
 }
 
-function voucherExpiry(value: string | null, t: Dictionary, locale: DayLocale): string {
+function voucherExpiry(
+  { validUntil: value, neverExpires }: Pick<GiftVoucher, 'validUntil' | 'neverExpires'>,
+  t: Dictionary,
+  locale: DayLocale,
+): string {
+  if (neverExpires) return usCardWords[locale].noExpiration;
   if (value === null) return t.vouchers.noEnd;
   return isVoucherDay(value) ? fill(t.vouchers.validUntil, { date: dayTitle(value, locale) }) : '—';
 }
 
 /** "Zostało 80,00 zł z 200,00 zł · Ważny do piątek, 31 grudnia" (or "Bez terminu ważności"). */
 export function voucherLine(
-  voucher: Pick<GiftVoucher, 'balanceGrosze' | 'amountGrosze' | 'validUntil'>,
+  voucher: Pick<GiftVoucher, 'balanceGrosze' | 'amountGrosze' | 'validUntil' | 'neverExpires'>,
   t: Dictionary,
   currency: string,
   locale: DayLocale,
 ): string {
   const left = voucherBalance(voucher, t, currency, locale);
-  return `${left} · ${voucherExpiry(voucher.validUntil, t, locale)}`;
+  return `${left} · ${voucherExpiry(voucher, t, locale)}`;
 }
 
 /** Task 501: may be used now and ends by `until` (30 days from the salon's today, from the API). */
@@ -169,7 +179,7 @@ export function printedCode(code: string): string {
 export function voucherText(
   voucher: Pick<
     GiftVoucher,
-    'code' | 'amountGrosze' | 'balanceGrosze' | 'recipient' | 'validUntil'
+    'code' | 'amountGrosze' | 'balanceGrosze' | 'recipient' | 'validUntil' | 'neverExpires'
   >,
   salonName: string,
   t: Dictionary,
@@ -186,7 +196,7 @@ export function voucherText(
       : voucherBalance(voucher, t, currency, locale),
     ...(voucher.recipient ? [fill(v.forWhom, { name: voucher.recipient })] : []),
     fill(v.shareCode, { code: printedCode(voucher.code) }),
-    voucherExpiry(voucher.validUntil, t, locale),
+    voucherExpiry(voucher, t, locale),
     ...(checkUrl ? [fill(v.shareCheck, { url: checkUrl })] : []),
   ].join('\n');
 }
@@ -285,6 +295,7 @@ export function hasCounterPayment(uses: GiftVoucherDetails['uses'], attempt: Cou
       isNewId(use.id, prior) &&
       !use.undoneDate &&
       !use.appointmentId &&
+      !use.cashOut &&
       use.amountGrosze === attempt.amountGrosze,
   );
 }
@@ -331,7 +342,10 @@ export function paymentListed(uses: GiftVoucherDetails['uses'], attempt: Voucher
   const prior = new Set(attempt.priorIds);
   return uses.some(
     (use) =>
-      isNewId(use.id, prior) && !use.appointmentId && use.amountGrosze === attempt.amountGrosze,
+      isNewId(use.id, prior) &&
+      !use.appointmentId &&
+      !use.cashOut &&
+      use.amountGrosze === attempt.amountGrosze,
   );
 }
 

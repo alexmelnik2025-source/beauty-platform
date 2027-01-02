@@ -60,6 +60,19 @@ export function voucherFromPush(data: unknown): boolean {
   );
 }
 
+/** "Somebody is free" for a search that had found nobody: the push opens that search. */
+export function searchAlertFromPush(data: unknown): string | null {
+  if (
+    !data ||
+    typeof data !== 'object' ||
+    !('type' in data) ||
+    data.type !== 'search_alert' ||
+    !('searchAlertId' in data)
+  )
+    return null;
+  return typeof data.searchAlertId === 'string' ? data.searchAlertId.trim() || null : null;
+}
+
 export function useClientPush(
   api: ClientApi,
   personId: string | null,
@@ -68,6 +81,7 @@ export function useClientPush(
   openOffer: (id: string) => void,
   openBonuses: (organizationId: string) => void = () => undefined,
   openVouchers: () => void = () => undefined,
+  openSearch: (alertId: string) => void = () => undefined,
 ) {
   const [device, setDevice] = useState<{ personId: string; token: string } | null>(null);
   const prompted = useRef(false);
@@ -76,6 +90,7 @@ export function useClientPush(
   const showOffer = useEffectEvent(openOffer);
   const showBonuses = useEffectEvent(openBonuses);
   const showVouchers = useEffectEvent(openVouchers);
+  const showSearch = useEffectEvent(openSearch);
   const labels = useEffectEvent(() => DICTIONARIES[locale].visits);
 
   useEffect(() => {
@@ -111,7 +126,9 @@ export function useClientPush(
         const appointment = appointmentFromPush(request.content.data);
         const entry = waitlistEntryFromPush(request.content.data);
         const gift = bonusesFromPush(request.content.data);
+        const search = searchAlertFromPush(request.content.data);
         if (entry) showOffer(entry);
+        else if (search) showSearch(search);
         else if (gift !== null) showBonuses(gift);
         else if (voucherFromPush(request.content.data)) showVouchers();
         else if (appointment) openVisit(appointment);

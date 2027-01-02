@@ -1,7 +1,7 @@
 'use client';
 
 import { can } from '@/lib/access';
-import { useSession } from '../Session';
+import { useSession, useSalonTag } from '../Session';
 import {
   isOpenOrder,
   ShippingOrderRow,
@@ -11,7 +11,7 @@ import {
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { formatDay, formatPrice } from '@/lib/time';
 import type { ShopOrders } from '@/lib/types';
 import { ErrorBox, FieldError, Spinner } from '../ui';
@@ -53,7 +53,7 @@ export function ShopOrdersSection({ base }: { base: string }) {
   const visibleShipping = showShipping
     ? (shipping?.filter((r) => isOpenOrder(r) === (tab === 'open')) ?? [])
     : [];
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
   const [data, setData] = useState<ShopOrders | null>(null);
   const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);

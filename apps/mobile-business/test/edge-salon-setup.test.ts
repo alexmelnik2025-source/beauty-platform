@@ -22,6 +22,7 @@ const salon: Location = {
   addressLine: 'ul. Krótka 1',
   city: 'Łódź',
   postalCode: '90-001',
+  state: null,
   country: 'PL',
   timezone: 'Europe/Warsaw',
   currency: 'PLN',

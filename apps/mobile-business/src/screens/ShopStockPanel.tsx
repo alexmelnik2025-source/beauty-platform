@@ -162,7 +162,11 @@ function ProductStock({ api, salon, productId, t, locale, onReload }: StockProps
               <Button label={t.retry} onPress={guard(panel.retry)} disabled={state.busy} />
             </>
           )}
-          {state.busy && <Text role="status">{t.loading}</Text>}
+          {state.busy && (
+            <Text style={{ color: colors.text }} role="status">
+              {t.loading}
+            </Text>
+          )}
           {panel.rows.map(({ text, label, action }, index) => (
             <View key={index} style={{ gap: 4 }}>
               {text && <Text style={{ color: colors.ink, fontSize: 15 }}>{text}</Text>}
@@ -183,10 +187,10 @@ function ProductStock({ api, salon, productId, t, locale, onReload }: StockProps
           ))}
           {state.editor && (
             <>
-              <Text>{panel.context}</Text>
+              <Text style={{ color: colors.text }}>{panel.context}</Text>
               {panel.inputs.map(({ field, label, error, value, update }) => (
                 <View key={field}>
-                  <Text>{label}</Text>
+                  <Text style={{ color: colors.text }}>{label}</Text>
                   <FormField
                     accessibilityLabel={label}
                     value={value}

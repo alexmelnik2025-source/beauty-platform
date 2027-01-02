@@ -25,6 +25,7 @@ function appointment(id: string, hour: number): ClientAppointment {
       slug: 'studio',
       addressLine: '',
       postalCode: '',
+      state: null,
       city: '',
       phone: null,
     },

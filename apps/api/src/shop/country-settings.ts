@@ -172,3 +172,10 @@ export async function requirePurchaseMarket(db: Prisma.TransactionClient, locati
 export async function requireSalonSaleMarket(db: Prisma.TransactionClient, locationId: string) {
   return required(await salonSaleMarket(db, locationId));
 }
+
+/** "TX": every address in the USA has its state, no other address does. */
+export function salonState(country: string, state: string | null | undefined): string | null {
+  if (country !== 'US') return null;
+  if (!state) throw invalid('state', 'Choose the state');
+  return state;
+}

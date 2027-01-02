@@ -2,12 +2,13 @@ import { useRef, useState, type ReactNode } from 'react';
 import { calendarErrorText, useI18n } from '@/lib/i18n';
 import { minutesToClock } from '@/lib/time';
 import styles from './calendar-tools.module.css';
+import { useClock } from '../Session';
 
 export function ResizableItem({
   start,
   end,
-  startLabel = minutesToClock(start),
-  endLabel = minutesToClock,
+  startLabel,
+  endLabel: endText,
   normalizeEnd,
   minEnd,
   maxEnd,
@@ -37,6 +38,8 @@ export function ResizableItem({
   children: (end: number, height: number) => ReactNode;
 }) {
   const { t } = useI18n();
+  const clock = useClock();
+  const endLabel = endText ?? ((minute: number) => clock(minutesToClock(minute)));
   const [preview, setPreview] = useState<number | null>(null);
   const [error, setError] = useState('');
   const pending = useRef(false);
@@ -123,7 +126,7 @@ export function ResizableItem({
       )}
       {preview !== null && (
         <output className={styles.feedback} style={{ top: top + height }}>
-          {startLabel}–{endLabel(shown)}
+          {startLabel ?? clock(minutesToClock(start))}–{endLabel(shown)}
         </output>
       )}
       {error && (

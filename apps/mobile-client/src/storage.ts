@@ -1,7 +1,9 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import type { Locale, TokenStore } from './api';
+import type { SearchSubject } from './offers';
 import { parseRecent, type RecentSalon } from './recent';
+import { parseHistory } from './searchHistory';
 
 const KEY = 'beauty.client.session';
 
@@ -107,6 +109,39 @@ export const recentSalonsStore = {
   // Automatic history updates are best effort. Explicit clears need confirmation.
   set: (list: RecentSalon[]) => writeRecent(list).catch(() => undefined),
   clear: () => writeRecent([]),
+};
+
+const SEARCHES_KEY = 'beauty.search.history';
+let searchWrite = Promise.resolve();
+
+async function writeSearches(list: SearchSubject[]) {
+  const value = JSON.stringify(list);
+  if (Platform.OS === 'web') {
+    globalThis.localStorage.setItem(SEARCHES_KEY, value);
+    return;
+  }
+  const write = searchWrite.then(() => SecureStore.setItemAsync(SEARCHES_KEY, value));
+  searchWrite = write.catch(() => undefined);
+  await write;
+}
+
+/** "Ostatnie wyszukiwania": what was looked for on this phone (nothing is sent). */
+export const searchHistoryStore = {
+  async get(): Promise<SearchSubject[]> {
+    try {
+      if (Platform.OS !== 'web') await searchWrite;
+      return parseHistory(
+        Platform.OS === 'web'
+          ? globalThis.localStorage?.getItem(SEARCHES_KEY)
+          : await SecureStore.getItemAsync(SEARCHES_KEY),
+      );
+    } catch {
+      return [];
+    }
+  },
+  // Remembering is best effort. An explicit "Clear" needs confirmation.
+  set: (list: SearchSubject[]) => writeSearches(list).catch(() => undefined),
+  clear: () => writeSearches([]),
 };
 
 export const bookingRulesStore = {

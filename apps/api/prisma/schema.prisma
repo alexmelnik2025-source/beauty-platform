@@ -113,6 +113,31 @@ enum Specialty {
   @@map("specialty")
 }
 
+/// What a specialist is good at: a short fixed list the salon marks (owner 02.01.2027). A mark is
+/// the salon's word; without it the search never says a specialist has the skill.
+enum Skill {
+  curly_hair
+  long_hair
+  fade
+  beard_styling
+  kids
+  blonde
+  grey_coverage
+  nail_art
+  sensitive_skin
+
+  @@map("skill")
+}
+
+/// "Powiadom mnie" for a search that found nobody: one message, then the alert is over.
+enum SearchAlertStatus {
+  waiting
+  notified
+  cancelled
+
+  @@map("search_alert_status")
+}
+
 enum MembershipRole {
   owner
   manager
@@ -440,6 +465,7 @@ model Organization {
   loyaltyProgram  LoyaltyProgram?
   referralSettings ReferralSettings?
   referralCodes   ReferralCode[]
+  bookingBans     BookingBan[]
 
   @@map("organization")
 }
@@ -723,6 +749,8 @@ model Location {
   currency                    String            @default("PLN") @db.Char(3)
   addressLine                 String            @map("address_line")
   city                        String
+  /// "TX" in the USA, null elsewhere.
+  state                       String?           @db.Char(2)
   postalCode                  String            @map("postal_code")
   latitude                    Float?
   longitude                   Float?
@@ -772,6 +800,9 @@ model Location {
   askNote                     Boolean           @default(true) @map("ask_note")
   /// Languages the salon speaks with clients, in the order chosen by the salon.
   languages                   Language[]        @default([])
+  /// The salon's brand colour on its page and in the booking, one of BRAND_COLORS ("#A72B61");
+  /// null = black, as without a brand colour.
+  brandColor                  String?           @map("brand_color")
   /// Shown on the booking page under the salon name: what the salon is about.
   description                 String?
   /// Booking terms (regulamin) in Markdown, written by the salon. Required to switch online booking on.
@@ -784,6 +815,8 @@ model Location {
   updatedAt                   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   organization        Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  bookingAttempts     BookingAttempt[]
+  bookingFunnel       BookingFunnelDay[]
   memberships         MembershipLocation[]
   sellerLocations     SellerLocation[]
   services            Service[]
@@ -804,6 +837,7 @@ model Location {
   reviews             VisitReview[]
   tillCloses          TillClose[]
   vatSettings         VatSetting[]
+  salesTaxSettings    SalesTaxSetting[]
   tillCardCounts      TillCardCount[]
   tillMovements       TillMovement[]
   products            Product[]
@@ -820,6 +854,7 @@ model Location {
 
   @@unique([organizationId, id])
   @@index([organizationId])
+  @@index([latitude, longitude])
   @@map("location")
 }
 
@@ -866,6 +901,7 @@ model Service {
   examples     Photo[]           @relation("ExampleService")
   loyaltyRules LoyaltyEarnRule[]
   waitlist     WaitlistEntry[]
+  searchAlerts SearchAlertOffer[]
 
   @@index([locationId])
   @@index([categoryId])
@@ -907,6 +943,13 @@ model StaffMember {
   specialties               Specialty[] @default([])
   /// The salon's own words when the list has nothing that fits, e.g. "Trycholog".
   customSpecialty           String?     @map("custom_specialty")
+  /// Marked by the salon, e.g. curly hair; shown to clients and searched by.
+  skills                    Skill[]     @default([])
+  /// Owner 02.01.2027: the end of this specialist's link ("gestalt / nazar"), made from the name
+  /// once; a new name does not change it. Null only for rows an older server wrote.
+  handle                    String?     @db.VarChar(40)
+  /// Handles this specialist had before: their links keep working and nobody else gets them.
+  oldHandles                String[]    @default([]) @map("old_handles")
   /// Task 373: "Prowizja" — the specialist's share of what their paid visits brought, in tenths
   /// of a percent (455 = 45.5%); null = the salon has not set it. Set by owners and managers only.
   commissionPermille        Int?        @map("commission_permille")
@@ -932,8 +975,11 @@ model StaffMember {
   reviews      VisitReview[]
   photo        Photo?
   monthlyGoal  StaffMonthlyGoal?
+  favoriteOf   ClientFavoriteStaff[]
+  searchAlerts SearchAlertOffer[]
 
   @@unique([locationId, userId])
+  @@unique([locationId, handle])
   @@index([locationId])
   @@map("staff_member")
 }
@@ -1230,6 +1276,12 @@ model Appointment {
   splitCashGrosze        Int               @default(0) @map("split_cash_grosze")
   tipMethod              PaymentMethod?    @map("tip_method")
   tipPaidOut             Boolean           @default(false) @map("tip_paid_out")
+  /// US sales tax taken with the payment, on top of the price; not a part of the revenue. The
+  /// rates are those it was counted with (see SalesTaxSetting); null = not paid, or not in the US.
+  serviceTaxGrosze       Int               @default(0) @map("service_tax_grosze")
+  productTaxGrosze       Int               @default(0) @map("product_tax_grosze")
+  serviceTaxRate         Int?              @map("service_tax_rate")
+  productTaxRate         Int?              @map("product_tax_rate")
 
   wishDrinkId         String?           @map("wish_drink_id") @db.Uuid
   wishDrinkName       String?           @map("wish_drink_name") @db.VarChar(30)
@@ -1252,6 +1304,8 @@ model Appointment {
   blockedUntil        DateTime          @map("blocked_until") @db.Timestamptz(3)
   holdExpiresAt       DateTime?         @map("hold_expires_at") @db.Timestamptz(3)
   holdTokenHash       String?           @unique @map("hold_token_hash")
+  /// How many times the client asked for more time to finish booking (at most MAX_HOLD_EXTENSIONS).
+  holdExtensions      Int               @default(0) @map("hold_extensions")
   /// Contact details entered during a hold, before the email is confirmed.
   holdContact         Json?             @map("hold_contact")
   /// Language of the client's emails.
@@ -1355,6 +1409,66 @@ model Appointment {
   @@index([status, holdExpiresAt])
   @@index([status, endAt])
   @@map("appointment")
+}
+
+/// Owner 02.01.2027, the booking funnel: one attempt to book, under a random id made for it alone,
+/// only so that no step is counted twice. Nothing about the person or the device. It is added to
+/// BookingFunnelDay and deleted a few hours after the last step, a day after the first at most.
+model BookingAttempt {
+  id          String   @id @db.Uuid
+  locationId  String   @map("location_id") @db.Uuid
+  /// The salon's local day of the first step.
+  day         DateTime @db.Date
+  /// app | web
+  source      String   @db.VarChar(3)
+  /// The client has been to this salon before; null = not known.
+  returning   Boolean?
+  /// Bits of booking-funnel.ts.
+  steps       Int      @default(0)
+  timeLost    Int      @default(0) @map("time_lost")
+  holdExpired Int      @default(0) @map("hold_expired")
+  /// The time held right now; emptied as soon as it is booked, given back or over, so that no
+  /// attempt points at a visit.
+  holdId      String?  @unique @map("hold_id") @db.Uuid
+  /// First step to booked.
+  seconds     Int?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz(3)
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@index([locationId])
+  @@index([updatedAt])
+  @@map("booking_attempt")
+}
+
+/// The booking funnel: sums of one salon and day. Only numbers.
+model BookingFunnelDay {
+  locationId     String   @map("location_id") @db.Uuid
+  day            DateTime @db.Date
+  /// app | web
+  source         String   @db.VarChar(3)
+  /// new | returning | unknown
+  audience       String   @db.VarChar(9)
+  salonOpened    Int      @default(0) @map("salon_opened")
+  started        Int      @default(0)
+  timesShown     Int      @default(0) @map("times_shown")
+  noTimes        Int      @default(0) @map("no_times")
+  timeChosen     Int      @default(0) @map("time_chosen")
+  detailsOpened  Int      @default(0) @map("details_opened")
+  codeSent       Int      @default(0) @map("code_sent")
+  codeRight      Int      @default(0) @map("code_right")
+  booked         Int      @default(0)
+  timeLost       Int      @default(0) @map("time_lost")
+  holdExpired    Int      @default(0) @map("hold_expired")
+  /// All booked attempts together, first step to booked.
+  bookingSeconds BigInt   @default(0) @map("booking_seconds")
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@id([locationId, day, source, audience])
+  @@index([day])
+  @@map("booking_funnel_day")
 }
 
 /// Full history of an appointment: who changed what and when.
@@ -1482,6 +1596,8 @@ model Person {
   orders      ClientOrder[]
   sessions    ClientSession[]
   favorites   ClientFavorite[]
+  favoriteStaff ClientFavoriteStaff[]
+  searchAlerts  SearchAlert[]
   market      ClientMarket?
   basket      MarketBasket?
   pushDevices ClientPushDevice[]
@@ -1623,6 +1739,62 @@ model ClientFavorite {
   @@id([personId, locationId])
   @@index([locationId])
   @@map("client_favorite")
+}
+
+/// Favourite specialists of a client (owner 02.01.2027), also before any visit. Salons never see it.
+model ClientFavoriteStaff {
+  personId  String   @map("person_id") @db.Uuid
+  staffId   String   @map("staff_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  person Person      @relation(fields: [personId], references: [id], onDelete: Cascade)
+  staff  StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@id([personId, staffId])
+  @@index([staffId])
+  @@map("client_favorite_staff")
+}
+
+/// A search that found nobody free: the client is told once when a time appears. The client's own
+/// place is never kept: `offers` are the specialists and services that met every other condition.
+model SearchAlert {
+  id         String            @id @default(uuid(7)) @db.Uuid
+  personId   String            @map("person_id") @db.Uuid
+  /// The conditions as the search takes them, without the place.
+  conditions Json
+  /// The day searched, in each salon's time zone.
+  date       DateTime          @db.Date
+  locale     Locale            @default(pl)
+  status     SearchAlertStatus @default(waiting)
+  /// When the free times were last looked at: only what changed since then is looked at again.
+  checkedAt  DateTime          @default(now()) @map("checked_at") @db.Timestamptz(3)
+  /// The searched hours are over everywhere.
+  expiresAt  DateTime          @map("expires_at") @db.Timestamptz(3)
+  notifiedAt DateTime?         @map("notified_at") @db.Timestamptz(3)
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  person Person             @relation(fields: [personId], references: [id], onDelete: Cascade)
+  offers SearchAlertOffer[]
+
+  @@index([personId])
+  @@index([status, checkedAt])
+  @@index([expiresAt])
+  @@map("search_alert")
+}
+
+model SearchAlertOffer {
+  alertId   String @map("alert_id") @db.Uuid
+  staffId   String @map("staff_id") @db.Uuid
+  serviceId String @map("service_id") @db.Uuid
+
+  alert   SearchAlert @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  staff   StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  service Service     @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@id([alertId, staffId, serviceId])
+  @@index([staffId])
+  @@index([serviceId])
+  @@map("search_alert_offer")
 }
 
 /// One-time 6-digit sign-in code for the client app. Only the hash is stored.
@@ -1837,6 +2009,8 @@ model LoyaltyTier {
   /// Visits or hundredths of the currency, by the program's tierBasis; 0 = everyone.
   threshold       Int
   discountPercent Int      @default(0) @map("discount_percent")
+  /// Owner 16.12.2026: more bonuses in this tier, in tenths: 10 = ×1 … 30 = ×3 (CHECK constraint).
+  bonusTenths     Int      @default(10) @map("bonus_tenths")
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   program LoyaltyProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
@@ -2009,6 +2183,22 @@ enum CancellationGuardAction {
   @@map("cancellation_guard_action")
 }
 
+/// The salon's ban on online booking of a client who deleted their account. `mark` is an HMAC of the
+/// e-mail within this organization; no name, no phone and nothing that leads to the erased card.
+model BookingBan {
+  organizationId String            @map("organization_id") @db.Uuid
+  mark           String            @db.Char(64)
+  rule           CustomerGuardRule
+  /// The day only. Deleted after 24 months.
+  since          DateTime          @db.Date
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, mark])
+  @@index([since])
+  @@map("booking_ban")
+}
+
 /// Task Q9: "Zasady dla klienta" — what the salon decided for one client.
 enum CustomerGuardRule {
   /// The salon's cancellation guard decides (the default).
@@ -2157,6 +2347,21 @@ model VatSetting {
   @@map("vat_setting")
 }
 
+/// Sales tax of a salon in the USA, from a local day on. Rates are in thousandths of a percent
+/// (8.875 % = 8875). Without a row both are 0.
+model SalesTaxSetting {
+  locationId  String   @map("location_id") @db.Uuid
+  fromDate    DateTime @map("from_date") @db.Date
+  serviceRate Int      @map("service_rate")
+  productRate Int      @map("product_rate")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@id([locationId, fromDate])
+  @@map("sales_tax_setting")
+}
+
 /// Task 232: "Zamknij kasę" — the cash the owner or a manager counted in the till at the end of
 /// a day, beside what the visits paid in cash that day should have brought. One per salon day;
 /// counting again replaces it. Only a note — no payment systems.
@@ -2201,6 +2406,9 @@ model TillMovement {
   tipAppointmentId String?          @map("tip_appointment_id") @db.Uuid
   tipStaffId       String?          @map("tip_staff_id") @db.Uuid
   tipStaffName     String?          @map("tip_staff_name")
+  /// The rest of a gift voucher given to the client in cash (USA), or that cash put back.
+  voucherUseId     String?          @map("voucher_use_id") @db.Uuid
+  voucherCode      String?          @map("voucher_code")
 
   id              String           @id @default(uuid(7)) @db.Uuid
   locationId      String           @map("location_id") @db.Uuid
@@ -2618,6 +2826,9 @@ model CounterSale {
   createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   cancelledAt       DateTime?     @map("cancelled_at") @db.Timestamptz(3)
   cancelledByUserId String?       @map("cancelled_by_user_id") @db.Uuid
+  /// US sales tax taken on top of the products, with its rate; null = not in the US.
+  productTaxGrosze  Int           @default(0) @map("product_tax_grosze")
+  productTaxRate    Int?          @map("product_tax_rate")
 
   location Location      @relation(fields: [locationId], references: [id], onDelete: Cascade)
   customer Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
@@ -2813,6 +3024,8 @@ model GiftVoucherOrder {
 /// Task 490: one payment with a gift voucher.
 model GiftVoucherUse {
   checkout        Boolean @default(false)
+  /// The rest given to the client in cash from the till (USA): it paid for nothing.
+  cashOut         Boolean @default(false) @map("cash_out")
   id              String    @id @default(uuid(7)) @db.Uuid
   voucherId       String    @map("voucher_id") @db.Uuid
   amountGrosze    Int       @map("amount_grosze")
@@ -3033,8 +3246,13 @@ model ShopOrder {
   shippingCurrency String?       @map("shipping_currency")
   shippingGrosze Int             @map("shipping_grosze")
   totalGrosze    Int             @map("total_grosze")
+  /// US sales tax taken on top of totalGrosze when the order was collected at the salon.
+  productTaxGrosze Int           @default(0) @map("product_tax_grosze")
+  productTaxRate   Int?          @map("product_tax_rate")
   carrier        String?
   trackingNumber String?         @map("tracking_number")
+  /// Null for orders sent before this time was kept and for pickups.
+  shippedAt      DateTime?       @map("shipped_at") @db.Timestamptz(3)
   deliveredAt    DateTime?       @map("delivered_at") @db.Timestamptz(3)
   /// Null also for orders cancelled before this time was kept.
   cancelledAt    DateTime?       @map("cancelled_at") @db.Timestamptz(3)

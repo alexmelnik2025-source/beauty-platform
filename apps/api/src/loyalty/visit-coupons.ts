@@ -98,6 +98,8 @@ export interface CouponVisit {
   promoDiscountGrosze?: number;
   id: string;
   organizationId: string;
+  /** The branch's. */
+  currency: string;
   serviceId: string;
   customerId: string | null;
   priceGrosze: number;
@@ -151,6 +153,15 @@ function couponAccount(customerId: string, organizationId: string) {
 }
 
 /**
+ * A coupon bought with bonuses works only where those bonuses do: at branches of its currency.
+ * A gift (cost 0) works in every branch.
+ */
+const boughtElsewhere = (
+  visit: Pick<CouponVisit, 'currency'>,
+  coupon: Pick<LoyaltyCoupon, 'cost'> & { account: { currency: string } },
+) => coupon.cost > 0 && coupon.account.currency !== visit.currency;
+
+/**
  * Coupons on visits. Every change runs inside the caller's transaction, together with the
  * visit's version check, so a coupon is never used twice and a visit's discount always
  * equals the sum of its coupons (the database checks the discount stays within the price).
@@ -160,7 +171,7 @@ export class VisitCoupons {
   /** The client's coupon (by id or by the code they show), in this salon only. */
   async findForVisit(
     tx: Prisma.TransactionClient,
-    visit: Pick<CouponVisit, 'organizationId' | 'customerId'>,
+    visit: Pick<CouponVisit, 'organizationId' | 'customerId' | 'currency'>,
     ref: { couponId?: string; code?: string },
   ): Promise<LoyaltyCoupon> {
     if (!visit.customerId) throw notFound('Coupon');
@@ -170,8 +181,10 @@ export class VisitCoupons {
         // Another client's coupon (or another salon's) is "not found".
         account: couponAccount(visit.customerId, visit.organizationId),
       },
+      include: { account: { select: { currency: true } } },
     });
     if (!coupon) throw notFound('Coupon');
+    if (boughtElsewhere(visit, coupon)) throw couponError('NOT_FOR_SERVICE');
     return coupon;
   }
 
@@ -201,6 +214,7 @@ export class VisitCoupons {
             status: 'active',
             account: couponAccount(visit.customerId, visit.organizationId),
           },
+          include: { account: { select: { currency: true } } },
           orderBy: [{ expiresAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
           take: 50,
         })
@@ -217,7 +231,9 @@ export class VisitCoupons {
         discountGrosze: showPrices ? (c.discountGrosze ?? 0) : null,
       })),
       available: unused.map((c) => {
-        const { discountGrosze, problem } = couponDiscount(rules, visit, c, applied);
+        const { discountGrosze, problem } = boughtElsewhere(visit, c)
+          ? { discountGrosze: 0, problem: 'NOT_FOR_SERVICE' as const }
+          : couponDiscount(rules, visit, c, applied);
         return {
           ...visitCouponFields(c),
           expiresAt: c.expiresAt?.toISOString() ?? null,
@@ -275,7 +291,7 @@ export class VisitCoupons {
       include: { tiers: true },
     });
     if (!program?.enabled) return null;
-    const status = await tierStatus(db, program, visit.customerId, now);
+    const status = await tierStatus(db, program, visit.customerId, now, visit.currency);
     const current = status?.current;
     if (!current || current.discountPercent <= 0) return null;
     const { discountGrosze, problem } = couponDiscount(
@@ -294,7 +310,8 @@ export class VisitCoupons {
       now,
     );
     return {
-      ...current,
+      name: current.name,
+      discountPercent: current.discountPercent,
       discountGrosze,
       applied: false,
       problem: problem === 'NOT_COMBINABLE' || problem === 'NO_DISCOUNT' ? problem : null,

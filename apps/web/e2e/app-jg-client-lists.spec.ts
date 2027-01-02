@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { SHOP_CATEGORIES } from '../../mobile-client/src/shop';
 import { serveApp } from './mobile-app';
+import { mockSalonNames, searchFor } from './salon-search';
 
 test.use({ viewport: { width: 390, height: 844 }, locale: 'pl' });
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -97,6 +98,7 @@ test('browse, scroll and filter 300 salons', async ({ page }) => {
       },
     });
   });
+  await mockSalonNames(page);
   await page.clock.install();
   await page.goto(app.url);
   await page.getByRole('button', { name: homeWords('pl').search, exact: true }).click();
@@ -129,8 +131,7 @@ test('browse, scroll and filter 300 salons', async ({ page }) => {
   await page.getByRole('button', { name: catalogFilters['pl'].showResults }).click();
   await expect(page.getByRole('article', { name: 'JG Salon 2', exact: true })).toBeVisible();
   await expect(page.getByRole('article', { name: 'JG Salon 1', exact: true })).toHaveCount(0);
-  await page.getByRole('searchbox', { name: pl.catalog.search }).fill('Salon 298');
-  await page.clock.fastForward(350);
+  await searchFor(page.getByRole('searchbox', { name: pl.catalog.search }), 'Salon 298');
   await expect(page.getByRole('article')).toHaveCount(1);
   await expect(page.getByRole('article')).toHaveAccessibleName('JG Salon 298');
 });

@@ -1,3 +1,4 @@
+import { lookWords } from '../src/locales/lookWords';
 import { act, createElement, type ComponentProps, type ReactNode } from 'react';
 import { StyleSheet, type TextProps, type ViewProps } from 'react-native';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -145,7 +146,13 @@ it('removes owner actions when switching to a specialist and respects partial gr
 
   await show('staff', false, { viewOwnEarnings: true });
   expect(labels().sort()).toEqual(
-    [t.notifications.open, t.reports.open, t.reviews.open, t.vouchers.open].sort(),
+    [
+      t.notifications.open,
+      t.reports.open,
+      t.reviews.open,
+      t.vouchers.open,
+      lookWords.en.look,
+    ].sort(),
   );
   row(t.reports.open).onPress();
   expect(open).toHaveBeenCalledWith('reports');

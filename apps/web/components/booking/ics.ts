@@ -1,4 +1,5 @@
 import type { PublicAppointment } from '@/lib/types';
+import { addressText } from '@/lib/us';
 
 const stamp = (iso: string) => iso.replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 const escape = (text: string) => text.replace(/[\\,;]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
@@ -8,14 +9,14 @@ export function downloadIcs(a: PublicAppointment): void {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//GESTALT//Booking//EN',
+    'PRODID:-//VIBNI//Booking//EN',
     'BEGIN:VEVENT',
     `UID:${a.id}@beauty-platform`,
     `DTSTAMP:${stamp(new Date().toISOString())}`,
     `DTSTART:${stamp(a.start)}`,
     `DTEND:${stamp(a.end)}`,
     `SUMMARY:${escape(`${a.service.name} — ${a.salon.name}`)}`,
-    `LOCATION:${escape(`${a.salon.addressLine}, ${a.salon.postalCode} ${a.salon.city}`)}`,
+    `LOCATION:${escape(addressText(a.salon))}`,
     `DESCRIPTION:${escape(a.staff.displayName)}`,
     'END:VEVENT',
     'END:VCALENDAR',

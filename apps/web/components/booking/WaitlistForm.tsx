@@ -5,6 +5,7 @@ import { api, ApiError } from '@/lib/api';
 import { errorText, useI18n } from '@/lib/i18n';
 import { CONTACT_ORDER, contactProblems, type ContactField } from '@/lib/contact-check';
 import type { WaitlistJoined } from '@/lib/types';
+import { clockText, salonTag } from '@/lib/us';
 import { FieldError } from '../ui';
 
 /**
@@ -66,12 +67,15 @@ export function WaitlistForm(props: {
   serviceId: string;
   staffId?: string;
   date: string;
+  /** The salon's: hours read "3:30 PM" in the USA; the API still gets "15:30". */
+  timeZone: string;
   name: string;
   email: string;
   /** Task Q8: the signed-in client's email (their own list; they confirm a held time there). */
   signedInAs?: string | null;
 }) {
   const { t, locale } = useI18n();
+  const tag = salonTag(locale, props.timeZone);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(props.name);
   const [email, setEmail] = useState(props.email);
@@ -243,7 +247,7 @@ export function WaitlistForm(props: {
             >
               {HOURS.slice(0, -1).map((h) => (
                 <option key={h} value={h}>
-                  {h}
+                  {clockText(h, tag)}
                 </option>
               ))}
             </select>
@@ -262,7 +266,7 @@ export function WaitlistForm(props: {
             >
               {HOURS.slice(1).map((h) => (
                 <option key={h} value={h}>
-                  {h}
+                  {clockText(h, tag)}
                 </option>
               ))}
             </select>

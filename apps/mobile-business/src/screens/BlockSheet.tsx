@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import { useRef, useState, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
@@ -11,6 +12,7 @@ import {
 import { CalendarTimePicker, TimeWheels } from '../CalendarTimePicker';
 import type { Dictionary } from '../i18n';
 import { colors, Pressable } from '../ui';
+import { themedStyles } from '../theme';
 
 export function BlockSheet({
   children,
@@ -101,13 +103,13 @@ export function BlockTimes({
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={label + ' · ' + value}
+        accessibilityLabel={label + ' · ' + clockText(value)}
         accessibilityState={{ expanded: !disabled && open === key, disabled }}
         disabled={disabled}
         onPress={() => setOpen(open === key ? null : key)}
         style={[styles.field, open === key && styles.active]}
       >
-        <Text style={styles.time}>{value}</Text>
+        <Text style={styles.time}>{clockText(value)}</Text>
       </Pressable>
     );
   }
@@ -129,7 +131,7 @@ export function BlockTimes({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   overlay: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
   sheet: {
     maxHeight: '90%',
@@ -156,7 +158,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     paddingVertical: 8,
   },
-  active: { borderWidth: 1, borderColor: colors.ink },
+  active: { borderWidth: 1, borderColor: colors.accent },
   time: {
     fontSize: 32,
     textAlign: 'center',
@@ -165,4 +167,4 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   dash: { color: colors.muted, fontSize: 20, textAlign: 'center' },
-});
+}));

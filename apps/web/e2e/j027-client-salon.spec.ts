@@ -185,7 +185,7 @@ test('J027: empty salon, then services, team, a past review and shop at 200%', a
     await expect(button('Zapisz się i odbierz: ' + name)).toBeEnabled();
     await button('‹ Wróć').click();
     await tab('Zespół').click();
-    await page.getByRole('button', { name: specialist }).click();
+    await page.getByRole('button', { name: specialist }).first().click();
     await expect(page.getByText('Wybierz usługę')).toBeVisible();
     await openLarge();
     await button('Konsultacja').click();

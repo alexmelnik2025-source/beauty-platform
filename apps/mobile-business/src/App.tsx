@@ -1,3 +1,4 @@
+import { showFor } from './american';
 import { preferenceWords } from './locales/preferenceWords';
 import { SalonCurrencyContext } from './useSalonCountries';
 import { OfflineBanner } from './OfflineBanner';
@@ -13,14 +14,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import {
-  ActivityIndicator,
-  AppState,
-  KeyboardAvoidingView,
-  Platform,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { ActivityIndicator, AppState, KeyboardAvoidingView, Platform, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError, BusinessApi, type Locale } from './api';
 import { samePermissions } from './rights';
@@ -38,8 +32,21 @@ import {
 } from './screens/NewSalonScreen';
 import { SalonsScreen, type SalonChoice } from './screens/SalonsScreen';
 import { SignInScreen } from './screens/SignInScreen';
-import { readLocale, saveLocale, tokenStore } from './storage';
+import {
+  readLocale,
+  readOpenTheme,
+  readTheme,
+  saveLocale,
+  saveOpenTheme,
+  saveTheme,
+  tokenStore,
+} from './storage';
+import { setTheme } from './colors';
+import { applyDeviceTheme } from './deviceTheme';
+import { ThemeContext } from './themeChoice';
+import type { ThemeName } from './palette';
 import { BusinessNetworkContext, Button, colors, ErrorText } from './ui';
+import { themedStyles } from './theme';
 
 type Salon = SalonChoice & {
   timeZone: string;
@@ -102,7 +109,37 @@ export default function App() {
       ),
     [network],
   );
+  // Before any word, time or price is read: a salon in the USA has its own way.
+  const open = stage.kind === 'day' ? stage.salon : undefined;
+  showFor(open?.timeZone ?? null, locale, open?.country);
   const t = DICTIONARIES[locale];
+  // Each person has their own colours on this device; nobody signed in — the usual ones.
+  const [chosenTheme, setChosenTheme] = useState<ThemeName>(readOpenTheme);
+  const [themeUnsaved, setThemeUnsaved] = useState(false);
+  const person = useRef<string | undefined>(undefined);
+  const signedOut = stage.kind === 'signIn';
+  const theme = signedOut ? 'Classic' : chosenTheme;
+  // Before any colour is read below.
+  setTheme(theme);
+  useLayoutEffect(() => applyDeviceTheme(colors.dark), [theme]);
+  useEffect(() => {
+    if (signedOut) void saveOpenTheme(null);
+  }, [signedOut]);
+  const themeChoice = useMemo(
+    () => ({
+      theme,
+      unsaved: themeUnsaved,
+      choose(next: ThemeName) {
+        setChosenTheme(next);
+        setThemeUnsaved(false);
+        const userId = person.current;
+        void (userId ? saveTheme(userId, next) : Promise.resolve(false)).then((saved) =>
+          setThemeUnsaved(!saved),
+        );
+      },
+    }),
+    [theme, themeUnsaved],
+  );
 
   const applyLocale = useCallback(
     (locale: Locale) => {
@@ -125,15 +162,15 @@ export default function App() {
     },
     [applyLocale],
   );
-  const updateCurrency = useCallback((locationId: string, currency: string) => {
+  const updateCurrency = useCallback((locationId: string, currency: string, country?: string) => {
     setStage((current) => {
       if (
         current.kind !== 'day' ||
         current.salon.locationId !== locationId ||
-        current.salon.currency === currency
+        (current.salon.currency === currency && current.salon.country === country)
       )
         return current;
-      const salon = { ...current.salon, currency };
+      const salon = { ...current.salon, currency, country };
       return {
         ...current,
         salon,
@@ -157,6 +194,11 @@ export default function App() {
         const me = await api.me();
         const choices: Salon[] = [];
         const userId = me.user?.id;
+        person.current = userId;
+        const own = userId ? await readTheme(userId) : 'Classic';
+        setThemeUnsaved(false);
+        setChosenTheme(own);
+        void saveOpenTheme(own);
         for (const org of me.organizations) {
           if (!org.id?.trim()) throw new Error('Missing organization id');
           for (const location of await api.locations(org.id)) {
@@ -175,6 +217,7 @@ export default function App() {
               locationName: location.name ?? '',
               city: location.city ?? '',
               currency: location.currency,
+              country: location.country,
               timeZone: location.timezone?.trim() || 'Europe/Warsaw',
               drafts,
             });
@@ -314,108 +357,114 @@ export default function App() {
   }, [start]);
 
   return (
-    <BusinessNetworkContext.Provider value={network}>
-      <SafeAreaProvider>
-        <KeyboardAvoidingView
-          style={styles.root}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          <SafeAreaView style={styles.root}>
-            <StatusBar style="dark" />
-            <View style={styles.content}>
-              <OfflineBanner t={t} notice={startupOffline ? { retry: start } : notice} />
-              {stage.kind === 'loading' ? (
-                notice ? null : (
-                  <ActivityIndicator
-                    style={{ marginTop: 80 }}
-                    color={colors.ink}
-                    accessibilityLabel={t.loading}
-                    accessibilityState={{ busy: true }}
+    <ThemeContext.Provider value={themeChoice}>
+      <BusinessNetworkContext.Provider value={network}>
+        <SafeAreaProvider>
+          <KeyboardAvoidingView
+            style={styles.root}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          >
+            <SafeAreaView style={styles.root}>
+              <StatusBar style={colors.dark ? 'light' : 'dark'} />
+              <View style={styles.content}>
+                <OfflineBanner t={t} notice={startupOffline ? { retry: start } : notice} />
+                {stage.kind === 'loading' ? (
+                  notice ? null : (
+                    <ActivityIndicator
+                      style={{ marginTop: 80 }}
+                      color={colors.ink}
+                      accessibilityLabel={t.loading}
+                      accessibilityState={{ busy: true }}
+                    />
+                  )
+                ) : stage.kind === 'failed' ? (
+                  stage.error instanceof OfflineError ? null : (
+                    <View style={{ padding: 24, gap: 16 }}>
+                      <ErrorText>{errorText(stage.error, t)}</ErrorText>
+                      <Button label={t.day.refresh} onPress={start} />
+                    </View>
+                  )
+                ) : stage.kind === 'signIn' ? (
+                  <SignInScreen
+                    api={api}
+                    t={t}
+                    locale={locale}
+                    offlineBanner={!!notice}
+                    failedLogout={stage.failedLogout}
+                    onLocale={chooseLocale}
+                    localeError={localeUnsaved ? preferenceWords[locale].language : undefined}
+                    onSignedIn={openFreshSalonList}
                   />
-                )
-              ) : stage.kind === 'failed' ? (
-                stage.error instanceof OfflineError ? null : (
-                  <View style={{ padding: 24, gap: 16 }}>
-                    <ErrorText>{errorText(stage.error, t)}</ErrorText>
-                    <Button label={t.day.refresh} onPress={start} />
-                  </View>
-                )
-              ) : stage.kind === 'signIn' ? (
-                <SignInScreen
-                  api={api}
-                  t={t}
-                  locale={locale}
-                  offlineBanner={!!notice}
-                  failedLogout={stage.failedLogout}
-                  onLocale={chooseLocale}
-                  localeError={localeUnsaved ? preferenceWords[locale].language : undefined}
-                  onSignedIn={openFreshSalonList}
-                />
-              ) : stage.kind === 'salons' ? (
-                <SalonsScreen
-                  t={t}
-                  choices={stage.choices}
-                  onSignOut={signOut}
-                  onCreate={() => setStage({ kind: 'newSalon', choices: stage.choices })}
-                  onChoose={(choice) => {
-                    const salon = stage.choices.find((item) => item === choice);
-                    if (salon) setStage({ kind: 'day', choices: stage.choices, salon });
-                  }}
-                />
-              ) : stage.kind === 'newSalon' ? (
-                <NewSalonScreen
-                  api={api}
-                  t={t}
-                  locale={locale}
-                  offlineBanner={!!notice}
-                  organizationAttempt={organizationAttempt}
-                  organization={pendingOrganization}
-                  onOrganizationCreated={setPendingOrganization}
-                  onCreated={openFreshSalonList}
-                  onBack={() => setStage({ kind: 'salons', choices: stage.choices })}
-                />
-              ) : (
-                <FormDrafts key={stage.accessVersion} store={stage.salon.drafts}>
-                  <CalendarNavigation timeZone={stage.salon.timeZone}>
-                    <SalonCurrencyContext.Provider value={updateCurrency}>
-                      <SettleGate
-                        t={t}
-                        locale={locale}
-                        salon={stage.salon}
-                        timeZone={stage.salon.timeZone}
-                        onChangeSalon={
-                          stage.choices.length > 1
-                            ? () => setStage({ kind: 'salons', choices: stage.choices })
-                            : undefined
-                        }
-                        onSignOut={signOut}
-                      >
-                        <DayScreen
-                          api={api}
+                ) : stage.kind === 'salons' ? (
+                  <SalonsScreen
+                    t={t}
+                    choices={stage.choices}
+                    onSignOut={signOut}
+                    onCreate={() => setStage({ kind: 'newSalon', choices: stage.choices })}
+                    onChoose={(choice) => {
+                      const salon = stage.choices.find((item) => item === choice);
+                      if (salon) setStage({ kind: 'day', choices: stage.choices, salon });
+                    }}
+                  />
+                ) : stage.kind === 'newSalon' ? (
+                  <NewSalonScreen
+                    api={api}
+                    t={t}
+                    locale={locale}
+                    offlineBanner={!!notice}
+                    organizationAttempt={organizationAttempt}
+                    organization={pendingOrganization}
+                    onOrganizationCreated={setPendingOrganization}
+                    onCreated={openFreshSalonList}
+                    onBack={() => setStage({ kind: 'salons', choices: stage.choices })}
+                  />
+                ) : (
+                  <FormDrafts key={stage.accessVersion} store={stage.salon.drafts}>
+                    <CalendarNavigation timeZone={stage.salon.timeZone}>
+                      <SalonCurrencyContext.Provider value={updateCurrency}>
+                        <SettleGate
                           t={t}
                           locale={locale}
                           salon={stage.salon}
                           timeZone={stage.salon.timeZone}
-                          canChangeSalon={stage.choices.length > 1}
-                          onChangeSalon={() => setStage({ kind: 'salons', choices: stage.choices })}
+                          onChangeSalon={
+                            stage.choices.length > 1
+                              ? () => setStage({ kind: 'salons', choices: stage.choices })
+                              : undefined
+                          }
                           onSignOut={signOut}
-                          onLocale={chooseLocale}
-                          localeError={localeUnsaved ? preferenceWords[locale].language : undefined}
-                        />
-                      </SettleGate>
-                    </SalonCurrencyContext.Provider>
-                  </CalendarNavigation>
-                </FormDrafts>
-              )}
-            </View>
-          </SafeAreaView>
-        </KeyboardAvoidingView>
-      </SafeAreaProvider>
-    </BusinessNetworkContext.Provider>
+                        >
+                          <DayScreen
+                            api={api}
+                            t={t}
+                            locale={locale}
+                            salon={stage.salon}
+                            timeZone={stage.salon.timeZone}
+                            canChangeSalon={stage.choices.length > 1}
+                            onChangeSalon={() =>
+                              setStage({ kind: 'salons', choices: stage.choices })
+                            }
+                            onSignOut={signOut}
+                            onLocale={chooseLocale}
+                            localeError={
+                              localeUnsaved ? preferenceWords[locale].language : undefined
+                            }
+                          />
+                        </SettleGate>
+                      </SalonCurrencyContext.Provider>
+                    </CalendarNavigation>
+                  </FormDrafts>
+                )}
+              </View>
+            </SafeAreaView>
+          </KeyboardAvoidingView>
+        </SafeAreaProvider>
+      </BusinessNetworkContext.Provider>
+    </ThemeContext.Provider>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   root: { flex: 1, backgroundColor: colors.background },
   content: { flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center' },
-});
+}));

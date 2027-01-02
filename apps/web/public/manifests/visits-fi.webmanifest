@@ -1,8 +1,8 @@
 {
   "id": "/c",
-  "name": "GESTALT · Omat varaukset",
+  "name": "VIBNI · Omat varaukset",
   "short_name": "Varaukset",
-  "description": "Varauksesi kaikissa kampaamoissa",
+  "description": "Varauksesi kaikissa salongeissa",
   "lang": "fi",
   "start_url": "/fi/c",
   "scope": "/",

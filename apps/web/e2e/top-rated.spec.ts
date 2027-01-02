@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { searchFor } from './salon-search';
 
 /**
  * Task 378: "Najlepiej oceniane" in the catalogue. Two salons of one owner: "Gwiazdy … Alfa"
@@ -211,15 +212,16 @@ test('"Najlepiej oceniane" puts the best stars first, on the site and in the cli
           timeout: 3_000,
         });
       }).toPass({ timeout: 20_000 });
-      await app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica').fill(PREFIX);
+      await searchFor(app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica'), PREFIX);
       const cards = app.getByRole('article', { name: new RegExp(`^${PREFIX}`) });
       await expect(cards).toHaveCount(2);
+      await searchFor(app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica'), '');
       await app.getByTestId('catalog-filters').click();
       const appChip = app.getByRole('button', { name: '★ Najlepiej oceniane', exact: true });
       await appChip.click();
 
       await expect(appChip).toHaveAttribute('aria-pressed', 'true');
-      await app.getByRole('button', { name: 'Pokaż wyniki' }).click();
+      await app.getByRole('button', { name: /^Pokaż wyniki/ }).click();
       await expect(cards.first()).toHaveAttribute('aria-label', `${PREFIX} Beta`);
       await shot(app, '378a-client-app-best-rated');
     } finally {

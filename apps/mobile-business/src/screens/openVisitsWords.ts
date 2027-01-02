@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 import type { Locale } from '../api';
 import type { PluralForm } from '../plural';
 
@@ -466,3 +467,16 @@ export const openVisitsWords: Record<Locale, Words> = {
     capped: 'Betöltve: {n} / {total}. A többi akkor jelenik meg, ha lezárja az újabb időpontokat.',
   },
 };
+
+speakAmerican(openVisitsWords, {
+  en: {
+    left: {
+      one: '{n} appointment left to check out.',
+      few: '{n} appointments left to check out.',
+      many: '{n} appointments left to check out.',
+      other: '{n} appointments left to check out.',
+    },
+    step: 'Appointment {n} of {total}',
+    capped: 'Loaded {n} of {total}. The rest will appear once you close newer appointments.',
+  },
+});

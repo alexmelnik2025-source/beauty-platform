@@ -175,7 +175,7 @@ test('salon pages are ready for search engines, the dashboard is not indexed', a
   const catalogue = await (
     await request.get('/pl/salons', { headers: { 'user-agent': CRAWLER } })
   ).text();
-  expect(catalogue).toContain('<title>Salony z rezerwacją online · GESTALT</title>');
+  expect(catalogue).toContain('<title>Salony z rezerwacją online · VIBNI</title>');
   expect(catalogue).toMatch(/<meta name="robots" content="index, follow"\/>/);
 
   // The dashboard's sign-in and an unknown salon are never indexed.

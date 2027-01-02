@@ -1,6 +1,8 @@
 import { mockBookingAccount } from './booking-account';
 import { expect, test, type Page } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
+import { bookVisit } from './booking-done-fixture';
+import { mockBookingSteps } from './booking-steps-fixture';
 import { serveApp } from './mobile-app';
 
 const service = 'Strzyżenie długich włosów z konsultacją i modelowaniem';
@@ -188,3 +190,109 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
     });
   });
 }
+
+test('the focus goes to the heading of the booked visit', async ({ page }) => {
+  await bookVisit(page, app.url);
+  await expect(page.getByRole('heading', { name: DICTIONARIES.pl.book.doneTitle })).toBeFocused();
+});
+
+for (const answer of ['extended', 'refused'] as const) {
+  test(`"2 minutes left. Extend?" in the booking: ${answer}`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    const b = DICTIONARIES.pl.book;
+    const { path, slot } = await mockBookingSteps(page);
+    const start = Date.parse('2027-01-12T07:00:00Z');
+    let now = start;
+    const at = async (minutes: number) => {
+      now = start + minutes * 60_000;
+      await page.clock.setFixedTime(now);
+    };
+    await at(0);
+    let requests = 0;
+    await page.route('**/v1/public/holds/nz/extend', (route) => {
+      requests += 1;
+      return answer === 'refused'
+        ? route.fulfill({ status: 409, json: { error: { code: 'HOLD_NOT_EXTENDABLE' } } })
+        : route.fulfill({
+            json: { expiresAt: new Date(now + 600_000).toISOString(), extensionsLeft: 9 },
+          });
+    });
+    await page.goto(app.url + path);
+    await page.getByRole('button', { name: /^Ola,/ }).click();
+    await page.getByRole('button', { name: slot.time, exact: true }).click();
+    await page.getByTestId('booking-step-footer').getByRole('button', { name: b.next }).click();
+    const name = page.getByLabel(b.name, { exact: true });
+    await name.fill('Anna');
+    const strip = page.getByTestId('hold-extend');
+    const extend = strip.getByRole('button', { name: b.extendHold, exact: true });
+    await at(7.5);
+    await page.waitForTimeout(1200);
+    await expect(strip).toHaveCount(0);
+    await at(8.1);
+    await expect(strip).toContainText(b.extendAsk);
+    await expect(extend).toBeInViewport({ ratio: 1 });
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue('Anna');
+    const status = page.getByRole('status').filter({ hasText: b.extendAsk });
+    await expect(status).toHaveCount(1);
+    await at(9.2);
+    await expect(strip).toContainText(b.extendAskLess);
+    await expect(status).toHaveCount(1);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0);
+    await extend.press('Enter');
+    await expect(extend).toHaveCount(0);
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue('Anna');
+    expect(requests).toBe(1);
+    if (answer === 'refused') {
+      await expect(strip).toContainText(b.extendRefused);
+      return;
+    }
+    await expect(strip).toHaveCount(0);
+    await at(11);
+    await page.waitForTimeout(1200);
+    await expect(page.getByText(b.HOLD_EXPIRED)).toHaveCount(0);
+    await at(17.5);
+    await expect(extend).toBeVisible();
+  });
+}
+
+test('the same time that cannot be held anew stays held, and the client is told', async ({
+  page,
+}) => {
+  const t = DICTIONARIES.pl;
+  const { path, slot } = await mockBookingSteps(page);
+  await page.route('**/v1/public/locations/studio-nz/holds', (route) =>
+    route.request().postDataJSON().releaseHoldToken
+      ? route.fulfill({
+          status: 409,
+          json: {
+            error: {
+              code: 'SLOT_TAKEN',
+              message: 'no longer',
+              details: [{ path: 'releaseHoldToken', message: 'HOLD_NOT_EXTENDABLE' }],
+            },
+          },
+        })
+      : route.fallback(),
+  );
+  // The app holds nothing anew for the same start; 15 minutes later is the same time as well.
+  const later = { ...slot, time: '11:15', start: slot.start.replace('T11:00', 'T11:15') };
+  await page.route('**/v1/public/locations/studio-nz/availability?*', (route) =>
+    route.fulfill({ json: { slots: [slot, later] } }),
+  );
+  await page.goto(app.url + path);
+  await page.getByRole('button', { name: /^Ola,/ }).click();
+  const time = page.getByRole('button', { name: slot.time, exact: true });
+  await time.click();
+  const next = page.getByTestId('booking-step-footer').getByRole('button', { name: t.book.next });
+  await next.click();
+  await page.getByRole('button', { name: t.visit.move, exact: true }).click();
+  await page.getByRole('button', { name: later.time, exact: true }).click();
+  await expect(page.getByTestId('booking-selection')).toContainText(slot.time);
+  await expect(page.getByText(t.book.extendRefused)).toBeVisible();
+  await expect(page.getByLabel(t.book.name, { exact: true })).toBeVisible();
+  await expect(next).toBeEnabled();
+});

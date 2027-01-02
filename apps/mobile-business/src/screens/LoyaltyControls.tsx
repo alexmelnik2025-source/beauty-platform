@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, View } from 'r
 import { FormScrollView } from '../FormScrollView';
 import { BusinessNetworkContext, Button, colors, ErrorText, Pressable } from '../ui';
 import { useInlineError } from './SalonDraft';
+import { themedStyles } from '../theme';
 
 export const LoyaltyCloseLabel = createContext<string | undefined>(undefined);
 
@@ -225,7 +226,7 @@ export function AddButton({
   );
 }
 
-export const styles = StyleSheet.create({
+export const styles = themedStyles(() => ({
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay },
   sheet: {
     backgroundColor: colors.card,
@@ -265,8 +266,8 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  black: { backgroundColor: colors.ink, borderColor: colors.ink },
-  white: { color: colors.card },
+  black: { backgroundColor: colors.accent, borderColor: colors.accent },
+  white: { color: colors.onAccent },
   section: { paddingEnd: 8, fontSize: 20, fontWeight: '800', color: colors.ink },
   caption: {
     fontSize: 13,
@@ -338,7 +339,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   info: { color: colors.success, fontSize: 15 },
-});
+}));
 
 export const CatalogChoice = memo(function CatalogChoice({
   id,

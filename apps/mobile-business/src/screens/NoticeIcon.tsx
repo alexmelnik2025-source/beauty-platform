@@ -1,8 +1,9 @@
 import { memo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { IconLines, type IconPath } from '../IconLines';
 import type { Notice } from '../notifications';
 import { colors } from '../ui';
+import { themedStyles } from '../theme';
 
 type Outline = {
   lines: IconPath[];
@@ -269,7 +270,7 @@ export const NoticeIcon = memo(function NoticeIcon({ type }: { type: Notice['typ
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   tile: {
     width: 38,
     height: 38,
@@ -279,4 +280,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   icon: { width: 22, height: 22 },
-});
+}));

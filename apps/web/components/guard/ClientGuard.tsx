@@ -1,10 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { useSession } from '@/components/Session';
+import { useSession, useSalonTag } from '@/components/Session';
 import { ErrorBox, FieldError } from '@/components/ui';
 import { api } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { currencySymbol, formatPrice } from '@/lib/time';
 import type { GuardedClient } from '@/lib/types';
 
@@ -17,8 +17,8 @@ import type { GuardedClient } from '@/lib/types';
  * the choice is always there. The rest is shown when the protection is on or there is history.
  */
 export function ClientGuard({ orgId, customerId }: { orgId: string; customerId: string }) {
-  const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const { t } = useI18n();
+  const tag = useSalonTag();
   const { location } = useSession();
   const url = `/v1/organizations/${orgId}/locations/${location.id}/cancellation-guard/clients/${customerId}`;
   const [guard, setGuard] = useState<GuardedClient | null>(null);

@@ -1,6 +1,8 @@
+import { cityLine } from '../american';
+import { usPhone } from '../phone';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
-import type { BusinessApi, LegalTemplates, Location, Organization } from '../api';
+import { Text, TextInput, View } from 'react-native';
+import type { BusinessApi, LegalTemplates, Locale, Location, Organization } from '../api';
 import { errorText } from '../errors';
 import { FormGroup, FormScrollView } from '../FormScrollView';
 import { fill, type Dictionary } from '../i18n';
@@ -8,10 +10,12 @@ import { legalBlocks, markValues } from '../legalText';
 import { LEGAL_KEYS, placeholders, type LegalKey } from '../salon';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { CompanyDetailsScreen } from './CompanyDetailsScreen';
+import { companyNumberWords } from './companyNumberWords';
 import { withNetworkTimeout } from './HistoryScreen';
 import { SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
 import { useSalonValue, type SalonDraft } from './SalonDraft';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 type Page = { kind: 'list' } | { kind: 'company' } | { kind: 'text' | 'edit'; key: LegalKey };
 
@@ -24,6 +28,7 @@ type Page = { kind: 'list' } | { kind: 'company' } | { kind: 'text' | 'edit'; ke
 export function LegalScreen(props: {
   api: BusinessApi;
   t: Dictionary;
+  locale: Locale;
   salon: SalonChoice;
   location: Location;
   draft: SalonDraft;
@@ -38,6 +43,8 @@ export function LegalScreen(props: {
   const { api, t, salon, location, draft, busy } = props;
   const w = t.settings.legal;
   const base = location.country === 'PL';
+  // Nothing ready is offered in the USA: the template is Polish law.
+  const template = location.country !== 'US';
   const values = useSalonValue(draft, () => draft.values);
   const [page, setPage] = useState<Page>({ kind: 'list' });
   const [templates, setTemplates] = useState<LegalTemplates | null>(null);
@@ -95,10 +102,11 @@ export function LegalScreen(props: {
       <CompanyDetailsScreen
         api={api}
         t={t}
+        locale={props.locale}
         orgId={salon.orgId}
         owner={salon.role === 'owner'}
         company={company}
-        noContact={!!templates?.missing.includes('{KONTAKT}')}
+        noContact={base && !!templates?.missing.includes('{KONTAKT}')}
         onSaved={(next) => {
           setCompany(next);
           void load();
@@ -111,6 +119,13 @@ export function LegalScreen(props: {
   const missing = templates?.missing ?? [];
   const titles = { bookingTerms: w.terms, privacyPolicy: w.privacy };
   const hints = { bookingTerms: w.termsHint, privacyPolicy: w.privacyHint };
+  const numbers = companyNumberWords[props.locale];
+  const companyHint =
+    !company || company.country === 'PL'
+      ? w.companyHint
+      : company.country === 'US'
+        ? numbers.hintEin
+        : numbers.hintVat;
   const shown = key ? values[key].trim() || (base ? (templates?.[key] ?? '') : '') : '';
   const own = key ? !!values[key].trim() : false;
   const notice = !props.blocked
@@ -128,8 +143,8 @@ export function LegalScreen(props: {
     company.nip,
     company.registryNumber && `KRS ${company.registryNumber}`,
     location.name,
-    `${location.addressLine}, ${location.postalCode} ${location.city}`,
-    location.phone,
+    `${location.addressLine}, ${cityLine(location)}`,
+    location.phone && usPhone(location.phone),
     location.email,
   ];
 
@@ -155,7 +170,7 @@ export function LegalScreen(props: {
             {notice}
           </Text>
         ) : null}
-        {!base ? (
+        {!base && template ? (
           <Text role="note" style={styles.note}>
             {t.salonCountry.polishText}
           </Text>
@@ -191,12 +206,13 @@ export function LegalScreen(props: {
                 );
               })}
             </Card>
-            {base ? (
+            {base || (company && company.country !== 'PL') ? (
               <Card>
                 <LegalRow
                   title={w.company}
-                  hint={w.companyHint}
-                  pill={!templates ? '' : missing.length ? w.fillIn : w.filled}
+                  hint={companyHint}
+                  // Only the Polish base texts need the details.
+                  pill={!base || !templates ? '' : missing.length ? w.fillIn : w.filled}
                   good={!missing.length}
                   disabled={!company}
                   onPress={() => setPage({ kind: 'company' })}
@@ -216,7 +232,7 @@ export function LegalScreen(props: {
             }}
             gaps={w.gaps}
             restore={
-              templates
+              templates && template
                 ? { label: base ? w.restore : t.salon.useTemplate, text: templates[key] }
                 : undefined
             }
@@ -374,7 +390,7 @@ function LegalRow(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, gap: 12 },
   hint: { fontSize: 15, color: colors.muted },
   info: { fontSize: 15, color: colors.ink },
@@ -420,4 +436,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     textAlignVertical: 'top',
   },
-});
+}));

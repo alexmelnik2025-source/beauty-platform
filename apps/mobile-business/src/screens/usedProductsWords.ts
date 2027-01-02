@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 import type { Locale } from '../api';
 
 export const usedProductsWords = {
@@ -242,3 +243,9 @@ export const usedProductsWords = {
     handed: 'Átadva',
   },
 } satisfies Record<Locale, Record<string, string>>;
+
+speakAmerican(usedProductsWords, {
+  en: {
+    hint: 'After the appointment, the client will see which products were used during the service and the app will suggest buying them from you.',
+  },
+});

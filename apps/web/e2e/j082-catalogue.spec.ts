@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { freshAddress } from './addresses';
 import {
@@ -12,11 +13,14 @@ import {
 } from './web-salon';
 
 /** J082: the catalogue of salons and its map. */
+// A city of their own: other tests' salons must not push these off the first page.
+const city = 'Mapowo' + randomUUID().slice(0, 8);
 let onMap: WebSalon;
 let noPlace: WebSalon;
 test.beforeAll(async ({ request }) => {
-  onMap = await createSalon(request, { latitude: 52.2, longitude: 21.01 });
+  onMap = await createSalon(request, { city, latitude: 52.2, longitude: 21.01 });
   await fillSalon(onMap);
+  await fillSalon(await createSalon(request, { city, latitude: 52.21, longitude: 21.02 }));
   // The longest address the API takes, no place on the map.
   noPlace = await createSalon(request, { addressLine: 'x'.repeat(200), city: 'y'.repeat(100) });
   await fillSalon(noPlace);
@@ -51,8 +55,8 @@ test('J082: search, map and an empty answer fit and speak one language', async (
 test('J082: "show on the map" shows the map on a phone, with the keyboard', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 740 });
   await page.goto('/pl/salons');
-  const found = page.waitForResponse((r) => r.url().includes('q=Barber'));
-  await page.locator('header input').first().fill('Barber Studio');
+  const found = page.waitForResponse((r) => r.url().includes('q=' + city));
+  await page.locator('header input').first().fill(city);
   await found;
   await expect(page.locator('.directory-list > li').nth(1)).toBeVisible();
   const show = page.locator('.directory-list').getByRole('button', { name: 'Pokaż na mapie' });

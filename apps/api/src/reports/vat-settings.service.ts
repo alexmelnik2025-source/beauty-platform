@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { localToday } from '../scheduling/time';
 import { permilleToPercent } from './commissions.service';
 import { percentSchema } from './reports.schemas';
+import { addsSalesTax, taxNotInCountry } from './sales-tax';
 import { BEGINNING } from './vat';
 
 const base = z.enum(['gross', 'net']);
@@ -114,6 +115,7 @@ export class VatSettingsService {
     input: VatSettingsInput,
   ): Promise<VatSettingsResponse> {
     const location = await this.location(m, locationId);
+    if (addsSalesTax(location)) throw taxNotInCountry();
     return this.prisma.$transaction(async (tx) => {
       // One change of a salon at a time.
       await tx.$queryRaw`SELECT id FROM location WHERE id = ${locationId}::uuid FOR NO KEY UPDATE`;

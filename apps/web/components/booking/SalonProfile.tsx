@@ -4,25 +4,22 @@ import { useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
 import { openStatus, openStatusText, salonNow } from '@/lib/open-status';
 import type { PublicLocation } from '@/lib/types';
+import { addressText, clockText, salonTag, weekDays, type SalonAddress } from '@/lib/us';
 
 /** Google Maps search for the salon's address; opens the maps app on phones. */
-export function mapLink(
-  salon: Pick<PublicLocation, 'addressLine' | 'postalCode' | 'city'>,
-): string {
-  const query = `${salon.addressLine}, ${salon.postalCode} ${salon.city}`;
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+export function mapLink(salon: SalonAddress): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addressText(salon))}`;
 }
 
 /**
  * Task 360: "Jak dojechać" — Google Maps directions to the salon (its app on phones, the site on a
  * computer); the salon's name goes with the address, so the maps find the right door.
  */
-export function directionsLink(
-  salon: Pick<PublicLocation, 'name' | 'addressLine' | 'postalCode' | 'city'>,
-): string {
-  const destination = [salon.name, salon.addressLine, `${salon.postalCode} ${salon.city}`.trim()]
-    .filter(Boolean)
-    .join(', ');
+export function directionsLink(salon: SalonAddress & { name: string }): string {
+  const address = salon.state
+    ? [addressText(salon)]
+    : [salon.addressLine, `${salon.postalCode ?? ''} ${salon.city}`.trim()];
+  const destination = [salon.name, ...address].filter(Boolean).join(', ');
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`;
 }
 
@@ -33,17 +30,21 @@ function useProfileLabels() {
     const name = t.weekdays[weekday - 1]!;
     return ['en', 'tr', 'de'].includes(locale) ? name : name.toLowerCase();
   };
-  return { t, dayName };
+  return { t, locale, dayName };
 }
 
 /** Map link, description and opening hours — inside the folded "O salonie" on the booking page. */
 export function SalonProfile({ salon }: { salon: PublicLocation }) {
-  const { t, dayName } = useProfileLabels();
-  const days = salon.openingHours ?? [];
+  const { t, locale, dayName } = useProfileLabels();
+  const tag = salonTag(locale, salon.timezone);
+  const order = weekDays(salon.timezone);
+  const days = [...(salon.openingHours ?? [])].sort(
+    (a, b) => order.indexOf(a.weekday) - order.indexOf(b.weekday),
+  );
   const { date, weekday: today } = useSalonNow(salon.timezone) ?? salonNow(salon.timezone);
   const hours = (intervals: { start: string; end: string }[]) =>
     intervals.length > 0
-      ? intervals.map((i) => `${i.start}–${i.end}`).join(', ')
+      ? intervals.map((i) => `${clockText(i.start, tag)}–${clockText(i.end, tag)}`).join(', ')
       : t.profile.closed;
   // Task 362: today's real hours (special days, vacations) instead of the weekly ones.
   const weeklyToday = days.find((d) => d.weekday === today);
@@ -99,13 +100,13 @@ function hasHours(salon: PublicLocation): boolean {
  * "O salonie" line, so the client sees it without opening the salon's details.
  */
 export function SalonOpenStatus({ salon }: { salon: PublicLocation }) {
-  const { t, dayName } = useProfileLabels();
+  const { t, locale, dayName } = useProfileLabels();
   const now = useSalonNow(salon.timezone);
   if (!hasHours(salon) || !now) return null;
   const status = openStatus(salon.todayHours ?? null, salon.openingHours ?? [], now);
   return (
     <span className="open-status small" data-open={status.kind === 'open' ? 'true' : 'false'}>
-      {openStatusText(status, t.profile, dayName)}
+      {openStatusText(status, t.profile, dayName, salonTag(locale, salon.timezone))}
     </span>
   );
 }

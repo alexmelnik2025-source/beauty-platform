@@ -1,3 +1,4 @@
+import { lookWords } from '../src/locales/lookWords';
 import React, { act, createElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { effectivePermissions } from '../../api/src/organizations/permissions';
@@ -68,6 +69,8 @@ const labels: Record<MenuDestination, string> = {
   history: t.history.open,
   messages: t.messages.open,
   settings: t.navigation.settings,
+  look: lookWords.pl.look,
+  brand: lookWords.pl.brand,
   orders: t.businessMenu.orders.title,
   profile: t.profile.open,
   changeSalon: t.changeSalon,
@@ -105,7 +108,13 @@ function checkMenu(role: Role, grants: Grants, rows: MenuDestination[]) {
       }),
     ),
   );
-  const expected: MenuDestination[] = ['bell', ...rows, 'profile', 'changeSalon'];
+  const expected: MenuDestination[] = [
+    'bell',
+    ...rows,
+    'profile',
+    ...(role === 'staff' ? (['look'] as const) : []),
+    'changeSalon',
+  ];
   expect(button.mock.calls.map(([p]) => p.accessibilityLabel)).toEqual(
     expected.map((id) => labels[id]),
   );
@@ -124,7 +133,8 @@ it.each(['owner', 'manager'] as const)(
       'team',
       'services',
       'guard',
-      ...(role === 'owner' ? (['history'] as const) : []),
+      ...(role === 'owner' ? (['history', 'brand'] as const) : []),
+      'look',
       'settings',
       'messages',
       'waitlist',
@@ -139,7 +149,7 @@ it.each(['owner', 'manager'] as const)(
 );
 
 it('leaves only common shortcuts for an unknown role without grants', () => {
-  checkMenu('unknown' as Role, {}, []);
+  checkMenu('unknown' as Role, {}, ['look']);
 });
 
 const personal: MenuDestination[] = ['myClients', 'myWaitlist', 'myLink', 'reviews', 'vouchers'];

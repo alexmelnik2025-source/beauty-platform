@@ -1,5 +1,5 @@
 import { memo, useMemo, useRef } from 'react';
-import { useWindowDimensions, StyleSheet, Text, View } from 'react-native';
+import { useWindowDimensions, Text, View } from 'react-native';
 import { timeDiscount } from '../DiscountedTime';
 import { useLargeText } from '../useLargeText';
 import type { Locale, Slot } from '../../api';
@@ -7,10 +7,12 @@ import { dayParts } from '../../booking';
 import { formatPrice } from '../../format';
 import type { Dictionary } from '../../i18n';
 import { colors, Pressable } from '../../ui';
+import { clockText } from '../../us';
+import { themedStyles, useBranded, useTheme } from '../../theme';
 
 // The same salon clock time can occur twice when daylight saving ends.
 // Only disambiguate those times, without converting to the phone's zone.
-export function slotLabels(slots: Slot[]) {
+export function slotLabels(slots: Slot[], show = (time: string) => time) {
   const seen = new Set<string>();
   const repeated = new Set<string>();
   for (const { time } of slots) {
@@ -18,11 +20,11 @@ export function slotLabels(slots: Slot[]) {
     seen.add(time);
   }
   return slots.map(({ time, start }) => {
-    if (!repeated.has(time)) return time;
+    if (!repeated.has(time)) return show(time);
     const instant = Date.parse(start);
     return Number.isFinite(instant)
-      ? time + ' · ' + new Date(instant).toISOString().slice(11, 16) + ' UTC'
-      : time;
+      ? show(time) + ' · ' + new Date(instant).toISOString().slice(11, 16) + ' UTC'
+      : show(time);
   });
 }
 
@@ -31,6 +33,7 @@ export const SlotList = memo(function SlotList({
   slotPrices,
   locale,
   currency,
+  timeZone,
   t,
   busy,
   holdingSlot,
@@ -40,11 +43,15 @@ export const SlotList = memo(function SlotList({
   slotPrices: Map<string, number>;
   locale: Locale;
   currency: string;
+  /** The salon's: times read "3:30 PM" in the USA. */
+  timeZone?: string;
   t: Dictionary;
   busy: boolean;
   holdingSlot: Slot | null;
   pickTime: (slot: Slot) => void;
 }) {
+  useTheme();
+  const styles = useBranded(sheet);
   const { fontScale } = useWindowDimensions();
   const large = useLargeText() || fontScale > 1.4;
   const lastTap = useRef<{ start: string; at: number } | null>(null);
@@ -61,8 +68,11 @@ export const SlotList = memo(function SlotList({
           (slot) => typeof slot?.start === 'string' && Number.isFinite(Date.parse(slot.start)),
         )
       : [];
-    return dayParts(valid).map((group) => ({ ...group, labels: slotLabels(group.slots) }));
-  }, [slots]);
+    return dayParts(valid).map((group) => ({
+      ...group,
+      labels: slotLabels(group.slots, (time) => clockText(time, locale, timeZone)),
+    }));
+  }, [slots, locale, timeZone]);
   return (
     <>
       {parts.map((p) => (
@@ -120,7 +130,7 @@ export const SlotList = memo(function SlotList({
   );
 });
 
-const styles = StyleSheet.create({
+const sheet = themedStyles(() => ({
   times: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 },
   slotCell: { width: '33.33%', minWidth: 92, maxWidth: '100%', paddingHorizontal: 2 },
   slot: {
@@ -133,7 +143,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   deal: { borderRadius: 12 },
-  selected: { backgroundColor: colors.ink, borderColor: colors.ink },
+  selected: { backgroundColor: colors.accent, borderColor: colors.accentEdge },
   disabled: { opacity: 0.6 },
   label: {
     maxWidth: '100%',
@@ -149,6 +159,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     textDecorationLine: 'line-through',
   },
-  active: { color: colors.card },
+  active: { color: colors.onAccent },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-});
+}));

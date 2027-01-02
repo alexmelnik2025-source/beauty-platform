@@ -4,6 +4,7 @@ import { BusinessApi } from '../src/api';
 import { businessMenuAccess } from '../src/businessMenu';
 import { periodDate } from '../src/reportCalendar';
 import { DICTIONARIES } from '../src/i18n';
+import { lookWords } from '../src/locales/lookWords';
 import { MenuBookingLink } from '../src/screens/BookingLinkScreen';
 import { BusinessMenu, type MenuDestination } from '../src/screens/BusinessMenu';
 import { ReportPeriodForm } from '../src/screens/ReportPeriodForm';
@@ -32,6 +33,7 @@ describe.each(['pl', 'en', 'uk', 'ru'] as const)('business screens (%s)', (local
     'team',
     'services',
     'guard',
+    'look',
     'settings',
     'messages',
     'waitlist',
@@ -49,6 +51,8 @@ describe.each(['pl', 'en', 'uk', 'ru'] as const)('business screens (%s)', (local
     services: t.services.open,
     guard: t.guard.open,
     history: t.history.open,
+    brand: lookWords[locale].brand,
+    look: lookWords[locale].look,
     settings: t.navigation.settings,
     messages: t.messages.open,
     waitlist: t.waitlist.title,
@@ -78,28 +82,28 @@ describe.each(['pl', 'en', 'uk', 'ru'] as const)('business screens (%s)', (local
       role: 'owner',
       profile: true,
       switchSalon: true,
-      rows: [...management, 'history', 'profile', 'changeSalon'],
+      rows: [...management, 'history', 'brand', 'profile', 'changeSalon'],
     },
     { role: 'manager', profile: false, switchSalon: false, rows: management },
     {
       role: 'staff',
       profile: true,
       switchSalon: false,
-      rows: ['schedule', ...own, 'reviews', 'vouchers', 'shop', 'profile'],
+      rows: ['schedule', ...own, 'reviews', 'vouchers', 'shop', 'look', 'profile'],
     },
     {
       role: 'staff',
       profile: false,
       switchSalon: true,
       permissions: { viewOwnEarnings: true },
-      rows: ['reviews', 'vouchers', 'reports', 'changeSalon'],
+      rows: ['reviews', 'vouchers', 'reports', 'look', 'changeSalon'],
     },
     {
       role: 'staff',
       profile: true,
       switchSalon: true,
       permissions: { frontDesk: true, manageServices: true },
-      rows: [...own, 'reviews', 'vouchers', 'shop', 'services', 'profile', 'changeSalon'],
+      rows: [...own, 'reviews', 'vouchers', 'shop', 'services', 'look', 'profile', 'changeSalon'],
     },
   ];
   it.each(scenarios)(

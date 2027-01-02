@@ -121,7 +121,11 @@ function VisitOffer({ api, orgId, locationId, id, t }: Props) {
     ) : null;
   if (alreadySent || state === 'sent')
     return (
-      <Text style={{ maxWidth: '100%' }} role="status" accessibilityLiveRegion="polite">
+      <Text
+        style={{ color: colors.text, maxWidth: '100%' }}
+        role="status"
+        accessibilityLiveRegion="polite"
+      >
         {words.sent}
       </Text>
     );

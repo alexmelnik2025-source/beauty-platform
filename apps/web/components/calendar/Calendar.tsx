@@ -13,7 +13,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { api, ApiError, apiResponse, newIdempotencyKey } from '@/lib/api';
-import { calendarErrorText, errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { calendarErrorText, errorText, fill, useI18n } from '@/lib/i18n';
 import {
   addDays,
   clockToMinutes,
@@ -34,7 +34,7 @@ import type {
   Staff,
   TimeBlock,
 } from '@/lib/types';
-import { useSession } from '../Session';
+import { useSession, useSalonTag, useClock } from '../Session';
 import { ErrorBox, initials, Sheet, Spinner } from '../ui';
 import { AppointmentSheet } from './AppointmentSheet';
 import { ReservationSheet } from './BlockSheet';
@@ -46,6 +46,7 @@ import { NewItemSheet, type NewItemDraft } from './NewItemSheet';
 import { TillReminder } from './TillReminder';
 import { SetupSteps } from './SetupSteps';
 import { TillStrip } from './TillStrip';
+import { isTwelveHour, weekStart } from '@/lib/us';
 
 const REFRESH_MS = 30_000;
 const HOUR_PX = 80;
@@ -64,13 +65,6 @@ interface Drag {
   /** The day of the column it would land in (another day in the week view, task 222). */
   date: string;
   minute: number;
-}
-
-/** Monday of the week that contains `date`. */
-function weekStart(date: string): string {
-  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
-  const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay() || 7;
-  return addDays(date, 1 - weekday);
 }
 
 /** Minutes of an ISO instant within the column's day (clipped to the day). */
@@ -107,8 +101,9 @@ function gridInstant(iso: string, date: string, minute: number, tz: string) {
 
 type CachedRange = { etag: string | null; data: CalendarData };
 export function Calendar() {
-  const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const { t } = useI18n();
+  const tag = useSalonTag();
+  const clock = useClock();
   const session = useSession();
   const { orgId, location } = session;
   const tz = location.timezone;
@@ -171,7 +166,8 @@ export function Calendar() {
   const canSeeTill = manager || session.permissions.viewOwnEarnings === true;
   const [now, setNow] = useState(() => Date.now());
   const today = todayIn(tz);
-  const monday = weekStart(date);
+  // The first day of the shown week: Monday; Sunday for a salon in the USA.
+  const monday = weekStart(date, tz);
   const week = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(monday, i)), [monday]);
   const ranges = useRef<{ visible: CachedRange; previous: CachedRange } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -496,7 +492,7 @@ export function Calendar() {
         : gridInstant(a.start, target.date, target.minute, tz);
       const local = toLocal(instant, tz);
       if (local.date !== target.date || local.minute !== target.minute) {
-        setMoved({ text: minutesToClock(target.minute) + ' · ' + t.visitProducts.moveBook });
+        setMoved({ text: clock(minutesToClock(target.minute)) + ' · ' + t.visitProducts.moveBook });
         return;
       }
       const saved = await reschedule(a.id, {
@@ -507,7 +503,7 @@ export function Calendar() {
       });
       await currentLoad.current(true);
       const staff = staffList.find((s) => s.id === target.staffId)?.displayName ?? '';
-      const time = `${minutesToClock(target.minute)}–${toLocal(instant + a.durationMinutes * MINUTE, tz).time}`;
+      const time = `${clock(minutesToClock(target.minute))}–${clock(toLocal(instant + a.durationMinutes * MINUTE, tz).time)}`;
       setMoved({
         text: fill(undo ? t.calendar.dropUndone : t.calendar.dropMoved, { time, staff }),
         undo: undo
@@ -549,6 +545,12 @@ export function Calendar() {
         tz,
       )
     : null;
+
+  /** "15:00" on the rail; the shorter "3 PM" in the USA. */
+  const railHour = (minute: number) => {
+    const time = minutesToClock(minute);
+    return isTwelveHour(tag) ? clock(time).replace(':00', '') : time;
+  };
 
   if (error && !data) {
     return (
@@ -763,7 +765,7 @@ export function Calendar() {
                       {mode === 'week' ? weekdayShort(day, tag) : s.displayName}
                       <small>
                         {hours.length
-                          ? hours.map((h) => `${h.start}–${h.end}`).join(', ')
+                          ? hours.map((h) => `${clock(h.start)}–${clock(h.end)}`).join(', ')
                           : t.calendar.dayOff}
                       </small>
                     </span>
@@ -774,7 +776,7 @@ export function Calendar() {
 
             <div className="rail" aria-hidden="true">
               {Array.from({ length: (view.endMin - view.startMin) / 60 }, (_, i) => (
-                <div key={i}>{minutesToClock(view.startMin + i * 60)}</div>
+                <div key={i}>{railHour(view.startMin + i * 60)}</div>
               ))}
             </div>
 
@@ -922,7 +924,7 @@ export function Calendar() {
                       const actualEnd = toLocal(a.end, tz);
                       const continues = actualEnd.date > day && actualEnd.minute !== 0;
                       const endLabel = (minute: number) =>
-                        minute === end ? actualEnd.time : minutesToClock(minute % DAY);
+                        clock(minute === end ? actualEnd.time : minutesToClock(minute % DAY));
                       return (
                         <ResizableItem
                           key={a.id}
@@ -930,7 +932,7 @@ export function Calendar() {
                           end={end}
                           minEnd={a.date < day ? 0 : (Math.floor(start / step) + 1) * step}
                           maxEnd={view.endMin}
-                          startLabel={a.time}
+                          startLabel={clock(a.time)}
                           endLabel={endLabel}
                           normalizeEnd={(minute) => {
                             if (minute === DAY) return DAY;
@@ -1004,7 +1006,7 @@ export function Calendar() {
                       }
                     >
                       <span className="t">
-                        {minutesToClock(ghost.minute)}–{ghostEnd.time}
+                        {clock(minutesToClock(ghost.minute))}–{clock(ghostEnd.time)}
                       </span>
                       <span className="n">{ghost.appointment.customer?.name ?? '—'}</span>
                       <span className="s">{ghost.appointment.service.name}</span>
@@ -1204,6 +1206,7 @@ function AppointmentBlock({
   onPointerCancel: () => void;
 }) {
   const { t } = useI18n();
+  const clock = useClock();
 
   const classes = ['event'];
   if (a.status === 'held' || a.awaitingApproval) classes.push('is-held');
@@ -1243,7 +1246,7 @@ function AppointmentBlock({
       onPointerCancel={onPointerCancel}
     >
       <span className="t">
-        {a.time}–{end}
+        {clock(a.time)}–{end}
       </span>
       <span className="n">
         {a.clientConfirmedAt && a.status === 'confirmed' ? (

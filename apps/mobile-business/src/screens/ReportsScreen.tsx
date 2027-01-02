@@ -1,7 +1,8 @@
+import { clockText, plainLocale } from '../american';
 import { listGap } from '../listGap';
 import { renderFormScroll } from '../FormScrollView';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { BackHandler, RefreshControl, FlatList, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, RefreshControl, FlatList, Text, View } from 'react-native';
 import type { BusinessApi, Locale, SalonReport, StaffList } from '../api';
 import { AnalysisScreen } from './AnalysisScreen';
 import { ReportRows, ReportList, ShowAllLabel } from './ReportList';
@@ -40,7 +41,9 @@ import { CommissionsSection } from './CommissionsSection';
 import { csvTools } from './csvTools';
 import { ClientsScreen } from './ClientsScreen';
 import { counterSaleWords } from './counterSaleWords';
+import { salesTaxWords } from './salesTaxWords';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 /**
  * "Raporty" (task 15): revenue, visits, clients, specialists and services for a period — the
@@ -394,7 +397,7 @@ export function ReportsScreen(props: {
     if (!shown || !totals || !page) return items;
     if (page === 'services') {
       /** Task 141: minutes as hours, "12,5". */
-      const hourFormat = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+      const hourFormat = new Intl.NumberFormat(plainLocale(locale), { maximumFractionDigits: 1 });
       const hours = (minutes: number) => hourFormat.format(minutes / 60);
       const maxWeekday = Math.max(1, ...shown.weekdays.map((d) => d.completed));
       if (shown.unbookedServices.length > 0) {
@@ -503,7 +506,8 @@ export function ReportsScreen(props: {
               {peakHours(shown.busyHours).map((c) => (
                 <View key={`${c.weekday}-${c.hour}`} style={styles.cardTop}>
                   <Text style={styles.name}>
-                    {weekdayLong(c.weekday, locale)}, {String(c.hour).padStart(2, '0')}:00
+                    {weekdayLong(c.weekday, locale)},{' '}
+                    {clockText(String(c.hour).padStart(2, '0') + ':00')}
                   </Text>
                   <Text style={styles.muted}>{fill(r.weekdayVisits, { n: String(c.visits) })}</Text>
                 </View>
@@ -1177,7 +1181,7 @@ export function ReportsScreen(props: {
                   <Text style={styles.small}>{r.channelQrStaff}: </Text>
                   <ReportRows rows={shown.channels.qrStaff}>
                     {(staff) => (
-                      <Text key={staff.name}>
+                      <Text style={{ color: colors.text }} key={staff.name}>
                         {staff.name} — {fill(r.channelVisits, { n: String(staff.visits) })}
                       </Text>
                     )}
@@ -1293,6 +1297,31 @@ export function ReportsScreen(props: {
                   </View>
                 )}
               </ReportRows>
+            </View>
+          ),
+        });
+      }
+      const tax = shown.salesTax;
+      if (tax) {
+        const words = salesTaxWords[locale];
+        items.push({
+          key: 'sales-tax',
+          render: () => (
+            <View style={{ gap: 6 }} testID="report-sales-tax">
+              <Text style={styles.section}>
+                {words.collected}: {money(tax.totalGrosze)}
+              </Text>
+              {(
+                [
+                  [words.services, tax.servicesGrosze],
+                  [words.products, tax.productsGrosze],
+                ] as const
+              ).map(([label, cents]) => (
+                <View key={label} style={styles.cardTop}>
+                  <Text style={styles.name}>{label}</Text>
+                  <Text style={styles.muted}>{money(cents)}</Text>
+                </View>
+              ))}
             </View>
           ),
         });
@@ -1541,7 +1570,7 @@ export function ReportsScreen(props: {
                     }
                   }}
                 >
-                  <Text style={[styles.periodText, selected && { color: colors.card }]}>
+                  <Text style={[styles.periodText, selected && { color: colors.onAccent }]}>
                     {p === 'custom' ? labels.period : label}
                   </Text>
                 </Pressable>
@@ -1830,7 +1859,7 @@ function Rankings({
               </Text>
               <ReportRows rows={ranking[key]}>
                 {(row) => (
-                  <Text key={row.id}>
+                  <Text style={{ color: colors.text }} key={row.id}>
                     {row.name} · {fill(r.weekdayVisits, { n: String(row.completed) })} ·{' '}
                     {money(row.revenueGrosze)}
                   </Text>
@@ -1846,7 +1875,7 @@ function Rankings({
           </Text>
           <ReportRows rows={ranking.unsold}>
             {(row) => (
-              <Text key={row.id}>
+              <Text style={{ color: colors.text }} key={row.id}>
                 {row.name} · {money(row.priceGrosze)}
               </Text>
             )}
@@ -1991,7 +2020,7 @@ const renderReportSection = ({ item }: { item: ReportSection }) => (
 
 const gaps = listGap(12);
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 16 },
   header: { gap: 12 },
   row: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
@@ -2008,7 +2037,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.card,
   },
-  selected: { backgroundColor: colors.ink, borderColor: colors.ink },
+  selected: { backgroundColor: colors.accent, borderColor: colors.accent },
   periodText: {
     color: colors.ink,
     fontSize: 14,
@@ -2044,7 +2073,7 @@ const styles = StyleSheet.create({
   weekday: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   weekdayName: { width: 110, color: colors.ink, fontSize: 14 },
   bar: { flex: 1, height: 8, backgroundColor: colors.line, borderRadius: 4, overflow: 'hidden' },
-  barFill: { height: '100%', backgroundColor: colors.tabActive },
+  barFill: { height: '100%', backgroundColor: colors.chart },
   dayRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 2 },
   dayName: { minWidth: 60, maxWidth: '100%', color: colors.ink, fontSize: 13 },
   dayValue: { minWidth: 84, maxWidth: '100%', textAlign: 'right', color: colors.ink, fontSize: 13 },
@@ -2056,4 +2085,4 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   bestDay: { fontWeight: '700' },
-});
+}));

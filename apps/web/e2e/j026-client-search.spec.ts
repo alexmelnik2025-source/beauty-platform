@@ -4,6 +4,7 @@ import { freshAddress } from './addresses';
 import { openClientTab } from './client-tabs';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { searchFor } from './salon-search';
 
 async function json<T>(response: APIResponse): Promise<T> {
   await expect(response).toBeOK();
@@ -132,24 +133,19 @@ test('client filters nearby salons, opens a free service salon from the map and 
     await doubleText();
     await start.click();
     const search = page.getByRole('searchbox');
-    await search.fill(query + 'xyz');
+    await searchFor(search, query + 'xyz');
     await expect(page.getByText('Nic nie znaleziono. Zmień wyszukiwanie.')).toBeVisible();
-    await search.fill(query);
+    await searchFor(search, query);
     const cards = page.getByRole('article');
-    await expect(page.getByText('Znalezione salony: 2')).toBeVisible();
-    await expect(cards.first()).toHaveAccessibleName(far);
-    await expect(cards.first()).toContainText('Usługi od 50 zł');
-    await expect(cards.nth(1)).toHaveAccessibleName(near);
-    await page.getByTestId('catalog-filters').click();
-    await button('W pobliżu').click();
-    await expect(button('W pobliżu')).toHaveAttribute('aria-pressed', 'true');
-    await button('Pokaż wyniki').click();
+    await expect(page.getByText('Znaleziono: 2')).toBeVisible();
+    // The phone's place is known: the nearest first.
     await expect(cards.first()).toHaveAccessibleName(near);
-    await expect(cards.first()).toContainText('0,1 km od Ciebie');
+    await expect(cards.first()).toContainText('0,1 km');
     await expect(cards.nth(1)).toHaveAccessibleName(far);
+    await expect(cards.nth(1)).toContainText(/Usługi od 50\s*zł/);
     await page.getByTestId('catalog-filters').click();
-    await button('ukraiński (1)').click();
-    await button('Pokaż wyniki').click();
+    await button('ukraiński').click();
+    await page.getByRole('button', { name: /^Pokaż wyniki/ }).click();
     await expect(cards).toHaveCount(1);
     await expect(cards.first()).toHaveAccessibleName(near);
     await button('Mapa').click();

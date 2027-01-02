@@ -1,8 +1,8 @@
+import { clockText } from '../american';
 import { useRef, useState, type ReactNode } from 'react';
 import {
   Modal,
   ScrollView,
-  StyleSheet,
   Text,
   View,
   type ScrollViewInstance,
@@ -20,6 +20,8 @@ import { calendarHeaderWords } from './calendarHeaderWords';
 import { dayReportWords } from './dayReportWords';
 import { byMethod, dayNetWords, methodName } from './dayNetWords';
 import { rateStepWords } from './rateStepWords';
+import { salesTaxWords } from './salesTaxWords';
+import { themedStyles } from '../theme';
 
 type Kind = 'services' | 'products';
 type Shared = { net: DayNet; locale: Locale; money: (amount: number) => string; t: Dictionary };
@@ -39,7 +41,7 @@ export function Rows({ children }: { children: ReactNode }) {
 /** An amount that breaks only between its parts; a screen reader gets it whole. */
 export function Amount({ style, children }: { style: StyleProp<TextStyle>; children: string }) {
   return (
-    <Text accessibilityLabel={children} style={style}>
+    <Text accessibilityLabel={children} style={[{ color: colors.text }, style]}>
       {wrapAmount(children)}
     </Text>
   );
@@ -104,16 +106,19 @@ export function DayNetSummary(props: Shared & { onVat?: () => void }) {
   const w = dayNetWords[locale];
   const names = dayReportWords[locale];
   const first = !net.payments?.length;
+  // A salon in the USA has sales tax on top of its prices and no VAT inside them.
+  const american = net.salesTaxGrosze !== undefined;
   const outside = [
     [w.tips, net.tipsGrosze],
     [w.vouchers, net.vouchersSoldGrosze],
     [w.delivery, net.deliveryFeesGrosze],
+    [salesTaxWords[locale].outside, net.salesTaxGrosze ?? 0],
   ] as const;
   return (
     <>
       <Rows>
         <Payments first payments={net.payments} locale={locale} money={money} t={t} />
-        {!net.vatConfigured ? (
+        {american ? null : !net.vatConfigured ? (
           <MoneyRow
             first={first}
             label="VAT"
@@ -125,7 +130,7 @@ export function DayNetSummary(props: Shared & { onVat?: () => void }) {
           <MoneyRow first={first} label="VAT" value={minus(net.vatGrosze, money)} onPress={onVat} />
         ) : null}
         <MoneyRow
-          first={first && net.vatConfigured && net.vatGrosze === null}
+          first={first && (american || (net.vatConfigured && net.vatGrosze === null))}
           label={w.specialists}
           value={minus(net.commissionGrosze, money)}
         />
@@ -257,7 +262,7 @@ function DayNetDetails(props: Shared & { kind: Kind; close: () => void }) {
     const c = net[key];
     const withoutVat = key === 'products' || c.commissionBase === 'net';
     const about = [
-      line.time,
+      line.time && clockText(line.time),
       line.staffName &&
         (key === 'products' ? fill(w.seller, { name: line.staffName }) : line.staffName),
       (Array.isArray(line.methods) ? line.methods : [])
@@ -334,7 +339,7 @@ function DayNetDetails(props: Shared & { kind: Kind; close: () => void }) {
   );
 }
 
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: colors.background },
   back: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, alignSelf: 'flex-start' },
   content: { padding: 12, paddingTop: 0, paddingBottom: 32, gap: 12 },
@@ -375,4 +380,4 @@ const s = StyleSheet.create({
   },
   right: { marginLeft: 'auto' },
   note: { paddingHorizontal: 4 },
-});
+}));

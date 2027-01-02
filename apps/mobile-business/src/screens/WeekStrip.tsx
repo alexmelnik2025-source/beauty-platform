@@ -9,7 +9,6 @@ import {
 import {
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   useWindowDimensions,
   View,
@@ -22,6 +21,7 @@ import { addDays, dayTitle } from '../day';
 import { Pressable, colors } from '../ui';
 import { weekStripId } from '../usePagerDrag';
 import { weekStart } from '../week';
+import { themedStyles } from '../theme';
 
 /**
  * Weeks on each side of the first one. The native scroll view gets their full width at once, so
@@ -231,7 +231,14 @@ export function WeekStrip(props: {
                     >
                       {props.weekday(day)}
                     </Text>
-                    <Text style={[s.number, selected && s.selected, day === today && s.today]}>
+                    <Text
+                      style={[
+                        { color: colors.text },
+                        s.number,
+                        selected && s.selected,
+                        day === today && s.today,
+                      ]}
+                    >
                       {Number(day.slice(-2))}
                     </Text>
                   </Pressable>
@@ -249,7 +256,7 @@ export function WeekStrip(props: {
 const snap = { scrollSnapType: 'x mandatory', overscrollBehaviorX: 'contain' } as ViewStyle;
 const snapPage = { scrollSnapAlign: 'start', scrollSnapStop: 'always' } as ViewStyle;
 
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   // Use up to six points of the day screen's padding on each side at 320.
   strip: { alignSelf: 'center', width: '100%', minWidth: 7 * 44 },
   week: { flexDirection: 'row' },
@@ -265,6 +272,6 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'transparent',
   },
-  selected: { borderColor: colors.ink },
-  today: { backgroundColor: colors.ink, color: colors.card },
-});
+  selected: { borderColor: colors.accent },
+  today: { backgroundColor: colors.accent, color: colors.onAccent },
+}));

@@ -464,6 +464,207 @@ async function raceOnVisit(id: string, requests: Test[], expireBeforeRelease = f
   return Promise.all(pending);
 }
 
+const extend = (holdId: string, holdToken: string) =>
+  ctx.http().post(`/v1/public/holds/${holdId}/extend`).send({ holdToken });
+const endsIn = (id: string, seconds: number) =>
+  ctx.prisma.$executeRaw`UPDATE appointment
+    SET hold_expires_at = now() + make_interval(secs => ${seconds}) WHERE id = ${id}::uuid`;
+const visitRow = (id: string) => ctx.prisma.appointment.findUniqueOrThrow({ where: { id } });
+const TEN_MINUTES = 10 * 60_000;
+
+describe('"2 minutes left. Extend?"', () => {
+  it('holds the time for 10 more minutes; the code sent earlier works until then', async () => {
+    const { holdId, holdToken } = (await hold(at(day, 10), staffIds[0]).expect(201)).body;
+    await sendCode(holdId, holdToken).expect(202);
+    const code = lastCode();
+    await confirm(holdId, holdToken, code === '000000' ? '111111' : '000000').expect(400);
+    await endsIn(holdId, 100);
+    await ctx.prisma.verificationCode.updateMany({
+      data: { expiresAt: new Date(Date.now() + 100_000) },
+    });
+    const before = Date.now();
+    const { body } = await extend(holdId, holdToken).expect(200);
+    expect(body.extensionsLeft).toBe(9);
+    expect(Date.parse(body.expiresAt)).toBeGreaterThanOrEqual(before + TEN_MINUTES);
+    expect(Date.parse(body.expiresAt)).toBeLessThanOrEqual(Date.now() + TEN_MINUTES);
+    expect((await visitRow(holdId)).holdExpiresAt!.toISOString()).toBe(body.expiresAt);
+    // The same code, no attempts or sends given back.
+    const saved = await ctx.prisma.verificationCode.findUniqueOrThrow({
+      where: { appointmentId: holdId },
+    });
+    expect(saved).toMatchObject({ attempts: 1, sendCount: 1 });
+    expect(saved.expiresAt.toISOString()).toBe(body.expiresAt);
+    await confirm(holdId, holdToken, code).expect(200);
+    expect(
+      ctx.mail.sent.filter((m) => m.to === CLIENT.email && /\b\d{6}\b/.test(m.text)),
+    ).toHaveLength(1);
+  });
+
+  it('a double tap extends once, also when both requests arrive together', async () => {
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    await endsIn(holdId, 100);
+    const taps = await raceOnVisit(holdId, [extend(holdId, holdToken), extend(holdId, holdToken)]);
+    expect(taps.map((r) => r.status)).toEqual([200, 200]);
+    expect(taps[1]!.body).toEqual(taps[0]!.body);
+    expect((await visitRow(holdId)).holdExtensions).toBe(1);
+  });
+
+  it('at most 10 times; then the hold keeps its end', async () => {
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    for (let left = 9; left >= 0; left -= 1) {
+      await endsIn(holdId, 100);
+      expect((await extend(holdId, holdToken).expect(200)).body.extensionsLeft).toBe(left);
+    }
+    await endsIn(holdId, 100);
+    const end = (await visitRow(holdId)).holdExpiresAt;
+    expectError((await extend(holdId, holdToken).expect(409)).body, 'HOLD_NOT_EXTENDABLE');
+    expect(await visitRow(holdId)).toMatchObject({ holdExpiresAt: end, holdExtensions: 10 });
+  });
+
+  it('the minimum notice of the salon does not matter, only a start in the past does', async () => {
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    await ctx.prisma.location.update({
+      where: { id: locationId },
+      data: { minLeadMinutes: 7 * 24 * 60 },
+    });
+    await endsIn(holdId, 100);
+    await extend(holdId, holdToken).expect(200);
+    await endsIn(holdId, 100);
+    await ctx.prisma.appointment.update({
+      where: { id: holdId },
+      data: { startAt: new Date(Date.now() - 1000) },
+    });
+    expectError((await extend(holdId, holdToken).expect(409)).body, 'HOLD_NOT_EXTENDABLE');
+    expect((await visitRow(holdId)).holdExtensions).toBe(1);
+  });
+
+  it('only with the token of the hold and only while it is held', async () => {
+    const first = (await hold(at(day, 10)).expect(201)).body;
+    const other = (await hold(at(day, 12)).expect(201)).body;
+    await endsIn(first.holdId, 100);
+    expect((await extend(first.holdId, other.holdToken)).status).toBe(404);
+    await endsIn(first.holdId, -1);
+    expectError((await extend(first.holdId, first.holdToken).expect(410)).body, 'HOLD_EXPIRED');
+    await sendCode(other.holdId, other.holdToken).expect(202);
+    await confirm(other.holdId, other.holdToken, lastCode()).expect(200);
+    await extend(other.holdId, other.holdToken).expect(404);
+  });
+
+  it('a hold that ends while the request waits stays ended', async () => {
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    await endsIn(holdId, 100);
+    const [late] = await raceOnVisit(holdId, [extend(holdId, holdToken)], true);
+    expectError(late!.body, 'HOLD_EXPIRED');
+    expect(await outbox.expireHolds()).toBe(1);
+    expect(await visitRow(holdId)).toMatchObject({ status: 'expired', holdExtensions: 0 });
+  });
+
+  it('the job that ends holds leaves one extended while the job waited', async () => {
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    await endsIn(holdId, 1);
+    const job = await ctx.prisma.$transaction(async (tx) => {
+      // The extension is written but not committed yet; the old end passes meanwhile.
+      await tx.$executeRaw`UPDATE appointment SET hold_expires_at = now() + interval '10 minutes'
+        WHERE id = ${holdId}::uuid`;
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      const running = outbox.expireHolds();
+      await expect
+        .poll(
+          async () =>
+            (
+              await ctx.prisma.$queryRaw<unknown[]>`SELECT 1 FROM pg_stat_activity
+                WHERE datname = current_database() AND wait_event_type = 'Lock'
+                  AND query LIKE '%appointment%'`
+            ).length,
+          { timeout: 3000 },
+        )
+        .toBe(1);
+      return { running };
+    });
+    expect(await job.running).toBe(0);
+    expect((await visitRow(holdId)).status).toBe('held');
+    await extend(holdId, holdToken).expect(200);
+  });
+
+  it('in a race with the confirmation the visit is booked once, whichever is first', async () => {
+    for (const extendFirst of [true, false]) {
+      const start = at(day, extendFirst ? 10 : 14);
+      const { holdId, holdToken } = (await hold(start).expect(201)).body;
+      await sendCode(holdId, holdToken).expect(202);
+      await endsIn(holdId, 100);
+      const requests = [extend(holdId, holdToken), confirm(holdId, holdToken, lastCode())];
+      if (!extendFirst) requests.reverse();
+      const results = await raceOnVisit(holdId, requests);
+      if (!extendFirst) results.reverse();
+      const [extended, confirmed] = results;
+      expect(confirmed!.status).toBe(200);
+      expect(extended!.status).toBe(extendFirst ? 200 : 410);
+      expect(await visitRow(holdId)).toMatchObject({ status: 'confirmed', holdExpiresAt: null });
+    }
+  });
+
+  const again = (start: string, releaseHoldToken: string, staffId?: string) =>
+    ctx
+      .http()
+      .post(`/v1/public/locations/${slug}/holds`)
+      .send({ serviceId, start, releaseHoldToken, ...(staffId ? { staffId } : {}) });
+
+  it('the same time held anew counts as an extension and ends after 10', async () => {
+    let held = (await hold(at(day, 10), staffIds[0]).expect(201)).body;
+    // Overlapping starts of the same specialist are the same time.
+    for (let count = 1; count <= 10; count += 1) {
+      const start = at(day, 10, count % 2 ? 15 : 0);
+      held = (await again(start, held.holdToken, staffIds[0]).expect(201)).body;
+      expect((await visitRow(held.holdId)).holdExtensions).toBe(count);
+    }
+    const before = await visitRow(held.holdId);
+    const refused = await again(at(day, 10), held.holdToken, staffIds[0]).expect(409);
+    // The code is one that every version of the apps knows.
+    expectError(refused.body, 'SLOT_TAKEN');
+    expect(refused.body.error.details).toEqual([
+      { path: 'releaseHoldToken', message: 'HOLD_NOT_EXTENDABLE' },
+    ]);
+    expect(await visitRow(held.holdId)).toEqual(before);
+    await endsIn(held.holdId, 100);
+    expectError(
+      (await extend(held.holdId, held.holdToken).expect(409)).body,
+      'HOLD_NOT_EXTENDABLE',
+    );
+    // The client still has the time and can book it.
+    await sendCode(held.holdId, held.holdToken).expect(202);
+    await confirm(held.holdId, held.holdToken, lastCode()).expect(200);
+  });
+
+  it('another time or another specialist starts from 0', async () => {
+    const first = (await hold(at(day, 10), staffIds[0]).expect(201)).body;
+    await ctx.prisma.appointment.update({
+      where: { id: first.holdId },
+      data: { holdExtensions: 10 },
+    });
+    const later = (await again(at(day, 14), first.holdToken, staffIds[0]).expect(201)).body;
+    expect((await visitRow(later.holdId)).holdExtensions).toBe(0);
+    await ctx.prisma.appointment.update({
+      where: { id: later.holdId },
+      data: { holdExtensions: 10 },
+    });
+    const other = (await again(at(day, 14), later.holdToken, staffIds[1]).expect(201)).body;
+    expect((await visitRow(other.holdId)).holdExtensions).toBe(0);
+    await ctx.prisma.appointment.update({
+      where: { id: other.holdId },
+      data: { holdExtensions: 10 },
+    });
+    // "Any specialist" at the same time: somebody else is free, so the client gets them.
+    const any = (await again(at(day, 14), other.holdToken).expect(201)).body;
+    expect(any.staffId).not.toBe(staffIds[1]);
+  });
+
+  it('has a request limit per address', async () => {
+    const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;
+    for (let i = 0; i < 15; i += 1) await extend(holdId, holdToken).expect(200);
+    await extend(holdId, holdToken).expect(429);
+  });
+});
+
 describe('public booking races and isolation (C03)', () => {
   it('rejects a hold that expires while confirmation waits for the visit lock', async () => {
     const { holdId, holdToken } = (await hold(at(day, 10)).expect(201)).body;

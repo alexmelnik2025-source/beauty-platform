@@ -2,12 +2,13 @@
 
 import { useId, useRef, useState } from 'react';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
-import { errorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
 import type { ShopStock } from '../../../shared/shopStock';
 import { closedStock, stockPanel } from '../../../shared/shopStockPanel';
 import { stockWords } from '../../../shared/shopStockWords';
 import { ErrorBox, FieldError } from '../ui';
+import { useSalonTag } from '../Session';
 
 export function ShopStockPanel({
   path,
@@ -22,6 +23,7 @@ export function ShopStockPanel({
 }) {
   const id = useId();
   const { t, locale } = useI18n();
+  const tag = useSalonTag();
   const w = stockWords[locale in stockWords ? (locale as keyof typeof stockWords) : 'en'];
   const [state, set] = useState(closedStock);
   const [original, setOriginal] = useState(state.draft);
@@ -43,7 +45,7 @@ export function ShopStockPanel({
       set(next);
     },
     w,
-    (price) => formatPrice(price, currency, LOCALE_TAGS[locale]),
+    (price) => formatPrice(price, currency, tag),
     async (change) => {
       let result: ShopStock;
       if (change) {

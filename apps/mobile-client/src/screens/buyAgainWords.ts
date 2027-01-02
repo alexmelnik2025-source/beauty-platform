@@ -1,0 +1,31 @@
+import type { Locale } from '../api';
+
+/** The same products as in an earlier order, at today's price. */
+export const buyAgainWords = {
+  pl: { again: 'Kup ponownie', gone: 'Nie ma już w sprzedaży: {names}.' },
+  en: { again: 'Buy again', gone: 'No longer on sale: {names}.' },
+  uk: { again: 'Купити знову', gone: 'Більше не продається: {names}.' },
+  ru: { again: 'Купить снова', gone: 'Больше не продаётся: {names}.' },
+  tr: { again: 'Tekrar satın al', gone: 'Artık satışta değil: {names}.' },
+  sq: { again: 'Bli përsëri', gone: 'Nuk shitet më: {names}.' },
+  lt: { again: 'Pirkti vėl', gone: 'Nebeparduodama: {names}.' },
+  de: { again: 'Erneut kaufen', gone: 'Nicht mehr erhältlich: {names}.' },
+  fr: { again: 'Racheter', gone: 'Plus en vente\u00a0: {names}.' },
+  es: { again: 'Comprar otra vez', gone: 'Ya no está a la venta: {names}.' },
+  it: { again: 'Acquista di nuovo', gone: 'Non più in vendita: {names}.' },
+  pt: { again: 'Comprar novamente', gone: 'Já não está à venda: {names}.' },
+  lv: { again: 'Pirkt vēlreiz', gone: 'Vairs netiek pārdots: {names}.' },
+  et: { again: 'Osta uuesti', gone: 'Pole enam müügil: {names}.' },
+  cs: { again: 'Koupit znovu', gone: 'Už není v prodeji: {names}.' },
+  sk: { again: 'Kúpiť znova', gone: 'Už nie je v predaji: {names}.' },
+  nl: { again: 'Opnieuw kopen', gone: 'Niet meer te koop: {names}.' },
+  ro: { again: 'Cumpără din nou', gone: 'Nu mai este la vânzare: {names}.' },
+  bg: { again: 'Купете отново', gone: 'Вече не се продава: {names}.' },
+  hr: { again: 'Kupi ponovno', gone: 'Više nije u prodaji: {names}.' },
+  sl: { again: 'Kupi znova', gone: 'Ni več naprodaj: {names}.' },
+  da: { again: 'Køb igen', gone: 'Sælges ikke længere: {names}.' },
+  sv: { again: 'Köp igen', gone: 'Säljs inte längre: {names}.' },
+  fi: { again: 'Osta uudelleen', gone: 'Ei enää myynnissä: {names}.' },
+  el: { again: 'Αγορά ξανά', gone: 'Δεν πωλείται πλέον: {names}.' },
+  hu: { again: 'Vásárlás újra', gone: 'Már nem kapható: {names}.' },
+} satisfies Record<Locale, { again: string; gone: string }>;

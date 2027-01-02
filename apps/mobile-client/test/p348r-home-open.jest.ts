@@ -152,6 +152,7 @@ it('announces empty recommendations only on return and stacks search for large t
     pending.resolve({
       items: [],
       openNowCount: 0,
+      correctedQuery: null,
       page: 1,
       pageSize: 6,
       total: 0,
@@ -179,6 +180,7 @@ it('retries a missing directory once and keeps only usable recommendations', asy
     .mockResolvedValueOnce({
       items: [null, { slug: ' ' }, studio],
       openNowCount: 0,
+      correctedQuery: null,
     } as unknown as Page);
   await home();
   expect(ErrorText).toHaveBeenCalled();

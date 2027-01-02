@@ -3,10 +3,10 @@ import { useMarketPrice } from '../../clientMarket';
 import { Sizes, Gallery } from './Variants';
 import { OldPrice } from './OldPrice';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, Text, View } from 'react-native';
 import { type ClientApi, type Locale, type ShopOffer, type ShopProduct } from '../../api';
 import { clientLocation } from '../../clientLocation';
-import { formatKm } from '../../format';
+import { distanceText, salonAddress } from '../../format';
 import { fill, type Dictionary } from '../../i18n';
 import { cartText, deliveryFee, inBasket } from '../../shop';
 import { Button, Chip, colors, Heading, Pressable, useProductSurface } from '../../ui';
@@ -15,6 +15,10 @@ import { marketWords } from '../marketWords';
 import { readAddress } from './addressRead';
 import { adjacentOffer } from './catalog';
 import { Heart, ProductPhoto, productType } from './ProductCard';
+import { themedStyles } from '../../theme';
+
+/** How far a salon is; its time zone says whether to count in miles. */
+type Distance = { km: number; timeZone: string };
 
 type MarketActions = {
   product: ShopProduct;
@@ -42,7 +46,7 @@ export function Address({
     if (salon.addressLine) return;
     return readAddress(api, locale, salon.slug, setAddress);
   }, [api, locale, salon.slug, salon.addressLine]);
-  const line = address || [salon.addressLine, salon.city].filter(Boolean).join(', ');
+  const line = address || salonAddress(salon);
   return line ? <Text style={styles.small}>{line}</Text> : null;
 }
 
@@ -61,7 +65,7 @@ export function MarketProduct(
   const surface = useProductSurface();
   const words = marketWords[locale];
   const [choice, choose] = useState(props.initialOfferId);
-  const [distances, setDistances] = useState(new Map<string, number>());
+  const [distances, setDistances] = useState(new Map<string, Distance>());
   const [order, setOrder] = useState<'nearest' | 'cheapest'>('cheapest');
   const [locating, setLocating] = useState(false);
   const [distanceError, setDistanceError] = useState(false);
@@ -103,7 +107,7 @@ export function MarketProduct(
   const gallery = (p.photoIds?.length ?? 0) > 1;
   const inCart = selected && inBasket(props.basket, selected);
   const price = (offer: ShopOffer) => marketPrice(offer.priceGrosze, offer.currency, locale);
-  const distance = (o: ShopOffer) => distances.get(o.salon.slug) ?? Infinity;
+  const distance = (o: ShopOffer) => distances.get(o.salon.slug)?.km ?? Infinity;
   const sorted =
     order === 'nearest'
       ? [...offers].sort(
@@ -134,7 +138,7 @@ export function MarketProduct(
       setDistanceError(false);
       const near = await clientLocation(true);
       if (!live) return;
-      const found = new Map<string, number>();
+      const found = new Map<string, Distance>();
       if (near) {
         const salons = new Map<string, Set<string>>();
         for (const { salon } of offers) {
@@ -154,8 +158,9 @@ export function MarketProduct(
                   { locale, signal: controller.signal, refresh: true },
                 ),
               );
-              for (const { slug, distanceKm } of list.items) {
-                if (slugs.has(slug) && distanceKm != null) found.set(slug, distanceKm);
+              for (const { slug, distanceKm, timezone } of list.items) {
+                if (slugs.has(slug) && distanceKm != null)
+                  found.set(slug, { km: distanceKm, timeZone: timezone });
               }
             } finally {
               controller.abort();
@@ -247,7 +252,7 @@ export function MarketProduct(
               <View role="radiogroup" aria-label={words.where} style={{ gap: 12 }}>
                 {sorted.map((o) => {
                   const active = selected?.productId === o.productId;
-                  const km = distances.get(o.salon.slug);
+                  const away = distances.get(o.salon.slug);
                   return (
                     <Pressable
                       key={o.productId}
@@ -294,9 +299,9 @@ export function MarketProduct(
                           </Text>
                         )}
                         <Address api={api} offer={o} locale={locale} />
-                        {km != null && (
+                        {away != null && (
                           <Text style={styles.small}>
-                            {fill(t.catalog.distance, { km: formatKm(km, locale) })}
+                            {distanceText(t.catalog.distance, away.km, locale, away.timeZone)}
                           </Text>
                         )}
                       </View>
@@ -321,7 +326,7 @@ export function MarketProduct(
                 onPress={() => props.onOpenSalon(current.salon)}
                 style={{ justifyContent: 'center', gap: 4 }}
               >
-                <Text style={{ fontSize: 16 }}>
+                <Text style={{ color: colors.plain, fontSize: 16 }}>
                   {beforeSalon}
                   <Text style={styles.name}>{current.salon.name}</Text>
                   {afterSalon} ›
@@ -341,7 +346,9 @@ export function MarketProduct(
                 >
                   <Text style={styles.name}>{words.courier}</Text>
                   {selected.shippingPriceGrosze != null && (
-                    <Text>{marketPrice(deliveryFee(selected), selected.currency, locale)} ›</Text>
+                    <Text style={{ color: colors.plain }}>
+                      {marketPrice(deliveryFee(selected), selected.currency, locale)} ›
+                    </Text>
                   )}
                 </Pressable>
               )}
@@ -383,7 +390,7 @@ export function MarketProduct(
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   page: { flex: 1, backgroundColor: colors.card },
   hero: {
     width: '100%',
@@ -393,7 +400,7 @@ const styles = StyleSheet.create({
   back: { backgroundColor: colors.card, borderRadius: 24 },
   body: { padding: 16, gap: 12 },
   type: { fontSize: 12, letterSpacing: 0.5, color: colors.muted },
-  price: { fontSize: 24, fontWeight: '800' },
+  price: { color: colors.plain, fontSize: 24, fontWeight: '800' },
   row: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -402,7 +409,7 @@ const styles = StyleSheet.create({
     gap: 6,
     maxWidth: '100%',
   },
-  subtitle: { fontSize: 18, fontWeight: '700', flexShrink: 1 },
+  subtitle: { color: colors.plain, fontSize: 18, fontWeight: '700', flexShrink: 1 },
   offer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -414,8 +421,8 @@ const styles = StyleSheet.create({
   },
   selected: { borderWidth: 2, padding: 11, borderColor: colors.ink },
   radio: { width: 18, height: 18, borderWidth: 1, borderRadius: 10, borderColor: colors.muted },
-  checked: { borderWidth: 6, borderColor: colors.ink },
-  name: { maxWidth: '100%', fontWeight: '700', fontSize: 16 },
+  checked: { borderWidth: 6, borderColor: colors.accent },
+  name: { color: colors.plain, maxWidth: '100%', fontWeight: '700', fontSize: 16 },
   small: { fontSize: 13, color: colors.muted },
   deal: {
     alignSelf: 'flex-start',
@@ -456,4 +463,4 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   heart: { borderWidth: 1, borderColor: colors.line, borderRadius: 12 },
-});
+}));

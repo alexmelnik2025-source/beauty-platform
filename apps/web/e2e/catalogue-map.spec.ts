@@ -71,6 +71,7 @@ async function salon(
         addressLine: 'ul. Mapowa 1',
         city: 'Aleksandrów Kujawski',
         postalCode: '87-700',
+        state: null,
         ...place,
         onlineBookingEnabled: true,
         bookingTerms: '# Regulamin\n\nWizyta jest bezpłatna do odwołania.',
@@ -236,6 +237,7 @@ test('both salons at the same address can be selected on the 320px app map', asy
     addressLine: 'ul. Mapowa 1',
     city: 'Aleksandrów Kujawski',
     postalCode: '87-700',
+    state: null,
     latitude: 52.8669,
     longitude: 18.6958,
     languages: ['pl'],
@@ -245,6 +247,7 @@ test('both salons at the same address can be selected on the 320px app map', asy
     specialties: ['barber'],
     photoUrl: null,
     distanceKm: null,
+    priceServiceName: null,
     rating: null,
     reviewCount: 0,
     timezone: 'Europe/Warsaw',
@@ -263,6 +266,7 @@ test('both salons at the same address can be selected on the 320px app map', asy
     pageSize: items.length,
     total: items.length,
     pageCount: 1,
+    correctedQuery: null,
   };
 
   const preview = await serveApp('mobile-client');

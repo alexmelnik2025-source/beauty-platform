@@ -48,6 +48,11 @@ const config: NextConfig = {
         headers: [{ key: 'X-Frame-Options', value: 'DENY' }],
       },
       {
+        // The pages under a salon's (a specialist, the terms) are not for a frame either…
+        source: `/:locale(${languages})/b/:slug/:page`,
+        headers: [{ key: 'X-Frame-Options', value: 'DENY' }],
+      },
+      {
         // …except the booking page: the salon's own site shows it in a window (public/embed.js).
         source: `/:locale(${languages})/b/:slug`,
         headers: [{ key: 'Content-Security-Policy', value: 'frame-ancestors *' }],

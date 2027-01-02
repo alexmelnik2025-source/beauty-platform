@@ -1,13 +1,5 @@
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
-import {
-  BackHandler,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  type TextInputProps,
-  View,
-} from 'react-native';
+import { BackHandler, Platform, ScrollView, Text, type TextInputProps, View } from 'react-native';
 import {
   ApiError,
   type ClientApi,
@@ -35,8 +27,10 @@ import { withNetworkTimeout } from '../../withNetworkTimeout';
 import { wrapText } from '../profile/text';
 import { SignInForm } from '../SignInScreen';
 import { useLargeText } from '../useLargeText';
-import { buyWords } from './buyWords';
+import { waysToPay, buyWords } from './buyWords';
+import { usCardWords } from './usCardWords';
 import { GiftCard } from './GiftCard';
+import { themedStyles } from '../../theme';
 
 type Step = 'salon' | 'amount' | 'card' | 'pay';
 type SalonRow = Awaited<ReturnType<ClientApi['voucherSalons']>>['items'][number];
@@ -364,7 +358,11 @@ export function BuyVoucher(props: {
             <Row name={words.forWhom} value={gift?.to || words.forMe} />
             <Row
               name={words.valid}
-              value={fill(words.months, { count: String(salon.offer.validMonths) })}
+              value={
+                salon.offer.validMonths === null
+                  ? usCardWords[locale].noExpiration
+                  : fill(words.months, { count: String(salon.offer.validMonths) })
+              }
             />
           </Card>
           {signedIn ? (
@@ -374,7 +372,7 @@ export function BuyVoucher(props: {
                   <View aria-hidden style={styles.radio} />
                   <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                     <Text style={styles.strong}>{words.inSalon}</Text>
-                    <Text style={styles.muted}>{words.inSalonHint}</Text>
+                    <Text style={styles.muted}>{waysToPay(words.inSalonHint, salon.currency)}</Text>
                   </View>
                 </View>
               </Card>
@@ -430,8 +428,8 @@ function usableSalon(row: SalonRow) {
     offer.minGrosze > 0 &&
     Number.isSafeInteger(offer.maxGrosze) &&
     offer.maxGrosze >= offer.minGrosze &&
-    Number.isSafeInteger(offer.validMonths) &&
-    offer.validMonths > 0
+    (offer.validMonths === null ||
+      (Number.isSafeInteger(offer.validMonths) && offer.validMonths > 0))
   );
 }
 
@@ -558,10 +556,10 @@ function Choice(props: {
       style={[
         styles.choice,
         props.quiet && { borderWidth: 0, backgroundColor: 'transparent' },
-        props.selected && { backgroundColor: colors.ink, borderColor: colors.ink },
+        props.selected && { backgroundColor: colors.accent, borderColor: colors.accentEdge },
       ]}
     >
-      <Text style={[styles.choiceText, props.selected && { color: colors.card }]}>
+      <Text style={[styles.choiceText, props.selected && { color: colors.onAccent }]}>
         {props.label}
       </Text>
     </Pressable>
@@ -600,7 +598,7 @@ function Row(props: { name: string; value: string; first?: boolean }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, paddingBottom: 48, gap: 16 },
   back: { alignItems: 'flex-start', marginLeft: -8, marginBottom: -12 },
   steps: { flexDirection: 'row', gap: 6 },
@@ -638,7 +636,7 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 48,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.field,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -654,7 +652,7 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: 11,
     borderWidth: 7,
-    borderColor: colors.ink,
+    borderColor: colors.accent,
     backgroundColor: colors.card,
   },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 10 },
@@ -685,8 +683,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
   },
-  letter: { color: colors.card, fontSize: 20, fontWeight: '700' },
+  letter: { color: colors.onAccent, fontSize: 20, fontWeight: '700' },
   chevron: { color: colors.muted, fontSize: 22 },
-});
+}));

@@ -51,6 +51,7 @@ vi.mock('react-native-safe-area-context', async () => ({
 vi.mock('../src/storage', () => ({
   tokenStore: { get: async () => 'saved', set: vi.fn() },
   recentSalonsStore: { get: async () => [] },
+  searchHistoryStore: { get: async () => [], clear: async () => undefined },
 }));
 vi.mock('../src/ui', async () => ({
   colors: {},
@@ -64,6 +65,13 @@ vi.mock('../src/clientMarket', async () => ({
   useClientMarket: vi.fn(),
 }));
 vi.mock('../src/push', () => ({ useClientPush: vi.fn() }));
+vi.mock('../src/visitCopyStore', () => ({
+  visitCopyStore: { get: async () => null, set: vi.fn(), clear: vi.fn() },
+}));
+vi.mock('../src/screens/DeleteAccountScreen', () => ({ DeleteAccountScreen: () => null }));
+vi.mock('../src/screens/AppearanceScreen', () => ({ AppearanceScreen: () => null }));
+vi.mock('../src/screens/home/HomeVisit', () => ({ HomeVisit: () => null }));
+vi.mock('../src/themeChoice', () => ({ chooseTheme: vi.fn(), startTheme: () => 'Classic' }));
 
 let drag: ReturnType<typeof usePagerDrag>;
 vi.mock('../src/PagerSurface', () => ({
@@ -105,7 +113,12 @@ async function mount() {
       ownerDocument,
     }) as unknown as HTMLElement,
   );
-  vi.stubGlobal('fetch', request);
+  // The upcoming visits are also read for the offline copy; these tests count the session checks.
+  vi.stubGlobal('fetch', (...args: Parameters<typeof fetch>) =>
+    String(args[0]).endsWith('/v1/client/me')
+      ? request(...args)
+      : Promise.resolve(Response.json({ items: [] })),
+  );
   await act(async () => root.render(createElement(App)));
 }
 afterEach(async () => {

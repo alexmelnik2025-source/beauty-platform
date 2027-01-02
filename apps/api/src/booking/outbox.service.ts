@@ -1,3 +1,5 @@
+import { addressText } from '../common/usa';
+import { plusTax } from '../reports/sales-tax';
 import { MASTER_PICKS } from '../shop/master-picks';
 import { safeError } from '../common/safe-error';
 import { masterPicksMail } from '../shop/master-picks-mail';
@@ -28,6 +30,11 @@ import {
 } from '../loyalty/loyalty-ledger';
 import { bonusBranch } from '../loyalty/bonus-currency';
 import { referralRewardPush } from '../loyalty/referral';
+import {
+  SEARCH_ALERT,
+  searchAlertMail,
+  type SearchAlertNotification,
+} from '../client/search-alert-outbox';
 import { holdMinutesFor, timeOfDay } from '../waitlist/waitlist-rules';
 import {
   optedOut,
@@ -53,6 +60,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { addDays, localToday, zonedToInstant } from '../scheduling/time';
 import {
   formatPrice,
+  withPlusTax,
   formatWhen,
   renderAppointmentEmail,
   renderPointsExpiringEmail,
@@ -87,6 +95,8 @@ export interface AppointmentNotification {
   /** The appointment version the message is about; stale messages are skipped. */
   version: number;
   reason?: string | null;
+  /** The salon's letter about a visit cancelled by the client's deletion of their account. */
+  accountDeleted?: true;
   change?: { before: VisitState; after: VisitState };
   /**
    * Task 623: reminders only — the visit start (ms) the reminder is for. The reminder stays
@@ -512,7 +522,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         await this.mail.sendWithDeadline(
           {
             to,
-            subject: 'Beauty Platform: problem with the email queue',
+            subject: 'VIBNI: problem with the email queue',
             text: `${summary}\n\nOpen ${this.config.APP_WEB_URL}/pl/app/admin/outbox to see and resend failed emails.`,
           },
           { idempotencyKey: `outbox-alert-${hour}-${to}` },
@@ -602,6 +612,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       serviceName: entry.service.name,
       staffName: entry.staff?.displayName ?? null,
       date: entry.date.toISOString().slice(0, 10),
+      timeZone: entry.location.timezone,
       // Owner 08.12.2026: the client's "od – do", when they gave one.
       window:
         entry.windowFrom !== null && entry.windowTo !== null
@@ -660,6 +671,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
             serviceName: entry.service.name,
             date: details.date,
             time: payload.time ?? '',
+            timeZone: details.timeZone,
             minutes,
           }),
       };
@@ -708,6 +720,16 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     }
     if (row.type === WAITLIST_JOINED || row.type === WAITLIST_FREE || row.type === WAITLIST_OFFER) {
       return this.renderWaitlist(row, slot);
+    }
+    if (row.type === SEARCH_ALERT) {
+      const found = await searchAlertMail(
+        this.prisma,
+        this.config,
+        row.payload as unknown as SearchAlertNotification,
+      );
+      if (!found) return null;
+      slot.push = found.push;
+      return [found.mail];
     }
     if (row.type === MASTER_PICKS)
       return masterPicksMail(this.prisma, this.config, row.payload.appointmentId);
@@ -792,7 +814,10 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         customer: true,
       },
     });
-    if (!appointment || appointment.customer?.anonymizedAt) return null;
+    if (!appointment) return null;
+    // Nothing is sent about an erased client, except which time became free (without a name) when
+    // they cancelled by deleting their own account.
+    if (appointment.customer?.anonymizedAt && !row.payload.accountDeleted) return null;
 
     if (
       (kind === 'client_awaiting_approval' || kind === 'salon_approval_needed') &&
@@ -839,6 +864,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       return null;
     }
 
+    const taxed = (await plusTax(this.prisma, appointment.location)).services;
     const details = (
       locale: Locale,
       manageLink?: string,
@@ -846,14 +872,19 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       showPhone = true,
     ) => ({
       salonName: appointment.location.name,
-      address: `${appointment.location.addressLine}, ${appointment.location.postalCode} ${appointment.location.city}`,
+      address: addressText(appointment.location),
       serviceName: appointment.service.name,
       staffName: appointment.staff.displayName,
       when: formatWhen(appointment.startAt, appointment.location.timezone, locale),
+      timeZone: appointment.location.timezone,
       // What the client pays for the service: after a promo code, coupons or the tier discount.
-      price: formatPrice(
-        appointment.priceGrosze - appointment.discountGrosze,
-        appointment.location.currency,
+      price: withPlusTax(
+        formatPrice(
+          appointment.priceGrosze - appointment.discountGrosze,
+          appointment.location.currency,
+          locale,
+        ),
+        taxed,
         locale,
       ),
       customerName: appointment.customer?.name ?? '',

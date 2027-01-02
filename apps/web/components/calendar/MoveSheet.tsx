@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
-import { calendarErrorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { calendarErrorText, useI18n } from '@/lib/i18n';
 import { formatDay, minutesToClock, toLocal, zonedToInstant } from '@/lib/time';
 import type { Appointment, Staff } from '@/lib/types';
 import { FieldError, Sheet } from '../ui';
+import { useSalonTag, useClock } from '../Session';
 
 /** Where a visit was dropped in the calendar (task 221). */
 export interface MoveTarget {
@@ -38,8 +39,9 @@ export function MoveSheet({
   onClose: () => void;
   onMoved: () => void;
 }) {
-  const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const { t } = useI18n();
+  const tag = useSalonTag();
+  const clock = useClock();
   const a = target.appointment;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -60,9 +62,9 @@ export function MoveSheet({
   const name = (id: string) =>
     staffList.find((s) => s.id === id)?.displayName ?? a.staff.displayName;
   const targetStart = zonedToInstant(target.date, target.minute, tz);
-  const endTime = (start: number) => toLocal(start + a.durationMinutes * 60000, tz).time;
-  const was = `${a.time}–${endTime(Date.parse(a.start))} · ${a.staff.displayName}`;
-  const will = `${minutesToClock(target.minute)}–${endTime(targetStart)} · ${name(target.staffId)}`;
+  const endTime = (start: number) => clock(toLocal(start + a.durationMinutes * 60000, tz).time);
+  const was = `${clock(a.time)}–${endTime(Date.parse(a.start))} · ${a.staff.displayName}`;
+  const will = `${clock(minutesToClock(target.minute))}–${endTime(targetStart)} · ${name(target.staffId)}`;
 
   async function save() {
     if (askOutside && !outside) {

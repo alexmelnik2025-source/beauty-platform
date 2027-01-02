@@ -9,6 +9,7 @@ import {
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { searchFor } from './salon-search';
 
 /**
  * Tasks 163 and 180c: the salon's page opens without signing in, and the specialists' languages
@@ -163,7 +164,7 @@ test('the salon page needs no sign-in and shows the specialists’ languages eve
     const app = await phone.newPage();
     await app.goto(clientApp.url);
     await app.getByRole('button', { name: 'Szukaj salonów i usług', exact: true }).click();
-    await app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica').fill(SALON);
+    await searchFor(app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica'), SALON);
     await app
       .getByRole('article', { name: SALON })
       .getByRole('button', { name: 'Zobacz salon' })

@@ -1,3 +1,4 @@
+import { clockText, typedClock } from './american';
 import { serverNow } from './serverClock';
 import {
   ApiError,
@@ -166,7 +167,7 @@ export function freeTimes(
     const suffix = offset
       .formatToParts(instant)
       .find((part) => part.type === 'timeZoneName')!.value;
-    return { ...slot, label: `${slot.time} (${suffix})` };
+    return { ...slot, label: clockText(`${slot.time} (${suffix})`) };
   });
 }
 
@@ -200,7 +201,7 @@ export function slotShortage(
   if (!free || start + durationMinutes <= free.end) return null;
   return {
     missing: start + durationMinutes - free.end,
-    until: clock(free.end),
+    until: clockText(clock(free.end)),
     endOfShift: free.end === Math.max(...shifts.map((shift) => shift.end)),
   };
 }
@@ -240,6 +241,9 @@ export function parseTime(input: string): string | null {
   if (hours > 23 || minutes > 59 || minutes % 5 !== 0) return null;
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
+
+/** What a person typed as a time, also "2:35 PM" in a salon in the USA. */
+export const readTime = (input: string) => parseTime(typedClock(input));
 
 /** A walk-in entered afterwards may be from today or yesterday (salon time), as on the web. */
 export function walkInDays(today: string): string[] {
@@ -281,7 +285,8 @@ export function newAppointmentBody(input: {
   /** Language of the client's emails (the language of the app for a new client). */
   locale: Locale;
   note: string;
-  walkIn: { paid: boolean; method?: PaymentMethod | null } | null;
+  /** `dueGrosze`: USA, the sum with sales tax that was shown; the server refuses another one. */
+  walkIn: { paid: boolean; method?: PaymentMethod | null; dueGrosze?: number } | null;
 }): NewAppointment {
   const body: NewAppointment = {
     serviceId: input.serviceId,
@@ -298,6 +303,7 @@ export function newAppointmentBody(input: {
     if (input.walkIn.paid) {
       body.paid = true;
       if (input.walkIn.method) body.paymentMethod = input.walkIn.method;
+      if (input.walkIn.dueGrosze !== undefined) body.dueGrosze = input.walkIn.dueGrosze;
     }
   }
   return body;

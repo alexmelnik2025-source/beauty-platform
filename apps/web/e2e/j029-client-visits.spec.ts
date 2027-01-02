@@ -169,7 +169,9 @@ test('J029: review a completed visit, move and cancel a free consultation at dou
       await page.getByRole('tab', { name: 'Nadchodzące' }).click();
       await tap(upcoming);
       await expect(heading(original)).toBeVisible();
-      await expect(page.getByText(stylist, { exact: false }).first()).toBeVisible();
+      await expect(
+        page.getByText(stylist, { exact: false }).filter({ visible: true }).first(),
+      ).toBeVisible();
       await expect(page.getByText(/^0\s*zł$/).first()).toBeVisible();
       await tap(button('Zmień termin'));
       await tap(button(day(target)));

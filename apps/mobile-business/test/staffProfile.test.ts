@@ -17,6 +17,8 @@ const kasia: Staff = {
   locationId: 'l1',
   userId: null,
   displayName: 'Kasia',
+  handle: 'kasia',
+  skills: [],
   bio: null,
   languages: ['pl'],
   specialties: ['barber'],

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { analysisAmount, GOAL_MAX, GOAL_MIN, goalView, parseGoal } from '../analysis';
 import { ApiError, type Locale, type MonthlyGoal, type MyAnalysis } from '../api';
 import { errorText } from '../errors';
@@ -7,6 +7,7 @@ import { FormField } from '../formFields';
 import { fill, type Dictionary } from '../i18n';
 import { tipInput as amountInput } from '../tip';
 import { Button, colors, ErrorText, Pressable } from '../ui';
+import { themedStyles } from '../theme';
 
 function validGoal(goal: MonthlyGoal | undefined) {
   if (!goal || !Number.isSafeInteger(goal.version) || goal.version < 0) return false;
@@ -205,7 +206,7 @@ export function MonthlyGoalSection({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   goal: {
     marginTop: 14,
     paddingTop: 8,
@@ -230,6 +231,6 @@ const styles = StyleSheet.create({
   pencil: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   pencilText: { fontSize: 20, color: colors.ink },
   track: { height: 6, borderRadius: 3, backgroundColor: colors.line, overflow: 'hidden' },
-  bar: { height: 6, backgroundColor: colors.ink },
+  bar: { height: 6, backgroundColor: colors.accent },
   start: { alignItems: 'flex-start', marginStart: -10 },
-});
+}));

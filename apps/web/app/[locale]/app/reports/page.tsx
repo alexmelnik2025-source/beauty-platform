@@ -2,14 +2,16 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useSession } from '@/components/Session';
+import { useSession, useSalonTag, useClock } from '@/components/Session';
 import { can } from '@/lib/access';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
 import { api, apiResponse } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
+import { salesTaxWords } from '@/lib/sales-tax';
 import { addDays, formatDay, formatPrice, todayIn } from '@/lib/time';
 import type { SalonReport } from '@/lib/types';
 import { Commissions, useCommissionEditor } from './Commissions';
+import { isTwelveHour, weekDays } from '@/lib/us';
 
 type Period = 'today' | 'thisMonth' | 'lastMonth' | 'last30' | 'thisYear' | 'custom';
 /** RP (08.12): the presets in the order of the tabs. */
@@ -107,7 +109,8 @@ function Reports() {
   const session = useSession();
   // A "Specjalista Pro" with "Raporty" only: no links to pages it does not have.
   const clientsOpen = can(session, 'frontDesk');
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
+  const clock = useClock();
   const tz = session.location.timezone;
   const today = todayIn(tz);
   const [period, setPeriod] = useState<Period>('thisMonth');
@@ -275,6 +278,9 @@ function Reports() {
     : [];
   const busyCell = (weekday: number, hour: number) =>
     busy.find((b) => b.weekday === weekday && b.hour === hour)?.visits ?? 0;
+  /** "15" over a column; "3 PM" in the USA. */
+  const hourText = (h: number) =>
+    isTwelveHour(tag) ? clock(`${String(h).padStart(2, '0')}:00`).replace(':00', '') : String(h);
   const maxBusy = Math.max(1, ...busy.map((b) => b.visits));
   /** Task 141: minutes as hours, "12,5". */
   const hours = (minutes: number) =>
@@ -544,6 +550,12 @@ function Reports() {
                   revenue: money(previous.revenueGrosze),
                   visits: String(previous.completed),
                 })}
+              </p>
+            ) : null}
+            {report.salesTax ? (
+              <p data-testid="report-sales-tax">
+                {salesTaxWords(locale).collected}:{' '}
+                <strong>{money(report.salesTax.totalGrosze)}</strong>
               </p>
             ) : null}
             <p className="small muted">{t.reports.revenueNote}</p>
@@ -1601,24 +1613,26 @@ function Reports() {
                 <section className="section">
                   <h2>{t.reports.byWeekday}</h2>
                   <ol className="report-days">
-                    {report.weekdays.map((d) => (
-                      <li key={d.weekday}>
-                        <span className="small">{weekdayName(d.weekday, tag)}</span>
-                        <span className="report-bar" aria-hidden="true">
-                          <span style={{ width: `${(d.completed / maxWeekday) * 100}%` }} />
-                        </span>
-                        <span className="small">
-                          {fill(t.reports.dayVisits, { n: String(d.completed) })}
-                          <span className="muted">
-                            {' '}
-                            · {d.revenueGrosze ? money(d.revenueGrosze) : '—'}
-                            {d.noShow
-                              ? ` · ${fill(t.reports.weekdayNoShow, { n: String(d.noShow) })}`
-                              : ''}
+                    {weekDays(tz)
+                      .flatMap((n) => report.weekdays.filter((d) => d.weekday === n))
+                      .map((d) => (
+                        <li key={d.weekday}>
+                          <span className="small">{weekdayName(d.weekday, tag)}</span>
+                          <span className="report-bar" aria-hidden="true">
+                            <span style={{ width: `${(d.completed / maxWeekday) * 100}%` }} />
                           </span>
-                        </span>
-                      </li>
-                    ))}
+                          <span className="small">
+                            {fill(t.reports.dayVisits, { n: String(d.completed) })}
+                            <span className="muted">
+                              {' '}
+                              · {d.revenueGrosze ? money(d.revenueGrosze) : '—'}
+                              {d.noShow
+                                ? ` · ${fill(t.reports.weekdayNoShow, { n: String(d.noShow) })}`
+                                : ''}
+                            </span>
+                          </span>
+                        </li>
+                      ))}
                   </ol>
                   <p className="small muted">{t.reports.weekdayHint}</p>
                 </section>
@@ -1726,13 +1740,13 @@ function Reports() {
                             <td />
                             {busyRange.map((h) => (
                               <th key={h} scope="col">
-                                {h}
+                                {hourText(h)}
                               </th>
                             ))}
                           </tr>
                         </thead>
                         <tbody>
-                          {[1, 2, 3, 4, 5, 6, 7].map((weekday) => (
+                          {weekDays(tz).map((weekday) => (
                             <tr key={weekday}>
                               <th scope="row">{weekdayName(weekday, tag)}</th>
                               {busyRange.map((h) => {
@@ -1742,7 +1756,7 @@ function Reports() {
                                     key={h}
                                     title={
                                       n
-                                        ? `${weekdayName(weekday, tag)} ${String(h).padStart(2, '0')}:00 · ${fill(t.reports.dayVisits, { n: String(n) })}`
+                                        ? `${weekdayName(weekday, tag)} ${clock(`${String(h).padStart(2, '0')}:00`)} · ${fill(t.reports.dayVisits, { n: String(n) })}`
                                         : undefined
                                     }
                                     style={

@@ -1,13 +1,5 @@
 import { useEffect, useRef, type ComponentRef } from 'react';
-import {
-  AccessibilityInfo,
-  Keyboard,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { AccessibilityInfo, Keyboard, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Locale } from '../api';
 import { amountDigits, wrapAmount } from '../day';
@@ -16,6 +8,7 @@ import { moneyLocale } from '../money';
 import { monthDay, shortDate, type Settle } from '../settleWindow';
 import { Button, colors, Pressable } from '../ui';
 import { visitCount } from './calendarHeaderWords';
+import { themedStyles } from '../theme';
 
 function useOpenDay(open: () => void) {
   const opening = useRef(false);
@@ -204,8 +197,8 @@ export function SettleStrip({
   );
 }
 
-const icon = { borderColor: colors.card, borderWidth: 2 } as const;
-const s = StyleSheet.create({
+const icon = () => ({ borderColor: colors.onAccent, borderWidth: 2 }) as const;
+const s = themedStyles(() => ({
   shade: {
     position: 'absolute',
     left: 0,
@@ -228,7 +221,7 @@ const s = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -264,18 +257,18 @@ const s = StyleSheet.create({
     backgroundColor: colors.soft,
   },
   x: { fontSize: 18, color: colors.ink },
-  bankCard: { ...icon, width: 28, height: 21, borderRadius: 5 },
-  stripe: { height: 2, marginTop: 4, backgroundColor: colors.card },
-  digits: { height: 2, width: 7, marginTop: 4, marginLeft: 3, backgroundColor: colors.card },
+  bankCard: { ...icon(), width: 28, height: 21, borderRadius: 5 },
+  stripe: { height: 2, marginTop: 4, backgroundColor: colors.onAccent },
+  digits: { height: 2, width: 7, marginTop: 4, marginLeft: 3, backgroundColor: colors.onAccent },
   shackle: {
-    ...icon,
+    ...icon(),
     width: 13,
     height: 11,
     borderBottomWidth: 0,
     borderTopLeftRadius: 7,
     borderTopRightRadius: 7,
   },
-  lock: { ...icon, width: 21, height: 15, borderRadius: 4 },
+  lock: { ...icon(), width: 21, height: 15, borderRadius: 4 },
   strip: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -285,13 +278,13 @@ const s = StyleSheet.create({
     paddingLeft: 14,
     paddingRight: 10,
     borderRadius: 16,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
   },
   stripText: {
     flexGrow: 1,
     flexShrink: 1,
     flexBasis: 140,
-    color: colors.card,
+    color: colors.onAccent,
     fontSize: 15,
     fontWeight: '600',
   },
@@ -304,4 +297,4 @@ const s = StyleSheet.create({
     backgroundColor: colors.card,
   },
   stripLabel: { color: colors.ink, fontSize: 15, fontWeight: '600', textAlign: 'center' },
-});
+}));

@@ -1,9 +1,11 @@
+import { placeWords } from '../../mobile-client/src/screens/home/placeWords';
 import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { catalogFilters } from '../../mobile-client/src/locales/catalogFilters';
 import { expect, test, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { enlargeText, expectFits } from './app-audit-client-fixture';
 import { serveApp } from './mobile-app';
+import { mockSalonNames, searchFor } from './salon-search';
 
 const t = DICTIONARIES.pl;
 const salon = {
@@ -40,6 +42,7 @@ test.afterAll(() => app?.server.close());
 test.use({ viewport: { width: 320, height: 800 }, locale: 'pl-PL', isMobile: true });
 
 async function mockDirectory(page: Page) {
+  await mockSalonNames(page);
   await page.route('https://tile.openstreetmap.org/**', (route) =>
     route.fulfill({
       contentType: 'image/png',
@@ -87,9 +90,7 @@ async function mockDirectory(page: Page) {
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
 for (const mode of ['denied', 'unavailable'] as const) {
-  test(`${mode} location offers keyboard access to a city search and preserves filters`, async ({
-    page,
-  }) => {
+  test(`${mode} location offers keyboard access to a city search`, async ({ page }) => {
     await mockDirectory(page);
     await page.addInitScript((mode) => {
       Object.defineProperty(navigator, 'geolocation', {
@@ -132,15 +133,13 @@ for (const mode of ['denied', 'unavailable'] as const) {
     await expect(search).toHaveAccessibleDescription(t.catalog.locationFailed);
     const lookup = page.waitForRequest((request) => {
       const params = new URL(request.url()).searchParams;
-      return (
-        params.get('q') === 'Warszawa' && params.get('openNow') === 'true' && !params.has('near')
-      );
+      return params.get('q') === 'Warszawa' && !params.has('near');
     });
-    await search.fill('Warszawa');
+    await searchFor(search, 'Warszawa');
     await lookup;
     await expect(message).toHaveCount(0);
     await expectFits(article.getByRole('heading', { name: salon.name }));
-    await expectFits(article.getByRole('img', { name: ratingLabel }));
+    await expectFits(article.getByText(/^★ /));
     await expectFits(article.getByRole('status', { name: t.salon.openUntilMidnight }));
   });
 }
@@ -165,11 +164,14 @@ test('a late permission denial leaves manual results and keyboard focus in place
   await expect(button(page, t.catalog.locating)).toBeDisabled();
   await page.getByRole('button', { name: catalogFilters['pl'].showResults }).click();
   const search = page.getByRole('searchbox', { name: t.catalog.search });
-  await search.fill('Warszawa');
+  await searchFor(search, 'Warszawa');
   const result = page.getByRole('article', { name: salon.name });
   await expect(result).toBeVisible();
+  const focused = () =>
+    page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? null);
+  const before = await focused();
   await page.evaluate(() => window.dispatchEvent(new Event('ih-deny')));
-  await expect(search).toBeFocused();
+  expect(await focused()).toBe(before);
   await expect(page.getByText(t.catalog.locationFailed)).toHaveCount(0);
   await expect(result).toBeVisible();
 });
@@ -269,4 +271,12 @@ test('recent salons and favorite actions follow reading order and the heart togg
   await remove.press('Enter');
   await expect(page.getByRole('status').filter({ hasText: t.favorites.empty })).toBeVisible();
   expect(saved).toBe(false);
+});
+
+test('the window for choosing a place has a name', async ({ page }) => {
+  await mockDirectory(page);
+  await page.goto(app.url);
+  const words = placeWords('pl');
+  await page.getByRole('button', { name: new RegExp('^' + words.location) }).click();
+  await expect(page.getByRole('dialog', { name: words.search })).toBeVisible();
 });

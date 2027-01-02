@@ -12,15 +12,14 @@ function currencyCode(currency: Currency) {
 
 /** The Intl locale for an amount of money: Polish for zloty, otherwise the reader's own. */
 export function moneyLocale(currency: Currency, locale: string): string {
-  return currencyCode(currency).toUpperCase() === 'PLN'
-    ? ZLOTY_LOCALE
-    : locale === 'pt'
-      ? 'pt-PT'
-      : locale;
+  const code = currencyCode(currency).toUpperCase();
+  // "$20", not "US$20" or "20 US$".
+  if (code === 'USD' && /^(en|es)\b/.test(locale)) return `${locale.slice(0, 2)}-US`;
+  return code === 'PLN' ? ZLOTY_LOCALE : locale === 'pt' ? 'pt-PT' : locale;
 }
 
-/** The currency in a field label or next to a bare number: "zł" for zloty, otherwise the code. */
+/** The currency in a field label or next to a bare number: "zł", "$", otherwise the code. */
 export function currencySign(currency: Currency): string {
   const code = currencyCode(currency);
-  return code.toUpperCase() === 'PLN' ? 'zł' : code;
+  return code.toUpperCase() === 'PLN' ? 'zł' : code.toUpperCase() === 'USD' ? '$' : code;
 }

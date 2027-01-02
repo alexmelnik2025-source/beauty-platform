@@ -97,6 +97,7 @@ function openCompany() {
         noContact: false,
         api: { updateOrganization } as unknown as BusinessApi,
         onSaved,
+        locale: 'pl',
         onBack: jest.fn(),
       }),
     ),

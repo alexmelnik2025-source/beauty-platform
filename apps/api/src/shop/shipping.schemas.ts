@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { productTaxSchema } from '../reports/sales-tax';
 import { sendCodeSchema } from '../booking/booking.schemas';
 import { responseSchema } from '../common/openapi';
 
@@ -77,7 +78,17 @@ export const shippingAction = z.discriminatedUnion('status', [
     carrier: z.enum(carriers),
     trackingNumber: z.string().trim().min(1).max(100),
   }),
-  z.strictObject({ status: z.literal('delivered') }),
+  z.strictObject({
+    status: z.literal('delivered'),
+    totalGrosze: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe(
+        'Of an order collected at the salon: what the screen said the client pays, with the sales tax in the USA. Another sum on the server → 409 PRICE_CHANGED, left out while there is tax → 409 SALES_TAX_ADDED, and nothing is handed over',
+      ),
+  }),
   z.strictObject({ status: z.literal('cancelled') }),
 ]);
 export const orderFields = z.strictObject({
@@ -122,6 +133,11 @@ export const orderFields = z.strictObject({
       photoId: z.string().nullish().describe('/v1/public/photos/<id>; null = none'),
     }),
   ),
+  salesTax: productTaxSchema
+    .optional()
+    .describe(
+      'Only for an order collected at a salon in the USA: the tax taken when it was handed over, before that what it would be today. `totalGrosze` of the order is without it',
+    ),
 });
 export const shippingOrder = responseSchema('ShippingOrder', orderFields);
 export const shippingOrders = responseSchema(

@@ -1,4 +1,4 @@
-import { openClientTab, openVisitWishes } from './client-tabs';
+import { openClientTab, openVisitWishes, putAside } from './client-tabs';
 import {
   recentMarketSalons,
   openSalonProductFromMarket,
@@ -318,6 +318,8 @@ test('a used product has a named photo and a readable next-visit reservation but
   const used = page.getByRole('region', { name: 'Na wizycie użyto' });
   await expect(used.getByRole('img', { name: product.name })).toBeVisible();
   await expectLargeTextFits(used);
+  await expectTarget(putAside(used, product.name));
+  await putAside(used, product.name).click();
   await expectTarget(
     used.getByRole('button', { name: 'Odłóż na następną wizytę: ' + product.name }),
   );

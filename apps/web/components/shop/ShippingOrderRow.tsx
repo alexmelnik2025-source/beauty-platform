@@ -2,10 +2,12 @@
 
 import { useRef, useState } from 'react';
 import type { components } from '@beauty/api-client';
-import { LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { useI18n } from '@/lib/i18n';
 import { addDays, formatDay, formatPrice, toLocal, todayIn } from '@/lib/time';
-import { useSession } from '../Session';
+import { useSession, useSalonTag } from '../Session';
 import { FieldError } from '../ui';
+import { taxLabel } from '@/lib/sales-tax';
+import { clockText } from '@/lib/us';
 
 export type ShippingOrder = components['schemas']['ShippingOrder'];
 
@@ -13,6 +15,8 @@ export type ShippingChange = {
   status: Exclude<ShippingOrder['status'], 'new'>;
   carrier?: string;
   trackingNumber?: string;
+  /** USA, a pickup handed over: the sum with sales tax on the screen. */
+  totalGrosze?: number;
 };
 
 /** Still to be handed over or delivered. */
@@ -35,11 +39,12 @@ export function ShippingOrderRow({
   onChange: (body: ShippingChange) => Promise<boolean>;
 }) {
   const { t, locale } = useI18n();
+  const tag = useSalonTag();
   const s = t.shipping;
   const o = t.shopOrders;
-  const { timezone } = useSession().location;
+  const { timezone, country } = useSession().location;
   const [form, setForm] = useState<'ship' | 'cancel' | null>(null);
-  const [carrier, setCarrier] = useState('inpost');
+  const [carrier, setCarrier] = useState(country === 'US' ? 'other' : 'inpost');
   const [number, setNumber] = useState('');
   const lock = useRef(false);
   const status = order.status;
@@ -72,8 +77,8 @@ export function ShippingOrderRow({
         ? t.profile.today
         : date === addDays(today, 1)
           ? t.profile.tomorrow
-          : formatDay(date, LOCALE_TAGS[locale], { short: true });
-    return `${day}, ${time}${closed ? '' : ` (±15\u00a0${MINUTES[locale] ?? 'min'})`}`;
+          : formatDay(date, tag, { short: true });
+    return `${day}, ${clockText(time, tag)}${closed ? '' : ` (±15\u00a0${MINUTES[locale] ?? 'min'})`}`;
   }
 
   async function change(next: ShippingChange['status']) {
@@ -83,6 +88,7 @@ export function ShippingOrderRow({
       const changed = await onChange({
         status: next,
         ...(next === 'shipped' && { carrier, trackingNumber: number.trim() }),
+        ...(next === 'delivered' && order.salesTax && { totalGrosze: order.salesTax.totalGrosze }),
       });
       if (changed) setForm(null);
     } finally {
@@ -109,6 +115,12 @@ export function ShippingOrderRow({
               {['#' + order.id.slice(0, 8).toUpperCase(), order.email].filter(Boolean).join(' · ')}
             </span>
             <span className="small muted">{o.atSalon.payment}</span>
+            {order.salesTax?.taxGrosze ? (
+              <span className="small muted">
+                {taxLabel(order.salesTax.percent, tag, locale)}:{' '}
+                {formatPrice(order.salesTax.taxGrosze, order.currency, tag)}
+              </span>
+            ) : null}
           </>
         ) : (
           <span>{[order.street, order.postalCode, order.city].filter(Boolean).join(' ')}</span>
@@ -120,7 +132,7 @@ export function ShippingOrderRow({
         )}
       </div>
       <span className="shop-row__price">
-        {formatPrice(order.totalGrosze, order.currency, LOCALE_TAGS[locale])}
+        {formatPrice(order.salesTax?.totalGrosze ?? order.totalGrosze, order.currency, tag)}
       </span>
       <span
         className={`status-pill${pickup && status === 'delivered' ? ' status-pill--salon' : ''}`}
@@ -188,11 +200,14 @@ export function ShippingOrderRow({
                   value={carrier}
                   onChange={(e) => setCarrier(e.target.value)}
                 >
-                  {Object.entries(carriers).map(([v, label]) => (
-                    <option key={v} value={v}>
-                      {label}
-                    </option>
-                  ))}
+                  {Object.entries(carriers)
+                    // The named ones carry parcels in Poland.
+                    .filter(([v]) => country !== 'US' || v === 'other')
+                    .map(([v, label]) => (
+                      <option key={v} value={v}>
+                        {label}
+                      </option>
+                    ))}
                 </select>
               </label>
               <label className="field">

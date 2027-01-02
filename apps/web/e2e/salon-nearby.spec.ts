@@ -8,6 +8,7 @@ import {
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { searchFor } from './salon-search';
 
 /**
  * Task 400: "Inne salony w pobliżu" at the end of a salon page. Four salons of one owner in
@@ -173,9 +174,10 @@ test('a salon page lists the other salons nearby, nearest first', async ({ brows
       const app = await phone.newPage();
       await app.goto(clientApp.url);
       await app.getByRole('button', { name: 'Szukaj salonów i usług', exact: true }).click();
-      await app
-        .getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica')
-        .fill(`${PREFIX} Główny`);
+      await searchFor(
+        app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica'),
+        `${PREFIX} Główny`,
+      );
       await app
         .getByRole('article', { name: `${PREFIX} Główny` })
         .getByRole('button', { name: 'Zobacz salon' })

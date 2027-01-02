@@ -16,6 +16,7 @@ const page: PublicSalonDirectory = {
   languageCounts: {},
   specialtyCounts: {},
   openNowCount: 0,
+  correctedQuery: null,
 };
 
 test('two taps on More share one read and append once', async () => {

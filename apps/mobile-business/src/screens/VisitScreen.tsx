@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import { serverNow } from '../serverClock';
 import { PaymentNote } from './PaymentNote';
 import { VisitCheckout } from './VisitCheckout';
@@ -16,16 +17,16 @@ import {
 } from 'react';
 import { RebookOfferSection } from './RebookOfferSection';
 import { invalidateSaleStock, ProductSalesSection } from './ProductSalesSection';
+import { taxLines } from './taxLines';
 import { ToHandSection } from './ToHandSection';
 import { invalidateVisitVoucherPayments, VisitVoucherSection } from './VisitVoucherSection';
 import { CardLine, VisitClientCard, VisitCorrectionDialog } from './VisitCards';
-import { readVisitDue, settleVisit, VisitAmountChanged, visitMoney } from '../checkout';
+import { readVisitDue, settleVisit, VisitAmountChanged, visitMoney, visitTax } from '../checkout';
 import {
   AppState,
   BackHandler,
   Image,
   Linking,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -67,6 +68,7 @@ import { bonusErrorText } from '../clientBonus';
 import { parseTip, tipInput } from '../tip';
 import type { NewVisitPreset } from '../waitlist';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 /**
  * One visit: time, client (contacts only with the permission — the server leaves them out),
@@ -267,7 +269,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     return () => controller.abort();
   }, [loadDetail]);
 
-  /** Only the bonuses the client may use; the rest of the open card stays as it is. */
+  /** Only the bonuses the client may use and what for; the rest of the open card stays as it is. */
   const refreshQuote = useCallback(async () => {
     try {
       const detail = await api.appointment(orgId, locationId, id);
@@ -275,8 +277,13 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         setVisit((current) =>
           current?.version === detail.version &&
           current.id === detail.id &&
-          current.availableBonusGrosze !== detail.availableBonusGrosze
-            ? { ...current, availableBonusGrosze: detail.availableBonusGrosze }
+          (current.availableBonusGrosze !== detail.availableBonusGrosze ||
+            current.availableBonusServiceGrosze !== detail.availableBonusServiceGrosze)
+            ? {
+                ...current,
+                availableBonusGrosze: detail.availableBonusGrosze,
+                availableBonusServiceGrosze: detail.availableBonusServiceGrosze,
+              }
             : current,
         );
     } catch {
@@ -720,6 +727,10 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   const paid = completed && !!visit.paidAt;
   const discount = visit.discountGrosze ?? 0;
   const netGrosze = visit.priceGrosze === null ? null : visit.priceGrosze - discount;
+  const taxes =
+    completed && netGrosze !== null
+      ? taxLines(visitTax({ ...visit, productsGrosze }), props.locale)
+      : [];
   // A payment made without the checkout can still be corrected in place, as before.
   const paidPlainly = paid && !visit.checkoutMethod;
   const mayEdit = props.canChange && completed && mayCorrect && (paid || auto);
@@ -740,7 +751,8 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     const tip = visit!.checkoutMethod ? visit!.tipGrosze : 0;
     if (netGrosze === null || productsGrosze === undefined)
       return tip > 0 ? v.reverseWithTip : v.reversePayment;
-    const words = { amount: short(netGrosze + productsGrosze), tip: short(tip) };
+    const taxed = taxes.reduce((sum, [, cents]) => sum + cents, 0);
+    const words = { amount: short(netGrosze + productsGrosze + taxed), tip: short(tip) };
     const bonus = visit!.paidBonusGrosze ?? 0;
     return (
       fill(tip > 0 ? v.payTipReversed : v.payReversed, words) +
@@ -844,7 +856,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         {visit.autoCompletedAt ? (
           <View style={{ gap: 4 }}>
             <Text style={styles.muted}>
-              {t.checkout.auto} · {timeIn(visit.autoCompletedAt, props.timeZone)}
+              {t.checkout.auto} · {clockText(timeIn(visit.autoCompletedAt, props.timeZone))}
             </Text>
             {mayCorrect &&
               visit.history?.map(({ actorName, at, data }, index) => {
@@ -864,7 +876,8 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
                   return null;
                 return (
                   <Text key={index} style={styles.muted}>
-                    {actorName} · {timeIn(at, props.timeZone)} · {v.status[from]} → {v.status[to]}
+                    {actorName} · {clockText(timeIn(at, props.timeZone))} · {v.status[from]} →{' '}
+                    {v.status[to]}
                   </Text>
                 );
               })}
@@ -1012,7 +1025,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
             <PaymentNote
               t={t}
               note={visit.paymentNote ?? ''}
-              about={visit.time + ' ' + (visit.customer?.name ?? t.day.walkIn)}
+              about={clockText(visit.time) + ' ' + (visit.customer?.name ?? t.day.walkIn)}
               save={
                 props.canChange && (mayCorrect || !paid)
                   ? async (note) => {
@@ -1093,6 +1106,16 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
               <Text style={[styles.value, styles.serviceName]}>{t.products.title}</Text>
               <Text style={styles.section}>{short(productsGrosze!)}</Text>
             </View>
+          </CardLine>
+        ) : null}
+        {taxes.length > 0 ? (
+          <CardLine>
+            {taxes.map(([label, cents]) => (
+              <View key={label} style={styles.service}>
+                <Text style={[styles.value, styles.serviceName]}>{label}</Text>
+                <Text style={styles.value}>{visitMoney(cents, salon.currency, props.locale)}</Text>
+              </View>
+            ))}
           </CardLine>
         ) : null}
         {(completed && visit.tipGrosze > 0) || (visit.paidBonusGrosze ?? 0) > 0 ? (
@@ -1262,7 +1285,9 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
               {ask ? (
                 <>
                   <Text accessibilityLiveRegion="polite" style={styles.value}>
-                    {fill(v.moveAsk, { when: `${dayTitle(moveDate, props.locale)} ${ask.time}` })}
+                    {fill(v.moveAsk, {
+                      when: `${dayTitle(moveDate, props.locale)} ${clockText(ask.time)}`,
+                    })}
                   </Text>
                   {inlineError('move')}
                   <View style={styles.row}>
@@ -1313,7 +1338,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
                 <View style={styles.times}>
                   {times.map((s) => (
                     <Pressable
-                      accessibilityLabel={s.time}
+                      accessibilityLabel={clockText(s.time)}
                       key={s.start}
                       accessibilityRole="button"
                       onPress={() => {
@@ -1322,7 +1347,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
                       }}
                       style={styles.time}
                     >
-                      <Text style={styles.timeText}>{s.time}</Text>
+                      <Text style={styles.timeText}>{clockText(s.time)}</Text>
                     </Pressable>
                   ))}
                 </View>
@@ -1480,7 +1505,7 @@ const VisitHeader = memo(function VisitHeader({
   return (
     <View style={styles.summary}>
       <Heading>
-        {visit.time}–{timeIn(visit.end, timeZone)}
+        {clockText(visit.time)}–{clockText(timeIn(visit.end, timeZone))}
       </Heading>
       <Text style={styles.muted}>{dayTitle(visit.date, locale)}</Text>
 
@@ -1518,7 +1543,7 @@ const VisitHeader = memo(function VisitHeader({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   visitNote: { backgroundColor: colors.background, borderRadius: 14, padding: 12, gap: 4 },
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
   photo: { width: 88, height: 88, borderRadius: 10, backgroundColor: colors.line },
@@ -1551,7 +1576,7 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
   },
   statusChip: { borderWidth: 1 },
-  chipStrong: { backgroundColor: colors.ink, color: colors.card },
+  chipStrong: { backgroundColor: colors.accent, color: colors.onAccent },
   label: { marginTop: 8, fontSize: 12, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
   value: { fontSize: 17, color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
@@ -1581,4 +1606,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     color: colors.ink,
   },
-});
+}));

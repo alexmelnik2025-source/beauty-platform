@@ -1,5 +1,6 @@
+import { clockText } from '../american';
 import { memo, useCallback, useEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
-import { Platform, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { Platform, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type VisitVoucherPayments } from '../api';
 import { screenRead } from '../network';
 import { formatPrice } from '../day';
@@ -22,6 +23,7 @@ import {
 import type { SalonChoice } from './SalonsScreen';
 import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
 import { PendingVisitWrites, VisitReadError } from './VisitCouponsSection';
+import { themedStyles } from '../theme';
 
 /** Kept with its key until the visit's list shows the payment: a retry never takes money twice. */
 type UnconfirmedPayment = VoucherPaymentAttempt & PendingRequest & { clearDraft: () => void };
@@ -499,7 +501,7 @@ const PaymentHistory = memo(function PaymentHistory({
           <Text style={[styles.name, p.undoneDate ? styles.undone : null]}>
             {printedCode(p.code)}
             <Text style={styles.muted}>
-              {p.time ? ` · ${p.time}` : ''}
+              {p.time ? ` · ${clockText(p.time)}` : ''}
               {p.byName ? ` · ${p.byName}` : ''}
               {p.undoneDate ? ` · ${fill(v.undoneMark, { date: p.undoneDate })}` : ''}
             </Text>
@@ -513,7 +515,7 @@ const PaymentHistory = memo(function PaymentHistory({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   label: { marginTop: 8, fontSize: 12, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
   row: {
     flexDirection: 'row',
@@ -545,4 +547,4 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.ink,
   },
-});
+}));

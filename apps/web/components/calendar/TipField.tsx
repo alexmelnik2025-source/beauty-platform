@@ -4,13 +4,14 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { currencyLabel } from '@/lib/time';
 import { useI18n } from '@/lib/i18n';
 import { FieldError } from '../ui';
+import { decimalMark, useSalonTag } from '../Session';
 
 /** 1500 → "15", 1550 → "15,50" — for the field. */
-function tipInput(hundredths: number): string {
+function tipInput(hundredths: number, mark: string): string {
   if (hundredths === 0) return '';
   const whole = Math.floor(hundredths / 100);
   const cents = hundredths % 100;
-  return cents === 0 ? String(whole) : `${whole},${String(cents).padStart(2, '0')}`;
+  return cents === 0 ? String(whole) : `${whole}${mark}${String(cents).padStart(2, '0')}`;
 }
 
 /** "15", "15,5", "15.50", "" → hundredths (empty = 0); null when it is not an amount. */
@@ -38,8 +39,9 @@ export function TipField({
   disabled?: boolean;
 }) {
   const { t } = useI18n();
+  const mark = decimalMark(useSalonTag());
   const id = useId();
-  const [text, setText] = useState(tipInput(value));
+  const [text, setText] = useState(tipInput(value, mark));
   const previousValue = useRef(value);
   useEffect(() => {
     const previous = previousValue.current;
@@ -47,7 +49,7 @@ export function TipField({
     // Keep an unfinished edit when a refresh or a version conflict brings another tip.
     setText((current) => {
       const amount = parseTip(current);
-      return amount === previous || amount === value ? tipInput(value) : current;
+      return amount === previous || amount === value ? tipInput(value, mark) : current;
     });
   }, [value]);
   const parsed = parseTip(text);

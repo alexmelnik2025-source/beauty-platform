@@ -1,3 +1,4 @@
+import { US_TIME_ZONES, intlLocale, isUsTimeZone, usTimeZone } from './american';
 import type { Currency } from '@beauty/api-client';
 import type { Locale } from './api';
 import { EU_COUNTRY_NAMES } from './euCountryNames';
@@ -62,6 +63,7 @@ const REGION_BY_TIME_ZONE: Record<string, string> = {
   'Asia/Dushanbe': 'TJ',
   'Asia/Ashgabat': 'TM',
   'Europe/Moscow': 'RU',
+  ...Object.fromEntries(US_TIME_ZONES.map((timeZone) => [timeZone, 'US'])),
 };
 
 /** The currencies the server accepts, in the cabinet's order. */
@@ -93,34 +95,9 @@ export const CURRENCIES = [
   'TMT',
   'BYN',
   'RUB',
+  // The generated type gets USD together with the server's part.
+  'USD',
 ] as const satisfies readonly Currency[];
-
-const INTL_LOCALE: Record<Locale, string> = {
-  pl: 'pl-PL',
-  uk: 'uk-UA',
-  ru: 'ru-RU',
-  en: 'en-GB',
-  lt: 'lt-LT',
-  de: 'de-DE',
-  fr: 'fr-FR',
-  es: 'es-ES',
-  it: 'it-IT',
-  pt: 'pt-PT',
-  lv: 'lv-LV',
-  et: 'et-EE',
-  cs: 'cs-CZ',
-  sk: 'sk-SK',
-  nl: 'nl-NL',
-  ro: 'ro-RO',
-  bg: 'bg-BG',
-  hr: 'hr-HR',
-  sl: 'sl-SI',
-  da: 'da-DK',
-  sv: 'sv-SE',
-  fi: 'fi-FI',
-  el: 'el-GR',
-  hu: 'hu-HU',
-};
 
 /** "Litwa" for LT; `fallback` for a country outside the EU when the phone cannot name it. */
 export function countryName(country: string, locale: Locale, fallback = country): string {
@@ -131,14 +108,14 @@ export function countryName(country: string, locale: Locale, fallback = country)
 export function byCountryName(locale: Locale) {
   return (a: { value: string; label: string }, b: { value: string; label: string }) =>
     Number(b.value === 'PL') - Number(a.value === 'PL') ||
-    a.label.localeCompare(b.label, INTL_LOCALE[locale]);
+    a.label.localeCompare(b.label, intlLocale(locale));
 }
 
 /** Intl.DisplayNames when the phone's JavaScript has it (Hermes may not), otherwise null. */
 function displayName(locale: Locale, type: 'region' | 'currency', code: string): string | null {
   try {
     if (typeof Intl.DisplayNames !== 'function') return null;
-    const name = new Intl.DisplayNames([INTL_LOCALE[locale]], { type }).of(code);
+    const name = new Intl.DisplayNames([intlLocale(locale)], { type }).of(code);
     return name && name !== code ? name : null;
   } catch {
     return null;
@@ -158,24 +135,29 @@ export function timeZoneLabel(timeZone: string, locale: Locale): string {
   const region = REGION_BY_TIME_ZONE[zone]!;
   const city = (zone.split('/').pop() ?? zone).replace(/_/g, ' ');
   const shownCity = city === 'Kiev' ? 'Kyiv' : city;
-  return `${displayName(locale, 'region', region) ?? region} (${shownCity})`;
+  const country = displayName(locale, 'region', region);
+  return `${country ?? (region === 'US' ? countryName(region, locale) : region)} (${shownCity})`;
 }
 
 /**
  * Time zones a salon can choose: one per country (Kazakhstan and Uzbekistan have more). Poland
  * first, then by country name in the reader's language. A zone saved before this list existed
- * stays in it, so the salon's own zone is always shown.
+ * stays in it, so the salon's own zone is always shown. A salon in the USA chooses only among the
+ * American zones, and nobody else sees those.
  */
 export function salonTimeZones(
   locale: Locale,
   current?: string,
+  country?: string,
 ): { timeZone: string; label: string }[] {
-  const zones = Object.keys(REGION_BY_TIME_ZONE);
+  const zones = Object.keys(REGION_BY_TIME_ZONE).filter(
+    (zone) => isUsTimeZone(zone) === (country === 'US'),
+  );
   const saved = typeof current === 'string' ? current.trim() : undefined;
   if (saved) {
     // Keep the selected spelling of Kyiv without offering the same city twice.
     const canonical = knownZone(saved);
-    if (!canonical) zones.push(saved);
+    if (!canonical || !zones.includes(canonical)) zones.push(saved);
     else if (canonical !== saved) zones[zones.indexOf(canonical)] = saved;
   }
   return zones
@@ -185,7 +167,7 @@ export function salonTimeZones(
         ? -1
         : b.timeZone === 'Europe/Warsaw'
           ? 1
-          : a.label.localeCompare(b.label, INTL_LOCALE[locale]),
+          : a.label.localeCompare(b.label, intlLocale(locale)),
     );
 }
 
@@ -244,6 +226,7 @@ const CURRENCY_BY_REGION: Record<string, Currency> = {
   TM: 'TMT',
   BY: 'BYN',
   RU: 'RUB',
+  US: 'USD',
 };
 
 /**
@@ -251,12 +234,12 @@ const CURRENCY_BY_REGION: Record<string, Currency> = {
  * either name), otherwise Warsaw — as the cabinet's sign-up does with the browser's zone.
  */
 export function salonZoneOf(phoneZone: string | undefined): string {
-  return knownZone(phoneZone) ?? 'Europe/Warsaw';
+  return knownZone(phoneZone) ?? usTimeZone(phoneZone) ?? 'Europe/Warsaw';
 }
 
 /** The country the phone is set to, when its time zone says so. */
 export function phoneCountry(phoneZone: string | undefined): string | undefined {
-  const zone = knownZone(phoneZone);
+  const zone = knownZone(phoneZone) ?? usTimeZone(phoneZone);
   return zone && REGION_BY_TIME_ZONE[zone];
 }
 

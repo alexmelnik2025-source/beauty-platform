@@ -23,6 +23,7 @@ import { matchingPlaces, recentPlaces } from './homePlaces';
 import { savePlaces, savedPlaces } from './homePosition';
 import { placeWords } from './placeWords';
 import { LocationArrow } from './icons/LocationArrow';
+import { themedStyles, useTheme } from '../../theme';
 
 type Props = {
   api: ClientApi;
@@ -37,6 +38,7 @@ type Props = {
 };
 
 export const LocationPill = memo(function LocationPill(props: Props) {
+  useTheme();
   const { api, locale, t, name, gps, manual, onSelect, onOpenChange } = props;
   const large = useLargeText();
   const words = placeWords(locale);
@@ -160,7 +162,7 @@ export const LocationPill = memo(function LocationPill(props: Props) {
           }}
         >
           <View style={[styles.pill, open && styles.active]}>
-            <LocationArrow color={open ? colors.card : colors.ink} />
+            <LocationArrow color={open ? colors.onAccent : colors.ink} />
             <Text style={[styles.title, open && styles.white]}>{name}</Text>
             <Text aria-hidden style={[styles.caret, open && styles.white]}>
               ▾
@@ -169,7 +171,13 @@ export const LocationPill = memo(function LocationPill(props: Props) {
         </Pressable>
       </View>
       {open && (
-        <Modal transparent visible onRequestClose={close} statusBarTranslucent>
+        <Modal
+          transparent
+          visible
+          onRequestClose={close}
+          statusBarTranslucent
+          aria-label={words.search}
+        >
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             style={styles.overlay}
@@ -204,12 +212,18 @@ export const LocationPill = memo(function LocationPill(props: Props) {
                   onPress={gps ? () => choose(null) : requestLocation}
                   style={[styles.near, large && { flexDirection: 'column' }]}
                 >
-                  <Text aria-hidden>➤</Text>
+                  <Text style={{ color: colors.plain }} aria-hidden>
+                    ➤
+                  </Text>
                   <View style={large ? { width: '100%' } : styles.flex}>
                     <Text style={styles.text}>{words.near}</Text>
                     {!!gps && <Text style={styles.hint}>{gps} · GPS</Text>}
                   </View>
-                  {!!gps && !manual && <Text aria-hidden>✓</Text>}
+                  {!!gps && !manual && (
+                    <Text style={{ color: colors.plain }} aria-hidden>
+                      ✓
+                    </Text>
+                  )}
                 </Pressable>
                 {large && <Text style={styles.hint}>{words.search}</Text>}
                 <TextInput
@@ -241,7 +255,11 @@ export const LocationPill = memo(function LocationPill(props: Props) {
                     style={styles.option}
                     onPress={() => choose(place)}
                   >
-                    {!term && <Text aria-hidden>◷</Text>}
+                    {!term && (
+                      <Text style={{ color: colors.plain }} aria-hidden>
+                        ◷
+                      </Text>
+                    )}
                     <Text style={styles.text}>{place}</Text>
                   </Pressable>
                 ))}
@@ -254,7 +272,7 @@ export const LocationPill = memo(function LocationPill(props: Props) {
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: { flexDirection: 'row' },
   target: { flexShrink: 1, justifyContent: 'center' },
   pill: {
@@ -269,13 +287,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 5,
   },
-  active: { backgroundColor: colors.ink, borderColor: colors.ink },
-  white: { color: colors.card },
+  active: { backgroundColor: colors.accent, borderColor: colors.accentEdge },
+  white: { color: colors.onAccent },
   caret: { fontSize: 11, color: colors.ink },
   title: { fontSize: 13, fontWeight: '600', flexShrink: 1, color: colors.ink },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.28)',
+    backgroundColor: colors.locationSurface,
     paddingHorizontal: 16,
     paddingBottom: 16,
   },
@@ -311,7 +329,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     borderRadius: 13,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.field,
     padding: 9,
     fontSize: 14,
     color: colors.ink,
@@ -325,4 +343,4 @@ const styles = StyleSheet.create({
     marginHorizontal: 8,
   },
   option: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8 },
-});
+}));

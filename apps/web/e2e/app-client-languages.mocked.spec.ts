@@ -55,6 +55,7 @@ const salon = {
   addressLine: 'Prosta 1',
   city: 'Warszawa',
   postalCode: '00-001',
+  state: null,
   phone: '+48600100200',
   timezone: 'Europe/Warsaw',
   currency: 'PLN',

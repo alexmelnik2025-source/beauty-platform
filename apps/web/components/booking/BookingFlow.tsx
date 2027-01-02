@@ -5,10 +5,12 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { VisitProductsByLink } from './VisitProductsByLink';
 import { BringingProducts } from './BringingProducts';
 import { rememberedLanguages, speakersFirst } from '@/lib/catalogue-languages';
+import { brandStyle } from '@/lib/brand';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { announceClientSession } from '@/lib/client-session';
 import { bookingChannel } from '@/lib/booking-channel';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { withTax } from '@/lib/client-tax';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import {
   addDays,
   clockToMinutes,
@@ -16,6 +18,7 @@ import {
   formatPrice,
   formatServicePrice,
   todayIn,
+  toLocal,
   weekdayShort,
 } from '@/lib/time';
 import type {
@@ -28,7 +31,8 @@ import type {
 } from '@/lib/types';
 import { formatRating } from '@/lib/location';
 import { CONTACT_ORDER, contactProblems, type ContactField } from '@/lib/contact-check';
-import { dialForTimeZone, normalizePhone } from '@/lib/phone';
+import { dialForTimeZone, formatPhone, normalizePhone } from '@/lib/phone';
+import { addressText, clockText, salonTag } from '@/lib/us';
 import { PhoneField } from '../PhoneField';
 import { LanguageBadges, SPOKEN, SPOKEN_SHORT, type Spoken } from '../Languages';
 import { useSpecialtyText } from '../Specialties';
@@ -36,6 +40,7 @@ import { ErrorBox, FieldError, initials, LanguageSwitch, RetryBox, Spinner } fro
 import { ClientNav } from '../client/ClientNav';
 import { downloadIcs } from './ics';
 import { ShareVisit } from './ShareVisit';
+import { heldTooLong, HoldExtend } from './HoldExtend';
 import { SalonGallery } from './SalonGallery';
 import { directionsLink, SalonOpenStatus, SalonProfile } from './SalonProfile';
 import { SalonReviews } from '../reviews/SalonReviews';
@@ -177,9 +182,9 @@ export function BookingFlow({
 }) {
   const { t, locale } = useI18n();
   const specialtyText = useSpecialtyText();
-  const tag = LOCALE_TAGS[locale];
 
   const [salon, setSalon] = useState<PublicLocation | null>(null);
+  const tag = salonTag(locale, salon?.timezone);
   // The salon's country code is suggested for the phone number (launch task L5).
   const dial = dialForTimeZone(salon?.timezone ?? 'Europe/Warsaw');
   const [closed, setClosed] = useState(false);
@@ -198,6 +203,8 @@ export function BookingFlow({
   const [fromList, setFromList] = useState(false);
   /** Task 81: "Speaks EN" — only specialists who speak the chosen language (task 192: any of several). */
   const [speaks, setSpeaks] = useState<Spoken[]>([]);
+  /** The time chosen on a specialist's page (?start=…): held at once, as if picked here. */
+  const [chosenStart, setChosenStart] = useState<string | null>(null);
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [day, setDay] = useState('');
   const [hold, setHold] = useState<Hold | null>(null);
@@ -252,7 +259,7 @@ export function BookingFlow({
     }
     const saved = loadRemembered();
     if (saved) {
-      setContact((c) => ({ ...c, ...saved, phone: saved.phone || c.phone }));
+      setContact((c) => ({ ...c, ...saved, phone: formatPhone(saved.phone) || c.phone }));
       setRemember(true);
       setRemembered(true);
     }
@@ -266,7 +273,7 @@ export function BookingFlow({
           ...c,
           email: me.email,
           name: me.name ?? c.name,
-          phone: me.phone ?? c.phone,
+          phone: me.phone ? formatPhone(me.phone) : c.phone,
         }));
       })
       .catch(() => undefined);
@@ -360,12 +367,27 @@ export function BookingFlow({
         );
         setStaffId(preStaff?.id);
         setStep(preStaff ? 'time' : 'staff');
+        const start = params.get('start');
+        if (preStaff && start && !Number.isNaN(Date.parse(start))) setChosenStart(start);
       })
       .catch((err) => {
         if (err instanceof ApiError && err.status === 404) setClosed(true);
         else setLoadError(errorText(t, err));
       });
   }, [slug, attempt, t]);
+
+  // The next step is new content: the focus goes to its heading, so a screen reader says it.
+  // Not on the first screen, also when the link opens it on a later step.
+  const mainRef = useRef<HTMLElement>(null);
+  const shownStep = useRef<Step | null>(null);
+  useEffect(() => {
+    if (!salon) return;
+    const was = shownStep.current;
+    shownStep.current = step;
+    if (was && was !== step) {
+      mainRef.current?.querySelector<HTMLElement>('[data-step-focus]')?.focus();
+    }
+  }, [salon, step]);
 
   const service = salon?.services.find((s) => s.id === serviceId);
   const tz = salon?.timezone ?? 'Europe/Warsaw';
@@ -396,12 +418,13 @@ export function BookingFlow({
   function nearestText(slot: Slot | undefined): string {
     if (!slot) return t.booking.nearestNone;
     const today = todayIn(tz);
-    if (slot.date === today) return fill(t.booking.nearestToday, { time: slot.time });
+    if (slot.date === today)
+      return fill(t.booking.nearestToday, { time: clockText(slot.time, tag) });
     if (slot.date === addDays(today, 1))
-      return fill(t.booking.nearestTomorrow, { time: slot.time });
+      return fill(t.booking.nearestTomorrow, { time: clockText(slot.time, tag) });
     return fill(t.booking.nearestOn, {
       day: formatDay(slot.date, tag, { short: true }),
-      time: slot.time,
+      time: clockText(slot.time, tag),
     });
   }
 
@@ -461,7 +484,7 @@ export function BookingFlow({
 
   // A lost response can leave the time held. Retry only the identical request.
   const pendingHold = useRef<{ request: string; key: string } | null>(null);
-  async function pickTime(slot: Slot) {
+  async function pickTime(slot: Pick<Slot, 'start'>) {
     setBusy(true);
     setError('');
     const body = {
@@ -489,6 +512,13 @@ export function BookingFlow({
       setHold(created);
       setStep('details');
     } catch (err) {
+      if (hold && hold.serviceName === service?.name && heldTooLong(err)) {
+        // This time cannot be held anew, but the client still has it: back to finishing it.
+        pendingHold.current = null;
+        setError(t.booking.extendRefused);
+        setStep('details');
+        return;
+      }
       setError(errorText(t, err));
       if (err instanceof ApiError && err.status >= 400 && err.status < 500)
         pendingHold.current = null;
@@ -497,6 +527,18 @@ export function BookingFlow({
       setBusy(false);
     }
   }
+
+  const takingStart = useRef(false);
+  useEffect(() => {
+    if (!chosenStart || !service || !channel || takingStart.current) return;
+    takingStart.current = true;
+    // Once: coming back or refreshing must not ask for a time that is already held.
+    const url = new URL(window.location.href);
+    url.searchParams.delete('start');
+    window.history.replaceState(window.history.state, '', url);
+    setDay(toLocal(chosenStart, tz).date);
+    void pickTime({ start: chosenStart }).finally(() => setChosenStart(null));
+  });
 
   function backToTime(err: unknown) {
     setError(errorText(t, err));
@@ -535,7 +577,8 @@ export function BookingFlow({
 
   async function sendCode(e?: FormEvent<HTMLFormElement>) {
     e?.preventDefault();
-    if (!hold) return;
+    // The button stays focusable while it waits (aria-disabled), so a second press ends here.
+    if (!hold || busy) return;
     if (step === 'details' && !detailsReady(e?.currentTarget ?? null)) return;
     setBusy(true);
     setError('');
@@ -598,7 +641,7 @@ export function BookingFlow({
   /** Task 180e: signed in to "My visits" - the session proved the email, no code is needed. */
   async function confirmSignedIn(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!hold) return;
+    if (!hold || busy) return;
     if (!detailsReady(e.currentTarget)) return;
     setBusy(true);
     setError('');
@@ -653,7 +696,7 @@ export function BookingFlow({
 
   async function confirm(e: FormEvent) {
     e.preventDefault();
-    if (!hold) return;
+    if (!hold || busy) return;
     // Task 702: fewer than 6 digits — said under the code (the button was silently switched off).
     if (code.length !== 6) {
       setError('');
@@ -782,12 +825,17 @@ export function BookingFlow({
   const activeSpeaks = speaks.filter((code) => filterLanguages.includes(code));
   /** Task 62: each specialist's price, shown when the service's prices differ by specialist. */
   const pricesDiffer = !!service && service.priceFromGrosze < service.priceToGrosze;
+  const taxed = salon.plusTax?.services;
   function staffPrice(s: PublicLocation['staff'][number]): ReactNode {
     if (!salon || !service || !pricesDiffer) return null;
     const own = s.prices.find((p) => p.serviceId === service.id)?.priceGrosze;
     return (
       <span className="c-price">
-        {formatServicePrice(own ?? service.priceGrosze, salon.currency, tag)}
+        {withTax(
+          formatServicePrice(own ?? service.priceGrosze, salon.currency, tag),
+          taxed,
+          locale,
+        )}
       </span>
     );
   }
@@ -830,7 +878,10 @@ export function BookingFlow({
     ) : null;
 
   return (
-    <div className={embed ? 'booking booking--embed' : 'booking'}>
+    <div
+      className={embed ? 'booking booking--embed' : 'booking'}
+      style={brandStyle(salon.brandColor)}
+    >
       {/* In a window on the salon's own site the client stays with this salon. */}
       {embed ? null : <ClientNav />}
       {/* Task Q2: "Install the app" — one small row, closes with one tap; the app continues from here. */}
@@ -854,9 +905,7 @@ export function BookingFlow({
             <LanguageSwitch query={embed ? '?embed=1' : ''} />
           </div>
           <h1 className="salon-name">{salon.name}</h1>
-          <span className="muted small">
-            {salon.addressLine}, {salon.postalCode} {salon.city}
-          </span>
+          <span className="muted small">{addressText(salon)}</span>
           <LanguageBadges codes={salon.languages ?? []} label={t.languages.speaks} />
           {/* Task 405: a client signed in to "Moje wizyty" saves the salon to "Ulubione". */}
           {signedInAs && !embed ? <FavoriteButton slug={salon.slug} /> : null}
@@ -889,7 +938,7 @@ export function BookingFlow({
               )}
             </div>
           </details>
-          <SalonReviews slug={salon.slug} />
+          <SalonReviews slug={salon.slug} timeZone={tz} />
           {step === 'service' && (
             <a className="btn" href="#booking-services">
               {t.booking.startBooking}
@@ -898,12 +947,13 @@ export function BookingFlow({
         </div>
       </header>
 
-      <main className="narrow stack">
+      <main className="narrow stack" ref={mainRef}>
         {step !== 'done' ? (
           <ol className="progress" aria-label={t.booking.bookVisit}>
             {stepNames.map((name, i) => (
               <li
                 key={name}
+                id={i === stepIndex ? 'booking-step' : undefined}
                 data-state={i < stepIndex ? 'done' : i === stepIndex ? 'current' : 'next'}
                 aria-current={i === stepIndex ? 'step' : undefined}
               >
@@ -963,6 +1013,7 @@ export function BookingFlow({
         {/* Task Q3: "Produkty salonu" — one folded row; nothing when the salon shows no products. */}
         {step === 'service' ? (
           <SalonProducts
+            taxed={salon.plusTax?.products}
             slug={salon.slug}
             stores={stores}
             onPickup={(id) => {
@@ -973,14 +1024,16 @@ export function BookingFlow({
         ) : null}
 
         {/* Task 537: "Sprawdź bon" — also on the salon's own site. */}
-        {step === 'service' ? <VoucherCheck slug={salon.slug} /> : null}
+        {step === 'service' ? <VoucherCheck slug={salon.slug} timeZone={tz} /> : null}
 
         {/* Task 400: on the salon's own site (embed) the client stays with this salon. */}
         {step === 'service' && !embed ? <NearbySalons slug={salon.slug} /> : null}
 
         {step === 'staff' && service ? (
           <section className="stack">
-            <h2>{service.name}</h2>
+            <h2 data-step-focus tabIndex={-1} aria-describedby="booking-step">
+              {service.name}
+            </h2>
             {filterLanguages.length > 0 ? (
               /* Task Q5: folded — most clients book without it; open while a language is chosen. */
               <details className="speaks-fold" open={activeSpeaks.length > 0}>
@@ -1036,7 +1089,11 @@ export function BookingFlow({
                     {pricesDiffer && service ? (
                       <span className="c-price">
                         {fill(t.booking.priceFrom, {
-                          price: formatServicePrice(service.priceFromGrosze, salon.currency, tag),
+                          price: withTax(
+                            formatServicePrice(service.priceFromGrosze, salon.currency, tag),
+                            salon.plusTax?.services,
+                            locale,
+                          ),
                         })}
                       </span>
                     ) : null}
@@ -1070,10 +1127,10 @@ export function BookingFlow({
                       ) : null}
                       {s.bio ? <span className="c-meta">{s.bio}</span> : null}
                       {/* Task 384: the specialist's stars, as on the salon cards of the catalogue. */}
-                      {formatRating(s, LOCALE_TAGS[locale]) ? (
+                      {formatRating(s, tag) ? (
                         <span className="c-meta staff-rating">
                           {fill(t.directory.rating, {
-                            rating: formatRating(s, LOCALE_TAGS[locale])!,
+                            rating: formatRating(s, tag)!,
                             n: String(s.reviewCount),
                           })}
                         </span>
@@ -1098,9 +1155,12 @@ export function BookingFlow({
           </section>
         ) : null}
 
-        {step === 'time' && service ? (
+        {step === 'time' && chosenStart ? <Spinner /> : null}
+        {step === 'time' && service && !chosenStart ? (
           <section className="stack">
-            <h2>{service.name}</h2>
+            <h2 data-step-focus tabIndex={-1} aria-describedby="booking-step">
+              {service.name}
+            </h2>
             {rowStaff.length > 1 ? (
               // Task 70b: the row's specialists over the calendar, "Dowolny" first (as in Booksy).
               <div className="row-staff" role="group" aria-label={t.booking.stepStaff}>
@@ -1141,7 +1201,7 @@ export function BookingFlow({
               <p className="note">{t.booking.noSlotsAtAll}</p>
             ) : (
               <>
-                <div className="day-strip" role="group">
+                <div className="day-strip" role="group" aria-label={t.booking.stepTime}>
                   {days.map((d) => (
                     <button
                       key={d}
@@ -1151,6 +1211,7 @@ export function BookingFlow({
                       className={daysWithSlots.has(d) ? undefined : 'full'}
                       onClick={() => setDay(d)}
                       aria-label={formatDay(d, tag)}
+                      aria-description={daysWithSlots.has(d) ? undefined : t.booking.noSlotsDay}
                     >
                       <span>{weekdayShort(d, tag)}</span>
                       <b>{Number(d.slice(8))}</b>
@@ -1168,6 +1229,7 @@ export function BookingFlow({
                         serviceId={serviceId}
                         staffId={staffId}
                         date={day}
+                        timeZone={tz}
                         name={contact.name}
                         email={contact.email}
                         signedInAs={signedInAs}
@@ -1186,7 +1248,7 @@ export function BookingFlow({
                             disabled={busy}
                             onClick={() => void pickTime(s)}
                           >
-                            {s.time}
+                            {clockText(s.time, tag)}
                             {s.discountPercent ? (
                               // The salon's happy hours (task 16): at least this much off.
                               <span className="time-deal">−{s.discountPercent}%</span>
@@ -1211,8 +1273,13 @@ export function BookingFlow({
 
         {(step === 'details' || step === 'code') && hold ? (
           <HoldSummary
+            taxed={taxed}
             hold={hold}
-            onExpired={() => backToTime(new ApiError(410, 'HOLD_EXPIRED', ''))}
+            timeZone={tz}
+            onExtended={(expiresAt) =>
+              setHold((now) => (now?.holdId === hold.holdId ? { ...now, expiresAt } : now))
+            }
+            onExpired={(error = new ApiError(410, 'HOLD_EXPIRED', '')) => backToTime(error)}
           >
             <button
               type="button"
@@ -1232,7 +1299,9 @@ export function BookingFlow({
             className="form"
             onSubmit={(e) => void (signedInAs ? confirmSignedIn(e) : sendCode(e))}
           >
-            <h2>{t.booking.yourDetails}</h2>
+            <h2 data-step-focus tabIndex={-1}>
+              {t.booking.yourDetails}
+            </h2>
             {/* Audit EJ fix: products chosen on the last visit, named before confirming. */}
             <BringingProducts slug={salon.slug} ids={bring} />
             {signedInAs ? (
@@ -1362,7 +1431,7 @@ export function BookingFlow({
             {signedInAs ? payNoticeBox : null}
             <button
               className="btn btn--block"
-              disabled={busy}
+              aria-disabled={busy}
               aria-describedby={actionError?.on === 'details' ? 'details-action-error' : undefined}
             >
               {signedInAs ? confirmLabel : t.booking.sendCode}
@@ -1377,10 +1446,14 @@ export function BookingFlow({
 
         {step === 'code' && hold ? (
           <form noValidate className="form" onSubmit={confirm}>
-            <h2>{codeChannel === 'sms' ? t.booking.codeTitleSms : t.booking.codeTitle}</h2>
+            <h2 data-step-focus tabIndex={-1}>
+              {codeChannel === 'sms' ? t.booking.codeTitleSms : t.booking.codeTitle}
+            </h2>
             <p className="muted">
               {codeChannel === 'sms'
-                ? fill(t.booking.codeLeadSms, { phone: normalizePhone(contact.phone, dial) })
+                ? fill(t.booking.codeLeadSms, {
+                    phone: formatPhone(normalizePhone(contact.phone, dial)),
+                  })
                 : fill(t.booking.codeLead, { email: contact.email })}
             </p>
             <input
@@ -1404,7 +1477,7 @@ export function BookingFlow({
             {payNoticeBox}
             <button
               className="btn btn--block"
-              disabled={busy}
+              aria-disabled={busy}
               aria-describedby={actionError?.on === 'confirm' ? 'confirm-action-error' : undefined}
             >
               {confirmLabel}
@@ -1417,7 +1490,7 @@ export function BookingFlow({
             <button
               type="button"
               className="link-btn small"
-              disabled={busy}
+              aria-disabled={busy}
               aria-describedby={actionError?.on === 'resend' ? 'resend-action-error' : undefined}
               onClick={() => void sendCode()}
             >
@@ -1450,7 +1523,7 @@ export function BookingFlow({
               ✓
             </div>
             {/* Task 161b: the salon's cancellation guard asks it to accept this client's visit. */}
-            <h1>
+            <h1 data-step-focus tabIndex={-1}>
               {result.appointment.awaitingApproval
                 ? t.booking.doneTitleApproval
                 : t.booking.doneTitle}
@@ -1462,14 +1535,14 @@ export function BookingFlow({
             </p>
             <div className="summary">
               <span className="big">
-                {result.appointment.time} ·{' '}
+                {clockText(result.appointment.time, tag)} ·{' '}
                 {formatDay(result.appointment.date, tag, { short: true })}
               </span>
               <span>
                 {result.appointment.service.name} · {result.appointment.staff.displayName}
               </span>
               <span className="muted small">
-                {salon.name}, {salon.addressLine}, {salon.city}
+                {salon.name}, {addressText(salon, { short: true })}
               </span>
             </div>
             {/* Task Q5: one main button; the rest are quiet links. */}
@@ -1576,7 +1649,7 @@ function ServiceList({
   onPick: (serviceId: string, row?: string[]) => void;
 }) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const tag = salonTag(locale, salon.timezone);
   // Task 120: "Wolne dziś" — who can still be booked today (any of their services).
   const [freeToday, setFreeToday] = useState<Set<string>>(new Set());
   useEffect(() => {
@@ -1628,7 +1701,13 @@ function ServiceList({
   }
 
   return (
-    <section className="stack" id="booking-services" tabIndex={-1}>
+    <section
+      className="stack"
+      id="booking-services"
+      data-step-focus
+      tabIndex={-1}
+      aria-label={t.booking.stepService}
+    >
       {freeNames.length > 0 ? (
         <p className="free-today small" role="status">
           <span className="free-dot" aria-hidden="true" />
@@ -1683,9 +1762,17 @@ function ServiceList({
                         <span className="c-price">
                           {s.priceFromGrosze < s.priceToGrosze
                             ? fill(t.booking.priceFrom, {
-                                price: formatServicePrice(s.priceFromGrosze, salon.currency, tag),
+                                price: withTax(
+                                  formatServicePrice(s.priceFromGrosze, salon.currency, tag),
+                                  salon.plusTax?.services,
+                                  locale,
+                                ),
                               })
-                            : formatServicePrice(s.priceFromGrosze, salon.currency, tag)}
+                            : withTax(
+                                formatServicePrice(s.priceFromGrosze, salon.currency, tag),
+                                salon.plusTax?.services,
+                                locale,
+                              )}
                         </span>
                       </button>
                     </li>
@@ -1734,8 +1821,12 @@ function ServiceList({
                                 ))}
                               </span>
                               <span className="pr-offer">
-                                {formatServicePrice(r.priceGrosze, salon.currency, tag)} ·{' '}
-                                {length(r.durationMinutes)}
+                                {withTax(
+                                  formatServicePrice(r.priceGrosze, salon.currency, tag),
+                                  salon.plusTax?.services,
+                                  locale,
+                                )}{' '}
+                                · {length(r.durationMinutes)}
                               </span>
                               <button
                                 type="button"
@@ -1771,23 +1862,32 @@ function ServiceList({
 /** The held time with a countdown; when it runs out the client picks a time again. */
 function HoldSummary({
   hold,
+  taxed,
+  timeZone,
+  onExtended,
   onExpired,
   children,
 }: {
   hold: Hold;
-  onExpired: () => void;
+  /** A salon in the USA that adds sales tax on services. */
+  taxed?: boolean;
+  timeZone: string;
+  onExtended: (expiresAt: string) => void;
+  onExpired: (error?: ApiError) => void;
   children?: ReactNode;
 }) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const tag = salonTag(locale, timeZone);
   const [left, setLeft] = useState(() => Date.parse(hold.expiresAt) - Date.now());
   const expired = useRef(onExpired);
   expired.current = onExpired;
+  /** The answer to "Extend" decides: the hold is not given up while it is on its way. */
+  const extending = useRef(false);
   useEffect(() => {
     const timer = window.setInterval(() => {
       const ms = Date.parse(hold.expiresAt) - Date.now();
       setLeft(ms);
-      if (ms <= 0) {
+      if (ms <= 0 && !extending.current) {
         window.clearInterval(timer);
         expired.current();
       }
@@ -1797,28 +1897,35 @@ function HoldSummary({
   const seconds = Math.max(0, Math.floor(left / 1000));
   const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   return (
-    <div className="summary">
-      <span className="big">
-        {hold.time} · {formatDay(hold.date, tag, { short: true })}
-      </span>
-      <span>
-        {hold.serviceName} · {hold.staffName} ·{' '}
-        {hold.listPriceGrosze !== null ? (
-          <>
-            <s className="muted">
-              {formatServicePrice(hold.listPriceGrosze, hold.currency, tag)}
-            </s>{' '}
-          </>
-        ) : null}
-        {formatServicePrice(hold.priceGrosze, hold.currency, tag)}
-        {hold.happyHourPercent ? (
-          <span className="time-deal">−{hold.happyHourPercent}%</span>
-        ) : null}
-      </span>
-      <span className="small muted timer" aria-live="polite">
-        {fill(t.booking.heldFor, { time: clock })}
-      </span>
-      {children}
-    </div>
+    <>
+      <div className="summary">
+        <span className="big">
+          {clockText(hold.time, tag)} · {formatDay(hold.date, tag, { short: true })}
+        </span>
+        <span>
+          {hold.serviceName} · {hold.staffName} ·{' '}
+          {hold.listPriceGrosze !== null ? (
+            <>
+              <s className="muted">
+                {formatServicePrice(hold.listPriceGrosze, hold.currency, tag)}
+              </s>{' '}
+            </>
+          ) : null}
+          {withTax(formatServicePrice(hold.priceGrosze, hold.currency, tag), taxed, locale)}
+          {hold.happyHourPercent ? (
+            <span className="time-deal">−{hold.happyHourPercent}%</span>
+          ) : null}
+        </span>
+        <span className="small muted timer">{fill(t.booking.heldFor, { time: clock })}</span>
+        {children}
+      </div>
+      <HoldExtend
+        hold={hold}
+        left={left}
+        onExtending={(running) => (extending.current = running)}
+        onExtended={onExtended}
+        onLost={onExpired}
+      />
+    </>
   );
 }

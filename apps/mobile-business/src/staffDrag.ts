@@ -1,3 +1,4 @@
+import { speakAmerican } from './americanWords';
 import { ApiError, type StaffList } from './api';
 import { teamForProfiles } from './staffProfile';
 
@@ -204,3 +205,9 @@ async function persistOrder(
     throw error;
   }
 }
+
+speakAmerican(dragWords, {
+  es: {
+    hint: 'Mantenga presionado y arrastre para cambiar el orden: así ven los clientes a los especialistas.',
+  },
+});

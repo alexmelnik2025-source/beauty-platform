@@ -137,6 +137,9 @@ export class RebookReminderService implements OnModuleInit, OnModuleDestroy {
         },
       });
       if (!customer) throw notFound('Link');
+      const salonName = customer.organization.locations[0]?.name ?? customer.organization.name;
+      // Erased: nobody is written to any more, and the click must leave no address behind.
+      if (customer.anonymizedAt) return { salonName };
       const last = await tx.consentRecord.findFirst({
         where: { customerId, type: 'marketing' },
         orderBy: { createdAt: 'desc' },
@@ -152,9 +155,7 @@ export class RebookReminderService implements OnModuleInit, OnModuleDestroy {
           },
         });
       }
-      return {
-        salonName: customer.organization.locations[0]?.name ?? customer.organization.name,
-      };
+      return { salonName };
     });
   }
 }

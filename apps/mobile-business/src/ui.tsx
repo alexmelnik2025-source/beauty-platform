@@ -20,6 +20,7 @@ import {
 } from 'react-native';
 
 import type { BusinessNetwork } from './network';
+import { themedStyles } from './theme';
 
 export const BusinessNetworkContext = createContext<BusinessNetwork | null>(null);
 
@@ -142,7 +143,7 @@ export function Button(props: {
         <ActivityIndicator
           aria-hidden
           style={StyleSheet.absoluteFill}
-          color={kind === 'primary' && !props.selected ? colors.card : colors.ink}
+          color={kind === 'primary' && !props.selected ? colors.onAccent : colors.ink}
         />
       )}
     </Pressable>
@@ -216,12 +217,12 @@ export function LoadingCards({ label }: { label: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   newVisit: {
     position: 'absolute',
     right: 14,
     bottom: 4,
-    backgroundColor: colors.black,
+    backgroundColor: colors.addVisit,
     width: 52,
     height: 52,
     borderRadius: 26,
@@ -229,7 +230,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     elevation: 4,
   },
-  plus: { color: colors.card, fontSize: 32, lineHeight: 38, includeFontPadding: false },
+  plus: { color: colors.onAccent, fontSize: 32, lineHeight: 38, includeFontPadding: false },
   touchTarget: { minWidth: 44, minHeight: 44 },
   button: {
     backgroundColor: colors.accent,
@@ -246,7 +247,7 @@ const styles = StyleSheet.create({
   compact: { paddingHorizontal: 10, paddingVertical: 7, minHeight: 44 },
   compactText: { fontSize: 14 },
   buttonText: {
-    color: colors.card,
+    color: colors.onAccent,
     fontSize: 16,
     fontWeight: '600',
     maxWidth: '100%',
@@ -262,4 +263,4 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     gap: 4,
   },
-});
+}));

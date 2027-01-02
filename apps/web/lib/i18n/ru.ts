@@ -764,6 +764,10 @@ export const ru: Dict = {
     afternoon: 'Днём',
     evening: 'Вечером',
     heldFor: 'Время закреплено за вами ещё {time}',
+    extendAsk: 'Осталось 2 минуты. Продлить?',
+    extendAskLess: 'Осталось меньше минуты. Продлить?',
+    extendHold: 'Продлить',
+    extendRefused: 'Больше продлить нельзя. Завершите запись за это время.',
     yourDetails: 'Ваши данные',
     name: 'Имя и фамилия',
     phone: 'Телефон',
@@ -1019,6 +1023,30 @@ export const ru: Dict = {
     statusCancelled: 'Отменён',
     payAtSalon: 'Сертификатом платите в салоне, на визите.',
   },
+  artist: {
+    nearest: 'Ближайшее время',
+    noTimes: 'нет свободного времени до: {date}',
+    speaks: 'Говорит: {languages}',
+    works: 'Работы',
+    reviews: {
+      one: '{n} отзыв',
+      few: '{n} отзыва',
+      many: '{n} отзывов',
+      other: '{n} отзыва',
+    },
+    openApp: 'Открыть в приложении VIBNI',
+    gone: '{name} здесь больше не принимает',
+    goneLead: '{salon} приглашает к другим специалистам.',
+    seeSalon: 'Посмотреть салон',
+    description: 'Запись онлайн: {name}, {salon}. Работы, цены и свободное время.',
+  },
+  myLink: {
+    title: 'Моя ссылка',
+    lead: 'Для Instagram, TikTok и визитки',
+    note: 'Ссылка ведёт к вам в {salon}. Если смените салон, она покажет других специалистов этого салона.',
+    share: 'Поделиться',
+    failed: 'Не удалось поделиться. Выделите ссылку и скопируйте её.',
+  },
   shareSalon: {
     share: 'Посоветовать салон друзьям',
     shareText: '{name} — запишитесь онлайн: {url}',
@@ -1093,6 +1121,7 @@ export const ru: Dict = {
       'location.cancellation_guard_set': 'Изменена защита от отмен',
       'location.review_settings_set': 'Изменены настройки отзывов',
       'location.staff_alert_settings_set': 'Изменены настройки уведомлений',
+      'location.sales_tax_set': 'Изменён налог с продаж',
       'location.vat_set': 'Изменены настройки VAT и процентов',
       'review.reply_set': 'Дан ответ на отзыв',
       'review.reply_removed': 'Удалён ответ на отзыв',
@@ -2051,6 +2080,23 @@ export const ru: Dict = {
     rebookHint:
       'Одно письмо после каждого визита, от салона, со ссылкой на запись к тому же мастеру. Только клиентам, которые согласились на сообщения салона и у которых нет следующей записи. В каждом письме есть ссылка, чтобы отписаться.',
     /** Task Q6: "Настройки" as a list of sections, each opening its own card. */
+    /** The salon's own colour (owner only); `brandColors` in the order of BRAND_COLORS. */
+    brandColor: 'Фирменный цвет',
+    brandColorHint:
+      'Клиент видит его только на странице вашего салона и при записи. В остальном ничего не меняется.',
+    brandColorText: 'Текст на кнопках подбираем сами, чтобы его было хорошо видно.',
+    brandColorPreview: 'Как увидит клиент',
+    brandColors: [
+      'Чёрный',
+      'Розовый',
+      'Бордовый',
+      'Оливковый',
+      'Бирюзовый',
+      'Фиолетовый',
+      'Голубой',
+      'Жёлтый',
+      'Песочный',
+    ],
     sections: {
       booking: 'Ссылка, сроки, напоминания, место на карте',
       salon: 'Название, адрес, валюта, языки, фото',

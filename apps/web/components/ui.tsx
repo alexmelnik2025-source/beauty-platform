@@ -8,8 +8,8 @@ import { DASHBOARD_LOCALES, LOCALES, useI18n } from '@/lib/i18n';
 export function Wordmark({ href }: { href?: string }) {
   const { locale } = useI18n();
   return (
-    <Link href={href ?? `/${locale}`} className="wordmark" aria-label="GESTALT">
-      GESTALT
+    <Link href={href ?? `/${locale}`} className="wordmark" aria-label="VIBNI">
+      VIBNI
     </Link>
   );
 }

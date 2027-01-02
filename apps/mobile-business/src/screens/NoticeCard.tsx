@@ -1,9 +1,10 @@
 import { memo } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import type { Dictionary } from '../i18n';
 import type { Notice, InboxDestination } from '../notifications';
 import { Button, colors, ErrorText, Pressable } from '../ui';
 import { NoticeIcon } from './NoticeIcon';
+import { themedStyles } from '../theme';
 
 /** One row of a group; the rows of a group together draw one white card. */
 export function NoticeCard({
@@ -86,7 +87,7 @@ export function NoticeCard({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   card: {
     backgroundColor: colors.card,
     borderColor: colors.line,
@@ -121,9 +122,9 @@ const styles = StyleSheet.create({
   muted: { color: colors.muted, fontSize: 15 },
   arrived: { color: colors.muted, fontSize: 13 },
   dot: { width: 8, height: 8, borderRadius: 4, marginTop: 7 },
-  unread: { backgroundColor: colors.tabActive },
+  unread: { backgroundColor: colors.chart },
   error: { gap: 8, paddingBottom: 14 },
-});
+}));
 
 const NoticeContent = memo(function NoticeContent({
   type,

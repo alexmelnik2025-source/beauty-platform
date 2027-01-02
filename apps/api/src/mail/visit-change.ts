@@ -1,3 +1,4 @@
+import { clockParts, plainSpaces, salonTag } from '../common/usa';
 import { offsetMinutes } from '../scheduling/time';
 import type { Locale } from '../generated/prisma/client';
 import { LOCALE_TAGS, visitLinks, type AppointmentDetails } from '../booking/booking-templates';
@@ -45,7 +46,7 @@ const words = {
   fr: ['Votre rendez-vous a changé', 'Cela me convient\u00a0', 'Cela ne me convient pas\u00a0'],
   es: ['Su cita ha cambiado', 'Me viene bien', 'No me viene bien'],
   it: ['L’appuntamento è cambiato', 'Mi va bene', 'Non mi va bene'],
-  pt: ['A sua marcação foi alterada', 'Serve-me', 'Não me serve'],
+  pt: ['A sua marcação foi alterada', 'Convém-me', 'Não me convém'],
   lv: ['Jūsu vizīte ir mainīta', 'Der', 'Man neder'],
   et: ['Teie visiit on muutunud', 'Sobib', 'Ei sobi mulle'],
   cs: ['Vaše návštěva se změnila', 'Hodí se mi', 'Nehodí se mi'],
@@ -76,10 +77,13 @@ export function renderVisitChange(
   details: Pick<AppointmentDetails, 'salonName' | 'address' | 'calendarLink'>,
 ) {
   const [subject, yes, no] = words[locale];
-  const range = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+  const tag = salonTag(LOCALE_TAGS[locale], timezone);
+  const range = new Intl.DateTimeFormat(tag, {
     timeZone: timezone,
     dateStyle: 'long',
     timeStyle: 'short',
+    // Albanian would otherwise get a 12-hour clock, unlike in every other letter.
+    ...(!tag.endsWith('-US') && { hourCycle: 'h23' as const }),
   });
   // During a clock change, different instants can have the same local time.
   const offsets = [before.start, before.end, after.start, after.end].map((time) =>
@@ -87,13 +91,12 @@ export function renderVisitChange(
   );
   const withOffset =
     new Set(offsets).size > 1
-      ? new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+      ? new Intl.DateTimeFormat(tag, {
           timeZone: timezone,
           year: 'numeric',
           month: 'long',
           day: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
+          ...clockParts(tag),
           timeZoneName: 'shortOffset',
         })
       : null;
@@ -103,7 +106,7 @@ export function renderVisitChange(
     const time = withOffset
       ? `${withOffset.format(start)} – ${withOffset.format(end)}`
       : range.formatRange(start, end);
-    return `${time}, ${state.staff}, ${state.service}`;
+    return `${plainSpaces(time)}, ${state.staff}, ${state.service}`;
   };
   const actions = [
     { label: yes, url: `${manageLink}?action=confirm&start=${encodeURIComponent(after.start)}` },
@@ -118,6 +121,6 @@ export function renderVisitChange(
         ...actions.map((a) => `${a.label}:\n${a.url}`),
       ].join('\n\n') +
       '\n' +
-      visitLinks(locale, details, true).join('\n'),
+      visitLinks(locale, { ...details, timeZone: timezone }, true).join('\n'),
   };
 }

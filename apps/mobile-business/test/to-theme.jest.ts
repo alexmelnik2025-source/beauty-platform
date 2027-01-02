@@ -1,6 +1,7 @@
-import { expect, it } from '@jest/globals';
+import { describe, expect, it } from '@jest/globals';
 import { readFileSync } from 'node:fs';
-import { colors as c, loadThemes } from '../src/colors';
+import { colors, getTheme, loadThemes, PALETTES, setTheme } from '../src/colors';
+import { BASE, THEMES } from '../src/palette';
 
 const files = [
   'src/TabBarLens.tsx',
@@ -50,29 +51,98 @@ function contrast(text: string, background: string) {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
-it.each([
-  ['paid', c.paidText, c.visitPaid],
-  ['waiting', c.waitingText, c.visitWaiting],
-  ['cancelled', c.cancelledText, c.visitCancelled],
-  ['current', c.card, c.visitInk],
-  ['confirmed', c.visitInk, c.card],
-  ['paid details', c.muted, c.visitPaid],
-  ['waiting details', c.muted, c.visitWaiting],
-  // CalendarGrid uses the same neutral background for blocked time and paid visits.
-  ['Zablokowane', c.ink, c.visitPaid],
-  ['current time', c.now, c.card],
-  ['chip', c.ink, c.soft],
-  ['selected chip and highest tier', c.card, c.ink],
-  ['bronze', c.ink, c.tierBronze],
-  ['silver', c.ink, c.tierSilver],
-  ['gold', c.ink, c.tierGold],
-  ['success', c.success, c.background],
-  ['success on card', c.success, c.card],
-])('%s text meets AA', (_, text, bg) => {
-  expect(contrast(text, bg)).toBeGreaterThanOrEqual(4.5);
+describe.each(THEMES)('%s', (theme) => {
+  const c = PALETTES[theme];
+  it.each([
+    ['paid', c.paidText, c.visitPaid],
+    ['waiting', c.waitingText, c.visitWaiting],
+    ['cancelled', c.cancelledText, c.visitCancelled],
+    ['current', c.onVisitInk, c.visitInk],
+    ['confirmed', c.visitInk, c.visitCard],
+    ['paid visit', c.ink, c.visitPaid],
+    ['waiting visit', c.ink, c.visitWaiting],
+    ['paid details', c.muted, c.visitPaid],
+    ['waiting details', c.muted, c.visitWaiting],
+    ['Zablokowane', c.ink, c.blocked],
+    ['current time', c.now, c.card],
+    ['chip', c.ink, c.soft],
+    ['quiet text', c.muted, c.soft],
+    ['quiet text on the page', c.muted, c.background],
+    ['hint', c.placeholder, c.card],
+    ['text without a colour', c.text, c.card],
+    ['text without a colour on the page', c.text, c.background],
+    ['button, selected chip and highest tier', c.onAccent, c.accent],
+    ['the day summary', c.onAccent, c.summary],
+    ['the + button', c.onAccent, c.addVisit],
+    ['counter on a report colour', c.onChart, c.chart],
+    ['active tab', c.tabActive, c.card],
+    ['other tabs', c.tabInactive, c.card],
+    ['bronze', c.ink, c.tierBronze],
+    ['silver', c.ink, c.tierSilver],
+    ['gold', c.ink, c.tierGold],
+    ['error', c.danger, c.card],
+    ['error on the page', c.danger, c.background],
+    ['error tag', c.danger, c.visitCancelled],
+    ['success', c.success, c.background],
+    ['success on card', c.success, c.card],
+    ['paid sum', c.successText, c.successSurface],
+    ['notice', c.ink, c.noticeSurface],
+    ['own details', c.ink, c.marked],
+    ['code', c.qrInk, c.qrPaper],
+  ])('%s text meets AA', (_, text, bg) => {
+    expect(contrast(text, bg)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('tells a visit’s states apart whatever the accent is', () => {
+    const marks = [c.paidBorder, c.waitingBorder, c.visitInk];
+    expect(new Set(marks).size).toBe(3);
+    for (const mark of marks) {
+      // The neutral mark is the colour of text; only a coloured accent could be mixed up with it.
+      if (!['Classic', 'Midnight'].includes(theme)) expect(mark).not.toBe(c.accent);
+      expect(contrast(mark, c.card)).toBeGreaterThanOrEqual(3);
+    }
+    if (!c.dark)
+      for (const key of ['paidBorder', 'waitingBorder', 'visitInk', 'visitPaid', 'danger'] as const)
+        expect(c[key]).toBe(PALETTES.Classic[key]);
+  });
+
+  it('is what the app reads once it is chosen', () => {
+    setTheme(theme);
+    expect(getTheme()).toBe(theme);
+    expect({ ...colors, dark: colors.dark }).toEqual(c);
+    expect(c.accent).toBe(BASE[theme].accent);
+    setTheme('Classic');
+  });
+});
+
+it('keeps Classic exactly as the app was before the themes', () => {
+  expect(PALETTES.Classic).toMatchObject({
+    background: '#f4f4f2',
+    card: '#ffffff',
+    ink: '#111111',
+    accent: '#111111',
+    onAccent: '#ffffff',
+    muted: '#666666',
+    line: '#e2e2e2',
+    placeholder: '#696969',
+    soft: '#ececec',
+    summary: '#191919',
+    addVisit: '#000000',
+    text: '#000000',
+    tabActive: '#2F55D4',
+    chart: '#2F55D4',
+    danger: '#b3261e',
+    success: '#2e7d32',
+    dark: false,
+  });
 });
 
 it.each(Object.entries(loadThemes))('%s load grid meets AA', (_, t) => {
+  expect(contrast(t.onToday, t.today)).toBeGreaterThanOrEqual(4.5);
+  // The busier, the further from the card: no two neighbours look the same.
+  const steps = [t.empty, t.low, t.medium, t.high, t.full];
+  for (const [i, next] of steps.slice(1).entries())
+    expect(contrast(next, steps[i]!)).toBeGreaterThanOrEqual(1.1);
   for (const bg of [t.low, t.medium, t.high])
     expect(contrast(t.ink, bg)).toBeGreaterThanOrEqual(4.5);
   expect(contrast(t.onFull, t.full)).toBeGreaterThanOrEqual(4.5);

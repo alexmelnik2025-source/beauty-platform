@@ -5,9 +5,10 @@ import { directionsLink } from '@/components/booking/SalonProfile';
 import styles from '@/components/booking/VisitProducts.module.css';
 import { ErrorBox, LanguageSwitch, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import { errorText, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, useI18n, useSalonWords } from '@/lib/i18n';
 import { encodeQr, qrSvg } from '@/lib/qr';
 import { formatDay, formatPrice, toLocal } from '@/lib/time';
+import { clockText, deviceTimeZone, salonTag } from '@/lib/us';
 
 type Order = components['schemas']['ShippingOrder'];
 
@@ -29,6 +30,7 @@ export default function OrderPage({ params }: { params: Promise<{ token: string 
   const { token } = use(params);
   const { t } = useI18n();
   const [order, setOrder] = useState<Order | null>(null);
+  useSalonWords(order?.pickupTimezone ?? undefined);
   const [failure, setFailure] = useState('');
   const [attempt, retry] = useState(0);
   // A quiet re-read on return to the page keeps the code on the screen: only a first read or the
@@ -80,7 +82,7 @@ export default function OrderPage({ params }: { params: Promise<{ token: string 
 function OrderDetails({ order }: { order: Order }) {
   const { t, locale } = useI18n();
   const d = t.delivery;
-  const tag = LOCALE_TAGS[locale];
+  const tag = salonTag(locale, order.pickupTimezone ?? deviceTimeZone());
   const money = (n: number) => formatPrice(n, order.currency, tag);
   const pickup = order.pickupAt ? toLocal(order.pickupAt, order.pickupTimezone ?? 'UTC') : null;
   const waiting = pickup && order.status !== 'delivered' && order.status !== 'cancelled';
@@ -104,7 +106,7 @@ function OrderDetails({ order }: { order: Order }) {
         <div className="summary">
           {pickup ? (
             <span className="big">
-              {pickup.time} · {formatDay(pickup.date, tag, { short: true })}
+              {clockText(pickup.time, tag)} · {formatDay(pickup.date, tag, { short: true })}
             </span>
           ) : null}
           <h2 style={{ font: '600 1rem var(--font-body)' }}>{d[status(order)]}</h2>

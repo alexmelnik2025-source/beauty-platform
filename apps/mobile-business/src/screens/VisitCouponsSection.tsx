@@ -7,7 +7,7 @@ import {
   useState,
   type ComponentRef,
 } from 'react';
-import { Platform, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Platform, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import {
   ApiError,
   type AppointmentDetail,
@@ -24,6 +24,7 @@ import { OfflineBanner } from '../OfflineBanner';
 import { BusinessNetworkContext, Button, Card, colors, ErrorText } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
+import { themedStyles } from '../theme';
 
 function validVisitAmount(value: number | null) {
   return value === null || (Number.isSafeInteger(value) && value >= 0);
@@ -526,7 +527,7 @@ export class PendingVisitWrites {
 
 const pendingCouponWrites = new PendingVisitWrites();
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   label: { fontSize: 13, fontWeight: '700', color: colors.muted },
   value: { fontSize: 16, color: colors.ink },
@@ -549,4 +550,4 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.ink,
   },
-});
+}));

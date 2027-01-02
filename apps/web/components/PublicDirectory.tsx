@@ -7,10 +7,11 @@ import { ClientNav } from '@/components/client/ClientNav';
 import { OpenNow } from '@/components/OpenNow';
 import { RetryBox, LanguageSwitch, Spinner } from '@/components/ui';
 import { api } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { rememberedLanguages, rememberLanguages } from '@/lib/catalogue-languages';
-import { formatKm, formatRating, locate, type Place } from '@/lib/location';
+import { distanceText, formatRating, locate, type Place } from '@/lib/location';
 import { formatPrice } from '@/lib/time';
+import { addressText, salonTag } from '@/lib/us';
 import {
   SPECIALTIES,
   SPOKEN,
@@ -455,21 +456,22 @@ export function PublicDirectory() {
                           {salon.name}
                         </Link>
                       </h2>
-                      <span className="muted small">
-                        {salon.addressLine}, {salon.postalCode} {salon.city}
-                      </span>
+                      <span className="muted small">{addressText(salon)}</span>
                       <OpenNow salon={salon} />
                       {salon.distanceKm !== null ? (
                         <span className="small muted">
-                          {fill(t.directory.distance, {
-                            km: formatKm(salon.distanceKm, LOCALE_TAGS[locale]),
-                          })}
+                          {distanceText(
+                            t.directory.distance,
+                            salon.distanceKm,
+                            salonTag(locale, salon.timezone),
+                            salon.timezone,
+                          )}
                         </span>
                       ) : null}
-                      {formatRating(salon, LOCALE_TAGS[locale]) ? (
+                      {formatRating(salon, salonTag(locale, salon.timezone)) ? (
                         <span className="small directory-rating">
                           {fill(t.directory.rating, {
-                            rating: formatRating(salon, LOCALE_TAGS[locale])!,
+                            rating: formatRating(salon, salonTag(locale, salon.timezone))!,
                             n: String(salon.reviewCount),
                           })}
                         </span>
@@ -480,7 +482,7 @@ export function PublicDirectory() {
                             price: formatPrice(
                               salon.priceFromGrosze,
                               salon.currency,
-                              LOCALE_TAGS[locale],
+                              salonTag(locale, salon.timezone),
                             ),
                           })}
                         </span>

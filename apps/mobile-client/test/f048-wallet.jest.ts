@@ -69,6 +69,8 @@ function mount(api: Partial<ClientApi>) {
     person: { id: 'ey', email: 'ey@example.test', locale: 'pl', receiveVisitSummary: true },
     favoritesVersion: 0,
     onLocale: jest.fn(),
+    onAppearance: () => {},
+    onDeleteAccount: () => {},
     onBook: jest.fn(),
     onOpenSalon: jest.fn(),
     onSessionEnded: jest.fn(),

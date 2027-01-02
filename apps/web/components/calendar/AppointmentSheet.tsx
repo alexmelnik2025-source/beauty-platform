@@ -3,8 +3,15 @@
 import { DRINK_ICON, hasWishes, MOOD_ICON, visitDrinkLabel } from '@/components/wishes/wishes';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
-import { calendarErrorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
-import { clockToMinutes, formatDay, formatPrice, minutesToClock, zonedToInstant } from '@/lib/time';
+import { calendarErrorText, fill, useI18n } from '@/lib/i18n';
+import {
+  clockToMinutes,
+  formatDay,
+  formatPrice,
+  minutesToClock,
+  zonedToInstant,
+  formatMoment,
+} from '@/lib/time';
 import type {
   AppointmentDetail,
   PaymentMethod,
@@ -12,15 +19,17 @@ import type {
   VisitCoupons,
   VisitPhotoList,
 } from '@/lib/types';
-import { useSession } from '../Session';
+import { useSession, useSalonTag, useClock } from '../Session';
 import { ErrorBox, FieldError, Sheet, Spinner } from '../ui';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
 import { RebookOffer } from './RebookOffer';
+import { salesTaxWords, taxedBill, taxLines } from '@/lib/sales-tax';
 import { ProductSales } from '../products/ProductSales';
 import { TipField } from './TipField';
 import { VisitVouchers } from '../vouchers/VisitVouchers';
 import { ShareMasterPicks } from '../shop/MasterPicks';
 import { VisitToHand } from '../shop/VisitToHand';
+import { formatPhone } from '@/lib/phone';
 
 type Mode = 'view' | 'move' | 'cancel';
 
@@ -49,7 +58,8 @@ export function AppointmentSheet({
   onBookAgain?: (visit: AppointmentDetail) => void;
 }) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
+  const clock = useClock();
   const session = useSession();
   const tz = session.location.timezone;
   const manager = session.role !== 'staff';
@@ -216,6 +226,15 @@ export function AppointmentSheet({
   );
   const money = (hundredths: number) => formatPrice(hundredths, session.location.currency, tag);
   const live = a.status === 'confirmed';
+  const available = a.availableBonusGrosze ?? 0;
+  const bill = taxedBill(a, checkout && useBonus ? available : 0);
+  const taxes = bill ? taxLines(a, bill, tag, locale) : [];
+  const backOnVoucher = bill?.returned ? (
+    <>
+      <dt>{salesTaxWords(locale).returned}</dt>
+      <dd>{money(bill.returned)}</dd>
+    </>
+  ) : null;
   const started = Date.parse(a.start) <= Date.now();
   /** Owner decision 08.12.2026: 12 hours after the start only the owner may cancel (the API agrees). */
   const cancelLocked =
@@ -333,6 +352,7 @@ export function AppointmentSheet({
                         ...(checkout && useBonus && a.availableBonusGrosze
                           ? { bonusGrosze: a.availableBonusGrosze }
                           : {}),
+                        ...(bill ? { dueGrosze: bill.due } : {}),
                       },
                 }),
               'payment',
@@ -360,6 +380,7 @@ export function AppointmentSheet({
                       paid: true,
                       method,
                       bonusGrosze: a.availableBonusGrosze,
+                      ...(bill ? { dueGrosze: taxedBill(a, available)!.due } : {}),
                     },
                   }),
                 'payment',
@@ -393,6 +414,27 @@ export function AppointmentSheet({
           <strong>{a.service.name}</strong>
           {a.priceGrosze !== null && <span>{money(a.priceGrosze - (a.discountGrosze ?? 0))}</span>}
           {coupons}
+          {bill ? (
+            <dl className="kv" data-testid="checkout-tax">
+              {bill.products > 0 ? (
+                <>
+                  <dt>{t.products.title}</dt>
+                  <dd>{money(bill.products)}</dd>
+                </>
+              ) : null}
+              {taxes.map(([label, cents]) => (
+                <Fragment key={label}>
+                  <dt>{label}</dt>
+                  <dd>{money(cents)}</dd>
+                </Fragment>
+              ))}
+              {backOnVoucher}
+              <dt>{t.appointment.toPay}</dt>
+              <dd>
+                <strong>{money(bill.due)}</strong>
+              </dd>
+            </dl>
+          ) : null}
           {(a.availableBonusGrosze ?? 0) > 0 && (
             <label className="check">
               <input
@@ -442,7 +484,7 @@ export function AppointmentSheet({
 
       <div>
         <div className="display" style={{ fontSize: '1.6rem' }}>
-          {a.time}–{end}
+          {clock(a.time)}–{clock(end)}
         </div>
         <div className="muted">{formatDay(a.date, tag)}</div>
       </div>
@@ -544,6 +586,7 @@ export function AppointmentSheet({
           appointmentId={a.id}
           currency={session.location.currency}
           canChange={canChange}
+          onSold={() => void load()}
         />
       ) : null}
       {mode === 'view' && !lookOnly && a.status === 'completed' ? (
@@ -552,9 +595,16 @@ export function AppointmentSheet({
           base={base}
           appointmentId={a.id}
           currency={session.location.currency}
-          toPayGrosze={a.priceGrosze === null ? null : a.priceGrosze - (a.discountGrosze ?? 0)}
+          toPayGrosze={
+            bill
+              ? bill.bill
+              : a.priceGrosze === null
+                ? null
+                : a.priceGrosze - (a.discountGrosze ?? 0)
+          }
           serviceName={a.service.name}
           canPay={canChange}
+          onPaid={() => void load()}
         />
       ) : null}
 
@@ -619,7 +669,7 @@ export function AppointmentSheet({
               {a.customer?.phone ? (
                 <div className="row" style={{ marginTop: 8 }}>
                   <a className="btn btn--quiet btn--small" href={`tel:${a.customer.phone}`}>
-                    {t.appointment.call} {a.customer.phone}
+                    {t.appointment.call} {formatPhone(a.customer.phone)}
                   </a>
                   <a className="btn btn--quiet btn--small" href={`sms:${a.customer.phone}`}>
                     {t.appointment.sms}
@@ -688,6 +738,27 @@ export function AppointmentSheet({
                 </dd>
               </>
             ) : null}
+            {bill && taxes.length > 0 && a.status === 'completed' ? (
+              <>
+                {bill.products > 0 ? (
+                  <>
+                    <dt>{t.products.title}</dt>
+                    <dd>{money(bill.products)}</dd>
+                  </>
+                ) : null}
+                {taxes.map(([label, cents]) => (
+                  <Fragment key={label}>
+                    <dt>{label}</dt>
+                    <dd>{money(cents)}</dd>
+                  </Fragment>
+                ))}
+                <dt>{salesTaxWords(locale).total}</dt>
+                <dd>
+                  <strong data-testid="visit-total">{money(bill.bill)}</strong>
+                </dd>
+              </>
+            ) : null}
+            {backOnVoucher}
             {a.note ? (
               <>
                 <dt>{t.appointment.note}</dt>
@@ -712,13 +783,7 @@ export function AppointmentSheet({
                       {(t.appointment.events as Record<string, string>)[h.type] ?? h.type}
                     </span>
                     <span className="muted">
-                      {new Intl.DateTimeFormat(tag, {
-                        timeZone: tz,
-                        day: 'numeric',
-                        month: 'short',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      }).format(new Date(h.at))}
+                      {formatMoment(h.at, tz, tag, { day: 'numeric', month: 'short' })}
                     </span>
                   </li>
                 ))}

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GESTALT — brak połączenia</title>
+    <title>VIBNI — brak połączenia</title>
     <style>
       body {
         margin: 0;
@@ -42,7 +42,7 @@
   </head>
   <body>
     <main>
-      <img src="/icons/icon-192.png" alt="GESTALT" />
+      <img src="/icons/icon-192.png" alt="VIBNI" />
       <h1>Brak połączenia</h1>
       <p>Sprawdź internet i spróbuj ponownie.</p>
       <p lang="uk">Немає з’єднання. Перевірте інтернет.</p>
@@ -60,7 +60,7 @@
           'Nochmal versuchen',
         ],
         fr: ['Pas de connexion', 'Vérifiez votre connexion et réessayez.', 'Réessayer'],
-        es: ['Sin conexión', 'Compruebe internet e inténtelo de nuevo.', 'Reintentar'],
+        es: ['Sin conexión', 'Compruebe la conexión e inténtelo de nuevo.', 'Reintentar'],
         it: ['Nessuna connessione', 'Controlli la connessione e riprovi.', 'Riprova'],
         lv: ['Nav savienojuma', 'Pārbaudiet internetu un mēģiniet vēlreiz.', 'Mēģināt vēlreiz'],
         et: [
@@ -84,12 +84,12 @@
         fi: ['Ei yhteyttä', 'Tarkista internetyhteys ja yritä uudelleen.', 'Yritä uudelleen'],
         el: ['Δεν υπάρχει σύνδεση', 'Ελέγξτε το ίντερνετ και δοκιμάστε ξανά.', 'Δοκιμάστε ξανά'],
         hu: ['Nincs kapcsolat', 'Ellenőrizze az internetet, és próbálja újra.', 'Újra'],
-        pt: ['Sem ligação', 'Verifique a internet e tente novamente.', 'Tentar novamente'],
+        pt: ['Sem ligação', 'Verifique a ligação e tente novamente.', 'Tentar novamente'],
       };
       var lang = location.pathname.split('/')[1];
       if (Object.prototype.hasOwnProperty.call(TEXT, lang)) {
         document.documentElement.lang = lang;
-        document.title = 'GESTALT — ' + TEXT[lang][0];
+        document.title = 'VIBNI — ' + TEXT[lang][0];
         document.querySelector('h1').textContent = TEXT[lang][0];
         document.querySelectorAll('p').forEach(function (p, i) {
           if (i) p.remove();

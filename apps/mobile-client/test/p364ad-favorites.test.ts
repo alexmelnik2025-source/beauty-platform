@@ -21,6 +21,7 @@ it('wraps the full address and paused notice on the last card in a 320px column'
     todayHours: [],
     addressLine: i === 99 ? street : '',
     postalCode: '00-001',
+    state: null,
     city: 'Warszawa',
     addedAt: '2026-12-01',
   }));

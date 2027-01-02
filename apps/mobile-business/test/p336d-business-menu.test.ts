@@ -1,3 +1,4 @@
+import { lookWords } from '../src/locales/lookWords';
 import { createElement, type ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
 import { BusinessApi } from '../src/api';
@@ -46,7 +47,7 @@ it.each(LOCALES)(
           onSignOut: vi.fn(),
         }),
       ).replaceAll('&amp;', '&');
-      const rows = businessMenuSections(t, access, false).flat();
+      const rows = businessMenuSections(t, access, false, lookWords[locale]).flat();
       for (const { label } of rows) {
         expect(html.split(`aria-label="${label}"`)).toHaveLength(2);
         expect(html).toContain(`>${label}</`);

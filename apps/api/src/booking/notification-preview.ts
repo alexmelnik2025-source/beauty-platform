@@ -1,3 +1,4 @@
+import { addressText } from '../common/usa';
 import { marketingEmail } from './marketing-templates';
 import { z } from 'zod';
 import { responseSchema } from '../common/openapi';
@@ -65,7 +66,14 @@ const sampleProduct = {
 export function notificationPreview(
   location: Pick<
     Location,
-    'name' | 'defaultLocale' | 'addressLine' | 'postalCode' | 'city' | 'timezone' | 'currency'
+    | 'name'
+    | 'defaultLocale'
+    | 'addressLine'
+    | 'postalCode'
+    | 'city'
+    | 'state'
+    | 'timezone'
+    | 'currency'
   > &
     Partial<
       Pick<
@@ -114,8 +122,9 @@ export function notificationPreview(
       el: 'Κούρεμα',
       hu: 'Hajvágás',
     }[locale],
-    address: `${location.addressLine}, ${location.postalCode} ${location.city}`,
+    address: addressText(location),
     when: formatWhen(start, location.timezone, locale),
+    timeZone: location.timezone,
     price: formatPrice(8000, location.currency, locale),
     customerName: '',
     customerPhone: '',
@@ -131,6 +140,7 @@ export function notificationPreview(
               instantToLocal(Date.now(), location.timezone).date,
               (location.birthdaySendDaysBefore ?? 0) + (location.birthdayValidityDays ?? 30) - 1,
             ),
+            timeZone: location.timezone,
             early: (location.birthdaySendDaysBefore ?? 0) > 0,
           }
         : (input.salonText ?? location.winbackText) || null;
@@ -167,7 +177,12 @@ export function notificationPreview(
   }
   if (input.kind === 'waitlist') {
     const { date, time } = instantToLocal(start.getTime(), location.timezone);
-    return renderWaitlistFreeEmail(locale, { ...details, date }, [time], link);
+    return renderWaitlistFreeEmail(
+      locale,
+      { ...details, date, timeZone: location.timezone },
+      [time],
+      link,
+    );
   }
   const kind = input.kind === 'days' || input.kind === 'hours' ? 'client_reminder' : input.kind;
   const { subject, text } = renderAppointmentEmail(kind, locale, {

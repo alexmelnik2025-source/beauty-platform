@@ -14,6 +14,7 @@ import {
 import type { Locale } from '../api';
 import { remaining, type BookingProduct, type BookingProducts } from '../bookingProducts';
 import { errorText } from '../errors';
+import { withTax } from '../clientTax';
 import { formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { cartText } from '../shop';
@@ -22,8 +23,11 @@ import { bookingProductsWords } from './bookingProductsWords';
 import { ProductPhoto } from './market/ProductCard';
 import { marketWords, productCount } from './marketWords';
 import { visitProductsWords } from './visitProductsWords';
+import { accentFill, themedStyles, useBranded } from '../theme';
 
 type Props = {
+  /** A salon in the USA that adds sales tax on products. */
+  taxed?: boolean;
   items: BookingProducts | null;
   failure: { cause: unknown } | null;
   retry: () => void;
@@ -35,6 +39,7 @@ type Props = {
 };
 
 function Lens() {
+  const styles = useBranded(sheet);
   return (
     <View style={styles.lens}>
       <View style={styles.stem} />
@@ -43,6 +48,7 @@ function Lens() {
 }
 
 export function BookingProductsCard(props: Props) {
+  const styles = useBranded(sheet);
   const { items, failure, retry, t, locale, disabled } = props;
   const words = bookingProductsWords[locale];
   return (
@@ -91,7 +97,9 @@ function Selection({
   selected,
   disabled,
   change,
+  taxed,
 }: Props & { items: BookingProducts }) {
+  const styles = useBranded(sheet);
   const items = {
     currency: catalog.currency,
     previous: identifiedProducts(catalog.previous),
@@ -100,7 +108,7 @@ function Selection({
   const [open, setOpen] = useState(false);
   const words = bookingProductsWords[locale];
   const money = (amount: number) =>
-    validPrice(amount) ? formatPrice(amount, items.currency, locale) : '—';
+    validPrice(amount) ? withTax(formatPrice(amount, items.currency, locale), taxed, locale) : '—';
   const quantities = new Map<string, number>();
   for (const id of selected) quantities.set(id, (quantities.get(id) ?? 0) + 1);
   const extra = items.other.filter((p) => quantities.has(p.id));
@@ -265,6 +273,7 @@ function ProductPicker({
   previous: (products: BookingProduct[]) => ReactNode;
   tile: (product: BookingProduct, columns: number) => React.ReactElement;
 }) {
+  const styles = useBranded(sheet);
   const { width, fontScale } = useWindowDimensions();
   const columns = width < 360 || fontScale > 1.3 ? 1 : 2;
   const labels = bookingProductsWords[locale];
@@ -385,7 +394,7 @@ function ProductPicker({
   );
 }
 
-const styles = StyleSheet.create({
+const sheet = themedStyles(() => ({
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.38)' },
   sheet: {
     height: '93%',
@@ -408,6 +417,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     width: 32,
     lineHeight: 32,
+    color: colors.plain,
     fontSize: 19,
     backgroundColor: colors.background,
     borderRadius: 16,
@@ -456,7 +466,7 @@ const styles = StyleSheet.create({
   },
   image: {
     height: 90,
-    backgroundColor: colors.card,
+    backgroundColor: colors.photoSurface,
     borderRadius: 12,
     overflow: 'hidden',
     marginBottom: 4,
@@ -469,12 +479,18 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: colors.background,
   },
-  selected: { backgroundColor: colors.ink, width: 136 },
+  selected: { ...accentFill(), width: 136 },
   full: { flex: 1 },
   dim: { opacity: 0.45 },
-  sign: { fontSize: 22, color: colors.card },
+  sign: { fontSize: 22, color: colors.onAccent },
   dark: { color: colors.ink },
-  quantity: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.card },
+  quantity: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 17,
+    fontWeight: '700',
+    color: colors.onAccent,
+  },
   tileName: { fontSize: 14, fontWeight: '600', color: colors.ink },
   brand: { fontSize: 13, color: colors.muted },
   tilePrice: { fontSize: 16, fontWeight: '700', color: colors.ink, marginTop: 'auto' },
@@ -517,4 +533,4 @@ const styles = StyleSheet.create({
   searchInput: { marginHorizontal: 20 },
   tileCounter: { width: '100%', marginTop: 4 },
   gridHeader: { marginHorizontal: 6, marginBottom: 10 },
-});
+}));

@@ -15,6 +15,7 @@ import type { Dictionary } from '../i18n';
 import { Button, colors, ErrorText, Heading } from '../ui';
 import { SalonReadCache, withNetworkTimeout } from '../salonReadCache';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 export { SalonReadCache, withNetworkTimeout };
 
@@ -244,7 +245,7 @@ export function HistoryScreen(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   skeleton: { backgroundColor: colors.card, borderRadius: 12, padding: 16, gap: 12 },
   skeletonLine: { backgroundColor: colors.soft, height: 14, borderRadius: 4 },
   screen: { padding: 20 },
@@ -259,7 +260,7 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 16, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 14 },
-});
+}));
 
 const HistoryHeader = memo(function HistoryHeader({
   t,

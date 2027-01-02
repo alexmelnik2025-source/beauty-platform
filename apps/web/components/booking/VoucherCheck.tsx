@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
 import type { PublicGiftVoucher } from '@/lib/types';
+import { salonTag } from '@/lib/us';
 import { FieldError } from '../ui';
 
 /** "17 lutego 2027": a voucher may be valid into the next year, so the year is shown. */
@@ -24,9 +25,9 @@ function dayWithYear(date: string, tag: string): string {
  * payments stay in the salon. Folded until the client opens it, or opened with the code from
  * `?bon=` (task 539).
  */
-export function VoucherCheck({ slug }: { slug: string }) {
+export function VoucherCheck({ slug, timeZone }: { slug: string; timeZone: string }) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const tag = salonTag(locale, timeZone);
   const [open, setOpen] = useState(false);
   // Opened by the client's tap (not by a `?bon=` link): the cursor goes to the code field.
   const [focusCode, setFocusCode] = useState(false);

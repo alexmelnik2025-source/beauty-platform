@@ -83,13 +83,24 @@ it('preserves the previous code and attempts when the gateway rejects a resend',
   expect(ctx.sms.sent).toHaveLength(2);
 });
 
-it('bounds a silent gateway, leaves no undelivered code and allows a retry', async () => {
-  vi.spyOn(ctx.sms, 'send').mockImplementationOnce(() => new Promise<void>(() => {}));
+it('bounds a silent gateway, keeps the code of a late SMS and allows a retry', async () => {
+  const send = ctx.sms.send.bind(ctx.sms);
+  vi.spyOn(ctx.sms, 'send').mockImplementationOnce(async (message) => {
+    await send(message);
+    return new Promise<void>(() => {});
+  });
   const failed = await requestCode().timeout(6000).expect(503);
   expectError(failed.body, 'SMS_UNAVAILABLE');
-  expect(await stored()).toBeNull();
+  const late = ctx.sms.sent[0]!.text.match(/\d{6}/)![0];
+  const verify = (code: string) =>
+    ctx.http().post('/v1/auth/code/verify').send({ phone, code, clientType: 'mobile' });
+  expect(await stored()).toMatchObject({ attempts: 0, bySms: true });
   await requestCode().expect(202);
-  expect(ctx.sms.sent).toHaveLength(1);
+  expect(ctx.sms.sent).toHaveLength(2);
+  const code = ctx.sms.sent[1]!.text.match(/\d{6}/)![0];
+  // Only the newest code works.
+  if (late !== code) await verify(late).expect(400);
+  await verify(code).expect(200);
 }, 10000);
 
 it('uses email for sign-in when the only SMS transport is the development log', async () => {

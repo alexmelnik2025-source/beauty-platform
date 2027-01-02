@@ -1,3 +1,4 @@
+import { clockOptions, plainLocale } from '../american';
 import { DayCloseButton } from './DaySummaryScreen';
 import { currencySign } from '../money';
 import { FormView, FormButton } from '../FormScrollView';
@@ -12,7 +13,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -39,9 +40,13 @@ import {
   tillDifference,
 } from '../tillClose';
 import { BusinessNetworkContext, Button, colors, Disclosure, ErrorText, Pressable } from '../ui';
+import { salesTaxWords } from './salesTaxWords';
 import { TillCheckSection } from './TillCheckSection';
 import { isTillAmount, parseTerminalAmount, parseTillAmount } from '../tillCheck';
 import type { SalonChoice } from './SalonsScreen';
+import { usCardWords } from '../usGiftCards';
+import { printedCode } from '../vouchers';
+import { themedStyles } from '../theme';
 
 // Keep the timed-out signal alive for the shared retry banner until the next
 // attempt or unmount. Racing the request also covers transports that ignore abort.
@@ -315,6 +320,11 @@ function ExpectedText({ view, t, locale }: PartProps) {
           {fill(t.day.tillVisitsProducts, { sum: money(view.visitsProductsGrosze) })}
         </Text>
       ) : null}
+      {view.salesTaxCashGrosze ? (
+        <Text style={styles.muted}>
+          {fill(salesTaxWords[locale].inCash, { amount: money(view.salesTaxCashGrosze) })}
+        </Text>
+      ) : null}
       {view.visitsVoucherGrosze > 0 ? (
         <Text style={styles.muted}>
           {fill(t.day.tillVisitsVouchers, { sum: money(view.visitsVoucherGrosze) })}
@@ -452,7 +462,9 @@ function TillMovements(props: PartProps & { reload: () => void }) {
         m.tipStaffName +
         ' ' +
         money(m.amountGrosze)
-      : `${fill(m.kind === 'in' ? d.tillMoveInRow : d.tillMoveOutRow, { sum: money(m.amountGrosze) })} · ${m.note}`;
+      : m.voucherCode
+        ? `${usCardWords[props.locale][m.kind === 'out' ? 'paidOut' : 'returned']}: ${printedCode(m.voucherCode)} · ${money(m.amountGrosze)}`
+        : `${fill(m.kind === 'in' ? d.tillMoveInRow : d.tillMoveOutRow, { sum: money(m.amountGrosze) })} · ${m.note}`;
 
   return (
     <View style={styles.box}>
@@ -464,14 +476,13 @@ function TillMovements(props: PartProps & { reload: () => void }) {
               <Text style={styles.muted}>
                 {fill(d.tillClosedBy, {
                   name: m.createdByName,
-                  time: new Date(m.createdAt).toLocaleTimeString(props.locale, {
+                  time: new Date(m.createdAt).toLocaleTimeString(plainLocale(props.locale), {
                     timeZone: props.timeZone,
-                    hour: '2-digit',
-                    minute: '2-digit',
+                    ...clockOptions(props.locale),
                   }),
                 })}
               </Text>
-              {!m.tipAppointmentId && (
+              {!m.tipAppointmentId && !m.voucherCode && (
                 <Button
                   kind="link"
                   label={d.tillMoveRemove}
@@ -581,10 +592,9 @@ function TillCount(props: PartProps & { reload: () => void }) {
     close &&
     fill(d.tillClosedBy, {
       name: close.closedByName,
-      time: new Date(close.closedAt).toLocaleTimeString(props.locale, {
+      time: new Date(close.closedAt).toLocaleTimeString(plainLocale(props.locale), {
         timeZone: props.timeZone,
-        hour: '2-digit',
-        minute: '2-digit',
+        ...clockOptions(props.locale),
       }),
     });
   // Task 554: "Sprawdzono z terminalem i kontem" only when the day brought something not in cash.
@@ -849,7 +859,7 @@ function TillCount(props: PartProps & { reload: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   box: { gap: 6, paddingTop: 8 },
   check: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
   checkBox: {
@@ -857,13 +867,13 @@ const styles = StyleSheet.create({
     minWidth: 24,
     minHeight: 24,
     borderWidth: 2,
-    borderColor: colors.ink,
+    borderColor: colors.accent,
     borderRadius: 4,
     textAlign: 'center',
     textAlignVertical: 'center',
-    color: colors.card,
+    color: colors.onAccent,
   },
-  checkBoxOn: { backgroundColor: colors.ink },
+  checkBoxOn: { backgroundColor: colors.accent },
   checkLabel: { color: colors.ink, fontSize: 15, flexShrink: 1 },
   reminder: {
     flexWrap: 'wrap',
@@ -895,9 +905,9 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { color: colors.ink, fontSize: 14 },
-  chipTextOn: { color: colors.card, fontWeight: '600' },
+  chipTextOn: { color: colors.onAccent, fontWeight: '600' },
   input: {
     borderWidth: 1,
     borderColor: colors.line,
@@ -908,4 +918,4 @@ const styles = StyleSheet.create({
     color: colors.ink,
     minWidth: 140,
   },
-});
+}));

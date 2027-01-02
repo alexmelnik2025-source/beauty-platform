@@ -1,3 +1,4 @@
+import { clockText } from '../american';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   Image,
@@ -17,6 +18,7 @@ import { fill, type Dictionary } from '../i18n';
 import { Button, colors, ErrorText, Pressable } from '../ui';
 import { withNetworkTimeout } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 type Item = { name: string; quantity: number; photoId?: string | null };
 type Credit = Pick<
@@ -34,6 +36,7 @@ export function orderTime(
   zone?: string,
   short = false,
 ) {
+  time = clockText(time);
   if (!date) return time;
   const today = todayIn(zone);
   if (date === today) return short ? time : t.day.today.toLowerCase() + ', ' + time;
@@ -56,7 +59,7 @@ export function OrderPhoto({ api, id }: { api: BusinessApi; id?: string | null }
           onError={() => setFailed(id)}
         />
       ) : (
-        <View style={{ width: 30, height: 8, backgroundColor: '#b9b9b6', borderRadius: 2 }} />
+        <View style={{ width: 30, height: 8, backgroundColor: colors.parcel, borderRadius: 2 }} />
       )}
     </View>
   );
@@ -101,7 +104,7 @@ export function OrderSheet({
             style={styles.handle}
             onPress={onClose}
           >
-            <View style={{ width: 40, height: 4, backgroundColor: '#ccc', borderRadius: 2 }} />
+            <View style={{ width: 40, height: 4, backgroundColor: colors.grip, borderRadius: 2 }} />
           </Pressable>
           <ScrollView
             key={title}
@@ -298,7 +301,9 @@ function StaffPicker({
           <Button label={t.retry} onPress={() => retry((n) => n + 1)} />
         </>
       ) : !staff ? (
-        <Text role="status">{t.loading}</Text>
+        <Text style={{ color: colors.text }} role="status">
+          {t.loading}
+        </Text>
       ) : null}
       {choices.map((c) => {
         const checked = c.id === selected;
@@ -453,7 +458,9 @@ export function HandoverSheet(
 
           {confirm && onCancel ? (
             <>
-              <Text role="alert">{t.shipping.confirm}</Text>
+              <Text style={{ color: colors.text }} role="alert">
+                {t.shipping.confirm}
+              </Text>
               <Button label={o.cancel} disabled={busy} onPress={onCancel} />
               <Button
                 label={t.shipping.back}
@@ -497,7 +504,7 @@ export function HandoverSheet(
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay },
   sheet: {
     maxHeight: '94%',
@@ -531,6 +538,6 @@ const styles = StyleSheet.create({
   },
   key: { fontSize: 16, color: colors.muted, maxWidth: '100%' },
   value: { minWidth: 0, fontSize: 16, color: colors.ink, fontWeight: '700', maxWidth: '100%' },
-  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: '#bbb' },
-  checked: { borderWidth: 7, borderColor: colors.ink },
-});
+  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.ring },
+  checked: { borderWidth: 7, borderColor: colors.accent },
+}));

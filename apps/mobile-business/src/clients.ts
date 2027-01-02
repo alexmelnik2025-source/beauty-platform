@@ -1,3 +1,4 @@
+import { clockOptions, intlLocale, twelveHours } from './american';
 import { dateFormatter } from './dateFormatter';
 import { readTimeout, screenRead } from './network';
 import { moneyLocale } from './money';
@@ -5,33 +6,6 @@ import type { CustomerDetail, CustomerList, LoyaltyAccount, PermissionCatalog } 
 import type { DayLocale } from './day';
 
 /** Client list and client card of the business app — plain functions, tested with Vitest. */
-
-const INTL_LOCALE = {
-  pl: 'pl-PL',
-  uk: 'uk-UA',
-  ru: 'ru-RU',
-  en: 'en-GB',
-  lt: 'lt-LT',
-  de: 'de-DE',
-  fr: 'fr-FR',
-  es: 'es-ES',
-  it: 'it-IT',
-  pt: 'pt-PT',
-  lv: 'lv-LV',
-  et: 'et-EE',
-  cs: 'cs-CZ',
-  sk: 'sk-SK',
-  nl: 'nl-NL',
-  ro: 'ro-RO',
-  bg: 'bg-BG',
-  hr: 'hr-HR',
-  sl: 'sl-SI',
-  da: 'da-DK',
-  sv: 'sv-SE',
-  fi: 'fi-FI',
-  el: 'el-GR',
-  hu: 'hu-HU',
-} as const;
 
 export function clientInitials(name: string | null | undefined): string {
   if (typeof name !== 'string') return '';
@@ -168,14 +142,13 @@ export function completedCount(visits: ClientVisit[], locationId: string): numbe
 export function visitWhen(iso: string, timeZone: string, locale: DayLocale): string {
   const instant = Date.parse(iso);
   if (!Number.isFinite(instant)) return '—';
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+  return new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone,
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
+    ...clockOptions(locale),
+    hourCycle: twelveHours(locale) ? 'h12' : 'h23',
   }).format(new Date(instant));
 }
 
@@ -215,7 +188,7 @@ const birthdayDate = dateFormatter({ day: 'numeric', month: 'long' });
 export function dateIn(iso: string, timeZone: string, locale: DayLocale): string {
   const instant = Date.parse(iso);
   if (!Number.isFinite(instant)) return '—';
-  return clientDate(INTL_LOCALE[locale], timeZone).format(new Date(instant));
+  return clientDate(intlLocale(locale), timeZone).format(new Date(instant));
 }
 
 /**
@@ -232,7 +205,7 @@ export function birthdayText(
   if (!day || !month || parseBirthday(day, month) !== birthday) return '—';
   const today = salonMonthDay('en-CA', timeZone).format(now);
   if (birthday === today) return todayWord;
-  return birthdayDate(INTL_LOCALE[locale], 'UTC').format(
+  return birthdayDate(intlLocale(locale), 'UTC').format(
     new Date(Date.UTC(2000, Number(month) - 1, Number(day))),
   );
 }
@@ -265,7 +238,7 @@ export function productsTotal(
   return {
     amount: products.totals
       .map((p) =>
-        new Intl.NumberFormat(moneyLocale(p.currency, INTL_LOCALE[locale]), {
+        new Intl.NumberFormat(moneyLocale(p.currency, intlLocale(locale)), {
           style: 'currency',
           currency: p.currency,
         }).format(p.amountGrosze / 100),

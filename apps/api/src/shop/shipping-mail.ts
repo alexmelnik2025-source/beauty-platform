@@ -5,12 +5,16 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
+import { salonWords } from '../common/usa';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import type { Locale, Location, Prisma, ShopOrderStatus } from '../generated/prisma/client';
 import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 
-const subjects = {
+const subjects: Record<
+  Locale,
+  Record<'new' | 'accepted' | 'shipped' | 'cancelled' | 'code', string>
+> = {
   pl: {
     new: 'Nowe zamówienie',
     accepted: 'Zamówienie przyjęte',
@@ -193,10 +197,10 @@ const subjects = {
     cancelled: 'Rendelés törölve',
     code: 'A rendelés megerősítő kódja',
   },
-} as const;
+};
 export const codeSubject = (locale: Locale) => subjects[locale].code;
 
-type Salon = Pick<Location, 'email' | 'defaultLocale' | 'name' | 'organizationId'>;
+type Salon = Pick<Location, 'email' | 'defaultLocale' | 'name' | 'organizationId' | 'timezone'>;
 
 export async function queueOrderMail(
   tx: Prisma.TransactionClient,
@@ -224,10 +228,10 @@ export async function queueOrderMail(
           sq: 'Gati për tërheqje',
           lt: 'Paruošta atsiimti',
           de: 'Zur Abholung bereit',
-          fr: 'Prête à être retirée',
+          fr: 'Prête à retirer',
           es: 'Listo para recoger',
           it: 'Pronto per il ritiro',
-          pt: 'Pronta para levantamento',
+          pt: 'Pronta a levantar',
           lv: 'Gatavs saņemšanai',
           et: 'Kättesaamiseks valmis',
           cs: 'Připraveno k vyzvednutí',
@@ -243,7 +247,9 @@ export async function queueOrderMail(
           el: 'Έτοιμη για παραλαβή',
           hu: 'Átvehető',
         }[order.locale]
-      : subjects[order.locale][order.status];
+      : salonWords(subjects, order.locale, salon.timezone, {
+          en: { cancelled: 'Order canceled' },
+        })[order.status];
   const number = order.status === 'shipped' ? order.trackingNumber : null;
   const tracking =
     order.carrier === 'inpost'

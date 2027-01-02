@@ -1,4 +1,5 @@
-import type { BusinessApi, SalonReport, StaffCommissions } from './api';
+import { intlLocale } from './american';
+import type { BusinessApi, SalonReport, StaffCommissions, Locale } from './api';
 import { moneyLocale } from './money';
 import { addDays, isScheduleDate } from './day';
 import { rateFields } from './commissions';
@@ -43,37 +44,10 @@ export function change(now: number, before: number): string | null {
   return `${now > before ? '+' : '−'}${percent}%`;
 }
 
-const INTL_LOCALE = {
-  pl: 'pl-PL',
-  uk: 'uk-UA',
-  ru: 'ru-RU',
-  en: 'en-GB',
-  lt: 'lt-LT',
-  de: 'de-DE',
-  fr: 'fr-FR',
-  es: 'es-ES',
-  it: 'it-IT',
-  pt: 'pt-PT',
-  lv: 'lv-LV',
-  et: 'et-EE',
-  cs: 'cs-CZ',
-  sk: 'sk-SK',
-  nl: 'nl-NL',
-  ro: 'ro-RO',
-  bg: 'bg-BG',
-  hr: 'hr-HR',
-  sl: 'sl-SI',
-  da: 'da-DK',
-  sv: 'sv-SE',
-  fi: 'fi-FI',
-  el: 'el-GR',
-  hu: 'hu-HU',
-} as const;
-
 /** Reuse the currency formatter for every amount in a report. */
-export function reportMoney(currency: string, locale: keyof typeof INTL_LOCALE) {
+export function reportMoney(currency: string, locale: Locale) {
   if (typeof currency !== 'string' || !/^[A-Za-z]{3}$/.test(currency)) return () => '—';
-  const formatter = new Intl.NumberFormat(moneyLocale(currency, INTL_LOCALE[locale]), {
+  const formatter = new Intl.NumberFormat(moneyLocale(currency, intlLocale(locale)), {
     style: 'currency',
     currency,
     // Salon amounts are in hundredths even for currencies Intl rounds to whole units.
@@ -96,18 +70,18 @@ export function reportMoney(currency: string, locale: keyof typeof INTL_LOCALE) 
 }
 
 /** Monday … Sunday (ISO 1–7) in the app's language; 2026-11-02 was a Monday. */
-export function weekdayLong(weekday: number, locale: keyof typeof INTL_LOCALE): string {
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone: 'UTC', weekday: 'long' }).format(
+export function weekdayLong(weekday: number, locale: Locale): string {
+  return new Intl.DateTimeFormat(intlLocale(locale), { timeZone: 'UTC', weekday: 'long' }).format(
     new Date(Date.UTC(2026, 10, 1 + weekday)),
   );
 }
 
-const dayFormats: Partial<Record<keyof typeof INTL_LOCALE, Intl.DateTimeFormat>> = {};
+const dayFormats: Record<string, Intl.DateTimeFormat> = {};
 
 /** Task 356: a day of the period, short — "pon. 3 lis" / "Mon, 3 Nov" — in the app's language. */
-export function shortDay(date: string, locale: keyof typeof INTL_LOCALE): string {
+export function shortDay(date: string, locale: Locale): string {
   if (!isScheduleDate(date)) return '—';
-  const format = (dayFormats[locale] ??= new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+  const format = (dayFormats[intlLocale(locale)] ??= new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: 'UTC',
     weekday: 'short',
     day: 'numeric',
@@ -145,11 +119,11 @@ export function dayBars(
   }));
 }
 
-const starFormats: Partial<Record<keyof typeof INTL_LOCALE, Intl.NumberFormat>> = {};
+const starFormats: Record<string, Intl.NumberFormat> = {};
 
 /** Task 213: average stars with one decimal in the app's language — "4,5" / "4.5". */
-export function starsText(average: number, locale: keyof typeof INTL_LOCALE): string {
-  const format = (starFormats[locale] ??= new Intl.NumberFormat(INTL_LOCALE[locale], {
+export function starsText(average: number, locale: Locale): string {
+  const format = (starFormats[intlLocale(locale)] ??= new Intl.NumberFormat(intlLocale(locale), {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   }));

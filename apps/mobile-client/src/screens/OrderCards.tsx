@@ -1,5 +1,5 @@
-import { memo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { memo, type ReactNode } from 'react';
+import { Text, View } from 'react-native';
 import type { Locale, ShippingOrder } from '../api';
 import { formatInstant, formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
@@ -11,6 +11,7 @@ import { isActive, orderCode, orderStages, orderWords, statusText } from './orde
 import { wrapText } from './profile/text';
 import { carrierName, TrackingAction } from './ShippingOrders';
 import { useLargeText } from './useLargeText';
+import { themedStyles, useTheme } from '../theme';
 
 type OrderProps = {
   order: ShippingOrder;
@@ -74,6 +75,7 @@ const spoken = (parts: (string | null | undefined | false)[]) => parts.filter(Bo
 
 /** The order being prepared or waiting: what to do now, and the code to show. */
 export const CurrentOrder = memo(function CurrentOrder({ order, t, locale, onOpen }: OrderProps) {
+  useTheme();
   const large = useLargeText();
   const surface = useProductSurface();
   const w = orderWords[locale];
@@ -111,7 +113,7 @@ export const CurrentOrder = memo(function CurrentOrder({ order, t, locale, onOpe
               <Text
                 style={[
                   s.stageText,
-                  i <= step && { color: colors.card },
+                  i <= step && { color: colors.onHero },
                   !large && { textAlign: (['left', 'center', 'right'] as const)[i] },
                 ]}
               >
@@ -145,21 +147,28 @@ export const CurrentOrder = memo(function CurrentOrder({ order, t, locale, onOpe
 });
 
 /** A finished order: where, when, how it ended and the photos of what was in it. */
-export const PastOrder = memo(function PastOrder({ order, t, locale, onOpen }: OrderProps) {
+export const PastOrder = memo(function PastOrder({
+  order,
+  t,
+  locale,
+  onOpen,
+  action,
+}: OrderProps & { action?: ReactNode }) {
+  useTheme();
   const surface = useProductSurface();
   const place = order.salonName ?? marketWords[locale].courier;
   const day = orderDay(order, locale);
   const status = statusText(order, locale, t);
   const total = formatPrice(order.totalGrosze, order.currency, locale);
   const cancelled = order.status === 'cancelled';
-  return (
+  const card = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={spoken([place, day, status, names(order), total])}
       onPress={() => onOpen(order)}
       style={({ pressed }) => pressed && { opacity: 0.6 }}
     >
-      <View style={s.past}>
+      <View style={action ? s.inside : s.past}>
         <View style={s.head}>
           <View style={s.place}>
             <Text style={s.name}>{place}</Text>
@@ -181,6 +190,15 @@ export const PastOrder = memo(function PastOrder({ order, t, locale, onOpen }: O
       </View>
     </Pressable>
   );
+  // The button stays beside the card that opens the order, never inside it.
+  return action ? (
+    <View style={s.past}>
+      {card}
+      {action}
+    </View>
+  ) : (
+    card
+  );
 });
 
 /** The current orders first, then the finished ones; each group keeps the server's order. */
@@ -189,8 +207,8 @@ export function orderGroups(orders: ShippingOrder[]) {
   return { rows: [...current, ...orders.filter((o) => !isActive(o))], current: current.length };
 }
 
-const s = StyleSheet.create({
-  current: { backgroundColor: colors.ink, borderRadius: 24, padding: 16, gap: 14 },
+const s = themedStyles(() => ({
+  current: { backgroundColor: colors.hero, borderRadius: 24, padding: 16, gap: 14 },
   body: { gap: 14 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   stacked: { flexDirection: 'column', alignItems: 'flex-start' },
@@ -198,13 +216,13 @@ const s = StyleSheet.create({
   grow: { flexGrow: 1, flexShrink: 1, flexBasis: 0, gap: 2 },
   photo: { width: 84, height: 84, borderRadius: 14, overflow: 'hidden' },
   framed: { borderWidth: 1, borderColor: colors.line },
-  title: { ...wrapText, color: colors.card, fontSize: 20, fontWeight: '700' },
-  light: { ...wrapText, color: '#bdbdbd', fontSize: 15 },
+  title: { ...wrapText, color: colors.onHero, fontSize: 20, fontWeight: '700' },
+  light: { ...wrapText, color: colors.heroMuted, fontSize: 15 },
   stages: { flexDirection: 'row', gap: 5 },
   stage: { flexGrow: 1, flexShrink: 1, flexBasis: 0, gap: 6 },
-  bar: { height: 5, borderRadius: 3, backgroundColor: '#444444' },
-  barOn: { backgroundColor: colors.card },
-  stageText: { ...wrapText, fontSize: 13, color: '#a8a8a8' },
+  bar: { height: 5, borderRadius: 3, backgroundColor: colors.heroLine },
+  barOn: { backgroundColor: colors.onHero },
+  stageText: { ...wrapText, fontSize: 13, color: colors.heroQuiet },
   codeBox: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -219,6 +237,7 @@ const s = StyleSheet.create({
   text: { ...wrapText, fontSize: 15, color: colors.ink },
   muted: { ...wrapText, fontSize: 15, color: colors.muted },
   total: { ...wrapText, fontSize: 17, fontWeight: '700', color: colors.ink },
+  inside: { gap: 14 },
   past: {
     backgroundColor: colors.card,
     borderColor: colors.line,
@@ -245,7 +264,7 @@ const s = StyleSheet.create({
     borderRadius: 16,
     overflow: 'hidden',
   },
-  cancelled: { color: colors.danger, backgroundColor: '#ffebea' },
+  cancelled: { color: colors.danger, backgroundColor: colors.dangerSurface },
   done: { color: colors.success, backgroundColor: colors.successSurface },
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   foot: {
@@ -255,4 +274,4 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-});
+}));

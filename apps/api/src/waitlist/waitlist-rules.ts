@@ -20,17 +20,28 @@ export const timeOfDay = (minutes: number): string =>
  */
 export const CONFIRM_MINUTES = 30;
 
-type Free = { time: string };
+type Free = { time: string; staffIds?: string[] };
 export type Window = Pick<WaitlistEntry, 'windowFrom' | 'windowTo'>;
 
-/** Owner 08.12.2026: the free times that start and end inside the entry's "od – do". */
-export function inWindow<T extends Free>(entry: Window, slots: T[], durationMinutes: number): T[] {
+/**
+ * Owner 08.12.2026: the free times that start and end inside the entry's "od – do". `own`: the
+ * minutes of specialists who take longer or shorter; only those who fit stay in `staffIds`.
+ */
+export function inWindow<T extends Free>(
+  entry: Window,
+  slots: T[],
+  durationMinutes: number,
+  own: ReadonlyMap<string, number> = new Map(),
+): T[] {
   if (entry.windowFrom === null || entry.windowTo === null) return slots;
   const from = entry.windowFrom;
   const to = entry.windowTo;
-  return slots.filter((s) => {
+  return slots.flatMap((s) => {
     const start = minutesOfDay(s.time);
-    return start >= from && start + durationMinutes <= to;
+    const fits = (minutes: number) => start >= from && start + minutes <= to;
+    if (!s.staffIds) return fits(durationMinutes) ? [s] : [];
+    const staffIds = s.staffIds.filter((id) => fits(own.get(id) ?? durationMinutes));
+    return staffIds.length ? [{ ...s, staffIds }] : [];
   });
 }
 

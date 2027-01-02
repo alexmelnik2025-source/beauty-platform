@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { parseTip as parseAmount } from '@/components/calendar/TipField';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { useSubmitLock } from '@/lib/submit-lock';
 import { formatPrice } from '@/lib/time';
 import type { GiftVoucherDetails, VisitVoucherPayments } from '@/lib/types';
 import { ErrorBox, FieldError } from '../ui';
+import { useSalonTag, useClock, decimalMark } from '../Session';
 
 /** Keep the same key for an unanswered sale or payment until the form succeeds or changes. */
 export function useVoucherPost() {
@@ -25,8 +26,10 @@ export function useVoucherPost() {
 const shown = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;
 
 /** Grosze as typed in the amount field: "80" or "49,50". */
-const typed = (grosze: number) =>
-  grosze % 100 === 0 ? String(grosze / 100) : (grosze / 100).toFixed(2).replace('.', ',');
+const typed = (grosze: number, tag: string) =>
+  grosze % 100 === 0
+    ? String(grosze / 100)
+    : (grosze / 100).toFixed(2).replace('.', decimalMark(tag));
 
 /**
  * Task 541: "Zapłać bonem" in the card of a visit that took place — the client pays the whole visit
@@ -51,6 +54,7 @@ export function VisitVouchers({
   toPayGrosze,
   serviceName,
   canPay = true,
+  onPaid,
 }: {
   /** …/organizations/:orgId/locations/:locationId */
   base: string;
@@ -65,10 +69,13 @@ export function VisitVouchers({
    * payments made, without "Zapłać bonem".
    */
   canPay?: boolean;
+  /** A voucher has just paid: less is left to pay. */
+  onPaid?: () => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const v = t.vouchers;
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
+  const clock = useClock();
   const money = (n: number) => formatPrice(n, currency, tag);
   const [payments, setPayments] = useState<VisitVoucherPayments | null>(null);
   const [open, setOpen] = useState(false);
@@ -111,7 +118,7 @@ export function VisitVouchers({
   function start() {
     setOpen(true);
     setInfo('');
-    setAmount(left ? typed(left) : '');
+    setAmount(left ? typed(left, tag) : '');
   }
 
   useEffect(() => {
@@ -153,6 +160,7 @@ export function VisitVouchers({
       setInfo(fill(v.paid, { amount: money(taken), left: money(next.voucher.balanceGrosze) }));
       setCode('');
       setOpen(false);
+      onPaid?.();
       await load();
     } catch (err) {
       const field = voucherFieldOf(err);
@@ -203,7 +211,7 @@ export function VisitVouchers({
                   <span className="coupon-code">{shown(p.code)}</span>
                   <span className="small muted">
                     {' · '}
-                    {p.time}
+                    {clock(p.time)}
                     {p.byName ? ` · ${p.byName}` : ''}
                     {p.undoneDate ? ` · ${v.undoneMark}` : ''}
                   </span>

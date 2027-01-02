@@ -1,11 +1,12 @@
 import { memo, useMemo, useState, type ReactNode } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 import type { Locale } from '../api';
 import { DICTIONARIES } from '../i18n';
 import type { MarketSelection } from '../shop';
 import { Chip, colors } from '../ui';
 import { marketWords } from './marketWords';
 import type { Filters } from './market/catalog';
+import { themedStyles, useTheme } from '../theme';
 
 // More brands than this get a search field above them.
 const searchableFrom = 9;
@@ -22,6 +23,7 @@ type FilterProps = {
 };
 
 export const MarketFilters = memo(function MarketFilters(props: FilterProps) {
+  useTheme();
   const { selection, locale, salons } = props;
   const [open, setOpen] = useState<keyof MarketSelection | null>(null);
   const [search, setSearch] = useState('');
@@ -125,7 +127,7 @@ export const MarketFilters = memo(function MarketFilters(props: FilterProps) {
   }
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   choices: { width: '100%', flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingVertical: 6 },
   noMatch: { width: '100%', color: colors.muted },
@@ -136,8 +138,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderWidth: 1,
     borderRadius: 12,
-    borderColor: colors.line,
+    borderColor: colors.field,
     fontSize: 16,
     color: colors.ink,
   },
-});
+}));

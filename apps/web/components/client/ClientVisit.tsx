@@ -10,6 +10,7 @@ import type { ClientAppointment, VisitCoupons } from '@/lib/types';
 import { AppointmentManager } from '../booking/ManageAppointment';
 import { MyMasterPicks } from '../shop/MasterPicks';
 import { FieldError } from '../ui';
+import { receiptLines, withTax } from '@/lib/client-tax';
 import { announceClientSession } from '@/lib/client-session';
 import { bookAgainHref, SignIn } from './ClientVisits';
 
@@ -42,6 +43,7 @@ export function ClientVisit({ id, stores }: { id: string; stores: StoreLinks }) 
         const href = bookAgainHref(locale, a);
         return (
           <>
+            {a.receipt ? <Receipt receipt={a.receipt} currency={a.currency} /> : null}
             {a.status === 'completed' ? <MyMasterPicks key={a.id} id={a.id} /> : null}
             {a.status === 'confirmed' ? (
               <CheckCancellation
@@ -148,7 +150,8 @@ function VisitCouponsPicker({
             </span>
           ))}
           <span className="big">
-            {t.visits.toPay}: {money(a.service.priceGrosze - a.discountGrosze)}
+            {t.visits.toPay}:{' '}
+            {withTax(money(a.service.priceGrosze - a.discountGrosze), a.plusTax, locale)}
           </span>
         </div>
       ) : null}
@@ -222,4 +225,30 @@ function CheckCancellation({
     };
   }, [id, onCancelled, onExpired]);
   return null;
+}
+
+/** A paid visit at a salon in the USA: what was bought, the sales tax, the tip and the total. */
+function Receipt(props: { receipt: NonNullable<ClientAppointment['receipt']>; currency: string }) {
+  const { locale } = useI18n();
+  const { title, items, lines, total, paid } = receiptLines(props.receipt, locale);
+  const money = (n: number) =>
+    (n < 0 ? '−' : '') + formatPrice(Math.abs(n), props.currency, LOCALE_TAGS[locale]);
+  return (
+    <section className="stack" style={{ gap: 8 }} data-testid="visit-receipt">
+      <h2 className="small">{title}</h2>
+      <div className="summary">
+        {[...items, ...lines].map(([label, sum], i) => (
+          <span key={i} className="row" style={{ justifyContent: 'space-between' }}>
+            <span>{label}</span>
+            <span>{money(sum)}</span>
+          </span>
+        ))}
+        <span className="row big" style={{ justifyContent: 'space-between' }}>
+          <span>{total[0]}</span>
+          <span>{money(total[1])}</span>
+        </span>
+        <span className="small muted">{paid}</span>
+      </div>
+    </section>
+  );
 }

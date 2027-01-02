@@ -13,6 +13,7 @@ const salon = {
   addressLine: 'Prosta 1',
   city: 'Warszawa',
   postalCode: '00-001',
+  state: null,
   phone: null,
   timezone: 'Europe/Warsaw',
   currency: 'PLN',
@@ -91,13 +92,10 @@ for (const locale of ['pl', 'en'] as const) {
     }
     await openReview();
     const review = page.getByRole('region', { name: t.review.title });
-    await enlargeText(review.getByRole('heading'));
+    await enlargeText(page.getByRole('heading', { name: service.name, exact: true }));
     const send = review.getByRole('button', { name: t.review.send });
     const field = review.getByRole('textbox', { name: t.review.text });
-    await send.click();
-    await expect(review.getByRole('radiogroup')).toHaveAccessibleDescription(
-      '! ' + t.review.badRating,
-    );
+    await expect(send).toHaveCount(0);
     const star = review.getByRole('radio', { name: fill(t.review.outOf, { n: '4' }) });
     for (const radio of await review.getByRole('radio').all()) {
       const box = await radio.boundingBox();

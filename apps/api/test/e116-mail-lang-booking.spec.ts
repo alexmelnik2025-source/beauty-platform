@@ -7,6 +7,7 @@ const salon = {
   name: 'Студия <А & "Б">',
   addressLine: 'Puławska 1',
   postalCode: '02-515',
+  state: null,
   city: 'Warszawa',
   currency: 'PLN',
   timezone: 'Europe/Warsaw',
@@ -74,7 +75,12 @@ for (const [locale, month, product, confirmation, reasonLabel, missed, greeting]
         salon.name,
         'https://example.com',
         'https://example.com',
-        { code: 'DEMO-2026', percent: 10, validThrough: `2027-01-0${days}` },
+        {
+          code: 'DEMO-2026',
+          percent: 10,
+          validThrough: `2027-01-0${days}`,
+          timeZone: 'Europe/Warsaw',
+        },
       );
       expect(message.subject).toContain(greeting);
       expect(message.text).toContain(`${days} ${month} 2027`);
@@ -92,11 +98,11 @@ for (const [locale, month, product, confirmation, reasonLabel, missed, greeting]
     vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-25T23:30:00Z'));
     const booking = notificationPreview(location, { kind: 'client_confirmation' });
     expect(booking.subject).toBe(confirmation + ' — ' + salon.name);
-    expect(booking.text).toContain(locale === 'sq' ? '12:30' : '00:30');
+    expect(booking.text).toContain('00:30');
     expect(booking.text).toContain(month);
     const move = notificationPreview(location, { kind: 'client_rescheduled' });
-    expect(move.text).toContain(locale === 'sq' ? '11:30' : '23:30');
-    expect(move.text).toContain(locale === 'sq' ? '12:30' : '00:30');
+    expect(move.text).toContain('23:30');
+    expect(move.text).toContain('00:30');
     const reason = 'Перенос по просьбе клиента '.repeat(12).trim();
     const serviceName = 'Я'.repeat(120);
     const staffName = 'Alex <A & "B">';
