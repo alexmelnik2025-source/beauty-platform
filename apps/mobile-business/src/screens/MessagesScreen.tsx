@@ -17,7 +17,16 @@ import {
 import { ApiError, type BusinessApi, type Locale, type Location } from '../api';
 import { errorText } from '../errors';
 
+import {
+  type ComebackChanges,
+  comebackChanges,
+  comebackForm,
+  type ComebackForm,
+  type ComebackProblem,
+} from '../comeback';
+import { comebackWords } from '../comebackWords';
 import { fill, type Dictionary } from '../i18n';
+import { ComebackSettings } from './ComebackSettings';
 import {
   BIRTHDAY_SEND_DAYS,
   birthdayExampleDates,
@@ -29,6 +38,7 @@ import {
   problemForPath,
   type NotificationKind,
   REMINDER_HOURS,
+  type MessagesChanges,
   type MessagesForm,
   type MessagesProblem,
 } from '../messages';
@@ -67,13 +77,13 @@ const switchColors = (on: boolean) => ({
   thumbColor: on ? colors.onAccent : colors.knob,
   ...Platform.select({ web: { activeThumbColor: colors.onAccent } }),
 });
-const switches = {
+const switches: Record<Exclude<MessageRow, 'hold' | 'comeback'>, keyof MessagesForm> = {
   days: 'reminderDaysOn',
   hours: 'reminderHoursBefore',
   rebook: 'rebookOn',
   birthday: 'birthdayEnabled',
   winback: 'winbackEnabled',
-} as const;
+};
 type NumericField =
   | 'reminderDaysBefore'
   | 'winbackDays'
@@ -104,7 +114,7 @@ function hoursText(n: number, t: Dictionary) {
 }
 
 export function messageTiming(
-  kind: MessageRow,
+  kind: Exclude<MessageRow, 'comeback'>,
   values: MessagesForm,
   t: Dictionary,
   locale?: Locale,
@@ -211,13 +221,14 @@ export function MessagesScreen(props: {
   salon: SalonChoice;
   onBack: () => void;
 }) {
-  const { api, t, salon, onBack } = props;
+  const { api, t, salon, onBack, locale = 'pl' } = props;
   const m = t.messages;
   const { fontScale } = useWindowDimensions();
   const titles = {
     days: m.daysReminder,
     hours: m.reminder,
     hold: m.hold,
+    comeback: comebackWords[locale].title,
     birthday: m.birthday,
     rebook: m.rebook,
     winback: m.winback,
@@ -239,6 +250,9 @@ export function MessagesScreen(props: {
     if (fieldError) invalidInput.current?.focus();
   }, [fieldError]);
   const [selected, setSelected] = useState<MessageRow | null>(null);
+  // N13 "Pora wrócić" has a sheet of its own.
+  const [comeback, setComeback] = useState<ComebackForm | null>(null);
+  const [comebackProblem, setComebackProblem] = useState<ComebackProblem | null>(null);
   function showFieldError(problem: FieldError) {
     setFieldError(problem);
     setOther((previous) => ({ ...previous, [problem]: true }));
@@ -266,6 +280,7 @@ export function MessagesScreen(props: {
     setSelected(null);
     setEdits({});
     setOther({});
+    setComebackProblem(null);
     setFieldError(null);
     setError('');
   }
@@ -285,15 +300,25 @@ export function MessagesScreen(props: {
 
   function row(kind: MessageRow, last = false) {
     const title = titles[kind];
-    const value = messageTiming(kind, savedForm!, t, props.locale);
-    const key = kind === 'hold' ? null : switches[kind];
-    const enabled = key && Boolean(savedForm![key]);
-    const stack = !key && fontScale >= 1.5;
+    const back = kind === 'comeback' ? comebackForm(location!) : null;
+    const value =
+      kind !== 'comeback'
+        ? messageTiming(kind, savedForm!, t, props.locale)
+        : !back!.on
+          ? m.reminderNone
+          : back!.habit
+            ? comebackWords[locale].habit
+            : fill(m.afterDays, { days: daysText(back!.days, t, locale) });
+    const key = kind === 'hold' || kind === 'comeback' ? null : switches[kind];
+    const switched = kind !== 'hold';
+    const enabled = back ? back.on : key && Boolean(savedForm![key]);
+    const stack = !switched && fontScale >= 1.5;
     function open() {
       if (saving.current) return;
       setInfo('');
       setError('');
       setSelected(kind);
+      if (back) setComeback({ ...back, on: true });
       if (key)
         setEdits({
           [key]: kind === 'hours' ? savedForm!.reminderHoursBefore || 3 : true,
@@ -307,16 +332,18 @@ export function MessagesScreen(props: {
           accessibilityLabel={title + ' — ' + value}
           aria-expanded={selected === kind}
           accessibilityState={{ expanded: selected === kind }}
-          style={[styles.summary, key && styles.switchSummary, stack && styles.stacked]}
+          style={[styles.summary, switched && styles.switchSummary, stack && styles.stacked]}
           onPress={open}
         >
           <View style={{ flex: stack ? 0 : 1, gap: 3, minWidth: 0 }}>
             <Text style={styles.title}>{title}</Text>
-            <Text style={styles.small}>{key ? value : m.next}</Text>
+            <Text style={styles.small}>{switched ? value : m.next}</Text>
           </View>
-          {!key && <Text style={[styles.muted, !stack && styles.summaryValue]}>{value} ›</Text>}
+          {!switched && (
+            <Text style={[styles.muted, !stack && styles.summaryValue]}>{value} ›</Text>
+          )}
         </Pressable>
-        {key && (
+        {switched && (
           <Switch
             accessibilityLabel={kind === 'rebook' ? m.rebookOn : title}
             style={switchTouchTarget}
@@ -324,7 +351,9 @@ export function MessagesScreen(props: {
             disabled={busy}
             {...switchColors(!!enabled)}
             onValueChange={() => {
-              if (enabled) void save({ ...savedForm!, [key]: kind === 'hours' ? 0 : false });
+              if (enabled && back) void send({ comebackEnabled: false });
+              else if (enabled && key)
+                void save({ ...savedForm!, [key]: kind === 'hours' ? 0 : false });
               else open();
             }}
           />
@@ -427,7 +456,23 @@ export function MessagesScreen(props: {
       showFieldError('emptyText');
       return;
     }
-    if (Object.keys(checked.changes).length === 0) {
+    await send(checked.changes);
+  }
+
+  async function saveComeback() {
+    if (!location || !comeback || saving.current) return;
+    setError('');
+    setInfo('');
+    const checked = comebackChanges(location, comeback);
+    if ('problem' in checked) return setComebackProblem(checked.problem);
+    await send(checked.changes);
+  }
+
+  async function send(changes: MessagesChanges & ComebackChanges) {
+    if (!location || saving.current) return;
+    setError('');
+    setInfo('');
+    if (Object.keys(changes).length === 0) {
       close();
       setInfo(m.nothing);
       return;
@@ -447,12 +492,9 @@ export function MessagesScreen(props: {
       locationCache.clear(salon);
       const saved = await locationCache.read(salon, () =>
         withNetworkTimeout(
-          api.updateLocation(salon.orgId, salon.locationId, location.version, checked.changes),
+          api.updateLocation(salon.orgId, salon.locationId, location.version, changes),
         ).then((result) => {
-          if (
-            !Number.isSafeInteger(result?.version) ||
-            !submittedFieldsMatch(result, checked.changes)
-          ) {
+          if (!Number.isSafeInteger(result?.version) || !submittedFieldsMatch(result, changes)) {
             throw new ApiError(200, 'Unconfirmed message settings');
           }
           return validateMessageSettings({ ...location, ...result });
@@ -470,7 +512,7 @@ export function MessagesScreen(props: {
         const current = await load();
         if (!current || signal.aborted) return;
 
-        if (submittedFieldsMatch(current, checked.changes)) {
+        if (submittedFieldsMatch(current, changes)) {
           finish();
         } else setError(m.changedMeanwhile);
       } else if (e instanceof ApiError && e.status === 400) {
@@ -526,7 +568,9 @@ export function MessagesScreen(props: {
             {m.returnGroup}
           </Text>
           <View style={styles.card}>
-            {row('rebook')}
+            {row('comeback')}
+            {/* N13: the new message takes the old one over. */}
+            {location?.comebackEnabled ? null : row('rebook')}
             {row('winback')}
             {row('birthday', true)}
           </View>
@@ -555,6 +599,21 @@ export function MessagesScreen(props: {
               <ScrollView contentContainerStyle={styles.content}>
                 <Heading>{titles[selected]}</Heading>
                 <View pointerEvents={busy ? 'none' : 'auto'} style={{ gap: 12 }}>
+                  {selected === 'comeback' && comeback && (
+                    <ComebackSettings
+                      form={comeback}
+                      location={location!}
+                      locale={locale}
+                      t={t}
+                      problem={comebackProblem}
+                      api={api}
+                      salon={salon}
+                      onChange={(change) => {
+                        setComebackProblem(null);
+                        setComeback({ ...comeback, ...change });
+                      }}
+                    />
+                  )}
                   {selected === 'days' &&
                     choices('reminderDaysBefore', m.dayQuestion, [1, 2, 3, 7])}
                   {selected === 'hours' && (
@@ -672,7 +731,7 @@ export function MessagesScreen(props: {
                     'reminderHoursBefore',
                     'waitlistHoldMinutes',
                   ].includes(fieldError) && <ErrorText>! {t.error.generic}</ErrorText>}
-                {selected !== 'hold' && (
+                {selected !== 'hold' && selected !== 'comeback' && (
                   <Letter
                     api={api}
                     salon={salon}
@@ -686,7 +745,11 @@ export function MessagesScreen(props: {
                   />
                 )}
                 {error ? actionError(error) : null}
-                <Button label={m.save} busy={busy} onPress={() => void save(form)} />
+                <Button
+                  label={m.save}
+                  busy={busy}
+                  onPress={() => void (selected === 'comeback' ? saveComeback() : save(form))}
+                />
               </ScrollView>
             </View>
           </KeyboardAvoidingView>

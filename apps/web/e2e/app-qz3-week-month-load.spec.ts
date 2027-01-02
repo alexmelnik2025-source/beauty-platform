@@ -6,6 +6,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { openWeek } from './calendar-panel';
 
 const preview = useAuditPreview();
 const today = '2026-12-16';
@@ -65,6 +66,7 @@ for (const width of [320, 390]) {
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       const header = page.getByTestId('calendar-header');
       const map = page.getByTestId('load-map');
+      await openWeek(page);
       await page.getByTestId('day-' + thursday).click();
       await expect(header.getByText(/^(Dziś|Dzień|Tydzień)$/)).toHaveCount(0);
       const load = button('Obłożenie');
@@ -94,13 +96,14 @@ for (const width of [320, 390]) {
       await expect(page.getByTestId('load-day-2026-12-07')).toBeVisible();
       await button('Wróć do dzisiaj').click();
       await cell.click();
-      await expect(page.getByTestId('week-' + thursday)).toBeAttached();
+      await expect(header.getByTestId('calendar-date')).toContainText('17');
       await expect(header.getByTestId('calendar-summary-action')).toBeVisible();
       await expect(page.getByTestId('day-summary-screen')).toHaveCount(0);
       await expect(page.getByTestId('calendar-visit-Anna')).toBeInViewport();
       await expect
         .poll(() => page.getByTestId('day-scroll').evaluate((el) => el.scrollTop))
         .toBeGreaterThan(300);
+      await openWeek(page);
       await load.click();
       await month.click();
       await expect(map.getByTestId('load-day-' + today)).toBeVisible();
@@ -127,13 +130,16 @@ for (const width of [320, 390]) {
       await expect(pastDay.getByText('2', { exact: true })).toBeVisible();
       await expect(map.getByTestId(/^load-day-/)).toHaveCount(30);
       await pastDay.click();
+      await openWeek(page);
       await expect(page.getByTestId('week-' + past)).toBeVisible();
+      await openWeek(page);
       await load.click();
       await month.click();
       await button('Poprzedni miesiąc').click();
       await expect(page.getByTestId('load-day-2026-10-01')).toBeVisible();
       await button('Wróć do dzisiaj').click();
       await page.getByTestId('load-day-' + today).click();
+      await openWeek(page);
       await expect(page.getByTestId('week-' + today)).toBeVisible();
     });
   });

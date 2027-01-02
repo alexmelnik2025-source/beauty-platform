@@ -71,6 +71,14 @@ for (const locale of ['pl', 'ru', 'uk', 'en'] as const) {
               (route) => route.fulfill({ status: 500, json: { code: 'INTERNAL_ERROR' } }),
               { times: 1 },
             );
+          // The calendar reads the salon too, and the screens share what was read: until the messages
+          // are opened nobody gets it.
+          let salonBroken = true;
+          await page.route('**' + auditBase, (route) =>
+            salonBroken
+              ? route.fulfill({ status: 500, json: { code: 'INTERNAL_ERROR' } })
+              : route.fallback(),
+          );
           await failOnce(org + '/audit-log?*');
           await failOnce(org + '/staff-categories');
           let reads = 0;
@@ -146,8 +154,9 @@ for (const locale of ['pl', 'ru', 'uk', 'en'] as const) {
             await button(t.retry).click();
             await expect(page.getByRole('alert')).toHaveCount(0);
           };
-          await failOnce('**' + auditBase);
           await button(m.open).click();
+          await expect(page.getByRole('alert')).toHaveCount(1);
+          salonBroken = false;
           await retryRead();
           await expect(page.getByRole('switch', { name: m.reminder })).toBeVisible();
           await page

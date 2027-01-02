@@ -80,7 +80,13 @@ function setup() {
   const shippingOrders = vi.fn().mockResolvedValue({ orders: [order] });
   const updateShippingOrder = vi.fn().mockResolvedValue(shipped);
   const shopOrders = vi.fn().mockResolvedValue({ orders: [], openCount: 0, currency: 'PLN' });
-  const api = { shippingOrders, updateShippingOrder, shopOrders } as unknown as BusinessApi;
+  const orderReturns = async () => ({ orders: [] });
+  const api = {
+    shippingOrders,
+    updateShippingOrder,
+    shopOrders,
+    orderReturns,
+  } as unknown as BusinessApi;
   const mount = () =>
     act(async () =>
       root.render(

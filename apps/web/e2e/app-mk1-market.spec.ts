@@ -91,7 +91,7 @@ for (const width of [320, 390]) {
       await enlargeText(page.getByRole('heading', { name: 'Market', exact: true }), width);
       const button = (name: string) => page.getByRole('button', { name, exact: true });
       const card = page.getByRole('button', { name: /^Pasta matowa,/ });
-      await expect(page.getByRole('heading', { name: 'Polecane' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Produkty' })).toBeVisible();
       await expect(card).toHaveCount(1);
       await expect(card).toContainText('od 72 zł');
       await expect(card).toContainText('w 3 salonach');
@@ -129,7 +129,8 @@ for (const width of [320, 390]) {
       await button('Najbliżej').click();
       await expect(page.getByRole('radio').first()).toContainText('Studio Jasna');
       await page.getByRole('radio').first().click();
-      await expect(page.getByRole('button', { name: /Kurier/ })).toBeVisible();
+      // The courier of this salon is a line of its own, with the delivery in the sum.
+      await expect(page.getByRole('radio').filter({ hasText: /79 zł \+ kurier/ })).toBeVisible();
       const selected = button('Do koszyka · 79 zł');
       await expect(selected).toBeInViewport({ ratio: 1 });
       const box = (await selected.boundingBox())!;

@@ -51,9 +51,22 @@ import { noticeText } from './market/BasketParts';
 import { quantityOf } from './market/sharedBasket';
 import { useSharedBasket } from './market/useSharedBasket';
 import { MarketCatalog, initialCatalog } from './market/MarketCatalog';
+import { LinkRow } from './market/LinkRow';
 import { MarketProduct } from './market/MarketProduct';
+import { MyCosmetics } from './market/MyCosmetics';
+import { marketHomeWords } from './marketHomeWords';
+import { homeBlocks, MarketHome, NearButton, VisitItems } from './market/MarketHome';
+import { homeRow, type HomeItem } from './market/homeItems';
+import { useMarketHome } from './market/useMarketHome';
 import { loadGuestBasket, saveGuestBasket } from './market/guestMarket';
-import { cardId, groupProducts, offerRows, sellerKey, type StockItem } from './market/catalog';
+import {
+  cardId,
+  groupProducts,
+  offerRows,
+  priceIn,
+  sellerKey,
+  type StockItem,
+} from './market/catalog';
 import {
   freshStock,
   updateBasketRows,
@@ -64,7 +77,8 @@ import type { AccountProducts } from './market/useAccountProducts';
 import { useSavedProducts } from './market/useSavedProducts';
 import { ShippingCheckout } from './ShippingCheckout';
 import { themedStyles, useTheme } from '../theme';
-import type { BoughtAgain } from '../buyAgain';
+import { canBuyAgain, type BoughtAgain } from '../buyAgain';
+import { BuyAgain } from './BuyAgain';
 
 const photoUri = (id: string) => `${API_URL}/v1/public/photos/${encodeURIComponent(id)}`;
 
@@ -242,8 +256,26 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
     (!profile?.selection && profile?.countries.length === 1
       ? profile.countries[0]?.country
       : undefined);
+  const currency = profile?.countries.find((c) => c.country === country)?.currency;
   const pending = !!market && !profile && !market.error;
   const blocked = !!profile && !country && (!!profile.selection || profile.countries.length !== 1);
+  // Everything of the home leads here or to a product; the Market root closes it.
+  const [page, setPage] = useState<'visit' | 'mine'>();
+  const blocks = useMarketHome(api, {
+    country,
+    city: profile?.selection?.address?.city,
+    signedIn: props.signedIn,
+    active: props.active && !pending && !blocked,
+  });
+  const { home } = blocks;
+  const visit = page === 'visit' ? home?.nextVisit : undefined;
+  const mine = page === 'mine' && props.signedIn;
+  const toggleItem = (item: HomeItem) => {
+    const row = homeRow(item, country);
+    void change(row.id, [row], inBasket(chosen, row.offers[0]!) ? 0 : 1);
+  };
+  const openItem = (item: HomeItem) =>
+    setOpen({ id: item.catalogProductId, offerId: item.productId });
   const [sheet, setSheet] = useState<{ gone?: string[] } | null>(null);
   const [open, setOpen] = useState<OpenCard | null>(
     props.initialCardId ? { id: props.initialCardId, offerId: '' } : null,
@@ -269,6 +301,7 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
     catalog.category,
     catalog.savedOnly ? saved.ids : undefined,
     refreshFrom,
+    priceIn(currency, catalog.filters),
   );
   // The Market root has no back arrow that starts it anew. Without products, read them again when
   // the client returns: they may have just visited their first salon.
@@ -446,15 +479,40 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
           </View>
         )}
         {ticket ? (
-          <ScrollView contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 48 }}>
-            <Button
-              kind="link"
-              label={'‹ ' + visitCopy[locale].ordersTab}
-              onPress={() => setTicketId('')}
-            />
-            {orders.failure && <ErrorText>{orders.failure}</ErrorText>}
+          <ScrollView
+            automaticallyAdjustKeyboardInsets
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 48 }}
+          >
             <OrderTicket
+              header={
+                <>
+                  <Button
+                    kind="link"
+                    label={'‹ ' + visitCopy[locale].ordersTab}
+                    onPress={() => setTicketId('')}
+                  />
+                  {orders.failure && <ErrorText>{orders.failure}</ErrorText>}
+                </>
+              }
               order={ticket}
+              footer={
+                canBuyAgain(ticket) && (
+                  <BuyAgain
+                    outline
+                    api={api}
+                    t={t}
+                    locale={locale}
+                    order={ticket}
+                    onBought={(again) => {
+                      setTicketId('');
+                      setShowOrders(false);
+                      void repeat(again);
+                    }}
+                    onSessionEnded={props.onSessionEnded}
+                  />
+                )
+              }
               signedIn={props.signedIn}
               t={t}
               locale={locale}
@@ -495,21 +553,93 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
             onAdd={(card, offer) => add(offer, offerRows(card, country))}
             onDelivery={(card, offer) => add(offer, offerRows(card, country), true)}
           />
+        ) : visit || mine ? (
+          <ScrollView contentContainerStyle={{ padding: 16, gap: 8, paddingBottom: 48 }}>
+            <Button kind="link" label={t.shop.backToShop} onPress={() => setPage(undefined)} />
+            {visit ? (
+              <VisitItems
+                key={api.sessionId}
+                api={api}
+                visit={visit}
+                locale={locale}
+                t={t}
+                onOpen={openItem}
+              />
+            ) : (
+              <MyCosmetics
+                key={api.sessionId}
+                api={api}
+                locale={locale}
+                t={t}
+                country={country}
+                actions={{ basket: chosen, onOpen: openItem, onToggle: toggleItem }}
+                onSaved={() => {
+                  setCatalog({ ...initialCatalog, savedOnly: true });
+                  setPage(undefined);
+                }}
+                onSessionEnded={props.onSessionEnded}
+              />
+            )}
+          </ScrollView>
         ) : null}
         {/* Keep the virtualized list and its scroll position while viewing a product. */}
         {!ticket && !showOrders && (
-          <View style={{ flex: 1, display: open && !pending && !blocked ? 'none' : 'flex' }}>
+          <View
+            style={{
+              flex: 1,
+              display: (open && !pending && !blocked) || visit || mine ? 'none' : 'flex',
+            }}
+          >
             <MarketCatalog
               // A failed read must stay reachable: its message and retry are on the orders screen.
               orders={
-                (orders.rows.length > 0 || !!orders.failure) && (
-                  <OrdersRow locale={locale} count={orders.count} onPress={tabs.onOrders} />
-                )
+                <>
+                  {(orders.rows.length > 0 || !!orders.failure) && (
+                    <OrdersRow locale={locale} count={orders.count} onPress={tabs.onOrders} />
+                  )}
+                  {props.signedIn && (
+                    <LinkRow label={marketHomeWords[locale].mine} onPress={() => setPage('mine')} />
+                  )}
+                </>
+              }
+              personal={homeBlocks(home).personal}
+              folded={homeBlocks(home).personal || blocks.waiting}
+              home={
+                homeBlocks(home).any ? (
+                  <MarketHome
+                    home={home!}
+                    locale={locale}
+                    t={t}
+                    onVisit={() => setPage('visit')}
+                    actions={{
+                      basket: chosen,
+                      saved: saved.ids,
+                      onSave: saved.toggle,
+                      onOpen: openItem,
+                      onToggle: toggleItem,
+                    }}
+                  />
+                ) : blocks.waiting ? (
+                  <ActivityIndicator accessibilityLabel={t.loading} color={colors.ink} />
+                ) : undefined
+              }
+              near={
+                blocks.askNear && !blocked ? (
+                  <NearButton
+                    locale={locale}
+                    locating={blocks.locating}
+                    refused={blocks.refused}
+                    onPress={blocks.askNear}
+                  />
+                ) : undefined
               }
               t={t}
               locale={locale}
               onMore={stock.loadMore}
               items={items}
+              choices={stock.choices}
+              total={stock.total}
+              countMatches={stock.countMatches}
               busy={
                 !blocked &&
                 (stock.busy || (!!catalog.savedOnly && !!props.accountProducts?.loading))
@@ -531,7 +661,15 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
               }}
               onCart={() => setSheet({})}
               // Under the basket or a product the catalogue must not enable the root tab swipe.
-              onBack={sheet ? closeSheet : open ? () => setOpen(null) : props.onBack}
+              onBack={
+                sheet
+                  ? closeSheet
+                  : open
+                    ? () => setOpen(null)
+                    : visit || mine
+                      ? () => setPage(undefined)
+                      : props.onBack
+              }
               onRetry={stock.retry}
             />
           </View>

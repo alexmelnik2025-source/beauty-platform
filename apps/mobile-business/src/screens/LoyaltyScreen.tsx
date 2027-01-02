@@ -1,6 +1,8 @@
 import { FormScrollView as ScrollView } from '../FormScrollView';
+import { loyaltyResultsWords } from '../loyaltyResultsWords';
 import { loyaltyCount, loyaltyWords } from '../loyaltyWords';
 import { LoyaltySaveError, LoyaltyCloseLabel, Setting, styles } from './LoyaltyControls';
+import { LoyaltyResults } from './LoyaltyResults';
 import { LoyaltySpendSheet } from './LoyaltySpendSheet';
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
@@ -22,6 +24,7 @@ import {
   loyaltyMoney,
   cashbackForm,
   cashbackToSave,
+  mayManageLoyalty,
   operationLine,
   operationTitle,
   type CashbackForm,
@@ -76,7 +79,7 @@ function LoyaltyContent(props: LoyaltyProps) {
   );
 
   const [openedExtras, setOpenedExtras] = useState(false);
-  const [section, setSection] = useState<'tiers' | 'promos' | 'main'>('main');
+  const [section, setSection] = useState<'tiers' | 'promos' | 'results' | 'main'>('main');
   const scroll = useRef<ScrollViewInstance>(null);
   const [editing, setEditing] = useState(false);
   const expanded = editing || Object.keys(changes).some((key) => key !== 'enabled');
@@ -219,7 +222,16 @@ function LoyaltyContent(props: LoyaltyProps) {
           onPress={() => (main ? onBack() : open('main'))}
         />
       </View>
-      <Heading>{main ? l.title : section === 'tiers' ? l.tiers : w.promos}</Heading>
+      <Heading>
+        {
+          {
+            main: l.title,
+            tiers: l.tiers,
+            promos: w.promos,
+            results: loyaltyResultsWords[props.locale].title,
+          }[section]
+        }
+      </Heading>
       {rules.notice}
       {rules.data && !program && !rules.notice && (
         <>
@@ -425,7 +437,7 @@ function LoyaltyContent(props: LoyaltyProps) {
               : undefined
         }
       >
-        <View style={{ display: section === 'promos' ? 'none' : 'flex' }}>
+        <View style={{ display: main || section === 'tiers' ? 'flex' : 'none' }}>
           {loadingCatalog && !openedExtras ? (
             <Setting label={l.tiers} value="" onPress={() => open('tiers')} />
           ) : (
@@ -435,12 +447,13 @@ function LoyaltyContent(props: LoyaltyProps) {
               locale={props.locale}
               salon={salon}
               currencies={currencies}
+              cashback={program?.cashbackPercent}
               open={section === 'tiers'}
               onOpen={() => open('tiers')}
             />
           )}
         </View>
-        <View style={{ display: section === 'tiers' ? 'none' : 'flex' }}>
+        <View style={{ display: main || section === 'promos' ? 'flex' : 'none' }}>
           {loadingCatalog && !openedExtras ? (
             <Setting label={w.promos} value="" onPress={() => open('promos')} />
           ) : (
@@ -456,6 +469,17 @@ function LoyaltyContent(props: LoyaltyProps) {
             />
           )}
         </View>
+        {/* The salon's money: the server refuses it to a specialist with these settings. */}
+        {main && mayManageLoyalty(salon.role) ? (
+          <Setting
+            label={loyaltyResultsWords[props.locale].row}
+            value=""
+            onPress={() => open('results')}
+          />
+        ) : null}
+        {section === 'results' ? (
+          <LoyaltyResults api={api} t={t} locale={props.locale} salon={salon} />
+        ) : null}
       </View>
       {program && main && (
         <>

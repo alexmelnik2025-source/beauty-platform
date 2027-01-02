@@ -38,6 +38,19 @@ export function referralTerms(referral: Referral, currency: string, locale: Loca
   });
 }
 
+/** A friend's personal code as the server makes it (referralCodeText), or '' when it is not one. */
+export function friendCode(value: unknown): string {
+  const code = typeof value === 'string' ? value.trim() : '';
+  // Checked before the upper case: "ſ" would otherwise pass as an "S".
+  return /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/i.test(code) ? code.toUpperCase() : '';
+}
+
+/** The salon's booking link that fills the code in by itself. It has the code only, never a name. */
+export function referralLink(url: string, code: string): string {
+  const valid = friendCode(code);
+  return url && valid ? `${url}${url.includes('?') ? '&' : '?'}ref=${valid}` : url;
+}
+
 /** The ready text for the phone's share sheet: the salon, the code, the discount and the link. */
 export function referralShare(
   referral: Referral,
@@ -45,9 +58,9 @@ export function referralShare(
   url: string,
   locale: Locale,
 ): ShareMessage {
-  const code = typeof referral.code === 'string' ? referral.code.trim() : '';
-  // Match referralCodeText on the server. Never promise a discount with an unusable code.
-  if (!/^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/i.test(code)) {
+  const code = friendCode(referral.code);
+  // Never promise a discount with an unusable code.
+  if (!code) {
     return url
       ? shareMessage(DICTIONARIES[locale].salon.shareText, salon, url)
       : { message: salon, title: salon, url };
@@ -56,7 +69,7 @@ export function referralShare(
   const percent = referralPercent(referral.friendPercent, locale);
   const message = fill(percent ? w.shareText : w.shareWithoutPercent, {
     salon,
-    code: code.toUpperCase(),
+    code,
     percent,
     url,
   });

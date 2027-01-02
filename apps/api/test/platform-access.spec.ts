@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { CONFIRMED_FOR_MS } from '../src/admin/platform-admin.guard';
 import { OutboxService } from '../src/booking/outbox.service';
 import type { PlatformChannel } from '../src/generated/prisma/client';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
   createTestApp,
   LOCATION,
+  openPanel,
   resetState,
   signUp,
   type SignedInUser,
@@ -47,6 +49,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await resetState(ctx);
   admin = await signUp(ctx, 'admin@example.com');
+  await openPanel(ctx, admin);
   owner = await signUp(ctx, 'owner@example.com');
   salon = await openSalon(ctx, owner, 'Studio');
   panel = '/v1/admin/locations/' + salon.locationId + '/platform-access';
@@ -341,7 +344,11 @@ it('hides work examples including their direct URLs, without touching portraits 
     .get('/v1/public/photos/' + portrait.id)
     .expect(200);
   await upload().expect(403);
-  await ctx.http().get(path).set(owner.auth).expect(200, [work]);
+  await ctx
+    .http()
+    .get(path)
+    .set(owner.auth)
+    .expect(200, [{ ...work, invib: null }]);
   await change('invib', 1, false).expect(200);
   expect((await profile()).portfolio).toEqual([work]);
   await ctx.http().get(work.url).expect(200);
@@ -430,4 +437,17 @@ it('withdraws the salon from search, suggestions, favourites and the Market cata
   await change('market', 1, false).expect(200);
   await change('booking', 1, false).expect(200);
   expect(await seen()).toEqual(all);
+});
+
+it('needs the second step to read, and a fresh one to decide', async () => {
+  await ctx.prisma.panelSession.updateMany({
+    data: { confirmedAt: new Date(Date.now() - CONFIRMED_FOR_MS - 1_000) },
+  });
+  await ctx.http().get(panel).set(admin.auth).expect(200, []);
+  expect((await change('booking').expect(403)).body.error.code).toBe('PANEL_CONFIRM');
+  await ctx.prisma.panelSession.deleteMany();
+  const read = await ctx.http().get(panel).set(admin.auth).expect(403);
+  expect(read.body.error.code).toBe('PANEL_LOCKED');
+  expect((await change('booking').expect(403)).body.error.code).toBe('PANEL_LOCKED');
+  expect(await ctx.prisma.platformAccess.count()).toBe(0);
 });

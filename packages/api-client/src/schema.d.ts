@@ -1154,6 +1154,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/photos/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Works of every specialist of the salon */
+        get: operations["LocationPhotosController_teamPortfolio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/photos/portfolio/{staffId}": {
         parameters: {
             query?: never;
@@ -1266,11 +1283,174 @@ export interface paths {
         };
         /**
          * A salon or staff photo
-         * @description Portfolio images require a fresh access check. Other photo URLs are immutable.
+         * @description Works of specialists need a fresh access check every time: their client may take the consent back and the platform may stop them. Other photo URLs are immutable.
          */
         get: operations["PublicPhotosController_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/invib/styles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The ready list of haircuts, in the language asked for
+         * @description With `q`, only haircuts whose name in any language has the typed words.
+         */
+        get: operations["PublicInvibController_styles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/invib": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The feed: photos only, the newest first */
+        get: operations["PublicInvibController_feed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/invib/{workId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One work: the service, its author and the salon */
+        get: operations["PublicInvibController_work"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/invib": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The work of this visit, and whether one can be added */
+        get: operations["VisitInvibController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/invib/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * The photo of the work (a draft: nobody is asked yet)
+         * @description 409 VISIT_NOT_DONE, WORK_EXISTS (already sent), CLIENT_REFUSED (not asked twice) or PORTFOLIO_FULL.
+         */
+        put: operations["VisitInvibController_photo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/invib/before": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** The "before" photo of a draft */
+        put: operations["VisitInvibController_before"];
+        post?: never;
+        /** Remove the "before" photo of a draft */
+        delete: operations["VisitInvibController_removeBefore"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/invib/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Name the haircut and ask the client for the consent
+         * @description 409 CLIENT_HAS_NO_ACCOUNT: the client agrees in the app. Repeating asks once.
+         */
+        post: operations["VisitInvibController_ask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/invib/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SalonInvibController_settings"];
+        /** Look at works before they are shown (owner) */
+        put: operations["SalonInvibController_setSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/invib/works/{workId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Show a work that waits for the salon (owner, manager) */
+        post: operations["SalonInvibController_approve"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2456,6 +2636,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/customers/{customerId}/result-photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Private result photos of a client by visits at this location, newest first
+         * @description Own visits with the client; those of other specialists only with the right to work with them and with both viewClientHistory and viewClientNotes. Links work for an hour.
+         */
+        get: operations["CustomerPhotosController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/result-photos": {
         parameters: {
             query?: never;
@@ -3071,6 +3271,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/loyalty/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the bonus program gave and cost, and who came again with and without bonuses
+         * @description N16. Owners and managers only (staff: 403). A currency at a time, never added up. A manager of some of the branches gets the visits of those branches.
+         */
+        get: operations["LoyaltyController_getResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/loyalty/program": {
         parameters: {
             query?: never;
@@ -3626,6 +3846,46 @@ export interface paths {
         get?: never;
         /** Grant or withdraw my marketing consent for one salon */
         put: operations["ClientMarketingController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/cosmetics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * "Moje kosmetyki": used at my visits, recommended by my specialist, bought by me
+         * @description Task N62. Three separate lists, newest first, one line per product; nothing is suggested automatically. `offer` has the current price and only what is on sale.
+         */
+        get: operations["ClientCosmeticsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/cosmetics/reminders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turn the reminder to buy a product again on or off
+         * @description Task N65. From the third purchase, after the client’s own usual break. Advertising: it also needs the salon’s marketing consent and counts towards one such message in 30 days.
+         */
+        put: operations["ClientCosmeticsController_reminders"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4330,6 +4590,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/client/invib": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Photos I was asked about, and my answers */
+        get: operations["ClientInvibController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/invib/{workId}/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Agree, refuse, or take the consent back
+         * @description Taking it back hides the photo at once. The visit is not affected.
+         */
+        put: operations["ClientInvibController_answer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complain about a photo everybody sees
+         * @description Once about one photo; 10 complaints in 24 hours, then 429.
+         */
+        post: operations["ClientReportsController_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/client/waitlist": {
         parameters: {
             query?: never;
@@ -4697,6 +5014,67 @@ export interface paths {
          * @description Again: nothing changes. Already paid → 409 VOUCHER_ORDER_PAID.
          */
         post: operations["ClientVoucherOrdersController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Salon report for a period: visits, revenue, clients, by specialist, service and day
+         * @description Owners and managers: the whole salon. A specialist: only their own visits, and only with the "viewOwnEarnings" permission (403 otherwise). At most 366 days.
+         */
+        get: operations["ReportsController_get"];
+        put?: never;
+        /**
+         * Complain to the platform about a review of this location
+         * @description Once about one review; 10 complaints of one person in 24 hours, then 429.
+         */
+        post: operations["SalonReportsController_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/content-decisions/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What was hidden, why, and until when to answer */
+        get: operations["ContentDecisionController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/content-decisions/{token}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Answer the decision
+         * @description 14 days, and until the platform decides again; then 409 ANSWER_CLOSED.
+         */
+        put: operations["ContentDecisionController_answer"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5374,6 +5752,26 @@ export interface paths {
          * @description Task Q3. Only salons open for online booking (otherwise 404), only products the salon shows to clients (`inSalonShop`) and still sells. `available` is false when the salon counts its pieces and has none left.
          */
         get: operations["PublicShopController_salonProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/shop/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Market home for a guest or a signed-in client
+         * @description Optional client cookie or bearer token. Only a live client session includes the nearest confirmed visit with pickup offers, latest available specialist selection and previously bought items. Empty sections are omitted. Poland only.
+         */
+        get: operations["PublicShopController_home"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6246,26 +6644,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/organizations/{orgId}/locations/{locationId}/reports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Salon report for a period: visits, revenue, clients, by specialist, service and day
-         * @description Owners and managers: the whole salon. A specialist: only their own visits, and only with the "viewOwnEarnings" permission (403 otherwise). At most 366 days.
-         */
-        get: operations["ReportsController_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/organizations/{orgId}/locations/{locationId}/reports/settlement": {
         parameters: {
             query?: never;
@@ -6351,6 +6729,47 @@ export interface paths {
          */
         get: operations["ReportsController_dayReport"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * "Plan na dziś": the target, what is booked and what is earned on a salon-local day
+         * @description The whole salon for owners, managers and staff with the reports. A specialist gets their own or the whole plan only when the owner allowed it; otherwise visible is false and there are no numbers.
+         */
+        get: operations["ReportsController_dayPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/plan-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** "Cele": what a full day should bring, by specialist (owner only) */
+        get: operations["ReportsController_planSettings"];
+        /**
+         * Save the salon’s plan from a day on (owner only)
+         * @description Days before `from` keep their target. 409 VERSION_CONFLICT when somebody saved first.
+         */
+        put: operations["ReportsController_savePlan"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7846,6 +8265,9 @@ export interface components {
                 averageBookingSeconds: number | null;
             }[];
         };
+        BuyAgainReminders: {
+            reminders: boolean;
+        };
         Calendar: {
             location: {
                 id: string;
@@ -8773,6 +9195,14 @@ export interface components {
                 salon: string;
                 since: string;
             }[];
+            /** @description Photos from visits the client was asked to let show in InVib */
+            invibWorks?: {
+                specialist: string;
+                salon: string;
+                answer: string;
+                askedAt: string | null;
+                answeredAt: string | null;
+            }[];
             /** @description Searches the client asked to be told about; their place is not kept */
             searchAlerts: {
                 q: string | null;
@@ -8861,6 +9291,22 @@ export interface components {
                 }[];
             }[];
         };
+        ClientInvibWorks: {
+            items: {
+                id: string;
+                /** @enum {string} */
+                state: "asked" | "refused" | "withdrawn" | "given";
+                specialistName: string;
+                salonName: string;
+                serviceName: string;
+                /** @description Salon’s local date, for the client only */
+                visitDate: string;
+                url: string;
+                beforeUrl: string | null;
+                askedAt: string;
+                answeredAt: string | null;
+            }[];
+        };
         ClientLoyalty: {
             items: {
                 organization: {
@@ -8869,6 +9315,8 @@ export interface components {
                 };
                 /** @description A location of the salon that takes online booking */
                 bookingSlug: string | null;
+                /** @description The salon’s brand colour, "#A72B61"; null = none (black). Always sent */
+                brandColor?: string | null;
                 /** @description ISO 4217 of the bonuses; the amounts in earning are in hundredths of it */
                 currency: string;
                 /** @description false: the salon switched the program off; coupons already taken are shown */
@@ -8955,6 +9403,8 @@ export interface components {
                     balanceAfter: number;
                     /** @description The visit it was for, if any */
                     serviceName: string | null;
+                    /** @description My visit it was for, to open it */
+                    appointmentId?: string | null;
                     expiresAt: string | null;
                     createdAt: string;
                 }[];
@@ -8966,6 +9416,22 @@ export interface components {
                     lifetimeEarned: number;
                     /** @description Still to collect before these may be used; 0 = enough */
                     missing: number;
+                    /** @description Kept for coming visits; not in `balance`, which may be spent now */
+                    reserved?: number;
+                    /** @description The visits the reserved bonuses are kept for, the nearest first */
+                    reservedFor?: {
+                        appointmentId: string;
+                        amount: number;
+                        /** @description The day of the visit at the salon, YYYY-MM-DD */
+                        date: string;
+                        serviceName: string;
+                    }[];
+                    /** @description What of `balance` goes off next; null = nothing has an end date */
+                    expiring?: {
+                        amount: number;
+                        /** @description The last day at the salon, YYYY-MM-DD */
+                        date: string;
+                    } | null;
                     /** @description Newest first, at most 30 */
                     history: {
                         id: string;
@@ -8976,6 +9442,8 @@ export interface components {
                         balanceAfter: number;
                         /** @description The visit it was for, if any */
                         serviceName: string | null;
+                        /** @description My visit it was for, to open it */
+                        appointmentId?: string | null;
                         expiresAt: string | null;
                         createdAt: string;
                     }[];
@@ -9474,6 +9942,25 @@ export interface components {
             /** @enum {string} */
             channel: "email" | "sms";
         };
+        ContentDecision: {
+            /** @enum {string} */
+            kind: "photo" | "review";
+            /**
+             * @description closed = stays hidden after the answer; kept = visible again
+             * @enum {string}
+             */
+            status: "hidden" | "answered" | "closed" | "kept";
+            salonName: string;
+            photoUrl: string | null;
+            /** @description The words of the review */
+            text: string | null;
+            /** @enum {string} */
+            reason: "no_consent" | "not_own" | "offensive" | "false_content" | "spam" | "other";
+            note: string | null;
+            answerUntil: string;
+            canAnswer: boolean;
+            answer: string | null;
+        };
         CosmeticCompliance: {
             /** Format: uuid */
             lotId: string;
@@ -9931,6 +10418,33 @@ export interface components {
         CustomerMergeResult: {
             /** Format: uuid */
             id: string;
+        };
+        CustomerResultPhotos: {
+            /** @description Visits with result photos at this location, newest first */
+            visits: {
+                appointmentId: string;
+                start: string;
+                service: {
+                    id: string;
+                    name: string;
+                };
+                staff: {
+                    id: string;
+                    displayName: string;
+                };
+                /** @description Whether the caller may withdraw the consent and erase these photos */
+                mayChange: boolean;
+                photos: {
+                    id: string;
+                    /** @description Signed link to the picture, valid for an hour (for <img>) */
+                    url: string;
+                    contentType: string;
+                    sizeBytes: number;
+                    createdAt: string;
+                    /** @enum {string} */
+                    label: "before" | "after";
+                }[];
+            }[];
         };
         CustomerSegments: {
             /** @description Clients with a birthday in the next 7 days (today included); null without the permission to see client contacts */
@@ -11095,6 +11609,90 @@ export interface components {
                 cancelledAt: string | null;
             }[];
         };
+        InvibFeed: {
+            items: {
+                id: string;
+                /** @description At most 480 px wide */
+                smallUrl: string;
+                /** @description Of the whole photo: for its place before it is loaded */
+                width: number;
+                height: number;
+            }[];
+            next: string | null;
+        };
+        InvibSettings: {
+            review: boolean;
+        };
+        InvibStyles: {
+            styles: {
+                key: string;
+                name: string;
+            }[];
+            traits: {
+                key: string;
+                name: string;
+            }[];
+        };
+        InvibWork: {
+            id: string;
+            /** @description At most 480 px wide */
+            smallUrl: string;
+            /** @description Of the whole photo: for its place before it is loaded */
+            width: number;
+            height: number;
+            photoId: string;
+            url: string;
+            beforeUrl: string | null;
+            style: {
+                key: string;
+                name: string;
+            } | null;
+            traits: string[];
+            /** @description Null: the specialist does not do it any more */
+            service: {
+                id: string;
+                name: string;
+                durationMinutes: number;
+                priceGrosze: number;
+            } | null;
+            specialist: {
+                id: string;
+                handle: string;
+                name: string;
+                photoUrl: string | null;
+                rating: number | null;
+                reviewCount: number;
+            };
+            salon: {
+                slug: string;
+                name: string;
+                city: string;
+                currency: string;
+                timezone: string;
+                distanceKm: number | null;
+            };
+            /** @description Other works of the specialist */
+            others: {
+                id: string;
+                /** @description At most 480 px wide */
+                smallUrl: string;
+                /** @description Of the whole photo: for its place before it is loaded */
+                width: number;
+                height: number;
+            }[];
+            /** @description The same haircut by others */
+            similar: {
+                id: string;
+                /** @description At most 480 px wide */
+                smallUrl: string;
+                /** @description Of the whole photo: for its place before it is loaded */
+                width: number;
+                height: number;
+                specialistName: string;
+                priceGrosze: number | null;
+                currency: string;
+            }[];
+        };
         Invitation: {
             id: string;
             email: string;
@@ -11237,6 +11835,15 @@ export interface components {
             winbackEnabled?: boolean;
             winbackDays?: number;
             winbackText?: string | null;
+            /** @description N13: the message after the client’s usual break, with three free times */
+            comebackEnabled?: boolean;
+            comebackHabit?: boolean;
+            /** @description Days for clients with fewer than three visits; 0 = they are not written to */
+            comebackDays?: number;
+            marketingFromHour?: number;
+            marketingToHour?: number;
+            /** @description Read only: at most one advertising message in 30 days, within the hours */
+            marketingRules?: boolean;
             onlineBookingEnabled: boolean;
             marketVerified?: boolean;
             /** @description false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do */
@@ -11348,6 +11955,15 @@ export interface components {
             winbackEnabled?: boolean;
             winbackDays?: number;
             winbackText?: string | null;
+            /** @description N13: the message after the client’s usual break, with three free times */
+            comebackEnabled?: boolean;
+            comebackHabit?: boolean;
+            /** @description Days for clients with fewer than three visits; 0 = they are not written to */
+            comebackDays?: number;
+            marketingFromHour?: number;
+            marketingToHour?: number;
+            /** @description Read only: at most one advertising message in 30 days, within the hours */
+            marketingRules?: boolean;
             onlineBookingEnabled: boolean;
             marketVerified?: boolean;
             /** @description false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do */
@@ -11601,6 +12217,54 @@ export interface components {
             currency?: string;
             /** @description ISO 4217 of every branch of the company; `currency` is the first */
             currencies?: string[];
+        };
+        LoyaltyResults: {
+            /** Format: date */
+            from: string;
+            /**
+             * Format: date
+             * @description Today; the whole day counts
+             */
+            to: string;
+            /** @description false = only the visits of the branches this manager works in */
+            wholeSalon: boolean;
+            /** @description expiredGrosze and heldGrosze are null when wholeSalon is false */
+            currencies: {
+                /** @description ISO 4217; currencies are never added up */
+                currency: string;
+                /** @description Given in the period, less what was taken back */
+                issuedGrosze: number;
+                /** @description Spent in the period, less what was given back */
+                spentGrosze: number;
+                /** @description Went off in the period */
+                expiredGrosze: number | null;
+                /** @description What the clients have now */
+                heldGrosze: number | null;
+                /** @description Paid visits (less discounts) and products of the period */
+                revenueGrosze: number;
+                /** @description What was spent as a share of the revenue, to a tenth; null = no revenue */
+                costPercent: number | null;
+            }[];
+            /** @description Clients by their first visit between from and to (60 days earlier than the period, so everybody had the 60 days): who came again. withBonuses = that visit gave or took bonuses. A difference, not a proof */
+            returns: {
+                days: number;
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                to: string;
+                withBonuses: {
+                    clients: number;
+                    returned: number;
+                    /** @description null = nobody to count */
+                    percent: number | null;
+                };
+                withoutBonuses: {
+                    clients: number;
+                    returned: number;
+                    /** @description null = nobody to count */
+                    percent: number | null;
+                };
+            };
         };
         LoyaltyReward: {
             id: string;
@@ -11874,6 +12538,102 @@ export interface components {
         MarketFavorites: {
             ids: string[];
         };
+        MarketHome: {
+            nextVisit?: {
+                /** Format: uuid */
+                appointmentId: string;
+                /** Format: date-time */
+                startAt: string;
+                timezone: string;
+                items: {
+                    /** Format: uuid */
+                    productId: string;
+                    /** Format: uuid */
+                    marketOfferId: string;
+                    /** Format: uuid */
+                    catalogProductId: string;
+                    name: string;
+                    brand: string | null;
+                    variantLabel: string | null;
+                    photoId: string | null;
+                    priceGrosze: number;
+                    currency: string;
+                    salon: {
+                        slug: string;
+                        name: string;
+                        city: string;
+                    };
+                }[];
+            };
+            masterPicks?: {
+                /** Format: uuid */
+                appointmentId: string;
+                /** Format: date-time */
+                startAt: string;
+                timezone: string;
+                items: {
+                    /** Format: uuid */
+                    productId: string;
+                    /** Format: uuid */
+                    marketOfferId: string;
+                    /** Format: uuid */
+                    catalogProductId: string;
+                    name: string;
+                    brand: string | null;
+                    variantLabel: string | null;
+                    photoId: string | null;
+                    priceGrosze: number;
+                    currency: string;
+                    salon: {
+                        slug: string;
+                        name: string;
+                        city: string;
+                    };
+                }[];
+                /** Format: uuid */
+                recommendationId: string;
+                staff: string;
+            };
+            buyAgain?: {
+                /** Format: uuid */
+                productId: string;
+                /** Format: uuid */
+                marketOfferId: string;
+                /** Format: uuid */
+                catalogProductId: string;
+                name: string;
+                brand: string | null;
+                variantLabel: string | null;
+                photoId: string | null;
+                priceGrosze: number;
+                currency: string;
+                salon: {
+                    slug: string;
+                    name: string;
+                    city: string;
+                };
+            }[];
+            nearby?: {
+                /** Format: uuid */
+                productId: string;
+                /** Format: uuid */
+                marketOfferId: string;
+                /** Format: uuid */
+                catalogProductId: string;
+                name: string;
+                brand: string | null;
+                variantLabel: string | null;
+                photoId: string | null;
+                priceGrosze: number;
+                currency: string;
+                salon: {
+                    slug: string;
+                    name: string;
+                    city: string;
+                };
+                distanceKm: number | null;
+            }[];
+        };
         MasterPickOptions: {
             shared: boolean;
             items: {
@@ -11904,6 +12664,12 @@ export interface components {
                     marketOfferId: string;
                     name: string;
                     variantLabel: string | null;
+                    /** Format: uuid */
+                    productId: string;
+                    /** Format: uuid */
+                    catalogProductId: string;
+                    brand: string | null;
+                    photoId: string | null;
                     checkoutSeller?: {
                         legalName: string;
                         registrationNumber: string;
@@ -12226,6 +12992,118 @@ export interface components {
                 /** @description Start of the latest of these visits */
                 lastVisitAt: string;
             }[];
+        };
+        MyCosmetics: {
+            used: {
+                name: string;
+                brand: string | null;
+                variantLabel: string | null;
+                photoId: string | null;
+                salon: {
+                    slug: string;
+                    name: string;
+                    city: string;
+                };
+                /** Format: date-time */
+                at: string;
+                timezone: string;
+                /** @description What the client can buy now; null = not on sale. */
+                offer: {
+                    /** Format: uuid */
+                    productId: string;
+                    /** Format: uuid */
+                    marketOfferId: string;
+                    /** Format: uuid */
+                    catalogProductId: string;
+                    name: string;
+                    brand: string | null;
+                    variantLabel: string | null;
+                    photoId: string | null;
+                    priceGrosze: number;
+                    currency: string;
+                    salon: {
+                        slug: string;
+                        name: string;
+                        city: string;
+                    };
+                } | null;
+                /** Format: uuid */
+                appointmentId: string;
+                staff: string;
+            }[];
+            recommended: {
+                name: string;
+                brand: string | null;
+                variantLabel: string | null;
+                photoId: string | null;
+                salon: {
+                    slug: string;
+                    name: string;
+                    city: string;
+                };
+                /** Format: date-time */
+                at: string;
+                timezone: string;
+                /** @description What the client can buy now; null = not on sale. */
+                offer: {
+                    /** Format: uuid */
+                    productId: string;
+                    /** Format: uuid */
+                    marketOfferId: string;
+                    /** Format: uuid */
+                    catalogProductId: string;
+                    name: string;
+                    brand: string | null;
+                    variantLabel: string | null;
+                    photoId: string | null;
+                    priceGrosze: number;
+                    currency: string;
+                    salon: {
+                        slug: string;
+                        name: string;
+                        city: string;
+                    };
+                } | null;
+                /** Format: uuid */
+                appointmentId: string;
+                staff: string;
+            }[];
+            bought: {
+                name: string;
+                brand: string | null;
+                variantLabel: string | null;
+                photoId: string | null;
+                salon: {
+                    slug: string;
+                    name: string;
+                    city: string;
+                };
+                /** Format: date-time */
+                at: string;
+                timezone: string;
+                /** @description What the client can buy now; null = not on sale. */
+                offer: {
+                    /** Format: uuid */
+                    productId: string;
+                    /** Format: uuid */
+                    marketOfferId: string;
+                    /** Format: uuid */
+                    catalogProductId: string;
+                    name: string;
+                    brand: string | null;
+                    variantLabel: string | null;
+                    photoId: string | null;
+                    priceGrosze: number;
+                    currency: string;
+                    salon: {
+                        slug: string;
+                        name: string;
+                        city: string;
+                    };
+                } | null;
+            }[];
+            /** @description N65: false = the client turned off the reminder to buy a product again. */
+            reminders: boolean;
         };
         MyWaitlist: {
             items: {
@@ -12550,6 +13428,8 @@ export interface components {
         NotificationPreview: {
             subject: string;
             text: string;
+            /** @description "comeback": the free times under the text, each a link in the real message */
+            times?: string[];
         };
         NotificationsMarked: {
             /** @description How many became read */
@@ -12796,6 +13676,17 @@ export interface components {
             failed: number;
             sentLast24h: number;
         };
+        OwnPortfolio: {
+            id: string;
+            url: string;
+            caption: string;
+            serviceName: string;
+            invib: {
+                id: string;
+                /** @enum {string} */
+                state: "draft" | "asked" | "refused" | "withdrawn" | "review" | "shown" | "hidden";
+            } | null;
+        }[];
         PanelSalon: {
             /** Format: uuid */
             id: string;
@@ -13787,6 +14678,8 @@ export interface components {
                 }[];
                 /** @description Distinct matching sellers. In cursor mode offers contains only the best match. */
                 sellerCount?: number;
+                /** @description Matching offers of the card: sellers and sizes together */
+                offerCount?: number;
             }[];
             /** @description Repeat the same filters with this cursor. Null at the end. */
             nextCursor?: string | null;
@@ -14024,6 +14917,53 @@ export interface components {
             text: string;
             /** Format: date-time */
             createdAt: string;
+        };
+        SalonDayPlan: {
+            date: string;
+            today: string;
+            currency: string;
+            /** @enum {string} */
+            scope: "location" | "own";
+            /** @description false: the owner did not allow it; no numbers follow */
+            visible: boolean;
+            /** @description null: the owner has set no plan */
+            targetGrosze: number | null;
+            /** @description Price minus discounts of the day’s booked and finished visits */
+            bookedGrosze: number;
+            /** @description The part of them that took place and is paid, as in the reports */
+            earnedGrosze: number;
+            visits: number;
+            staff: {
+                id: string;
+                displayName: string;
+                /** @description Minutes from local midnight; null: day off */
+                start: number | null;
+                end: number | null;
+                targetGrosze: number | null;
+                bookedGrosze: number;
+                earnedGrosze: number;
+                visits: number;
+            }[];
+        };
+        SalonPlanSettings: {
+            /** @description 0 before the first save */
+            version: number;
+            /** @description YYYY-MM-DD, in the salon’s time zone */
+            today: string;
+            /** @description The day the shown amounts are from or will be from */
+            from: string;
+            currency: string;
+            fullDayMinutes: number;
+            /** @description For everybody without an own amount; null: not set */
+            amountGrosze: number | null;
+            staff: {
+                id: string;
+                displayName: string;
+                /** @description null: the same as everybody */
+                amountGrosze: number | null;
+            }[];
+            staffSeesOwn: boolean;
+            staffSeesAll: boolean;
         };
         SalonProfileSteps: {
             cover: boolean;
@@ -14771,6 +15711,11 @@ export interface components {
              * @enum {boolean}
              */
             private?: true;
+            /**
+             * @description N97: hidden from clients by the platform after a complaint; left out otherwise
+             * @enum {boolean}
+             */
+            hidden?: true;
             /** @description The salon’s public answer; null without one */
             reply: string | null;
             repliedAt: string | null;
@@ -14819,6 +15764,11 @@ export interface components {
                  * @enum {boolean}
                  */
                 private?: true;
+                /**
+                 * @description N97: hidden from clients by the platform after a complaint; left out otherwise
+                 * @enum {boolean}
+                 */
+                hidden?: true;
                 /** @description The salon’s public answer; null without one */
                 reply: string | null;
                 repliedAt: string | null;
@@ -14941,6 +15891,15 @@ export interface components {
             toMinute: number | null;
             maxPriceGrosze: number | null;
             currency: string | null;
+            /** @description The search was for this one; null = anybody */
+            specialist: {
+                id: string;
+                name: string;
+            } | null;
+            salon: {
+                slug: string;
+                name: string;
+            } | null;
             /**
              * @description notified = the one message was sent; the alert is over
              * @enum {string}
@@ -14964,6 +15923,15 @@ export interface components {
                 toMinute: number | null;
                 maxPriceGrosze: number | null;
                 currency: string | null;
+                /** @description The search was for this one; null = anybody */
+                specialist: {
+                    id: string;
+                    name: string;
+                } | null;
+                salon: {
+                    slug: string;
+                    name: string;
+                } | null;
                 /**
                  * @description notified = the one message was sent; the alert is over
                  * @enum {string}
@@ -15853,6 +16821,24 @@ export interface components {
                 currentQuantity: number | null;
             }[];
         };
+        TeamPortfolio: {
+            staffId: string;
+            name: string;
+            photoUrl: string | null;
+            active: boolean;
+            editable: boolean;
+            works: {
+                id: string;
+                url: string;
+                caption: string;
+                serviceName: string;
+                invib: {
+                    id: string;
+                    /** @enum {string} */
+                    state: "draft" | "asked" | "refused" | "withdrawn" | "review" | "shown" | "hidden";
+                } | null;
+            }[];
+        }[];
         TeamRates: {
             /** @description Every specialist of the location, in the salon's order */
             staff: {
@@ -16359,6 +17345,22 @@ export interface components {
                  */
                 problem: "EXPIRED" | "NOT_FOR_SERVICE" | "NOT_COMBINABLE" | "NO_DISCOUNT" | null;
             }[];
+        };
+        VisitInvibWork: {
+            work: {
+                id: string;
+                /** @enum {string} */
+                state: "draft" | "asked" | "refused" | "withdrawn" | "review" | "shown" | "hidden";
+                style: string | null;
+                traits: string[];
+                url: string | null;
+                beforeUrl: string | null;
+                askedAt: string | null;
+                answeredAt: string | null;
+            } | null;
+            canAdd: boolean;
+            /** @enum {string|null} */
+            why: "visit_not_done" | "no_account" | "refused" | "exists" | null;
         };
         VisitPhoto: {
             id: string;
@@ -17147,6 +18149,11 @@ export interface operations {
                     winbackEnabled?: boolean;
                     winbackDays?: number;
                     winbackText?: string | null;
+                    comebackEnabled?: boolean;
+                    comebackHabit?: boolean;
+                    comebackDays?: number;
+                    marketingFromHour?: number;
+                    marketingToHour?: number;
                     /** @default false */
                     onlineBookingEnabled?: boolean;
                     shopFulfillment?: ("pickup_at_salon" | "shipping")[];
@@ -17245,6 +18252,11 @@ export interface operations {
                     winbackEnabled?: boolean;
                     winbackDays?: number;
                     winbackText?: string | null;
+                    comebackEnabled?: boolean;
+                    comebackHabit?: boolean;
+                    comebackDays?: number;
+                    marketingFromHour?: number;
+                    marketingToHour?: number;
                     onlineBookingEnabled?: boolean;
                     shopFulfillment?: ("pickup_at_salon" | "shipping")[];
                     shippingPriceGrosze?: number;
@@ -17303,7 +18315,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    kind: "days" | "hours" | "rebook" | "birthday" | "winback" | "review" | "waitlist" | "client_confirmation" | "client_rescheduled" | "client_cancelled";
+                    kind: "days" | "hours" | "rebook" | "birthday" | "winback" | "comeback" | "review" | "waitlist" | "client_confirmation" | "client_rescheduled" | "client_cancelled";
                     salonText?: string;
                 };
             };
@@ -18947,6 +19959,27 @@ export interface operations {
             };
         };
     };
+    LocationPhotosController_teamPortfolio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamPortfolio"];
+                };
+            };
+        };
+    };
     LocationPhotosController_portfolio: {
         parameters: {
             query?: never;
@@ -18964,7 +19997,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PortfolioPhotos"];
+                    "application/json": components["schemas"]["OwnPortfolio"];
                 };
             };
         };
@@ -19188,7 +20221,11 @@ export interface operations {
     };
     PublicPhotosController_get: {
         parameters: {
-            query?: never;
+            query?: {
+                sig?: string;
+                exp?: string;
+                copy?: "small" | "before";
+            };
             header?: never;
             path: {
                 photoId: string;
@@ -19198,6 +20235,281 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PublicInvibController_styles: {
+        parameters: {
+            query?: {
+                q?: string;
+                locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvibStyles"];
+                };
+            };
+        };
+    };
+    PublicInvibController_feed: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                city?: string;
+                radiusKm?: number;
+                latitude?: number;
+                longitude?: number;
+                style?: "taper_fade" | "low_taper" | "low_fade" | "mid_fade" | "high_fade" | "skin_fade" | "buzz_cut" | "crop" | "undercut" | "mullet" | "pompadour" | "slick_back" | "bob" | "pixie" | "balayage" | "ombre" | "side_part" | "beard" | "layers" | "fringe" | "long_hair" | "curls" | "highlights" | "hair_color" | "updo" | "braids" | "kids" | "nails" | "brows" | "lashes" | "makeup";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvibFeed"];
+                };
+            };
+        };
+    };
+    PublicInvibController_work: {
+        parameters: {
+            query?: {
+                latitude?: number;
+                longitude?: number;
+                locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
+            };
+            header?: never;
+            path: {
+                workId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvibWork"];
+                };
+            };
+        };
+    };
+    VisitInvibController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitInvibWork"];
+                };
+            };
+        };
+    };
+    VisitInvibController_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        /** @description The picture itself (not a form), at most 3 MB */
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitInvibWork"];
+                };
+            };
+        };
+    };
+    VisitInvibController_before: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        /** @description The picture itself (not a form), at most 3 MB */
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitInvibWork"];
+                };
+            };
+        };
+    };
+    VisitInvibController_removeBefore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitInvibWork"];
+                };
+            };
+        };
+    };
+    VisitInvibController_ask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    style: "taper_fade" | "low_taper" | "low_fade" | "mid_fade" | "high_fade" | "skin_fade" | "buzz_cut" | "crop" | "undercut" | "mullet" | "pompadour" | "slick_back" | "bob" | "pixie" | "balayage" | "ombre" | "side_part" | "beard" | "layers" | "fringe" | "long_hair" | "curls" | "highlights" | "hair_color" | "updo" | "braids" | "kids" | "nails" | "brows" | "lashes" | "makeup";
+                    /** @default [] */
+                    traits?: ("straight" | "wavy" | "curly" | "short" | "medium" | "long" | "natural" | "texture")[];
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitInvibWork"];
+                };
+            };
+        };
+    };
+    SalonInvibController_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvibSettings"];
+                };
+            };
+        };
+    };
+    SalonInvibController_setSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    review: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvibSettings"];
+                };
+            };
+        };
+    };
+    SalonInvibController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                workId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19641,6 +20953,8 @@ export interface operations {
                         code: string;
                         expectedTotalGrosze?: number;
                     };
+                    /** Format: uuid */
+                    invibWorkId?: string;
                 };
             };
         };
@@ -21326,6 +22640,29 @@ export interface operations {
             };
         };
     };
+    CustomerPhotosController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                customerId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerResultPhotos"];
+                };
+            };
+        };
+    };
     ResultPhotosController_list: {
         parameters: {
             query?: never;
@@ -22419,6 +23756,27 @@ export interface operations {
             };
         };
     };
+    LoyaltyController_getResults: {
+        parameters: {
+            query?: {
+                months?: "1" | "3" | "12";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoyaltyResults"];
+                };
+            };
+        };
+    };
     LoyaltyController_getProgram: {
         parameters: {
             query?: never;
@@ -23472,6 +24830,52 @@ export interface operations {
             };
         };
     };
+    ClientCosmeticsController_list: {
+        parameters: {
+            query?: {
+                country?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyCosmetics"];
+                };
+            };
+        };
+    };
+    ClientCosmeticsController_reminders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reminders: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuyAgainReminders"];
+                };
+            };
+        };
+    };
     MarketFavoritesController_list: {
         parameters: {
             query?: never;
@@ -24065,6 +25469,8 @@ export interface operations {
                         code: string;
                         expectedTotalGrosze?: number;
                     };
+                    /** Format: uuid */
+                    invibWorkId?: string;
                 };
             };
         };
@@ -24674,6 +26080,83 @@ export interface operations {
             };
         };
     };
+    ClientInvibController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientInvibWorks"];
+                };
+            };
+        };
+    };
+    ClientInvibController_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    agree: boolean;
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientReportsController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    photoId: string;
+                    /** @enum {string} */
+                    reason: "no_consent" | "not_own" | "offensive" | "false_content" | "spam" | "other";
+                    text?: string;
+                } | {
+                    /** Format: uuid */
+                    reviewId: string;
+                    /** @enum {string} */
+                    reason: "no_consent" | "not_own" | "offensive" | "false_content" | "spam" | "other";
+                    text?: string;
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ClientWaitlistController_list: {
         parameters: {
             query?: never;
@@ -25224,6 +26707,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClientVoucherOrder"];
+                };
+            };
+        };
+    };
+    ReportsController_get: {
+        parameters: {
+            query: {
+                granularity?: "day" | "month";
+                to: unknown;
+                from: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonReport"];
+                };
+            };
+        };
+    };
+    SalonReportsController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    reviewId: string;
+                    /** @enum {string} */
+                    reason: "no_consent" | "not_own" | "offensive" | "false_content" | "spam" | "other";
+                    text?: string;
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ContentDecisionController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentDecision"];
+                };
+            };
+        };
+    };
+    ContentDecisionController_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentDecision"];
                 };
             };
         };
@@ -26660,6 +28245,32 @@ export interface operations {
             };
         };
     };
+    PublicShopController_home: {
+        parameters: {
+            query?: {
+                /** @description Latitude,longitude for nearest pickup first. Without coordinates or a city, nearby is omitted. */
+                near?: string;
+                /** @description Limit nearby pickup to this city. Defaults to the saved city without coordinates. */
+                city?: string;
+                /** @description Buyer country. Required when multiple markets are available and no country is saved. Must match the saved country if present. */
+                country?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketHome"];
+                };
+            };
+        };
+    };
     PublicShopController_list: {
         parameters: {
             query?: {
@@ -27939,31 +29550,6 @@ export interface operations {
             };
         };
     };
-    ReportsController_get: {
-        parameters: {
-            query: {
-                granularity?: "day" | "month";
-                to: unknown;
-                from: unknown;
-            };
-            header?: never;
-            path: {
-                locationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SalonReport"];
-                };
-            };
-        };
-    };
     ReportsController_settlement: {
         parameters: {
             query: {
@@ -28111,6 +29697,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DayReport"];
+                };
+            };
+        };
+    };
+    ReportsController_dayPlan: {
+        parameters: {
+            query: {
+                date: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonDayPlan"];
+                };
+            };
+        };
+    };
+    ReportsController_planSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonPlanSettings"];
+                };
+            };
+        };
+    };
+    ReportsController_savePlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 0 before the first save, then the returned version */
+                    version: number;
+                    /** @description The first day of the new amounts: today or later. Days before keep theirs */
+                    from: string;
+                    fullDayMinutes: number;
+                    amountGrosze: number | null;
+                    /** @description Specialists with an own amount; the others get the salon’s */
+                    staff: {
+                        /** Format: uuid */
+                        id: string;
+                        amountGrosze: number | null;
+                    }[];
+                    staffSeesOwn: boolean;
+                    staffSeesAll: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonPlanSettings"];
                 };
             };
         };

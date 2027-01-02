@@ -3,6 +3,9 @@ import type { Locale } from './api';
 /** "Refer a friend" in the client app: the card in "My bonuses". */
 export const referralWords = {
   pl: {
+    link: 'Twój link',
+    linkHint: 'Kod wpisze się sam',
+    linkCopied: 'Link skopiowany.',
     title: 'Poleć znajomego',
     terms:
       'Znajomy dostanie −{percent} na pierwszą wizytę.\nTy — {amount} w bonusach po tej wizycie.',
@@ -25,6 +28,9 @@ export const referralWords = {
     waiting: 'czekamy na wizytę',
   },
   en: {
+    link: 'Your link',
+    linkHint: 'The code fills itself in',
+    linkCopied: 'Link copied.',
     title: 'Refer a friend',
     terms:
       'Your friend gets −{percent} on the first visit.\nYou get {amount} in bonuses after that visit.',
@@ -47,6 +53,9 @@ export const referralWords = {
     waiting: 'waiting for the visit',
   },
   uk: {
+    link: 'Ваше посилання',
+    linkHint: 'Код підставиться сам',
+    linkCopied: 'Посилання скопійовано.',
     title: 'Приведи друга',
     terms: 'Друг отримає −{percent} на перший візит.\nВи — {amount} бонусами після цього візиту.',
     termsWithoutPercent:
@@ -68,6 +77,9 @@ export const referralWords = {
     waiting: 'чекаємо візиту',
   },
   ru: {
+    link: 'Ваша ссылка',
+    linkHint: 'Код подставится сам',
+    linkCopied: 'Ссылка скопирована.',
     title: 'Приведи друга',
     terms: 'Друг получит −{percent} на первый визит.\nВы — {amount} бонусами после этого визита.',
     termsWithoutPercent:
@@ -89,6 +101,9 @@ export const referralWords = {
     waiting: 'ждём визита',
   },
   tr: {
+    link: 'Bağlantınız',
+    linkHint: 'Kod kendiliğinden yazılır',
+    linkCopied: 'Bağlantı kopyalandı.',
     title: 'Arkadaşını getir',
     terms:
       'Arkadaşınız ilk ziyarette −{percent} indirim alır.\nSiz bu ziyaretten sonra {amount} bonus kazanırsınız.',
@@ -111,6 +126,9 @@ export const referralWords = {
     waiting: 'ziyaret bekleniyor',
   },
   sq: {
+    link: 'Lidhja juaj',
+    linkHint: 'Kodi plotësohet vetë',
+    linkCopied: 'Lidhja u kopjua.',
     title: 'Sill një mik',
     terms:
       'Miku juaj merr −{percent} në vizitën e parë.\nJu merrni {amount} bonus pas kësaj vizite.',
@@ -133,6 +151,9 @@ export const referralWords = {
     waiting: 'presim vizitën',
   },
   lt: {
+    link: 'Jūsų nuoroda',
+    linkHint: 'Kodas įsirašys pats',
+    linkCopied: 'Nuoroda nukopijuota.',
     title: 'Pakvieskite draugą',
     terms: 'Draugas gaus −{percent} pirmam vizitui.\nJūs gausite {amount} bonusais po šio vizito.',
     termsWithoutPercent:
@@ -154,6 +175,9 @@ export const referralWords = {
     waiting: 'laukiame vizito',
   },
   de: {
+    link: 'Ihr Link',
+    linkHint: 'Der Code wird automatisch eingetragen',
+    linkCopied: 'Link kopiert.',
     title: 'Freunde einladen',
     terms:
       'Ihr Freund erhält −{percent} auf den ersten Termin.\nSie erhalten danach {amount} als Bonus.',
@@ -176,6 +200,9 @@ export const referralWords = {
     waiting: 'wir warten auf den Termin',
   },
   fr: {
+    link: 'Votre lien',
+    linkHint: 'Le code se remplit tout seul',
+    linkCopied: 'Lien copié.',
     title: 'Inviter un ami',
     terms:
       'Votre ami profite de −{percent} sur son premier rendez-vous.\nVous recevez ensuite {amount} en bonus.',
@@ -198,6 +225,9 @@ export const referralWords = {
     waiting: 'en attente du rendez-vous',
   },
   es: {
+    link: 'Su enlace',
+    linkHint: 'El código se rellena solo',
+    linkCopied: 'Enlace copiado.',
     title: 'Recomiende a un amigo',
     terms:
       'Su amigo tendrá −{percent} en la primera cita.\nUsted recibirá {amount} en bonus después de esa cita.',
@@ -220,6 +250,9 @@ export const referralWords = {
     waiting: 'esperando la cita',
   },
   it: {
+    link: 'Il Suo link',
+    linkHint: 'Il codice si inserisce da solo',
+    linkCopied: 'Link copiato.',
     title: 'Invita un amico',
     terms:
       'Il Suo amico avrà −{percent} sul primo appuntamento.\nLei riceverà {amount} in bonus dopo quell’appuntamento.',
@@ -242,6 +275,9 @@ export const referralWords = {
     waiting: 'in attesa dell’appuntamento',
   },
   pt: {
+    link: 'O seu link',
+    linkHint: 'O código é preenchido automaticamente',
+    linkCopied: 'Link copiado.',
     title: 'Convidar um amigo',
     terms:
       'O seu amigo tem −{percent} na primeira marcação.\nDepois dela, recebe {amount} em bónus.',
@@ -264,6 +300,9 @@ export const referralWords = {
     waiting: 'à espera da marcação',
   },
   lv: {
+    link: 'Jūsu saite',
+    linkHint: 'Kods ierakstīsies pats',
+    linkCopied: 'Saite nokopēta.',
     title: 'Iesakiet draugam',
     terms: 'Draugs saņems −{percent} pirmajai vizītei.\nJūs – {amount} bonusos pēc šīs vizītes.',
     termsWithoutPercent:
@@ -285,6 +324,9 @@ export const referralWords = {
     waiting: 'gaidām vizīti',
   },
   et: {
+    link: 'Teie link',
+    linkHint: 'Kood täidetakse ise',
+    linkCopied: 'Link kopeeritud.',
     title: 'Soovita sõbrale',
     terms:
       'Sõber saab esimeselt visiidilt −{percent}.\nTeie saate pärast seda visiiti {amount} boonustena.',
@@ -307,6 +349,9 @@ export const referralWords = {
     waiting: 'ootame visiiti',
   },
   cs: {
+    link: 'Váš odkaz',
+    linkHint: 'Kód se vyplní sám',
+    linkCopied: 'Odkaz zkopírován.',
     title: 'Pozvat známé',
     terms:
       'Váš známý dostane −{percent} na první návštěvu.\nVy — {amount} v bonusech po této návštěvě.',
@@ -329,6 +374,9 @@ export const referralWords = {
     waiting: 'čekáme na návštěvu',
   },
   sk: {
+    link: 'Váš odkaz',
+    linkHint: 'Kód sa vyplní sám',
+    linkCopied: 'Odkaz skopírovaný.',
     title: 'Odporučte priateľovi',
     terms:
       'Priateľ dostane −{percent} na prvú návštevu.\nVy po tejto návšteve dostanete {amount} v bonusoch.',
@@ -351,6 +399,9 @@ export const referralWords = {
     waiting: 'čakáme na návštevu',
   },
   nl: {
+    link: 'Uw link',
+    linkHint: 'De code wordt vanzelf ingevuld',
+    linkCopied: 'Link gekopieerd.',
     title: 'Vrienden uitnodigen',
     terms:
       'Je vriend krijgt −{percent} op de eerste afspraak.\nJij krijgt na die afspraak {amount} bonus.',
@@ -373,6 +424,9 @@ export const referralWords = {
     waiting: 'we wachten op de afspraak',
   },
   ro: {
+    link: 'Linkul dvs.',
+    linkHint: 'Codul se completează singur',
+    linkCopied: 'Link copiat.',
     title: 'Recomandă unui prieten',
     terms:
       'Prietenul primește −{percent} la prima programare.\nDvs. primiți {amount} în bonusuri după aceasta.',
@@ -395,6 +449,9 @@ export const referralWords = {
     waiting: 'așteptăm programarea',
   },
   bg: {
+    link: 'Вашият линк',
+    linkHint: 'Кодът се попълва сам',
+    linkCopied: 'Линкът е копиран.',
     title: 'Поканете приятел',
     terms:
       'Приятелят Ви ще получи −{percent} за първото посещение.\nВие — {amount} в бонуси след това посещение.',
@@ -417,6 +474,9 @@ export const referralWords = {
     waiting: 'очакваме посещението',
   },
   hr: {
+    link: 'Vaša poveznica',
+    linkHint: 'Kod se upisuje sam',
+    linkCopied: 'Poveznica je kopirana.',
     title: 'Preporuči prijatelju',
     terms:
       'Prijatelj dobiva −{percent} na prvi termin.\nVi dobivate {amount} u bonusima nakon tog termina.',
@@ -439,6 +499,9 @@ export const referralWords = {
     waiting: 'čekamo termin',
   },
   sl: {
+    link: 'Vaša povezava',
+    linkHint: 'Koda se vpiše sama',
+    linkCopied: 'Povezava je kopirana.',
     title: 'Priporoči prijatelju',
     terms: 'Prijatelj dobi −{percent} za prvi termin.\nVi po tem terminu dobite bonuse: {amount}.',
     termsWithoutPercent:
@@ -460,6 +523,9 @@ export const referralWords = {
     waiting: 'čakamo na termin',
   },
   da: {
+    link: 'Dit link',
+    linkHint: 'Koden udfyldes af sig selv',
+    linkCopied: 'Linket er kopieret.',
     title: 'Anbefal til en ven',
     terms: 'Din ven får −{percent} på første besøg.\nDu får {amount} i bonus efter besøget.',
     termsWithoutPercent:
@@ -481,6 +547,9 @@ export const referralWords = {
     waiting: 'venter på besøget',
   },
   sv: {
+    link: 'Din länk',
+    linkHint: 'Koden fylls i av sig själv',
+    linkCopied: 'Länken har kopierats.',
     title: 'Tipsa en vän',
     terms: 'Din vän får −{percent} på första besöket.\nDu får {amount} i bonus efter det besöket.',
     termsWithoutPercent:
@@ -502,6 +571,9 @@ export const referralWords = {
     waiting: 'vi väntar på besöket',
   },
   fi: {
+    link: 'Linkkisi',
+    linkHint: 'Koodi täyttyy itsestään',
+    linkCopied: 'Linkki kopioitu.',
     title: 'Suosittele ystävälle',
     terms:
       'Ystäväsi saa −{percent} ensimmäisestä käynnistä.\nSinä saat käynnin jälkeen {amount} bonuksina.',
@@ -524,6 +596,9 @@ export const referralWords = {
     waiting: 'odotamme käyntiä',
   },
   el: {
+    link: 'Ο σύνδεσμός σας',
+    linkHint: 'Ο κωδικός συμπληρώνεται μόνος του',
+    linkCopied: 'Ο σύνδεσμος αντιγράφηκε.',
     title: 'Προτείνετε σε φίλο',
     terms:
       'Ο φίλος σας κερδίζει −{percent} στο πρώτο ραντεβού.\nΕσείς — {amount} σε μπόνους μετά από αυτό το ραντεβού.',
@@ -546,6 +621,9 @@ export const referralWords = {
     waiting: 'περιμένουμε το ραντεβού',
   },
   hu: {
+    link: 'Az Ön linkje',
+    linkHint: 'A kód magától kitöltődik',
+    linkCopied: 'Link másolva.',
     title: 'Ajánlja ismerősének',
     terms:
       'Ismerőse −{percent} kedvezményt kap az első látogatásra.\nÖn {amount} bónuszt kap a látogatás után.',

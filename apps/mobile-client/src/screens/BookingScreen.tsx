@@ -1,4 +1,5 @@
 import { ServiceCard } from './ServiceCard';
+import { ExampleCard } from './invib/ExampleCard';
 import { VisitBonus } from './booking/VisitBonus';
 import { staffLanguageCodes } from '../staffLanguageCodes';
 import { choiceLabel, filterLabel } from './clientAccessibility';
@@ -383,7 +384,12 @@ export function BookingScreen(props: {
   /** "Book again" with a time: it is held at once, and the summary is the only step. */
   // From the search a guest's time is held at once too; the contact details then come as usual.
   const [firstTime] = useState(() =>
-    quickTime(start, props.preset, Boolean(props.person || props.preset?.holdForGuest)),
+    quickTime(
+      start,
+      props.preset,
+      Boolean(props.person || props.preset?.holdForGuest),
+      salon.timezone,
+    ),
   );
   const [chosenTime] = useState(() => (props.person ? firstTime : undefined));
   const [quick, setQuick] = useState(Boolean(chosenTime));
@@ -408,6 +414,8 @@ export function BookingScreen(props: {
   );
   const [wishes, setWishes] = useState<VisitWishes>(lastWishes);
   const [photosOpen, setPhotosOpen] = useState(false);
+  // N24: the work the client came from goes only to the specialist who made it.
+  const [exampleLeftOut, setExampleLeftOut] = useState(false);
   const [photoCount, setPhotoCount] = useState(0);
   /** The row of the summary whose content is open under the list. */
   const [openRow, setOpenRow] = useState<'products' | 'code' | null>(null);
@@ -431,6 +439,8 @@ export function BookingScreen(props: {
     amount: ReturnType<typeof paymentNoticeAmount>;
   } | null>(null);
   const currentNotice = hold && hold.holdId === payNotice?.holdId ? payNotice : null;
+  const work = props.preset?.invibWork;
+  const example = work && hold?.staffId === work.staffId && !exampleLeftOut ? work : undefined;
   const [form, setForm] = useState<ContactForm>({
     name: '',
     phone: `+${dialForTimeZone(salon.timezone)} `,
@@ -755,6 +765,7 @@ export function BookingScreen(props: {
     api,
     hold,
     personId: person?.id,
+    linkCode: props.preset?.promoCode,
     active: step === 'summary' && ready,
     t,
     locale,
@@ -1061,6 +1072,9 @@ export function BookingScreen(props: {
     const about = JSON.stringify([hold.holdId, checked.contact]);
     // Back from the code and on again with the same details: that code still works.
     if (!again && sentCode?.about === about) {
+      // Typed anew: a full code left in the field would have nothing to send it with.
+      setGuestCode('');
+      setCodeError('');
       setStep('code');
       return;
     }
@@ -1130,7 +1144,7 @@ export function BookingScreen(props: {
       const items = sentProducts.current.items;
       const request = (
         guest
-          ? api.confirmBooking(hold, code, wished, payNoticeAccepted, items)
+          ? api.confirmBooking(hold, code, wished, payNoticeAccepted, items, example?.id)
           : api.confirmBookingSignedIn(
               hold,
               contact,
@@ -1140,6 +1154,7 @@ export function BookingScreen(props: {
               bonus?.id === hold.holdId ? fitBonus(bonus.amount) : undefined,
               quote ? { code: quote.code, expectedTotalGrosze: quote.totalGrosze } : undefined,
               items,
+              example?.id,
             )
       ).finally(() => {
         settled = true;
@@ -1365,7 +1380,7 @@ export function BookingScreen(props: {
     formOwner.current = undefined;
     setWishes(NO_WISHES);
     setBonus(undefined);
-    promo.clear();
+    promo.forget();
   }
   function releaseTime() {
     if (hold) void api.releaseHold(hold);
@@ -2025,6 +2040,15 @@ export function BookingScreen(props: {
           )}
         {step === 'summary' && ready && openRow === 'products' ? productsCard : null}
 
+        {step === 'summary' && ready && hold && example ? (
+          <ExampleCard
+            work={example}
+            locale={locale}
+            remove={t.catalog.clearLanguages}
+            busy={busy || !!failure?.confirmationPending}
+            onRemove={() => setExampleLeftOut(true)}
+          />
+        ) : null}
         {step === 'summary' && ready && hold ? (
           // Closed, it still asks what the client can spend: the row says it.
           <View

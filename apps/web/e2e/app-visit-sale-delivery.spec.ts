@@ -175,6 +175,7 @@ test('business app records a visit sale, payment and stock delivery at 320 px', 
     );
     expect(savedVisit.paymentMethod).toBe('card');
 
+    await checkout.skip.click();
     await page.getByRole('button', { name: '‹ Wróć', exact: true }).click();
     await page.getByRole('tab', { name: 'Sklep', exact: true }).click();
     await openStock(page);

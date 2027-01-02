@@ -8,11 +8,16 @@ import {
   visitPickupNotice,
   type VisitPickupPayload,
 } from '../shop/visit-pickup-notice';
+import { buyAgainMail, type BuyAgainPayload } from '../shop/buy-again-reminder';
 import { MASTER_PICKS } from '../shop/master-picks';
 import { safeError } from '../common/safe-error';
 import { masterPicksMail } from '../shop/master-picks-mail';
+import { comebackMail } from './comeback';
+import { BUY_AGAIN, COMEBACK, isMarketing, takeMarketingTurn } from './marketing-limit';
+import { AvailabilityService } from '../scheduling/availability.service';
 import {
   BIRTHDAY,
+  Postponed,
   WINBACK,
   type BirthdayPayload,
   birthdayMessages,
@@ -186,6 +191,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly clientPush: ClientPushService,
     private readonly push: PushService,
+    private readonly availability?: AvailabilityService,
   ) {}
 
   onModuleInit(): void {
@@ -376,6 +382,9 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
             await this.finish(row.id, 'skipped');
             continue;
           }
+          // N13: right before sending, so nothing else can take the client's turn in between.
+          const notBefore = isMarketing(row.type) && (await takeMarketingTurn(this.prisma, row));
+          if (notBefore) throw new Postponed(notBefore);
           // The push goes once, before the email: a retried email (provider down) does not
           // hold it back or send it again. Best effort — a push failure never fails the email.
           if (slot.push && !row.pushed_at) {
@@ -395,6 +404,18 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           await this.finish(row.id, 'sent');
         } catch (error) {
           if (error instanceof SimulatedCrash) throw error;
+          if (error instanceof Postponed) {
+            await this.prisma.notificationOutbox.update({
+              where: { id: row.id },
+              // Waiting is not a failed attempt.
+              data: {
+                nextAttemptAt: error.until,
+                lockedUntil: null,
+                attempts: { decrement: 1 },
+              },
+            });
+            continue;
+          }
           await this.retryLater(row, error);
         }
       }
@@ -464,7 +485,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
   async cleanup(): Promise<number> {
     return this.prisma.$executeRaw`
       DELETE FROM notification_outbox
-      WHERE type NOT IN (${BIRTHDAY}, ${WINBACK}) AND (
+      WHERE type NOT IN (${BIRTHDAY}, ${WINBACK}, ${COMEBACK}) AND (
         (type = ${REBOOK_REMINDER} AND status = 'sent'
           AND sent_at < now() - interval '373 days')
         OR (type <> ${REBOOK_REMINDER} AND status = 'sent'
@@ -924,6 +945,10 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       slot.push = push;
       return [];
     }
+    if (row.type === COMEBACK)
+      return comebackMail(this.prisma, this.config, this.availability!, row.payload.appointmentId);
+    if (row.type === BUY_AGAIN)
+      return buyAgainMail(this.prisma, this.config, row.payload as unknown as BuyAgainPayload);
     if (row.type === WINBACK) return winbackMail(this.prisma, this.config, row.payload);
     if (row.type === REBOOK_REMINDER) {
       return rebookMail(

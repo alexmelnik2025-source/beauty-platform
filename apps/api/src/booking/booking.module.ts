@@ -44,6 +44,7 @@ import { VisitCalendarController } from './visit-calendar.controller';
 import { VisitCalendarService } from './visit-calendar.service';
 import {
   AppointmentPhotosController,
+  CustomerPhotosController,
   ResultPhotosController,
   PublicVisitPhotosController,
 } from './visit-photos.controller';
@@ -74,6 +75,7 @@ import { RebookReminderService } from './rebook-reminder.service';
     VisitCalendarController,
     PublicVisitPhotosController,
     AppointmentPhotosController,
+    CustomerPhotosController,
     ResultPhotosController,
     RebookReminderController,
     InternalUseController,

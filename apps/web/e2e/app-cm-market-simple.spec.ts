@@ -101,7 +101,7 @@ for (const width of [320, 390]) {
       await expect(heart(0)).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       await button(t.shop.backToShop).click();
-      await expect(page.getByRole('heading', { name: words.recommended })).toBeVisible();
+      await expect(page.getByRole('heading', { name: words.products })).toBeVisible();
       await expect(button(words.brand + ', Zeta')).toHaveCount(0);
     },
   );

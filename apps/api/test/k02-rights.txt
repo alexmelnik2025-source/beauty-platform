@@ -17,11 +17,13 @@ GET /v1/client/appointments/:id/products
 GET /v1/client/appointments/:id/products/picks
 GET /v1/client/appointments/:id/products/used
 GET /v1/client/appointments/:id/review
+GET /v1/client/cosmetics
 GET /v1/client/export
 GET /v1/client/favorite-specialists
 GET /v1/client/favorites
 GET /v1/client/gift-voucher-salons
 GET /v1/client/gift-vouchers
+GET /v1/client/invib
 GET /v1/client/loyalty
 GET /v1/client/market
 GET /v1/client/market/basket
@@ -61,6 +63,7 @@ POST /v1/client/market/favorites/import
 POST /v1/client/market/orders
 POST /v1/client/push-devices
 POST /v1/client/push-devices/remove
+POST /v1/client/reports
 POST /v1/client/search-alerts
 POST /v1/client/shop/orders/:orderId/cancel
 POST /v1/client/shop/orders/:orderId/returns
@@ -72,8 +75,10 @@ PUT /v1/client/appointments/:id/bonus
 PUT /v1/client/appointments/:id/promo-code
 PUT /v1/client/appointments/:id/review
 PUT /v1/client/appointments/:id/wishes
+PUT /v1/client/cosmetics/reminders
 PUT /v1/client/favorite-specialists/:staffId
 PUT /v1/client/favorites/:slug
+PUT /v1/client/invib/:workId/consent
 PUT /v1/client/market
 PUT /v1/client/market/basket/items/:marketOfferId
 PUT /v1/client/market/basket/pickups/:slug
@@ -89,18 +94,31 @@ PATCH /v1/admin/sellers/:id/status
 PATCH /v1/admin/sellers/catalog-requests/:id
 
 404 404 404 404 404 401
+DELETE /v1/admin/access/app
+DELETE /v1/admin/access/passkeys/:id
+GET /v1/admin/access
 GET /v1/admin/booking-funnel
 GET /v1/admin/cosmetics/:id
 GET /v1/admin/locations/:locationId/platform-access
 GET /v1/admin/locations/currency-review
 GET /v1/admin/outbox
 GET /v1/admin/outbox/failed
+GET /v1/admin/reports
 GET /v1/admin/salons
 GET /v1/admin/salons/:id
 GET /v1/admin/system
 PATCH /v1/admin/cosmetics/:id
 PATCH /v1/admin/locations/:locationId/platform-access
+POST /v1/admin/access/app
+POST /v1/admin/access/app/confirm
+POST /v1/admin/access/backup-codes
+POST /v1/admin/access/check
+POST /v1/admin/access/check/options
+POST /v1/admin/access/close
+POST /v1/admin/access/passkeys
+POST /v1/admin/access/passkeys/options
 POST /v1/admin/outbox/retry
+POST /v1/admin/reports/:id/decision
 
 pass 403 403 403 404 401
 DELETE /v1/organizations/:orgId/members/:membershipId
@@ -178,6 +196,7 @@ GET /v1/organizations/:orgId/loyalty/accounts/:customerId
 GET /v1/organizations/:orgId/loyalty/bonus-rules
 GET /v1/organizations/:orgId/loyalty/program
 GET /v1/organizations/:orgId/loyalty/referral
+GET /v1/organizations/:orgId/loyalty/results
 GET /v1/organizations/:orgId/loyalty/rewards
 GET /v1/organizations/:orgId/loyalty/tiers
 GET /v1/organizations/:orgId/loyalty/transactions
@@ -212,6 +231,7 @@ POST /v1/organizations/:orgId/locations/:locationId/products/delivery
 POST /v1/organizations/:orgId/locations/:locationId/products/internal-use/:useId/cancel
 POST /v1/organizations/:orgId/locations/:locationId/products/stocktake
 POST /v1/organizations/:orgId/locations/:locationId/promo-codes
+POST /v1/organizations/:orgId/locations/:locationId/reports
 POST /v1/organizations/:orgId/locations/:locationId/service-categories
 POST /v1/organizations/:orgId/locations/:locationId/services
 POST /v1/organizations/:orgId/locations/:locationId/shop/catalog
@@ -277,6 +297,7 @@ GET /v1/organizations/:orgId/customers/tags
 POST /v1/organizations/:orgId/customers
 
 pass pass pass pass 404 401
+DELETE /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/invib/before
 DELETE /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/products/:saleId
 DELETE /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/result-photos
 DELETE /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId/:photoId
@@ -293,6 +314,7 @@ GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId
 GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/coupons
 GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/gift-voucher-balance/:code
 GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/gift-voucher-payments
+GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/invib
 GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/last-visit
 GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/photos
 GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/picks
@@ -306,14 +328,17 @@ GET /v1/organizations/:orgId/locations/:locationId/calendar
 GET /v1/organizations/:orgId/locations/:locationId/counter-sales/clients
 GET /v1/organizations/:orgId/locations/:locationId/counter-sales/gift-voucher-balance/:code
 GET /v1/organizations/:orgId/locations/:locationId/counter-sales/products
+GET /v1/organizations/:orgId/locations/:locationId/customers/:customerId/result-photos
 GET /v1/organizations/:orgId/locations/:locationId/day-sales
 GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers/:voucherId
 GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers/code/:code
 GET /v1/organizations/:orgId/locations/:locationId/happy-hours
+GET /v1/organizations/:orgId/locations/:locationId/invib/settings
 GET /v1/organizations/:orgId/locations/:locationId/my-analysis
 GET /v1/organizations/:orgId/locations/:locationId/my-clients
 GET /v1/organizations/:orgId/locations/:locationId/my-statement
 GET /v1/organizations/:orgId/locations/:locationId/photos
+GET /v1/organizations/:orgId/locations/:locationId/photos/portfolio
 GET /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId
 GET /v1/organizations/:orgId/locations/:locationId/photos/profile
 GET /v1/organizations/:orgId/locations/:locationId/products
@@ -323,6 +348,8 @@ GET /v1/organizations/:orgId/locations/:locationId/reports/day-net
 GET /v1/organizations/:orgId/locations/:locationId/reports/day-report
 GET /v1/organizations/:orgId/locations/:locationId/reports/day-summary
 GET /v1/organizations/:orgId/locations/:locationId/reports/payout-csv
+GET /v1/organizations/:orgId/locations/:locationId/reports/plan
+GET /v1/organizations/:orgId/locations/:locationId/reports/plan-settings
 GET /v1/organizations/:orgId/locations/:locationId/reports/products-csv
 GET /v1/organizations/:orgId/locations/:locationId/reports/rate-steps
 GET /v1/organizations/:orgId/locations/:locationId/reports/sales-tax-settings
@@ -359,6 +386,7 @@ POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/cancel
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/coupons
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/coupons/:couponId/remove
+POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/invib/ask
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/no-shows-paid
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/payment
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/picks
@@ -374,18 +402,23 @@ POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/
 POST /v1/organizations/:orgId/locations/:locationId/counter-sales
 POST /v1/organizations/:orgId/locations/:locationId/counter-sales/:saleId/cancel
 POST /v1/organizations/:orgId/locations/:locationId/gift-vouchers/:voucherId/redeem
+POST /v1/organizations/:orgId/locations/:locationId/invib/works/:workId/approve
 POST /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId
 POST /v1/organizations/:orgId/locations/:locationId/reports/till-movements
 POST /v1/organizations/:orgId/locations/:locationId/time-blocks
 POST /v1/organizations/:orgId/locations/:locationId/time-blocks/series
+PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/invib/before
+PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/invib/photo
 PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/note
 PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/payment-note
 PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/tip
 PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/used-products/:productId
+PUT /v1/organizations/:orgId/locations/:locationId/invib/settings
 PUT /v1/organizations/:orgId/locations/:locationId/my-analysis/goal
 PUT /v1/organizations/:orgId/locations/:locationId/photos/order
 PUT /v1/organizations/:orgId/locations/:locationId/photos/services/:serviceId
 PUT /v1/organizations/:orgId/locations/:locationId/reports/commissions/:staffId
+PUT /v1/organizations/:orgId/locations/:locationId/reports/plan-settings
 PUT /v1/organizations/:orgId/locations/:locationId/reports/sales-tax-settings
 PUT /v1/organizations/:orgId/locations/:locationId/reports/settlement
 PUT /v1/organizations/:orgId/locations/:locationId/reports/settlement/reminder
@@ -425,7 +458,11 @@ GET /v1/public/appointments/:token/photos
 GET /v1/public/appointments/:token/products
 GET /v1/public/appointments/:token/products/used
 GET /v1/public/appointments/:token/review
+GET /v1/public/content-decisions/:token
 GET /v1/public/holds/:holdId/photos
+GET /v1/public/invib
+GET /v1/public/invib/:workId
+GET /v1/public/invib/styles
 GET /v1/public/locations
 GET /v1/public/locations/:slug
 GET /v1/public/locations/:slug/availability
@@ -439,6 +476,7 @@ GET /v1/public/locations/:slug/shop/pickups
 GET /v1/public/locations/:slug/specialists/:handle
 GET /v1/public/photos/:photoId
 GET /v1/public/result-photos/:photoId
+GET /v1/public/shop/home
 GET /v1/public/shop/orders/:token
 GET /v1/public/shop/products
 GET /v1/public/shop/products/:cardId
@@ -485,3 +523,4 @@ POST /v1/public/waitlist-offers/:token/decline
 POST /v1/public/waitlist/:token/cancel
 PUT /v1/public/appointments/:token/review
 PUT /v1/public/appointments/:token/wishes
+PUT /v1/public/content-decisions/:token/answer

@@ -1,21 +1,30 @@
 import { useLargeText } from '../useLargeText';
 import { useMarketPrice } from '../../clientMarket';
 import { cosmeticWords } from '../../locales/cosmeticLabel';
-import { VisitPickup } from './VisitPickup';
+import { checkoutCopy } from '@beauty/api-client/checkout';
+import { sellerWords } from '../sellerWords';
+import {
+  adjacentWay,
+  sellerWays,
+  sortWays,
+  startOf,
+  usePickupStarts,
+  type SellerOrder,
+} from './sellerWays';
+import { useUpcomingVisits, VisitPickup } from './VisitPickup';
 import { Sizes, Gallery } from './Variants';
 import { OldPrice } from './OldPrice';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Platform, ScrollView, Text, View } from 'react-native';
 import { type ClientApi, type Locale, type ShopOffer, type ShopProduct } from '../../api';
 import { clientLocation } from '../../clientLocation';
-import { distanceText, salonAddress } from '../../format';
+import { distanceText, formatMoment, salonAddress } from '../../format';
 import { fill, type Dictionary } from '../../i18n';
-import { cartText, deliveryFee, inBasket } from '../../shop';
+import { cartText, deliveryFee, inBasket, nextVisitAt } from '../../shop';
 import { Button, Chip, colors, Disclosure, Heading, Pressable, useProductSurface } from '../../ui';
 import { withNetworkTimeout } from '../../withNetworkTimeout';
 import { marketWords } from '../marketWords';
 import { readAddress } from './addressRead';
-import { adjacentOffer } from './catalog';
 import { Heart, ProductPhoto, productType } from './ProductCard';
 import { themedStyles } from '../../theme';
 
@@ -95,18 +104,27 @@ export function MarketProduct(
   const marketPrice = useMarketPrice();
   const surface = useProductSurface();
   const words = marketWords[locale];
+  const sellers = sellerWords[locale];
   const [choice, choose] = useState(props.initialOfferId);
+  // Which line of the sellers the buyer has touched: by courier or not.
+  const [byCourier, setByCourier] = useState<boolean>();
   const [distances, setDistances] = useState(new Map<string, Distance>());
-  const [order, setOrder] = useState<'nearest' | 'cheapest'>('cheapest');
+  const [order, setOrder] = useState<SellerOrder>('cheapest');
   const [locating, setLocating] = useState(false);
   const [distanceError, setDistanceError] = useState(false);
   const radios = useRef(new Map<string, ComponentRef<typeof View>>());
   const lastAdd = useRef<{ id: string; time: number } | null>(null);
-  function add(offer: ShopOffer) {
+  function add(offer: ShopOffer, courier = false) {
     const now = Date.now();
     if (lastAdd.current?.id === offer.productId && now - lastAdd.current.time < 350) return;
     lastAdd.current = { id: offer.productId, time: now };
-    props.onAdd(offer);
+    if (courier) props.onDelivery(offer);
+    else props.onAdd(offer);
+  }
+  function sortBy(next: SellerOrder) {
+    setOrder(next);
+    setLocating(false);
+    setDistanceError(false);
   }
 
   const productOffers = useMemo(
@@ -123,6 +141,11 @@ export function MarketProduct(
       ),
     [p.offers],
   );
+  const visits = useUpcomingVisits(
+    api,
+    !!props.signedIn &&
+      productOffers.some((o) => o.available && o.fulfillment?.includes('pickup_at_salon')),
+  );
   const chosen =
     productOffers.find((o) => o.productId === choice || o.marketOfferId === choice) ??
     productOffers[0];
@@ -132,7 +155,15 @@ export function MarketProduct(
   );
   const multi = offers.length > 1;
   const cheapest = offers.find((o) => o.available);
-  const selected = chosen?.available ? chosen : cheapest;
+  const ways = sellerWays(offers);
+  const wanted = chosen?.available ? chosen : cheapest;
+  // Until the buyer picks a line, a seller who only sends gives way to the best sum with delivery.
+  const keep =
+    !wanted ||
+    byCourier !== undefined ||
+    inBasket(props.basket, wanted) ||
+    ways.some((way) => way.offer === wanted && !way.courier);
+  const selected = keep ? wanted : sortWays(ways)[0]!.offer;
   const current = selected ?? offers[0];
   const photo = current?.variantPhotoId ?? p.photoIds?.[0] ?? p.photoId;
   const gallery = (p.photoIds?.length ?? 0) > 1;
@@ -148,12 +179,26 @@ export function MarketProduct(
   };
   const price = (offer: ShopOffer) => marketPrice(offer.priceGrosze, offer.currency, locale);
   const distance = (o: ShopOffer) => distances.get(o.salon.slug)?.km ?? Infinity;
-  const sorted =
+  const { starts, reading } = usePickupStarts(
+    sortWays(ways.filter((way) => !way.courier && way.offer.available)).map(
+      (way) => way.offer.salon.slug,
+    ),
+    locale,
+    multi && order === 'fastest',
+  );
+  const sorted = sortWays(
+    ways,
     order === 'nearest'
-      ? [...offers].sort(
-          (a, b) => Number(b.available) - Number(a.available) || distance(a) - distance(b),
-        )
-      : offers;
+      ? (way) => distance(way.offer)
+      : order === 'fastest'
+        ? (way) => startOf(starts, way)
+        : undefined,
+  );
+  const own = ways.filter((way) => way.offer === current);
+  const way = own.find((w) => w.courier === !!byCourier) ?? own[0];
+  // Without the list of sellers the courier keeps a button of its own.
+  const courier = multi && !!way?.courier;
+  const lowest = Math.min(...ways.filter((w) => w.offer.available).map((w) => w.total));
   const comparable = offers.every((o) => o.currency === current?.currency);
   const type = productType(t, locale, p);
   const [beforeSalon, afterSalon] = words.at.split('{salon}');
@@ -251,7 +296,10 @@ export function MarketProduct(
           <Sizes
             offers={productOffers}
             current={current}
-            choose={choose}
+            choose={(id) => {
+              choose(id);
+              setByCourier(undefined);
+            }}
             soldOut={t.shop.soldOut}
           />
           {!multi && current && <OldPrice offer={current} locale={locale} />}
@@ -268,6 +316,20 @@ export function MarketProduct(
                   {words.where} · {fill(t.shop.salons, { n: String(offers.length) })}
                 </Text>
                 <View style={styles.row}>
+                  {comparable && (
+                    <Chip
+                      compact
+                      label={words.cheapest}
+                      pressed={order === 'cheapest'}
+                      onPress={() => sortBy('cheapest')}
+                    />
+                  )}
+                  <Chip
+                    compact
+                    label={sellers.fastest}
+                    pressed={order === 'fastest'}
+                    onPress={() => sortBy('fastest')}
+                  />
                   <Chip
                     compact
                     label={locating ? t.catalog.locating : words.nearest}
@@ -275,18 +337,6 @@ export function MarketProduct(
                     pressed={order === 'nearest'}
                     onPress={() => setOrder('nearest')}
                   />
-                  {comparable && (
-                    <Chip
-                      compact
-                      label={words.cheapest}
-                      pressed={order === 'cheapest'}
-                      onPress={() => {
-                        setOrder('cheapest');
-                        setLocating(false);
-                        setDistanceError(false);
-                      }}
-                    />
-                  )}
                 </View>
               </View>
               {distanceError && (
@@ -294,17 +344,35 @@ export function MarketProduct(
                   {words.noDistance}
                 </Text>
               )}
-              <View role="radiogroup" aria-label={words.where} style={{ gap: 12 }}>
-                {sorted.map((o) => {
-                  const active = selected?.productId === o.productId;
-                  const away = distances.get(o.salon.slug);
+              {order === 'fastest' && starts?.size === 0 && (
+                <Text role="status" style={styles.small}>
+                  {sellers.noTimes}
+                </Text>
+              )}
+              <View
+                role="radiogroup"
+                aria-busy={reading}
+                aria-label={words.where}
+                style={{ gap: 12 }}
+              >
+                {sorted.map((row) => {
+                  const o = row.offer;
+                  const active = selected?.productId === o.productId && way?.key === row.key;
+                  const away = row.courier ? undefined : distances.get(o.salon.slug);
+                  const start = row.courier ? undefined : starts?.get(o.salon.slug);
+                  const visit = row.courier ? undefined : nextVisitAt(visits, o.salon.slug);
+                  const ships = ways.some((w) => w.courier);
+                  const pick = (next: typeof row) => {
+                    choose(next.offer.productId);
+                    setByCourier(next.courier);
+                  };
                   return (
                     <Pressable
-                      key={o.productId}
+                      key={row.key}
                       accessibilityRole="radio"
                       ref={(node) => {
-                        if (node) radios.current.set(o.productId, node);
-                        else radios.current.delete(o.productId);
+                        if (node) radios.current.set(row.key, node);
+                        else radios.current.delete(row.key);
                       }}
                       tabIndex={Platform.OS === 'web' ? (active ? 0 : -1) : undefined}
                       onKeyDown={(event) => {
@@ -313,16 +381,16 @@ export function MarketProduct(
                         const forward = key === 'ArrowRight' || key === 'ArrowDown';
                         if (!forward && key !== 'ArrowLeft' && key !== 'ArrowUp') return;
                         event.preventDefault();
-                        const next = adjacentOffer(sorted, o.productId, forward ? 1 : -1);
+                        const next = adjacentWay(sorted, row.key, forward ? 1 : -1);
                         if (next) {
-                          choose(next.productId);
-                          radios.current.get(next.productId)?.focus();
+                          pick(next);
+                          radios.current.get(next.key)?.focus();
                         }
                       }}
                       accessibilityState={{ checked: active, disabled: !o.available }}
                       aria-checked={active}
                       disabled={!o.available}
-                      onPress={() => choose(o.productId)}
+                      onPress={() => pick(row)}
                       style={[
                         styles.offer,
                         large && { flexDirection: 'column', alignItems: 'stretch' },
@@ -338,12 +406,44 @@ export function MarketProduct(
                       />
                       <View style={[{ gap: 4 }, !large && { flex: 1 }]}>
                         <Text style={styles.name}>{o.salon.name}</Text>
-                        {comparable && o.available && o.priceGrosze === cheapest?.priceGrosze && (
+                        {comparable && o.available && row.total === lowest && (
                           <Text style={styles.deal}>
                             {words.cheapest.toLocaleLowerCase(locale)}
                           </Text>
                         )}
-                        <Address api={api} offer={o} locale={locale} />
+                        {!!o.checkoutSeller?.legalName && (
+                          <Text style={styles.small}>
+                            {checkoutCopy[locale].seller} · {o.checkoutSeller.legalName}
+                          </Text>
+                        )}
+                        {row.courier ? (
+                          <Text style={styles.small}>
+                            {fill(sellers.withCourier, {
+                              price: price(o),
+                              fee: marketPrice(row.fee, o.currency, locale),
+                            })}
+                          </Text>
+                        ) : (
+                          <>
+                            {(ships || visit || start) && (
+                              <Text style={styles.small}>
+                                {visit
+                                  ? fill(sellers.visit, {
+                                      when: formatMoment(visit.start, visit.timezone, locale),
+                                    })
+                                  : start
+                                    ? fill(sellers.from, {
+                                        when: start.label,
+                                      })
+                                    : sellers.pickup}
+                              </Text>
+                            )}
+                            <Address api={api} offer={o} locale={locale} />
+                          </>
+                        )}
+                        {row.courier && order === 'fastest' && (
+                          <Text style={styles.small}>{o.shippingNote || sellers.courierTime}</Text>
+                        )}
                         {away != null && (
                           <Text style={styles.small}>
                             {distanceText(t.catalog.distance, away.km, locale, away.timeZone)}
@@ -352,7 +452,9 @@ export function MarketProduct(
                       </View>
                       <View style={!large && { alignItems: 'flex-end', maxWidth: '40%' }}>
                         <OldPrice offer={o} locale={locale} />
-                        <Text style={styles.name}>{price(o)}</Text>
+                        <Text style={styles.name}>
+                          {marketPrice(row.total, o.currency, locale)}
+                        </Text>
                         {unitPrice(o)}
                         <Text style={{ color: o.available ? colors.inStock : colors.danger }}>
                           {o.available ? words.stock : words.sold}
@@ -362,6 +464,13 @@ export function MarketProduct(
                   );
                 })}
               </View>
+              <Text style={styles.small}>
+                {order === 'nearest'
+                  ? sellers.byDistance
+                  : order === 'fastest'
+                    ? sellers.byTime
+                    : sellers.bySum}
+              </Text>
             </>
           )}
           {current && (
@@ -378,13 +487,21 @@ export function MarketProduct(
                   {afterSalon} ›
                 </Text>
                 {!multi && (
-                  <Address key={current.productId} api={api} offer={current} locale={locale} />
+                  <>
+                    {!!current.checkoutSeller?.legalName && (
+                      <Text style={styles.small}>
+                        {checkoutCopy[locale].seller} · {current.checkoutSeller.legalName}
+                      </Text>
+                    )}
+                    <Address key={current.productId} api={api} offer={current} locale={locale} />
+                  </>
                 )}
               </Pressable>
               {props.signedIn && selected?.fulfillment?.includes('pickup_at_salon') && (
                 <VisitPickup
                   key={api.sessionId}
                   api={api}
+                  visits={visits}
                   t={t}
                   locale={locale}
                   offer={selected}
@@ -394,7 +511,7 @@ export function MarketProduct(
               {selected && !selected.fulfillment?.includes('shipping') && (
                 <Text style={styles.small}>{t.shop.pickup}</Text>
               )}
-              {selected && selected.fulfillment?.includes('shipping') && (
+              {!multi && selected && selected.fulfillment?.includes('shipping') && (
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => props.onDelivery(selected)}
@@ -415,7 +532,7 @@ export function MarketProduct(
               {t.shop.soldOut}
             </Text>
           )}
-          {selected && (
+          {selected && !courier && (
             <Button
               kind="secondary"
               label={cartText[locale].pickup}
@@ -432,8 +549,12 @@ export function MarketProduct(
         {selected && (
           <View style={large ? { width: '100%' } : { flex: 1 }}>
             <Button
-              label={(inCart ? words.added : words.add) + ' · ' + price(selected)}
-              onPress={() => add(selected)}
+              label={
+                (inCart ? words.added : words.add) +
+                ' · ' +
+                (courier ? marketPrice(way.total, selected.currency, locale) : price(selected))
+              }
+              onPress={() => add(selected, courier)}
             />
           </View>
         )}

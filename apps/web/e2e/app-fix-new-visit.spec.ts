@@ -1,5 +1,4 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { dayTitle } from '../../mobile-business/src/day';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { openDay, serveApp } from './mobile-app';
 import { chosenTime, openNewClient } from './new-visit';
@@ -72,7 +71,7 @@ test.beforeEach(async ({ page }) => {
   });
   await openDay(page, () => page.goto(app.url));
   await expect(button(page, pl.day.actions)).toBeVisible();
-  const day = page.getByRole('heading', { name: dayTitle(today, 'pl'), exact: true });
+  const day = page.getByTestId('calendar-date').getByText(/⌄/);
   const size = () => day.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   const normal = await size();
   await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });

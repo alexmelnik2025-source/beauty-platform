@@ -172,6 +172,7 @@ export async function installAuditSession(
   }
   if (role !== 'staff' || permissions.manageShop) {
     reads[`${auditBase}/shop/orders`] = { orders: [] };
+    reads[`${auditBase}/shop/returns`] = { orders: [] };
   }
   await page.route('**/v1/**', async (route) => {
     const url = new URL(route.request().url());
@@ -180,6 +181,14 @@ export async function installAuditSession(
       return;
     }
     if (route.request().method() === 'GET') {
+      // One branch only: nobody to join a calendar with (N101).
+      if (
+        url.pathname.startsWith(auditBase + '/staff/') &&
+        url.pathname.endsWith('/calendar-link')
+      ) {
+        await route.fulfill({ json: { linked: null, choices: [], overlaps: [] } });
+        return;
+      }
       if (url.pathname in reads) {
         await route.fulfill({ json: reads[url.pathname] });
         return;
@@ -205,6 +214,10 @@ export async function installAuditSession(
           });
           return;
         }
+      }
+      if (url.pathname.startsWith(auditBase) && url.pathname.endsWith('/last-visit')) {
+        await route.fulfill({ json: { lastVisit: null } });
+        return;
       }
       if (url.pathname === `${auditBase}/calendar`) {
         await route.fulfill({

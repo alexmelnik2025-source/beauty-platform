@@ -123,7 +123,7 @@ export class SearchAlertsService implements OnModuleInit, OnModuleDestroy {
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
-    return { items: rows.map(toResponse) };
+    return { items: await this.responses(rows) };
   }
 
   async create(
@@ -207,7 +207,36 @@ export class SearchAlertsService implements OnModuleInit, OnModuleDestroy {
         },
       });
     });
-    return toResponse(row);
+    return (await this.responses([row]))[0]!;
+  }
+
+  /** With the names of the specialist and the salon asked for: the app opens the same search. */
+  private async responses(rows: SearchAlert[]): Promise<SearchAlertResponse[]> {
+    const kept = rows.map((row) => row.conditions as unknown as Kept);
+    const ids = kept.flatMap((c) => c.staffId ?? []);
+    const slugs = kept.flatMap((c) => c.salon ?? []);
+    const [staff, salons] = await Promise.all([
+      ids.length
+        ? this.prisma.staffMember.findMany({
+            where: { id: { in: ids }, active: true },
+            select: { id: true, displayName: true },
+          })
+        : [],
+      slugs.length
+        ? this.prisma.location.findMany({
+            where: { slug: { in: slugs } },
+            select: { slug: true, name: true },
+          })
+        : [],
+    ]);
+    return rows.map((row, at) => {
+      const person = staff.find(({ id }) => id === kept[at]!.staffId);
+      return {
+        ...toResponse(row),
+        specialist: person ? { id: person.id, name: person.displayName } : null,
+        salon: salons.find(({ slug }) => slug === kept[at]!.salon) ?? null,
+      };
+    });
   }
 
   async cancel(client: ClientAuth, id: string): Promise<void> {
@@ -223,23 +252,36 @@ export class SearchAlertsService implements OnModuleInit, OnModuleDestroy {
       expiredBefore: new Date(now - KEPT_MS),
     });
     if (archived) this.logger.log(`Anonymized ${archived} expired search alerts`);
+    // From what changed to the alerts that watch it, not the other way round (N37): a minute
+    // brings a few visits, while every alert watches up to a thousand pairs.
     const due = await this.prisma.$queryRaw<{ id: string }[]>`
-      SELECT a.id::text FROM (
-        SELECT sa.id, sa.checked_at, EXISTS (
-          SELECT 1 FROM search_alert_offer o JOIN staff_member sm ON sm.id = o.staff_id
-          WHERE o.alert_id = sa.id AND (
-            EXISTS (SELECT 1 FROM appointment ap WHERE ap.staff_id = o.staff_id
-              AND ap.start_at BETWEEN sa.date - interval '2 days' AND sa.date + interval '2 days'
-              AND (ap.updated_at > sa.checked_at - ${MARGIN_MS} * interval '1 millisecond'
-                OR (ap.status = 'held' AND ap.hold_expires_at <= ${new Date(now)}
-                  AND ap.hold_expires_at > sa.checked_at - ${MARGIN_MS} * interval '1 millisecond')))
-            OR EXISTS (SELECT 1 FROM time_block b WHERE b.location_id = sm.location_id
-              AND b.updated_at > sa.checked_at - ${MARGIN_MS} * interval '1 millisecond'))
-        ) AS changed
-        FROM search_alert sa WHERE sa.status = 'waiting' AND sa.expires_at > ${new Date(now)}
-      ) a
-      WHERE a.changed OR a.checked_at <= ${new Date(now - RECHECK_MS)}
-      ORDER BY a.changed DESC, a.checked_at, a.id LIMIT ${PER_SWEEP}`;
+      WITH waiting AS MATERIALIZED (
+        SELECT id, date, checked_at, checked_at - ${MARGIN_MS} * interval '1 millisecond' AS since
+        FROM search_alert WHERE status = 'waiting' AND expires_at > ${new Date(now)}
+      ), oldest AS MATERIALIZED (SELECT min(since) AS since FROM waiting),
+      visits AS MATERIALIZED (
+        SELECT staff_id, start_at, updated_at AS at FROM appointment
+        WHERE updated_at > (SELECT since FROM oldest)
+        UNION ALL
+        SELECT staff_id, start_at, hold_expires_at FROM appointment
+        WHERE status = 'held' AND hold_expires_at > (SELECT since FROM oldest)
+          AND hold_expires_at <= ${new Date(now)}
+      ), changed AS (
+        SELECT w.id FROM visits v JOIN search_alert_offer o ON o.staff_id = v.staff_id
+        JOIN waiting w ON w.id = o.alert_id
+        WHERE v.at > w.since
+          AND v.start_at BETWEEN w.date - interval '2 days' AND w.date + interval '2 days'
+        UNION
+        SELECT w.id FROM (
+          SELECT location_id, max(updated_at) AS at FROM time_block
+          WHERE updated_at > (SELECT since FROM oldest) GROUP BY location_id
+        ) b JOIN staff_member sm ON sm.location_id = b.location_id
+        JOIN search_alert_offer o ON o.staff_id = sm.id JOIN waiting w ON w.id = o.alert_id
+        WHERE b.at > w.since
+      )
+      SELECT w.id::text FROM waiting w LEFT JOIN changed c ON c.id = w.id
+      WHERE c.id IS NOT NULL OR w.checked_at <= ${new Date(now - RECHECK_MS)}
+      ORDER BY (c.id IS NOT NULL) DESC, w.checked_at, w.id LIMIT ${PER_SWEEP}`;
     let told = 0;
     for (const { id } of due) {
       // One broken alert must not keep the others waiting.
@@ -305,7 +347,7 @@ export class SearchAlertsService implements OnModuleInit, OnModuleDestroy {
   }
 }
 
-function toResponse(row: SearchAlert): SearchAlertResponse {
+function toResponse(row: SearchAlert): Omit<SearchAlertResponse, 'specialist' | 'salon'> {
   const c = row.conditions as unknown as Kept;
   return {
     id: row.id,

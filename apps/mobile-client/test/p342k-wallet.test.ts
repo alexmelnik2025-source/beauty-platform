@@ -104,19 +104,16 @@ it('shows the December 31 points deadline and expires the coupon at midnight in 
   );
   expect(labels()).toContain(t.bonuses.coupon.active);
   expect(labels()).toContain(fill(t.bonuses.validUntil, { date: '31 gru 2026' }));
-  const history = vi.mocked(Button).mock.calls.find(([p]) => p.label === t.bonuses.showHistory);
-  await act(async () => {
-    history![0].onPress();
-  });
-  expect(labels()).toContainEqual([
-    '1 gru 2026',
-    ' · ' + fill(t.bonuses.validUntil, { date: '31 gru 2026' }),
-  ]);
   vi.mocked(Text).mockClear();
   await act(async () => {
     vi.advanceTimersByTime(1);
   });
   expect(labels()).toContain(t.bonuses.coupon.expired);
+  const history = vi.mocked(Button).mock.calls.find(([p]) => p.label === t.bonuses.showHistory);
+  await act(async () => {
+    history![0].onPress();
+  });
+  expect(labels()).toContain('1 gru 2026 · ' + fill(t.bonuses.validUntil, { date: '31 gru 2026' }));
 });
 
 it('keeps December 31 on the gift card when the salon reports it expired on January 1', async () => {

@@ -38,7 +38,7 @@ for (const width of [320, 390]) {
       const originalSize = await fontSize();
       await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
       expect(await fontSize()).toBeCloseTo(originalSize * 1.3, 1);
-      await expect(page.getByRole('switch')).toHaveCount(5);
+      await expect(page.getByRole('switch')).toHaveCount(6);
       for (const group of [m.before, m.returnGroup, m.waitlist])
         await expect(page.getByText(group, { exact: true })).toBeVisible();
       await expect(button(m.save)).toHaveCount(0);

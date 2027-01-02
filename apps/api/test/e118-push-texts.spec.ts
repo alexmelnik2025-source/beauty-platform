@@ -10,6 +10,7 @@ import {
   referralRewardPushText,
   visitSummaryPushText,
   voucherPaidPushText,
+  invibConsentPushText,
   searchAlertPushText,
   waitlistOfferPushText,
 } from '../src/client-push/client-push.texts';
@@ -109,6 +110,8 @@ const ownTexts: Record<OwnTextPushType, (locale: (typeof locales)[number]) => Pu
     }),
   referral_reward: (locale) =>
     referralRewardPushText(locale, { salonName: 'Studio', rewardGrosze: 2000, currency: 'PLN' }),
+  invib_consent: (locale) =>
+    invibConsentPushText(locale, { staffName: 'Nazar', salonName: 'Studio' }),
   search_alert: (locale) =>
     searchAlertPushText(locale, {
       salonName: 'Studio',
@@ -134,7 +137,15 @@ it.each(locales)('client notifications in %s use salon time and fit the lock scr
     check(message);
     // The summary of a past visit, the birthday gift, the referral reward and a paid voucher have no visit.
     if (type === 'order_cancelled') expect.soft(message.body).toContain('#ABC');
-    else if (!['visit_summary', 'birthday_gift', 'referral_reward', 'voucher_paid'].includes(type))
+    else if (
+      ![
+        'visit_summary',
+        'birthday_gift',
+        'referral_reward',
+        'voucher_paid',
+        'invib_consent',
+      ].includes(type)
+    )
       expect.soft(message.body).toMatch(/00[:.]30|12:30 (AM|p\.d\.|π\.μ\.)/i);
   }
 });

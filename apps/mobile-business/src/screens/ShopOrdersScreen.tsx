@@ -38,6 +38,7 @@ import { reservations, OrdersBusy, OrderButton, ShippingOrderRow } from './Shipp
 import { errorText } from '../errors';
 import { visitMoney } from '../checkout';
 import { calendarDate, DEFAULT_TIME_ZONE, todayIn, timeIn } from '../day';
+import { OrderReturnsSection } from './OrderReturnsSection';
 import { PickupSearch } from './PickupSearch';
 import { matchPickup, isPickupCode, normalizeCode } from '../pickupCode';
 import { pickupDesk, pickupWords } from '../pickupWords';
@@ -989,6 +990,16 @@ function Orders({
               />
             </View>
           )}
+        {canShip && !searching && (
+          <OrderReturnsSection
+            api={api}
+            salon={salon}
+            t={t}
+            locale={locale}
+            open={!done}
+            orders={shipping}
+          />
+        )}
         {done ? (
           history()
         ) : (

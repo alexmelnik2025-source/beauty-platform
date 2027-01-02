@@ -103,6 +103,8 @@ it('reports December without reloading every returning client visit or every old
   }
   // Previously 67, including two extra visit histories and the sales history. One more since the
   // months keep the percent on products they had: the history of those percents, read once.
+  // The paid bills that were corrected and the sales without a visit are read by the report as well
+  // (N41, N42): a fixed number of reads, however many visits, clients and sales there are.
   expect(queries).toBeGreaterThan(0);
-  expect(queries).toBeLessThanOrEqual(62);
+  expect(queries).toBeLessThanOrEqual(78);
 }, 60000);

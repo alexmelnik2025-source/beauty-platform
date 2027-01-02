@@ -9,7 +9,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PrismaService } from '../prisma/prisma.service';
 import { decideName, pendingNames } from '../shop/catalog-name-review';
 import { setMarketVerification } from '../shop/seller-verification';
-import { PlatformAdminGuard, ReportAdminDenial } from './platform-admin.guard';
+import { ConfirmAgain, PlatformAdminGuard, ReportAdminDenial } from './platform-admin.guard';
 
 const nameDecision = z.strictObject({ status: z.enum(['approved', 'rejected']) });
 const version = z.number().int().positive();
@@ -66,6 +66,7 @@ export class SellerReviewController {
   }
 
   @Patch(':id/status')
+  @ConfirmAgain(true)
   change(
     @CurrentAuth() auth: AuthContext,
     @Param('id', ParseUUIDPipe) id: string,

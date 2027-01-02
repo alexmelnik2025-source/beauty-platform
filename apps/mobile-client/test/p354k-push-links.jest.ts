@@ -3,6 +3,7 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from '../src/App';
 import { SignInForm } from '../src/screens/SignInScreen';
+import { CatalogScreen } from '../src/screens/CatalogScreen';
 import { SalonScreen } from '../src/screens/SalonScreen';
 import { DICTIONARIES } from '../src/i18n';
 import { VisitsScreen } from '../src/screens/VisitsScreen';
@@ -88,7 +89,7 @@ jest.mock('../src/screens/BookingScreen', () => ({ BookingScreen: () => null }))
 jest.mock('../src/screens/OpenBooking', () => ({ OpenBooking: () => null }));
 jest.mock('../src/screens/SalonScreen', () => ({ SalonScreen: jest.fn(() => null) }));
 jest.mock('../src/screens/HomeScreen', () => ({ HomeScreen: () => null }));
-jest.mock('../src/screens/CatalogScreen', () => ({ CatalogScreen: () => null }));
+jest.mock('../src/screens/CatalogScreen', () => ({ CatalogScreen: jest.fn(() => null) }));
 jest.mock('../src/screens/ShopScreen', () => ({ ShopScreen: () => null }));
 
 const person = { id: 'first', locale: 'pl' };
@@ -220,4 +221,17 @@ it('cancels the pending visit when the client chooses a valid salon link before 
   expect(jest.mocked(VisitsScreen).mock.lastCall?.[0].person.id).toBe('first');
   expect(visits()).toHaveLength(1);
   expect(VisitScreen).not.toHaveBeenCalled();
+});
+
+it('opens the search of a "somebody is free" push, also when it started the app', async () => {
+  const alert = (searchAlertId: string) => ({ type: 'search_alert', searchAlertId });
+  mockInitial = notification('launch', alert('first-alert'));
+  await mount();
+  expect(jest.mocked(CatalogScreen).mock.lastCall?.[0]).toMatchObject({
+    alertId: 'first-alert',
+    signedIn: true,
+  });
+  await act(async () => mockTap(notification('next', alert('second-alert'))));
+  expect(jest.mocked(CatalogScreen).mock.lastCall?.[0].alertId).toBe('second-alert');
+  expect(visits()).toHaveLength(0);
 });

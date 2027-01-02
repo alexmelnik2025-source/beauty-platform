@@ -6,7 +6,14 @@ import { Prisma } from '../generated/prisma/client';
 import { marketCursor, type PublicShopListResponse, type PublicShopQuery } from './shop.schemas';
 
 type Market = { country: string; currency: string };
-type Hit = { id: string; name: string; price: number; offer: string; sellerCount: number };
+type Hit = {
+  id: string;
+  name: string;
+  price: number;
+  offer: string;
+  sellerCount: number;
+  offerCount: number;
+};
 type Results = {
   hits: Hit[];
   total: number;
@@ -159,12 +166,13 @@ export async function catalogPage(
       SELECT * FROM visible ${available ? Prisma.sql`WHERE available` : Prisma.empty}
     ), cards AS (
       SELECT id, name, category, brand, count(DISTINCT seller_id)::int AS "sellerCount",
+        count(*)::int AS "offerCount",
         (array_agg(offer ORDER BY available DESC, price, salon, offer))[1] AS offer,
         coalesce(min(price) FILTER (WHERE available), min(price)) AS price,
         max(price) AS highest, min(price) AS lowest, bool_or(available) AS available
       FROM matching GROUP BY id, name, category, brand
     ), page AS (
-      SELECT id, name, price, offer, "sellerCount" FROM cards ${after}
+      SELECT id, name, price, offer, "sellerCount", "offerCount" FROM cards ${after}
       ORDER BY price * ${direction}, name, id LIMIT ${pageSize + 1} ${offset}
     )
     SELECT count(*)::int AS total,

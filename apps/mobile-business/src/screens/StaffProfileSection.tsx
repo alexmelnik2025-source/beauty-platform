@@ -1,4 +1,5 @@
-import { checkedPhotoType, Portfolio } from './ProfilePhotos';
+import { Portfolio } from './ProfilePhotos';
+import { checkedPhotoType } from '../salonPhotos';
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
 import * as ImagePicker from 'expo-image-picker';

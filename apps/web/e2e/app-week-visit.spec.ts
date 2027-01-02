@@ -5,6 +5,7 @@ import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
 import { visitCheckout } from './visit-checkout';
+import { openWeek } from './calendar-panel';
 
 const zone = 'Europe/Warsaw';
 
@@ -158,10 +159,11 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await button('Zaloguj się').click();
 
     const calendarHeader = page.getByTestId('calendar-header');
-    await expect(calendarHeader.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
+    await expect(calendarHeader.getByRole('button', { name: /^Dziś · / })).toBeVisible();
     const listMode = calendarHeader.getByTestId('calendar-summary-action');
     await expect(listMode).toBeVisible();
     await expect(page.getByTestId('day-summary-screen')).toHaveCount(0);
+    await openWeek(page);
     await button('Obłożenie').click();
     await expect(page.getByText('Wizyty w tygodniu: 0')).toBeVisible();
     await page.addStyleTag({ content: 'html { -webkit-text-size-adjust: 130% !important; }' });
@@ -216,11 +218,13 @@ test('business app: browse weeks, mark attendance, move a visit and unblock time
     await expect(page.getByText('Odbyła się', { exact: true })).toBeVisible();
     await button('‹ Wróć').click();
 
+    await openWeek(page);
     await button('Obłożenie').click();
     await button('Wróć do dzisiaj').click();
     await expect(page.getByText('Wizyty w tygodniu: 0')).toBeVisible();
     await button('Następny tydzień').click();
     await bookedDay.click();
+    await openWeek(page);
     await expect(page.getByTestId('week-' + date)).toBeVisible();
     await listMode.click();
     await expect(page.getByTestId('day-summary-screen')).toBeVisible();

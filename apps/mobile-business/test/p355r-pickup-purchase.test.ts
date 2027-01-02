@@ -106,6 +106,7 @@ async function handOver() {
     shippingOrders,
     updateShippingOrder,
     shopOrders: async () => ({ orders: [], openCount: 0, currency: 'PLN' }),
+    orderReturns: async () => ({ orders: [] }),
   } as unknown as BusinessApi;
   await act(async () =>
     root.render(

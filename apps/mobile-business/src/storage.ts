@@ -117,6 +117,32 @@ export async function saveOwnCalendar(userId: string, locationId: string, own: b
   return saved;
 }
 
+/** The week kept open above the calendar, for each person on this device. */
+const pinnedWeekKey = (userId: string) => `beauty.business.pinnedWeek.${userId}`;
+const pinnedWeeks = new Map<string, boolean>();
+
+/** The choice of this session at once; undefined until the device has been asked. */
+export const knownPinnedWeek = (userId: string | null) =>
+  userId ? pinnedWeeks.get(userId) : undefined;
+
+export async function readPinnedWeek(userId: string): Promise<boolean> {
+  let saved = false;
+  try {
+    saved = (await readPreference(pinnedWeekKey(userId))) === '1';
+  } catch {
+    // An unreadable choice starts with the low header.
+  }
+  const chosen = pinnedWeeks.get(userId);
+  if (chosen !== undefined) return chosen;
+  pinnedWeeks.set(userId, saved);
+  return saved;
+}
+
+export function savePinnedWeek(userId: string, pinned: boolean) {
+  pinnedWeeks.set(userId, pinned);
+  return writePreference(pinnedWeekKey(userId), pinned ? '1' : null);
+}
+
 /** The colours each person chose on this device; another person on the same phone has their own. */
 const themeKey = (userId: string) => `beauty.business.theme.${userId}`;
 /** The colours of whoever is signed in now: the first paint, before the server names the person. */

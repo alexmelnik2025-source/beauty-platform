@@ -65,7 +65,11 @@ async function mount(
   shopOrders: ReturnType<typeof vi.fn>,
   shippingOrders: ReturnType<typeof vi.fn>,
 ) {
-  const api = { shopOrders, shippingOrders } as unknown as BusinessApi;
+  const api = {
+    shopOrders,
+    shippingOrders,
+    orderReturns: async () => ({ orders: [] }),
+  } as unknown as BusinessApi;
   const salon = {
     orgId: 'org',
     locationId: 'loc',

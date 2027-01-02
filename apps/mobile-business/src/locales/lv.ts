@@ -2393,6 +2393,7 @@ export const lv: Dictionary = {
       'customer.guard_released': 'Noņemts klienta ierobežojums',
       'customer.guard_rule_set': 'Mainīts aizsardzības noteikums klientam',
       'staff.commission_set': 'Mainīta speciālista komisija',
+      'location.plan_set': 'Mainīti salona mērķi',
       'location.vat_set': 'Mainīti PVN un komisijas iestatījumi',
       'loyalty.bonus_rules.replaced': 'Mainīti bonusu piešķiršanas noteikumi',
       'location.sales_tax_set': 'Mainīts pārdošanas nodoklis',

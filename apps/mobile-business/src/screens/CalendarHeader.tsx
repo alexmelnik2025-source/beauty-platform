@@ -2,7 +2,7 @@ import { intlLocale } from '../american';
 import { staffLinkWords } from '../locales/staffLinkWords';
 import { useReducedMotion } from '../useReducedMotion';
 import { useCalendarNavigation } from '../calendarNavigation';
-import { useId, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   Platform,
@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import type { Locale } from '../api';
-import { addDays, dayTitle, columnWeekday } from '../day';
+import { addDays, dayHeading, dayTitle, columnWeekday } from '../day';
 import type { Dictionary } from '../i18n';
 import { Button, colors, Pressable } from '../ui';
 import { ClientFiltersSheet } from './ClientFiltersSheet';
@@ -39,15 +39,18 @@ export function CalendarHeader(props: {
   staff: { id: string; displayName: string }[];
   staffId: string | null;
   onStaff: (id: string | null) => void;
+  /** Visits, and money for those who may see it. */
   summary: string;
   onSummary: () => void;
+  /** The week stays open under the date (kept on this device for the person). */
+  weekPinned: boolean;
+  onPinWeek: (pinned: boolean) => void;
 }) {
   const { date, today, locale, t, onDate } = props;
   const { width, fontScale = 1 } = useWindowDimensions();
   // Start with the sheet insets, then use the actual scrollable width.
   const [monthWidth, setMonthWidth] = useState(width - 32);
   const listDates = monthWidth < 7 * 44 * Math.max(1, fontScale);
-  const hoursId = useId();
   const words = calendarHeaderWords[locale];
   const navigation = useCalendarNavigation();
   const openOverview = () => {
@@ -56,9 +59,10 @@ export function CalendarHeader(props: {
     props.onWeek();
   };
   const [month, setMonth] = useState<string | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
   const reduced = useReducedMotion();
   const monthHeading = useRef<ComponentRef<typeof View>>(null);
-  const openDate = () => setMonth(monthStart(date));
+  const openMonth = () => setMonth(monthStart(date));
   const select = (day: string) => {
     setMonth(null);
     onDate(day);
@@ -68,21 +72,24 @@ export function CalendarHeader(props: {
       timeZone: 'UTC',
       ...options,
     }).format(new Date(day));
-  const title = date === today ? t.day.today : format(date, { day: 'numeric', month: 'long' });
+  const title = dayHeading(date, locale);
   const monday = weekStart(date);
   return (
     <>
-      <View testID="calendar-header">
-        <View style={[s.row, s.header]}>
-          <View style={s.dateColumn}>
+      <View testID="calendar-header" style={s.stack}>
+        <View style={s.row}>
+          <View accessibilityRole="header" style={s.dateColumn}>
             <Pressable
               testID="calendar-date"
               accessibilityRole="button"
-              accessibilityLabel={title}
-              aria-expanded={!!month}
-              onPress={openDate}
+              accessibilityLabel={date === today ? t.day.today + ' · ' + title : title}
+              aria-expanded={panelOpen}
+              onPress={() => setPanelOpen(!panelOpen)}
+              style={s.date}
             >
-              <Text style={s.title}>{title} ⌄</Text>
+              <Text style={s.title}>
+                {title} {panelOpen ? '⌃' : '⌄'}
+              </Text>
             </Pressable>
           </View>
           <Pressable
@@ -105,49 +112,68 @@ export function CalendarHeader(props: {
             )}
           </Pressable>
         </View>
-        <View style={[s.row, s.header]}>
-          <View style={{ flex: 1, minWidth: 74 }}>
-            <Text
-              accessibilityRole="header"
-              accessibilityLabel={
-                Platform.OS !== 'web' && props.hours
-                  ? dayTitle(date, locale) + ' · ' + props.hours
-                  : dayTitle(date, locale)
-              }
-              aria-describedby={props.hours ? hoursId : undefined}
-              style={s.subtitle}
-            >
-              {format(date, { weekday: 'long' })}
-              {!!props.hours && (
-                <>
-                  {' '}
-                  · <Text nativeID={hoursId}>{props.hours}</Text>
-                </>
-              )}
+        {(panelOpen || props.weekPinned) && (
+          <WeekStrip
+            date={date}
+            today={today}
+            locale={locale}
+            weekday={(day) => columnWeekday(format(day, { weekday: 'short' }), locale)}
+            onDate={select}
+            onOpen={openMonth}
+          />
+        )}
+        {panelOpen && (
+          <View testID="calendar-panel" style={s.panel}>
+            {/* The line stays while another day loads, so that the grid does not jump. */}
+            <Text testID="calendar-hours" aria-hidden={!props.hours} style={s.subtitle}>
+              {props.hours || ' '}
             </Text>
+            <View style={s.panelActions}>
+              <Pressable
+                testID="calendar-month-open"
+                accessibilityRole="button"
+                accessibilityLabel={t.week.month}
+                onPress={openMonth}
+                style={s.panelAction}
+              >
+                <Text style={s.actionText}>{t.week.month} ›</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.week.open}
+                onPress={openOverview}
+                style={s.panelAction}
+              >
+                <Text style={s.actionText}>{t.week.open} ›</Text>
+              </Pressable>
+              <Pressable
+                testID="calendar-pin-week"
+                accessibilityRole="button"
+                accessibilityLabel={words.pinWeek}
+                accessibilityState={{ selected: props.weekPinned }}
+                aria-pressed={props.weekPinned}
+                onPress={() => props.onPinWeek(!props.weekPinned)}
+                style={[s.panelAction, props.weekPinned && s.active]}
+              >
+                <Text style={[s.actionText, props.weekPinned && s.light]}>{words.pinWeek}</Text>
+              </Pressable>
+            </View>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.week.open}
-            onPress={openOverview}
-            style={s.load}
-          >
-            <Text style={s.actionText}>{t.week.open} ›</Text>
-          </Pressable>
-        </View>
-        <View style={[s.row, s.summary]} testID="calendar-summary">
-          <View style={{ flex: 1 }}>
-            <Text style={s.summaryTitle}>{words.title}</Text>
-            {!!props.summary && <Text style={s.summaryText}>{props.summary}</Text>}
-          </View>
+        )}
+        <View testID="calendar-summary">
           <Pressable
             testID="calendar-summary-action"
             accessibilityRole="button"
-            accessibilityLabel={words.open + ' · ' + words.title}
+            accessibilityLabel={[words.open, words.title, props.summary]
+              .filter(Boolean)
+              .join(' · ')}
             onPress={props.onSummary}
-            style={s.action}
+            style={s.summary}
           >
-            <Text style={s.actionText}>{words.open + ' ›'}</Text>
+            <Text style={[s.summaryText, s.summaryLine]}>{props.summary || words.title}</Text>
+            <Text aria-hidden style={s.summaryText}>
+              ›
+            </Text>
           </Pressable>
         </View>
       </View>
@@ -299,28 +325,25 @@ export function CalendarHeader(props: {
           <Button label={t.day.today} kind="secondary" onPress={() => select(today)} />
         </ClientFiltersSheet>
       )}
-      <WeekStrip
-        strip={navigation.strip}
-        date={date}
-        today={today}
-        locale={locale}
-        weekday={(day) => columnWeekday(format(day, { weekday: 'short' }), locale)}
-        onDate={select}
-        onOpen={openDate}
-      />
+      {/* The grid is measured from here when another screen asks for a certain hour. */}
+      <View ref={navigation.strip} collapsable={false} />
     </>
   );
 }
 
 const s = themedStyles(() => ({
-  load: {
+  stack: { gap: 6 },
+  panel: { gap: 4 },
+  panelActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  panelAction: {
+    minHeight: 44,
+    maxWidth: '100%',
+    justifyContent: 'center',
     backgroundColor: colors.card,
     borderRadius: 22,
     borderWidth: 1,
     borderColor: colors.line,
-    paddingHorizontal: 14,
-    maxWidth: '100%',
-    justifyContent: 'center',
+    paddingHorizontal: 12,
   },
   bell: {
     minWidth: 44,
@@ -360,26 +383,22 @@ const s = themedStyles(() => ({
   },
 
   row: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  header: { flexWrap: 'wrap' },
-  dateColumn: { flexGrow: 1, flexShrink: 1, flexBasis: 140, minWidth: 0, maxWidth: '100%' },
-  title: { fontSize: 23, fontWeight: '800', color: colors.ink },
+  dateColumn: { flex: 1, minWidth: 0 },
+  date: { minHeight: 44, justifyContent: 'center' },
+  title: { fontSize: 20, fontWeight: '800', color: colors.ink },
   subtitle: { fontSize: 12, color: colors.muted },
   summary: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: colors.summary,
-    borderRadius: 16,
-    paddingHorizontal: 12,
+    borderRadius: 14,
+    paddingHorizontal: 14,
     paddingVertical: 6,
     gap: 8,
   },
-  summaryTitle: { fontSize: 15, fontWeight: '700', color: colors.onAccent },
-  summaryText: { fontSize: 13, color: colors.onAccent },
-  action: {
-    backgroundColor: colors.card,
-    borderRadius: 12,
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-    maxWidth: '46%',
-  },
+  summaryText: { flexShrink: 1, fontSize: 15, fontWeight: '600', color: colors.onAccent },
+  summaryLine: { flexGrow: 1 },
   actionText: { color: colors.ink, fontSize: 13, fontWeight: '700', textAlign: 'center' },
   chips: { gap: 6, paddingRight: 2, alignItems: 'center' },
   chip: {

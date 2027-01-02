@@ -21,6 +21,7 @@ import { openBusinessMenu, serveApp } from './mobile-app';
 import { waitForSmsCode } from './sms-log';
 import { settleName } from './visit-checkout';
 import { searchFor } from './salon-search';
+import { openMonth } from './calendar-panel';
 
 /**
  * The main scenario end to end, through the real web app, API, database and email:
@@ -2022,7 +2023,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
       await phone.getByRole('button', { name: 'Zaloguj się' }).click();
       // Today first, then forward to the day of Anna's visit.
       await expect(phone.getByTestId('calendar-header')).not.toContainText('Gestalt Barbershop');
-      await expect(phone.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
+      await expect(phone.getByRole('button', { name: /^Dziś · / })).toBeVisible();
       for (let i = 0; i < daysAhead; i++) {
         await stepCalendarDay(phone, 1);
       }
@@ -2080,7 +2081,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await expect(kasiaApp.getByTestId('calendar-date')).toBeVisible();
     // The refresh token is kept: opening the app again needs no new code.
     await kasiaApp.reload();
-    await expect(kasiaApp.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
+    await expect(kasiaApp.getByRole('button', { name: /^Dziś · / })).toBeVisible();
     await openBusinessMenu(kasiaApp, 'Wyloguj się');
     await expect(kasiaApp.getByRole('heading', { name: 'Zaloguj się' })).toBeVisible();
 
@@ -2201,12 +2202,12 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await ownerApp.getByRole('button', { name: '‹ Wróć' }).click();
     await expect(ownerApp.getByTestId('calendar-date')).toBeVisible();
     // Back to today for the new visit (task 17).
-    await ownerApp.getByTestId('calendar-date').click();
+    await openMonth(ownerApp);
     await ownerApp
       .getByTestId('calendar-sheet')
       .getByRole('button', { name: 'Dziś', exact: true })
       .click();
-    await expect(ownerApp.getByTestId('calendar-date')).toHaveAccessibleName('Dziś');
+    await expect(ownerApp.getByTestId('calendar-date')).toHaveAccessibleName(/^Dziś · /);
     // The owner books a client who phoned: service → specialist → day and free time → client.
     await ownerApp.getByRole('button', { name: 'Działania kalendarza' }).click();
     await ownerApp.getByRole('button', { name: 'Nowa wizyta', exact: true }).click();

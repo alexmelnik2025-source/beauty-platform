@@ -6,7 +6,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PrismaService } from '../prisma/prisma.service';
 import { readCompliance, reviewCompliance } from '../shop/cosmetics';
 import { reviewCosmetic, type Review } from '../shop/cosmetics.schemas';
-import { PlatformAdminGuard } from './platform-admin.guard';
+import { ConfirmAgain, PlatformAdminGuard } from './platform-admin.guard';
 
 @ApiExcludeController()
 @Controller('admin/cosmetics')
@@ -20,6 +20,7 @@ export class CosmeticsReviewController {
   }
 
   @Patch(':id')
+  @ConfirmAgain(true)
   review(
     @CurrentAuth() auth: AuthContext,
     @Param('id', ParseUUIDPipe) id: string,

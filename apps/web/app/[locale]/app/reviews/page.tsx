@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { can } from '@/lib/access';
 import { useSession, useSalonTag } from '@/components/Session';
+import { ReportForm } from '@/components/complaints/ReportForm';
+import { complaintWords } from '@/components/complaints/words';
 import { SalonReply } from '@/components/reviews/SalonReply';
 import { StarFilter } from '@/components/reviews/StarFilter';
 import { Stars } from '@/components/reviews/Stars';
@@ -268,6 +270,9 @@ function Reviews() {
                         {r.private ? (
                           <span className="chip">🔒 {t.reviews.privateMark}</span>
                         ) : null}
+                        {r.hidden ? (
+                          <span className="chip">{complaintWords[locale].hiddenTag}</span>
+                        ) : null}
                       </span>
                       <span className="small muted">
                         {r.staffName} · {r.serviceName} ·{' '}
@@ -294,6 +299,16 @@ function Reviews() {
                           })
                         }
                       />
+                      {manager && !r.private && !r.hidden ? (
+                        <ReportForm
+                          send={(why) =>
+                            api(`${base}/reports`, {
+                              method: 'POST',
+                              body: { reviewId: r.id, ...why },
+                            })
+                          }
+                        />
+                      ) : null}
                     </span>
                   </li>
                 ))}

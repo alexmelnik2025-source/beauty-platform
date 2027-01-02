@@ -1,11 +1,10 @@
 import { expect, it, jest } from '@jest/globals';
-import { Children, createElement as h, type ReactElement, type ComponentProps } from 'react';
+import { Children, createElement as h, type ReactElement } from 'react';
 import { Text, StyleSheet, type TextProps } from 'react-native';
 import type { Calendar, StaffList } from '../src/api';
 import { calendarForTeam } from '../src/calendarColumns';
 import { CalendarColumnHeader } from '../src/CalendarColumnHeader';
 import { CalendarScope } from '../src/screens/CalendarScope';
-import type { FilterChip } from '../src/screens/ClientFiltersSheet';
 import { DICTIONARIES } from '../src/i18n';
 
 jest.mock('react-native', () => ({
@@ -60,11 +59,10 @@ it.each([true, false])(
     expect(StyleSheet.flatten(label.props.style)).toMatchObject({ maxWidth: '100%', fontSize: 24 });
   },
 );
-it('applies a changed scope only once even before the sheet has disappeared', () => {
+it('applies a changed scope only once even before the next render', () => {
   const onChange = jest.fn();
   const tree = CalendarScope({ own: false, t: DICTIONARIES.pl, onChange });
-  const sheet = tree.props.children[1];
-  const own = sheet.props.children[1] as ReactElement<ComponentProps<typeof FilterChip>>;
+  const own = tree.props.children[0] as ReactElement<{ onPress: () => void }>;
   own.props.onPress();
   own.props.onPress();
   expect(onChange.mock.calls).toEqual([[true]]);

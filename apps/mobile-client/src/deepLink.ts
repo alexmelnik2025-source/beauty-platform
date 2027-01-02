@@ -2,6 +2,7 @@ import { SALON_PAGES } from './api';
 import type { BookingPreset } from './booking';
 import { WEB_URL } from './config';
 import { LOCALES } from './i18n';
+import { friendCode } from './referral';
 
 /**
  * Task Q2 (part 5): a link that opens the app at a salon — from the "Install the app" row on the
@@ -13,10 +14,12 @@ import { LOCALES } from './i18n';
  *   exp://…/--/b/{salon}                          the same paths in Expo Go while developing
  *
  * With a service the booking starts straight at the free times (the same `?service=&staff=` as
- * the web page, "Book again" and "Finish your booking"). A specialist's own link opens their page:
+ * the web page, "Book again" and "Finish your booking"), and with a time of the salon's message
+ * ("Pora wrócić": `&start=…`) that time is held at once. A specialist's own link opens their page:
  * `/b/{salon}/{specialist}`, `/s/{salon}/{specialist}`, and the older one, also printed as a QR
  * code, with only `?staff=…`. With `step=service` the website already left that page: the booking
  * starts at the services, and that specialist's times follow. Without either the salon's page opens.
+ * A friend's code (`?ref=…`, "Refer a friend") goes along to the promo code field of the summary.
  * No React Native here — tested in Vitest (test/deepLink.test.ts).
  */
 
@@ -25,11 +28,14 @@ export interface DeepLink {
   preset?: BookingPreset;
   /** A specialist's page: the end of their link or their id. */
   specialist?: string;
+  /** The friend's code of a link that opens a page: for the booking begun there. */
+  promoCode?: string;
 }
 
 const SLUG = /^[a-zA-Z0-9-]{1,80}$/;
 /** As the server makes them: small letters without accents, digits and hyphens. */
 const HANDLE = /^[a-z0-9-]{1,80}$/;
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?Z$/;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function split(url: string): { path: string[]; query: URLSearchParams } | null {
@@ -87,24 +93,41 @@ export function parseDeepLink(url: string | null | undefined): DeepLink | null {
     [, , slug, who] = path.length <= 4 ? path : [];
   if (!slug || !SLUG.test(slug)) return null;
   slug = slug.toLowerCase();
-  if (who !== undefined) {
-    who = who.toLowerCase();
-    return HANDLE.test(who) && !SALON_PAGES.includes(who) ? { slug, specialist: who } : null;
-  }
   // Ambiguous presets must not silently book the first of two different services.
   const singleId = (key: string) => {
     const values = query.getAll(key);
     return values.length === 1 ? (values[0] ?? '').toLowerCase() : '';
   };
+  const friend = friendCode(singleId('ref'));
+  const code = friend ? { promoCode: friend } : {};
+  if (who !== undefined) {
+    who = who.toLowerCase();
+    return HANDLE.test(who) && !SALON_PAGES.includes(who)
+      ? { slug, specialist: who, ...code }
+      : null;
+  }
   const service = singleId('service');
   const staff = singleId('staff');
   if (!ID.test(service)) {
-    if (!ID.test(staff)) return { slug };
+    if (!ID.test(staff)) return { slug, ...code };
     // Something was chosen already, as on the website (apps/web/lib/artist.ts).
     const chosen = ['service', 'step', 'product', 'bon'].some((key) => query.get(key));
-    return chosen ? { slug, preset: { staffId: staff } } : { slug, specialist: staff };
+    return chosen
+      ? { slug, preset: { staffId: staff, ...code } }
+      : { slug, specialist: staff, ...code };
   }
-  return { slug, preset: { serviceId: service, ...(ID.test(staff) ? { staffId: staff } : {}) } };
+  if (!ID.test(staff)) return { slug, preset: { serviceId: service, ...code } };
+  const start = singleId('start').toUpperCase();
+  const time = INSTANT.test(start) && !Number.isNaN(Date.parse(start));
+  return {
+    slug,
+    preset: {
+      serviceId: service,
+      staffId: staff,
+      ...(time ? { start, holdForGuest: true } : {}),
+      ...code,
+    },
+  };
 }
 
 /** A product link identifies only the card. The buyer's Market determines the country. */

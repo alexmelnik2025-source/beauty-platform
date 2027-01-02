@@ -4,6 +4,7 @@ import {
   createOrgWithLocation,
   createTestApp,
   LOCATION,
+  openPanel,
   resetState,
   signUp,
   type SignedInUser,
@@ -28,6 +29,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await resetState(ctx);
   admin = await signUp(ctx, 'admin@example.com');
+  await openPanel(ctx, admin);
   owner = await signUp(ctx, 'owner@example.com');
   ({ orgId, locationId } = await createOrgWithLocation(ctx, owner, 'Amber'));
 });
@@ -286,5 +288,12 @@ it('does not report healthy mail or expose database errors if the probe fails af
     await get(system).expect(200, { database: 'down', emails: null, lastBackupAt: null });
   } finally {
     probe.mockRestore();
+  }
+});
+
+it('opens the salons and the system page only after the second step', async () => {
+  await ctx.prisma.panelSession.deleteMany();
+  for (const path of [salons, salons + '/' + locationId, system]) {
+    expect((await get(path).expect(403)).body.error.code).toBe('PANEL_LOCKED');
   }
 });

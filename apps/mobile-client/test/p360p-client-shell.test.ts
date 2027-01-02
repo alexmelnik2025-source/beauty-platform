@@ -90,6 +90,7 @@ vi.mock('../src/screens/SignInScreen', () => ({ SignInForm: vi.fn(() => null) })
 vi.mock('../src/screens/HomeScreen', () => ({ HomeScreen: vi.fn(() => null) }));
 vi.mock('../src/screens/VisitsScreen', () => ({ VisitsScreen: vi.fn(() => null) }));
 vi.mock('../src/screens/SalonScreen', () => ({ SalonScreen: vi.fn(() => null) }));
+vi.mock('../src/screens/invib/WorkScreen', () => ({ WorkScreen: () => null }));
 vi.mock('../src/screens/SpecialistScreen', () => ({ SpecialistScreen: vi.fn(() => null) }));
 vi.mock('../src/screens/CatalogScreen', () => ({ CatalogScreen: () => null }));
 vi.mock('../src/screens/ShopScreen', () => ({ ShopScreen: () => null }));

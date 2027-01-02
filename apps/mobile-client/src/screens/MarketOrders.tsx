@@ -1,5 +1,16 @@
 import { wrapText } from './profile/text';
-import { memo, useMemo, useLayoutEffect, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  lazy,
+  memo,
+  Suspense,
+  useMemo,
+  useLayoutEffect,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { AppState, Linking, Platform, ScrollView, Text, View } from 'react-native';
 import { ApiError, type Locale } from '../api';
 import { formatInstant, formatPrice } from '../format';
@@ -11,6 +22,7 @@ import { directionsUrl } from '../salon';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { QrView } from '../QrView';
 import { withNetworkTimeout } from '../withNetworkTimeout';
+import { orderReturnWords } from './orderReturnWords';
 import { PickupPicker } from './PickupTime';
 import {
   invalidateOrders,
@@ -23,6 +35,7 @@ import { guestOrders, rememberGuestOrder } from './market/guestMarket';
 import { pickupMessage, pickupWords } from './pickupWords';
 import { isActive, orderCode, orderStages, orderWords, statusText } from './orderWords';
 import { marketWords, productCount } from './marketWords';
+import { LinkRow } from './market/LinkRow';
 import { ProductPhoto } from './market/ProductCard';
 import { carrierName, TrackingAction, orderFreshMs, reuseOrders } from './ShippingOrders';
 import { themedStyles, useTheme } from '../theme';
@@ -199,19 +212,7 @@ export function OrdersRow({
   onPress: () => void;
 }) {
   const label = visitCopy[locale].ordersTab + ' (' + count + ')';
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={s.ordersRow}
-    >
-      <Text style={s.ordersLabel}>{label}</Text>
-      <Text aria-hidden style={s.ordersArrow}>
-        ›
-      </Text>
-    </Pressable>
-  );
+  return <LinkRow label={label} onPress={onPress} />;
 }
 
 function when(o: Ticket, locale: Locale) {
@@ -355,6 +356,8 @@ export function MarketOrders(
   );
 }
 
+// Opened seldom, and it brings the gallery with it.
+const OrderReturn = lazy(() => import('./OrderReturn').then((m) => ({ default: m.OrderReturn })));
 export function OrderTicket(props: Parameters<typeof TicketForm>[0]) {
   return <TicketForm key={String(props.signedIn) + ':' + props.order.id} {...props} />;
 }
@@ -367,11 +370,17 @@ function TicketForm({
   receipt = false,
   signedIn,
   onRefresh,
+  header,
+  footer,
 }: Copy & {
   order: Ticket;
   onChange: (o: Ticket) => void;
   receipt?: boolean;
   signedIn: boolean;
+  /** What stands above the order; hidden while "Anuluj lub zwróć" has its own way back. */
+  header?: ReactNode;
+  /** What can be done with a finished order. */
+  footer?: ReactNode;
   onRefresh?: (force?: boolean) => void;
 }) {
   const w = orderWords[locale],
@@ -382,6 +391,7 @@ function TicketForm({
   const [failure, fail] = useState('');
   const [revision, reload] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [returning, setReturning] = useState(false);
   const active = useRef<AbortController | null>(null);
   const uncertain = useRef(false);
   useEffect(() => () => active.current?.abort(), []);
@@ -490,8 +500,21 @@ function TicketForm({
       }
     }
   }
+  if (returning)
+    return (
+      <Suspense fallback={<Text style={{ color: colors.plain }}>{t.loading}</Text>}>
+        <OrderReturn
+          order={o}
+          t={t}
+          locale={locale}
+          onChange={onChange}
+          onClose={() => setReturning(false)}
+        />
+      </Suspense>
+    );
   return (
     <View style={{ gap: 12 }}>
+      {header}
       <Card>
         <Text style={[s.caption, s.center]}>
           {o.pickupAt ? cart.pickup : marketWords[locale].courier} · {o.salonName}
@@ -666,6 +689,19 @@ function TicketForm({
           )}
         </View>
       )}
+      {footer}
+      {!o.pickupAt &&
+        o.status !== 'cancelled' &&
+        // A link that follows the parcel never opens returns.
+        (signedIn ? (
+          <Button
+            kind="secondary"
+            label={orderReturnWords[locale].open}
+            onPress={() => setReturning(true)}
+          />
+        ) : (
+          <Text style={[s.muted, s.center]}>{orderReturnWords[locale].signIn}</Text>
+        ))}
       {!!failure && !(action && editable) && <ErrorText>{failure}</ErrorText>}
       {onRefresh && (
         <Button
@@ -680,18 +716,6 @@ function TicketForm({
 }
 const s = themedStyles(() => ({
   list: { padding: 16, gap: 16, paddingBottom: 50, backgroundColor: colors.background },
-  ordersRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    minHeight: 48,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    backgroundColor: colors.background,
-  },
-  ordersLabel: { ...wrapText, flex: 1, fontSize: 16, fontWeight: '600', color: colors.ink },
-  ordersArrow: { fontSize: 20, fontWeight: '600', color: colors.ink },
   tabs: { flexDirection: 'row', backgroundColor: colors.soft, padding: 4, borderRadius: 14 },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 11, padding: 4 },
   selected: { backgroundColor: colors.segment },

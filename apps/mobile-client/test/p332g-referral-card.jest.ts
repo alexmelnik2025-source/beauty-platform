@@ -19,6 +19,8 @@ jest.mock('../src/ui', () => ({
   Button: jest.fn(() => null),
   colors: {},
 }));
+// The QR code is SVG, which this test DOM cannot draw.
+jest.mock('../src/QrView', () => ({ QrView: () => null }));
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
   jest.clearAllMocks();
@@ -101,8 +103,8 @@ it('ignores repeated taps and copy while sharing, then allows a retry after canc
   expect(writeText).not.toHaveBeenCalled();
   expect(status()).toBeUndefined();
   await act(async () => button(w.copy).onPress());
-  expect(writeText).toHaveBeenCalledWith('ANNA7K2M');
-  expect(status()?.children).toBe(w.copied);
+  expect(writeText).toHaveBeenCalledWith('http://localhost:3000/pl/b/studio?ref=ANNA7K2M');
+  expect(status()?.children).toBe(w.linkCopied);
 });
 
 it('copies the invitation on share failure and announces a clipboard error with the code', async () => {
@@ -208,6 +210,7 @@ it('allows wrapping at 320 px with 200% text and labels both actions with the sa
         'flexDirection' in style &&
         style.flexDirection === 'row',
     );
-  expect(rows).toHaveLength(2);
+  // The link with its QR code, the two buttons and a friend.
+  expect(rows).toHaveLength(3);
   for (const row of rows) expect(row).toMatchObject({ flexWrap: 'wrap' });
 });

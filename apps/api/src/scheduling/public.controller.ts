@@ -27,9 +27,10 @@ import { PrismaService } from '../prisma/prisma.service';
 import { salonLanguages } from './salon-languages';
 import { durationRange, priceRange } from './staff-prices';
 import { SmsService } from '../sms/sms.service';
+import { PUBLIC_PHOTO } from '../invib/visible';
 import { AvailabilityService } from './availability.service';
 import { workFields, workPhoto } from './profile-photos.schemas';
-import { photoUrl, salonGallery } from './photos.service';
+import { photoUrl, publicGallery } from './photos.service';
 import {
   availabilitySchema,
   publicFreeTodaySchema,
@@ -124,7 +125,7 @@ export class PublicLocationsController {
             select: { serviceId: true, priceGrosze: true, durationMinutes: true },
           },
           portfolio: {
-            where: { location: channelOpen('invib') },
+            where: PUBLIC_PHOTO,
             select: workFields,
             orderBy: { createdAt: 'asc' },
           },
@@ -142,8 +143,8 @@ export class PublicLocationsController {
         where: {
           locationId: location.id,
           OR: [
-            salonGallery,
-            { artist: { locationId: location.id, leftAt: { not: null } }, staged: false },
+            publicGallery,
+            { ...PUBLIC_PHOTO, artist: { locationId: location.id, leftAt: { not: null } } },
           ],
         },
         select: { id: true },

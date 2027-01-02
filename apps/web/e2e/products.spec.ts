@@ -646,7 +646,19 @@ test('the owner sells a product at a visit; the report counts it apart', async (
   ).toHaveText(/Szampon · 30,50\s*zł · zostało 3 szt\. · Kończy się/);
   await page.keyboard.press('Escape');
 
-  // "Raporty": products apart from the visit revenue (the visit itself was not paid).
+  // "Raporty": products apart from the visit revenue, once the visit is paid.
+  const pay = async (paid: boolean) => {
+    const { version } = await json<{ version: number }>(
+      await request.get(`${base}/appointments/${booked.id}`, { headers: owner }),
+    );
+    await json(
+      await request.post(`${base}/appointments/${booked.id}/payment`, {
+        headers: owner,
+        data: { version, paid, ...(paid && { paymentMethod: 'cash' }) },
+      }),
+    );
+  };
+  await pay(true);
   await page.goto('/pl/app/reports');
   await page.getByRole('button', { name: 'Ostatnie 30 dni' }).click();
   const report = page.getByTestId('report-products');
@@ -744,6 +756,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
   await context.close();
 
   // The business app (its web preview): one more shampoo in the visit card, then the report.
+  await pay(false);
   const businessApp = await serveApp('mobile-business');
   try {
     const app = await (
@@ -912,6 +925,7 @@ test('the owner sells a product at a visit; the report counts it apart', async (
     await expect(appSold).toContainText(/PRODUKTY: 128,50\s*zł/);
     await appCheckout.close.click();
     await app.getByRole('button', { name: '‹ Wróć' }).first().click();
+    await pay(true);
     await openBusinessMenu(app, 'Raporty');
     await chooseReportPreset(app, 'last30');
     await app.getByTestId('report-open-products').click();

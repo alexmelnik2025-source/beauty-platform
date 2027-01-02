@@ -36,6 +36,7 @@ import type {
   components,
   paths,
 } from '@beauty/api-client';
+import type { ReportReason } from './screens/reportWords';
 import type { MessagesChanges, NotificationKind } from './messages';
 import type { SalonChanges } from './salon';
 import type { NewLocationBody } from './newSalon';
@@ -63,6 +64,10 @@ export type ProductFormBody = ProductFormSettings['drafts'][number];
 export type ShippingOrder = components['schemas']['ShippingOrder'];
 export type ShippingAction =
   paths['/v1/organizations/{orgId}/locations/{locationId}/shop/orders/{orderId}/status']['post']['requestBody']['content']['application/json'];
+export type OrderReturns = components['schemas']['OrderReturns'];
+export type OrderReturn = components['schemas']['OrderReturn'];
+export type ReturnAction =
+  paths['/v1/organizations/{orgId}/locations/{locationId}/shop/orders/{orderId}/returns/{returnId}/status']['post']['requestBody']['content']['application/json'];
 export type ShopPolicyChange =
   { shopReservationDays: number } | { shopPaused: boolean } | { shopLowStockAt: number | null };
 export type ShippingSettings = Pick<Location, 'shopFulfillment'> &
@@ -137,6 +142,12 @@ export type BaseSyncRun = components['schemas']['BaseSyncRun'];
 export type VisitVoucherPayments = components['schemas']['VisitVoucherPayments'];
 /** What is left on the voucher typed while settling a visit. */
 export type VisitVoucherBalance = components['schemas']['VisitVoucherBalance'];
+/** N16: what the bonus program gave and cost. */
+export type LoyaltyResults = components['schemas']['LoyaltyResults'];
+export type SalonDayPlan = components['schemas']['SalonDayPlan'];
+export type SalonPlanSettings = components['schemas']['SalonPlanSettings'];
+export type SavePlanSettings =
+  paths['/v1/organizations/{orgId}/locations/{locationId}/reports/plan-settings']['put']['requestBody']['content']['application/json'];
 export type LoyaltyTiers = components['schemas']['LoyaltyTiers'];
 export type LoyaltyBonusRules = components['schemas']['LoyaltyBonusRules'];
 /** Task 206: the salon's loyalty program, its rewards and operations. */
@@ -174,7 +185,19 @@ export type VisitPhotoList = components['schemas']['VisitPhotoList'];
 /** Task 325: the salon's photos on the booking page. */
 export type SalonPhoto = components['schemas']['Photo'];
 export type SalonProfileSteps = components['schemas']['SalonProfileSteps'];
-export type PortfolioPhotos = components['schemas']['PortfolioPhotos'];
+export type TeamPortfolio = components['schemas']['TeamPortfolio'];
+/** `invib`: what has become of the work in InVib; missing from an older server. */
+export type PortfolioPhotos = (components['schemas']['PortfolioPhotos'][number] &
+  Partial<Pick<components['schemas']['OwnPortfolio'][number], 'invib'>>)[];
+/** N09: the client's visit before this one; null when there was none to show. */
+export type LastVisit = components['schemas']['LastVisit'];
+/** N07: private photos of the result; signed links, valid for an hour. */
+export type ResultPhotoList = components['schemas']['ResultPhotoList'];
+/** N11: the same photos of one client, by visits. */
+export type ClientPhotoList = components['schemas']['CustomerResultPhotos'];
+export type VisitInvibWork = components['schemas']['VisitInvibWork'];
+export type InvibStyles = components['schemas']['InvibStyles'];
+export type InvibState = NonNullable<VisitInvibWork['work']>['state'];
 export type ServiceList = components['schemas']['ServiceList'];
 export type PromoCodeList = components['schemas']['PromoCodeList'];
 export type PromoTerms = Omit<PromoCodeList[number], 'status' | 'uses' | 'id' | 'version'>;
@@ -645,6 +668,52 @@ export class BusinessApi {
     return this.authed<PortfolioPhotos>('GET', photosPath(org, loc) + '/portfolio/' + enc(id));
   }
 
+  /** N22: every specialist with their works, for "Zdjęcia" → "Specjaliści". */
+  teamPortfolio(org: string, loc: string) {
+    return this.authed<TeamPortfolio>('GET', photosPath(org, loc) + '/portfolio');
+  }
+
+  // ── N25: the work of a finished visit in InVib ──────
+
+  invibStyles(locale: Locale) {
+    return this.authed<InvibStyles>('GET', `/v1/public/invib/styles?locale=${locale}`);
+  }
+
+  visitInvib(org: string, loc: string, visit: string) {
+    return this.authed<VisitInvibWork>('GET', visitInvibPath(org, loc, visit));
+  }
+
+  /** A draft until the client is asked; again = another photo. */
+  saveInvibPhoto(org: string, loc: string, visit: string, file: Upload) {
+    return this.authed<VisitInvibWork>('PUT', `${visitInvibPath(org, loc, visit)}/photo`, file);
+  }
+
+  /** "Przed"; null takes it out. */
+  saveInvibBefore(org: string, loc: string, visit: string, file: Upload | null) {
+    const path = `${visitInvibPath(org, loc, visit)}/before`;
+    return this.authed<VisitInvibWork>(file ? 'PUT' : 'DELETE', path, file ?? undefined);
+  }
+
+  /** Asks the client once; the same request again sends nothing. */
+  askInvib(org: string, loc: string, visit: string, body: { style: string; traits: string[] }) {
+    return this.authed<VisitInvibWork>('POST', `${visitInvibPath(org, loc, visit)}/ask`, body);
+  }
+
+  invibSettings(org: string, loc: string) {
+    return this.authed<{ review: boolean }>('GET', salonInvibPath(org, loc) + '/settings');
+  }
+
+  setInvibSettings(org: string, loc: string, review: boolean) {
+    return this.authed<{ review: boolean }>('PUT', salonInvibPath(org, loc) + '/settings', {
+      review,
+    });
+  }
+
+  async approveInvib(org: string, loc: string, work: string): Promise<void> {
+    const path = `${salonInvibPath(org, loc)}/works/${enc(work)}/approve`;
+    await this.withSession(() => this.request('POST', path, undefined, true));
+  }
+
   addWork(org: string, loc: string, id: string, caption: string, serviceId: string, file: Upload) {
     const path =
       photosPath(org, loc) +
@@ -989,6 +1058,37 @@ export class BusinessApi {
   /** One visit with its history; client contacts only when the person may see them. */
   appointment(orgId: string, locationId: string, id: string): Promise<AppointmentDetail> {
     return this.authed<AppointmentDetail>('GET', appointmentPath(orgId, locationId, id));
+  }
+
+  /** N09: "Ostatnio" — the server shows a colleague's visit only with the permissions for it. */
+  lastVisit(orgId: string, locationId: string, id: string): Promise<LastVisit> {
+    return this.authed<LastVisit>('GET', `${appointmentPath(orgId, locationId, id)}/last-visit`);
+  }
+
+  /** N06: the salon's note on a visit that took place; null clears it. */
+  setVisitNote(org: string, loc: string, id: string, version: number, note: string | null) {
+    const path = `${appointmentPath(org, loc, id)}/note`;
+    return this.authed<AppointmentDetail>('PUT', path, { version, note });
+  }
+
+  resultPhotos(org: string, loc: string, id: string) {
+    return this.authed<ResultPhotoList>('GET', `${appointmentPath(org, loc, id)}/result-photos`);
+  }
+
+  /** Only after the client agreed. The same picture sent again is not added twice. */
+  addResultPhoto(org: string, loc: string, id: string, label: 'before' | 'after', file: Upload) {
+    const path = `${appointmentPath(org, loc, id)}/result-photos?label=${label}&consent=true`;
+    return this.authed<ResultPhotoList['items'][number]>('POST', path, file);
+  }
+
+  /** The client withdrew the consent: all photos of the visit are erased, no new ones are taken. */
+  revokeResultPhotos(org: string, loc: string, id: string) {
+    return this.remove(`${appointmentPath(org, loc, id)}/result-photos`);
+  }
+
+  clientPhotos(org: string, loc: string, customer: string) {
+    const path = `/v1/organizations/${enc(org)}/locations/${enc(loc)}/customers/${enc(customer)}`;
+    return this.authed<ClientPhotoList>('GET', path + '/result-photos');
   }
 
   /** Task 80b: the client's example photos for the visit (whoever may see the visit). */
@@ -1608,6 +1708,48 @@ export class BusinessApi {
     );
   }
 
+  /** N51: orders with a return or a complaint. Without the buyer's contacts. */
+  orderReturns(orgId: string, locationId: string, signal?: AbortSignal) {
+    return this.authed<{ orders: OrderReturns[] }>(
+      'GET',
+      shippingOrdersPath(orgId, locationId).replace(/orders$/, 'returns'),
+      undefined,
+      signal,
+    );
+  }
+
+  /** The same decision again answers the same; another one is refused (409). */
+  decideReturn(orgId: string, locationId: string, claim: OrderReturn, action: ReturnAction) {
+    return this.authed<OrderReturn>(
+      'POST',
+      shippingOrdersPath(orgId, locationId) +
+        `/${enc(claim.orderId)}/returns/${enc(claim.id)}/status`,
+      action,
+    );
+  }
+
+  /** A private photo of the buyer: only with the session, so an address alone shows nothing. */
+  returnPhoto(
+    orgId: string,
+    locationId: string,
+    claim: Pick<OrderReturn, 'id' | 'orderId'>,
+    slot: number,
+    signal?: AbortSignal,
+  ): Promise<Blob> {
+    const path =
+      shippingOrdersPath(orgId, locationId) +
+      `/${enc(claim.orderId)}/returns/${enc(claim.id)}/photos/${slot}`;
+    return this.withSession(
+      () =>
+        this.receive(
+          path,
+          this.requestInit('GET', undefined, true, this.requestLocale, signal),
+          (response) => response.blob(),
+        ),
+      signal,
+    );
+  }
+
   shopOrders(
     orgId: string,
     locationId: string,
@@ -2206,6 +2348,17 @@ export class BusinessApi {
     );
   }
 
+  /** N97: asks the platform to look at a review (owner or manager — the server checks). */
+  async reportReview(
+    orgId: string,
+    locationId: string,
+    body: { reviewId: string; reason: ReportReason; text?: string },
+  ): Promise<void> {
+    const path = `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports`;
+    // The answer is empty.
+    await this.withSession(() => this.request('POST', path, body, true));
+  }
+
   /** Task 211: the salon's public answer under a review (owner or manager — the server checks). */
   replyToReview(
     orgId: string,
@@ -2545,6 +2698,57 @@ export class BusinessApi {
   /** Saves the whole settings with the version read; 409 VERSION_CONFLICT when changed meanwhile. */
   saveLoyaltyProgram(orgId: string, body: LoyaltyProgramSave): Promise<LoyaltyProgram> {
     return this.authed<LoyaltyProgram>('PUT', `${loyaltyPath(orgId)}/program`, body);
+  }
+
+  /** N16 "Wyniki", owner and managers: the last 1, 3 or 12 months. */
+  loyaltyResults(orgId: string, months: number, signal?: AbortSignal): Promise<LoyaltyResults> {
+    return this.authed<LoyaltyResults>(
+      'GET',
+      `${loyaltyPath(orgId)}/results?months=${months}`,
+      undefined,
+      signal,
+    );
+  }
+
+  /** N34: the goal, the booked and the earned money of a day; `visible: false` without the right. */
+  dayPlan(
+    orgId: string,
+    locationId: string,
+    date: string,
+    signal?: AbortSignal,
+  ): Promise<SalonDayPlan> {
+    return this.authed<SalonDayPlan>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/plan?date=${date}`,
+      undefined,
+      signal,
+    );
+  }
+
+  /** N34, the owner only: the goals of a full day and who sees them. */
+  planSettings(
+    orgId: string,
+    locationId: string,
+    signal?: AbortSignal,
+  ): Promise<SalonPlanSettings> {
+    return this.authed<SalonPlanSettings>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/plan-settings`,
+      undefined,
+      signal,
+    );
+  }
+
+  savePlanSettings(
+    orgId: string,
+    locationId: string,
+    body: SavePlanSettings,
+  ): Promise<SalonPlanSettings> {
+    return this.authed<SalonPlanSettings>(
+      'PUT',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/plan-settings`,
+      body,
+    );
   }
 
   /** Task 345, owner or manager only (the server checks): the salon's customer tiers. */
@@ -3711,6 +3915,11 @@ const guardPath = (orgId: string, locationId: string) =>
 const guardClientPath = (orgId: string, locationId: string, customerId: string) =>
   `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/cancellation-guard/clients/${enc(customerId)}`;
 /** Task 337: a file sent as it is (the body of `authedUpload`), not as JSON. */
+const salonInvibPath = (org: string, loc: string) =>
+  `/v1/organizations/${enc(org)}/locations/${enc(loc)}/invib`;
+const visitInvibPath = (org: string, loc: string, visit: string) =>
+  `${appointmentPath(org, loc, visit)}/invib`;
+
 export class Upload {
   constructor(
     readonly file: Blob,

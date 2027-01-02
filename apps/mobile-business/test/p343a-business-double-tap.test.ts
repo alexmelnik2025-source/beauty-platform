@@ -54,6 +54,8 @@ vi.mock('react-native', async () => ({
   TextInput: NativeControl,
 }));
 vi.mock('expo-image-picker', () => ({}));
+vi.mock('../src/screens/InvibWork', () => ({ VisitInvib: () => null }));
+vi.mock('../src/screens/FinishVisit', () => ({ FinishVisit: () => null }));
 vi.mock('expo-secure-store', () => ({}));
 vi.mock('../src/useReducedMotion', () => ({ useReducedMotion: () => true }));
 vi.mock('../src/settleHold', () => ({ useSettleHold: () => {} }));

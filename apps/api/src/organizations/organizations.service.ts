@@ -24,6 +24,7 @@ import type {
   UpdateOrganizationInput,
 } from './organizations.schemas';
 import { baseLegalTexts, effectiveLegalTexts } from './legal-texts';
+import { startsMarketingRules } from '../booking/marketing-rules';
 import { LocationAccessService } from './location-access.service';
 import { activeMembership } from './membership-access';
 import { membershipPermissions } from './permissions';
@@ -154,7 +155,8 @@ function toOrganization(
 }
 
 function toLocation(
-  location: Location & { drinkMenu?: MenuRow[] },
+  // InVib has settings of its own.
+  { invibReview: _, ...location }: Location & { drinkMenu?: MenuRow[] },
   membership: MembershipContext,
   extra: { legalReady?: boolean; clientShop?: boolean },
 ): LocationResponse {
@@ -171,6 +173,13 @@ function toLocation(
     createdAt: location.createdAt.toISOString(),
     updatedAt: location.updatedAt.toISOString(),
   };
+}
+
+function assertMarketingHours(hours: { marketingFromHour?: number; marketingToHour?: number }) {
+  if ((hours.marketingFromHour ?? 10) >= (hours.marketingToHour ?? 19))
+    throw new AppException(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', 'Invalid hours', [
+      { path: 'marketingToHour', message: 'must be later than marketingFromHour' },
+    ]);
 }
 
 @Injectable()
@@ -267,6 +276,7 @@ export class OrganizationsService {
     input: CreateLocationInput,
   ): Promise<LocationResponse> {
     assertCoordinatePair(input);
+    assertMarketingHours(input);
     const { slug: requestedSlug, ...fields } = input;
     const base = requestedSlug ?? slugify(input.name);
     const candidates = requestedSlug
@@ -286,6 +296,7 @@ export class OrganizationsService {
           const created = await tx.location.create({
             data: {
               ...fields,
+              marketingRules: startsMarketingRules({}, fields),
               country: market.country,
               state: salonState(market.country, fields.state),
               currency: market.currency,
@@ -401,10 +412,12 @@ export class OrganizationsService {
             fields.country ?? before.country,
             fields.state === undefined ? before.state : fields.state,
           );
+        if (before) assertMarketingHours({ ...before, ...fields });
         const result = await tx.location.updateMany({
           where: { id: locationId, organizationId: membership.organizationId, version },
           data: {
             ...fields,
+            ...(before && startsMarketingRules(before, fields) ? { marketingRules: true } : {}),
             ...(before &&
               settlementChange(before, { controlledAccounting, settlementMode, countCash })),
             version: { increment: 1 },

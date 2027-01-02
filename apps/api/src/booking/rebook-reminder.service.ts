@@ -1,4 +1,7 @@
 import { notQueuedYet } from './queued';
+import { queueMarketingAt } from './marketing-limit';
+import { queueComebacks } from './comeback';
+import { queueBuyAgain } from '../shop/buy-again-reminder';
 import { queueCampaigns } from './rebook-reminder-campaigns';
 import { safeError } from '../common/safe-error';
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
@@ -61,7 +64,7 @@ export class RebookReminderService implements OnModuleInit, OnModuleDestroy {
   /** Queues the emails due now; returns how many were queued. */
   async run(now = new Date()): Promise<number> {
     const locations = await this.prisma.location.findMany({
-      where: { rebookReminderDays: { gt: 0 } },
+      where: { rebookReminderDays: { gt: 0 }, comebackEnabled: false },
       select: { id: true, rebookReminderDays: true },
     });
     let queued = 0;
@@ -96,6 +99,7 @@ export class RebookReminderService implements OnModuleInit, OnModuleDestroy {
               type: REBOOK_REMINDER,
               payload: payload as unknown as Prisma.InputJsonValue,
               dedupeKey,
+              nextAttemptAt: await queueMarketingAt(this.prisma, visit.customerId!, visit.location),
             },
           ],
           skipDuplicates: true,
@@ -115,7 +119,12 @@ export class RebookReminderService implements OnModuleInit, OnModuleDestroy {
         }
       }
     }
-    return queued + (await queueCampaigns(this.prisma, now));
+    return (
+      queued +
+      (await queueCampaigns(this.prisma, now)) +
+      (await queueComebacks(this.prisma, now)) +
+      (await queueBuyAgain(this.prisma, now))
+    );
   }
 
   /**

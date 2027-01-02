@@ -42,6 +42,7 @@ import { csvTools } from './csvTools';
 import { ClientsScreen } from './ClientsScreen';
 import { counterSaleWords } from './counterSaleWords';
 import { salesTaxWords } from './salesTaxWords';
+import type { NewVisitPreset } from '../waitlist';
 import type { SalonChoice } from './SalonsScreen';
 import { themedStyles } from '../theme';
 
@@ -166,6 +167,8 @@ export function ReportsScreen(props: {
   /** The salon's specialists: the ones without visits in the period have an analysis too. */
   team?: StaffList;
   onBack: () => void;
+  /** N11: "Powtórz" on the photos of a client. */
+  onBookAgain?: (preset: NewVisitPreset) => void;
   /** Task 358: a day of "Dzień po dniu" opens in the calendar. */
   onOpenDay?: (date: string) => void;
 }) {
@@ -1462,6 +1465,7 @@ export function ReportsScreen(props: {
         salon={salon}
         timeZone={props.timeZone}
         once
+        onBookAgain={props.onBookAgain}
         onBack={() => setOnceOpen(false)}
       />
     );
@@ -1476,6 +1480,7 @@ export function ReportsScreen(props: {
         salon={salon}
         timeZone={props.timeZone}
         noShows
+        onBookAgain={props.onBookAgain}
         onBack={() => setNoShowsOpen(false)}
       />
     );
@@ -1490,6 +1495,7 @@ export function ReportsScreen(props: {
         salon={salon}
         timeZone={props.timeZone}
         overdue
+        onBookAgain={props.onBookAgain}
         onBack={() => setOverdueOpen(false)}
       />
     );
@@ -1504,6 +1510,7 @@ export function ReportsScreen(props: {
         salon={salon}
         timeZone={props.timeZone}
         newcomers
+        onBookAgain={props.onBookAgain}
         onBack={() => setNewcomersOpen(false)}
       />
     );
@@ -1518,6 +1525,7 @@ export function ReportsScreen(props: {
         salon={salon}
         id={clientId}
         timeZone={props.timeZone}
+        onBookAgain={props.onBookAgain}
         onBack={() => setClientId(null)}
       />
     );

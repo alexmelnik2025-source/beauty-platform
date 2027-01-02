@@ -431,6 +431,22 @@ export function presetFromVisit(
   };
 }
 
+/** N11: "Powtórz" — the same service and specialist for the client, the day is still to choose. */
+export function presetForClient(
+  visit: { service: { id: string }; staff: { id: string } },
+  customer: { id: string; name: string; phone: string | null },
+  today: string,
+): NewVisitPreset {
+  const { id, name, phone } = customer;
+  return {
+    serviceId: visit.service.id,
+    staffId: visit.staff.id,
+    date: today,
+    client: { name: '', phone: '', email: '' },
+    customer: { id, name, phone },
+  };
+}
+
 /** May "Umów ponownie" be offered for this visit (it has a client and was really booked)? */
 export function mayBookAgain(
   visit: { status: string; customer: unknown },

@@ -206,12 +206,26 @@ it('identifies each salon in native bonus history and detail buttons', async () 
         ],
       }) satisfies ClientLoyaltyCard,
   );
-  await act(async () =>
-    root.render(createElement(BonusesView, { t, locale: 'en', items, onBook: jest.fn() })),
-  );
-  expect(labels()).toEqual(
-    names.flatMap((name) => [t.catalog.more + ': ' + name, t.bonuses.showHistory + ': ' + name]),
-  );
+  // Each salon has its own page.
+  for (const [i, name] of names.entries()) {
+    jest.mocked(Pressable).mockClear();
+    await act(async () =>
+      root.render(
+        createElement(BonusesView, {
+          t,
+          locale: 'en',
+          items,
+          onBook: jest.fn(),
+          page: { organizationId: items[i]!.organization.id },
+          onPage: jest.fn(),
+        }),
+      ),
+    );
+    expect(labels()).toEqual(
+      expect.arrayContaining([t.catalog.more + ': ' + name, t.bonuses.showHistory + ': ' + name]),
+    );
+    expect(labels().join()).not.toContain(names[1 - i]);
+  }
 });
 it('identifies each favorite in native disclosure buttons', async () => {
   const items = names.map(

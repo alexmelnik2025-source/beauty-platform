@@ -287,19 +287,29 @@ export function customerFromToken(secret: string, token: string): string | null 
  * visit at this location or upcoming booking anywhere in the organization exists. null otherwise.
  */
 export async function rebookCandidate(db: Db, appointmentId: string, now: Date, followUp = false) {
+  const visit = await reachableVisit(db, appointmentId, now);
+  if (!visit) return null;
+  const { location } = visit;
+  if (followUp) return location.winbackEnabled ? visit : null;
+  // N13: "Pora wrócić" takes this message over.
+  if (location.rebookReminderDays <= 0 || location.comebackEnabled) return null;
+  // The salon may have changed the delay while the first reminder was pending.
+  const due = visit.endAt.getTime() + location.rebookReminderDays * DAY_MS;
+  if (now.getTime() < due) return null;
+  // With the 30-day limit a message may wait longer than the week.
+  if (!location.marketingRules && now.getTime() >= due + REBOOK_WINDOW_DAYS * DAY_MS) return null;
+  return visit;
+}
+
+/** The visit when its client may be written to at all, whatever the message. */
+export async function reachableVisit(db: Db, appointmentId: string, now: Date) {
   const visit = await db.appointment.findUnique({
     where: { id: appointmentId },
     include: { location: true, service: true, staff: true, customer: true },
   });
   if (!visit?.customer || !visit.customerId) return null;
   const { location, customer } = visit;
-  if (followUp ? !location.winbackEnabled : location.rebookReminderDays <= 0) return null;
   if (!visitTookPlace(visit, now)) return null;
-  // The salon may have changed the delay while the first reminder was pending.
-  if (!followUp) {
-    const due = visit.endAt.getTime() + location.rebookReminderDays * DAY_MS;
-    if (now.getTime() < due || now.getTime() >= due + REBOOK_WINDOW_DAYS * DAY_MS) return null;
-  }
   if (!customer.email || customer.anonymizedAt) return null;
   const consent = await db.consentRecord.findFirst({
     where: { customerId: customer.id, type: 'marketing' },

@@ -7,6 +7,7 @@ import { weekStart } from '../../mobile-business/src/week';
 import { freshAddress } from './addresses';
 import { createRoleSalon } from './app-roles-business-fixture';
 import { serveApp } from './mobile-app';
+import { openWeek } from './calendar-panel';
 
 let api: APIRequestContext;
 let salon: Awaited<ReturnType<typeof createRoleSalon>>;
@@ -48,6 +49,7 @@ for (const role of ['owner', 'manager', 'staff'] as const) {
       const monday = weekStart(date);
       const previous = addDays(monday, -7);
       await stepCalendarDay(page, 1);
+      await openWeek(page);
       await button('Obłożenie').click();
       const row = page.getByRole('button', { name: new RegExp('^' + dayTitle(date, 'pl')) });
       // A specialist opens "all specialists" too (owner 27.12.2026), so everyone counts both visits.

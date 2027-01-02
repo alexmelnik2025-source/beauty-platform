@@ -367,6 +367,13 @@ for (const locale of auditLocales) {
       });
       await prepare(page, locale);
       await mockEmptyBasket(page);
+      // No advice after this visit; the Market home has no personal blocks and the catalogue opens.
+      await page.route('**/v1/client/appointments/jf-completed/products/picks', (route) =>
+        route.fulfill({ status: 404, json: {} }),
+      );
+      await page.route(/\/v1\/public\/shop\/home(\?|$)/, (route) =>
+        route.fulfill({ status: 404, json: {} }),
+      );
       const orderReads: string[] = [];
       await page.route('**/v1/client/shop/orders', (route) => {
         const request = route.request();

@@ -25,6 +25,7 @@ import {
   type WishField,
 } from '../errors';
 import { formatDay, formatPrice, parseInstant, salonAddress, visitActions } from '../format';
+import type { BoughtAgain } from '../buyAgain';
 import { fill, type Dictionary } from '../i18n';
 import { directionsUrl } from '../salon';
 import { shareSalon, visitShareMessage } from '../share';
@@ -40,6 +41,7 @@ import { PaidFromWallet, PaymentRow, VisitPayment, VisitReceipt } from './VisitP
 import { VisitQuickActions } from './VisitQuickActions';
 import { WishesPage, WishesRow } from './VisitWishes';
 import { VisitProductsCard, CompletedVisitProducts } from './VisitProductsCard';
+import { PicksCard } from './PicksCard';
 import { MoveProductsCard } from './MoveProductsCard';
 import {
   asksWishes,
@@ -175,6 +177,8 @@ type VisitScreenProps = {
   /** Reload the list on return after a change or an uncertain write. */
   onChanged: (updated?: ClientAppointment) => void;
   onSessionEnded: () => void;
+  /** Opens the Market basket with these products. */
+  onBuyAgain?: (products: BoughtAgain) => void;
 };
 
 export function VisitScreen(props: VisitScreenProps) {
@@ -747,6 +751,16 @@ function VisitDetails(props: VisitScreenProps & { onUnread: () => void }) {
           timeZone={visit.timezone}
           onDelivery={(offer, productName) => setDelivery({ offer, productName })}
           onBookNext={(preset) => props.onBook(visit.salon.slug, visit.salon.name, preset)}
+        />
+      ) : null}
+      {details?.status === 'completed' ? (
+        <PicksCard
+          key={`picks-${visit.id}`}
+          api={api}
+          t={t}
+          locale={locale}
+          visit={visit}
+          onBasket={props.onBuyAgain}
         />
       ) : null}
       {visit.awaitingApproval ? <Text style={styles.value}>{t.visit.waitingLead}</Text> : null}

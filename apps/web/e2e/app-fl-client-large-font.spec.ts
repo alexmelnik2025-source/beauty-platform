@@ -271,7 +271,7 @@ test('catalog, filters, full product name and offers fit at 200%', async ({ page
   await expect(page.getByText(marketSummary('pl', 2), { exact: true })).toBeVisible();
   // ResizeObserver switches the grid to a new list after the font size changes.
   await expect(page.getByText(name, { exact: true })).toHaveCSS('-webkit-line-clamp', 'none');
-  await fits(page.getByRole('heading', { name: w.recommended, exact: true }));
+  await fits(page.getByRole('heading', { name: w.products, exact: true }));
   await tap(button(page, w.save + ': ' + name));
   await expect(button(page, w.unsave + ': ' + name)).toBeVisible();
   await fits(page.getByText(name, { exact: true }));

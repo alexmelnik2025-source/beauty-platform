@@ -335,3 +335,82 @@ it('hides expired results before cleanup and ignores cancellations and future bo
   await upload().expect(409);
   expect(await ctx.app.get(VisitPhotosService).purge()).toBe(1);
 });
+
+it('N11: lists the photos of a client by visits, colleagues’ only with the rights to history and notes', async () => {
+  const list = `${salon.base}/customers/${customerId}/result-photos`;
+  const read = async (auth: typeof salon.owner.auth) =>
+    (await ctx.http().get(list).set(auth).expect(200)).body.visits as {
+      appointmentId: string;
+      mayChange: boolean;
+      service: object;
+      staff: { id: string };
+      photos: { id: string; label: string; url: string }[];
+    }[];
+  expect(await read(salon.owner.auth)).toEqual([]);
+  await upload(undefined, 'label=before&consent=true').expect(201);
+  const { body: after } = await upload().expect(201);
+  // A later visit of the same client with a colleague.
+  const next = await bookOnline(ctx, salon, at(dayAhead(2), 12));
+  const second = await ctx.prisma.appointment.update({
+    where: { id: next.appointmentId },
+    data: { staffId: salon.otherStaffId, customerId },
+  });
+  await upload(undefined, undefined, jpeg, url.replace(appointmentId, second.id)).expect(201);
+
+  const ids = (visits: { appointmentId: string }[]) => visits.map((v) => v.appointmentId);
+  for (const user of [salon.owner, salon.manager])
+    expect(ids(await read(user.auth))).toEqual([second.id, appointmentId]);
+  const [newest, own] = await read(salon.owner.auth);
+  expect(newest).toMatchObject({ staff: { id: salon.otherStaffId }, mayChange: true });
+  expect(own!.photos.map((p) => p.label)).toEqual(['before', 'after']);
+  expect(own!.service).toEqual({ id: expect.any(String), name: expect.any(String) });
+  await ctx.http().get(own!.photos[1]!.url).expect(200);
+
+  const where = {
+    userId_organizationId: { userId: salon.kasia.userId, organizationId: salon.orgId },
+  };
+  const rights = (permissionOverrides: object) =>
+    ctx.prisma.membership.update({ where, data: { permissionOverrides } });
+  expect(ids(await read(salon.kasia.auth))).toEqual([appointmentId]);
+  // Work with every visit, or the history alone, does not open a colleague's photos.
+  for (const some of [
+    { manageAllAppointments: true },
+    { manageAllAppointments: true, viewClientHistory: true },
+    { viewClientHistory: true, viewClientNotes: true },
+  ]) {
+    await rights(some);
+    expect(ids(await read(salon.kasia.auth))).toEqual([appointmentId]);
+  }
+  await rights({ manageAllAppointments: true, viewClientHistory: true, viewClientNotes: true });
+  expect(ids(await read(salon.kasia.auth))).toEqual([second.id, appointmentId]);
+  await rights({ changeOwnAppointments: false });
+  expect(await read(salon.kasia.auth)).toMatchObject([{ mayChange: false }]);
+
+  // Withdrawn consent: the photos of that visit are gone from the card.
+  await ctx.http().delete(url).set(salon.owner.auth).expect(204);
+  expect(ids(await read(salon.owner.auth))).toEqual([second.id]);
+  await ctx.http().get(after.url).expect(404);
+
+  const stranger = await signUp(ctx, 'stranger@example.com');
+  const elsewhere = await createOrgWithLocation(ctx, stranger, 'Salon C');
+  await ctx.http().get(list).expect(401);
+  await ctx.http().get(list).set(stranger.auth).expect(404);
+  await ctx
+    .http()
+    .get(
+      `/v1/organizations/${elsewhere.orgId}/locations/${elsewhere.locationId}/customers/${customerId}/result-photos`,
+    )
+    .set(stranger.auth)
+    .expect(404);
+  const branch = await ctx
+    .http()
+    .post(`/v1/organizations/${salon.orgId}/locations`)
+    .set(salon.owner.auth)
+    .send({ ...LOCATION, name: 'Salon B' })
+    .expect(201);
+  const there = list.replace(salon.locationId, branch.body.id);
+  expect((await ctx.http().get(there).set(salon.owner.auth).expect(200)).body.visits).toEqual([]);
+  await ctx.http().get(there).set(salon.manager.auth).expect(404);
+  await ctx.prisma.membership.delete({ where });
+  await ctx.http().get(list).set(salon.kasia.auth).expect(404);
+});

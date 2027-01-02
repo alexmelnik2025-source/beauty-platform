@@ -3,7 +3,14 @@ import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { purchaseMarket } from '../src/shop/country-settings';
 import { publishMarket, suspendMarket } from './country-fixture';
-import { createTestApp, LOCATION, resetState, signUp, type TestContext } from './helpers';
+import {
+  createTestApp,
+  LOCATION,
+  openPanel,
+  resetState,
+  signUp,
+  type TestContext,
+} from './helpers';
 
 let ctx: TestContext;
 beforeAll(async () => {
@@ -105,6 +112,7 @@ it('uses only published countries with a supported currency, independent of comp
 it('keeps mismatches through unrelated edits and lists them only for platform admins until corrected', async () => {
   const owner = await signUp(ctx, 'owner@example.com');
   const admin = await signUp(ctx, 'admin@example.com');
+  await openPanel(ctx, admin);
   const org = await ctx
     .http()
     .post('/v1/organizations')

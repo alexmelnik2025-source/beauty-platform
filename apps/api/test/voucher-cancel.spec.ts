@@ -302,8 +302,10 @@ describe('a cancelled gift voucher and the money', () => {
       await cancelVoucher(id);
       await cancelVoucher(id);
     }
+    // The sale stays as it was; what was left goes out of the till as a payout of this day.
     expect(await till(today)).toMatchObject({
-      vouchersCashGrosze: 2000,
+      vouchersCashGrosze: 5000,
+      movements: [{ kind: 'out', amountGrosze: 3000 }],
       expectedCashGrosze: 2000,
       otherPayments: [{ method: 'card', vouchers: 1, vouchersGrosze: 2000, totalGrosze: 2000 }],
     });
@@ -315,8 +317,16 @@ describe('a cancelled gift voucher and the money', () => {
     const sold = new Date(at(dayAhead(-3), 12));
     await ctx.prisma.giftVoucher.update({ where: { id }, data: { createdAt: sold } });
     await cancelVoucher(id);
-    expect((await till(dayAhead(-3))).vouchersCashGrosze).toBe(5000);
-    expect((await till(dayAhead(0))).vouchersCashGrosze).toBe(-3000);
+    expect(await till(dayAhead(-3))).toMatchObject({
+      vouchersCashGrosze: 5000,
+      movements: [],
+      expectedCashGrosze: 5000,
+    });
+    expect(await till(dayAhead(0))).toMatchObject({
+      vouchersCashGrosze: 0,
+      movements: [{ kind: 'out', amountGrosze: 3000 }],
+      expectedCashGrosze: -3000,
+    });
   });
 
   it('a paid visit cannot give money back to a cancelled voucher', async () => {

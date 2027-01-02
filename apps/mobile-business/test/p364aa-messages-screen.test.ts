@@ -147,7 +147,7 @@ it('retries disabling the last reminder once per double tap and keeps its templa
   expect(write.mock.calls).toEqual(Array(2).fill(['org', 'loc', 3, { rebookReminderDays: 0 }]));
   expect(render().some((p) => p.children === t.error.network)).toBe(false);
   const switches = render().filter((p) => p.onValueChange);
-  expect(switches).toHaveLength(5);
+  expect(switches).toHaveLength(6);
   for (const control of switches) expect(control).toMatchObject({ value: false, disabled: false });
   toggle().onValueChange!(true);
   expect(render().some((p) => p.value === template)).toBe(true);

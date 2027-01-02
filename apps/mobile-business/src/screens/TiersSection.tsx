@@ -16,7 +16,9 @@ import {
 } from './LoyaltyControls';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
-import { MAX_TIERS, tierRows, tiersToSave, type TierRow } from '../tiers';
+import { MAX_TIERS, tierExample, tierRows, tiersToSave, timesText, type TierRow } from '../tiers';
+import { tierWords } from '../tierWords';
+import { TierTimes } from './TierTimes';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
 import { editableRuleRows, type RuleRowChanges } from './BonusRulesSection';
 import type { SalonChoice } from './SalonsScreen';
@@ -40,6 +42,8 @@ function completeTiers(data: LoyaltyTiers) {
 type TiersProps = {
   /** The currencies of the company's branches, when they are known. */
   currencies?: readonly string[];
+  /** The program's general cashback, for the example. */
+  cashback?: number;
   open: boolean;
   onOpen: () => void;
   api: BusinessApi;
@@ -223,8 +227,13 @@ function TiersEditor(props: TiersProps) {
                     ? Math.round(Number(row.threshold.replace(',', '.')) * 100)
                     : Number(row.threshold),
                 );
-            const discount =
-              (Number(row.discountPercent) ? '−' : '') + (row.discountPercent || '0') + '%';
+            const times = row.bonusTenths ?? 10;
+            const discount = [
+              times > 10 && timesText(times),
+              (Number(row.discountPercent) ? '−' : '') + (row.discountPercent || '0') + '%',
+            ]
+              .filter(Boolean)
+              .join(' · ');
             if (!expanded)
               return (
                 <Pressable
@@ -293,6 +302,14 @@ function TiersEditor(props: TiersProps) {
                   onChangeText={(threshold) => editor.change(key, { threshold })}
                   style={styles.input}
                 />
+                <Text style={styles.label}>{tierWords[props.locale].more}</Text>
+                <TierTimes
+                  value={row.bonusTenths ?? 10}
+                  locale={props.locale}
+                  tier={row.name || fill(l.tierName, n)}
+                  disabled={busy}
+                  onChange={(bonusTenths) => editor.change(key, { bonusTenths })}
+                />
                 <Text style={styles.label}>{fill(l.tierDiscount, n)}</Text>
                 <FormField
                   editable={!busy}
@@ -304,6 +321,12 @@ function TiersEditor(props: TiersProps) {
                   keyboardType="number-pad"
                   onChangeText={(discountPercent) => editor.change(key, { discountPercent })}
                   style={styles.input}
+                />
+                <TierCost
+                  locale={props.locale}
+                  currency={salon.currency}
+                  cashback={props.cashback ?? 5}
+                  row={row}
                 />
                 <View style={styles.row}>
                   <Button
@@ -350,6 +373,49 @@ function TiersEditor(props: TiersProps) {
           />
         )}
       </View>
+    </View>
+  );
+}
+
+/** "Wizyta za 220 zł": what the client pays and gets, and what both cost the salon. */
+function TierCost({
+  locale,
+  currency,
+  cashback,
+  row,
+}: {
+  locale: Locale;
+  currency: string;
+  cashback: number;
+  row: TierRow;
+}) {
+  const w = tierWords[locale];
+  const discount = Number(row.discountPercent || 0);
+  if (!Number.isInteger(discount) || discount < 0 || discount > 100) return null;
+  const price = 22_000;
+  const example = tierExample(price, discount, cashback, row.bonusTenths ?? 10);
+  const money = (grosze: number) => loyaltyMoney(grosze / 100, currency, locale);
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={[layout.example, { gap: 6 }]}>
+        <Text style={layout.bold}>{fill(w.visit, { price: money(price) })}</Text>
+        {(
+          [
+            [w.pays, money(example.pays)],
+            [w.earns, money(example.earns)],
+            [
+              w.cost,
+              `${money(example.cost)} · ${fill(w.share, { percent: `${example.percent}%` })}`,
+            ],
+          ] as const
+        ).map(([label, value]) => (
+          <View key={label} style={[layout.row, layout.wrap]}>
+            <Text style={[layout.text, layout.details]}>{label}</Text>
+            <Text style={[layout.bold, { maxWidth: '100%' }]}>{value}</Text>
+          </View>
+        ))}
+      </View>
+      <Text style={layout.muted}>{w.note}</Text>
     </View>
   );
 }

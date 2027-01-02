@@ -33,6 +33,7 @@ import type {
   WaitlistJoined,
 } from '@beauty/api-client';
 import type { components } from '@beauty/api-client';
+import type { ReportReason } from './screens/reportWords';
 import { appLocale, pickLocale } from './i18n';
 import type { alertQuery, OfferQuery, OfferSearch, SearchAlert, Suggestions } from './offers';
 
@@ -109,6 +110,9 @@ export type SpecialistPage = components['schemas']['SpecialistPage'];
 export type NearestTime = components['schemas']['PublicNearestTime'];
 export type TimeAlternatives = components['schemas']['TimeAlternatives'];
 export type ShopList = components['schemas']['PublicShopList'];
+export type MarketHome = components['schemas']['MarketHome'];
+export type MasterPicks = components['schemas']['MasterPicks'];
+export type MyCosmetics = components['schemas']['MyCosmetics'];
 export type ShopProduct = components['schemas']['PublicShopProduct'];
 export type ShopOffer = ShopProduct['offers'][number];
 /** Task A20L: the signed-in client's Market basket and the order made from it. */
@@ -159,6 +163,19 @@ export const MAX_WISH_PHOTOS = 3;
 
 /** The catalogue shows this many salons at a time (the API allows up to 50). */
 export const PAGE_SIZE = 20;
+
+export type InvibWork = components['schemas']['InvibWork'];
+export type InvibFeed = components['schemas']['InvibFeed'];
+export type InvibPicture = InvibFeed['items'][number];
+export type InvibStyle = components['schemas']['InvibStyles']['styles'][number];
+export type ClientInvibWorks = components['schemas']['ClientInvibWorks'];
+export type InvibFeedQuery = {
+  style?: string;
+  city?: string;
+  latitude?: number;
+  longitude?: number;
+  radiusKm?: number;
+};
 
 /** The web booking page of a salon (the app books inside itself; this is for sharing). */
 export function bookingUrl(webUrl: string, locale: Locale, slug: string): string {
@@ -254,6 +271,21 @@ export function parseEmail(input: string): string | null {
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
 type JsonBody = Record<string, unknown> & { locale?: Locale };
+/** What the Market catalogue is asked for; the filters and the order work on all its pages. */
+export type ShopQuery = {
+  q?: string;
+  category?: ShopCategory;
+  page?: number;
+  /** 'start', or the mark of the next page. */
+  cursor?: string;
+  pageSize?: number;
+  sort?: 'priceAsc' | 'priceDesc';
+  brand?: string;
+  salon?: string;
+  available?: boolean;
+  minPriceGrosze?: number;
+  maxPriceGrosze?: number;
+};
 type MarketRead = { country?: string; signal: AbortSignal };
 type PublicReadOptions = { locale: Locale; signal?: AbortSignal; refresh?: boolean };
 const PUBLIC_CACHE_TTL_MS = 30_000;
@@ -559,6 +591,25 @@ export class ClientApi {
       `/v1/client/appointments/${encodeURIComponent(id)}/products`,
       { productId, quantity, ...options },
     );
+  }
+
+  /** What the specialist of this visit recommended and still can be bought. */
+  masterPicks(id: string): Promise<MasterPicks> {
+    return this.authed<MasterPicks>(
+      'GET',
+      `/v1/client/appointments/${encodeURIComponent(id)}/products/picks`,
+    );
+  }
+
+  /** N62: used at my visits, recommended by my specialist and bought by me, each on its own. */
+  myCosmetics(country?: string, signal?: AbortSignal): Promise<MyCosmetics> {
+    const query = country ? '?country=' + encodeURIComponent(country) : '';
+    return this.authed<MyCosmetics>('GET', '/v1/client/cosmetics' + query, undefined, {}, signal);
+  }
+
+  /** N65: the reminder to buy a product again, on or off. */
+  buyAgainReminders(reminders: boolean): Promise<{ reminders: boolean }> {
+    return this.authed('PUT', '/v1/client/cosmetics/reminders', { reminders });
   }
 
   /** Task Q3 (screen C): products used at my visit, and my next visit in that salon. */
@@ -897,6 +948,7 @@ export class ClientApi {
     wishes?: ClientAppointment['wishes'],
     payNoticeAccepted = false,
     products?: { productId: string; quantity: number }[],
+    invibWorkId?: string,
   ): Promise<BookingConfirmed> {
     const confirmed = await this.call<BookingConfirmed>(
       'POST',
@@ -907,11 +959,16 @@ export class ClientApi {
         signIn: true,
         clientType: 'mobile',
         ...(products ? { products } : {}),
+        ...(invibWorkId ? { invibWorkId } : {}),
         ...(wishes ? { wishes } : {}),
         ...(payNoticeAccepted ? { payNoticeAccepted } : {}),
       },
       undefined,
-      { 'idempotency-key': `confirm-${hold.holdId}-${code}${payNoticeAccepted ? '-notice' : ''}` },
+      {
+        'idempotency-key': `confirm-${hold.holdId}-${code}${payNoticeAccepted ? '-notice' : ''}${
+          invibWorkId ? '-work' : ''
+        }`,
+      },
     );
     const session = confirmed?.session;
     if (session?.token && session.person) await this.keep(session.token, session.person);
@@ -932,6 +989,7 @@ export class ClientApi {
     /** Booked only at this price: another one is answered with PROMO_PRICE_CHANGED. */
     promoCode?: { code: string; expectedTotalGrosze: number },
     products?: { productId: string; quantity: number }[],
+    invibWorkId?: string,
   ): Promise<BookingConfirmed> {
     return this.authed<BookingConfirmed>(
       'POST',
@@ -943,11 +1001,14 @@ export class ClientApi {
         ...(bonusGrosze ? { bonusGrosze } : {}),
         ...(promoCode ? { promoCode } : {}),
         ...(products ? { products } : {}),
+        ...(invibWorkId ? { invibWorkId } : {}),
         ...(wishes ? { wishes } : {}),
         ...(payNoticeAccepted ? { payNoticeAccepted } : {}),
       },
       {
-        'idempotency-key': `confirm-signed-in-${hold.holdId}${payNoticeAccepted ? '-notice' : ''}`,
+        'idempotency-key': `confirm-signed-in-${hold.holdId}${payNoticeAccepted ? '-notice' : ''}${
+          invibWorkId ? '-work' : ''
+        }`,
       },
     );
   }
@@ -1059,13 +1120,20 @@ export class ClientApi {
    * it (cheapest available first). No sign-in. At the launch each is picked up and paid at the
    * salon.
    */
-  shop(
-    query: { q?: string; category?: ShopCategory; page?: number } = {},
-    market?: MarketRead,
-  ): Promise<ShopList> {
-    const params = new URLSearchParams({ page: String(query.page ?? 1), pageSize: '24' });
+  shop(query: ShopQuery = {}, market?: MarketRead): Promise<ShopList> {
+    // The server knows its pages by a mark; a number is for a server that does not give one.
+    const params = new URLSearchParams(
+      query.cursor ? { cursor: query.cursor } : { page: String(query.page ?? 1) },
+    );
+    params.set('pageSize', String(query.pageSize ?? 24));
     if (query.q?.trim()) params.set('q', query.q.trim());
     if (query.category) params.set('category', query.category);
+    if (query.sort) params.set('sort', query.sort);
+    if (query.brand) params.set('brand', query.brand);
+    if (query.salon) params.set('salon', query.salon);
+    if (query.available) params.set('available', 'true');
+    if (query.minPriceGrosze != null) params.set('minPriceGrosze', String(query.minPriceGrosze));
+    if (query.maxPriceGrosze != null) params.set('maxPriceGrosze', String(query.maxPriceGrosze));
     if (market?.country) params.set('country', market.country);
     return this.call<ShopList>(
       'GET',
@@ -1074,6 +1142,24 @@ export class ClientApi {
       market ? (this.token ?? undefined) : undefined,
       {},
       market?.signal,
+    );
+  }
+
+  /** N60: the Market home. Signed in, it also has what is this client's own. */
+  marketHome(
+    query: { country?: string; city?: string; near?: string },
+    signal: AbortSignal,
+  ): Promise<MarketHome> {
+    const params = new URLSearchParams(
+      Object.entries(query).filter((entry): entry is [string, string] => !!entry[1]),
+    );
+    return this.call<MarketHome>(
+      'GET',
+      `/v1/public/shop/home?${params}`,
+      undefined,
+      this.token ?? undefined,
+      {},
+      signal,
     );
   }
 
@@ -1285,6 +1371,57 @@ export class ClientApi {
 
   removeSearchAlert(id: string): Promise<void> {
     return this.authed<void>('DELETE', `/v1/client/search-alerts/${encodeURIComponent(id)}`);
+  }
+
+  /** N24: the ready list of haircuts that have the typed words; `name` in the client's language. */
+  invibStyles(q: string, locale: Locale, signal?: AbortSignal): Promise<{ styles: InvibStyle[] }> {
+    const params = new URLSearchParams({ locale, q });
+    return this.publicRead(`/v1/public/invib/styles?${params.toString()}`, signal);
+  }
+
+  /** N24: photos of works, the newest first; `next` opens the following page. */
+  invibFeed(query: InvibFeedQuery & { cursor?: string }, signal?: AbortSignal): Promise<InvibFeed> {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(query))
+      if (value !== undefined) params.set(key, String(value));
+    return this.publicRead(`/v1/public/invib?${params.toString()}`, signal);
+  }
+
+  /** N24: one work; not found once it is no longer shown. */
+  invibWork(
+    id: string,
+    locale: Locale,
+    near?: { latitude: number; longitude: number } | null,
+  ): Promise<InvibWork> {
+    const params = new URLSearchParams({ locale });
+    if (near) {
+      params.set('latitude', String(near.latitude));
+      params.set('longitude', String(near.longitude));
+    }
+    return this.publicRead(`/v1/public/invib/${encodeURIComponent(id)}?${params.toString()}`);
+  }
+
+  /** N25: photos of my visits that specialists asked to show, the newest request first. */
+  invibRequests(): Promise<ClientInvibWorks> {
+    return this.authed<ClientInvibWorks>('GET', '/v1/client/invib');
+  }
+
+  /** The last answer counts from this moment, also after another one. */
+  answerInvib(id: string, agree: boolean): Promise<void> {
+    return this.authed<void>('PUT', `/v1/client/invib/${encodeURIComponent(id)}/consent`, {
+      agree,
+    });
+  }
+
+  private publicRead<T>(path: string, signal?: AbortSignal): Promise<T> {
+    return this.call<T>('GET', path, undefined, undefined, {}, signal);
+  }
+
+  /** N97: a complaint about a photo or a review; the same one again changes nothing. */
+  report(
+    body: ({ photoId: string } | { reviewId: string }) & { reason: ReportReason; text?: string },
+  ): Promise<void> {
+    return this.authed<void>('POST', '/v1/client/reports', body);
   }
 
   /** Task 51: the signed-in client's waiting lists in every salon, soonest day first. */
