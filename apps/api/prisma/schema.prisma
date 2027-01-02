@@ -800,6 +800,9 @@ model Location {
   askNote                     Boolean           @default(true) @map("ask_note")
   /// Languages the salon speaks with clients, in the order chosen by the salon.
   languages                   Language[]        @default([])
+  /// The salon's brand colour on its page and in the booking, one of BRAND_COLORS ("#A72B61");
+  /// null = black, as without a brand colour.
+  brandColor                  String?           @map("brand_color")
   /// Shown on the booking page under the salon name: what the salon is about.
   description                 String?
   /// Booking terms (regulamin) in Markdown, written by the salon. Required to switch online booking on.

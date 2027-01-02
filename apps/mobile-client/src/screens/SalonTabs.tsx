@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { colors, Pressable } from '../ui';
 import { tabs, type Tab } from './salonSections';
+import { themedStyles, useBranded } from '../theme';
 
 export function SalonTabs({
   active,
@@ -16,6 +17,7 @@ export function SalonTabs({
   onSelect: (tab: Tab) => void;
   onLayout: (event: LayoutChangeEvent) => void;
 }) {
+  const styles = useBranded(sheet);
   const large = useLargeText();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [width, setWidth] = useState(0);
@@ -84,7 +86,7 @@ export function SalonTabs({
   );
 }
 
-const styles = StyleSheet.create({
+const sheet = themedStyles(() => ({
   header: { backgroundColor: colors.card, paddingHorizontal: 12, paddingBottom: 8, paddingTop: 4 },
   track: {
     backgroundColor: colors.soft,
@@ -104,9 +106,9 @@ const styles = StyleSheet.create({
     top: 4,
     bottom: 4,
     borderRadius: 10,
-    backgroundColor: colors.card,
+    backgroundColor: colors.segment,
     boxShadow: '0px 1px 3px rgba(0,0,0,0.14)',
   },
   label: { lineHeight: 21, fontSize: 15, fontWeight: '500', color: colors.muted, flexShrink: 0 },
-  active: { fontWeight: '700', color: colors.ink },
-});
+  active: { fontWeight: '700', color: colors.onSegment },
+}));

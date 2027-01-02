@@ -26,7 +26,6 @@ import {
   Linking,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   useWindowDimensions,
   View,
@@ -76,6 +75,7 @@ import { SalonMap } from '../SalonMap';
 import { hasCoordinates } from '../location';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { formatPhone } from '../phone';
+import { accentFill, themedStyles, useBranded } from '../theme';
 
 function hasText(value: unknown): boolean {
   return typeof value === 'string' && value.trim().length > 0;
@@ -107,6 +107,7 @@ export function SalonScreen(props: {
   /** Task 402: the salon's page opened — for "Ostatnio oglądane". */
   onViewed?: (salon: { slug: string; name: string }) => void;
 }) {
+  const styles = useBranded(sheet);
   const large = useLargeText();
   const body = large ? styles.largeBody : styles.body;
   const { api, t, locale, signedIn, onFavoriteChanged } = props;
@@ -509,7 +510,11 @@ export function SalonScreen(props: {
             {!!favoriteError && saved === null && (
               <Button label={t.retry} onPress={() => setFavoriteAttempt((n) => n + 1)} />
             )}
-            {!!shareInfo && shareFromHeader && <Text role="status">{shareInfo}</Text>}
+            {!!shareInfo && shareFromHeader && (
+              <Text style={{ color: colors.plain }} role="status">
+                {shareInfo}
+              </Text>
+            )}
           </View>
         </View>
         <SalonTabs
@@ -826,6 +831,7 @@ function SalonHours({
   t: Dictionary;
   locale: Locale;
 }) {
+  const styles = useBranded(sheet);
   const large = useLargeText();
   const body = large ? styles.largeBody : styles.body;
   return (
@@ -851,6 +857,7 @@ function SalonStatus({
   t: Dictionary;
   locale: Locale;
 }) {
+  const styles = useBranded(sheet);
   // Task 362: "Otwarte · do 20:00" — refreshed every minute while the page is open.
   const large = useLargeText();
   const minute = useCurrentMinute();
@@ -877,6 +884,7 @@ export function SalonGallery({
   salon: Pick<PublicLocation, 'name' | 'photos'>;
   unavailable?: string;
 }) {
+  const styles = useBranded(sheet);
   const window = useWindowDimensions();
   const [width, setWidth] = useState(window.width);
   const [index, setIndex] = useState(0);
@@ -922,6 +930,7 @@ export function SalonGallery({
 }
 
 function Section(props: { title: string; children: ReactNode }) {
+  const styles = useBranded(sheet);
   return (
     <Card>
       <Text role="heading" aria-level={2} style={styles.section}>
@@ -932,7 +941,7 @@ function Section(props: { title: string; children: ReactNode }) {
   );
 }
 
-const styles = StyleSheet.create({
+const sheet = themedStyles(() => ({
   voucher: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -942,9 +951,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 16,
     borderRadius: 16,
-    backgroundColor: colors.ink,
+    ...accentFill(),
   },
-  voucherText: { flexShrink: 1, color: colors.card, fontSize: 16, fontWeight: '700' },
+  voucherText: { flexShrink: 1, color: colors.onAccent, fontSize: 16, fontWeight: '700' },
   stack: { flexDirection: 'column', alignItems: 'stretch' },
   actions: {
     position: 'absolute',
@@ -955,7 +964,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   saved: {
-    backgroundColor: 'white',
+    backgroundColor: colors.card,
     borderRadius: 22,
     paddingHorizontal: 12,
     alignItems: 'center',
@@ -966,7 +975,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'white',
+    backgroundColor: colors.card,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -975,14 +984,14 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 22,
     right: 14,
-    backgroundColor: colors.ink,
-    color: 'white',
+    backgroundColor: colors.hero,
+    color: colors.onHero,
     borderRadius: 12,
     paddingHorizontal: 9,
     paddingVertical: 3,
   },
   header: {
-    backgroundColor: 'white',
+    backgroundColor: colors.card,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     marginTop: -12,
@@ -1007,7 +1016,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   footer: {
-    backgroundColor: 'white',
+    backgroundColor: colors.card,
     borderTopColor: colors.line,
     borderTopWidth: 1,
     paddingHorizontal: 16,
@@ -1030,7 +1039,7 @@ const styles = StyleSheet.create({
   largeText: { color: colors.muted, fontSize: 15 },
   body: { color: colors.ink, fontSize: 15, lineHeight: 21 },
   section: { color: colors.ink, fontSize: 17, fontWeight: '700' },
-  group: { color: colors.accent, fontSize: 13, fontWeight: '700', letterSpacing: 1, marginTop: 4 },
+  group: { color: colors.ink, fontSize: 13, fontWeight: '700', letterSpacing: 1, marginTop: 4 },
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 },
   person: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   ratingBadge: {
@@ -1044,4 +1053,4 @@ const styles = StyleSheet.create({
   avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.line },
   initial: { alignItems: 'center', justifyContent: 'center' },
   initialText: { color: colors.ink, fontSize: 18, fontWeight: '700' },
-});
+}));

@@ -11,6 +11,7 @@ import { oneDecimal } from '../../salonReviews';
 import { colors, Pressable } from '../../ui';
 import { favoriteLabel } from '../clientAccessibility';
 import { reviewCount } from '../homeWords';
+import { themedStyles } from '../../theme';
 
 export function HomeSalonCard(props: {
   salon: RecentSalon;
@@ -183,7 +184,7 @@ function SalonPhoto({ photo, children }: { photo: string; children: ReactNode })
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   card: { gap: 4, alignItems: 'stretch' },
   cover: {
     width: '100%',
@@ -247,4 +248,4 @@ const styles = StyleSheet.create({
   name: { flex: 1, minWidth: 0, fontWeight: '700', fontSize: 17, color: colors.ink },
   score: { fontWeight: '600', color: colors.ink },
   detail: { color: colors.muted, fontSize: 14 },
-});
+}));

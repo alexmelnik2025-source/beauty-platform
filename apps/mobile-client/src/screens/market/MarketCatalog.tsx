@@ -5,7 +5,6 @@ import {
   ActivityIndicator,
   FlatList,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   useWindowDimensions,
@@ -34,6 +33,7 @@ import {
 } from './catalog';
 import { FilterScreen } from './FilterScreen';
 import { Heart, ProductCard, ProductPhoto } from './ProductCard';
+import { themedStyles, useTheme } from '../../theme';
 
 export const initialCatalog = {
   query: '',
@@ -84,6 +84,7 @@ const CatalogCard = memo(function CatalogCard({
   showSalon: boolean;
   actions: { current: Pick<CatalogProps, 'onOpen' | 'onSave' | 'onToggle'> };
 }) {
+  useTheme();
   return (
     <ProductCard
       product={product}
@@ -283,7 +284,7 @@ export function MarketCatalog(props: CatalogProps) {
                   onPress={reset}
                   style={styles.target}
                 >
-                  <Text style={{ color: colors.card, fontSize: 26 }}>‹</Text>
+                  <Text style={{ color: colors.white, fontSize: 26 }}>‹</Text>
                 </Pressable>
               ) : home ? (
                 <MarketRootMark back={props.onBack} />
@@ -293,7 +294,7 @@ export function MarketCatalog(props: CatalogProps) {
               <Text
                 role="heading"
                 aria-level={1}
-                style={[styles.title, category && { color: colors.card }]}
+                style={[styles.title, category && { color: colors.white }]}
               >
                 {category ? t.shop.categories[category] : savedOnly ? words.saved : labels.title}
               </Text>
@@ -366,7 +367,7 @@ export function MarketCatalog(props: CatalogProps) {
                     onPress={choose}
                     style={[styles.collection, large && { maxWidth: availableWidth }]}
                   >
-                    <View style={[styles.circle, !c && { backgroundColor: colors.ink }]}>
+                    <View style={[styles.circle, !c && { backgroundColor: colors.accent }]}>
                       {photo ? (
                         <ProductPhoto id={photo} />
                       ) : c ? (
@@ -496,7 +497,7 @@ export function MarketCatalog(props: CatalogProps) {
 // Inside the rows, never a `gap` of the list: when the end of the drawn area falls between two
 // rows, the list finds no row there and draws every product at once.
 const GAP = 18;
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   page: { flex: 1, backgroundColor: colors.card },
   screen: { padding: 16, paddingBottom: 48 },
   row: { gap: 10, paddingTop: GAP },
@@ -528,7 +529,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.ink,
   },
-  lens: { width: 14, height: 14, borderWidth: 1.6, borderRadius: 8 },
+  lens: { width: 14, height: 14, borderWidth: 1.6, borderRadius: 8, borderColor: colors.plain },
   handle: {
     position: 'absolute',
     width: 7,
@@ -540,7 +541,14 @@ const styles = StyleSheet.create({
   },
   target: { alignItems: 'center', justifyContent: 'center' },
   cart: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  bag: { width: 18, height: 18, borderWidth: 1.5, borderRadius: 3, marginTop: 4 },
+  bag: {
+    width: 18,
+    height: 18,
+    borderWidth: 1.5,
+    borderRadius: 3,
+    marginTop: 4,
+    borderColor: colors.plain,
+  },
   loop: {
     position: 'absolute',
     top: -7,
@@ -548,6 +556,7 @@ const styles = StyleSheet.create({
     width: 9,
     height: 6,
     borderWidth: 1.5,
+    borderColor: colors.plain,
     borderBottomWidth: 0,
     borderTopLeftRadius: 6,
     borderTopRightRadius: 6,
@@ -557,12 +566,12 @@ const styles = StyleSheet.create({
     top: -3,
     right: 0,
     borderRadius: 16,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
     minWidth: 18,
     paddingHorizontal: 4,
     paddingVertical: 1,
   },
-  badgeText: { fontSize: 12, color: colors.card, fontWeight: '700', textAlign: 'center' },
+  badgeText: { fontSize: 12, color: colors.onAccent, fontWeight: '700', textAlign: 'center' },
   collection: {
     minWidth: 70,
     maxWidth: 140,
@@ -571,7 +580,7 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   squares: { width: 20, flexDirection: 'row', flexWrap: 'wrap', gap: 2 },
-  square: { width: 9, height: 9, backgroundColor: colors.card },
+  square: { width: 9, height: 9, backgroundColor: colors.onAccent },
   circle: {
     width: 62,
     height: 62,
@@ -583,7 +592,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
   },
-  letter: { fontSize: 23, fontWeight: '700' },
+  letter: { color: colors.plain, fontSize: 23, fontWeight: '700' },
   collectionLabel: { fontSize: 14, textAlign: 'center', color: colors.ink },
   filters: {
     width: 44,
@@ -596,4 +605,4 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   count: { fontSize: 15, color: colors.muted },
-});
+}));

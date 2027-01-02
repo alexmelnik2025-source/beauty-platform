@@ -14,7 +14,7 @@ import {
   type ComponentRef,
   type ReactNode,
 } from 'react';
-import { BackHandler, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Linking, Platform, ScrollView, Text, View } from 'react-native';
 import {
   addDays,
   ApiError,
@@ -106,6 +106,7 @@ import { isPromoError } from './booking/promoWords';
 import { useHoldPromo } from './booking/useHoldPromo';
 import { WaitlistPanel } from './WaitlistPanel';
 import { clockText } from '../us';
+import { accentFill, themedStyles, useBranded } from '../theme';
 
 /** A booking error in the client's words (the same texts as the web booking page). */
 function bookingErrorText(error: unknown, t: Dictionary): string {
@@ -285,6 +286,7 @@ const BookingDay = memo(function BookingDay({
   busy: boolean;
   onSelect: (date: string) => void;
 }) {
+  const styles = useBranded(sheet);
   const chip = dayChip(date, locale);
   return (
     <Pressable
@@ -317,6 +319,7 @@ export function BookingScreen(props: {
   /** The booked visit is new or changed: the list of visits must be read again. */
   onChanged: () => void;
 }) {
+  const styles = useBranded(sheet);
   const { api, t, locale, salon } = props;
   const b = t.book;
   const [start] = useState(() => bookingStart(salon, props.preset));
@@ -1568,7 +1571,7 @@ export function BookingScreen(props: {
               <Button label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
             </View>
           ) : (
-            <Text>{t.loading}</Text>
+            <Text style={{ color: colors.plain }}>{t.loading}</Text>
           )
         ) : null}
         {(step === 'details' || step === 'summary') && ready && hold && !currentNotice ? (
@@ -1819,6 +1822,7 @@ export function BookingScreen(props: {
 }
 
 function HoldCountdown({ expiresAt, label }: { expiresAt: string; label: string }) {
+  const styles = useBranded(sheet);
   const [time, setTime] = useState(() => countdown(expiresAt));
   useEffect(() => {
     const timer = setInterval(() => {
@@ -1847,6 +1851,7 @@ function GuestCard({
   busy: boolean;
   onEdit: () => void;
 }) {
+  const styles = useBranded(sheet);
   return (
     <Card>
       <View style={styles.guestRow}>
@@ -1920,6 +1925,7 @@ function Choice(props: {
   right?: string;
   onPress: () => void;
 }) {
+  const styles = useBranded(sheet);
   return (
     <Pressable
       accessibilityRole="button"
@@ -1955,6 +1961,7 @@ function Field(props: {
   onInvalidLayout?: (y: number) => void;
   children: ReactNode;
 }) {
+  const styles = useBranded(sheet);
   return (
     <View
       style={{ gap: 6 }}
@@ -1974,6 +1981,7 @@ function Check(props: {
   disabled: boolean;
   onChange: (v: boolean) => void;
 }) {
+  const styles = useBranded(sheet);
   return (
     <>
       <Pressable
@@ -2008,7 +2016,7 @@ function Check(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const sheet = themedStyles(() => ({
   guestEdit: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' },
   editCircle: {
     width: 38,
@@ -2042,18 +2050,18 @@ const styles = StyleSheet.create({
     width: 46,
     height: 46,
     borderRadius: 23,
-    backgroundColor: colors.ink,
+    ...accentFill(),
     alignItems: 'center',
     justifyContent: 'center',
   },
-  guestInitials: { fontWeight: '800', color: colors.card, fontSize: 17 },
+  guestInitials: { fontWeight: '800', color: colors.onAccent, fontSize: 17 },
   guestName: { fontWeight: '700', color: colors.ink, fontSize: 18 },
   screen: { padding: 20, gap: 14 },
   section: { color: colors.ink, fontSize: 18, fontWeight: '700' },
   qrStaff: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
   qrStaffText: { maxWidth: '100%', color: colors.ink, fontSize: 16 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  group: { color: colors.accent, fontSize: 13, fontWeight: '700', letterSpacing: 1, marginTop: 4 },
+  group: { color: colors.ink, fontSize: 13, fontWeight: '700', letterSpacing: 1, marginTop: 4 },
   text: { color: colors.ink, fontSize: 15, lineHeight: 21 },
   strong: { color: colors.ink, fontSize: 16, fontWeight: '600' },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
@@ -2085,10 +2093,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.card,
   },
-  dayChipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  dayChipOn: { backgroundColor: colors.accent, borderColor: colors.accentEdge },
   dayWeek: { fontSize: 12, color: colors.muted, textTransform: 'capitalize' },
   dayNumber: { fontSize: 18, fontWeight: '700', color: colors.ink },
-  onText: { color: colors.card },
+  onText: { color: colors.onAccent },
   input: {
     // Leave room for fractional scroll offsets when the keyboard shrinks the viewport.
     ...(Platform.OS === 'web' && { scrollMarginBlock: 8 }),
@@ -2113,6 +2121,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 1,
   },
-  boxOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  boxMark: { color: colors.card, fontSize: 14, fontWeight: '700' },
-});
+  boxOn: { backgroundColor: colors.accent, borderColor: colors.accentEdge },
+  boxMark: { color: colors.onAccent, fontSize: 14, fontWeight: '700' },
+}));

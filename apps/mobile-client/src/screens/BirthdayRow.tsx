@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { ClientApi, Locale } from '../api';
 import {
   birthdayFields,
@@ -15,6 +15,7 @@ import { withNetworkTimeout } from '../withNetworkTimeout';
 import { birthdayWords } from './birthdayWords';
 import { wrapText } from './profile/text';
 import { useLargeText } from './useLargeText';
+import { themedStyles, useTheme } from '../theme';
 
 /**
  * "Mój dzień urodzin" (owner 26.12.2026): one row in "Moje bonusy", for all salons — the client
@@ -29,6 +30,7 @@ type BirthdayRowProps = {
 };
 
 export const BirthdayRow = memo(function BirthdayRow(props: BirthdayRowProps) {
+  useTheme();
   return <BirthdayEditor key={props.person.id} {...props} />;
 });
 
@@ -200,7 +202,7 @@ function BirthdayEditor(props: BirthdayRowProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
   title: { ...wrapText, fontSize: 17, fontWeight: '700', color: colors.ink },
   muted: { ...wrapText, color: colors.muted, fontSize: 14, lineHeight: 20 },
@@ -218,4 +220,4 @@ const styles = StyleSheet.create({
     fontSize: 17,
     color: colors.ink,
   },
-});
+}));

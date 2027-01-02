@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { ClientApi, Locale } from '../api';
 import type { Dictionary } from '../i18n';
 import { marketPrice, salonCards } from '../shop';
@@ -7,6 +7,7 @@ import { Button, colors, Pressable, useProductSurface } from '../ui';
 import { OldPrice } from './market/OldPrice';
 import { ProductName, ProductPhoto } from './market/ProductCard';
 import { useLargeText } from './useLargeText';
+import { themedStyles } from '../theme';
 
 /** The salon page goes on below the shop, so a long list opens only when asked. */
 const FIRST = 6;
@@ -72,7 +73,7 @@ export function SalonShop({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 },
   card: { width: '48%', gap: 3, justifyContent: 'flex-start' },
   photo: {
@@ -84,4 +85,4 @@ const styles = StyleSheet.create({
   },
   price: { fontSize: 16, color: colors.ink },
   small: { fontSize: 14, color: colors.muted },
-});
+}));

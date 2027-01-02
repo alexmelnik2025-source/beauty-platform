@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { ClientApi, ClientLoyaltyCard, Locale } from '../api';
 import { useSingleTap } from './profile/useSingleTap';
 import { tierText } from '../bonus';
@@ -7,6 +7,7 @@ import type { Dictionary } from '../i18n';
 import { TierBadge } from '../TierBadge';
 import { colors, Pressable } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
+import { themedStyles } from '../theme';
 
 export function SalonTierRow({
   large,
@@ -78,7 +79,7 @@ export function SalonTierRow({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -92,4 +93,4 @@ const styles = StyleSheet.create({
   title: { fontSize: 14, fontWeight: '700', color: colors.ink },
   detail: { fontSize: 13, color: colors.muted },
   arrow: { fontSize: 20, color: colors.muted },
-});
+}));

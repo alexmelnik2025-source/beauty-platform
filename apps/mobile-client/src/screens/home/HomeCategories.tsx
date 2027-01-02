@@ -1,10 +1,11 @@
 import { useLargeText } from '../useLargeText';
 import { memo, useRef } from 'react';
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import type { Specialty } from '../../api';
 import type { Dictionary } from '../../i18n';
 import { colors, Pressable } from '../../ui';
 import { HomeIcon } from './HomeIcon';
+import { themedStyles, useTheme } from '../../theme';
 
 const rows = [
   ['all', 'barber', 'hairdresser', 'nails'],
@@ -18,6 +19,7 @@ export const HomeCategories = memo(function HomeCategories({
   t: Dictionary;
   onSearch: (specialty?: Specialty) => void;
 }) {
+  useTheme();
   const { width, fontScale } = useWindowDimensions();
   const large = useLargeText() || fontScale >= 1.5;
   const lastPress = useRef<{ kind: string; time: number } | null>(null);
@@ -70,7 +72,7 @@ export const HomeCategories = memo(function HomeCategories({
     </ScrollView>
   );
 });
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   grid: { flexDirection: 'column', gap: 12 },
   row: { flexDirection: 'row', gap: 8 },
   tile: { alignItems: 'center', gap: 6 },
@@ -89,4 +91,4 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '500',
   },
-});
+}));

@@ -49,6 +49,7 @@ import {
 } from '../visitQuantity';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { clockText } from '../us';
+import { themedStyles, useTheme } from '../theme';
 
 // Keep the last successful list on screen if a refresh fails.
 export function useVisitProductList<T>(
@@ -233,6 +234,7 @@ type Props = {
   onTotal?: (grosze: number) => void;
 };
 export const VisitProductsCard = memo(function VisitProductsCard(props: Props) {
+  useTheme();
   return <VisitProductsContent key={props.visitId} {...props} />;
 });
 
@@ -263,7 +265,12 @@ function VisitProductsContent(props: Props) {
           </Text>
         )) ?? null
     );
-  if (!data && !feedback && props.showEmpty) return <Text role="status">{t.loading}</Text>;
+  if (!data && !feedback && props.showEmpty)
+    return (
+      <Text style={{ color: colors.plain }} role="status">
+        {t.loading}
+      </Text>
+    );
   if (!data)
     return (
       feedback && (
@@ -277,7 +284,11 @@ function VisitProductsContent(props: Props) {
     );
   const reserved = visitRows(data.reservations);
   if (reserved.length === 0 && (!data.canChange || data.available.length === 0))
-    return props.showEmpty ? <Text role="status">{visitProductsWords[locale].empty}</Text> : null;
+    return props.showEmpty ? (
+      <Text style={{ color: colors.plain }} role="status">
+        {visitProductsWords[locale].empty}
+      </Text>
+    ) : null;
   const reservedStatus = props.completed ? s.statusPickup : s.statusReserved;
   const money = (n: number) => formatPrice(n, data.currency, locale);
 
@@ -794,7 +805,7 @@ export function CompletedVisitProducts({
             </View>
             {p.description ? <Text style={styles.muted}>{p.description}</Text> : null}
             {p.pickupStatus ? (
-              <Text role="status">
+              <Text style={{ color: colors.plain }} role="status">
                 {p.pickupStatus === 'handed' ? s.statusHanded : s.pickupOrdered}
               </Text>
             ) : (
@@ -810,7 +821,7 @@ export function CompletedVisitProducts({
               />
             )}
             {p.reservedForNext ? (
-              <Text role="status">
+              <Text style={{ color: colors.plain }} role="status">
                 {next
                   ? fill(s.savedForNext, {
                       when: `${clockText(next.time, locale, timeZone)} · ${formatDay(next.date, locale, timeZone)}`,
@@ -890,6 +901,7 @@ const ProductDetails = memo(function ProductDetails({
   available?: boolean;
   status: string;
 }) {
+  useTheme();
   const large = useLargeText();
   const price = formatPrice(amount, currency, locale);
   return (
@@ -924,7 +936,7 @@ const ProductDetails = memo(function ProductDetails({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.38)' },
   sheet: {
     height: '93%',
@@ -948,6 +960,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     width: 32,
     lineHeight: 32,
+    color: colors.plain,
     fontSize: 19,
     backgroundColor: colors.background,
     borderRadius: 16,
@@ -997,7 +1010,7 @@ const styles = StyleSheet.create({
   },
   image: {
     height: 112,
-    backgroundColor: colors.card,
+    backgroundColor: colors.photoSurface,
     borderRadius: 12,
     overflow: 'hidden',
     marginBottom: 4,
@@ -1010,12 +1023,18 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: colors.background,
   },
-  selected: { backgroundColor: colors.ink },
+  selected: { backgroundColor: colors.accent },
   full: { flex: 1 },
   dim: { opacity: 0.45 },
-  sign: { fontSize: 22, color: colors.card },
+  sign: { fontSize: 22, color: colors.onAccent },
   dark: { color: colors.ink },
-  quantity: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.card },
+  quantity: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 17,
+    fontWeight: '700',
+    color: colors.onAccent,
+  },
   tileName: { fontSize: 14, fontWeight: '600', color: colors.ink },
   details: { fontSize: 13, color: colors.muted },
   tilePrice: { fontSize: 16, fontWeight: '700', color: colors.ink, marginTop: 'auto' },
@@ -1061,4 +1080,4 @@ const styles = StyleSheet.create({
   name: { fontSize: 15, fontWeight: '600', color: colors.ink },
   price: { fontSize: 15, color: colors.ink },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-});
+}));

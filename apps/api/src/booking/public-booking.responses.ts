@@ -1,4 +1,5 @@
 import { promoSnapshot } from './promo.schemas';
+import { brandColorField } from '../common/brand-color';
 import { visitWishesSchema, wishQuestionsSchema } from './visit-wishes';
 import { z } from 'zod';
 import { appointmentStatusSchema } from '../common/enums.schemas';
@@ -83,6 +84,7 @@ export const publicAppointmentSchema = responseSchema(
         postalCode: z.string(),
         state: z.string().nullable().describe('"TX" in the USA, null elsewhere'),
         phone: z.string().nullable(),
+        brandColor: brandColorField,
       }),
       changeableUntil: z.string().describe('Until when the client can still move or cancel online'),
       canChange: z.boolean(),

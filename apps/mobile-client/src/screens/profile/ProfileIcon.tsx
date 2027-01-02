@@ -8,9 +8,11 @@ import language from './language.png';
 import summary from './summary.png';
 import download from './download.png';
 import consents from './consents.png';
+import { useTheme } from '../../theme';
 
 const icons = { bonuses, favorites, language, summary, download, consents };
 export const ProfileIcon = memo(function ProfileIcon({ name }: { name: keyof typeof icons }) {
+  useTheme();
   const large = useLargeText();
   return (
     <View

@@ -17,7 +17,6 @@ import {
   Platform,
   ScrollView,
   SafeAreaView,
-  StyleSheet,
   Text,
   View,
   ActivityIndicator,
@@ -64,6 +63,7 @@ import { marketWords, productCount } from './marketWords';
 import { SignInForm } from './SignInScreen';
 import { useLargeText } from './useLargeText';
 import { useAnnounceSelection } from './booking/useAnnounceSelection';
+import { themedStyles } from '../theme';
 
 const Sheet = Platform.OS === 'ios' ? SafeAreaView : View;
 
@@ -289,7 +289,7 @@ export function CartPickup(props: CartProps) {
                 style={styles.close}
                 onPress={close}
               >
-                <Text allowFontScaling={false} style={{ fontSize: 24 }}>
+                <Text allowFontScaling={false} style={{ color: colors.plain, fontSize: 24 }}>
                   ×
                 </Text>
               </Pressable>
@@ -352,7 +352,7 @@ export function CartPickup(props: CartProps) {
                 )}
                 {!!shared?.notice && <ErrorText>{noticeText(shared.notice, locale, t)}</ErrorText>}
                 {!!shared?.skipped.length && (
-                  <Text role="status">
+                  <Text style={{ color: colors.plain }} role="status">
                     {fill(parts.skipped, { names: skippedNames(shared.skipped, items, locale) })}
                   </Text>
                 )}
@@ -360,7 +360,7 @@ export function CartPickup(props: CartProps) {
                 {waiting.length > 0 && (
                   <Card>
                     {waiting.map((row) => (
-                      <Text key={row.id}>
+                      <Text style={{ color: colors.plain }} key={row.id}>
                         {sizeName(row.name, row.offers[0]!)} × {basket.get(row.id)}
                       </Text>
                     ))}
@@ -559,7 +559,7 @@ function Seller(
         {!hold && <ErrorText>{addressWords[locale].unavailableItems}</ErrorText>}
         {group.map((item) => (
           <View key={item.id} style={styles.item}>
-            <Text>
+            <Text style={{ color: colors.plain }}>
               {sizeName(item.name, item.offers[0]!)} × {basket.get(item.id)}
             </Text>
             <Button
@@ -673,7 +673,7 @@ function Seller(
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   hidden: { display: 'none' },
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.3)' },
   sheet: {
@@ -714,6 +714,6 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   tab: { justifyContent: 'center', paddingHorizontal: 6, paddingVertical: 6 },
-  active: { backgroundColor: colors.card, borderRadius: 12 },
-  tabLabel: { fontWeight: '600', textAlign: 'center', fontSize: 15, color: '#555555' },
-});
+  active: { backgroundColor: colors.segment, borderRadius: 12 },
+  tabLabel: { fontWeight: '600', textAlign: 'center', fontSize: 15, color: colors.segmentMuted },
+}));

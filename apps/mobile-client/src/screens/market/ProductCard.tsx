@@ -8,6 +8,7 @@ import { fill, type Dictionary } from '../../i18n';
 import { marketText } from '../../shop';
 import { colors, Pressable, useProductSurface } from '../../ui';
 import { marketWords } from '../marketWords';
+import { themedStyles } from '../../theme';
 
 const sizeWords: Record<Locale, string> = {
   pl: 'Wybierz pojemność',
@@ -216,7 +217,7 @@ export function ProductCard({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   placeholder: { backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' },
   cap: { width: 10, height: 5, borderRadius: 1, backgroundColor: colors.muted },
   bottle: { width: 20, height: 26, borderRadius: 5, borderWidth: 2, borderColor: colors.muted },
@@ -241,13 +242,13 @@ const styles = StyleSheet.create({
     minWidth: 34,
     minHeight: 34,
     borderRadius: 17,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  symbol: { fontSize: 24, lineHeight: 28, color: colors.card },
+  symbol: { fontSize: 24, lineHeight: 28, color: colors.onAccent },
   type: { fontSize: 14, lineHeight: 17, color: colors.muted },
   name: { fontSize: 16, color: colors.ink, fontWeight: '700' },
   price: { fontSize: 16, color: colors.ink },
   small: { fontSize: 14, color: colors.muted },
-});
+}));

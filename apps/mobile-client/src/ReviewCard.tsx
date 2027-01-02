@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useId, useRef, useState, type ComponentRef } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { ApiError, type ClientApi, type Locale, type VisitReview } from './api';
 import { formFailure, isNetworkError, validationField, type FormFailure } from './errors';
 import { formatInstant } from './format';
@@ -9,6 +9,7 @@ import { reviewFieldError } from './salonReviews';
 import { recentReads } from './shop';
 import { withNetworkTimeout } from './withNetworkTimeout';
 import { Button, colors, FieldInput } from './ui';
+import { themedStyles, useTheme } from './theme';
 
 const visitReviews = recentReads<VisitReview>();
 const saving = new WeakMap<ClientApi, Map<string, Promise<VisitReview>>>();
@@ -48,6 +49,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
   timeZone?: string;
   onSessionEnded?: () => void;
 }) {
+  useTheme();
   const { api, t, locale, visitId, onSessionEnded } = props;
   const r = t.review;
   const [state, setState] = useState<VisitReview | null>(null);
@@ -276,6 +278,7 @@ const RatingPicker = memo(function RatingPicker({
   r: Dictionary['review'];
   chooseRating: (rating: number) => void;
 }) {
+  useTheme();
   const stars = useRef<(ComponentRef<typeof Pressable> | null)[]>([]);
   useEffect(() => {
     if (errorId && !busy) stars.current[(rating || 1) - 1]?.focus();
@@ -322,7 +325,7 @@ const RatingPicker = memo(function RatingPicker({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   box: {
     gap: 10,
     padding: 16,
@@ -345,13 +348,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
   },
-  selected: { backgroundColor: colors.ink, borderColor: colors.ink },
-  selectedText: { color: colors.card },
+  selected: { backgroundColor: colors.accent, borderColor: colors.accentEdge },
+  selectedText: { color: colors.onAccent },
   stars: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   starButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   star: { fontSize: 32, color: colors.muted },
-  starOn: { color: colors.accent },
-  given: { fontSize: 22, color: colors.accent, letterSpacing: 2 },
+  starOn: { color: colors.ink },
+  given: { fontSize: 22, color: colors.ink, letterSpacing: 2 },
   off: { color: colors.muted },
   text: { fontSize: 15, color: colors.ink, lineHeight: 21 },
   muted: { color: colors.muted, fontSize: 13 },
@@ -374,4 +377,4 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlignVertical: 'top',
   },
-});
+}));

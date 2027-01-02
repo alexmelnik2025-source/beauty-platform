@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, ScrollView, Text, View } from 'react-native';
 import {
   ApiError,
   type ClientApi,
@@ -18,6 +18,7 @@ import { wrapText } from '../profile/text';
 import { waysToPay, buyWords } from './buyWords';
 import { GiftCard, voucherExpiry, WaitingCard } from './GiftCard';
 import { ShareVoucher } from './ShareVoucher';
+import { themedStyles } from '../../theme';
 
 /** How often the phone at the till asks whether the salon took the money. */
 const ASK_EVERY_MS = 5_000;
@@ -226,7 +227,7 @@ export function VoucherOrderScreen(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, paddingBottom: 48, gap: 16 },
   back: { alignItems: 'flex-start', marginLeft: -8, marginBottom: -12 },
   muted: { ...wrapText, color: colors.muted, fontSize: 15 },
@@ -246,7 +247,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.soft,
     borderRadius: 14,
     padding: 14,
-    color: colors.silverText,
+    color: colors.chipInk,
     fontSize: 15,
   },
   ask: { ...wrapText, color: colors.ink, fontSize: 17, fontWeight: '700' },
@@ -267,4 +268,4 @@ const styles = StyleSheet.create({
     marginTop: -6,
     transform: [{ rotate: '-45deg' }],
   },
-});
+}));

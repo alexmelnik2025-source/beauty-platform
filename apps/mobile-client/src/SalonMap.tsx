@@ -14,7 +14,6 @@ import {
   Keyboard,
   Linking,
   Platform,
-  StyleSheet,
   Text,
   useWindowDimensions,
   View,
@@ -47,6 +46,7 @@ import { OpenNow, SalonRating, subscribeToClock } from './OpenNow';
 import { addressText, salonNow } from './salon';
 import { LocationArrow } from './screens/home/icons/LocationArrow';
 import { Button, colors, Pressable } from './ui';
+import { themedStyles, useTheme } from './theme';
 
 function focusSalonHeading(heading: ComponentRef<typeof View> | null) {
   if (!heading) return;
@@ -100,6 +100,7 @@ export const SalonMap = memo(function SalonMap(props: {
   /** A finger is on the map: the page around it must not scroll. */
   onHold?: (held: boolean) => void;
 }) {
+  useTheme();
   const { t, directionsOnly, onOpen, languages } = props;
   const heading = useRef<ComponentRef<typeof View>>(null);
   const [width, setWidth] = useState(0);
@@ -603,7 +604,7 @@ export const SalonMap = memo(function SalonMap(props: {
 // A finger on the web map moves the map, not the page.
 const webDrag = { touchAction: 'none', userSelect: 'none', cursor: 'grab' } as unknown as ViewStyle;
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   map: {
     borderRadius: 14,
     overflow: 'hidden',
@@ -628,11 +629,17 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: colors.tabActive,
+    backgroundColor: colors.mapPlace,
     borderWidth: 4,
-    borderColor: colors.card,
+    borderColor: colors.white,
   },
-  tile: { position: 'absolute', width: 256, height: 256 },
+  // The map picture is light; it is only dimmed in the dark themes.
+  tile: {
+    position: 'absolute',
+    width: 256,
+    height: 256,
+    ...(colors.dark && { opacity: 0.8 }),
+  },
   marker: {
     position: 'absolute',
     width: MARKER_SIZE,
@@ -646,12 +653,12 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: colors.mapPin,
     borderWidth: 3,
-    borderColor: colors.card,
+    borderColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pinOn: { minWidth: 30, minHeight: 30, borderRadius: 15, backgroundColor: colors.ink },
-  markerText: { color: colors.card, fontSize: 11, fontWeight: '700' },
+  pinOn: { minWidth: 30, minHeight: 30, borderRadius: 15, backgroundColor: colors.mapPinOn },
+  markerText: { color: colors.white, fontSize: 11, fontWeight: '700' },
   empty: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -689,4 +696,4 @@ const styles = StyleSheet.create({
   name: { fontSize: 17, fontWeight: '700', color: colors.ink },
   small: { color: colors.muted, fontSize: 14 },
   free: { color: colors.open, fontWeight: '600' },
-});
+}));

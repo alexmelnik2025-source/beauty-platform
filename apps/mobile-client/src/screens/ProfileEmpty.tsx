@@ -3,6 +3,7 @@ import { wrapText } from './profile/text';
 import { memo, createContext, useContext } from 'react';
 import { Text } from 'react-native';
 import { Button, colors } from '../ui';
+import { useTheme } from '../theme';
 
 export const ProfileCatalogContext = createContext<(() => void) | null>(null);
 
@@ -13,6 +14,7 @@ export const ProfileEmpty = memo(function ProfileEmpty({
   message: string;
   action: string;
 }) {
+  useTheme();
   const openCatalog = useContext(ProfileCatalogContext);
   const open = useSingleTap(() => openCatalog?.());
   return (
