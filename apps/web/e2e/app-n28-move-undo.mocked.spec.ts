@@ -86,6 +86,13 @@ async function open(page: Page, conflict = false) {
   await page.goto(preview());
   const card = page.getByTestId('calendar-visit-visit');
   await card.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  // The columns get their final width a moment after the first drawing.
+  let last = '';
+  await expect(async () => {
+    const before = last;
+    last = JSON.stringify(await card.boundingBox());
+    expect(last).toBe(before);
+  }).toPass({ intervals: [300] });
   const undo = page.getByRole('button', { name: /^Cofnij · Ewa/ });
   return { card, writes, undo };
 }

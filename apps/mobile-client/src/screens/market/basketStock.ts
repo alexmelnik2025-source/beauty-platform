@@ -57,6 +57,7 @@ export function orderTerms(rows: StockItem[], basket: Basket, delivery: boolean)
   return JSON.stringify([
     order.offer.currency,
     order.checkoutItems,
+    rows.map((row) => row.offers[0]?.checkoutSeller),
     order.subtotal,
     delivery && [order.courier, order.fee],
   ]);

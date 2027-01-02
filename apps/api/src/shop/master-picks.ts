@@ -1,10 +1,9 @@
+import { checkoutOffer, sellerForCheckout } from './checkout-seller';
 import { hashToken } from '../common/crypto';
 import { notFound } from '../common/app-exception';
 import type { Prisma, Recommendation, RecommendationItem } from '../generated/prisma/client';
-import { lotPlanner } from './cosmetic-stock';
 import { enabledMarkets } from './country-settings';
-import { offerWhere } from './offer-visibility';
-import { heldQuantities } from './put-aside';
+import { availableOffers, pickupWhere } from './offer-visibility';
 
 type Db = Prisma.TransactionClient;
 export const MASTER_PICKS = 'master_picks';
@@ -114,15 +113,7 @@ export function matchesPick(item: RecommendationItem, offer: Offer) {
 // Always apply the same Market rules as a direct card link, including to comparisons.
 async function offers(db: Db, ctx: Context, filter: Prisma.ProductWhereInput) {
   const rows = await db.product.findMany({
-    where: {
-      AND: [
-        offerWhere({ country: ctx.market.countryCode, currency: ctx.market.currency }, 'market'),
-        filter,
-        {
-          location: { shopPaused: false, shopFulfillment: { has: 'pickup_at_salon' } },
-        },
-      ],
-    },
+    where: { AND: [pickupWhere(ctx.market), filter] },
     select: {
       id: true,
       marketOfferId: true,
@@ -131,31 +122,11 @@ async function offers(db: Db, ctx: Context, filter: Prisma.ProductWhereInput) {
       priceGrosze: true,
       stockQuantity: true,
       location: { select: { name: true, city: true } },
-      sellerOffer: {
-        select: {
-          sellerId: true,
-          variantId: true,
-          sellerLocation: { select: { seller: { select: { name: true } } } },
-        },
-      },
+      sellerOffer: checkoutOffer,
     },
     orderBy: [{ priceGrosze: 'asc' }, { id: 'asc' }],
   });
-  const held = await heldQuantities(
-    db,
-    rows.map((p) => p.id),
-  );
-  const available = rows.filter(
-    (p) => p.stockQuantity === null || p.stockQuantity > (held.get(p.id) ?? 0),
-  );
-  if (!ctx.market.requireMarketCosmetics || !available.length) return available;
-  // As in the basket, at least one piece must be sellable. A pick reserves no stock.
-  const plan = await lotPlanner(
-    db,
-    available.map((p) => p.id),
-    ctx.market,
-  );
-  return available.filter((p) => plan(p.id, 1) !== null);
+  return availableOffers(db, ctx.market, rows);
 }
 
 export function salonOffers(db: Db, ctx: Context, ids?: string[]) {
@@ -213,6 +184,7 @@ export async function clientPicks(db: Db, id: string, email: string) {
       currency: ctx.market.currency,
       items: rows.map((p) => ({
         ...pickView(p),
+        checkoutSeller: sellerForCheckout(p.sellerOffer),
         comparisons: others
           .filter((o) => o.sellerOffer?.variantId === p.sellerOffer?.variantId)
           .map(price),

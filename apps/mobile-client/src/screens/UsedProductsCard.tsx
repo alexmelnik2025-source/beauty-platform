@@ -1,3 +1,5 @@
+import { checkoutCopy } from '@beauty/api-client/checkout';
+import { CheckoutInfo } from './market/CheckoutInfo';
 import { useLargeText } from './useLargeText';
 import { memo, useRef, useState } from 'react';
 import { Image, Text, View } from 'react-native';
@@ -162,15 +164,18 @@ function UsedProductsContent(props: Props) {
                 onPress={() => setBuying(buying === p.id ? null : p.id)}
               />
               {buying === p.id && (
-                <ProductActionButton
-                  lock={lock}
-                  refresh={refresh}
-                  t={t}
-                  api={api}
-                  label={s.orderForPickup}
-                  a11yLabel={`${s.orderForPickup}: ${p.name}`}
-                  action={productAction(p.id, 'orderPickup')}
-                />
+                <>
+                  <CheckoutInfo locale={locale} items={[p]} />
+                  <ProductActionButton
+                    lock={lock}
+                    refresh={refresh}
+                    t={t}
+                    api={api}
+                    label={checkoutCopy[locale].order}
+                    a11yLabel={`${checkoutCopy[locale].order}: ${p.name}`}
+                    action={productAction(p.id, 'orderPickup')}
+                  />
+                </>
               )}
             </>
           ) : null}

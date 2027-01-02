@@ -1,5 +1,7 @@
 'use client';
 
+import { checkoutCopy } from '@beauty/api-client/checkout';
+import { CheckoutInfo } from '../shop/CheckoutInfo';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { ProductDelivery } from './ProductDelivery';
@@ -141,10 +143,18 @@ export function UsedProductsByLink({
       }),
     );
 
-  const pickupButton = (id: string) => (
-    <button type="button" className="btn" disabled={busy} onClick={() => void save(id, 'pickup')}>
-      {s.orderForPickup}
-    </button>
+  const pickupButton = (product: UsedProducts['products'][number]) => (
+    <>
+      <CheckoutInfo items={[product]} />
+      <button
+        type="button"
+        className="btn"
+        disabled={busy}
+        onClick={() => void save(product.id, 'pickup')}
+      >
+        {checkoutCopy[locale].order}
+      </button>
+    </>
   );
 
   return (
@@ -204,10 +214,10 @@ export function UsedProductsByLink({
                 {buying === p.id &&
                   (catalog?.fulfillment.includes('shipping') ? (
                     <ProductDelivery slug={slug} catalog={catalog} product={p}>
-                      {pickupButton(p.id)}
+                      {pickupButton(p)}
                     </ProductDelivery>
                   ) : (
-                    pickupButton(p.id)
+                    pickupButton(p)
                   ))}
               </>
             ) : null}

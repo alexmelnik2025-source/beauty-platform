@@ -1,3 +1,4 @@
+import { offerDiscount } from '../../../shared/offerPrice';
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import type { ClientApi, Locale } from '../api';
@@ -44,11 +45,20 @@ export function SalonShop({
             taxed,
             locale,
           );
+          const discount = offerDiscount(item, locale, (amount) =>
+            marketPrice(amount, shop.currency, locale),
+          );
           return (
             <Pressable
               key={item.id}
               accessibilityRole="button"
-              accessibilityLabel={[item.name, item.brand, price, !item.available && t.shop.soldOut]
+              accessibilityLabel={[
+                item.name,
+                item.brand,
+                price,
+                discount?.reference,
+                !item.available && t.shop.soldOut,
+              ]
                 .filter(Boolean)
                 .join(', ')}
               style={({ pressed }) => [

@@ -5248,6 +5248,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/shop/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Market home for a guest or a signed-in client
+         * @description Optional client cookie or bearer token. Only a live client session includes the nearest confirmed visit with pickup offers, latest available specialist selection and previously bought items. Empty sections are omitted. Poland only.
+         */
+        get: operations["PublicShopController_home"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/shop/products": {
         parameters: {
             query?: never;
@@ -7915,6 +7935,12 @@ export interface components {
                 /** @description The id of this salon’s product that already points to the card; null = none */
                 offeredHere: string | null;
             }[];
+        };
+        CheckoutSeller: {
+            legalName: string;
+            registrationNumber: string;
+            registrationCountry: string;
+            legalAddress: string;
         };
         ClientAccountDeleted: {
             /** @description The cancelled visits; the salons were told */
@@ -11521,6 +11547,12 @@ export interface components {
                     lapsed: boolean;
                 };
                 items: {
+                    checkoutSeller?: {
+                        legalName: string;
+                        registrationNumber: string;
+                        registrationCountry: string;
+                        legalAddress: string;
+                    };
                     /** Format: uuid */
                     marketOfferId: string;
                     /** Format: uuid */
@@ -11590,6 +11622,12 @@ export interface components {
                         lapsed: boolean;
                     };
                     items: {
+                        checkoutSeller?: {
+                            legalName: string;
+                            registrationNumber: string;
+                            registrationCountry: string;
+                            legalAddress: string;
+                        };
                         /** Format: uuid */
                         marketOfferId: string;
                         /** Format: uuid */
@@ -11633,6 +11671,102 @@ export interface components {
         MarketFavorites: {
             ids: string[];
         };
+        MarketHome: {
+            nextVisit?: {
+                /** Format: uuid */
+                appointmentId: string;
+                /** Format: date-time */
+                startAt: string;
+                timezone: string;
+                items: {
+                    /** Format: uuid */
+                    productId: string;
+                    /** Format: uuid */
+                    marketOfferId: string;
+                    /** Format: uuid */
+                    catalogProductId: string;
+                    name: string;
+                    brand: string | null;
+                    variantLabel: string | null;
+                    photoId: string | null;
+                    priceGrosze: number;
+                    currency: string;
+                    salon: {
+                        slug: string;
+                        name: string;
+                        city: string;
+                    };
+                }[];
+            };
+            masterPicks?: {
+                /** Format: uuid */
+                appointmentId: string;
+                /** Format: date-time */
+                startAt: string;
+                timezone: string;
+                items: {
+                    /** Format: uuid */
+                    productId: string;
+                    /** Format: uuid */
+                    marketOfferId: string;
+                    /** Format: uuid */
+                    catalogProductId: string;
+                    name: string;
+                    brand: string | null;
+                    variantLabel: string | null;
+                    photoId: string | null;
+                    priceGrosze: number;
+                    currency: string;
+                    salon: {
+                        slug: string;
+                        name: string;
+                        city: string;
+                    };
+                }[];
+                /** Format: uuid */
+                recommendationId: string;
+                staff: string;
+            };
+            buyAgain?: {
+                /** Format: uuid */
+                productId: string;
+                /** Format: uuid */
+                marketOfferId: string;
+                /** Format: uuid */
+                catalogProductId: string;
+                name: string;
+                brand: string | null;
+                variantLabel: string | null;
+                photoId: string | null;
+                priceGrosze: number;
+                currency: string;
+                salon: {
+                    slug: string;
+                    name: string;
+                    city: string;
+                };
+            }[];
+            nearby?: {
+                /** Format: uuid */
+                productId: string;
+                /** Format: uuid */
+                marketOfferId: string;
+                /** Format: uuid */
+                catalogProductId: string;
+                name: string;
+                brand: string | null;
+                variantLabel: string | null;
+                photoId: string | null;
+                priceGrosze: number;
+                currency: string;
+                salon: {
+                    slug: string;
+                    name: string;
+                    city: string;
+                };
+                distanceKm: number | null;
+            }[];
+        };
         MasterPickOptions: {
             shared: boolean;
             items: {
@@ -11663,6 +11797,12 @@ export interface components {
                     marketOfferId: string;
                     name: string;
                     variantLabel: string | null;
+                    checkoutSeller?: {
+                        legalName: string;
+                        registrationNumber: string;
+                        registrationCountry: string;
+                        legalAddress: string;
+                    };
                     comparisons: {
                         seller: string;
                         salon: string;
@@ -11836,6 +11976,12 @@ export interface components {
                         lapsed: boolean;
                     };
                     items: {
+                        checkoutSeller?: {
+                            legalName: string;
+                            registrationNumber: string;
+                            registrationCountry: string;
+                            legalAddress: string;
+                        };
                         /** Format: uuid */
                         marketOfferId: string;
                         /** Format: uuid */
@@ -12787,6 +12933,12 @@ export interface components {
                         lapsed: boolean;
                     };
                     items: {
+                        checkoutSeller?: {
+                            legalName: string;
+                            registrationNumber: string;
+                            registrationCountry: string;
+                            legalAddress: string;
+                        };
                         /** Format: uuid */
                         marketOfferId: string;
                         /** Format: uuid */
@@ -13416,6 +13568,12 @@ export interface components {
             /** @description Available ones first, then by name */
             products: {
                 inMarketplace?: boolean;
+                checkoutSeller?: {
+                    legalName: string;
+                    registrationNumber: string;
+                    registrationCountry: string;
+                    legalAddress: string;
+                };
                 /**
                  * Format: uuid
                  * @description Use instead of the salon product ID for Market checkout
@@ -13426,6 +13584,8 @@ export interface components {
                 variantLabel?: string;
                 /** @description Original price, in hundredths of the salon currency */
                 compareAtPriceGrosze?: number;
+                /** @description Lowest offer price in the 30 days before this reduction, in hundredths of the salon currency */
+                lowestPrice30dGrosze?: number;
                 courier?: boolean;
                 /** @description The salon’s product */
                 id: string;
@@ -13476,6 +13636,12 @@ export interface components {
                             unit: "ml" | "g";
                         };
                     };
+                    checkoutSeller?: {
+                        legalName: string;
+                        registrationNumber: string;
+                        registrationCountry: string;
+                        legalAddress: string;
+                    };
                     /**
                      * Format: uuid
                      * @description Use instead of the salon product ID for Market checkout
@@ -13484,6 +13650,8 @@ export interface components {
                     variantLabel?: string;
                     /** @description Original price, in hundredths of the salon currency */
                     compareAtPriceGrosze?: number;
+                    /** @description Lowest offer price in the 30 days before this reduction, in hundredths of the salon currency */
+                    lowestPrice30dGrosze?: number;
                     courier?: boolean;
                     variantPhotoId?: string;
                     /** @description The salon’s product: what the client asks to put aside */
@@ -13567,6 +13735,12 @@ export interface components {
                         unit: "ml" | "g";
                     };
                 };
+                checkoutSeller?: {
+                    legalName: string;
+                    registrationNumber: string;
+                    registrationCountry: string;
+                    legalAddress: string;
+                };
                 /**
                  * Format: uuid
                  * @description Use instead of the salon product ID for Market checkout
@@ -13575,6 +13749,8 @@ export interface components {
                 variantLabel?: string;
                 /** @description Original price, in hundredths of the salon currency */
                 compareAtPriceGrosze?: number;
+                /** @description Lowest offer price in the 30 days before this reduction, in hundredths of the salon currency */
+                lowestPrice30dGrosze?: number;
                 courier?: boolean;
                 variantPhotoId?: string;
                 /** @description The salon’s product: what the client asks to put aside */
@@ -15952,6 +16128,12 @@ export interface components {
                 /** @description false = none left to put aside right now */
                 available: boolean;
                 description?: string;
+                checkoutSeller?: {
+                    legalName: string;
+                    registrationNumber: string;
+                    registrationCountry: string;
+                    legalAddress: string;
+                };
                 /** @enum {string} */
                 pickupStatus?: "reserved" | "handed";
                 /** @description Already waiting for the client on their next visit */
@@ -26136,6 +26318,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicSalonProducts"];
+                };
+            };
+        };
+    };
+    PublicShopController_home: {
+        parameters: {
+            query?: {
+                /** @description Latitude,longitude for nearest pickup first. Without coordinates or a city, nearby is omitted. */
+                near?: string;
+                /** @description Limit nearby pickup to this city. Defaults to the saved city without coordinates. */
+                city?: string;
+                /** @description Buyer country. Required when multiple markets are available and no country is saved. Must match the saved country if present. */
+                country?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketHome"];
                 };
             };
         };

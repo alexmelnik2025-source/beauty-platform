@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { ClientContact, components, PublicSalonProducts } from '@beauty/api-client';
+import { checkoutCopy } from '@beauty/api-client/checkout';
+import { CheckoutInfo } from '../shop/CheckoutInfo';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { normalizePhone } from '@/lib/phone';
@@ -10,7 +12,10 @@ import { masterPicksWords } from '../shop/masterPicksWords';
 import { FieldError } from '../ui';
 
 type Order = components['schemas']['ShippingOrder'];
-type Product = { id: string; priceGrosze: number; name: string };
+type Product = Pick<
+  PublicSalonProducts['products'][number],
+  'id' | 'priceGrosze' | 'name' | 'checkoutSeller'
+>;
 const empty = { name: '', phone: '', email: '', street: '', postalCode: '', city: '', code: '' };
 type Field = keyof typeof empty;
 const fields = Object.keys(empty) as Field[];
@@ -317,8 +322,9 @@ function DeliveryForm({
       </strong>
       {sent && <p>{fill(b.codeLead, { email: form.email })}</p>}
       {failure && <p role="alert">{failure}</p>}
+      <CheckoutInfo items={[product]} />
       <button type="submit" className="btn" disabled={busy}>
-        {signed || sent ? s.submit : b.sendCode}
+        {signed || sent ? checkoutCopy[locale].order : b.sendCode}
       </button>
       {sent && (
         <button

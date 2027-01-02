@@ -1,3 +1,4 @@
+import { checkoutCopy } from '@beauty/api-client/checkout';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
@@ -121,16 +122,20 @@ it('keeps salon prices and accessible controls separate at 320px and 200% text',
   expect(actions.snapshot().basket?.totalGrosze).toBe(2000);
   const controls = press.mock.calls.map(([p]) => p);
   expect(controls[0].style).toContainEqual({ flexBasis: '100%' });
-  expect(controls.map((p) => p.accessibilityLabel)).toEqual([
+  expect(controls.map((p) => p.accessibilityLabel ?? p.a11yLabel)).toEqual([
     'Oil, East, 9,99 zł',
     cartText.ru.decrease + ': Oil, East',
     cartText.ru.increase + ': Oil, East',
+    checkoutCopy.ru.returns,
+    checkoutCopy.ru.terms,
     'Oil, West, 10,01 zł',
     marketText.ru.remove + ': Oil, West',
     cartText.ru.increase + ': Oil, West',
+    checkoutCopy.ru.returns,
+    checkoutCopy.ru.terms,
   ]);
   write.mockRejectedValueOnce(new ApiError(409, 'stock', 'OUT_OF_STOCK', undefined, short));
-  controls[5].onPress();
+  controls[7].onPress();
   await actions.load();
   expect(actions.snapshot().notice).toBe('OUT_OF_STOCK');
   expect(quantityOf(actions.snapshot().basket, 'West-oil')).toBe(2);

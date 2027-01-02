@@ -654,7 +654,13 @@ const setHours = (auth = kasia.auth) =>
     .http()
     .put(`${base}/staff/${olaStaffId}/working-hours`)
     .set(auth)
-    .send({ days: [{ weekday: 1, intervals: [{ start: '10:00', end: '16:00' }] }] });
+    // Every day, so that the visits already booked still fit (N29 asks about the others).
+    .send({
+      days: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
+        weekday,
+        intervals: [{ start: '08:00', end: '20:00' }],
+      })),
+    });
 
 describe('access levels', () => {
   it('a specialist by default: own calendar only, no sections, no client list', async () => {

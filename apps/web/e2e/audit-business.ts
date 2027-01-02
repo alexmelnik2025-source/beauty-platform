@@ -181,6 +181,14 @@ export async function installAuditSession(
       return;
     }
     if (route.request().method() === 'GET') {
+      // One branch only: nobody to join a calendar with (N101).
+      if (
+        url.pathname.startsWith(auditBase + '/staff/') &&
+        url.pathname.endsWith('/calendar-link')
+      ) {
+        await route.fulfill({ json: { linked: null, choices: [], overlaps: [] } });
+        return;
+      }
       if (url.pathname in reads) {
         await route.fulfill({ json: reads[url.pathname] });
         return;

@@ -11,8 +11,10 @@ import { addDays, localToday } from '../scheduling/time';
 import { alertAboutOrder } from '../staff-alerts/order-alerts';
 import { queueReturnMail } from './order-returns-mail';
 import type { ReturnAction, SubmitReturn } from './order-returns.schemas';
-import { cancelledSubject, queueOrderMail, queueSalonMail } from './shipping-mail';
-import { lockProducts, orderNumber, ShippingService } from './shipping.service';
+import { orderSubject } from './order-texts';
+import { queueOrderMail, queueSalonMail } from './shipping-mail';
+import { orderNumber } from './order-link';
+import { lockProducts, ShippingService } from './shipping.service';
 
 type Tx = Prisma.TransactionClient;
 type Scope = Prisma.ShopOrderWhereInput & { id: string; pickupAt: null };
@@ -283,7 +285,7 @@ export class OrderReturnsService {
         tx,
         order.id,
         order.location,
-        cancelledSubject(order.location.defaultLocale),
+        orderSubject(order.location.defaultLocale, order.location.timezone, 'cancelled'),
       );
       await alertAboutOrder(
         tx,

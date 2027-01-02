@@ -13,6 +13,7 @@ import { mayViewEarnings, membershipPermissions } from '../organizations/permiss
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal, zonedToInstant } from '../scheduling/time';
 import { alertMembership } from '../staff-alerts/alert-membership';
+import { ORDER_WORDS } from '../staff-alerts/staff-alert-texts';
 import { openVisitWhere } from '../staff-alerts/open-visits';
 
 /** Appointment events that people in the salon are told about. */
@@ -86,14 +87,16 @@ export class NotificationsService {
       include: {
         location: true,
         service: { select: { name: true } },
-        staff: { select: { id: true, displayName: true, userId: true } },
+        staff: { select: { id: true, displayName: true, userId: true, active: true } },
         customer: { select: { name: true } },
       },
     });
     const orgId = appointment.location.organizationId;
 
+    const pickup = type === 'appointment.product_added' && appointment.status === 'completed';
     const staffUserIds = new Set<string>();
-    if (appointment.staff.userId) staffUserIds.add(appointment.staff.userId);
+    if (appointment.staff.userId && (!pickup || appointment.staff.active))
+      staffUserIds.add(appointment.staff.userId);
     if (previousStaffId && previousStaffId !== appointment.staffId) {
       const previous = await tx.staffMember.findUnique({ where: { id: previousStaffId } });
       if (previous?.userId) staffUserIds.add(previous.userId);
@@ -115,11 +118,9 @@ export class NotificationsService {
             : []),
         ],
       },
-      select: { userId: true },
+      select: { userId: true, user: pickup && { select: { locale: true } } },
     });
-    const recipients = [...new Set(members.map((m) => m.userId))].filter(
-      (id) => id !== actorUserId,
-    );
+    const recipients = members.filter((member) => member.userId !== actorUserId);
     if (recipients.length === 0) return;
 
     const local = instantToLocal(appointment.startAt.getTime(), appointment.location.timezone);
@@ -147,12 +148,19 @@ export class NotificationsService {
       ...(products.length ? { products } : {}),
     };
     await tx.notification.createMany({
-      data: recipients.map((userId) => ({
+      data: recipients.map(({ userId, user }) => ({
         userId,
         organizationId: orgId,
         type,
         appointmentId,
-        data,
+        data: pickup
+          ? {
+              ...data,
+              products: products.map(
+                (product) => ORDER_WORDS[user.locale].pickup + ' · ' + product,
+              ),
+            }
+          : data,
       })),
     });
   }

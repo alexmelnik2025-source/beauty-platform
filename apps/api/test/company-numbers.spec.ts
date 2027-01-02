@@ -167,6 +167,9 @@ describe('company numbers in the API', () => {
     expect(withNumbers.filter((name) => !/(Create|Update)\w*$/.test(name))).toEqual([
       'Organization',
       'OrganizationList',
+      // N96: only the platform administrators' list, where a salon is found by its NIP.
+      'PanelSalon',
+      'PanelSalonList',
     ]);
     // Every answer matches its strict schema (openapi.spec.ts), so this is where the EIN can go.
     const names = new Set(withNumbers);
@@ -179,7 +182,12 @@ describe('company numbers in the API', () => {
     const open = Object.entries(doc.paths)
       .filter(([, path]) => [...names].some((n) => JSON.stringify(path).includes(`/schemas/${n}"`)))
       .map(([path]) => path);
-    expect(open.sort()).toEqual(['/v1/organizations', '/v1/organizations/{orgId}']);
+    expect(open.sort()).toEqual([
+      '/v1/admin/salons',
+      '/v1/admin/salons/{id}',
+      '/v1/organizations',
+      '/v1/organizations/{orgId}',
+    ]);
     for (const [path, body] of Object.entries(doc.paths))
       if (!path.startsWith('/v1/organizations'))
         expect(JSON.stringify(body), path).not.toMatch(/"(nip|registryNumber)":/);

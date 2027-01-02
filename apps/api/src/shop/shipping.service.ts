@@ -22,7 +22,8 @@ import {
   requirePurchaseMarket,
 } from './country-settings';
 import { heldQuantities, markHeld } from './put-aside';
-import { expiresAt } from './reservations.service';
+import { expiresAt } from './order-deadline';
+import { orderNumber, orderStatusToken, orderStatusUrl } from './order-link';
 import { codeSubject, queueOrderMail } from './shipping-mail';
 import { alertAboutOrder } from '../staff-alerts/order-alerts';
 import type { z } from 'zod';
@@ -158,9 +159,6 @@ function checkExpectation(path: string, expected: string | undefined, actual: st
   }
 }
 
-/** What an order without a client's name is called. */
-export const orderNumber = (id: string) => '#' + id.slice(0, 8).toUpperCase();
-
 const STATUS_LINK_MS = 30 * 86_400_000;
 
 /** Both guest checkout methods verify the same normalized email as client sign-in. */
@@ -201,11 +199,11 @@ export class ShippingService {
     return createHmac('sha256', this.config.JWT_ACCESS_SECRET).update(value).digest('hex');
   }
   private token(id: string) {
-    return this.digest('shipping-status:' + id);
+    return orderStatusToken(this.config, id);
   }
   /** The public status page of one salon's order. */
   url(id: string) {
-    return new URL('/v1/public/shop/orders/' + this.token(id), this.config.APP_WEB_URL).href;
+    return orderStatusUrl(this.config, id);
   }
   private salon(
     db: Prisma.TransactionClient,
@@ -643,14 +641,13 @@ export class ShippingService {
         }))
       )
         throw new AppException(409, 'RETURN_PENDING', 'Resolve the return first');
-      // The expiry job may not have cancelled this pickup yet: do not invite the client to a
-      // closed one. A client already at the counter can still be served.
+      // The hourly job may not have cancelled an overdue order yet. A client already
+      // at the counter can still be served.
       if (
-        order.pickupAt &&
         action.status === 'accepted' &&
-        expiresAt(order.pickupAt, location) <= Date.now()
+        expiresAt(order.pickupAt ?? order.createdAt, location) <= Date.now()
       )
-        throw new AppException(409, 'INVALID_ORDER_STATUS', 'Pickup is closed');
+        throw new AppException(409, 'INVALID_ORDER_STATUS', 'Order is closed');
       // Collected and paid at the salon: in the USA with the sales tax of today.
       const taxes =
         order.pickupAt && action.status === 'delivered'
