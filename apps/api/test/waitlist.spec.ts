@@ -252,6 +252,254 @@ describe('N30: waiting list delivery', () => {
   });
 });
 
+describe('N76: waitlist offers', () => {
+  it('serves the oldest matching entry across specific and any-specialist queues', async () => {
+    const day = dayAhead(3);
+    const { nine } = await twoTimesFull(day);
+    await join(day, ANNA, { windowFrom: '13:00', windowTo: '14:00' }).expect(201);
+    await join(day, BOB, { staffId: undefined }).expect(201);
+    await join(day, 'third@example.com').expect(201);
+    await cancelVisit(nine);
+    expect(await waitlist.sweep()).toBe(1);
+    expect(
+      await ctx.prisma.waitlistEntry.findFirstOrThrow({ where: { status: 'offered' } }),
+    ).toMatchObject({ email: BOB });
+  });
+
+  it('does not hold a time just emailed to an earlier guest in another queue', async () => {
+    await holdMinutes(0);
+    const day = dayAhead(3);
+    const visit = await fillDay(day);
+    await join(day, ANNA, { staffId: undefined }).expect(201);
+    await join(day, BOB, { windowFrom: '09:00', windowTo: '10:00' }).expect(201);
+    await cancelVisit(visit);
+    expect(await waitlist.sweep()).toBe(1);
+    expect(await ctx.prisma.appointment.count({ where: { status: 'held' } })).toBe(0);
+  });
+
+  it('ends both the hold and the offer at the visit start and skips stale mail', async () => {
+    const day = dayAhead(2);
+    const visit = await fillDay(day);
+    await join(day).expect(201);
+    await drain();
+    await cancelVisit(visit);
+    await ctx.prisma.location.update({ where: { id: locationId }, data: { minLeadMinutes: 0 } });
+    const start = zonedToInstant(day, 540, TZ);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start - 5 * 60_000);
+    try {
+      expect(await waitlist.sweep()).toBe(1);
+      const entry = await ctx.prisma.waitlistEntry.findFirstOrThrow();
+      const hold = await ctx.prisma.appointment.findUniqueOrThrow({
+        where: { id: entry.offerAppointmentId! },
+      });
+      expect(hold.holdExpiresAt).toEqual(new Date(start));
+      expect(entry.offerExpiresAt).toEqual(new Date(start));
+      clock.mockReturnValue(start);
+      await drain();
+      expect(ctx.mail.allTo(ANNA)).toHaveLength(1);
+      await waitlist.sweep();
+      expect(await ctx.prisma.appointment.count({ where: { status: 'held' } })).toBe(0);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('counts guest mail and holds together across entries, even with concurrent sweeps, until the next morning', async () => {
+    await holdMinutes(0);
+    for (const n of [3, 4, 5]) {
+      const day = dayAhead(n);
+      const visit = await fillDay(day);
+      await join(day, ANNA, n === 3 ? {} : { windowFrom: '09:00', windowTo: '10:00' }).expect(201);
+      await cancelVisit(visit);
+    }
+    // The last minute of the day's messages, then the next morning.
+    const evening = zonedToInstant(dayAhead(0), 21 * 60, TZ) - 60_000;
+    const morning = zonedToInstant(dayAhead(1), 8 * 60, TZ);
+    vi.setSystemTime(evening);
+    await Promise.all([waitlist.sweep(evening), waitlist.sweep(evening)]);
+    expect(
+      await ctx.prisma.notificationOutbox.count({
+        where: { type: { in: ['waitlist_free', 'waitlist_offer'] } },
+      }),
+    ).toBe(2);
+    expect(await ctx.prisma.appointment.count({ where: { status: 'held' } })).toBe(1);
+    await drain();
+    expect(await waitlist.sweep(evening + 59_999)).toBe(0);
+    expect(await waitlist.sweep(morning)).toBe(1);
+  });
+
+  it('counts both declined offers on one entry and skips a third for another guest email on the same phone', async () => {
+    const day = dayAhead(3);
+    const { nine, one } = await twoTimesFull(day);
+    const phone = '+48600111222';
+    await join(day, ANNA, { phone }).expect(201);
+    await cancelVisit(nine);
+    await cancelVisit(one);
+    const entry = await ctx.prisma.waitlistEntry.findFirstOrThrow();
+    for (let i = 0; i < 2; i++) {
+      expect(await waitlist.sweep()).toBe(1);
+      await waitlist.declineForClient(ANNA, entry.id);
+    }
+    const next = dayAhead(4);
+    const { nine: visit } = await twoTimesFull(next);
+    await join(next, 'alternate@example.com', { phone }).expect(201);
+    await join(next, BOB).expect(201);
+    await cancelVisit(visit);
+    expect(await waitlist.sweep()).toBe(1);
+    expect(
+      await ctx.prisma.waitlistEntry.findFirstOrThrow({ where: { status: 'offered' } }),
+    ).toMatchObject({ email: BOB });
+    await drain();
+    expect(ctx.mail.allTo(ANNA)).toHaveLength(1);
+  });
+
+  it('checks a changed rule again before sending a guest email and ignores another organization', async () => {
+    await holdMinutes(0);
+    const day = dayAhead(3);
+    const visit = await fillDay(day);
+    const other = await createOrgWithLocation(ctx, owner, 'Second');
+    const card = {
+      email: ANNA,
+      name: 'Anna',
+      phone: '+48600111222',
+      guardRule: 'phone_only' as const,
+    };
+    await ctx.prisma.customer.create({ data: { ...card, organizationId: other.orgId } });
+    await join(day).expect(201);
+    await drain();
+    await cancelVisit(visit);
+    expect(await waitlist.sweep()).toBe(1);
+    await ctx.prisma.customer.create({ data: { ...card, organizationId: orgId } });
+    await drain();
+    expect(ctx.mail.allTo(ANNA)).toHaveLength(1);
+  });
+
+  it('keeps a guest in line when someone else takes the emailed time, without repeating the same mail', async () => {
+    await holdMinutes(0);
+    const day = dayAhead(3);
+    const { nine, one } = await twoTimesFull(day);
+    await join(day).expect(201);
+    await drain();
+    await cancelVisit(nine);
+    expect(await waitlist.sweep()).toBe(1);
+    await drain();
+    expect(await waitlist.sweep()).toBe(0);
+    await fillDay(day);
+    expect(await waitlist.sweep()).toBe(0);
+    expect((await join(day).expect(201)).body.alreadyWaiting).toBe(true);
+    await cancelVisit(one);
+    expect(await waitlist.sweep()).toBe(1);
+    await drain();
+    expect(ctx.mail.allTo(ANNA)).toHaveLength(3);
+    expect(ctx.mail.lastTo(ANNA)!.text).toContain('13:00');
+    expect(await ctx.prisma.waitlistEntry.count()).toBe(1);
+  });
+
+  it.each(['phone_only', 'prepay'] as const)(
+    'skips %s before holding or emailing and serves the next client',
+    async (guardRule) => {
+      if (guardRule === 'prepay') await holdMinutes(0);
+      await ctx.prisma.customer.create({
+        data: {
+          organizationId: orgId,
+          name: 'Anna',
+          email: ANNA,
+          phone: '+48600111222',
+          guardRule,
+        },
+      });
+      const day = dayAhead(3);
+      const visit = await fillDay(day);
+      await join(day).expect(201);
+      await join(day, BOB).expect(201);
+      await drain();
+      await cancelVisit(visit);
+      expect(await waitlist.sweep()).toBe(1);
+      await drain();
+      expect(ctx.mail.allTo(ANNA)).toHaveLength(1);
+      expect(ctx.mail.allTo(BOB)).toHaveLength(2);
+      expect(
+        await ctx.prisma.waitlistEntry.findFirstOrThrow({ where: { email: ANNA } }),
+      ).toMatchObject({ notifiedAt: null, offerAppointmentId: null });
+    },
+  );
+
+  it.each(['phone_only', 'prepay'] as const)(
+    'checks %s on a phone supplied only at confirmation and releases a refused hold',
+    async (guardRule) => {
+      const day = dayAhead(3);
+      const visit = await fillDay(day);
+      const phone = '+48600111222';
+      await ctx.prisma.customer.create({
+        data: { organizationId: orgId, name: 'Anna', phone, guardRule },
+      });
+      await join(day).expect(201);
+      await cancelVisit(visit);
+      expect(await waitlist.sweep()).toBe(1);
+      await drain();
+      const refused = await ctx
+        .http()
+        .post(`/v1/public/waitlist-offers/${offerTokenOf(ANNA)}/accept`)
+        .send({ phone })
+        .expect(403);
+      expectError(
+        refused.body,
+        guardRule === 'phone_only' ? 'BOOKING_PHONE_ONLY' : 'BOOKING_PAY_FIRST',
+      );
+      expect(JSON.stringify(refused.body)).not.toContain('amountGrosze');
+      expect(
+        await ctx.prisma.appointment.count({ where: { status: { in: ['held', 'confirmed'] } } }),
+      ).toBe(0);
+    },
+  );
+
+  it('a removed manager can neither read nor release the offer', async () => {
+    const manager = await signUp(ctx, 'manager@example.com');
+    const member = await ctx.prisma.membership.create({
+      data: {
+        userId: manager.userId,
+        organizationId: orgId,
+        role: 'manager',
+        locations: { create: [{ locationId }] },
+      },
+    });
+    const day = dayAhead(3);
+    const visit = await fillDay(day);
+    await join(day).expect(201);
+    await cancelVisit(visit);
+    expect(await waitlist.sweep()).toBe(1);
+    const list = await ctx.http().get(`${base}/waitlist`).set(manager.auth).expect(200);
+    const entry = list.body.items[0];
+    expect(entry.status).toBe('offered');
+    await ctx
+      .http()
+      .delete(`/v1/organizations/${orgId}/members/${member.id}`)
+      .set(owner.auth)
+      .expect(204);
+    await ctx.http().get(`${base}/waitlist`).set(manager.auth).expect(404);
+    await ctx.http().post(`${base}/waitlist/${entry.id}/remove`).set(manager.auth).expect(404);
+    expect(await ctx.prisma.appointment.count({ where: { status: 'held' } })).toBe(1);
+  });
+
+  it('releases an open hold if the salon blocks the client after the offer', async () => {
+    const day = dayAhead(3);
+    const visit = await fillDay(day);
+    await join(day, ANNA, { phone: '+48600111222' }).expect(201);
+    await join(day, BOB).expect(201);
+    await drain();
+    await cancelVisit(visit);
+    expect(await waitlist.sweep()).toBe(1);
+    await ctx.prisma.customer.create({
+      data: { organizationId: orgId, name: 'Anna', phone: '+48600111222', guardRule: 'phone_only' },
+    });
+    expect(await waitlist.sweep()).toBe(1);
+    await drain();
+    expect(ctx.mail.allTo(ANNA)).toHaveLength(1);
+    expect(ctx.mail.lastTo(BOB)!.subject).toContain('Termin czeka');
+    expect(await ctx.prisma.appointment.count({ where: { status: 'held' } })).toBe(1);
+  });
+});
+
 describe('waiting list', () => {
   it('leaving the list preserves a visit booked independently on the same day', async () => {
     const day = dayAhead(2);
@@ -665,6 +913,14 @@ describe('waiting list', () => {
         status: 'no_show',
       },
     });
+    const day = dayAhead(3);
+    const visit = await fillDay(day);
+    await join(day, ANNA, { phone: '+48600111222' }).expect(201);
+    await join(day, BOB, { phone: '+48600222333' }).expect(201);
+    await cancelVisit(visit);
+    expect(await waitlist.sweep()).toBe(1);
+    await drain();
+    // The salon switches to phone-only after the offer was sent.
     await ctx
       .http()
       .put(`${base}/cancellation-guard`)
@@ -680,13 +936,6 @@ describe('waiting list', () => {
       })
       .expect(200);
 
-    const day = dayAhead(3);
-    const visit = await fillDay(day);
-    await join(day, ANNA, { phone: '+48600111222' }).expect(201);
-    await join(day, BOB, { phone: '+48600222333' }).expect(201);
-    await cancelVisit(visit);
-    expect(await waitlist.sweep()).toBe(1);
-    await drain();
     const refused = await ctx
       .http()
       .post(`/v1/public/waitlist-offers/${offerTokenOf(ANNA)}/accept`)

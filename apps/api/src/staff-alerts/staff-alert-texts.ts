@@ -1624,6 +1624,7 @@ export const DAILY_WORDS: Record<
     open: 'Pénztár nyitva',
     closed: 'Pénztár zárva',
   },
+};
 
 export const REVIEW_WORDS: Record<Locale, { review: string; message: string; open: string }> = {
   pl: { review: 'Nowa opinia', message: 'Nowa prywatna wiadomość', open: 'Otwórz opinie' },

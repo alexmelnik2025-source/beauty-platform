@@ -1,5 +1,6 @@
 import { addressText } from '../common/usa';
 import { plusTax } from '../reports/sales-tax';
+import { CancellationGuardService } from '../cancellation-guard/cancellation-guard.service';
 import { MASTER_PICKS } from '../shop/master-picks';
 import { safeError } from '../common/safe-error';
 import { masterPicksMail } from '../shop/master-picks-mail';
@@ -167,6 +168,9 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
   private lastCleanupAt = 0;
   private lastAlertCheckAt = 0;
   private lastAlertAt = 0;
+
+  @Inject(CancellationGuardService)
+  private readonly guard!: CancellationGuardService;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -626,6 +630,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       include: { location: true, service: true, staff: true },
     });
     if (!entry || entry.anonymizedAt || entry.status === 'cancelled') return null;
+    if (row.type !== WAITLIST_JOINED && !(await this.guard.canOfferWaitlist(entry))) return null;
     const locale = entry.locale;
     const details = {
       salonName: entry.location.name,
@@ -679,7 +684,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
               first ? (payload.holdMinutes ?? holdMinutesFor(entry)) : null,
             )
           : null;
-      if (!deadline) {
+      if (!held || !deadline) {
         if (first)
           await this.prisma.$transaction((tx) => releaseUnsentOffer(tx, entry.id, appointmentId));
         return null;
@@ -690,7 +695,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       const ready = await this.prisma.$transaction(async (tx) => {
         if (first) {
           const updated = await tx.appointment.updateMany({
-            where: { id: appointmentId, status: 'held', holdExpiresAt: held!.holdExpiresAt },
+            where: { id: appointmentId, status: 'held', holdExpiresAt: held.holdExpiresAt },
             data: { holdExpiresAt: expiresAt },
           });
           if (!updated.count) return false;
@@ -723,7 +728,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       const minutes = Math.max(1, Math.round((deadline - now) / 60_000));
       mail = renderWaitlistOfferEmail(
         locale,
-        { ...details, staffName: held?.staff.displayName ?? details.staffName },
+        { ...details, staffName: held.staff.displayName },
         payload.time ?? '',
         minutes,
         `${web}/${locale}/wo/${token}`,
@@ -746,7 +751,11 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           }),
       };
     } else {
-      if (entry.status !== 'notified') return null;
+      if (
+        entry.status !== 'notified' ||
+        (payload.notifiedAt !== undefined && payload.notifiedAt !== entry.notifiedAt?.getTime())
+      )
+        return null;
       const now = Date.now();
       const zone = entry.location.timezone;
       const times = (payload.times ?? []).filter(
@@ -765,7 +774,12 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           }),
           this.prisma.waitlistEntry.updateMany({
             where: { id: entry.id, status: 'notified', notifiedAt: entry.notifiedAt },
-            data: { status: 'waiting', notifiedAt: null },
+            data: {
+              status: 'waiting',
+              notifiedAt: entry.previousNotifiedAt,
+              previousNotifiedAt: null,
+              notifiedStarts: [],
+            },
           }),
         ]);
         return null;

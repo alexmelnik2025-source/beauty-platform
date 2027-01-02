@@ -125,6 +125,7 @@ DELETE /v1/organizations/:orgId/locations/:locationId/staff/:staffId/photo
 DELETE /v1/organizations/:orgId/locations/:locationId/staff/:staffId/time-off/:timeOffId
 DELETE /v1/organizations/:orgId/locations/:locationId/staff/:staffId/working-hours/overrides/:date
 DELETE /v1/organizations/:orgId/loyalty/rewards/:rewardId
+GET /v1/organizations/:orgId/customers/:customerId/merge
 GET /v1/organizations/:orgId/invitations
 GET /v1/organizations/:orgId/locations/:locationId/cancellation-guard
 GET /v1/organizations/:orgId/locations/:locationId/cancellation-guard/clients
@@ -152,6 +153,7 @@ GET /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/runs
 GET /v1/organizations/:orgId/locations/:locationId/shop/orders
 GET /v1/organizations/:orgId/locations/:locationId/shop/stock/products/:productId
 GET /v1/organizations/:orgId/locations/:locationId/staff-alert-settings
+GET /v1/organizations/:orgId/locations/:locationId/staff/:staffId/calendar-link
 GET /v1/organizations/:orgId/locations/:locationId/staff/:staffId/leaving
 GET /v1/organizations/:orgId/locations/:locationId/waitlist
 GET /v1/organizations/:orgId/loyalty/accounts/:customerId
@@ -174,6 +176,7 @@ PATCH /v1/organizations/:orgId/locations/:locationId/shop/catalog/:cardId
 PATCH /v1/organizations/:orgId/locations/:locationId/shop/integrations/base
 PATCH /v1/organizations/:orgId/locations/:locationId/shop/stock/products/:productId
 PATCH /v1/organizations/:orgId/locations/:locationId/staff/:staffId
+POST /v1/organizations/:orgId/customers/:customerId/merge
 POST /v1/organizations/:orgId/invitations
 POST /v1/organizations/:orgId/locations/:locationId/cancellation-guard/clients/:customerId/release
 POST /v1/organizations/:orgId/locations/:locationId/gift-voucher-orders/:orderId/pay
@@ -227,6 +230,7 @@ PUT /v1/organizations/:orgId/locations/:locationId/shop/catalog/:cardId/photo
 PUT /v1/organizations/:orgId/locations/:locationId/shop/integrations/base
 PUT /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/orders
 PUT /v1/organizations/:orgId/locations/:locationId/staff-alert-settings
+PUT /v1/organizations/:orgId/locations/:locationId/staff/:staffId/calendar-link
 PUT /v1/organizations/:orgId/locations/:locationId/staff/:staffId/link-me
 PUT /v1/organizations/:orgId/locations/:locationId/staff/:staffId/photo
 PUT /v1/organizations/:orgId/locations/:locationId/staff/:staffId/services
@@ -248,6 +252,7 @@ POST /v1/organizations/:orgId/customers
 
 pass pass pass pass 404 401
 DELETE /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/products/:saleId
+DELETE /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/result-photos
 DELETE /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId/:photoId
 DELETE /v1/organizations/:orgId/locations/:locationId/photos/services/:serviceId
 DELETE /v1/organizations/:orgId/locations/:locationId/reports/till-movements/:movementId
@@ -268,6 +273,7 @@ GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/p
 GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/products
 GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/rebook-offer
 GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reservations
+GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/result-photos
 GET /v1/organizations/:orgId/locations/:locationId/appointments/price
 GET /v1/organizations/:orgId/locations/:locationId/availability
 GET /v1/organizations/:orgId/locations/:locationId/calendar
@@ -325,6 +331,7 @@ POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/cancel
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/coupons
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/coupons/:couponId/remove
+POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/no-shows-paid
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/payment
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/picks
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/products
@@ -332,6 +339,7 @@ POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reschedule
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reservations/:reservationId/cancel
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reservations/:reservationId/hand-over
+POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/result-photos
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/status
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/tier-discount
 POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/tier-discount/remove
@@ -402,6 +410,7 @@ GET /v1/public/locations/:slug/reviews
 GET /v1/public/locations/:slug/shop/pickups
 GET /v1/public/locations/:slug/specialists/:handle
 GET /v1/public/photos/:photoId
+GET /v1/public/result-photos/:photoId
 GET /v1/public/shop/orders/:token
 GET /v1/public/shop/products
 GET /v1/public/shop/products/:cardId

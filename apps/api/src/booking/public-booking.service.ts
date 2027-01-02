@@ -63,6 +63,8 @@ const MINUTE_MS = 60_000;
 /** Version of the booking terms text the client accepts. Change it when the text changes. */
 export const BOOKING_TERMS_VERSION = '2026-10-draft';
 
+type OnWaitlistHold = (tx: Prisma.TransactionClient, hold: Appointment) => Promise<void>;
+
 interface HoldContact {
   name: string;
   phone: string;
@@ -249,13 +251,15 @@ export class PublicBookingService {
 
   /**
    * Task 164: holds `start` for a client from the waiting list (no browser, no code): the hold
-   * carries the client's contact and lives `minutes`. Returns null when nobody is free any more.
+   * carries the client's contact and lasts at most until the visit starts. Register the offer
+   * in the same transaction. Returns null when nobody is free any more.
    */
   async holdForWaitlist(
     location: Location,
-    input: { serviceId: string; staffId?: string; staffIds?: string[]; start: number },
+    input: { serviceId: string; staffId?: string; staffIds: string[]; start: number },
     contact: { name: string; email: string; phone: string | null; locale: Locale },
     minutes: number,
+    onHeld: OnWaitlistHold,
   ): Promise<{ id: string } | null> {
     const service = await this.prisma.service.findFirst({
       where: { id: input.serviceId, locationId: location.id, active: true },
@@ -282,7 +286,8 @@ export class PublicBookingService {
     for (const staffId of await this.leastBusyFirst(free, location, input.start)) {
       try {
         const { hold } = await this.placeHold(location, service, staffId, input.start, {
-          expiresAt: new Date(Date.now() + minutes * MINUTE_MS),
+          expiresAt: new Date(Math.min(input.start, Date.now() + minutes * MINUTE_MS)),
+          onHeld,
           // Nobody has this token: the offer is taken through the waiting list's link.
           holdTokenHash: hashToken(generateToken()),
           staffChosenByClient: input.staffId !== undefined,
@@ -318,6 +323,8 @@ export class PublicBookingService {
       !hold ||
       hold.status !== 'held' ||
       !hold.holdContact ||
+      !hold.location.onlineBookingEnabled ||
+      hold.startAt.getTime() <= Date.now() ||
       !hold.holdExpiresAt ||
       hold.holdExpiresAt.getTime() <= Date.now()
     ) {
@@ -1191,6 +1198,7 @@ export class PublicBookingService {
     start: number,
     hold: {
       previousId?: string;
+      onHeld?: OnWaitlistHold;
       expiresAt: Date;
       holdTokenHash: string;
       staffChosenByClient: boolean;
@@ -1233,7 +1241,7 @@ export class PublicBookingService {
           holdExtensions = released.holdExtensions + 1;
         }
       }
-      return tx.appointment.create({
+      const visit = await tx.appointment.create({
         data: {
           locationId: location.id,
           staffId,
@@ -1257,6 +1265,8 @@ export class PublicBookingService {
         },
         include: { staff: true },
       });
+      await hold.onHeld?.(tx, visit);
+      return visit;
     });
     return { hold: created, times, price };
   }
@@ -1296,19 +1306,29 @@ export class PublicBookingService {
   ): Promise<{ needsApproval: boolean; owedGrosze: number | null }> {
     const organizationId = hold.location.organizationId;
     const ban = emailConfirmed ? await this.keptBan(organizationId, contact.email) : null;
+    // A waitlist guest may supply the phone only now. A phone match alone must
+    // never reveal the amount owed on a card with a different email.
+    const waitlist = payNoticeAccepted === null;
     const customers = await this.prisma.customer.findMany({
       where: {
-        organizationId,
+        organizationId: hold.location.organizationId,
         anonymizedAt: null,
-        OR: [{ email: contact.email }, ...(emailConfirmed ? [] : [{ phone: contact.phone }])],
+        OR: [
+          { email: contact.email },
+          ...(!emailConfirmed || waitlist ? [{ phone: contact.phone }] : []),
+        ],
       },
-      select: { id: true },
-      take: 20,
+      select: { id: true, email: true },
+      take: waitlist ? undefined : 20,
     });
     let mark: Awaited<ReturnType<CancellationGuardService['check']>> = null;
+    let matchedEmail = false;
     for (const customer of customers) {
-      mark = await this.guard.check(hold.locationId, customer.id);
-      if (mark) break;
+      const result = await this.guard.check(hold.locationId, customer.id);
+      if (!result) continue;
+      mark = result;
+      matchedEmail = customer.email === contact.email;
+      if (!waitlist || mark.action !== 'approval') break;
     }
     if (!mark && !ban) return { needsApproval: false, owedGrosze: null };
     if ((mark?.action ?? ban?.rule) === 'approval')
@@ -1335,7 +1355,7 @@ export class PublicBookingService {
         'The salon asks this client to book by phone',
       );
     }
-    throw payFirst(mark, hold, emailConfirmed);
+    throw payFirst(mark, hold, emailConfirmed && matchedEmail);
   }
 
   /**

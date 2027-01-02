@@ -399,6 +399,28 @@ export class CancellationGuardService {
     return this.client(m, actorUserId, locationId, customerId);
   }
 
+  /** Waitlist links can request salon approval but cannot collect a payment notice. */
+  async canOfferWaitlist(entry: {
+    location: { id: string; organizationId: string; onlineBookingEnabled: boolean };
+    email: string;
+    phone: string | null;
+  }): Promise<boolean> {
+    if (!entry.location.onlineBookingEnabled) return false;
+    const cards = await this.prisma.customer.findMany({
+      where: {
+        organizationId: entry.location.organizationId,
+        anonymizedAt: null,
+        OR: [{ email: entry.email }, ...(entry.phone ? [{ phone: entry.phone }] : [])],
+      },
+      select: { id: true },
+    });
+    for (const card of cards) {
+      const mark = await this.check(entry.location.id, card.id);
+      if (mark && mark.action !== 'approval') return false;
+    }
+    return true;
+  }
+
   /**
    * Whether the guard stops this client at the location now (for bookings, task 161b): the
    * salon's rules, or the client's own rule (Q9). null when nothing stops the client.

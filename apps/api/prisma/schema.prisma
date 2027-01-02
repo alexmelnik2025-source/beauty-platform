@@ -2244,6 +2244,10 @@ model WaitlistEntry {
   /// SHA-256 of the token in the client's link (see or leave the waiting list).
   tokenHash          String          @unique @map("token_hash")
   notifiedAt         DateTime?       @map("notified_at") @db.Timestamptz(3)
+  /// The last two notices suffice for the daily limit, including repeated offers on one entry.
+  previousNotifiedAt DateTime?       @map("previous_notified_at") @db.Timestamptz(3)
+  /// Free starts in the guest's most recent email, while still available.
+  notifiedStarts     DateTime[]      @default([]) @map("notified_starts") @db.Timestamptz(3)
   cancelledAt        DateTime?       @map("cancelled_at") @db.Timestamptz(3)
   createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   /// Task 164: the held visit offered to this client (an appointment in status `held`).
@@ -2281,6 +2285,8 @@ model WaitlistEntry {
 
   @@index([status, date])
   @@index([locationId, date])
+  @@index([email, notifiedAt])
+  @@index([phone, notifiedAt])
   @@map("waitlist_entry")
 }
 

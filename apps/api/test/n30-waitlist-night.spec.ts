@@ -89,9 +89,11 @@ describe('N30: waiting list outbox', () => {
       }),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     };
+    const $executeRaw = vi.fn().mockResolvedValue(1);
     const prisma = {
       $queryRaw: vi.fn().mockResolvedValueOnce([row]).mockResolvedValue([]),
-      $transaction: (fn: (tx: object) => Promise<unknown>) => fn({ appointment, waitlistEntry }),
+      $transaction: (fn: (tx: object) => Promise<unknown>) =>
+        fn({ appointment, waitlistEntry, $executeRaw }),
       waitlistEntry,
       appointment,
       notificationOutbox: { update: vi.fn() },
@@ -104,11 +106,12 @@ describe('N30: waiting list outbox', () => {
       { APP_WEB_URL: 'https://example.com' } as never,
       push as never,
     );
-    return { worker, mail, push, appointment, waitlistEntry };
+    Object.assign(worker, { guard: { canOfferWaitlist: () => Promise.resolve(true) } });
+    return { worker, mail, push, appointment, waitlistEntry, $executeRaw };
   }
 
   it('releases an unsent hold at closing without a push or email', async () => {
-    const { worker, mail, push, appointment, waitlistEntry } = queuedOffer(
+    const { worker, mail, push, appointment, $executeRaw } = queuedOffer(
       Date.parse('2027-03-27T20:00:00Z'),
     );
     await worker.drain();
@@ -117,10 +120,9 @@ describe('N30: waiting list outbox', () => {
     expect(appointment.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ data: { status: 'expired' } }),
     );
-    expect(waitlistEntry.updateMany.mock.calls[0]?.[0].data).toMatchObject({
-      status: 'waiting',
-      notifiedAt: null,
-    });
+    // Back in line with the day's earlier notice, if any (the database test reads the row).
+    expect($executeRaw).toHaveBeenCalledOnce();
+    expect($executeRaw.mock.calls[0]?.slice(1)).toEqual(['entry', 'hold', null]);
   });
 
   it('keeps the same deadline in both records, the email and the push after a queue delay', async () => {
