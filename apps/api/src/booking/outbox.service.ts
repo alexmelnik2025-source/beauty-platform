@@ -3,6 +3,11 @@ import { plusTax } from '../reports/sales-tax';
 import { CancellationGuardService } from '../cancellation-guard/cancellation-guard.service';
 import { channelOpen } from '../common/platform-access';
 import { PLATFORM_ACCESS_MAIL, platformAccessMail } from '../admin/platform-access.mail';
+import {
+  VISIT_PICKUP,
+  visitPickupNotice,
+  type VisitPickupPayload,
+} from '../shop/visit-pickup-notice';
 import { MASTER_PICKS } from '../shop/master-picks';
 import { safeError } from '../common/safe-error';
 import { masterPicksMail } from '../shop/master-picks-mail';
@@ -827,6 +832,15 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         this.prisma,
         (row.payload as unknown as { eventId: string }).eventId,
       );
+    if (row.type === VISIT_PICKUP) {
+      const notice = await visitPickupNotice(
+        this.prisma,
+        row.payload as unknown as VisitPickupPayload,
+      );
+      if (!notice) return null;
+      slot.push = notice.push;
+      return [notice.mail];
+    }
     if (row.type === POINTS_EXPIRING) return this.renderPointsExpiring(row);
     if (row.type === STAFF_DAILY_REPORT)
       return dailyMail(this.prisma, row.payload as unknown as DailyMailPayload);
