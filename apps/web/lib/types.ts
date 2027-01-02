@@ -162,6 +162,7 @@ export type {
   MemberOverrides,
   Permissions,
   Photo,
+  PromoQuote,
   PublicAppointment,
   PublicLegalTexts,
   PublicWaitlistEntry,

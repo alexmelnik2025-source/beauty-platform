@@ -6,6 +6,7 @@
  * minimalism): it is one small row, closes with one tap and then stays away for a month.
  */
 
+import { friendCode } from './friend-code';
 import { installMode } from './pwa';
 
 /** When the client closed the banner, it stays hidden on this device for this long. */
@@ -55,6 +56,8 @@ export interface BookingPlace {
   salonName: string;
   serviceId?: string;
   staffId?: string;
+  /** A friend's code from the link (?ref=…): the app fills it in by itself. */
+  friendCode?: string;
 }
 
 /** Query that makes the booking page skip to the chosen service and specialist (`?service=…&staff=…`). */
@@ -62,6 +65,7 @@ export function placeQuery(place: BookingPlace): string {
   const params = new URLSearchParams();
   if (place.serviceId) params.set('service', place.serviceId);
   if (place.staffId && place.serviceId) params.set('staff', place.staffId);
+  if (place.friendCode) params.set('ref', place.friendCode);
   const query = params.toString();
   return query ? `?${query}` : '';
 }
@@ -69,7 +73,12 @@ export function placeQuery(place: BookingPlace): string {
 /** Path and query for the native client app, which also takes a specialist without a service. */
 function appPath(place: BookingPlace): string {
   const alone = place.staffId && !place.serviceId;
-  const query = alone ? `?${new URLSearchParams({ staff: place.staffId! })}` : placeQuery(place);
+  const query = alone
+    ? `?${new URLSearchParams({
+        staff: place.staffId!,
+        ...(place.friendCode ? { ref: place.friendCode } : {}),
+      })}`
+    : placeQuery(place);
   return `b/${encodeURIComponent(place.slug)}${query}`;
 }
 
@@ -165,6 +174,7 @@ export function loadBookingPlace(now = Date.now()): BookingPlace | null {
       salonName: value.salonName.slice(0, 120),
       ...(typeof value.serviceId === 'string' ? { serviceId: value.serviceId } : {}),
       ...(typeof value.staffId === 'string' ? { staffId: value.staffId } : {}),
+      ...(friendCode(value.friendCode) ? { friendCode: friendCode(value.friendCode) } : {}),
     };
   } catch {
     return null;

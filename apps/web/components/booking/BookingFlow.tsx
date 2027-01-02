@@ -40,6 +40,7 @@ import { ErrorBox, FieldError, initials, LanguageSwitch, RetryBox, Spinner } fro
 import { ClientNav } from '../client/ClientNav';
 import { downloadIcs } from './ics';
 import { ShareVisit } from './ShareVisit';
+import { FriendCode, useFriendCode, type FriendLink } from './FriendCode';
 import { heldTooLong, HoldExtend } from './HoldExtend';
 import { SalonGallery } from './SalonGallery';
 import { directionsLink, SalonOpenStatus, SalonProfile } from './SalonProfile';
@@ -175,10 +176,13 @@ const DETAILS_FIELD: Record<ContactField, string> = {
 export function BookingFlow({
   slug,
   stores = NO_STORES,
+  friendLink,
 }: {
   slug: string;
   /** Task Q2: App Store / Google Play pages of the client app, once published (from `.env`). */
   stores?: StoreLinks;
+  /** "Refer a friend": the code of the link the page was opened with. */
+  friendLink?: FriendLink;
 }) {
   const { t, locale } = useI18n();
   const specialtyText = useSpecialtyText();
@@ -540,6 +544,18 @@ export function BookingFlow({
     void pickTime({ start: chosenStart }).finally(() => setChosenStart(null));
   });
 
+  const friend = useFriendCode({
+    link: friendLink,
+    hold,
+    active: step === 'details' || step === 'code',
+    signedIn: !!signedInAs,
+    tag,
+    onHoldLost: (err) => backToTime(err),
+  });
+  /** The price with the code, or why it does not count, is above the form. */
+  const toFriendCode = () =>
+    document.querySelector('[data-testid="friend-code"]')?.scrollIntoView({ block: 'nearest' });
+
   function backToTime(err: unknown) {
     setError(errorText(t, err));
     setHold(null);
@@ -641,8 +657,9 @@ export function BookingFlow({
   /** Task 180e: signed in to "My visits" - the session proved the email, no code is needed. */
   async function confirmSignedIn(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!hold || busy) return;
+    if (!hold || busy || friend.checking) return;
     if (!detailsReady(e.currentTarget)) return;
+    if (!friend.settle()) return toFriendCode();
     setBusy(true);
     setError('');
     setActionError(null);
@@ -667,6 +684,7 @@ export function BookingFlow({
           marketingConsent: contact.marketingConsent,
           ...(asksWishes(salon?.wishQuestions) ? { wishes } : {}),
           ...(payNoticeAccepted ? { payNoticeAccepted } : {}),
+          ...friend.body,
         },
       });
       if (asksWishes(salon?.wishQuestions)) saveWishes(remember ? wishes : null);
@@ -684,6 +702,8 @@ export function BookingFlow({
         setError(errorText(t, err));
       } else if (err instanceof ApiError && ['HOLD_EXPIRED', 'NOT_FOUND'].includes(err.code)) {
         backToTime(err);
+      } else if (friend.refused(err)) {
+        toFriendCode();
       } else if (!showPayNotice(err, hold.holdId)) {
         const found = fieldProblems(t, err);
         if (found) setProblems(found);
@@ -696,7 +716,8 @@ export function BookingFlow({
 
   async function confirm(e: FormEvent) {
     e.preventDefault();
-    if (!hold || busy) return;
+    if (!hold || busy || friend.checking) return;
+    if (!friend.settle()) return toFriendCode();
     // Task 702: fewer than 6 digits — said under the code (the button was silently switched off).
     if (code.length !== 6) {
       setError('');
@@ -727,6 +748,7 @@ export function BookingFlow({
           signIn: !embed,
           ...(asksWishes(salon?.wishQuestions) ? { wishes } : {}),
           ...(payNoticeAccepted ? { payNoticeAccepted } : {}),
+          ...friend.body,
         },
       });
       if (!embed) {
@@ -751,6 +773,8 @@ export function BookingFlow({
         ['HOLD_EXPIRED', 'TOO_MANY_ATTEMPTS', 'TOO_MANY_CODES'].includes(err.code)
       ) {
         backToTime(err);
+      } else if (friend.refused(err)) {
+        toFriendCode();
       } else if (!showPayNotice(err, hold.holdId)) {
         const found = fieldProblems(t, err);
         if (found) setProblems(found);
@@ -893,6 +917,7 @@ export function BookingFlow({
             salonName: salon.name,
             serviceId: serviceId || undefined,
             staffId,
+            friendCode: friend.code ? friendLink?.code : undefined,
           }}
           stores={stores}
           loyalty={salon.loyaltyEnabled === true}
@@ -902,7 +927,12 @@ export function BookingFlow({
         <div className="salon-head-inner">
           <div className="top">
             <span className="small muted">{t.booking.bookVisit}</span>
-            <LanguageSwitch query={embed ? '?embed=1' : ''} />
+            <LanguageSwitch
+              query={`?${new URLSearchParams({
+                ...(embed ? { embed: '1' } : {}),
+                ...(friendLink ? { ref: friendLink.code } : {}),
+              })}`.replace(/^\?$/, '')}
+            />
           </div>
           <h1 className="salon-name">{salon.name}</h1>
           <span className="muted small">{addressText(salon)}</span>
@@ -1293,6 +1323,10 @@ export function BookingFlow({
           </HoldSummary>
         ) : null}
 
+        {(step === 'details' || step === 'code') && hold ? (
+          <FriendCode friend={friend} tag={tag} disabled={busy} />
+        ) : null}
+
         {step === 'details' && hold ? (
           <form
             noValidate
@@ -1544,6 +1578,16 @@ export function BookingFlow({
               <span className="muted small">
                 {salon.name}, {addressText(salon, { short: true })}
               </span>
+              {friendLink && result.appointment.promoCode ? (
+                <span className="small" data-testid="done-friend-code">
+                  {friendLink.words.title} {result.appointment.promoCode.code}: −
+                  {formatPrice(
+                    result.appointment.promoCode.discountGrosze,
+                    result.appointment.promoCode.currency,
+                    tag,
+                  )}
+                </span>
+              ) : null}
             </div>
             {/* Task Q5: one main button; the rest are quiet links. */}
             <button

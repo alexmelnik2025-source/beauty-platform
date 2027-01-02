@@ -3,8 +3,10 @@ import { redirect } from 'next/navigation';
 import { BookingFlow } from '@/components/booking/BookingFlow';
 import { artistPage, carriedQuery, opensArtistPage, type PageQuery } from '@/lib/artist';
 import { artistView } from '@/lib/artist-data';
+import { friendCode } from '@/lib/friend-code';
 import { SalonWords } from '@/lib/i18n';
 import { isLocale } from '@/lib/i18n/languages';
+import { promoWords } from '@/lib/i18n/promoWords';
 import { smartAppBannerContent, storeLinksFromEnv } from '@/lib/install-banner';
 import {
   jsonForScript,
@@ -58,6 +60,8 @@ export default async function BookingPage({
   const [salon, rating] = isLocale(locale)
     ? await Promise.all([publicSalon(slug), publicRating(slug)])
     : [null, null];
+  // "Refer a friend": the code of a friend's link goes to the promo code field by itself.
+  const friend = typeof query.ref === 'string' ? friendCode(query.ref) : '';
   return (
     <>
       {salon && isLocale(locale) ? (
@@ -68,7 +72,13 @@ export default async function BookingPage({
         />
       ) : null}
       <SalonWords timeZone={salon?.timezone}>
-        <BookingFlow slug={slug} stores={storeLinksFromEnv()} />
+        <BookingFlow
+          slug={slug}
+          stores={storeLinksFromEnv()}
+          friendLink={
+            friend && isLocale(locale) ? { code: friend, words: promoWords[locale] } : undefined
+          }
+        />
       </SalonWords>
     </>
   );

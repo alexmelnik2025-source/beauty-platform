@@ -1,6 +1,7 @@
 import type { BookingPreset } from './booking';
 import { WEB_URL } from './config';
 import { LOCALES } from './i18n';
+import { friendCode } from './referral';
 
 /**
  * Task Q2 (part 5): a link that opens the app at a salon — from the "Install the app" row on the
@@ -14,13 +15,16 @@ import { LOCALES } from './i18n';
  * With a service the booking starts straight at the free times (the same `?service=&staff=` as
  * the web page, "Book again" and "Finish your booking"); with only a specialist (their QR code:
  * `?utm_source=qr&staff=…`) — at the services, and that specialist's times follow at once;
- * without either — the salon's page opens.
+ * without either — the salon's page opens. A friend's code (`?ref=…`, "Refer a friend") goes along
+ * to the promo code field of the summary.
  * No React Native here — tested in Vitest (test/deepLink.test.ts).
  */
 
 export interface DeepLink {
   slug: string;
   preset?: BookingPreset;
+  /** The friend's code of a link without a service or specialist: for the booking begun there. */
+  promoCode?: string;
 }
 
 const SLUG = /^[a-zA-Z0-9-]{1,80}$/;
@@ -87,8 +91,14 @@ export function parseDeepLink(url: string | null | undefined): DeepLink | null {
   };
   const service = singleId('service');
   const staff = singleId('staff');
-  if (!ID.test(service)) return ID.test(staff) ? { slug, preset: { staffId: staff } } : { slug };
-  return { slug, preset: { serviceId: service, ...(ID.test(staff) ? { staffId: staff } : {}) } };
+  const friend = friendCode(singleId('ref'));
+  const code = friend ? { promoCode: friend } : {};
+  if (!ID.test(service))
+    return ID.test(staff) ? { slug, preset: { staffId: staff, ...code } } : { slug, ...code };
+  return {
+    slug,
+    preset: { serviceId: service, ...(ID.test(staff) ? { staffId: staff } : {}), ...code },
+  };
 }
 
 /** A product link identifies only the card. The buyer's Market determines the country. */

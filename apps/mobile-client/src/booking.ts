@@ -167,6 +167,8 @@ export interface BookingPreset {
   holdForGuest?: boolean;
   /** With `at`: the wishes of the last visit, to be sent again unless the client changes them. */
   wishes?: VisitWishes;
+  /** A friend's code from a link (?ref=…): filled in and checked by itself in the summary. */
+  promoCode?: string;
 }
 
 /**

@@ -34,6 +34,7 @@ export type HoldExtended = Schemas['HoldExtended'];
 export type CodeSent = Schemas['CodeSent'];
 export type BookingConfirmed = Schemas['BookingConfirmed'];
 /** An appointment as the client sees it (manage link). */
+export type PromoQuote = Schemas['PromoQuote'];
 export type PublicAppointment = Schemas['PublicAppointment'];
 /** "My visits" client app. */
 export type ClientPerson = Schemas['ClientPerson'];

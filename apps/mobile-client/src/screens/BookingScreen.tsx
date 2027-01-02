@@ -626,6 +626,7 @@ export function BookingScreen(props: {
     api,
     hold,
     personId: person?.id,
+    linkCode: props.preset?.promoCode,
     active: step === 'summary' && ready,
     t,
     locale,
@@ -1121,7 +1122,7 @@ export function BookingScreen(props: {
     formOwner.current = undefined;
     setWishes(NO_WISHES);
     setBonus(undefined);
-    promo.clear();
+    promo.forget();
   }
   function releaseTime() {
     if (hold) void api.releaseHold(hold);

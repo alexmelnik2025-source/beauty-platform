@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ApiError, ClientApi, type Hold, type PromoQuote } from '../src/api';
@@ -35,12 +35,14 @@ const onHoldLost = jest.fn();
 let root: ReturnType<typeof createRoot>;
 let promo: ReturnType<typeof useHoldPromo>;
 
-function Summary({ selection }: { selection: Hold }) {
+type Given = { selection: Hold; linkCode?: string; personId?: string; active?: boolean };
+function Summary({ selection, linkCode, personId = 'anna', active = true }: Given) {
   promo = useHoldPromo({
     api,
     hold: selection,
-    personId: 'anna',
-    active: true,
+    personId,
+    linkCode,
+    active,
     t: pl,
     locale: 'pl',
     onSessionEnded,
@@ -209,4 +211,60 @@ it('allows retry after a network timeout and ignores the timed-out response', as
   promoQuote.mockResolvedValueOnce(newQuote);
   await act(async () => promo.apply());
   expect(promo).toMatchObject({ checking: false, problem: '', quote: newQuote });
+});
+
+describe('the code of a friend’s link', () => {
+  const friendQuote = { ...quote, code: 'ANNA7K2M', referral: true };
+  const open = (given: Partial<Given>) =>
+    act(async () =>
+      root.render(
+        createElement(Summary, { key: 'link', selection: hold, linkCode: 'ANNA7K2M', ...given }),
+      ),
+    );
+
+  it('is seen at once, waits for the summary and is then checked by itself, once', async () => {
+    promoQuote.mockResolvedValue(friendQuote);
+    await open({ active: false });
+    expect(promo.code).toBe('ANNA7K2M');
+    expect(promoQuote).not.toHaveBeenCalled();
+    await open({});
+    expect(promoQuote.mock.calls).toEqual([[hold, 'ANNA7K2M']]);
+    expect(promo).toMatchObject({ applied: 'ANNA7K2M', quote: friendQuote, checking: false });
+    await open({});
+    expect(promoQuote).toHaveBeenCalledTimes(1);
+  });
+
+  it('can be removed and does not come back, also for another client', async () => {
+    promoQuote.mockResolvedValue(friendQuote);
+    await open({});
+    await act(async () => promo.clear());
+    expect(promo).toMatchObject({ applied: undefined, code: '', quote: null });
+    await open({ personId: 'jan' });
+    expect(promo.code).toBe('');
+    expect(promoQuote).toHaveBeenCalledTimes(1);
+  });
+
+  it('outlives a change of the client and is checked for the new one', async () => {
+    promoQuote.mockResolvedValue(friendQuote);
+    await open({});
+    await open({ personId: 'jan' });
+    expect(promoQuote).toHaveBeenCalledTimes(2);
+    expect(promo.applied).toBe('ANNA7K2M');
+  });
+
+  it('stays in the field with the reason when the server refuses it', async () => {
+    promoQuote.mockRejectedValue(new ApiError(409, '', 'PROMO_FIRST_VISIT_ONLY'));
+    await open({});
+    expect(promo).toMatchObject({
+      applied: undefined,
+      code: 'ANNA7K2M',
+      problem: promoWords.pl.firstVisitOnly,
+      checking: false,
+    });
+    expect(promoQuote).toHaveBeenCalledTimes(1);
+    // A code typed instead of it is the client's own: the link is forgotten.
+    await act(async () => promo.change('WINTER'));
+    await act(async () => promo.forget());
+    expect(promo.code).toBe('');
+  });
 });

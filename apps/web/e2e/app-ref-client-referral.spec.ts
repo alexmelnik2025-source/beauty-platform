@@ -93,7 +93,8 @@ for (const width of [320, 390]) {
       await expect(box.getByRole('heading', { name: w.title, exact: true })).toBeVisible();
       await expect(box).toContainText('Znajomy dostanie −15% na pierwszą wizytę.');
       await expect(box).toContainText(/Ty — 20\s*zł w bonusach po tej wizycie\./);
-      await expect(box).toContainText(w.yourCode);
+      await expect(box).toContainText(w.linkHint);
+      await expect(box.getByTestId('referral-qr')).toBeVisible();
       const code = box.getByTestId('referral-code');
       await expect(code).toHaveText('ANNA7K2M');
       // The code stays on one line: it is read aloud and typed letter by letter.
@@ -113,13 +114,13 @@ for (const width of [320, 390]) {
       expect(sent!.text).toBe(
         'GESTALT Barbershop: z moim kodem ANNA7K2M dostaniesz −15% na pierwszą wizytę. Umów się online:',
       );
-      expect(sent!.url).toMatch(/^https?:\/\/[^/]+\/pl\/b\/gestalt-barbershop$/);
+      expect(sent!.url).toMatch(/^https?:\/\/[^/]+\/pl\/b\/gestalt-barbershop\?ref=ANNA7K2M$/);
       // The phone's own menu says the rest.
       await expect(box.getByRole('status')).toHaveCount(0);
 
       await copy.click();
-      await expect(box.getByRole('status')).toHaveText(w.copied);
-      expect(await copied(page)).toEqual(['ANNA7K2M']);
+      await expect(box.getByRole('status')).toHaveText(w.linkCopied);
+      expect(await copied(page)).toEqual([sent!.url]);
 
       const list = salon.getByRole('list', { name: new RegExp('^' + w.friends) });
       const rows = list.getByRole('listitem');
@@ -180,7 +181,7 @@ test.describe('other states', () => {
     await expect(box.getByRole('status')).toHaveText(w.textCopied);
     const [text] = await copied(page);
     expect(text).toContain('ANNA7K2M');
-    expect(text).toMatch(/\/pl\/b\/gestalt-barbershop$/);
+    expect(text).toMatch(/\/pl\/b\/gestalt-barbershop\?ref=ANNA7K2M$/);
     const second = page.getByRole('region', { name: 'Studio Dwa' }).getByTestId('referral-card');
     await expect(second.getByRole('button', { name: new RegExp('^' + w.share + ':') })).toHaveCount(
       0,

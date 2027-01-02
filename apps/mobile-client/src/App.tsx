@@ -86,7 +86,7 @@ type Finder =
   | { kind: 'buyVoucher'; salon?: VoucherSalon }
   | { kind: 'voucherOrder'; order: ClientVoucherOrder }
   | { kind: 'shop'; cardId?: string }
-  | { kind: 'salon'; slug: string; name: string }
+  | { kind: 'salon'; slug: string; name: string; promoCode?: string }
   | { kind: 'open'; slug: string; name: string; preset?: BookingPreset }
   | { kind: 'book'; salon: PublicLocation; preset?: BookingPreset };
 
@@ -397,7 +397,10 @@ export default function App() {
     setFinderPath(
       link.preset
         ? [{ kind: 'open', slug: link.slug, name: '', preset: link.preset }]
-        : [{ kind: 'catalog' }, { kind: 'salon', slug: link.slug, name: '' }],
+        : [
+            { kind: 'catalog' },
+            { kind: 'salon', slug: link.slug, name: '', promoCode: link.promoCode },
+          ],
     );
     return true;
   }, []);
@@ -913,7 +916,14 @@ export default function App() {
               name={finder.name}
               onBack={back}
               onBook={(salon, preset) =>
-                setFinderPath([...finderPath, { kind: 'book', salon, preset }])
+                setFinderPath([
+                  ...finderPath,
+                  {
+                    kind: 'book',
+                    salon,
+                    preset: finder.promoCode ? { ...preset, promoCode: finder.promoCode } : preset,
+                  },
+                ])
               }
               signedIn={stage.kind === 'visits'}
               onFavoriteChanged={favoriteChanged}
