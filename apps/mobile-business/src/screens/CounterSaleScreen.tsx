@@ -50,13 +50,14 @@ import { CounterProductList, saleStyles } from './CounterProductList';
 import { counterSaleWords, productCount } from './counterSaleWords';
 import { LoadingSkeleton, withNetworkTimeout } from './HistoryScreen';
 import { invalidateSaleStock } from './ProductSalesSection';
+import { offeredMethods } from '../payment';
 import type { SalonChoice } from './SalonsScreen';
 import { useCounterProducts } from './useCounterProducts';
 import { VisitActionLayout } from './VisitActionLayout';
 import { VisitCorrectionDialog } from './VisitCards';
 
 type Step = 'products' | 'buyer' | 'payment' | 'done' | 'cancelled';
-const METHODS = ['cash', 'card', 'blik'] as const;
+const ALL_METHODS = ['cash', 'card', 'blik'] as const;
 
 /**
  * "Sprzedaż": products, who buys (a specialist always says it), the payment and the result.
@@ -349,8 +350,9 @@ export function CounterSaleScreen(props: {
 
   if (step === 'payment') {
     const onBill = method === 'onBill';
+    const ways = offeredMethods(ALL_METHODS);
     const choices: PayChoice[] =
-      buyer.kind === 'visit' && buyer.onBill ? ['onBill', ...METHODS] : [...METHODS];
+      buyer.kind === 'visit' && buyer.onBill ? ['onBill', ...ways] : ways;
     return (
       <VisitActionLayout
         contentStyle={saleStyles.screen}

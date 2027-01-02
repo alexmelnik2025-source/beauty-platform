@@ -9,7 +9,6 @@ const card: ClientVoucher = {
   code: 'ABCD1234',
   status: 'active',
   salonName: 'Joe',
-  salonSlug: 'joe',
   currency: 'USD',
   amountGrosze: 8000,
   balanceGrosze: 8000,

@@ -1,7 +1,8 @@
-import { clockText } from '../american';
+import { clockText, offersBlik } from '../american';
 import { memo, useMemo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { moneyLocale } from '../money';
 import { BackHandler, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { offeredMethods } from '../payment';
 import type {
   AppointmentDetail,
   BusinessApi,
@@ -349,8 +350,9 @@ function VisitPayment({
   // The last visit completes by itself only half an hour later: paying marks it as "came".
   const over = v.completed || !!v.ended;
   const canPay = over && !v.marked;
-  const methods: Method[] =
+  const all: Method[] =
     v.paid && !v.marked ? ['cash', 'card', 'blik'] : ['cash', 'card', 'blik', 'voucher'];
+  const methods = offeredMethods(all, v.method, method);
   const selected = v.method ?? method;
   return (
     <Card>
@@ -534,13 +536,19 @@ function VisitPayment({
   );
 }
 
+/** Card and BLIK are one sum; a salon without BLIK has only the card. */
+function cardLabel({ visits }: Shift, t: Dictionary) {
+  const { card, blik } = t.visit.paymentMethods;
+  return offersBlik() || visits.some((v) => v.method === 'blik') ? card + ' / ' + blik : card;
+}
+
 function ShiftTotals({ row, t, money }: { row: Shift; t: Dictionary; money: Money }) {
   const labels = t.visit.paymentMethods;
   const tips = row.visits.reduce((sum, v) => sum + v.tipGrosze, 0);
   return (
     <Card>
       <Line label={labels.cash} value={money(row.cashGrosze)} />
-      <Line label={labels.card + ' / ' + labels.blik} value={money(row.cardGrosze)} />
+      <Line label={cardLabel(row, t)} value={money(row.cardGrosze)} />
       <Line label={t.accounting.total} value={money(row.cashGrosze + row.cardGrosze)} />
       {tips > 0 && <Line label={t.accounting.dayTips} value={money(tips)} />}
       {row.tipsOutGrosze !== 0 && (
@@ -588,10 +596,7 @@ const ShiftCard = memo(function ShiftCard({
         {person.missing ? ' · ' + w.missing + ' ' + person.missing : ''}
       </Text>
       <Line label={t.visit.paymentMethods.cash} value={money(person.cashGrosze)} />
-      <Line
-        label={t.visit.paymentMethods.card + ' / ' + t.visit.paymentMethods.blik}
-        value={money(person.cardGrosze)}
-      />
+      <Line label={cardLabel(person, t)} value={money(person.cardGrosze)} />
       {!!person.tipsOutGrosze && <Line label={w.tips} value={money(-person.tipsOutGrosze)} />}
       {(!manager || !person.settled) && (
         <Button

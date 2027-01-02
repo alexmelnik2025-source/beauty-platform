@@ -50,7 +50,7 @@ export function usTimeZone(timeZone: string | null | undefined): UsTimeZone | un
 export const isUsTimeZone = (timeZone: string | null | undefined) =>
   usTimeZone(timeZone) !== undefined;
 
-let reader: { american: boolean; locale: Locale } | undefined;
+let reader: { american: boolean; poland: boolean; locale: Locale } | undefined;
 
 function phoneZone(): string | undefined {
   try {
@@ -61,9 +61,16 @@ function phoneZone(): string | undefined {
 }
 
 /** The app says which salon is open (null = none yet) and in which language it is read. */
-export function showFor(timeZone: string | null, locale: Locale): void {
-  reader = { american: isUsTimeZone(timeZone ?? phoneZone()), locale };
+export function showFor(timeZone: string | null, locale: Locale, country?: string): void {
+  reader = {
+    american: isUsTimeZone(timeZone ?? phoneZone()),
+    poland: country ? country === 'PL' : timeZone === null || timeZone === 'Europe/Warsaw',
+    locale,
+  };
 }
+
+/** BLIK is a Polish way to pay: only a salon in Poland offers it. */
+export const offersBlik = (): boolean => reader?.poland ?? true;
 
 /** The open salon is in the USA; without a zone and a salon — the phone. */
 export function inUsa(timeZone?: string): boolean {

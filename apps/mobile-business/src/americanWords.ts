@@ -29,15 +29,23 @@ export function speakAmerican<T extends { en: unknown; es: unknown }>(
   table: T,
   own: { en?: American<NoInfer<T>['en']>; es?: American<NoInfer<T>['es']> },
 ): void {
-  for (const language of ['en', 'es'] as const) {
-    const words = own[language];
-    if (words === undefined) continue;
-    const usual = table[language];
-    const american = merged(usual, words);
-    Object.defineProperty(table, language, {
-      enumerable: true,
-      configurable: true,
-      get: () => (inUsa() ? american : usual),
-    });
-  }
+  for (const language of ['en', 'es'] as const)
+    if (own[language] !== undefined) changeInUsa(table, language, own[language]);
+}
+
+/** The same for one entry of a table in any language. */
+export function changeInUsa<T, K extends keyof T>(
+  table: T,
+  key: K,
+  words: American<NoInfer<T>[K]>,
+): void {
+  const usual = table[key];
+  const before = Object.getOwnPropertyDescriptor(table, key)?.get;
+  // Made when first read, so American words given earlier for the same entry stay.
+  let american: T[K] | undefined;
+  Object.defineProperty(table, key, {
+    enumerable: true,
+    configurable: true,
+    get: () => (inUsa() ? (american ??= merged(before?.() ?? usual, words) as T[K]) : usual),
+  });
 }

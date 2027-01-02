@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { inUsa } from '../american';
 import { Text, View } from 'react-native';
 import {
   ApiError,
@@ -142,6 +143,8 @@ export function ShippingOrderRow({
   const s = t.shipping;
   const carriers = { inpost: 'InPost', dpd: 'DPD', poczta_polska: 'Poczta Polska', other: s.other };
   type Carrier = keyof typeof carriers;
+  // The named ones carry parcels in Poland.
+  const offered = inUsa() ? (['other'] as const) : (Object.keys(carriers) as Carrier[]);
   const client = cleanPart(order.name);
   const address = [order.street, order.postalCode, order.city, order.country]
     .map(cleanPart)
@@ -151,7 +154,7 @@ export function ShippingOrderRow({
   const carrierName = Object.hasOwn(carriers, code) ? carriers[code as Carrier] : code;
   const trackingNumber = cleanPart(order.trackingNumber);
   const [form, setForm] = useState<'ship' | 'cancel' | null>(null);
-  const [carrier, setCarrier] = useState<Carrier>('inpost');
+  const [carrier, setCarrier] = useState<Carrier>(offered[0]!);
   const [tracking, setTracking] = useState('');
   const [error, setError] = useState<{ field?: string; text: string } | null>(null);
   const [saving, setBusy] = useState(false);
@@ -269,7 +272,7 @@ export function ShippingOrderRow({
           <>
             <FieldGroup error={error?.field === 'carrier' ? error.text : undefined}>
               <Text>{s.carrier}</Text>
-              {(Object.keys(carriers) as Carrier[]).map((key) => (
+              {offered.map((key) => (
                 <OrderButton
                   key={key}
                   disabled={busy}

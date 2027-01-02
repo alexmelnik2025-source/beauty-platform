@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { offeredMethods } from '../payment';
 import type { BusinessApi, Checkout, Locale, VisitVoucherBalance } from '../api';
 import { splitVoucher, visitMoney } from '../checkout';
 import { fill, type Dictionary } from '../i18n';
@@ -142,7 +143,7 @@ export function VoucherSplit({
       </View>
       {split.rest > 0 && (
         <View style={s.methods}>
-          {(['cash', 'card', 'blik'] as const).map((id) => (
+          {offeredMethods(['cash', 'card', 'blik'] as const, method).map((id) => (
             <Pressable
               key={id}
               accessibilityRole="button"

@@ -34,6 +34,8 @@ export const EN_US: WordChanges<Dict> = {
     cancelled: 'Appointment canceled.',
   },
   visits: {
+    downloadDataHint:
+      'A file with the data the salons keep about you: client card, consents, visits and bonuses.',
     allFavorites: 'All favorites',
   },
   visitProducts: {

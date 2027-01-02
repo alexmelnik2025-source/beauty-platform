@@ -12,6 +12,10 @@ export const ES_US: WordChanges<Dictionary> = {
       'Todas sus citas en todos los salones, sin contraseña ni registro. Ingrese el correo con el que reserva.',
     badEmail: 'Ingrese un correo electrónico, p. ej. anna@example.com.',
   },
+  visits: {
+    downloadDataHint:
+      'Un archivo con los datos que los salones guardan sobre usted: ficha de cliente, consentimientos, citas y bonus.',
+  },
   visit: {
     couponProblem: {
       EXPIRED: 'vencido',

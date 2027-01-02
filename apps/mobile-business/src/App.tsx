@@ -104,7 +104,8 @@ export default function App() {
     [network],
   );
   // Before any word, time or price is read: a salon in the USA has its own way.
-  showFor(stage.kind === 'day' ? (stage.salon.timeZone ?? null) : null, locale);
+  const open = stage.kind === 'day' ? stage.salon : undefined;
+  showFor(open?.timeZone ?? null, locale, open?.country);
   const t = DICTIONARIES[locale];
 
   const applyLocale = useCallback(

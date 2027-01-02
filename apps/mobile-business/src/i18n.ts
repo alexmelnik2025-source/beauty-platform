@@ -1,4 +1,4 @@
-import { speakAmerican } from './americanWords';
+import { changeInUsa, speakAmerican } from './americanWords';
 import { enUS } from './locales/enUS';
 import { esUS } from './locales/esUS';
 import { importWords } from './screens/importWords';
@@ -63,6 +63,23 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
   el: withScreenWords('el', el),
   hu: withScreenWords('hu', hu),
 };
+/** "Dane osobowe (RODO)" → "Dane osobowe": a salon in the USA is not under the European rules. */
+const noLaw = (text = '') => text.replace(/ \([^()\p{Ll}]+\)/u, '');
+for (const locale of Object.keys(DICTIONARIES) as Locale[]) {
+  const { clientPrivacy, history } = DICTIONARIES[locale];
+  changeInUsa(DICTIONARIES, locale, {
+    clientPrivacy: {
+      title: noLaw(clientPrivacy.title),
+      anonymized: noLaw(clientPrivacy.anonymized),
+    },
+    history: {
+      actions: {
+        'customer.exported': noLaw(history.actions['customer.exported']),
+        'customer.anonymized': noLaw(history.actions['customer.anonymized']),
+      },
+    },
+  });
+}
 speakAmerican(DICTIONARIES, { en: enUS, es: esUS });
 
 /** The words of an address form: a salon set up in the USA has a ZIP code before it is open. */
