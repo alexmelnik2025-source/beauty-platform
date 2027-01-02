@@ -135,10 +135,14 @@ async function checkBonuses(page: Page, locale: 'pl' | 'de', width: number) {
   const wallet = page.getByRole('region', { name: salon.name });
   await expect(wallet.getByText(money(4000), { exact: true })).toBeVisible();
   await button(t.bonuses.showHistory).click();
-  const entry = wallet.getByRole('listitem').filter({ hasText: 'Maska Luna' });
+  const entry = page
+    .getByRole('region', { name: t.bonuses.history, exact: true })
+    .getByRole('listitem')
+    .filter({ hasText: 'Maska Luna' });
   await expect(entry).toContainText(t.bonuses.type.earn);
   await expect(entry).toContainText('+' + money(4000));
   await fits();
+  await button(t.bonuses.tab).click();
   await closeWallet(page, locale);
   await openClientTab(page, 'visits');
   const cut = button('11:00 Luna Cut, Studio Luna');

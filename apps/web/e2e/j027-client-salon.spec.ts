@@ -182,7 +182,7 @@ test('J027: empty salon, then services, team, a past review and shop at 200%', a
     );
     await page.getByRole('button', { name: /^Wosk,/ }).click();
     await expect(page.getByRole('heading', { name: 'Wosk' })).toBeVisible();
-    await expect(button('Zapisz się i odbierz: ' + name)).toBeEnabled();
+    await expect(button('Umów wizytę i odbierz: ' + name)).toBeEnabled();
     await button('‹ Wróć').click();
     await tab('Zespół').click();
     await page.getByRole('button', { name: specialist }).first().click();

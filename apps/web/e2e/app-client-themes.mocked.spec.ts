@@ -104,7 +104,8 @@ for (const theme of ['Classic', 'Midnight'] as const)
       .first()
       .click();
     // One specialist: the time comes next, with the nearest free day chosen.
-    await painted(page.locator('[aria-pressed=true]').first(), accent);
+    // The open search waits under the booking: its own tab "Lista" is pressed too.
+    await painted(page.locator('[aria-pressed=true]').filter({ visible: true }).first(), accent);
     await button(page, '11:00').click();
     await painted(button(page, t.book.next), accent);
 

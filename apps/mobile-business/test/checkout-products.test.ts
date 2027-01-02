@@ -73,6 +73,8 @@ vi.mock('react-native', async () => ({
   TextInput: NativeControl,
 }));
 vi.mock('expo-image-picker', () => ({}));
+vi.mock('../src/screens/InvibWork', () => ({ VisitInvib: () => null }));
+vi.mock('../src/screens/FinishVisit', () => ({ FinishVisit: () => null }));
 vi.mock('expo-secure-store', () => ({}));
 vi.mock('../src/useReducedMotion', () => ({ useReducedMotion: () => true }));
 vi.mock('../src/settleHold', () => ({ useSettleHold: () => {} }));
@@ -178,6 +180,7 @@ function server(status: 'confirmed' | 'completed', rows = [lotion], used: string
     absoluteUrl: (path: string) => path,
     appointment: vi.fn(async () => ({ ...visit, productsGrosze: total() })),
     visitPhotos: async () => ({ items: [] }),
+    lastVisit: async () => ({ lastVisit: null }),
     customer: async () => ({ products: [] }),
     products: async () => ({ products }),
     productSales: vi.fn(async () => sold()),

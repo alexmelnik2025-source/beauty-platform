@@ -110,13 +110,16 @@ test('service to confirmation at 320px with large text, lost replies, back and d
   await expect(phone).toHaveValue('600100200');
   await expectFits(button(page, t.book.next));
   await tap(t.book.next);
+  const wishes = page.getByTestId('summary-wishes');
+  await expectFits(wishes);
+  await wishes.click();
   await tap(t.wishStep.photosQ);
   await retry();
   await expect(button(page, t.wishStep.photosAdd)).toBeEnabled();
   await tap(t.wishStep.bookingMood.quiet);
   await tap(t.book.next);
   await expect(button(page, t.book.reserve)).toBeEnabled();
-  await tap(t.book.back);
+  await wishes.click();
   await expect(button(page, t.wishStep.bookingMood.quiet)).toHaveAttribute('aria-pressed', 'true');
   await tap(t.book.next);
   await expectFits(button(page, t.book.reserve));

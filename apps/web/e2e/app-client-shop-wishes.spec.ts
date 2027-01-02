@@ -1,7 +1,7 @@
 import { seedVerifiedSeller } from './verified-seller';
 import { openSalonProductFromMarket } from './market-fixture';
 import { openVisitWishes } from './client-tabs';
-import { signInForBooking } from './booking-account';
+import { confirmWithBookingCode } from './booking-account';
 import { expect, test, type APIRequestContext, type Locator } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { freshAddress } from './addresses';
@@ -152,14 +152,13 @@ test('a client books with wishes and photos, then reserves a shop product for th
     ).toBeOK();
     await page.setExtraHTTPHeaders(freshAddress());
     await page.goto(`${app.url}/pl/b/${salon.slug}?service=${serviceId}`);
-    await signInForBooking(page, email);
     await page
       .getByRole('button', { name: /^\d{2}:\d{2}$/ })
       .first()
       .click();
     await page.getByLabel('Imię i nazwisko').fill('Jan Kowalski');
     await page.getByLabel('Telefon', { exact: true }).fill('600 300 200');
-    await page.getByRole('button', { name: 'Dalej', exact: true }).click();
+    await page.getByTestId('summary-wishes').click();
     await page.getByRole('button', { name: 'Pokaż, co chcesz' }).click();
 
     const mood = page.getByRole('button', { name: /Wolę ciszę/ });
@@ -214,7 +213,7 @@ test('a client books with wishes and photos, then reserves a shop product for th
     await page.getByRole('button', { name: 'W ciszy', exact: true }).click();
     await tea.click();
     await page.getByRole('button', { name: 'Dalej', exact: true }).click();
-    await page.getByRole('button', { name: 'Zarezerwuj' }).click();
+    await confirmWithBookingCode(page, email);
     await expect(page.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
     await page.getByRole('button', { name: 'Moje wizyty', exact: true }).click();
     await page.getByRole('tab', { name: 'Market', exact: true }).click();

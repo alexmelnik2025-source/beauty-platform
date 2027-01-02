@@ -2,7 +2,15 @@ import { ActionError } from './BookingLinkScreen';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Platform, ScrollView, Text, View } from 'react-native';
-import { ApiError, type BusinessApi, type PortfolioPhotos, type ServiceList, Upload } from '../api';
+import { WorkState } from './InvibState';
+import {
+  ApiError,
+  type Locale,
+  type BusinessApi,
+  type PortfolioPhotos,
+  type ServiceList,
+  Upload,
+} from '../api';
 import { errorText } from '../errors';
 import { FormField } from '../formFields';
 import type { Dictionary } from '../i18n';
@@ -291,7 +299,15 @@ export function ServiceImage({
 
 const portfolioLimit = 20;
 
-type PortfolioProps = Props & { staffId: string; editable: boolean; serviceIds?: string[] };
+type PortfolioProps = Props & {
+  staffId: string;
+  editable: boolean;
+  serviceIds?: string[];
+  /** N22: a screen of its own ("Zdjęcia" → "Specjaliści"): the form behind a button, two in a row. */
+  page?: { adding: boolean; canAdd: boolean };
+  /** N25: with it, what has become of a work in InVib. */
+  locale?: Locale;
+};
 
 export function Portfolio(props: PortfolioProps) {
   const [open, setOpen] = useState(false);
@@ -331,7 +347,17 @@ function checkedPortfolio(works: PortfolioPhotos) {
   return works;
 }
 
-function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: PortfolioProps) {
+export function PortfolioGallery({
+  api,
+  t,
+  salon,
+  staffId,
+  editable,
+  serviceIds,
+  page,
+  locale,
+}: PortfolioProps) {
+  const [adding, setAdding] = useState(!!page?.adding);
   const [rows, setRows] = useState<PortfolioPhotos | null>(null);
   const [services, setServices] = useState<ServiceList | null>(null);
   const [service, setService] = useState('');
@@ -461,102 +487,136 @@ function PortfolioGallery({ api, t, salon, staffId, editable, serviceIds }: Port
     }
   }
   const locked = uploading || reading || deleteBusy || !!before || !!error;
+  const mayAdd = !!rows && editable && rows.length < portfolioLimit;
+  const form = mayAdd && (!page || adding) && (
+    <>
+      <Text style={{ color: colors.text }}>{p.service}</Text>
+      {services?.length === 0 && (
+        <Text style={{ color: colors.text }}>{t.staffProfile.noServices}</Text>
+      )}
+      {services?.map((s) => (
+        <Button
+          key={s.id}
+          kind="secondary"
+          disabled={locked}
+          selected={s.id === chosen?.id}
+          label={s.name}
+          onPress={() => setService(s.id)}
+        />
+      ))}
+      <Text style={{ color: colors.text }}>{p.caption}</Text>
+      <FormField
+        accessibilityLabel={p.caption}
+        editable={!locked}
+        value={caption}
+        maxLength={200}
+        onChangeText={setCaption}
+        style={{ borderWidth: 1, borderColor: colors.line, padding: 12, minHeight: 44 }}
+      />
+      <PickPhoto
+        confirm
+        onBusyChange={setUploading}
+        t={t}
+        salon={salon}
+        label={p.addWork}
+        disabled={!chosen || !caption.trim() || reading || deleteBusy || !!error}
+        save={add}
+        onCancel={() => setBefore(null)}
+        onSaved={() => {
+          setCaption('');
+          setBefore(null);
+          setAdding(false);
+          setInfo('photoAdded');
+        }}
+      />
+    </>
+  );
   return (
     <View style={{ gap: 8 }}>
+      {page?.canAdd && mayAdd && (
+        <Button
+          label={p.addWork}
+          kind={adding ? 'secondary' : 'primary'}
+          expanded={adding}
+          disabled={uploading || !!before}
+          onPress={() => setAdding(!adding)}
+        />
+      )}
+      {page && form}
       {rows && (!editable || rows.length > 0) && (
         <Text style={{ color: colors.text }}>
           {rows.length} / {portfolioLimit}
         </Text>
       )}
-      {rows?.map((work, index) => {
-        const position = rows.some(
-          (other) => other.id !== work.id && other.caption === work.caption,
-        )
-          ? ' · ' + (index + 1) + ' / ' + rows.length
-          : '';
-        return (
-          <View key={work.id} style={{ gap: 4 }}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={work.caption + ' · ' + work.serviceName + position}
-              onPress={() => setSelected(work)}
-            >
-              <Thumbnail url={api.absoluteUrl(work.url)} label={work.caption} />
-              <Text style={{ color: colors.text }}>
-                {work.caption} · {work.serviceName}
-              </Text>
-            </Pressable>
-            {editable &&
-              (removing === work.id ? (
-                <>
-                  <Text style={{ color: colors.text }}>{t.salon.photoRemoveAsk}</Text>
-                  <Button
-                    busy={deleteBusy}
-                    disabled={locked}
-                    label={t.salon.photoRemoveYes}
-                    onPress={() => remove(work.id)}
+      <View style={page && { flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+        {rows?.map((work, index) => {
+          const position = rows.some(
+            (other) => other.id !== work.id && other.caption === work.caption,
+          )
+            ? ' · ' + (index + 1) + ' / ' + rows.length
+            : '';
+          return (
+            <View key={work.id} style={page ? { gap: 4, width: '47%' } : { gap: 4 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={work.caption + ' · ' + work.serviceName + position}
+                onPress={() => setSelected(work)}
+              >
+                {page ? (
+                  <Image
+                    source={{ uri: api.absoluteUrl(work.url) }}
+                    accessibilityLabel={work.caption}
+                    style={{ width: '100%', aspectRatio: 1, borderRadius: 12 }}
                   />
+                ) : (
+                  <Thumbnail url={api.absoluteUrl(work.url)} label={work.caption} />
+                )}
+                <Text style={{ color: colors.text }}>
+                  {work.caption}
+                  {!page && ' · ' + work.serviceName}
+                </Text>
+              </Pressable>
+              {locale && work.invib ? (
+                <WorkState
+                  api={api}
+                  salon={salon}
+                  t={t}
+                  locale={locale}
+                  work={{ ...work.invib, caption: work.caption }}
+                  onApproved={() => retry((n) => n + 1)}
+                />
+              ) : null}
+              {editable &&
+                (removing === work.id ? (
+                  <>
+                    <Text style={{ color: colors.text }}>{t.salon.photoRemoveAsk}</Text>
+                    <Button
+                      busy={deleteBusy}
+                      disabled={locked}
+                      label={t.salon.photoRemoveYes}
+                      onPress={() => remove(work.id)}
+                    />
+                    <Button
+                      kind="link"
+                      disabled={locked}
+                      label={t.salon.replaceNo}
+                      onPress={() => setRemoving('')}
+                    />
+                  </>
+                ) : (
                   <Button
                     kind="link"
                     disabled={locked}
-                    label={t.salon.replaceNo}
-                    onPress={() => setRemoving('')}
+                    label={t.staffProfile.photoRemove}
+                    a11yLabel={t.staffProfile.photoRemove + ' · ' + work.caption + position}
+                    onPress={() => setRemoving(work.id)}
                   />
-                </>
-              ) : (
-                <Button
-                  kind="link"
-                  disabled={locked}
-                  label={t.staffProfile.photoRemove}
-                  a11yLabel={t.staffProfile.photoRemove + ' · ' + work.caption + position}
-                  onPress={() => setRemoving(work.id)}
-                />
-              ))}
-          </View>
-        );
-      })}
-      {rows && editable && rows.length < portfolioLimit && (
-        <>
-          <Text style={{ color: colors.text }}>{p.service}</Text>
-          {services?.length === 0 && (
-            <Text style={{ color: colors.text }}>{t.staffProfile.noServices}</Text>
-          )}
-          {services?.map((s) => (
-            <Button
-              key={s.id}
-              kind="secondary"
-              disabled={locked}
-              selected={s.id === chosen?.id}
-              label={s.name}
-              onPress={() => setService(s.id)}
-            />
-          ))}
-          <Text style={{ color: colors.text }}>{p.caption}</Text>
-          <FormField
-            accessibilityLabel={p.caption}
-            editable={!locked}
-            value={caption}
-            maxLength={200}
-            onChangeText={setCaption}
-            style={{ borderWidth: 1, borderColor: colors.line, padding: 12, minHeight: 44 }}
-          />
-          <PickPhoto
-            confirm
-            onBusyChange={setUploading}
-            t={t}
-            salon={salon}
-            label={p.addWork}
-            disabled={!chosen || !caption.trim() || reading || deleteBusy || !!error}
-            save={add}
-            onCancel={() => setBefore(null)}
-            onSaved={() => {
-              setCaption('');
-              setBefore(null);
-              setInfo('photoAdded');
-            }}
-          />
-        </>
-      )}
+                ))}
+            </View>
+          );
+        })}
+      </View>
+      {!page && form}
       {info && (
         <Text role="status" style={{ color: colors.success }}>
           {t.salon[info]}

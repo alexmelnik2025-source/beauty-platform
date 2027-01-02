@@ -33,6 +33,7 @@ import { CatalogScreen } from './screens/CatalogScreen';
 import { DeleteAccountScreen } from './screens/DeleteAccountScreen';
 import { OpenBooking } from './screens/OpenBooking';
 import { SalonScreen } from './screens/SalonScreen';
+import { SpecialistScreen } from './screens/SpecialistScreen';
 import { ClientMarketContext, useClientMarket } from './clientMarket';
 import type { BoughtAgain } from './buyAgain';
 import { useAccountProducts } from './screens/market/useAccountProducts';
@@ -58,6 +59,9 @@ import { rememberSearch } from './searchHistory';
 import { recentSalonsStore, searchHistoryStore, tokenStore } from './storage';
 import { Button, colors, ErrorText, LoadingCards, MarketRootContext } from './ui';
 import type { ThemeName } from './palette';
+import type { Place } from './location';
+import { InvibConsents } from './screens/invib/InvibConsents';
+import { WorkScreen } from './screens/invib/WorkScreen';
 import { AppearanceScreen } from './screens/AppearanceScreen';
 import { BrandContext, ThemeContext, themedStyles } from './theme';
 import { chooseTheme, startTheme } from './themeChoice';
@@ -86,13 +90,24 @@ type Finder =
   | { kind: 'buyVoucher'; salon?: VoucherSalon }
   | { kind: 'voucherOrder'; order: ClientVoucherOrder }
   | { kind: 'shop'; cardId?: string }
-  | { kind: 'salon'; slug: string; name: string }
+  | { kind: 'salon'; slug: string; name: string; promoCode?: string }
+  | { kind: 'work'; id: string; place: Place | null }
+  /** N25: what specialists asked to show; `workId` — opened from that request's notification. */
+  | { kind: 'invibConsents'; workId?: string }
+  | { kind: 'specialist'; slug: string; who: string; name: string }
   | { kind: 'open'; slug: string; name: string; preset?: BookingPreset }
   | { kind: 'book'; salon: PublicLocation; preset?: BookingPreset };
+
+/** A friend's code from the link that opened the specialist's page over the salon's. */
+function friendsCode(path: Finder[]): { promoCode?: string } {
+  const salon = path.at(-2);
+  return salon?.kind === 'salon' && salon.promoCode ? { promoCode: salon.promoCode } : {};
+}
 
 /** Screens that show the signed-in client's own things. */
 const isPrivate = (screen: Finder) =>
   screen.kind === 'pushVisit' ||
+  screen.kind === 'invibConsents' ||
   screen.kind === 'voucherOrder' ||
   (screen.kind === 'buyVoucher' && !screen.salon);
 
@@ -194,6 +209,7 @@ export default function App() {
     () => openWallet('bonuses'),
     () => openWallet('vouchers'),
     (alertId) => setFinderPath([{ kind: 'catalog', alertId }]),
+    (workId) => setFinderPath([{ kind: 'invibConsents', workId }]),
   );
   const resumeVisit = useRef<{ personId: string; id: string } | null>(null);
   const [visitsLogin, setVisitsLogin] = useState(false);
@@ -266,6 +282,8 @@ export default function App() {
         },
       },
     ]);
+  const openWork = (id: string, place: Place | null) =>
+    setFinderPath([...finderPath, { kind: 'work', id, place }]);
   const bookSpecialist = (offer: Offer) =>
     setFinderPath([
       ...finderPath,
@@ -303,6 +321,8 @@ export default function App() {
     (order: ClientVoucherOrder) => setFinderPath([{ kind: 'voucherOrder', order }]),
     [],
   );
+  /** The way back leads to the wallet, which stays mounted. */
+  const openVisit = useCallback((id: string) => setFinderPath([{ kind: 'pushVisit', id }]), []);
   // "Buy again" in the history of orders: the Market opens on the basket.
   const repeatOrder = useCallback((again: BoughtAgain) => {
     setBoughtAgain(again);
@@ -397,7 +417,13 @@ export default function App() {
     setFinderPath(
       link.preset
         ? [{ kind: 'open', slug: link.slug, name: '', preset: link.preset }]
-        : [{ kind: 'catalog' }, { kind: 'salon', slug: link.slug, name: '' }],
+        : [
+            { kind: 'catalog' },
+            { kind: 'salon', slug: link.slug, name: '', promoCode: link.promoCode },
+            ...(link.specialist
+              ? [{ kind: 'specialist' as const, slug: link.slug, who: link.specialist, name: '' }]
+              : []),
+          ],
     );
     return true;
   }, []);
@@ -536,6 +562,7 @@ export default function App() {
     signedOut();
   }, [signedOut]);
   const openAppearance = useCallback(() => setFinderPath([{ kind: 'appearance' }]), []);
+  const openInvibConsents = useCallback(() => setFinderPath([{ kind: 'invibConsents' }]), []);
   const openDeleteAccount = useCallback(() => setFinderPath([{ kind: 'deleteAccount' }]), []);
 
   const signingOut = useRef<Promise<void> | null>(null);
@@ -615,6 +642,7 @@ export default function App() {
         key={section === 'profile' ? `${visitsPage.key}-${wallet.request}` : visitsPage.key}
         initialWallet={section === 'profile' ? wallet.tab : undefined}
         onVoucherOrder={openVoucherOrder}
+        onOpenVisit={openVisit}
         onBuyVoucher={buyVoucher}
         onBuyAgain={repeatOrder}
         offerEntryId={section === 'visits' ? visitsPage.offerEntryId : undefined}
@@ -627,6 +655,7 @@ export default function App() {
         onLocale={changeLocale}
         onSignOut={signOut}
         onAppearance={openAppearance}
+        onInvibConsents={openInvibConsents}
         onDeleteAccount={openDeleteAccount}
         onSessionEnded={sessionEnded}
         onBook={openBooking}
@@ -800,6 +829,7 @@ export default function App() {
                 onFavoriteChanged={favoriteChanged}
                 onTime={openOffer}
                 onBook={bookSpecialist}
+                onWork={openWork}
                 api={api}
                 t={t}
                 locale={locale}
@@ -826,6 +856,17 @@ export default function App() {
               onChanged={reloadVisits}
             />
           )}
+          {finder?.kind === 'invibConsents' && stage.kind === 'visits' ? (
+            <InvibConsents
+              key={finder.workId ?? ''}
+              api={api}
+              t={t}
+              locale={locale}
+              workId={finder.workId}
+              onBack={back}
+              onSessionEnded={sessionEnded}
+            />
+          ) : null}
           {finder?.kind === 'appearance' ? (
             <AppearanceScreen t={t} locale={locale} onTheme={changeTheme} onBack={back} />
           ) : null}
@@ -903,6 +944,47 @@ export default function App() {
               />
             </BrandContext.Provider>
           ) : null}
+          {finder?.kind === 'work' ? (
+            <WorkScreen
+              key={finder.id}
+              api={api}
+              t={t}
+              locale={locale}
+              id={finder.id}
+              place={finder.place}
+              onBack={back}
+              onWork={(id) => openWork(id, finder.place)}
+              onSalon={openSalon}
+              onBook={({ slug, name }, preset) =>
+                setFinderPath([...finderPath, { kind: 'open', slug, name, preset }])
+              }
+            />
+          ) : null}
+          {finder?.kind === 'specialist' ? (
+            <SpecialistScreen
+              key={`${finder.slug}/${finder.who}`}
+              api={api}
+              t={t}
+              locale={locale}
+              slug={finder.slug}
+              who={finder.who}
+              name={finder.name}
+              signedIn={stage.kind === 'visits'}
+              onBack={back}
+              onBook={(slug, name, preset) =>
+                setFinderPath([
+                  ...finderPath,
+                  { kind: 'open', slug, name, preset: { ...preset, ...friendsCode(finderPath) } },
+                ])
+              }
+              onOpenSalon={(slug, name) =>
+                setFinderPath([
+                  ...finderPath.slice(0, -2),
+                  { kind: 'salon', slug, name, ...friendsCode(finderPath) },
+                ])
+              }
+            />
+          ) : null}
           {finder?.kind === 'salon' ? (
             <SalonScreen
               key={finder.slug}
@@ -913,7 +995,14 @@ export default function App() {
               name={finder.name}
               onBack={back}
               onBook={(salon, preset) =>
-                setFinderPath([...finderPath, { kind: 'book', salon, preset }])
+                setFinderPath([
+                  ...finderPath,
+                  {
+                    kind: 'book',
+                    salon,
+                    preset: finder.promoCode ? { ...preset, promoCode: finder.promoCode } : preset,
+                  },
+                ])
               }
               signedIn={stage.kind === 'visits'}
               onFavoriteChanged={favoriteChanged}
@@ -922,6 +1011,9 @@ export default function App() {
                 setFinderPath([...finderPath, { kind: 'buyVoucher', salon }])
               }
               onViewed={salonViewed}
+              onOpenSpecialist={(who, name) =>
+                setFinderPath([...finderPath, { kind: 'specialist', slug: finder.slug, who, name }])
+              }
               onOpenSalon={(s) =>
                 setFinderPath([
                   ...finderPath.slice(0, -1),

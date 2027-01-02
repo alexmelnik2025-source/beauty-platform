@@ -9,7 +9,7 @@ import { DICTIONARIES, LOCALES } from '../../mobile-client/src/i18n';
 import { walletWords } from '../../mobile-client/src/screens/walletWords';
 import { expectAuditTextFits } from './audit-business';
 import { mockBookingAccount } from './booking-account';
-import { openClientTab } from './client-tabs';
+import { openClientTab, openWalletSalon } from './client-tabs';
 import { serveApp } from './mobile-app';
 
 /** "Portfel": bonuses and gift vouchers in the profile, and what paid for a visit (26.12.2026). */
@@ -19,6 +19,17 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => app?.server.close());
 
+const history: ClientLoyaltyCard['history'] = [
+  {
+    id: 'h1',
+    type: 'earn',
+    points: 10,
+    balanceAfter: 65,
+    serviceName: null,
+    expiresAt: null,
+    createdAt: '2026-12-20T10:00:00Z',
+  },
+];
 const card = {
   organization: { id: 'gestalt', name: 'Gestalt Barbershop' },
   bookingSlug: 'gestalt',
@@ -39,19 +50,24 @@ const card = {
   next: null,
   rewards: [],
   tier: null,
-  history: [
+  history,
+  accounts: [
     {
-      id: 'h1',
-      type: 'earn',
-      points: 10,
-      balanceAfter: 65,
-      serviceName: null,
-      expiresAt: null,
-      createdAt: '2026-12-20T10:00:00Z',
+      currency: 'PLN',
+      balance: 65,
+      lifetimeEarned: 65,
+      missing: 0,
+      reserved: 30,
+      reservedFor: [
+        { appointmentId: 'v9', amount: 30, date: '2027-01-05', serviceName: 'Strzyżenie' },
+      ],
+      expiring: { amount: 12, date: '2027-01-10' },
+      history,
     },
   ],
   bonuses: [],
   coupons: [],
+  brandColor: '#0B6B66',
 } satisfies ClientLoyaltyCard;
 const second = {
   ...card,
@@ -59,6 +75,7 @@ const second = {
   bookingSlug: null,
   balance: 12,
   history: [],
+  accounts: undefined,
   earning: { ...card.earning, cashbackPercent: 3 },
   spending: { percent: 50, minimumBalance: 20, missing: 8, partly: true },
 } satisfies ClientLoyaltyCard;
@@ -115,16 +132,23 @@ test.describe('the wallet', () => {
     await expect(walletTab(page, w.vouchers)).toHaveAttribute('aria-selected', 'false');
     const ready = page.getByRole('region', { name: 'Gestalt Barbershop' });
     await expect(ready.getByText(/^65\s*zł$/)).toBeVisible();
+    await expect(ready).toContainText(/Bonusami możesz opłacić do 40\s*% wizyty/);
+    await openWalletSalon(page, 'Gestalt Barbershop');
+    await expect(page.getByRole('heading', { name: 'Gestalt Barbershop' }).first()).toBeVisible();
+    await expect(walletTab(page, w.vouchers)).toHaveCount(0);
     await expect(ready.getByText(w.canSpend)).toBeVisible();
     await expect(ready).toContainText(/Za każdą wizytę wraca 7\s*%\. .* do 40\s*% wizyty\./);
     await expect(ready.getByRole('progressbar')).toHaveCount(0);
     await expect(ready.getByRole('button', { name: new RegExp(t.bonuses.book) })).toBeVisible();
+    await page.getByRole('button', { name: 'Portfel', exact: true }).click();
     const short = page.getByRole('region', { name: 'Studio Ani' });
     await expect(short).toContainText(/Jeszcze 8\s*zł i możesz nimi płacić/);
+    await openWalletSalon(page, 'Studio Ani');
     await expect(short.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '60');
     await expect(short).toContainText(/wraca 3\s*%.* do 50\s*% wizyty\. Nie za wszystkie/);
     await expect(short.getByText(w.canSpend)).toHaveCount(0);
 
+    await page.getByRole('button', { name: 'Portfel', exact: true }).click();
     await page.getByRole('button', { name: t.visits.profile, exact: true }).click();
     await expect(page.getByRole('button', { name: t.visits.signOut, exact: true })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Portfel', exact: true })).toBeVisible();
@@ -239,6 +263,22 @@ for (const locale of LOCALES)
       await expect(region).toBeVisible();
       await twice(page);
       await expectAuditTextFits(region);
+      await openWalletSalon(page, 'Gestalt Barbershop');
+      const salon = page.getByRole('region', { name: 'Gestalt Barbershop' });
+      await expect(salon).toContainText(w.reserved);
+      await twice(page);
+      await expectAuditTextFits(salon);
+      await noSideScroll(page);
+      await salon.getByRole('button', { name: DICTIONARIES[locale].bonuses.showHistory }).click();
+      const history = page.getByRole('region', { name: DICTIONARIES[locale].bonuses.history });
+      await twice(page);
+      await expectAuditTextFits(history);
+      await noSideScroll(page);
+      await page.getByRole('button', { name: 'Gestalt Barbershop', exact: true }).click();
+      await page
+        .getByRole('button', { name: DICTIONARIES[locale].bonuses.tab, exact: true })
+        .click();
+      await twice(page);
       for (const name of [w.bonuses, w.vouchers]) await expectAuditTextFits(walletTab(page, name));
       await noSideScroll(page);
       await walletTab(page, w.vouchers).click();
@@ -350,8 +390,16 @@ test.describe('in Russian, as on the approved pictures', () => {
       ],
     });
     await expect(page.getByRole('heading', { name: 'Кошелёк', exact: true })).toBeVisible();
-    await expect(page.getByText(w.canSpend)).toBeVisible();
-    if (shots) await page.screenshot({ path: `${shots}/wallet-bonuses.png` });
+    await expect(page.getByText(/^Бонусами можно оплатить до 40/)).toBeVisible();
+    if (shots) {
+      await page.screenshot({ path: `${shots}/wallet-bonuses.png` });
+      await openWalletSalon(page, 'Gestalt Barbershop');
+      await page.screenshot({ path: `${shots}/wallet-salon.png` });
+      await page.getByRole('button', { name: DICTIONARIES.ru.bonuses.showHistory }).click();
+      await page.screenshot({ path: `${shots}/wallet-history.png` });
+      await page.getByRole('button', { name: 'Gestalt Barbershop', exact: true }).click();
+      await page.getByRole('button', { name: 'Кошелёк', exact: true }).click();
+    }
     await walletTab(page, 'Сертификаты').click();
     await expect(page.getByText('•••• 2X9K')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Добавить сертификат по коду' })).toBeVisible();

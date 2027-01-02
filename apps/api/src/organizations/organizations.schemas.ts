@@ -128,6 +128,18 @@ const locationFields = {
     .max(500)
     .transform((value) => value || null)
     .nullable(),
+  /** N13 "Pora wrócić": after the client's usual break, or `comebackDays` without a rhythm. */
+  comebackEnabled: z.boolean(),
+  comebackHabit: z.boolean(),
+  comebackDays: z
+    .number()
+    .int()
+    .min(0)
+    .max(365)
+    .refine((days) => days === 0 || days >= 7, 'at least 7 days, or 0 to switch it off'),
+  /** The salon's hours for advertising messages: from < to. */
+  marketingFromHour: z.number().int().min(0).max(23),
+  marketingToHour: z.number().int().min(1).max(24),
   onlineBookingEnabled: z.boolean(),
   shopFulfillment: z
     .array(z.enum(['pickup_at_salon', 'shipping']))
@@ -190,6 +202,11 @@ export const createLocationSchema = z.object({
   winbackEnabled: locationFields.winbackEnabled.optional(),
   winbackDays: locationFields.winbackDays.optional(),
   winbackText: locationFields.winbackText.optional(),
+  comebackEnabled: locationFields.comebackEnabled.optional(),
+  comebackHabit: locationFields.comebackHabit.optional(),
+  comebackDays: locationFields.comebackDays.optional(),
+  marketingFromHour: locationFields.marketingFromHour.optional(),
+  marketingToHour: locationFields.marketingToHour.optional(),
   onlineBookingEnabled: locationFields.onlineBookingEnabled.default(false),
   shopFulfillment: locationFields.shopFulfillment.optional(),
   shippingPriceGrosze: locationFields.shippingPriceGrosze.optional(),
@@ -216,6 +233,10 @@ export const updateLocationSchema = z
       .transform((color) => (color === '#111111' ? null : color))
       .optional()
       .describe('Owner only. The colour clients see on the salon page and in the booking'),
+    handyTimesFirst: z
+      .boolean()
+      .optional()
+      .describe('Show first the free times that leave no gap too short for a visit'),
     shopLowStockAt: z.number().int().min(0).max(100_000).nullable().optional(),
     shopPaused: z.boolean().optional(),
     controlledAccounting: z

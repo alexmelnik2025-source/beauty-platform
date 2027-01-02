@@ -9,6 +9,7 @@ import {
 } from './audit-business';
 import { openBusinessTeamHours } from './mobile-app';
 import { hoursRow, pickLastDay, saveDates, setHours } from './schedule-form';
+import { openWeek } from './calendar-panel';
 
 const url = useAuditPreview();
 test.use({
@@ -48,6 +49,7 @@ test('load at 200% keeps dates, hours and percentages inside the screen', async 
     });
   });
   await page.goto(url());
+  await openWeek(page);
   await page.getByRole('button', { name: 'Obłożenie', exact: true }).click();
   const map = page.getByTestId('load-map');
   const hour = page.getByTestId('load-2026-12-20-10');

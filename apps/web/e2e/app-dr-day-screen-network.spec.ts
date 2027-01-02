@@ -2,6 +2,7 @@ import { expect, test, type Route } from '@playwright/test';
 import { dayTitle } from '../../mobile-business/src/day';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
+import { openWeek } from './calendar-panel';
 
 test.use({ viewport: { width: 320, height: 740 }, isMobile: true, locale: 'pl-PL' });
 const preview = useAuditPreview();
@@ -33,6 +34,7 @@ test('a stalled day can be retried and a late day cannot replace the selection',
   await expect(banner).toHaveCount(0);
   expect(reads).toBe(2);
   await page.getByTestId('day-summary-back').click();
+  await openWeek(page);
   await page.getByTestId('day-2026-12-22').click();
   await expect.poll(() => !!previous).toBe(true);
   await page.getByTestId('day-2026-12-23').click();

@@ -125,6 +125,20 @@ export async function signUp(
   };
 }
 
+/** N94: the second step of a platform administrator, already made on this signed-in device. */
+export async function openPanel(ctx: TestContext, user: SignedInUser): Promise<void> {
+  const claims = JSON.parse(
+    Buffer.from(user.accessToken.split('.')[1]!, 'base64url').toString('utf8'),
+  ) as { sid: string };
+  await ctx.prisma.panelSession.create({
+    data: {
+      sessionId: claims.sid,
+      confirmedAt: new Date(),
+      expiresAt: new Date(Date.now() + 12 * 3_600_000),
+    },
+  });
+}
+
 export const LOCATION = {
   name: 'Barber Mokotów',
   addressLine: 'ul. Puławska 1',

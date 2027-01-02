@@ -3,8 +3,15 @@ import { Text, View } from 'react-native';
 import { bookingUrl, type ClientLoyaltyCard, type Locale } from '../api';
 import { WEB_URL } from '../config';
 import { fill } from '../i18n';
-import { referralFriend, referralShare, referralTerms } from '../referral';
+import {
+  friendCode,
+  referralFriend,
+  referralLink,
+  referralShare,
+  referralTerms,
+} from '../referral';
 import { referralWords } from '../referralWords';
+import { QrView } from '../QrView';
 import { shareSalon } from '../share';
 import { Button, Card, colors } from '../ui';
 import { wrapText } from './profile/text';
@@ -18,8 +25,9 @@ type ReferralCardProps = {
 
 /**
  * "Poleć znajomego" inside a salon's card in "My bonuses" (owner 26.12.2026,
- * docs/mockups/2026-12-26-kod-drug.png): the two numbers, my code, "Share" and "Copy", and who
- * came with the code. Nothing is drawn when the salon has it switched off.
+ * docs/mockups/2026-12-26-kod-drug.png; the link and its QR code 02.01.2027, docs/vibni/
+ * bonusy-6-druzya.png): the two numbers, my link that fills the code in by itself, "Share" and
+ * "Copy", and who came with the code. Nothing is drawn when the salon has it switched off.
  */
 export const ReferralCard = memo(function ReferralCard({ card, locale }: ReferralCardProps) {
   useTheme();
@@ -27,9 +35,8 @@ export const ReferralCard = memo(function ReferralCard({ card, locale }: Referra
   if (!card.referral || typeof name !== 'string' || !name.trim()) return null;
 
   // Keep pending actions and their feedback tied to the original invitation.
-  const rawCode = typeof card.referral.code === 'string' ? card.referral.code.trim() : '';
-  // Match referralShare so a salon-only message is never reported as containing a code.
-  const code = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/i.test(rawCode) ? rawCode.toUpperCase() : '';
+  // The same check as in referralShare: a salon-only message is never reported as having a code.
+  const code = friendCode(card.referral.code);
   const slug = typeof card.bookingSlug === 'string' ? card.bookingSlug.trim() : '';
   return (
     <ReferralContent
@@ -48,7 +55,7 @@ function ReferralContent({
   code,
   slug,
 }: ReferralCardProps & { code: string; slug: string }) {
-  const [info, setInfo] = useState<'copied' | 'textCopied' | 'failed' | null>(null);
+  const [info, setInfo] = useState<'copied' | 'linkCopied' | 'textCopied' | 'failed' | null>(null);
   const [pending, setPending] = useState<'copy' | 'share' | null>(null);
   const busy = useRef(false);
   const active = useRef(true);
@@ -69,6 +76,7 @@ function ReferralContent({
       )
     : [];
   if (!code && !friends.length) return null;
+  const link = slug ? referralLink(bookingUrl(WEB_URL, locale, slug), code) : '';
 
   async function send(action: 'copy' | 'share') {
     // Sharing can also write to the clipboard when the share sheet is unavailable.
@@ -80,11 +88,10 @@ function ReferralContent({
       const tools = shareTools();
       if (action === 'copy') {
         if (!tools.copy) throw new Error('No clipboard');
-        await tools.copy(code);
-        if (active.current) setInfo('copied');
+        await tools.copy(link || code);
+        if (active.current) setInfo(link ? 'linkCopied' : 'copied');
       } else {
-        const url = bookingUrl(WEB_URL, locale, slug);
-        const content = referralShare({ ...referral!, code }, salon, url, locale);
+        const content = referralShare({ ...referral!, code }, salon, link, locale);
         // A dismissed card must never overwrite the clipboard on a late share failure.
         const copy = tools.copy;
         const result = await shareSalon(
@@ -121,15 +128,26 @@ function ReferralContent({
             </Text>
             <Text style={styles.text}>{referralTerms(referral, card.currency, locale)}</Text>
             <View style={styles.codeBox}>
-              <Text style={styles.muted}>{w.yourCode}</Text>
-              <Text
-                selectable
-                accessibilityLabel={`${w.yourCode}: ${code.split('').join(' ')}`}
-                testID="referral-code"
-                style={styles.code}
-              >
-                {code}
-              </Text>
+              {link ? (
+                <View testID="referral-qr">
+                  <QrView text={link} label={`QR: ${w.link}, ${salon}`} module={3} />
+                </View>
+              ) : null}
+              <View style={[styles.codeText, !link && styles.centered]}>
+                {link ? <Text style={styles.linkTitle}>{w.link}</Text> : null}
+                <Text style={styles.muted}>{link ? w.linkHint : w.yourCode}</Text>
+              </View>
+              {/* On a line of its own: beside the QR code it broke in two with larger text. */}
+              <View style={styles.codeLine}>
+                <Text
+                  selectable
+                  accessibilityLabel={`${w.yourCode}: ${code.split('').join(' ')}`}
+                  testID="referral-code"
+                  style={styles.code}
+                >
+                  {code}
+                </Text>
+              </View>
             </View>
             <View style={styles.actions}>
               {slug ? (
@@ -149,7 +167,7 @@ function ReferralContent({
                   label={w.copy}
                   busy={pending === 'copy'}
                   disabled={pending === 'share'}
-                  a11yLabel={`${w.copy}: ${w.yourCode}, ${salon}`}
+                  a11yLabel={`${w.copy}: ${link ? w.link : w.yourCode}, ${salon}`}
                   onPress={() => void send('copy')}
                 />
               </View>
@@ -203,17 +221,23 @@ const styles = themedStyles(() => ({
   text: { ...wrapText, color: colors.ink, fontSize: 15, lineHeight: 21 },
   muted: { ...wrapText, color: colors.muted, fontSize: 14, lineHeight: 20 },
   codeBox: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 2,
+    justifyContent: 'center',
+    gap: 14,
     paddingVertical: 14,
     paddingHorizontal: 12,
     borderRadius: 12,
     backgroundColor: colors.background,
   },
+  codeText: { flexGrow: 1, flexShrink: 1, flexBasis: 150, gap: 2 },
+  codeLine: { width: '100%', alignItems: 'center' },
+  centered: { alignItems: 'center' },
+  linkTitle: { ...wrapText, fontSize: 15, fontWeight: '700', color: colors.ink },
   code: {
     ...wrapText,
     maxWidth: '100%',
-    textAlign: 'center',
     fontFamily: 'monospace',
     fontSize: 26,
     fontWeight: '700',

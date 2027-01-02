@@ -21,7 +21,9 @@ test('booking link announces loading and keeps retry reachable at 200% text', as
       }
       return r.fulfill({ status: 404, json: {} });
     });
-    await page.goto(app.url + '/pl/b/p303t?staff=850e4ebb-60f6-4953-94d2-96df44186aa7');
+    await page.goto(
+      app.url + '/pl/b/p303t?step=service&staff=850e4ebb-60f6-4953-94d2-96df44186aa7',
+    );
     const progress = page.getByRole('progressbar', { name: t.loading });
     await expect(progress).toBeVisible();
     await expect(progress).toHaveAttribute('aria-busy', 'true');

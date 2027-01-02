@@ -47,7 +47,8 @@ export function shortWhen(date: Date, timeZone: string, locale: Locale): string 
  * where the coupon of that salon is. `referral_reward` ("Refer a friend") carries the same and
  * opens the same screen, where the bonuses are. `voucher_paid` (owner 27.12.2026) opens the
  * vouchers of the wallet: one ordered in the app has been paid for at the salon. `search_alert`
- * (owner 02.01.2027) carries `searchAlertId`: the app opens that search again.
+ * (owner 02.01.2027) carries `searchAlertId`: the app opens that search again. `invib_consent` (N23) carries
+ * `invibWorkId`: the app shows the photo and asks whether it may be shown.
  */
 export const CLIENT_PUSH_TYPES = [
   'client_confirmation',
@@ -65,6 +66,7 @@ export const CLIENT_PUSH_TYPES = [
   'search_alert',
   'order_pickup_reminder',
   'order_cancelled',
+  'invib_consent',
 ] as const;
 export type ClientPushType = (typeof CLIENT_PUSH_TYPES)[number];
 
@@ -110,6 +112,7 @@ export const OWN_TEXT_PUSH_TYPES = [
   'search_alert',
   'order_pickup_reminder',
   'order_cancelled',
+  'invib_consent',
 ] as const satisfies readonly ClientPushType[];
 export type OwnTextPushType = (typeof OWN_TEXT_PUSH_TYPES)[number];
 export type AppointmentPushType = Exclude<ClientPushType, OwnTextPushType>;
@@ -924,5 +927,85 @@ export function voucherPaidPushText(
       order.gift ? words.gift : words.mine,
       ...(order.neverExpires ? [`${US_GIFT_CARD_WORDS[pushLocale(locale)].noExpiration}.`] : []),
     ].join(' '),
+  };
+}
+
+const INVIB_CONSENT_WORDS: Record<Locale, { title: string; body: string }> = {
+  pl: { title: '{n} prosi o zgodę', body: 'Chce pokazać zdjęcie z Twojej wizyty w InVib.' },
+  uk: { title: '{n} просить про згоду', body: 'Хоче показати фото з вашого візиту в InVib.' },
+  ru: { title: '{n} просит согласия', body: 'Хочет показать фото с вашего визита в InVib.' },
+  en: {
+    title: '{n} asks for your consent',
+    body: 'Would like to show a photo from your visit in InVib.',
+  },
+  tr: {
+    title: '{n} onayınızı istiyor',
+    body: 'Ziyaretinizden bir fotoğrafı InVib’de göstermek istiyor.',
+  },
+  sq: {
+    title: '{n} kërkon pëlqimin tuaj',
+    body: 'Dëshiron të tregojë në InVib një foto nga vizita juaj.',
+  },
+  lt: { title: '{n} prašo sutikimo', body: 'Nori parodyti nuotrauką iš jūsų vizito „InVib“.' },
+  de: {
+    title: '{n} bittet um Ihre Zustimmung',
+    body: 'Möchte ein Foto von Ihrem Termin in InVib zeigen.',
+  },
+  fr: {
+    title: '{n} demande votre accord',
+    body: 'Souhaite montrer une photo de votre rendez-vous dans InVib.',
+  },
+  es: { title: '{n} pide su permiso', body: 'Quiere mostrar en InVib una foto de su cita.' },
+  it: {
+    title: '{n} chiede il Suo consenso',
+    body: 'Vorrebbe mostrare in InVib una foto del Suo appuntamento.',
+  },
+  pt: {
+    title: '{n} pede o seu consentimento',
+    body: 'Gostaria de mostrar no InVib uma foto da sua marcação.',
+  },
+  lv: { title: '{n} lūdz piekrišanu', body: 'Vēlas parādīt InVib fotoattēlu no jūsu vizītes.' },
+  et: { title: '{n} palub nõusolekut', body: 'Soovib näidata InVibis fotot teie visiidist.' },
+  cs: { title: '{n} žádá o souhlas', body: 'Chce v InVib ukázat fotku z vaší návštěvy.' },
+  sk: { title: '{n} žiada o súhlas', body: 'Chce v InVib ukázať fotku z vašej návštevy.' },
+  nl: {
+    title: '{n} vraagt je toestemming',
+    body: 'Wil een foto van je afspraak in InVib laten zien.',
+  },
+  ro: {
+    title: '{n} vă cere acordul',
+    body: 'Dorește să arate în InVib o fotografie de la vizita dvs.',
+  },
+  bg: { title: '{n} иска съгласие', body: 'Иска да покаже в InVib снимка от вашето посещение.' },
+  hr: { title: '{n} traži pristanak', body: 'Želi u InVibu pokazati fotografiju s vašeg termina.' },
+  sl: {
+    title: '{n} prosi za soglasje',
+    body: 'V InVib želi pokazati fotografijo z vašega termina.',
+  },
+  da: {
+    title: '{n} beder om dit samtykke',
+    body: 'Vil gerne vise et billede fra din tid i InVib.',
+  },
+  sv: { title: '{n} ber om ditt samtycke', body: 'Vill visa en bild från ditt besök i InVib.' },
+  fi: { title: '{n} pyytää suostumustasi', body: 'Haluaa näyttää InVibissä kuvan käynniltäsi.' },
+  el: {
+    title: '{n}: αίτημα συγκατάθεσης',
+    body: 'Θέλει να δείξει στο InVib μια φωτογραφία από την επίσκεψή σας.',
+  },
+  hu: {
+    title: '{n} a hozzájárulását kéri',
+    body: 'Szeretne megmutatni az InVibben egy fotót az Ön látogatásáról.',
+  },
+};
+
+/** N23: the specialist and the salon; nothing about the visit itself. */
+export function invibConsentPushText(
+  locale: Locale,
+  work: { staffName: string; salonName: string },
+): PushText {
+  const { title, body } = INVIB_CONSENT_WORDS[pushLocale(locale)];
+  return {
+    title: shorten(title.replace('{n}', shorten(work.staffName, SALON_MAX)), PUSH_TITLE_MAX),
+    body: pushBody([body, { text: work.salonName, max: SALON_MAX }]),
   };
 }

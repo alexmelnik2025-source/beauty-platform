@@ -375,6 +375,25 @@ export class AvailabilityService {
     };
   }
 
+  /** Minutes of the shortest service each specialist takes, their own time and the cleaning. */
+  private async shortestVisits(staffIds: string[]): Promise<Map<string, number>> {
+    const rows = await this.prisma.staffService.findMany({
+      where: { staffId: { in: staffIds }, service: { active: true } },
+      select: {
+        staffId: true,
+        durationMinutes: true,
+        service: { select: { durationMinutes: true, bufferMinutes: true } },
+      },
+    });
+    const shortest = new Map<string, number>();
+    for (const row of rows) {
+      const minutes =
+        (row.durationMinutes ?? row.service.durationMinutes) + row.service.bufferMinutes;
+      shortest.set(row.staffId, Math.min(shortest.get(row.staffId) ?? minutes, minutes));
+    }
+    return shortest;
+  }
+
   async compute(
     location: Location,
     query: AvailabilityQuery,
@@ -444,17 +463,22 @@ export class AvailabilityService {
       const minutes = durationOf.get(schedule.staffId) ?? service.durationMinutes;
       byDuration.set(minutes, [...(byDuration.get(minutes) ?? []), schedule]);
     }
+    const shortest = location.handyTimesFirst ? await this.shortestVisits(staffIds) : undefined;
     const slots = mergeByStart(
       [...byDuration.entries()].map(([durationMinutes, group]) =>
-        mergeSlots(group, {
-          timeZone: location.timezone,
-          from: query.from,
-          to: query.to,
-          durationMinutes,
-          bufferMinutes: service.bufferMinutes,
-          stepMinutes: options.stepMinutes ?? location.slotStepMinutes,
-          ...window,
-        }),
+        mergeSlots(
+          group,
+          {
+            timeZone: location.timezone,
+            from: query.from,
+            to: query.to,
+            durationMinutes,
+            bufferMinutes: service.bufferMinutes,
+            stepMinutes: options.stepMinutes ?? location.slotStepMinutes,
+            ...window,
+          },
+          shortest,
+        ),
       ),
       staffIds,
     );
@@ -572,7 +596,13 @@ function mergeByStart(lists: Slot[][], order: string[]): Slot[] {
     const seen = byStart.get(slot.start);
     byStart.set(
       slot.start,
-      seen ? { ...seen, staffIds: [...seen.staffIds, ...slot.staffIds] } : { ...slot },
+      seen
+        ? {
+            ...seen,
+            staffIds: [...seen.staffIds, ...slot.staffIds],
+            ...(seen.handy ? { handy: slot.handy === true } : {}),
+          }
+        : { ...slot },
     );
   }
   return [...byStart.values()]

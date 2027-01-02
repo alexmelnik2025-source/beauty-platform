@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
+import { openWalletSalon } from './client-tabs';
 import { serveApp } from './mobile-app';
 
 for (const width of [320, 390]) {
@@ -44,42 +45,50 @@ for (const width of [320, 390]) {
         await page.getByRole('tab', { name: pl.visits.profile, exact: true }).click();
         await page.getByRole('tab', { name: pl.bonuses.tab }).click();
         const guide = page.getByRole('button', { name: pl.bonuses.coupons, exact: true });
-        await expect(guide).toHaveAttribute('aria-expanded', 'false');
-        await page.locator('[dir="auto"]').evaluateAll((nodes) => {
-          const sizes = nodes.map((node) => parseFloat(getComputedStyle(node).fontSize));
-          nodes.forEach((node, i) => {
-            (node as HTMLElement).style.fontSize = sizes[i]! * 1.3 + 'px';
-          });
-        });
         const hint = page.getByText(pl.bonuses.couponHint, { exact: true });
-        await expect(hint).toHaveCount(0);
+        // Every salon is a card with its own balance; the coupons are on its page.
+        for (const item of items)
+          await expect(
+            page
+              .getByRole('region', { name: item.organization.name })
+              .getByText(new RegExp('^' + item.balance + '\\s*zł$')),
+          ).toBeVisible();
+        await expect(guide).toHaveCount(0);
         for (const [i, item] of items.entries()) {
+          await openWalletSalon(page, item.organization.name);
           const salon = page.getByRole('region', { name: item.organization.name });
+          await expect(guide).toHaveAttribute('aria-expanded', 'false');
+          await page.locator('[dir="auto"]').evaluateAll((nodes) => {
+            const sizes = nodes.map((node) => parseFloat(getComputedStyle(node).fontSize));
+            nodes.forEach((node, at) => {
+              (node as HTMLElement).style.fontSize = sizes[at]! * 1.3 + 'px';
+            });
+          });
           await expect(salon.getByText(new RegExp('^' + item.balance + '\\s*zł$'))).toBeVisible();
           const coupon = salon
             .getByRole('listitem')
             .filter({ hasText: 'CODE-' + item.organization.id });
           await expect(coupon.getByText(`ważny do 1${i} mar 2027`)).toBeVisible();
           expect(await salon.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+          await expect(hint).toHaveCount(0);
+          await guide.click();
+          await expect(guide).toHaveAttribute('aria-expanded', 'true');
+          await expect(hint).toHaveCount(1);
+          await expect(hint).toBeVisible();
+          await guide.click();
+          await expect(hint).toHaveCount(0);
+          const showHistory = salon.getByRole('button', { name: pl.bonuses.showHistory });
+          if (item.history.length) {
+            await showHistory.click();
+            await expect(
+              page
+                .getByRole('region', { name: pl.bonuses.history, exact: true })
+                .getByRole('listitem'),
+            ).toHaveCount(1);
+            await page.getByRole('button', { name: item.organization.name, exact: true }).click();
+          } else await expect(showHistory).toHaveCount(0);
+          await page.getByRole('button', { name: pl.bonuses.tab, exact: true }).click();
         }
-        await guide.click();
-        await expect(guide).toHaveAttribute('aria-expanded', 'true');
-        await expect(hint).toHaveCount(1);
-        await expect(hint).toBeVisible();
-        await guide.click();
-        await expect(hint).toHaveCount(0);
-        const first = page.getByRole('region', { name: 'Studio A' });
-        const history = first.getByRole('list', { name: pl.bonuses.history });
-        await expect(history).toHaveCount(0);
-        await expect(
-          page
-            .getByRole('region', { name: 'Studio B' })
-            .getByRole('button', { name: pl.bonuses.showHistory }),
-        ).toHaveCount(0);
-        await first.getByRole('button', { name: pl.bonuses.showHistory }).click();
-        await expect(history.getByRole('listitem')).toBeVisible();
-        await first.getByRole('button', { name: pl.bonuses.hideHistory }).click();
-        await expect(history).toHaveCount(0);
       } finally {
         app.server.close();
       }

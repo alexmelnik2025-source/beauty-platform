@@ -152,6 +152,9 @@ for (const width of [320, 1280]) {
       await field(t.book.name).fill('Anna Nowak');
       await field(t.book.phone).fill('600 100 200');
       await button(t.book.next).click();
+      // The wishes are a row of the summary, not a step before it.
+      const wishes = page.getByTestId('summary-wishes');
+      await wishes.click();
       const latte = button(/Latte/);
       const box = await latte.boundingBox();
       expect(box!.width).toBeGreaterThanOrEqual(44);
@@ -165,7 +168,7 @@ for (const width of [320, 1280]) {
         (el as HTMLElement).click();
       });
       await expect(button(t.book.back)).toBeDisabled();
-      await expect(page.getByText('Bez cukru', { exact: true })).toBeVisible();
+      await expect(wishes).toContainText('Bez cukru');
       await expect.poll(() => confirmations.length).toBe(1);
       const first = confirmations[0]!;
       expect(first.request().postDataJSON()).toMatchObject({
@@ -174,8 +177,8 @@ for (const width of [320, 1280]) {
         wishes: { drinkId: 'latte', note: 'Bez cukru' },
       });
       await first.abort('connectionreset');
-      await expect(page.getByText('Latte', { exact: true })).toBeVisible();
-      await expect(page.getByText('Bez cukru', { exact: true })).toBeVisible();
+      await expect(wishes).toContainText('Latte');
+      await expect(wishes).toContainText('Bez cukru');
       await expect(button(t.book.back)).toBeEnabled();
       await button(t.retry).click();
       await expect.poll(() => confirmations.length).toBe(2);

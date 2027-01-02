@@ -48,7 +48,7 @@ export interface MessagesChanges {
   rebookReminderText?: string | null;
 }
 
-export type NotificationKind = 'days' | 'hours' | 'rebook' | 'birthday' | 'winback';
+export type NotificationKind = 'days' | 'hours' | 'rebook' | 'birthday' | 'winback' | 'comeback';
 export type MessagesProblem = keyof Omit<MessagesForm, 'reminderDaysOn' | 'rebookOn'>;
 export function problemForPath(path: string): MessagesProblem | undefined {
   switch (path) {

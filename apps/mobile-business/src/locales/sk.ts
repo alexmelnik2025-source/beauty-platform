@@ -2386,6 +2386,7 @@ export const sk: Dictionary = {
       'customer.guard_released': 'Zrušené blokovanie klienta',
       'customer.guard_rule_set': 'Zmenené pravidlo ochrany pre klienta',
       'staff.commission_set': 'Zmenená provízia špecialistu',
+      'location.plan_set': 'Zmenené ciele salónu',
       'location.vat_set': 'Zmenené nastavenia DPH a provízií',
       'loyalty.bonus_rules.replaced': 'Zmenené pravidlá pripisovania bonusov',
       'location.sales_tax_set': 'Zmenená daň z predaja',

@@ -77,6 +77,7 @@ for (const locale of auditLocales) {
         staffId,
         start: slot.start,
         channel: 'app',
+        attemptId: expect.any(String),
       });
 
       await context.setOffline(false);

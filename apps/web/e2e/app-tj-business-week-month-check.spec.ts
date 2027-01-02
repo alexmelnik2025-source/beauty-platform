@@ -8,6 +8,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { openWeek } from './calendar-panel';
 
 const preview = useAuditPreview();
 const today = '2026-12-16';
@@ -99,6 +100,7 @@ for (const locale of LOCALES)
           const load = button(w.open);
           const week = button(w.title);
           const month = button(w.month);
+          await openWeek(page);
           await controls(w.open);
           await singleLine(load.getByText(w.open + ' ›'));
           await load.click();
@@ -147,6 +149,7 @@ for (const locale of LOCALES)
             day('2026-12-07').locator('[style*="repeating-linear-gradient"]'),
           ).toHaveCount(1);
           await day('2026-12-07').click();
+          await openWeek(page);
           await load.click();
           await month.click();
           await expect(month).toHaveAttribute('aria-pressed', 'true');
@@ -162,6 +165,7 @@ for (const locale of LOCALES)
           await expectAuditTextFits(map);
           await controls(calendarLoadWords[locale].backToToday);
           await day(past).click();
+          await openWeek(page);
           await expect(page.getByTestId('week-' + past)).toBeVisible();
         });
       });

@@ -129,7 +129,7 @@ it.each(Object.keys(DICTIONARIES) as (keyof typeof DICTIONARIES)[])(
     const { render, input, button, write } = await setup(saved, t);
     const m = t.messages;
     const rows = render().filter((c) => c.accessibilityLabel?.endsWith(' — ' + m.reminderNone));
-    expect(rows).toHaveLength(5);
+    expect(rows).toHaveLength(6);
     rows.find((c) => c.accessibilityLabel === m.winback + ' — ' + m.reminderNone)!.onPress!();
     expect(render().some((c) => c.behavior === 'padding')).toBe(true);
     const sheet = render().filter((c) => c.scrollForm);

@@ -114,6 +114,8 @@ for (const width of [320, 1280]) {
       await page.getByLabel(pl.book.name, { exact: true }).fill('Anna Nowak');
       await page.getByLabel(pl.book.phone, { exact: true }).fill('600100200');
       await button(pl.book.next).click();
+      const wishes = page.getByTestId('summary-wishes');
+      await wishes.click();
       const note = page.getByRole('textbox', { name: w.noteQ });
       await note.fill('Bez perfum');
       await button(w.photosQ).click();
@@ -139,7 +141,7 @@ for (const width of [320, 1280]) {
         await expect(photos.getByRole('alert')).toContainText(message);
         await button(pl.book.next).click();
         await expect(note).toHaveCount(0);
-        await button(pl.book.back).click();
+        await wishes.click();
         await expect(note).toHaveValue('Bez perfum');
       }
       expect(posts).toBe(0);

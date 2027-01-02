@@ -69,11 +69,10 @@ for (const role of ['owner', 'staff'] as const) {
       await expect(filter).toHaveCount(0);
       const scope = page.getByTestId('calendar-scope');
       await expectAuditTextFits(scope);
-      await scope.click();
-      const sheet = page.getByTestId('calendar-scope-sheet');
-      await expect(sheet.getByRole('radio', { name: words.allStaff })).toBeChecked();
-      await sheet.getByRole('radio', { name: words.myCalendar }).click();
-      await expect(scope).toHaveAccessibleName(words.calendar + ': ' + words.myCalendar);
+      await expect(scope).toHaveAccessibleName(words.calendar);
+      await expect(scope.getByRole('radio', { name: words.allStaff })).toBeChecked();
+      await scope.getByRole('radio', { name: words.myCalendar }).click();
+      await expect(scope.getByRole('radio', { name: words.myCalendar })).toBeChecked();
       await expectAuditTextFits(scope);
       await expect(page.getByTestId('calendar-column-s1')).toHaveCount(0);
     }

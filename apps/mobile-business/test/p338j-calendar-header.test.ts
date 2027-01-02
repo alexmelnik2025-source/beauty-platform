@@ -60,6 +60,8 @@ describe.each(LOCALES)('month picker (%s)', (locale) => {
         onWeek: vi.fn(),
         onBell: vi.fn(),
         onSummary: vi.fn(),
+        weekPinned: true,
+        onPinWeek: vi.fn(),
       }),
     );
   }

@@ -1,7 +1,7 @@
 {
   "ios": {
     "NSLocationWhenInUseUsageDescription": "The app finds the salon on the map by its address.",
-    "NSCameraUsageDescription": "Scan product barcodes and QR codes when customers pick up orders.",
+    "NSCameraUsageDescription": "Scan product barcodes and QR codes when customers pick up orders. Take photos of your work too.",
     "NSPhotoLibraryUsageDescription": "Choose photos for the salon's booking page, staff profiles, portfolios, services, products and drink menu."
   }
 }

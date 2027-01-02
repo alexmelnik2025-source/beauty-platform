@@ -2416,6 +2416,7 @@ export const el: Dictionary = {
       'customer.guard_released': 'Άρθηκε περιορισμός πελάτη',
       'customer.guard_rule_set': 'Άλλαξε ο κανόνας προστασίας για πελάτη',
       'staff.commission_set': 'Άλλαξε η προμήθεια ειδικού',
+      'location.plan_set': 'Άλλαξαν οι στόχοι του σαλονιού',
       'location.vat_set': 'Άλλαξαν οι ρυθμίσεις ΦΠΑ και ποσοστών',
       'loyalty.bonus_rules.replaced': 'Άλλαξαν οι κανόνες για τα μπόνους',
       'location.sales_tax_set': 'Άλλαξε ο φόρος πωλήσεων',

@@ -23,6 +23,7 @@ import { Button, Pressable, ErrorText, colors, switchTouchTarget } from '../ui';
 
 import { ProfileIcon } from './profile/ProfileIcon';
 import { profileWords } from './profile/words';
+import { consentWords } from './invib/consentWords';
 import { appearanceWords } from './appearanceWords';
 import { deleteAccountWords } from './deleteAccountWords';
 import { themedStyles, useTheme } from '../theme';
@@ -85,6 +86,8 @@ type SettingsProps = {
   onSignOut: () => Promise<void>;
   onSessionEnded: () => void;
   onAppearance: () => void;
+  /** N25: "Zdjęcia w InVib" under "Zgody". */
+  onInvibConsents?: () => void;
   onDeleteAccount: () => void;
   busy: ReadonlySet<string>;
   runAction: (key: string, action: () => Promise<void>) => Promise<void>;
@@ -239,6 +242,16 @@ export const ProfileSettings = memo(function ProfileSettings(props: SettingsProp
               <Chevron open={expanded} />
             </Pressable>
             {expanded && <Text style={styles.hint}>{t.visits.downloadDataHint}</Text>}
+            {expanded && props.onInvibConsents && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={props.onInvibConsents}
+                style={styles.row}
+              >
+                <Text style={styles.label}>{consentWords[locale].title}</Text>
+                <Chevron />
+              </Pressable>
+            )}
           </View>
         </View>
       </View>

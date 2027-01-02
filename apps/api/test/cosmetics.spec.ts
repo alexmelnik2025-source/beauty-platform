@@ -10,6 +10,7 @@ import {
   createOrgWithLocation,
   createTestApp,
   LEGAL_TEXTS,
+  openPanel,
   resetState,
   signUp,
   type SignedInUser,
@@ -108,6 +109,7 @@ beforeEach(async () => {
   await resetState(ctx);
   owner = await signUp(ctx, 'owner@example.org');
   admin = await signUp(ctx, 'admin@example.com');
+  await openPanel(ctx, admin);
   const salon = await createOrgWithLocation(ctx, owner, 'Salon');
   locationId = salon.locationId;
   base = '/v1/organizations/' + salon.orgId + '/locations/' + locationId;

@@ -2387,6 +2387,7 @@ export const hr: Dictionary = {
       'customer.guard_released': 'Uklonjena blokada klijenta',
       'customer.guard_rule_set': 'Promijenjeno pravilo zaštite za klijenta',
       'staff.commission_set': 'Promijenjena provizija djelatnika',
+      'location.plan_set': 'Promijenjeni ciljevi salona',
       'location.vat_set': 'Promijenjene postavke PDV-a i provizija',
       'loyalty.bonus_rules.replaced': 'Promijenjena pravila dodjele bonusa',
       'location.sales_tax_set': 'Promijenjen porez na promet',

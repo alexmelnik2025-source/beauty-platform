@@ -1,7 +1,7 @@
 {
   "ios": {
     "NSLocationWhenInUseUsageDescription": "Aplikacja znajdzie salon na mapie po adresie.",
-    "NSCameraUsageDescription": "Zeskanujesz kody kreskowe produktów i kody QR przy odbiorze zamówień.",
+    "NSCameraUsageDescription": "Zeskanujesz kody kreskowe produktów i kody QR przy odbiorze zamówień. Zrobisz też zdjęcia swoich prac.",
     "NSPhotoLibraryUsageDescription": "Dodasz zdjęcia na stronę rezerwacji, do profili zespołu, portfolio, usług, produktów i menu napojów."
   }
 }

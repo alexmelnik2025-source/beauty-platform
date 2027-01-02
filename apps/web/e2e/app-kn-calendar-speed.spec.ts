@@ -4,6 +4,7 @@ import { addDays } from '../../mobile-business/src/day';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, installAuditSession } from './audit-business';
 import { serveApp } from './mobile-app';
+import { openWeek } from './calendar-panel';
 
 const monday = '2026-12-07';
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -175,6 +176,7 @@ for (const width of [320, 1280]) {
         expect(await page.evaluate(() => window.knRows)).toBe(0);
         expect(await page.evaluate(() => window.knVisitModels)).toBe(builds);
         await button(page, pl.visit.back).click();
+        await openWeek(page);
         await button(page, 'Obłożenie').click();
         const grid = (from: string) => page.getByTestId('load-' + from + '-17');
         await checkTime(grid(monday), monday, addDays(monday, 6));
@@ -213,7 +215,8 @@ for (const width of [320, 1280]) {
         const selectedDates = (await page.evaluate(() => window.knWeekDates)).slice(
           rendered.length,
         );
-        expect(selectedDates).toContain(monday);
+        // The header names the day together with its month now, so no weekday alone is formatted.
+        await expect(page.getByTestId('calendar-date')).toContainText('Poniedziałek, 7 grudnia');
         expect(selectedDates.filter((date) => date !== monday)).toEqual([]);
         expect(reads).toEqual([
           monday + '/' + monday,

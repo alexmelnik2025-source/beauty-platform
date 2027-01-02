@@ -110,7 +110,7 @@ describe('my booking link', () => {
   it('opens the client app with the same specialist', () => {
     expect(parseDeepLink(`beauty-client://s/gestalt?utm_source=qr&staff=${STAFF}`)).toEqual({
       slug: 'gestalt',
-      preset: { staffId: STAFF },
+      specialist: STAFF,
     });
   });
 });

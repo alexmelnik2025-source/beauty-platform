@@ -1,4 +1,8 @@
 import { clockText } from '../american';
+import { VisitInvib } from './InvibWork';
+import { LastVisit } from './LastVisit';
+import { FinishVisit } from './FinishVisit';
+import { finishWords } from './finishWords';
 import { MoveUndo, restoreMove, useMoveUndo } from '../MoveUndo';
 import { serverNow } from '../serverClock';
 import { PaymentNote } from './PaymentNote';
@@ -199,6 +203,8 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   }, [salon]);
   const productsGrosze = soldTotal ?? visit?.productsGrosze;
   const [checkout, setCheckout] = useState(!!props.onSettled);
+  /** N10: photos, a note and the products used, offered once the visit is paid. */
+  const [finishing, setFinishing] = useState(false);
   const [clientOpen, setClientOpen] = useState(false);
   const [selling, setSelling] = useState(false);
   const [bought, setBought] = useState<ReturnType<typeof boughtBefore>>([]);
@@ -556,6 +562,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         id={visit.customer.id}
         timeZone={props.timeZone}
         onMerged={refreshMergedVisit}
+        onBookAgain={props.onBookAgain}
         onBack={() => setClientOpen(false)}
       />
     );
@@ -677,6 +684,8 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
             () => {
               setCheckout(false);
               clearTip();
+              // Visits settled one after another go straight to the next one.
+              if (!onSettled) setFinishing(true);
             },
           );
         }}
@@ -780,6 +789,14 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   const paidPlainly = paid && !visit.checkoutMethod;
   const mayEdit = props.canChange && completed && mayCorrect && (paid || auto);
   const editing = mayEdit && correcting;
+  // N10: until the end of the day of the visit.
+  const mayFinish =
+    paid &&
+    !lookOnly &&
+    props.canChange &&
+    mayCorrect &&
+    !!visit.customer &&
+    visit.date === todayIn(props.timeZone);
   const bookAgain = visit.status !== 'confirmed' && !lookOnly && props.onBookAgain;
 
   function askCorrection(action: 'no_show' | 'unpay') {
@@ -946,6 +963,19 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           </View>
         ) : null}
       </VisitHeader>
+      {customerId && !lookOnly ? (
+        <LastVisit
+          // A merged card has another history.
+          key={customerId}
+          api={api}
+          salon={salon}
+          t={t}
+          locale={props.locale}
+          timeZone={props.timeZone}
+          visitId={id}
+          wishes={visit.wishes}
+        />
+      ) : null}
 
       {detailError}
       {visit.owedGrosze &&
@@ -1217,6 +1247,18 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
           </>
         ) : null}
 
+        {completed && !lookOnly && sellsHere ? (
+          <VisitInvib
+            api={api}
+            t={t}
+            locale={props.locale}
+            salon={salon}
+            visitId={id}
+            service={visit.service.name}
+            client={visit.customer?.name ?? ''}
+          />
+        ) : null}
+
         {settles ? billSales : null}
         {!(settles && billSales) && completed && (productsGrosze ?? 0) > 0 ? (
           <CardLine>
@@ -1254,6 +1296,35 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         ) : null}
         {usedProductsCard && (!paid || editing) ? <CardLine>{usedProductsCard}</CardLine> : null}
       </Card>
+
+      {mayFinish && !editing ? (
+        <Button
+          kind="secondary"
+          label={finishWords[props.locale].open}
+          disabled={busy}
+          onPress={() => setFinishing(true)}
+        />
+      ) : null}
+      {mayFinish && finishing ? (
+        <FinishVisit
+          api={api}
+          t={t}
+          locale={props.locale}
+          salon={salon}
+          timeZone={props.timeZone}
+          visit={visit}
+          draftKey={`${draftKey}.finish`}
+          onVisit={(next) => {
+            setVisit(next);
+            props.onChanged();
+          }}
+          onClose={() => {
+            setFinishing(false);
+            // The products used are read again with the bill.
+            refreshSums();
+          }}
+        />
+      ) : null}
 
       {props.canChange && visit.awaitingApproval ? (
         <>

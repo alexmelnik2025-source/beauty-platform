@@ -2389,6 +2389,7 @@ export const da: Dictionary = {
       'customer.guard_released': 'Blokering af kunde ophævet',
       'customer.guard_rule_set': 'Kundens regel for beskyttelse mod afbud ændret',
       'staff.commission_set': 'Behandlerens provision ændret',
+      'location.plan_set': 'Salonens mål ændret',
       'location.vat_set': 'Indstillinger for moms og provision ændret',
       'loyalty.bonus_rules.replaced': 'Regler for bonusoptjening ændret',
       'location.sales_tax_set': 'Salgsskat ændret',

@@ -2,6 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { enlargeText } from './app-audit-client-fixture';
 import { mockBookingSteps } from './booking-steps-fixture';
+import { enterGuestCode, sendGuestCode } from './guest-booking';
 import { serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -39,6 +40,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           const b = t.book;
           const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
           const field = (name: string) => page.getByRole('textbox', { name, exact: true });
+          const confirm = guest ? '**/v1/public/holds/*/confirm' : '**/client/holds/*/confirm';
           const person = { id: 'cm', locale, email: 'maria@example.com' };
           await page.route('**/client/me', (r) => r.fulfill({ json: person }));
           await page.route('**/client/me/contact', (r) =>
@@ -52,6 +54,11 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
               { times: 1 },
             );
           }
+          const codes: object[] = [];
+          await page.route('**/v1/public/holds/*/code', (r) => {
+            codes.push(r.request().postDataJSON());
+            return r.fulfill({ json: { codeExpiresAt: slot.start } });
+          });
           await page.route('**/client/auth/code', (r) =>
             r.fulfill({ json: { codeExpiresAt: slot.start } }),
           );
@@ -66,45 +73,55 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             await field(t.signIn.code).fill('123456');
             await button(t.signIn.confirm).click();
           }
-          if (guest) await signIn();
           await enlargeText(
             page.getByRole('heading', { name: b.chooseMaster, exact: true }),
             width,
           );
           await button(/^Ola,/).click();
           await button(slot.time).click();
-          const next = page
-            .getByTestId('booking-step-footer')
-            .getByRole('button', { name: b.next });
-          const edit = button(b.editContact);
-          await target(edit);
-          await expect(edit).toHaveText('');
+          const footer = page.getByTestId('booking-step-footer');
+          const next = footer.getByRole('button', { name: guest ? b.sendCode : b.next });
+          // The client's row of the summary; its name reads out the e-mail as well.
+          const edit = button(new RegExp('^' + b.editContact + ', '));
           const reserve = button(b.reserve);
-          await expect(page.getByText(b.whoIsComing, { exact: true })).toHaveCount(0);
-          await expect(edit).toHaveText('');
-          await expect(page.getByText('Anna', { exact: true })).toBeVisible();
-          await target(edit);
-          await edit.click();
           const phone = field(b.phone);
+          await expect(page.getByText(b.whoIsComing, { exact: true })).toHaveCount(0);
+          if (!guest) {
+            await target(edit);
+            await expect(page.getByText('Anna', { exact: true })).toBeVisible();
+            await edit.click();
+          }
           await field(b.name).fill('Maria Kowalska');
           await phone.fill('601202303');
+          if (guest) await field(b.email).fill(person.email);
           await target(phone);
           await target(field(b.name));
           await target(next);
           await page.setViewportSize({ width, height: 390 });
+          await phone.focus();
+          await phone.scrollIntoViewIfNeeded();
           await expect(phone).toBeInViewport({ ratio: 1 });
           await expect(next).toBeInViewport({ ratio: 1 });
           expect(
             (await phone.boundingBox())!.y + (await phone.boundingBox())!.height,
-          ).toBeLessThanOrEqual(
-            (await page.getByTestId('booking-step-footer').boundingBox())!.y + 1,
-          );
+          ).toBeLessThanOrEqual((await footer.boundingBox())!.y + 1);
           await page.setViewportSize({ width, height: 750 });
-          await next.click();
-          for (const text of ['MK', 'Maria Kowalska', '601202303', person.email])
-            await expect(page.getByText(text, { exact: true })).toBeVisible();
-          await target(reserve);
-          const confirm = '**/client/holds/*/confirm';
+          /** The last step: a guest's code books the visit, a signed-in client taps the button. */
+          const book = async () => {
+            if (!guest) return reserve.click();
+            await sendGuestCode(page, locale);
+            await enterGuestCode(page, '123456', locale);
+          };
+          if (!guest) {
+            await next.click();
+            for (const text of ['Maria Kowalska', '601202303'])
+              await expect(page.getByText(text, { exact: true })).toBeVisible();
+            await expect(edit).toHaveAccessibleName(
+              [b.editContact, 'Maria Kowalska', '601202303', person.email].join(', '),
+            );
+            await target(reserve);
+          }
+
           async function rejectField(path: string) {
             await page.route(
               confirm,
@@ -115,7 +132,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
                 }),
               { times: 1 },
             );
-            await reserve.click();
+            await book();
           }
           await rejectField(guest ? 'phone' : 'email');
           const invalid = field(guest ? b.phone : b.email);
@@ -135,39 +152,51 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             await field(b.name).fill('Maria Kowalska');
             await phone.fill('601202303');
           }
-          await next.click();
-          await expect(page.getByText(person.email, { exact: true })).toBeVisible();
+          if (!guest) {
+            await next.click();
+            await expect(edit).toHaveAccessibleName(new RegExp(person.email));
+          }
           const code = guest ? 'SLOT_TAKEN' : 'HOLD_EXPIRED';
           await page.route(confirm, (r) => r.fulfill({ status: 409, json: { error: { code } } }), {
             times: 1,
           });
-          await reserve.click();
+          await book();
           await expect(page.getByRole('alert')).toHaveText(
             guest ? t.visit.slotTaken : b.HOLD_EXPIRED,
           );
           await button(slot.time).click();
-          await expect(page.getByText('Maria Kowalska', { exact: true })).toBeVisible();
-          await expect(
-            page.getByText(guest ? '602303404' : '601202303', { exact: true }),
-          ).toBeVisible();
+          // Nothing has to be typed again.
+          if (guest) {
+            await expect(field(b.name)).toHaveValue('Maria Kowalska');
+            await expect(phone).toHaveValue('602303404');
+            await expect(field(b.email)).toHaveValue(person.email);
+          } else
+            for (const text of ['Maria Kowalska', '601202303'])
+              await expect(page.getByText(text, { exact: true })).toBeVisible();
+          const accept = button(b.acceptPayNotice);
           if (width === 320) {
             await page.route(
               confirm,
               (r) => r.fulfill({ status: 409, json: { error: { code: 'BOOKING_PAY_FIRST' } } }),
               { times: 1 },
             );
-            await reserve.click();
-          } else await rejectField('acceptTerms');
-          const submit = width === 320 ? button(b.acceptPayNotice) : reserve;
-          await target(submit);
-          const terms = page.getByRole('checkbox', { name: b.acceptTerms, exact: true });
-          await target(terms);
-          if (width === 390) await expect(terms).toHaveAccessibleDescription('! ' + b.termsNeeded);
-          await submit.click();
-          await expect(terms).toHaveAccessibleDescription('! ' + b.termsNeeded);
-          await expect(terms).toHaveAttribute('aria-invalid', 'true');
-          await terms.click();
-          await expect(terms).toBeChecked();
+            await book();
+            await target(accept);
+          } else if (!guest) await rejectField('acceptTerms');
+          const submit = width === 320 ? accept : reserve;
+          // A guest agrees by asking for the code; the salon may ask a signed-in client again.
+          if (!guest) {
+            await target(submit);
+            const terms = page.getByRole('checkbox', { name: b.acceptTerms, exact: true });
+            await target(terms);
+            if (width === 390)
+              await expect(terms).toHaveAccessibleDescription('! ' + b.termsNeeded);
+            await submit.click();
+            await expect(terms).toHaveAccessibleDescription('! ' + b.termsNeeded);
+            await expect(terms).toHaveAttribute('aria-invalid', 'true');
+            await terms.click();
+            await expect(terms).toBeChecked();
+          }
           const attempts: { key: string | undefined; body: unknown }[] = [];
           await page.route(confirm, (r) => {
             attempts.push({
@@ -183,22 +212,28 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
                   },
                 });
           });
-          await submit.evaluate((el) => {
-            (el as HTMLElement).click();
-            (el as HTMLElement).click();
-          });
+          if (guest && width === 390) await book();
+          else
+            await submit.evaluate((el) => {
+              (el as HTMLElement).click();
+              (el as HTMLElement).click();
+            });
           await expect(page.getByRole('alert').filter({ hasText: t.error.network })).toBeVisible();
           expect(attempts).toHaveLength(1);
           await button(t.retry).click();
           await expect(page.getByRole('heading', { name: b.doneTitle })).toBeVisible();
           expect(attempts[0]!.key).toBeTruthy();
           expect(attempts).toEqual([attempts[0], attempts[0]]);
-          expect(attempts[0]!.body).toMatchObject({
+          const contact = {
             name: 'Maria Kowalska',
             phone: guest ? '+48602303404' : '+48601202303',
             acceptTerms: true,
+          };
+          expect(attempts[0]!.body).toMatchObject({
+            ...(guest ? { code: '123456' } : contact),
             ...(width === 320 ? { payNoticeAccepted: true } : {}),
           });
+          if (guest) expect(codes.at(-1)).toMatchObject({ ...contact, email: person.email });
         });
       });
     }

@@ -220,10 +220,8 @@ test('I021: three clients, the owner and three specialists open the same Warsaw 
           user.refresh,
         );
         await page.goto(business.url);
-        await expect(page.getByTestId('calendar-date')).toHaveAccessibleName('Dziś');
-        await expect(
-          page.getByRole('heading', { name: dayTitle(date, 'pl'), exact: true }),
-        ).toBeVisible();
+        await expect(page.getByTestId('calendar-date')).toHaveAccessibleName(/^Dziś · /);
+        await expect(page.getByRole('heading', { name: dayTitle(date, 'pl') })).toBeVisible();
         await expect(page.getByTestId(/^calendar-column-/)).toHaveCount(3);
         const own = shifts.find((row) => row.user === user);
         if (own)

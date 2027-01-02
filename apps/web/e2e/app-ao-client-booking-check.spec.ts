@@ -145,6 +145,11 @@ for (const width of [320, 390]) {
       await button(b.next).click();
       await step(4, b.summary);
       const product = page.getByRole('group', { name: 'Wosk modelujący' });
+      // The products wait behind their row until the client asks for them.
+      await expect(product).toHaveCount(0);
+      const row = page.getByTestId('summary-products');
+      await fits(row, width);
+      await row.click();
       await fits(product, width);
       await fits(product.getByText(/^42\s*zł$/), width);
       const add = button(t.visitProducts.reserve + ': Wosk modelujący');

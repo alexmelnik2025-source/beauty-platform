@@ -1,3 +1,4 @@
+import { queueMarketingAt } from '../booking/marketing-limit';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentAuth } from '../auth/decorators';
@@ -96,6 +97,11 @@ export class MasterPicksController {
               type: MASTER_PICKS,
               payload: { appointmentId: id },
               dedupeKey: MASTER_PICKS + ':' + id,
+              nextAttemptAt: await queueMarketingAt(
+                tx,
+                ctx.customerId,
+                await tx.location.findUniqueOrThrow({ where: { id: locationId } }),
+              ),
             },
           });
         }

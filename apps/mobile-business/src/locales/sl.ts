@@ -2383,6 +2383,7 @@ export const sl: Dictionary = {
       'customer.guard_released': 'Blokada stranke odstranjena',
       'customer.guard_rule_set': 'Pravilo zaščite za stranko spremenjeno',
       'staff.commission_set': 'Provizija izvajalca spremenjena',
+      'location.plan_set': 'Spremenjeni cilji salona',
       'location.vat_set': 'Nastavitve DDV in provizij spremenjene',
       'loyalty.bonus_rules.replaced': 'Pravila zbiranja bonusov spremenjena',
       'location.sales_tax_set': 'Spremenjen prometni davek',

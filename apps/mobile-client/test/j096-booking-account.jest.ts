@@ -9,6 +9,7 @@ import { SignInForm } from '../src/screens/SignInScreen';
 import { WishesPicker } from '../src/WishesPicker';
 import { VisitBonus } from '../src/screens/booking/VisitBonus';
 import { StepFooter } from '../src/screens/booking/BookingStepLayout';
+import { SummaryRows } from '../src/screens/booking/SummaryRows';
 import { SlotList } from '../src/screens/booking/SlotList';
 
 jest.mock('react-native', () => {
@@ -47,6 +48,7 @@ jest.mock('../src/screens/BookingProductsCard', () => ({ BookingProductsCard: ()
 jest.mock('../src/screens/booking/BookingDone', () => ({ BookingDone: () => null }));
 jest.mock('../src/screens/booking/PromoCode', () => ({ PromoCard: () => null }));
 jest.mock('../src/screens/booking/VisitBonus', () => ({ VisitBonus: jest.fn(() => null) }));
+jest.mock('../src/screens/booking/SummaryRows', () => ({ SummaryRows: jest.fn(() => null) }));
 jest.mock('../src/screens/booking/SlotList', () => ({ SlotList: jest.fn(() => null) }));
 jest.mock('../src/screens/booking/BookingStepLayout', () => ({
   StepHeader: () => null,
@@ -107,6 +109,8 @@ function Host({ api }: { api: ClientApi }) {
 }
 const last = <P>(component: (props: P) => unknown) =>
   jest.mocked(component as (props: never) => unknown).mock.calls.at(-1)?.[0] as P;
+
+const row = (key: string) => last(SummaryRows).rows.find((r) => r.key === key)!;
 
 beforeEach(async () => {
   jest.useFakeTimers({ now: new Date('2030-01-14T08:00:00Z') });
@@ -171,6 +175,9 @@ beforeEach(async () => {
   await act(async () => root.render(createElement(Host, { api })));
   // Choose the time, write the wishes and spend bonuses. Then the session ends on confirming.
   await act(async () => last(SlotList).pickTime(slot));
+  // Short summary: nothing is asked before it, the wishes are a row.
+  expect(jest.mocked(WishesPicker)).not.toHaveBeenCalled();
+  await act(async () => row('wishes').onPress());
   await act(async () =>
     last(WishesPicker).onChange({ mood: 'quiet', drink: null, note: 'private note' }),
   );
@@ -223,11 +230,13 @@ it('J096: another account keeps the time but not the wishes and bonuses', async 
 
 it('J096: a time with example photos is given back when another account signs in', async () => {
   await signInAs('first');
+  await act(async () => row('wishes').onPress());
   const photos = jest
     .mocked(Button)
     .mock.calls.map(([props]) => props)
     .findLast((props) => props.label === DICTIONARIES.pl.wishStep.photosQ)!;
   await act(async () => photos.onPress());
+  await next();
   ended = false;
   await next();
   expect(ended).toBe(true);
@@ -235,5 +244,6 @@ it('J096: a time with example photos is given back when another account signs in
   await signInAs('second');
   expect(released).toHaveLength(1);
   await act(async () => last(SlotList).pickTime(slot));
+  await act(async () => row('wishes').onPress());
   expect(last(WishesPicker).value).toEqual({ mood: null, drink: null, note: null });
 });

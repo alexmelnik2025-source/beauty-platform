@@ -2380,6 +2380,7 @@ export const cs: Dictionary = {
       'customer.guard_released': 'Zrušena blokace klienta',
       'customer.guard_rule_set': 'Změněno pravidlo ochrany pro klienta',
       'staff.commission_set': 'Změněna provize specialisty',
+      'location.plan_set': 'Změněny cíle salonu',
       'location.vat_set': 'Změněno nastavení DPH a provizí',
       'loyalty.bonus_rules.replaced': 'Změněna pravidla připisování bonusů',
       'location.sales_tax_set': 'Změněna daň z prodeje',

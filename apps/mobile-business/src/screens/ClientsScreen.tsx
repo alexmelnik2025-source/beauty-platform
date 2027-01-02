@@ -49,6 +49,7 @@ import { ClientFiltersSheet, FilterChip } from './ClientFiltersSheet';
 import { ClientContactsFields, useClientLayout } from './ClientContactsFields';
 import { clientReads, ClientScreen, useClientReadRetry } from './ClientScreen';
 import { csvTools } from './csvTools';
+import type { NewVisitPreset } from '../waitlist';
 import type { SalonChoice } from './SalonsScreen';
 import { themedStyles } from '../theme';
 
@@ -125,6 +126,8 @@ export function ClientsScreen(props: {
   /** Task 271: open with "Byli tylko raz" on (from the report). */
   once?: boolean;
   onBack: () => void;
+  /** N11: "Powtórz" on the photos of a client. */
+  onBookAgain?: (preset: NewVisitPreset) => void;
 }) {
   const { api, t, salon, onBack } = props;
   const c = t.clients;
@@ -554,6 +557,7 @@ export function ClientsScreen(props: {
         initialClient={list?.find((row) => row.id === openId)}
         onWrite={markDirty}
         onErased={onErased}
+        onBookAgain={props.onBookAgain}
         timeZone={props.timeZone}
         notice={notice}
         onBack={() => {

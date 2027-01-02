@@ -1,4 +1,3 @@
-import { signInForBooking } from './booking-account';
 import {
   expect,
   test,
@@ -177,7 +176,6 @@ test('the salon page needs no sign-in and shows the specialists’ languages eve
     await expect(staffCodes(/^Oksana, Mówi: ukraiński/, 'UA')).toBeVisible();
     await shot(app, '163b-client-app-team-languages');
     await app.getByRole('button', { name: 'Strzyżenie', exact: true }).click();
-    await signInForBooking(app, 'nk-team-' + Date.now() + '@example.com');
     await expect(app.getByRole('heading', { name: 'Wybierz specjalistę' })).toBeVisible();
     await expect(staffCodes(/^Piotr, Mówi: polski/, 'PL')).toBeVisible();
     await app.getByRole('button', { name: /^Mówi po/ }).click();

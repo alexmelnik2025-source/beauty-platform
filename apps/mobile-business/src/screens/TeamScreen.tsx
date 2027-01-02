@@ -39,6 +39,8 @@ import {
 } from '../ui';
 import { StaffLanguagesField } from './StaffLanguagesField';
 import { PermissionsScreen } from './PermissionsScreen';
+import { SalonGoalsScreen } from './SalonGoalsScreen';
+import { salonPlanWords } from '../salonPlanWords';
 import type { SalonChoice } from './SalonsScreen';
 import { themedStyles } from '../theme';
 
@@ -117,6 +119,8 @@ export function TeamScreen(props: {
   const [removeId, setRemoveId] = useState<string | null>(null);
   /** Task 330: "Uprawnienia" is open. */
   const [rights, setRights] = useState(false);
+  /** N34: "Cele" is open, the owner only. */
+  const [goals, setGoals] = useState(false);
   const roles = rolesToInvite(salon.role);
   const canManageAccess = salon.role === 'owner' || salon.role === 'manager';
 
@@ -203,13 +207,13 @@ export function TeamScreen(props: {
   const [pending, setPending, resetPending] = useFormDraft<string[] | null>('team.pending', null);
 
   useEffect(() => {
-    if (rights && canManageAccess) return;
+    if (goals || (rights && canManageAccess)) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       back();
       return true;
     });
     return () => sub.remove();
-  }, [back, rights, canManageAccess]);
+  }, [back, goals, rights, canManageAccess]);
 
   function openForm(next: Form) {
     if (busy) return;
@@ -431,6 +435,18 @@ export function TeamScreen(props: {
 
   const roleName = (r: 'owner' | 'manager' | 'staff') => z.roles[r];
 
+  if (goals) {
+    return (
+      <SalonGoalsScreen
+        api={api}
+        t={t}
+        locale={props.locale}
+        salon={salon}
+        back={z.title}
+        onBack={() => setGoals(false)}
+      />
+    );
+  }
   if (rights && canManageAccess) {
     return (
       <PermissionsScreen
@@ -762,6 +778,16 @@ export function TeamScreen(props: {
           ) : null}
 
           <Button kind="secondary" label={t.schedule.teamOpen} onPress={props.onOpenHours} />
+          {salon.role === 'owner' && (
+            <Button
+              kind="secondary"
+              label={salonPlanWords[props.locale].title}
+              onPress={() => {
+                setInfo('');
+                setGoals(true);
+              }}
+            />
+          )}
           {canManageAccess && (
             <Disclosure label={t.navigation.more}>
               <View style={styles.row}>

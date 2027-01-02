@@ -5,6 +5,7 @@ import { SecretBox } from '../src/shop/integrations/secret-box';
 import {
   createOrgWithLocation,
   createTestApp,
+  openPanel,
   resetState,
   signUp,
   type SignedInUser,
@@ -858,6 +859,7 @@ it.each(['Base', 'IMP1'])(
   'applies the reviewed name on the next %s import only for the same card',
   async (source) => {
     const admin = await signUp(ctx, 'admin@example.com');
+    await openPanel(ctx, admin);
     const card = await ctx.prisma.catalogProduct.create({
       data: { name: 'Wax 50 ml', ean: item.ean },
     });

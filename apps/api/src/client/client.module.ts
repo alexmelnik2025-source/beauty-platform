@@ -25,6 +25,9 @@ import { FavoriteSpecialistsController } from './favorite-specialists.controller
 import { FavoriteSpecialistsService } from './favorite-specialists.service';
 import { SearchAlertsController } from './search-alerts.controller';
 import { SearchAlertsService } from './search-alerts.service';
+import { ClientInvibController } from './client-invib.controller';
+import { ClientReportsController } from './client-reports.controller';
+import { ComplaintsModule } from '../complaints/complaints.module';
 import { ClientReviewsController } from './client-reviews.controller';
 import { ClientPushController } from './client-push.controller';
 import { ClientShopController } from './client-shop.controller';
@@ -41,6 +44,7 @@ import { ClientVouchersService } from './client-vouchers.service';
 @Module({
   imports: [
     BookingModule,
+    ComplaintsModule,
     CancellationGuardModule,
     LoyaltyModule,
     WaitlistModule,
@@ -63,6 +67,8 @@ import { ClientVouchersService } from './client-vouchers.service';
     ClientFavoritesController,
     FavoriteSpecialistsController,
     SearchAlertsController,
+    ClientInvibController,
+    ClientReportsController,
     ClientWaitlistController,
     ClientReviewsController,
     ClientShopController,

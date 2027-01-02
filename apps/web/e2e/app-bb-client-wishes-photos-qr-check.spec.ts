@@ -83,6 +83,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const)
       await page.getByLabel(t.book.name, { exact: true }).fill('Anna Nowak');
       await page.getByLabel(t.book.phone, { exact: true }).fill('600100200');
       await button(t.book.next).click();
+      await page.getByTestId('summary-wishes').click();
       await enlargeText(button(w.photosQ).getByText(w.photosQ), width);
       await button(w.photosQ).click();
       const photos = page.getByRole('region', { name: w.photosQ });

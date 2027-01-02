@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { en } from '../../mobile-business/src/locales/en';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
+import { openWeek } from './calendar-panel';
 
 test.use({ viewport: { width: 320, height: 740 }, isMobile: true, locale: 'en-GB' });
 const preview = useAuditPreview();
@@ -37,6 +38,7 @@ for (const trigger of ['resume', '403', 'expired session']) {
         (route) => route.fulfill({ status: trigger === '403' ? 403 : 401, json: {} }),
         { times: 1 },
       );
+      await openWeek(page);
       await page.getByTestId('day-2026-12-22').click();
     }
     await expect(clients).toHaveCount(0);

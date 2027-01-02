@@ -234,6 +234,7 @@ test('I025: three simultaneous family cuts on one contact, settled separately', 
       await expect(checkout.pay).toHaveAccessibleName(new RegExp('^' + cut.price + '\\b'));
       await checkout.pay.click();
       await expect(boss.getByText(/^✓ Opłacono/)).toBeVisible();
+      await checkout.skip.click();
       await back(boss);
     }
   } finally {

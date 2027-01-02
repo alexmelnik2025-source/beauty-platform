@@ -22,6 +22,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import {
   CurrentMembership,
   MembershipGuard,
+  RequireRoles,
   RequireSection,
 } from '../organizations/membership.guard';
 import {
@@ -65,6 +66,13 @@ import {
   type UpdateLoyaltyProgramInput,
   type UpdateLoyaltyRewardInput,
 } from './loyalty.schemas';
+import {
+  loyaltyResultsQuerySchema,
+  loyaltyResultsSchema,
+  LoyaltyResultsService,
+  type LoyaltyResults,
+  type LoyaltyResultsQuery,
+} from './loyalty-results';
 import { LoyaltyService } from './loyalty.service';
 
 const uuid = (what: string) => new ParseUUIDPipe({ exceptionFactory: () => notFound(what) });
@@ -79,7 +87,28 @@ const uuid = (what: string) => new ParseUUIDPipe({ exceptionFactory: () => notFo
 @UseGuards(MembershipGuard)
 @RequireSection('manageSettings')
 export class LoyaltyController {
-  constructor(private readonly loyalty: LoyaltyService) {}
+  constructor(
+    private readonly loyalty: LoyaltyService,
+    private readonly results: LoyaltyResultsService,
+  ) {}
+
+  @Get('loyalty/results')
+  // The salon's money: not for a specialist, whatever sections are switched on for them.
+  @RequireRoles('owner', 'manager')
+  @ApiOperation({
+    summary: 'What the bonus program gave and cost, and who came again with and without bonuses',
+    description:
+      'N16. Owners and managers only (staff: 403). A currency at a time, never added up. A ' +
+      'manager of some of the branches gets the visits of those branches.',
+  })
+  @ApiQuery({ name: 'months', required: false, enum: ['1', '3', '12'] })
+  @ApiZodResponse(loyaltyResultsSchema)
+  getResults(
+    @CurrentMembership() m: MembershipContext,
+    @Query(new ZodValidationPipe(loyaltyResultsQuerySchema)) query: LoyaltyResultsQuery,
+  ): Promise<LoyaltyResults> {
+    return this.results.get(m, query);
+  }
 
   @Get('loyalty/program')
   @ApiOperation({ summary: 'Loyalty program settings (defaults with version 0 if never saved)' })

@@ -9,6 +9,7 @@ import {
   useAuditPreview,
 } from './audit-business';
 import { openDetails, openNewClient } from './new-visit';
+import { openWeek } from './calendar-panel';
 
 const preview = useAuditPreview();
 const date = '2026-12-31';
@@ -74,6 +75,7 @@ for (const locale of LOCALES)
         expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(
           1,
         );
+        await openWeek(page);
         await button(t.week.open).click();
         const day = page.getByTestId('load-day-2027-01-01');
         await target(day);
@@ -102,11 +104,14 @@ for (const locale of LOCALES)
         await expectAuditTextFits(page.getByText('2026–2027', { exact: true }));
         await expect(range).toHaveAccessibleDescription('2026–2027');
         await day.click();
+        await openWeek(page);
         await expect(page.getByTestId('week-2027-01-01')).toBeVisible();
+        await openWeek(page);
         await button(t.week.open).click();
         await button(t.week.month).click();
         await expect(page.getByTestId('load-day-2027-01-31')).toBeVisible();
         await day.click();
+        await openWeek(page);
         await expect(page.getByTestId('week-2027-01-01')).toBeVisible();
         await expect(page.locator('body')).not.toContainText(/undefined|NaN|week\.[a-z]/);
       });

@@ -1,3 +1,4 @@
+import { friendCode } from './friend-code';
 import type { SpecialistPage } from './types';
 
 /**
@@ -41,11 +42,13 @@ const shortText = (value: string) => value.trim().replace(/\s+/g, ' ').slice(0, 
 export type PageQuery = Record<string, string | string[] | undefined>;
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
-/** The visitor's own query that goes on with them: where they came from (utm_…), nothing else. */
+/** The visitor's own query that goes on with them: where they came from (utm_…), a friend's code. */
 export function carriedQuery(query: PageQuery): URLSearchParams {
   const kept = new URLSearchParams();
   for (const [key, value] of Object.entries(query))
     if (key.startsWith('utm_') && first(value)) kept.set(key, first(value)!);
+  const friend = friendCode(first(query.ref));
+  if (friend) kept.set('ref', friend);
   return kept;
 }
 

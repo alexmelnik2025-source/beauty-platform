@@ -1,0 +1,31 @@
+import type { Locale } from '../api';
+
+/** The salon's first screen: the heading of the nearest free time. */
+export const nearestWords: Record<Locale, string> = {
+  pl: 'Najbliższy wolny termin',
+  en: 'Next free time',
+  uk: 'Найближчий вільний час',
+  ru: 'Ближайшее свободное время',
+  tr: 'En yakın boş saat',
+  sq: 'Ora e parë e lirë',
+  lt: 'Artimiausias laisvas laikas',
+  de: 'Nächster freier Termin',
+  fr: 'Prochain créneau libre',
+  es: 'Próxima hora libre',
+  it: 'Primo orario libero',
+  pt: 'Próximo horário livre',
+  lv: 'Tuvākais brīvais laiks',
+  et: 'Lähim vaba aeg',
+  cs: 'Nejbližší volný termín',
+  sk: 'Najbližší voľný termín',
+  nl: 'Eerste vrije plek',
+  ro: 'Următoarea oră liberă',
+  bg: 'Най-близък свободен час',
+  hr: 'Najbliži slobodan termin',
+  sl: 'Naslednji prosti termin',
+  da: 'Næste ledige tid',
+  sv: 'Nästa lediga tid',
+  fi: 'Seuraava vapaa aika',
+  el: 'Επόμενη ελεύθερη ώρα',
+  hu: 'Következő szabad időpont',
+};

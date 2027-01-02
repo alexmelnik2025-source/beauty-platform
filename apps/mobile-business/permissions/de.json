@@ -1,7 +1,7 @@
 {
   "ios": {
     "NSLocationWhenInUseUsageDescription": "Die App findet den Salon anhand der Adresse auf der Karte.",
-    "NSCameraUsageDescription": "Scannen Sie Barcodes von Produkten und QR-Codes bei der Abholung von Bestellungen.",
+    "NSCameraUsageDescription": "Scannen Sie Barcodes von Produkten und QR-Codes bei der Abholung von Bestellungen. Fotografieren Sie auch Ihre Arbeiten.",
     "NSPhotoLibraryUsageDescription": "Wählen Sie Fotos für Buchungsseite, Teamprofile, Portfolios, Leistungen, Produkte und Getränkekarte."
   }
 }

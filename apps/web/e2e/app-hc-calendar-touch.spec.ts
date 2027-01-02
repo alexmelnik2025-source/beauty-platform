@@ -4,6 +4,7 @@ import { serveApp } from './mobile-app';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { gridEditCancelled } from '../../mobile-business/src/calendarGridWords';
 import { dayTitle } from '../../mobile-business/src/day';
+import { openWeek } from './calendar-panel';
 
 const date = '2026-12-03';
 
@@ -163,6 +164,7 @@ for (const locale of ['pl', 'en'] as const)
           expect(writes[2]).toMatchObject({ version: 2, end: date + 'T10:40:00+01:00' });
           await button(t.blocks.goBack).click();
           await expect(button(t.blocks.title + ' 09:20–10:30')).toBeVisible();
+          await openWeek(page);
           await button(t.week.open).click();
           await expect(
             page.getByRole('button', { name: new RegExp(dayTitle(date, locale)) }),

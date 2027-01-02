@@ -106,20 +106,28 @@ for (const [locale, t] of Object.entries({ pl, en, ru, uk })) {
         await page.getByLabel(t.signIn.code, { exact: true }).fill('123456');
         await button(t.signIn.confirm).click();
       }
+      await page.addInitScript(() => {
+        if (sessionStorage.getItem('nk')) return;
+        sessionStorage.setItem('nk', 'signed in once');
+        localStorage.setItem('beauty.client.session', 'nk-session');
+      });
       await page.goto(url);
-      await signIn();
       for (let visit = 0; visit < 3; visit++) {
         if (visit) await page.goto(url);
         await page.addStyleTag({ content: '[dir="auto"] {font-size: 22px !important;}' });
         await button('11:00').click();
         const phone = page.getByRole('textbox', { name: t.book.phone, exact: true });
+        const contactRow = page.getByTestId('summary-contact');
         if (!visit) {
           await phone.fill('600100200');
           await button(t.book.next).click();
         } else {
-          for (const text of ['Anna', '+48600100200', person.email])
-            await expect(page.getByText(text, { exact: true })).toBeVisible();
-          await expect(button(t.book.editContact)).toHaveText('');
+          // One row with the client: a tap on it opens the details.
+          await expect(contactRow).toContainText('Anna');
+          await expect(contactRow).toContainText('+48600100200');
+          await expect(contactRow).toHaveAccessibleName(
+            [t.book.editContact, 'Anna', '+48600100200', person.email].join(', '),
+          );
           await expect(phone).toHaveCount(0);
         }
         const terms = page.getByRole('checkbox', { name: t.book.acceptTerms });
@@ -129,7 +137,7 @@ for (const [locale, t] of Object.entries({ pl, en, ru, uk })) {
           320,
         );
         if (visit === 1) {
-          await button(t.book.editContact).click();
+          await contactRow.click();
           await expect(phone).toHaveValue('+48600100200');
           await page.route(
             '**/client/holds/hold-1/confirm',

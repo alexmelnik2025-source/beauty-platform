@@ -2396,6 +2396,7 @@ export const et: Dictionary = {
       'customer.guard_released': 'Kliendi piirang eemaldatud',
       'customer.guard_rule_set': 'Kliendi kaitsereegel muudetud',
       'staff.commission_set': 'Spetsialisti komisjonitasu muudetud',
+      'location.plan_set': 'Salongi eesmärgid muudetud',
       'location.vat_set': 'Käibemaksu ja komisjonitasu seaded muudetud',
       'loyalty.bonus_rules.replaced': 'Boonuste kogumise reeglid muudetud',
       'location.sales_tax_set': 'Müügimaksu muudeti',

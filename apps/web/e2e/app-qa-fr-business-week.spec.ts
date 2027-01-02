@@ -343,6 +343,7 @@ async function performVisit(page: Page, outcome: Outcome) {
     await checkout.method('cash').click();
     await checkout.pay.click();
     await expect(page.getByText('✓ Opłacono · gotówka', { exact: true })).toBeVisible();
+    await checkout.skip.click();
   }
   await button(page, '‹ Wróć').click();
 }

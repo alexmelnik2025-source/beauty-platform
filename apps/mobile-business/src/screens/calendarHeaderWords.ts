@@ -3,6 +3,7 @@ import { pluralForm } from '../plural';
 
 export const calendarHeaderWords = {
   pl: {
+    pinWeek: 'Przypnij tydzień',
     missingServiceName: 'Brak nazwy usługi',
     byStaff: 'Według specjalistów',
     title: 'Podsumowanie dnia',
@@ -14,6 +15,7 @@ export const calendarHeaderWords = {
     visits: { one: 'wizyta', few: 'wizyty', other: 'wizyt' },
   },
   en: {
+    pinWeek: 'Keep week open',
     missingServiceName: 'Service name missing',
     byStaff: 'By specialist',
     title: 'Day summary',
@@ -25,6 +27,7 @@ export const calendarHeaderWords = {
     visits: { one: 'visit', few: 'visits', other: 'visits' },
   },
   uk: {
+    pinWeek: 'Закріпити тиждень',
     missingServiceName: 'Немає назви послуги',
     byStaff: 'За майстрами',
     title: 'Підсумок дня',
@@ -36,6 +39,7 @@ export const calendarHeaderWords = {
     visits: { one: 'візит', few: 'візити', other: 'візитів' },
   },
   ru: {
+    pinWeek: 'Закрепить неделю',
     missingServiceName: 'Нет названия услуги',
     byStaff: 'По мастерам',
     title: 'Итог дня',
@@ -47,6 +51,7 @@ export const calendarHeaderWords = {
     visits: { one: 'визит', few: 'визита', other: 'визитов' },
   },
   sq: {
+    pinWeek: 'Fikso javën',
     missingServiceName: 'Mungon emri i shërbimit',
     byStaff: 'Sipas specialistit',
     title: 'Përmbledhja e ditës',
@@ -58,6 +63,7 @@ export const calendarHeaderWords = {
     visits: { one: 'vizitë', few: 'vizita', other: 'vizita' },
   },
   tr: {
+    pinWeek: 'Haftayı sabitle',
     missingServiceName: 'Hizmet adı eksik',
     byStaff: 'Uzmana göre',
     title: 'Gün özeti',
@@ -69,6 +75,7 @@ export const calendarHeaderWords = {
     visits: { one: 'randevu', few: 'randevu', other: 'randevu' },
   },
   lt: {
+    pinWeek: 'Prisegti savaitę',
     missingServiceName: 'Nėra paslaugos pavadinimo',
     byStaff: 'Pagal specialistus',
     title: 'Dienos suvestinė',
@@ -80,6 +87,7 @@ export const calendarHeaderWords = {
     visits: { one: 'vizitas', few: 'vizitai', other: 'vizitų' },
   },
   de: {
+    pinWeek: 'Woche anheften',
     missingServiceName: 'Name der Leistung fehlt',
     byStaff: 'Nach Fachkraft',
     title: 'Tagesübersicht',
@@ -91,6 +99,7 @@ export const calendarHeaderWords = {
     visits: { one: 'Termin', few: 'Termine', other: 'Termine' },
   },
   fr: {
+    pinWeek: 'Épingler la semaine',
     missingServiceName: 'Nom de la prestation manquant',
     byStaff: 'Par spécialiste',
     title: 'Bilan du jour',
@@ -102,6 +111,7 @@ export const calendarHeaderWords = {
     visits: { one: 'rendez-vous', few: 'rendez-vous', other: 'rendez-vous' },
   },
   es: {
+    pinWeek: 'Fijar la semana',
     missingServiceName: 'Falta el nombre del servicio',
     byStaff: 'Por especialista',
     title: 'Resumen del día',
@@ -113,6 +123,7 @@ export const calendarHeaderWords = {
     visits: { one: 'cita', few: 'citas', other: 'citas' },
   },
   it: {
+    pinWeek: 'Fissa la settimana',
     missingServiceName: 'Manca il nome del servizio',
     byStaff: 'Per specialista',
     title: 'Riepilogo del giorno',
@@ -124,6 +135,7 @@ export const calendarHeaderWords = {
     visits: { one: 'appuntamento', few: 'appuntamenti', other: 'appuntamenti' },
   },
   pt: {
+    pinWeek: 'Fixar a semana',
     missingServiceName: 'Falta o nome do serviço',
     byStaff: 'Por especialista',
     title: 'Resumo do dia',
@@ -135,6 +147,7 @@ export const calendarHeaderWords = {
     visits: { one: 'marcação', few: 'marcações', other: 'marcações' },
   },
   lv: {
+    pinWeek: 'Piespraust nedēļu',
     missingServiceName: 'Nav pakalpojuma nosaukuma',
     byStaff: 'Pa speciālistiem',
     title: 'Dienas kopsavilkums',
@@ -146,6 +159,7 @@ export const calendarHeaderWords = {
     visits: { one: 'vizīte', few: 'vizītes', other: 'vizītes' },
   },
   et: {
+    pinWeek: 'Kinnita nädal',
     missingServiceName: 'Teenuse nimi puudub',
     byStaff: 'Spetsialistide kaupa',
     title: 'Päeva kokkuvõte',
@@ -157,6 +171,7 @@ export const calendarHeaderWords = {
     visits: { one: 'visiit', few: 'visiiti', other: 'visiiti' },
   },
   cs: {
+    pinWeek: 'Připnout týden',
     missingServiceName: 'Chybí název služby',
     byStaff: 'Podle specialistů',
     title: 'Souhrn dne',
@@ -168,6 +183,7 @@ export const calendarHeaderWords = {
     visits: { one: 'návštěva', few: 'návštěvy', other: 'návštěv' },
   },
   sk: {
+    pinWeek: 'Pripnúť týždeň',
     missingServiceName: 'Chýba názov služby',
     byStaff: 'Podľa špecialistov',
     title: 'Súhrn dňa',
@@ -179,6 +195,7 @@ export const calendarHeaderWords = {
     visits: { one: 'návšteva', few: 'návštevy', other: 'návštev' },
   },
   nl: {
+    pinWeek: 'Week vastzetten',
     missingServiceName: 'Naam van de behandeling ontbreekt',
     byStaff: 'Per specialist',
     title: 'Dagoverzicht',
@@ -190,6 +207,7 @@ export const calendarHeaderWords = {
     visits: { one: 'afspraak', few: 'afspraken', other: 'afspraken' },
   },
   ro: {
+    pinWeek: 'Fixează săptămâna',
     missingServiceName: 'Lipsește numele serviciului',
     byStaff: 'După specialist',
     title: 'Rezumatul zilei',
@@ -201,6 +219,7 @@ export const calendarHeaderWords = {
     visits: { one: 'programare', few: 'programări', other: 'de programări' },
   },
   bg: {
+    pinWeek: 'Закачи седмицата',
     missingServiceName: 'Няма име на услугата',
     byStaff: 'По специалисти',
     title: 'Обобщение за деня',
@@ -212,6 +231,7 @@ export const calendarHeaderWords = {
     visits: { one: 'посещение', few: 'посещения', other: 'посещения' },
   },
   hr: {
+    pinWeek: 'Prikvači tjedan',
     missingServiceName: 'Nedostaje naziv usluge',
     byStaff: 'Po djelatnicima',
     title: 'Pregled dana',
@@ -223,6 +243,7 @@ export const calendarHeaderWords = {
     visits: { one: 'termin', few: 'termina', other: 'termina' },
   },
   sl: {
+    pinWeek: 'Pripni teden',
     missingServiceName: 'Manjka ime storitve',
     byStaff: 'Po izvajalcih',
     title: 'Povzetek dneva',
@@ -234,6 +255,7 @@ export const calendarHeaderWords = {
     visits: { one: 'termin', few: 'term.', other: 'terminov' },
   },
   da: {
+    pinWeek: 'Fastgør ugen',
     missingServiceName: 'Behandlingens navn mangler',
     byStaff: 'Efter behandler',
     title: 'Dagens overblik',
@@ -245,6 +267,7 @@ export const calendarHeaderWords = {
     visits: { one: 'tid', few: 'tider', other: 'tider' },
   },
   sv: {
+    pinWeek: 'Fäst veckan',
     missingServiceName: 'Tjänstens namn saknas',
     byStaff: 'Per specialist',
     title: 'Dagens sammanfattning',
@@ -256,6 +279,7 @@ export const calendarHeaderWords = {
     visits: { one: 'bokning', few: 'bokningar', other: 'bokningar' },
   },
   fi: {
+    pinWeek: 'Kiinnitä viikko',
     missingServiceName: 'Palvelun nimi puuttuu',
     byStaff: 'Tekijöittäin',
     title: 'Päivän yhteenveto',
@@ -267,6 +291,7 @@ export const calendarHeaderWords = {
     visits: { one: 'käynti', few: 'käyntiä', other: 'käyntiä' },
   },
   el: {
+    pinWeek: 'Καρφίτσωμα εβδομάδας',
     missingServiceName: 'Λείπει το όνομα της υπηρεσίας',
     byStaff: 'Ανά ειδικό',
     title: 'Σύνοψη ημέρας',
@@ -278,6 +303,7 @@ export const calendarHeaderWords = {
     visits: { one: 'ραντεβού', few: 'ραντεβού', other: 'ραντεβού' },
   },
   hu: {
+    pinWeek: 'Hét kitűzése',
     missingServiceName: 'Hiányzik a szolgáltatás neve',
     byStaff: 'Szakemberenként',
     title: 'Napi összesítő',

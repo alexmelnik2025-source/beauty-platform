@@ -288,9 +288,10 @@ for (const locale of auditLocales) {
       await page.getByRole('tab', { name: t.visits.profile, exact: true }).click();
       await tab(t.bonuses.tab).click();
       await button(t.bonuses.showHistory).click();
-      const history = page.getByRole('list', { name: t.bonuses.history });
+      const history = page.getByRole('region', { name: t.bonuses.history });
       await expect(history.getByRole('listitem')).toContainText('Strzyżenie');
-      await expectFits(button(t.bonuses.hideHistory));
+      await expectFits(button(t.bonuses.tab));
+      await button(t.bonuses.tab).click();
       // After PR #146 (EB) the button names its salon for screen readers.
       await doubleTap(button(t.bonuses.book + ': ' + loyalty.organization.name));
       await expect(page.getByRole('alert')).toHaveText(t.error.network);

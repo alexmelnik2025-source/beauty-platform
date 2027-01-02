@@ -81,13 +81,13 @@ import { OfferMap, type PinValue } from './search/OfferMap';
 import { SalonResult } from './search/SalonResult';
 import { SearchPanel } from './search/SearchPanel';
 import { useOffers } from './search/useOffers';
+import { ViewTabs } from './search/ViewTabs';
+import { InvibScreen } from './invib/InvibScreen';
 
 const EMPTY_LANGUAGES: SpokenLanguage[] = [];
 /** One list shows whatever was looked for: salons, or specialists with a service. */
 type Row = { salon: DirectorySalon } | { offer: Offer };
 const rowKey = (row: Row) => ('salon' in row ? row.salon.slug : offerKey(row.offer));
-/** The ways to look at the results; another one is added here and drawn below. */
-const VIEWS: readonly SearchView[] = ['list', 'map'];
 const OFFERS_PAGE = 20;
 const SPOKEN: readonly SpokenLanguage[] = SPOKEN_ORDER;
 const KINDS: Specialty[] = [
@@ -245,6 +245,8 @@ export function CatalogScreen(props: {
   signedIn: boolean;
   /** A time of a result: only the summary of the booking is left. */
   onTime: (offer: Offer, time: OfferTime) => void;
+  /** N24: a photo of InVib was opened. */
+  onWork: (id: string, place: Place | null) => void;
   /** "Umów się" with a specialist who was looked for by name. */
   onBook: (offer: Offer) => void;
   /** "Ostatnie wyszukiwania": on this phone only. */
@@ -588,10 +590,10 @@ export function CatalogScreen(props: {
     setFocused(false);
   };
   const back = panelOpen ? cancelTyping : props.onBack;
-  // Android's own button goes through the same steps, and from the map to the list.
+  // Android's own button goes through the same steps, and from the map and InVib to the list.
   const stepBack = panelOpen
     ? cancelTyping
-    : subject && view === 'map'
+    : view === 'invib' || (subject && view === 'map')
       ? () => setView('list')
       : null;
   const step = useRef(stepBack);
@@ -693,6 +695,8 @@ export function CatalogScreen(props: {
   );
   const selectView = (next: SearchView) => {
     if (locationFailed) leaveLocationLookup();
+    // Words that were only typed are not a search yet.
+    if (panelOpen && next !== 'list') cancelTyping();
     setView(next);
   };
   const changeOne = (change: Alternative['change']) => {
@@ -864,18 +868,7 @@ export function CatalogScreen(props: {
       ) : null}
     </ConditionChips>
   ) : null;
-  const viewName = (other: SearchView) =>
-    ({ list: t.catalog.viewList, map: t.catalog.viewMap })[other];
-  const viewLinks = VIEWS.filter((other) => other !== view).map((other) => (
-    <Pressable
-      key={other}
-      accessibilityRole="button"
-      onPress={() => selectView(other)}
-      style={view === 'map' && subject ? styles.listButton : styles.link}
-    >
-      <Text style={styles.linkText}>{viewName(other)}</Text>
-    </Pressable>
-  ));
+  const viewTabs = <ViewTabs t={t} view={view} onView={selectView} />;
   const [beforeCorrected, afterCorrected] = words.resultsFor.split('{q}');
   const corrected = answer?.correctedQuery ? (
     <Text role="status" aria-live="polite" style={styles.text}>
@@ -901,7 +894,7 @@ export function CatalogScreen(props: {
         keyExtractor={rowKey}
         windowSize={5}
         scrollEnabled={!mapHeld}
-        style={mapOfOffers ? styles.hidden : undefined}
+        style={mapOfOffers || view === 'invib' ? styles.hidden : undefined}
         contentContainerStyle={styles.screen}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
@@ -947,6 +940,7 @@ export function CatalogScreen(props: {
               </View>
               {filterButton}
             </View>
+            {viewTabs}
             {panelOpen ? (
               <SearchPanel
                 t={t}
@@ -989,14 +983,6 @@ export function CatalogScreen(props: {
                     }}
                   />
                 ))}
-                {VIEWS.filter((other) => other !== view).map((other) => (
-                  <Button
-                    key={other}
-                    kind="link"
-                    label={viewName(other)}
-                    onPress={() => selectView(other)}
-                  />
-                ))}
               </View>
             ) : null}
             {subject && !panelOpen ? (
@@ -1007,9 +993,6 @@ export function CatalogScreen(props: {
                   <Text role="status" aria-live="polite" style={styles.text}>
                     {fill(words.found, { n: String(total) })}
                   </Text>
-                ) : null}
-                {salonsFound && items.length > 0 ? (
-                  <View style={styles.links}>{viewLinks}</View>
                 ) : null}
                 {showOffers && answer && answer.total > 0 ? (
                   <View style={[styles.summary, !(personFound && !conditionCount) && styles.tight]}>
@@ -1026,7 +1009,6 @@ export function CatalogScreen(props: {
                         >
                           <Text style={styles.linkText}>{sortName} ▾</Text>
                         </Pressable>
-                        {viewLinks}
                       </View>
                     )}
                   </View>
@@ -1193,10 +1175,29 @@ export function CatalogScreen(props: {
                   </View>
                   {filterButton}
                 </View>
+                {viewTabs}
                 {chips}
               </>
             }
-            list={viewLinks}
+          />
+        </View>
+      ) : null}
+      {view === 'invib' ? (
+        <View
+          style={styles.mapScreen}
+          onLayout={({ nativeEvent: { layout } }) => uncovered(layout.width, layout.height)}
+        >
+          <InvibScreen
+            api={api}
+            t={t}
+            reading={reading}
+            place={place}
+            onBack={props.onBack}
+            onView={selectView}
+            onOpen={(id, from) => {
+              cover();
+              props.onWork(id, from);
+            }}
           />
         </View>
       ) : null}
@@ -1447,14 +1448,6 @@ const styles = themedStyles(() => ({
   links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 },
   link: { justifyContent: 'center', alignItems: 'center' },
   linkText: { color: colors.ink, fontSize: 15, fontWeight: '600' },
-  listButton: {
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.card,
-  },
   hidden: { display: 'none' },
   mapScreen: { flex: 1 },
   largeSearch: { alignItems: 'flex-end', gap: 8 },

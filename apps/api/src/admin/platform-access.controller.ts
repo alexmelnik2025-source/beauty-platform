@@ -23,7 +23,7 @@ import {
   RequireRoles,
 } from '../organizations/membership.guard';
 import { PrismaService } from '../prisma/prisma.service';
-import { PlatformAdminGuard } from './platform-admin.guard';
+import { ConfirmAgain, PlatformAdminGuard } from './platform-admin.guard';
 import { PLATFORM_ACCESS_MAIL } from './platform-access.mail';
 
 const channel = z.enum(['booking', 'market', 'invib']);
@@ -83,6 +83,7 @@ export class PlatformAccessController {
   }
 
   @Patch()
+  @ConfirmAgain(true)
   @ApiOperation({ summary: 'Stop or restore one channel without changing salon settings' })
   @ApiZodBody(decision)
   @ApiZodResponse(changeResult)

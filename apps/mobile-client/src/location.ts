@@ -85,3 +85,15 @@ export function nearestSalons<T extends { distanceKm: number | null }>(
     .sort((a, b) => a.distanceKm! - b.distanceKm!)
     .slice(0, limit);
 }
+
+/** Straight-line distance between two places, as the server counts it for the list of salons. */
+export function distanceKm(from: Place, to: Place): number {
+  const radians = (degrees: number) => (degrees * Math.PI) / 180;
+  const half = (a: number, b: number) => Math.sin(radians(b - a) / 2) ** 2;
+  const chord =
+    half(from.latitude, to.latitude) +
+    Math.cos(radians(from.latitude)) *
+      Math.cos(radians(to.latitude)) *
+      half(from.longitude, to.longitude);
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(chord)));
+}

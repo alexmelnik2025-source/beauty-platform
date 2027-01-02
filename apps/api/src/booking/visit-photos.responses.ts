@@ -37,3 +37,24 @@ export const resultPhotoListSchema = responseSchema(
   z.strictObject({ items: z.array(resultPhotoSchema) }),
 );
 export type ResultPhotoListResponse = z.infer<typeof resultPhotoListSchema>;
+
+export const customerPhotosSchema = responseSchema(
+  'CustomerResultPhotos',
+  z.strictObject({
+    visits: z
+      .array(
+        z.strictObject({
+          appointmentId: z.string(),
+          start: z.string(),
+          service: z.strictObject({ id: z.string(), name: z.string() }),
+          staff: z.strictObject({ id: z.string(), displayName: z.string() }),
+          mayChange: z
+            .boolean()
+            .describe('Whether the caller may withdraw the consent and erase these photos'),
+          photos: z.array(resultPhotoSchema),
+        }),
+      )
+      .describe('Visits with result photos at this location, newest first'),
+  }),
+);
+export type CustomerPhotosResponse = z.infer<typeof customerPhotosSchema>;

@@ -99,6 +99,8 @@ function mount() {
       onWeek: vi.fn(),
       onBell: vi.fn(),
       onSummary: vi.fn(),
+      weekPinned: true,
+      onPinWeek: vi.fn(),
     });
   }
   act(() => root.render(h(Calendar)));
@@ -118,7 +120,7 @@ it('keeps the header and Monday-first strip in sync through a January jump and a
   expect(onDate).not.toHaveBeenCalled();
   press('pick-2027-01-04');
   expect(find('calendar-sheet')).toBeUndefined();
-  expect(find('calendar-date').accessibilityLabel).toBe('4 January');
+  expect(find('calendar-date').accessibilityLabel).toBe('Monday 4 January');
   expect(days()[0]).toBe('2027-01-04');
   act(() => find('week-2027-01-04').onLayout!({ nativeEvent: { layout: { width: 308 } } }));
   act(() =>
@@ -134,9 +136,9 @@ it('keeps the header and Monday-first strip in sync through a January jump and a
     '2027-01-03',
   ]);
   expect(find('day-2026-12-28').accessibilityState?.selected).toBe(true);
-  expect(find('calendar-date').accessibilityLabel).toBe('28 December');
+  expect(find('calendar-date').accessibilityLabel).toBe('Monday 28 December');
   press('day-2027-01-01');
-  expect(find('calendar-date').accessibilityLabel).toBe(t.day.today);
+  expect(find('calendar-date').accessibilityLabel).toBe(t.day.today + ' · Friday 1 January');
   expect(onDate.mock.calls).toEqual([['2027-01-04'], ['2026-12-28'], ['2027-01-01']]);
 });
 
@@ -150,6 +152,9 @@ it('keeps long labels readable and actionable at 320 points and 200% font scale'
   act(() => chip.onPress!());
   expect(onStaff.mock.calls).toEqual([['staff']]);
   press('calendar-date');
+  expect(find('calendar-panel')).toBeDefined();
+  expect([...controls].find((p) => p.children === hours)).toBeDefined();
+  press('calendar-month-open');
   // Even a measured width that fits seven regular targets needs list rows at double scale.
   act(() => find('calendar-month').onLayout!({ nativeEvent: { layout: { width: 308 } } }));
   const january = 'Friday, 1 January 2027';

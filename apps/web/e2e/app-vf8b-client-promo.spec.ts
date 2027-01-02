@@ -152,6 +152,13 @@ const taken = (page: Page, text: string) =>
   applied(page).getByText(text.replace(/(\d) zł/, '$1\u00a0zł'), { exact: true });
 const reserve = DICTIONARIES.pl.book.reserve;
 
+/** The code and the bonuses are one row of the summary: what it holds opens with a tap. */
+async function openCode(page: Page) {
+  // The products come a moment later and push this row down.
+  await expect(page.getByTestId('summary-products')).toBeVisible();
+  await expect(page.getByTestId('summary-code')).toHaveAttribute('aria-expanded', 'false');
+  await page.getByTestId('summary-code').click();
+}
 async function applyCode(page: Page, code: string, locale: Locale = 'pl') {
   await field(page, locale).fill(code);
   await button(page, promoWords[locale].apply).click();
@@ -170,6 +177,7 @@ test('Reserve checks a typed code before booking, including after an edit', asyn
   await bookVisit(page, app.url, {
     setup: promo.setup,
     before: async () => {
+      await openCode(page);
       await field(page).fill('NIEMA');
       await button(page, reserve).click();
       await expect(field(page)).toHaveAccessibleDescription('! ' + words.notFound);
@@ -199,6 +207,7 @@ test('a percent code: the server price before booking, in the booking and after 
     choose: 1,
     setup: promo.setup,
     before: async () => {
+      await openCode(page);
       await expect(footer(page)).toContainText(money('80'));
       await field(page).fill(' zima 20 ');
       await doubleTap(button(page, words.apply));
@@ -209,6 +218,7 @@ test('a percent code: the server price before booking, in the booking and after 
       await expect(old).toHaveCSS('text-decoration-line', 'line-through');
       await expect(footer(page)).toContainText(money('64'));
       // Products keep their price.
+      await page.getByTestId('summary-products').click();
       await expect(page.getByText(/^120\s*zł po usłudze$/)).toBeVisible();
       expect(promo.server.checks).toEqual([{ holdToken: 'hold-secret', code: 'zima 20' }]);
     },
@@ -233,6 +243,7 @@ test('an amount code can be taken off, and the booking is made without it', asyn
   await bookVisit(page, app.url, {
     setup: promo.setup,
     before: async () => {
+      await openCode(page);
       await applyCode(page, 'MINUS30');
       await expect(taken(page, 'Rabat na usługę: −30 zł')).toBeVisible();
       await expect(footer(page)).toContainText(money('50'));
@@ -257,6 +268,7 @@ test('a refused code says why at the field and never stops the booking', async (
   await bookVisit(page, app.url, {
     setup: promo.setup,
     before: async () => {
+      await openCode(page);
       for (const [code, reason] of [
         ['NIEMA', words.notFound],
         ['STARY', words.expired],
@@ -291,6 +303,7 @@ test('a promotion: a smaller code leaves it, a bigger one takes its place', asyn
   await bookVisit(page, app.url, {
     setup: promo.setup,
     before: async () => {
+      await openCode(page);
       for (const code of ['MALY', 'ROWNY']) {
         await applyCode(page, code);
         await expect(page.getByRole('alert')).toHaveText('! ' + words.betterDiscount);
@@ -319,6 +332,7 @@ for (const change of ['ends', 'changes'] as const) {
     await bookVisit(page, app.url, {
       setup: promo.setup,
       before: async () => {
+        await openCode(page);
         await applyCode(page, 'ZIMA20');
         await expect(footer(page)).toContainText(money('64'));
         promo.server.codes.ZIMA20 =
@@ -358,6 +372,7 @@ test('a lost booking answer is repeated with the same code and key', async ({ pa
   await bookVisit(page, app.url, {
     setup: promo.setup,
     before: async () => {
+      await openCode(page);
       // A lost check is simply asked again.
       promo.server.checkAnswers.push((route) => route.abort('connectionreset'));
       await applyCode(page, 'ZIMA20');
@@ -382,6 +397,7 @@ test('another time: the code is checked again before anything can be booked', as
   await bookVisit(page, app.url, {
     setup: promo.setup,
     before: async () => {
+      await openCode(page);
       const { move } = DICTIONARIES.pl.visit;
       await applyCode(page, 'ZIMA20');
       await expect(footer(page)).toContainText(money('64'));
@@ -431,6 +447,7 @@ test('bonuses pay only their share of the price with the code', async ({ page })
       });
     },
     before: async () => {
+      await openCode(page);
       await page.getByRole('button', { name: /Zapłać bonusami 24\s*zł/ }).click();
       await applyCode(page, 'POLOWA');
       await expect(page.getByText(/Cofnij wybór bonusów · 12\s*zł/)).toBeVisible();
@@ -613,6 +630,7 @@ for (const locale of LOCALES) {
       locale,
       setup: promo.setup,
       before: async () => {
+        await openCode(page);
         await doubleText(page, page.getByRole('heading', { name: w.title, exact: true }));
         await expectAuditTextFits(page.getByRole('heading', { name: w.title, exact: true }));
         await field(page, locale).fill('NIEMA');

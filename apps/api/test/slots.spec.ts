@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  handyStarts,
   mergeSlots,
   staffSlots,
   type SlotQuery,
@@ -194,4 +195,70 @@ it.each([5, 45])('keeps the %i-minute grid up to midnight including cleanup', (s
   expect(slots).toHaveLength(stepMinutes === 5 ? 10 : 2);
   expect(slots.at(-1)).toBe('22:45');
   expect(staffSlots(staff, { ...q, durationMinutes: 125 })).toEqual([]);
+});
+
+describe('"Najpierw wygodne": times that leave no useless gap', () => {
+  const DAY = '2026-10-22';
+  const at = (minute: number) => zonedToInstant(DAY, minute, WARSAW);
+  const busy = (from: number, to: number) => ({ start: at(from), end: at(to) });
+  const quarter = (extra: Partial<SlotQuery> = {}) => query(DAY, { stepMinutes: 15, ...extra });
+  const handy = (s: StaffSchedule, q: SlotQuery, shortest?: number) =>
+    times([...handyStarts(s, q, staffSlots(s, q), shortest)]);
+
+  it('touches the neighbour or leaves room for the shortest service, with the break and a visit', () => {
+    // 09:00–13:00, a visit 10:30–11:00, then the break. One hour; the shortest takes 30 minutes.
+    const s = schedule(
+      {
+        4: [
+          [h(9), h(13)],
+          [h(14), h(15)],
+        ],
+      },
+      { busy: [busy(h(10, 30), h(11))] },
+    );
+    expect(times(staffSlots(s, quarter()))).toEqual([
+      ...['09:00', '09:15', '09:30'],
+      ...['11:00', '11:15', '11:30', '11:45', '12:00', '14:00'],
+    ]);
+    // 09:15 would leave 15 minutes on both sides; 11:15 and 11:45 a quarter on one.
+    expect(handy(s, quarter(), 30)).toEqual(['09:00', '09:30', '11:00', '11:30', '12:00', '14:00']);
+    // With a shortest service of 45 minutes half an hour is lost too.
+    expect(handy(s, quarter(), 45)).toEqual(['11:00', '12:00', '14:00']);
+  });
+
+  it('counts the cleaning of the visit itself', () => {
+    const s = schedule({ 4: [[h(9), h(11)]] });
+    // 60 + 15 minutes: after 09:15 half an hour is left, after 09:30 a quarter.
+    expect(handy(s, quarter({ bufferMinutes: 15 }), 30)).toEqual(['09:00', '09:45']);
+    expect(handy(s, quarter({ bufferMinutes: 15 }), 15)).toEqual([
+      ...['09:00', '09:15', '09:30', '09:45'],
+    ]);
+  });
+
+  it('does not count what is lost anyway: the grid after a visit, and the time already gone', () => {
+    // A visit with cleaning ends at 10:10: the first time of the grid is 10:15.
+    const s = schedule({ 4: [[h(9), h(12)]] }, { busy: [busy(h(9), h(10, 10))] });
+    expect(handy(s, quarter(), 30)).toEqual(['10:15', '11:00']);
+    const late = quarter({ earliestStart: at(h(10, 20)) });
+    expect(handy(s, late, 30)).toEqual(['10:30', '11:00']);
+  });
+
+  it('marks a time only when it is handy for everybody free then, and never by itself', () => {
+    const kasia = schedule({ 4: [[h(9), h(11)]] });
+    const jan = { ...schedule({ 4: [[h(9, 15), h(11)]] }), staffId: 'jan' };
+    const shortest = new Map([
+      ['kasia', 30],
+      ['jan', 30],
+    ]);
+    const marked = mergeSlots([kasia, jan], quarter(), shortest);
+    expect(marked.filter((slot) => slot.handy).map((slot) => slot.time)).toEqual([
+      '09:00',
+      '10:00',
+    ]);
+    expect(marked.find((slot) => slot.time === '09:15')!.staffIds).toEqual(['kasia', 'jan']);
+    // The same times, in the same order, without the mark.
+    const plain = mergeSlots([kasia, jan], quarter());
+    expect(plain.some((slot) => 'handy' in slot)).toBe(false);
+    expect(marked.map(({ handy: _, ...slot }) => slot)).toEqual(plain);
+  });
 });

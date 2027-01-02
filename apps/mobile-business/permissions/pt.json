@@ -1,7 +1,7 @@
 {
   "ios": {
     "NSLocationWhenInUseUsageDescription": "A aplicação encontra o salão no mapa pela morada.",
-    "NSCameraUsageDescription": "Leia os códigos de barras dos produtos e os códigos QR no levantamento das encomendas.",
+    "NSCameraUsageDescription": "Leia os códigos de barras dos produtos e os códigos QR no levantamento das encomendas. Fotografe também os seus trabalhos.",
     "NSPhotoLibraryUsageDescription": "Escolha fotos para a página de marcações, os perfis da equipa, os portefólios, os serviços, os produtos e a carta de bebidas."
   }
 }

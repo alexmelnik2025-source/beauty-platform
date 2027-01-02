@@ -1,7 +1,7 @@
 {
   "ios": {
     "NSLocationWhenInUseUsageDescription": "De app vindt de salon op de kaart via het adres.",
-    "NSCameraUsageDescription": "Scan barcodes van producten en QR-codes bij het afhalen van bestellingen.",
+    "NSCameraUsageDescription": "Scan barcodes van producten en QR-codes bij het afhalen van bestellingen. Maak ook foto's van uw werk.",
     "NSPhotoLibraryUsageDescription": "Kies foto's voor de boekingspagina, teamprofielen, portfolio's, behandelingen, producten en de drankkaart."
   }
 }

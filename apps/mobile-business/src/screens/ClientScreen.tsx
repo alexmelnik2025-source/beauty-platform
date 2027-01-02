@@ -38,7 +38,7 @@ import {
   visitWhen,
   type ClientVisit,
 } from '../clients';
-import { formatPrice } from '../day';
+import { formatPrice, todayIn } from '../day';
 import { starsText } from '../reports';
 import { OfflineError } from '../network';
 import { errorText } from '../errors';
@@ -49,7 +49,8 @@ import {
   existingClient,
   type ContactsForm,
 } from '../clientContacts';
-import type { ClientProblem } from '../newVisit';
+import { presetForClient, type ClientProblem } from '../newVisit';
+import type { NewVisitPreset } from '../waitlist';
 import { dialForTimeZone, usPhone } from '../phone';
 import { fill, type Dictionary } from '../i18n';
 import { currencySign } from '../money';
@@ -66,6 +67,8 @@ import {
 } from '../ui';
 import { MergeCards } from './MergeCards';
 import { ClientBonusSection } from './ClientBonusSection';
+import { ClientPhotos } from './ClientPhotos';
+import { finishWords } from './finishWords';
 import { ClientContactsFields, useClientLayout } from './ClientContactsFields';
 import { csvTools } from './csvTools';
 import { eraseErrorText, shareExport } from '../clientPrivacy';
@@ -206,6 +209,8 @@ type ClientScreenProps = {
   onWrite?: () => void;
   onMerged?: () => void;
   onErased?: () => void;
+  /** N11: "Powtórz" on the photos — absent when this person may not add visits. */
+  onBookAgain?: (preset: NewVisitPreset) => void;
   onBack: () => void;
 };
 
@@ -241,6 +246,7 @@ function ClientCard(props: ClientScreenProps) {
       },
     [detail],
   );
+  const [photosOpen, setPhotosOpen] = useState(false);
   const retryDetail = useRef<(() => void) | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const retryRead = useClientReadRetry();
@@ -346,12 +352,13 @@ function ClientCard(props: ClientScreenProps) {
 
   // Android "back" closes the card instead of the app.
   useEffect(() => {
+    if (photosOpen) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       onBack();
       return true;
     });
     return () => sub.remove();
-  }, [onBack]);
+  }, [onBack, photosOpen]);
 
   function startEditing(current: CustomerDetail) {
     setNoteError('');
@@ -663,6 +670,26 @@ function ClientCard(props: ClientScreenProps) {
           <LoadingCards label={t.loading} />
         )}
       </View>
+    );
+  }
+
+  if (photosOpen && !client.anonymizedAt) {
+    const { onBookAgain } = props;
+    return (
+      <ClientPhotos
+        api={api}
+        t={t}
+        locale={props.locale}
+        salon={salon}
+        timeZone={props.timeZone}
+        client={client}
+        onBack={() => setPhotosOpen(false)}
+        onRepeat={
+          onBookAgain
+            ? (visit) => onBookAgain(presetForClient(visit, client, todayIn(props.timeZone)))
+            : undefined
+        }
+      />
     );
   }
 
@@ -1034,6 +1061,14 @@ function ClientCard(props: ClientScreenProps) {
           </>
         )}
       </Card>
+
+      {client.anonymizedAt ? null : (
+        <Button
+          kind="secondary"
+          label={finishWords[props.locale].photos}
+          onPress={() => setPhotosOpen(true)}
+        />
+      )}
 
       {account || guard || (salon.role === 'owner' && !client.anonymizedAt) ? (
         <Disclosure label={t.navigation.more}>

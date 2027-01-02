@@ -204,7 +204,7 @@ for (const locale of LOCALES)
             );
           }
           await page.goto(url());
-          const sample = page.getByTestId('calendar-date').getByText(t.day.today);
+          const sample = page.getByTestId('calendar-date').getByText(/[⌄⌃]/);
           await expect(sample).toBeVisible();
           const size = () => sample.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
           const normal = await size();

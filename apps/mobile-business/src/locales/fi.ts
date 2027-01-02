@@ -2395,6 +2395,7 @@ export const fi: Dictionary = {
       'customer.guard_released': 'Asiakkaan esto poistettu',
       'customer.guard_rule_set': 'Asiakkaan suojasääntöä muutettu',
       'staff.commission_set': 'Tekijän provisiota muutettu',
+      'location.plan_set': 'Salongin tavoitteita muutettu',
       'location.vat_set': 'ALV- ja provisioasetuksia muutettu',
       'loyalty.bonus_rules.replaced': 'Bonusten kertymissääntöjä muutettu',
       'location.sales_tax_set': 'Myyntiveroa muutettu',

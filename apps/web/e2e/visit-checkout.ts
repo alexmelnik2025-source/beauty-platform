@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import type { Locale } from '../../mobile-business/src/api';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
+import { finishWords } from '../../mobile-business/src/screens/finishWords';
 
 /** The button of a visit says what is to be paid once the products on its bill are known. */
 export const settleName = (locale: Locale = 'pl') =>
@@ -30,6 +31,8 @@ export function visitCheckout(page: Page, locale: Locale = 'pl') {
     /** The way to use a gift voucher for a part of the sum. */
     voucher: button(w.partVoucher),
     pay: page.getByRole('button', { name: new RegExp(' · ' + w.settle + '$') }),
+    /** N10: once a visit of today is paid, photos and a note are offered; "Pomiń" leaves them. */
+    skip: button(finishWords[locale].skip),
     async openProducts() {
       await open.click();
       await button(w.add).click();

@@ -5,7 +5,14 @@ import { registeredResponseSchema } from '../src/common/openapi';
 import { RateLimiterService } from '../src/common/rate-limiter.service';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import { makeVisit } from './booking-fixture';
-import { createTestApp, resetState, signUp, type SignedInUser, type TestContext } from './helpers';
+import {
+  createTestApp,
+  openPanel,
+  resetState,
+  signUp,
+  type SignedInUser,
+  type TestContext,
+} from './helpers';
 import { makeSalon, type MadeSalon } from './search-fixture';
 
 /** Owner 02.01.2027: where clients leave the booking — numbers only. */
@@ -36,6 +43,7 @@ beforeEach(async () => {
   await resetState(ctx);
   ctx.app.get(RateLimiterService).enabled = false;
   admin = await signUp(ctx, 'admin@example.com');
+  await openPanel(ctx, admin);
   salon = await salonCalled('Funnel');
 });
 

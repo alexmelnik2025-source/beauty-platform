@@ -462,4 +462,80 @@ describe('salon profile photos', () => {
     await ctx.http().delete(item).set(other.auth).expect(403);
     await ctx.http().delete(item).set(artist.auth).expect(204);
   });
+
+  it('N22: lists the works of the whole team and says whose the reader may change', async () => {
+    const { staffId } = await bookableStaff();
+    const service = await ctx.prisma.service.findFirstOrThrow({ where: { locationId } });
+    const artist = await addMember('artist@example.com', 'staff');
+    const manager = await addMember('manager@example.com', 'manager');
+    await ctx.prisma.staffMember.update({
+      where: { id: staffId },
+      data: { userId: artist.userId },
+    });
+    const gone = (active: boolean, name: string) =>
+      ctx.prisma.staffMember.create({ data: { locationId, displayName: name, active } });
+    const colleague = await gone(true, 'Colleague');
+    const former = await gone(false, 'Former');
+    await gone(false, 'Former without works');
+    const add = (id: string) =>
+      ctx.prisma.photo.create({
+        data: {
+          locationId,
+          artistId: id,
+          exampleServiceId: service.id,
+          caption: 'Fade',
+          contentType: 'image/png',
+          sizeBytes: PNG.length,
+          data: new Uint8Array(PNG),
+        },
+      });
+    const mine = await add(staffId);
+    await add(former.id);
+    const read = async (actor: { auth: Record<string, string> }) =>
+      (
+        await ctx
+          .http()
+          .get(base + '/photos/portfolio')
+          .set(actor.auth)
+          .expect(200)
+      ).body as {
+        staffId: string;
+        editable: boolean;
+        active: boolean;
+        works: object[];
+      }[];
+    for (const actor of [owner, manager]) {
+      const team = await read(actor);
+      expect(team.map((s) => [s.staffId, s.active, s.editable, s.works.length])).toEqual([
+        [staffId, true, true, 1],
+        [colleague.id, true, true, 0],
+        [former.id, false, true, 1],
+      ]);
+      expect(team[0]!.works[0]).toEqual({
+        id: mine.id,
+        url: '/v1/public/photos/' + mine.id,
+        caption: 'Fade',
+        serviceName: service.name,
+        invib: null,
+      });
+    }
+    expect((await read(artist)).map((s) => s.editable)).toEqual([true, false, false]);
+    const branch = await ctx
+      .http()
+      .post('/v1/organizations/' + orgId + '/locations')
+      .set(owner.auth)
+      .send({ name: 'Second', addressLine: 'Rynek 2', city: 'Warszawa', postalCode: '00-001' });
+    expect(branch.status).toBe(201);
+    await ctx
+      .http()
+      .get(base.replace(locationId, branch.body.id) + '/photos/portfolio')
+      .set(manager.auth)
+      .expect(404);
+    const outsider = await signUp(ctx, 'outside@example.com');
+    await ctx
+      .http()
+      .get(base + '/photos/portfolio')
+      .set(outsider.auth)
+      .expect(404);
+  });
 });

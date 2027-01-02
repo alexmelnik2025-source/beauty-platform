@@ -5,7 +5,8 @@ import App from '../src/App';
 import { BookingScreen } from '../src/screens/BookingScreen';
 import { OpenBooking } from '../src/screens/OpenBooking';
 import { SalonScreen } from '../src/screens/SalonScreen';
-import { bookingUrl, type ClientPerson, type PublicLocation } from '../src/api';
+import { SpecialistScreen } from '../src/screens/SpecialistScreen';
+import { bookingUrl, specialistUrl, type ClientPerson, type PublicLocation } from '../src/api';
 import { WEB_URL } from '../src/config';
 import { DICTIONARIES } from '../src/i18n';
 import { referralShare } from '../src/referral';
@@ -75,6 +76,8 @@ vi.mock('../src/screens/HomeScreen', () => ({ HomeScreen: () => null }));
 vi.mock('../src/screens/home/HomeVisit', () => ({ HomeVisit: () => null }));
 vi.mock('../src/screens/VisitsScreen', () => ({ VisitsScreen: vi.fn(() => null) }));
 vi.mock('../src/screens/SalonScreen', () => ({ SalonScreen: vi.fn(() => null) }));
+vi.mock('../src/screens/invib/WorkScreen', () => ({ WorkScreen: () => null }));
+vi.mock('../src/screens/SpecialistScreen', () => ({ SpecialistScreen: vi.fn(() => null) }));
 vi.mock('../src/screens/CatalogScreen', () => ({ CatalogScreen: () => null }));
 vi.mock('../src/screens/ShopScreen', () => ({ ShopScreen: () => null }));
 vi.mock('../src/screens/OpenBooking', () => ({ OpenBooking: vi.fn(() => null) }));
@@ -150,6 +153,20 @@ it('keeps the shared service through sign-in and opens a fresh invitation afterw
   expect(sent.url).toBe('https://booking.example/pl/b/friends');
   await open(sent.url!);
   expect(salon()).toMatchObject({ slug: 'friends', signedIn: true });
+});
+
+it('a specialist’s own link opens their page, and "back" their salon', async () => {
+  await mount(specialistUrl(WEB_URL, 'pl', 'studio', { handle: 'nazar', staffId }));
+  const page = vi.mocked(SpecialistScreen).mock.calls.at(-1)![0];
+  expect(page).toMatchObject({ slug: 'studio', who: 'nazar', signedIn: false });
+  expect(OpenBooking).not.toHaveBeenCalled();
+  await act(async () => page.onBook('studio', 'Studio', { serviceId, staffId }));
+  expect(vi.mocked(OpenBooking).mock.calls.at(-1)![0].slug).toBe('studio');
+  await open(WEB_URL + '/s/studio?utm_source=qr&staff=' + staffId);
+  const again = vi.mocked(SpecialistScreen).mock.calls.at(-1)![0];
+  expect(again.who).toBe(staffId);
+  await act(async () => again.onBack());
+  expect(salon().slug).toBe('studio');
 });
 
 it('ignores empty, broken and foreign links without replacing the guest salon', async () => {
