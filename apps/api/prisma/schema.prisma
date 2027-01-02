@@ -1495,6 +1495,7 @@ model Appointment {
   @@index([customerId])
   @@index([status, holdExpiresAt])
   @@index([status, endAt])
+  @@index([locationId, paidAt])
   @@map("appointment")
 }
 
@@ -2631,6 +2632,8 @@ enum TillMovementKind {
 /// with a note why. The till close (task 232) expects the cash visits plus what was put in
 /// minus what was taken out. Only a note — no payment systems.
 model TillMovement {
+  /// One automatic cash payout for the unused balance of a cancelled gift voucher.
+  voucherRefundId String?          @unique @map("voucher_refund_id") @db.Uuid
   tipAppointmentId String?          @map("tip_appointment_id") @db.Uuid
   tipStaffId       String?          @map("tip_staff_id") @db.Uuid
   tipStaffName     String?          @map("tip_staff_name")
@@ -3154,6 +3157,8 @@ model NextVisitProduct {
 /// Task 490: "Bon podarunkowy" — a gift voucher the salon sold (at its own till, no payment
 /// systems). The client pays visits or products with it, in parts, until nothing is left.
 model GiftVoucher {
+  /// Unused balance paid back on cancellation. Null for cancellations predating refund tracking.
+  refundGrosze    Int?           @map("refund_grosze")
   id              String         @id @default(uuid(7)) @db.Uuid
   locationId      String         @map("location_id") @db.Uuid
   /// What the client shows at the till: 8 letters and digits, unique in the salon.
@@ -3186,6 +3191,7 @@ model GiftVoucher {
   @@index([personId])
   @@index([code])
   @@index([locationId, createdAt])
+  @@index([locationId, cancelledAt])
   @@map("gift_voucher")
 }
 
@@ -3447,6 +3453,8 @@ model ClientOrder {
 }
 
 model ShopOrder {
+  /// Actual tender at handover. Null for courier deliveries and legacy pickups.
+  pickupPaymentMethod PaymentMethod? @map("pickup_payment_method")
   /// Null only for orders written by an older server while this version is being deployed.
   clientOrderId  String?         @map("client_order_id") @db.Uuid
   /// Null when unknown, or when an order of one salon mixes its sellers.

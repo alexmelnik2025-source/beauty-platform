@@ -454,7 +454,7 @@ export class CounterSalesService {
         items: items(o.items),
         totalGrosze: o.totalGrosze + o.productTaxGrosze,
         ...(o.productTaxGrosze ? { salesTaxGrosze: o.productTaxGrosze } : {}),
-        paymentMethod: 'other' as const,
+        paymentMethod: o.paymentMethod,
         sellerName: null,
         recordedByName: null,
       })),

@@ -208,7 +208,9 @@ for (const width of [320, 390]) {
         );
         await desk.route('**' + auditBase + '/shop/orders/abc12345/status', (r) => {
           const next = orders[0]!.status === 'new' ? 'accepted' : 'delivered';
-          expect(r.request().postDataJSON()).toEqual({ status: next });
+          expect(r.request().postDataJSON()).toEqual(
+            next === 'delivered' ? { status: next, pickupPaymentMethod: 'cash' } : { status: next },
+          );
           orders[0]!.status = next;
           return r.fulfill({ json: orders[0] });
         });
@@ -266,6 +268,7 @@ for (const width of [320, 390]) {
         await expect(desk.getByTestId('order-sheet')).toContainText('Płatność w salonie');
         const hand = desk.getByRole('button', { name: 'Gotowe, wydano' });
         await expectAuditTextFits(hand);
+        await desk.getByRole('radio', { name: 'Gotówka', exact: true }).click();
         await hand.click();
         await expect(hand).toHaveCount(0);
         expect(orders[0]!.status).toBe('delivered');

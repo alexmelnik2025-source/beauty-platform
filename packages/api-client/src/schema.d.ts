@@ -1266,7 +1266,7 @@ export interface paths {
     };
     /**
      * A salon or staff photo
-     * @description A new photo always gets a new link, so browsers may keep it for a year.
+     * @description Portfolio images require a fresh access check. Other photo URLs are immutable.
      */
     get: operations['PublicPhotosController_get'];
     put?: never;
@@ -6299,6 +6299,58 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/admin/locations/{locationId}/platform-access': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Access history, newest first. Highest non-reply version per channel determines status, initially open at version 0. */
+    get: operations['PlatformAccessController_history'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Stop or restore one channel without changing salon settings */
+    patch: operations['PlatformAccessController_change'];
+    trace?: never;
+  };
+  '/v1/organizations/{orgId}/locations/{locationId}/platform-access': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Decisions and replies for this salon, newest first */
+    get: operations['SalonAccessController_history'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/organizations/{orgId}/locations/{locationId}/platform-access/{stopId}/reply': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** One owner reply per stop, identified by channel and version in history */
+    post: operations['SalonAccessController_reply'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/admin/outbox': {
     parameters: {
       query?: never;
@@ -6365,6 +6417,57 @@ export interface paths {
      * @description Each attempt once per step, on the salon’s local day of its first step.
      */
     get: operations['AdminBookingFunnelController_report'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/salons': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Salon activity by location, including reasons to call */
+    get: operations['PanelController_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/salons/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Salon activity card */
+    get: operations['PanelController_card'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/admin/system': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Database, email queue and last successful backup */
+    get: operations['PanelController_system'];
     put?: never;
     post?: never;
     delete?: never;
@@ -8750,6 +8853,8 @@ export interface components {
           currency: string;
           /** @enum {string} */
           paymentMethod: 'cod' | 'at_salon';
+          /** @enum {string} */
+          pickupPaymentMethod?: 'cash' | 'card' | 'blik' | 'transfer' | 'other';
           pickupAt?: string;
           pickupTimezone?: string;
           salonName: string;
@@ -10266,7 +10371,7 @@ export interface components {
         /** @description Sales tax in totalGrosze; left out when there is none, in grosze */
         salesTaxGrosze?: number;
         /**
-         * @description Orders count as "other", as in the till
+         * @description Pickup tender as recorded at handover. Courier and legacy orders count as "other"
          * @enum {string}
          */
         paymentMethod: 'cash' | 'card' | 'blik' | 'transfer' | 'other';
@@ -10789,6 +10894,22 @@ export interface components {
       expiresAt: string;
       /** @description How many more times this hold can be extended */
       extensionsLeft: number;
+    };
+    HoursConflict: {
+      error: {
+        /** @enum {string} */
+        code: 'APPOINTMENTS_IN_THE_WAY' | 'VERSION_CONFLICT';
+        message: string;
+        requestId?: string;
+      };
+      confirmHours?: string;
+      affectedCount?: number;
+      /** @description Only for visible visits, times in UTC. */
+      affectedVisits?: {
+        id: string;
+        startAt: string;
+        endAt: string;
+      }[];
     };
     Invitation: {
       id: string;
@@ -12744,6 +12865,89 @@ export interface components {
       failed: number;
       sentLast24h: number;
     };
+    PanelSalon: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+      city: string;
+      nip: string | null;
+      /** Format: date-time */
+      registeredAt: string;
+      /**
+       * Format: date-time
+       * @description Start of the first completed online visit
+       */
+      firstOnlineVisitAt: string | null;
+      /**
+       * Format: date-time
+       * @description Last sign-in by a current member with access to this location
+       */
+      lastLoginAt: string | null;
+      /** @description Completed visits in rolling 7-day periods, oldest first */
+      weeklyVisits: number[];
+      visits28d: number;
+      onlineBookingEnabled: boolean;
+      /**
+       * @description Booking off takes precedence. New means no completed visits yet.
+       * @enum {string}
+       */
+      status: 'new' | 'active' | 'booking_off';
+      /** @description Week 4 at most half of week 1 (when week 1 was nonzero), no team login for 10 days, or booking off */
+      callReasons: ('visits_halved' | 'no_login_10d' | 'booking_off')[];
+    };
+    PanelSalonList: {
+      items: {
+        /** Format: uuid */
+        id: string;
+        name: string;
+        city: string;
+        nip: string | null;
+        /** Format: date-time */
+        registeredAt: string;
+        /**
+         * Format: date-time
+         * @description Start of the first completed online visit
+         */
+        firstOnlineVisitAt: string | null;
+        /**
+         * Format: date-time
+         * @description Last sign-in by a current member with access to this location
+         */
+        lastLoginAt: string | null;
+        /** @description Completed visits in rolling 7-day periods, oldest first */
+        weeklyVisits: number[];
+        visits28d: number;
+        onlineBookingEnabled: boolean;
+        /**
+         * @description Booking off takes precedence. New means no completed visits yet.
+         * @enum {string}
+         */
+        status: 'new' | 'active' | 'booking_off';
+        /** @description Week 4 at most half of week 1 (when week 1 was nonzero), no team login for 10 days, or booking off */
+        callReasons: ('visits_halved' | 'no_login_10d' | 'booking_off')[];
+      }[];
+      hasMore: boolean;
+    };
+    PanelSystem: {
+      /** @enum {string} */
+      database: 'up' | 'down';
+      emails: {
+        /** @enum {string} */
+        status: 'ok' | 'warning';
+        /** @description failed = some emails were given up on; stuck = a due email waits too long */
+        problems: string[];
+        pending: number;
+        due: number;
+        oldestDueSeconds: number;
+        failed: number;
+        sentLast24h: number;
+      } | null;
+      /**
+       * Format: date-time
+       * @description Last successful local dump, null if unknown
+       */
+      lastBackupAt: string | null;
+    };
     PermissionCatalog: {
       permissions: {
         /** @enum {string} */
@@ -12857,6 +13061,8 @@ export interface components {
           currency: string;
           /** @enum {string} */
           paymentMethod: 'cod' | 'at_salon';
+          /** @enum {string} */
+          pickupPaymentMethod?: 'cash' | 'card' | 'blik' | 'transfer' | 'other';
           pickupAt?: string;
           pickupTimezone?: string;
           salonName: string;
@@ -12959,6 +13165,34 @@ export interface components {
         } | null;
       };
     };
+    PlatformAccessDecision: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      channel: 'booking' | 'market' | 'invib';
+      version: number;
+      /** @enum {string} */
+      action: 'stop' | 'resume' | 'reply';
+      text: string;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: uuid */
+      actorUserId: string;
+    };
+    PlatformAccessHistory: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      channel: 'booking' | 'market' | 'invib';
+      version: number;
+      /** @enum {string} */
+      action: 'stop' | 'resume' | 'reply';
+      text: string;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: uuid */
+      actorUserId: string;
+    }[];
     PortfolioPhotos: {
       id: string;
       url: string;
@@ -13992,6 +14226,30 @@ export interface components {
       /** @description Added on top of products; 0 until set */
       productPercent: number;
     };
+    SalonAccessHistory: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      channel: 'booking' | 'market' | 'invib';
+      version: number;
+      /** @enum {string} */
+      action: 'stop' | 'resume' | 'reply';
+      text: string;
+      /** Format: date-time */
+      createdAt: string;
+    }[];
+    SalonAccessReply: {
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      channel: 'booking' | 'market' | 'invib';
+      version: number;
+      /** @enum {string} */
+      action: 'stop' | 'resume' | 'reply';
+      text: string;
+      /** Format: date-time */
+      createdAt: string;
+    };
     SalonProfileSteps: {
       cover: boolean;
       salon: boolean;
@@ -14017,6 +14275,16 @@ export interface components {
        * @enum {string}
        */
       scope: 'location' | 'own';
+      /** @description Owners only: corrections posted in this period for older visits */
+      paymentCorrections?: {
+        id: string;
+        appointmentId: string;
+        recordedAt: string;
+        actorName: string;
+        reason: string;
+        /** @description Refund (negative) or subsequent payment, excluding tips, in hundredths of the salon currency */
+        amountGrosze: number;
+      }[];
       totals: {
         /** @description Every booked visit in the period, cancelled ones too */
         visits: number;
@@ -15216,6 +15484,8 @@ export interface components {
       currency: string;
       /** @enum {string} */
       paymentMethod: 'cod' | 'at_salon';
+      /** @enum {string} */
+      pickupPaymentMethod?: 'cash' | 'card' | 'blik' | 'transfer' | 'other';
       pickupAt?: string;
       pickupTimezone?: string;
       salonName?: string;
@@ -15270,6 +15540,8 @@ export interface components {
         currency: string;
         /** @enum {string} */
         paymentMethod: 'cod' | 'at_salon';
+        /** @enum {string} */
+        pickupPaymentMethod?: 'cash' | 'card' | 'blik' | 'transfer' | 'other';
         pickupAt?: string;
         pickupTimezone?: string;
         salonName?: string;
@@ -16113,9 +16385,9 @@ export interface components {
       controlled?: boolean;
       date: string;
       currency: string;
-      /** @description What should be in the till now: cash visits plus gift vouchers sold for cash plus cash put in minus cash taken out, in hundredths of the salon currency */
+      /** @description Cash from visits, counter sales, pickups and gift vouchers received on the local payment day, plus deposits minus payouts, in hundredths of the salon currency */
       expectedCashGrosze: number;
-      /** @description What the visits of the day paid in cash brought in cash (task 546: without what was paid with gift vouchers; task 615: with the products sold at them), plus counter sales paid in cash, in hundredths of the salon currency */
+      /** @description Cash received that day for visits and products, including counter sales and pickups, excluding vouchers, in hundredths of the salon currency */
       visitsCashGrosze: number;
       /** @description Sales tax (USA) taken in cash: the part of visitsCashGrosze that is neither services nor products, in hundredths of the salon currency */
       salesTaxCashGrosze?: number;
@@ -16123,9 +16395,9 @@ export interface components {
       counterSalesCashGrosze?: number;
       /** @description Task 546: the part of the cash visits paid with gift vouchers — not in the till (the salon took that money when it sold the voucher), in hundredths of the salon currency */
       visitsVoucherGrosze: number;
-      /** @description Task 615: the part of visitsCashGrosze that is products sold at those visits (paid with the visit) and over the counter, in hundredths of the salon currency */
+      /** @description Products in visitsCashGrosze, including counter sales and pickups, in hundredths of the salon currency */
       visitsProductsGrosze: number;
-      /** @description Task 547: gift vouchers sold that day for cash (not cancelled), in hundredths of the salon currency */
+      /** @description Cash received for gift vouchers sold that day. Refunds are separate cash payouts., in hundredths of the salon currency */
       vouchersCashGrosze: number;
       /** @description Services and products paid with salon bonuses, excluded from the cash drawer */
       bonusesGrosze?: number;
@@ -16133,11 +16405,11 @@ export interface components {
       otherPayments: {
         /** @enum {string} */
         method: 'card' | 'blik' | 'transfer' | 'other';
-        /** @description Visits of the day that took place, paid this way */
+        /** @description Completed visits paid this way on this day */
         visits: number;
         /** @description What those visits brought (price minus discounts minus what was paid with gift vouchers, plus — task 615 — the products sold at them), in hundredths of the salon currency */
         visitsGrosze: number;
-        /** @description Task 615: the part of visitsGrosze that is products sold at those visits, in hundredths of the salon currency */
+        /** @description Products paid for this way, including counter sales and pickups, in hundredths of the salon currency */
         productsGrosze: number;
         /** @description Sold over the counter; in productsGrosze and totalGrosze, not in visitsGrosze, in hundredths of the salon currency */
         counterSalesGrosze?: number;
@@ -16147,9 +16419,9 @@ export interface components {
         salesTaxGrosze?: number;
         /** @description Gift vouchers sold that day paid this way */
         vouchers: number;
-        /** @description What those vouchers brought (not cancelled), in hundredths of the salon currency */
+        /** @description Voucher receipts minus balances refunded that day, in hundredths of the salon currency */
         vouchersGrosze: number;
-        /** @description Visits plus vouchers, in hundredths of the salon currency */
+        /** @description Visits, counter sales, orders and net voucher payments, in hundredths of the salon currency */
         totalGrosze: number;
       }[];
       /** @description Task 236: cash put into the till that day, in hundredths of the salon currency */
@@ -16159,6 +16431,11 @@ export interface components {
       /** @description Task 236: cash put in or taken out that day, oldest first */
       movements: {
         id: string;
+        /**
+         * @description Automatic payout of a cancelled gift voucher balance
+         * @enum {boolean}
+         */
+        voucherRefund?: true;
         tipAppointmentId?: string;
         tipStaffName?: string;
         /** @description USA: the rest of this gift voucher given in cash ("out") or put back ("in"); it is undone at the voucher, not here */
@@ -19110,6 +19387,8 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': {
+          /** @description Only after explicit consent, repeat the edit with confirmHours from 409 APPOINTMENTS_IN_THE_WAY. Visits stay unchanged. A different affected list requires fresh consent. */
+          confirmHours?: string;
           days: {
             weekday: number;
             intervals: {
@@ -19137,6 +19416,14 @@ export interface operations {
           'application/json': components['schemas']['WorkingHours'];
         };
       };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HoursConflict'];
+        };
+      };
     };
   };
   StaffController_setOverride: {
@@ -19153,6 +19440,8 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': {
+          /** @description Only after explicit consent, repeat the edit with confirmHours from 409 APPOINTMENTS_IN_THE_WAY. Visits stay unchanged. A different affected list requires fresh consent. */
+          confirmHours?: string;
           intervals: {
             start: string;
             end: string;
@@ -19174,11 +19463,22 @@ export interface operations {
           'application/json': components['schemas']['WorkingHours'];
         };
       };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HoursConflict'];
+        };
+      };
     };
   };
   StaffController_removeOverride: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Only after explicit consent, repeat the edit with confirmHours from 409 APPOINTMENTS_IN_THE_WAY. Visits stay unchanged. A different affected list requires fresh consent. */
+        confirmHours?: string;
+      };
       header?: never;
       path: {
         locationId: string;
@@ -19194,6 +19494,14 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HoursConflict'];
+        };
       };
     };
   };
@@ -21195,6 +21503,8 @@ export interface operations {
         'application/json': {
           version: number;
           paid: boolean;
+          /** @description Required to refund a visit of a previous salon month */
+          reason?: string;
           checkout?: {
             /** @enum {string} */
             method: 'cash' | 'card' | 'blik' | 'voucher' | 'mixed';
@@ -27159,6 +27469,11 @@ export interface operations {
               status: 'delivered';
               /** @description Of an order collected at the salon: what the screen said the client pays, with the sales tax in the USA. Another sum on the server → 409 PRICE_CHANGED, left out while there is tax → 409 SALES_TAX_ADDED, and nothing is handed over */
               totalGrosze?: number;
+              /**
+               * @description Tender collected at salon pickup only. Older apps omit it.
+               * @enum {string}
+               */
+              pickupPaymentMethod?: 'cash' | 'card' | 'blik' | 'transfer' | 'other';
             }
           | {
               /** @constant */
@@ -28157,7 +28472,10 @@ export interface operations {
   ShopIntegrationsController_import: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description Reuse the same key to retry one import batch within 24 hours. */
+        'Idempotency-Key'?: string;
+      };
       path: {
         locationId: string;
       };
@@ -28315,7 +28633,10 @@ export interface operations {
   ShopFeedController_import: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /** @description Reuse the same key to retry one import batch within 24 hours. */
+        'Idempotency-Key'?: string;
+      };
       path: {
         locationId: string;
         feedId: string;
@@ -29797,6 +30118,107 @@ export interface operations {
       };
     };
   };
+  PlatformAccessController_history: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        locationId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PlatformAccessHistory'];
+        };
+      };
+    };
+  };
+  PlatformAccessController_change: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        locationId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          channel: 'booking' | 'market' | 'invib';
+          version: number;
+          stopped: boolean;
+          reason: string;
+        };
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PlatformAccessDecision'];
+        };
+      };
+    };
+  };
+  SalonAccessController_history: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        locationId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SalonAccessHistory'];
+        };
+      };
+    };
+  };
+  SalonAccessController_reply: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        locationId: string;
+        stopId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          text: string;
+        };
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SalonAccessReply'];
+        };
+      };
+    };
+  };
   AdminOutboxController_stats: {
     parameters: {
       query?: never;
@@ -29886,6 +30308,71 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['BookingFunnel'];
+        };
+      };
+    };
+  };
+  PanelController_list: {
+    parameters: {
+      query?: {
+        offset?: number;
+        limit?: number;
+        filter?: 'all' | 'call' | 'new' | 'booking_off';
+        /** @description Part of the salon name, city or NIP */
+        search?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PanelSalonList'];
+        };
+      };
+    };
+  };
+  PanelController_card: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PanelSalon'];
+        };
+      };
+    };
+  };
+  PanelController_system: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PanelSystem'];
         };
       };
     };

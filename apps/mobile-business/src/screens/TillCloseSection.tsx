@@ -464,7 +464,7 @@ function TillMovements(props: PartProps & { reload: () => void }) {
         money(m.amountGrosze)
       : m.voucherCode
         ? `${usCardWords[props.locale][m.kind === 'out' ? 'paidOut' : 'returned']}: ${printedCode(m.voucherCode)} · ${money(m.amountGrosze)}`
-        : `${fill(m.kind === 'in' ? d.tillMoveInRow : d.tillMoveOutRow, { sum: money(m.amountGrosze) })} · ${m.note}`;
+        : `${fill(m.kind === 'in' ? d.tillMoveInRow : d.tillMoveOutRow, { sum: money(m.amountGrosze) })} · ${m.voucherRefund ? d.voucher + ' · ' + t.vouchers.statusCancelled : m.note}`;
 
   return (
     <View style={styles.box}>
@@ -482,7 +482,7 @@ function TillMovements(props: PartProps & { reload: () => void }) {
                   }),
                 })}
               </Text>
-              {!m.tipAppointmentId && !m.voucherCode && (
+              {!m.tipAppointmentId && !m.voucherCode && !m.voucherRefund && (
                 <Button
                   kind="link"
                   label={d.tillMoveRemove}

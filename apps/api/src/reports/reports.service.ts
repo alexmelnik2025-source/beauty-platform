@@ -2713,7 +2713,12 @@ export class ReportsService {
       unassignedProductsGrosze += orders.productsGrosze;
       ordersGrosze = orders.pickupsGrosze + orders.courierGrosze;
       deliveryFees = ordersGrosze - orders.productsGrosze;
-      for (const order of orders.orders)
+      for (const order of orders.orders) {
+        if (order.totalGrosze)
+          payments.set(
+            order.paymentMethod,
+            (payments.get(order.paymentMethod) ?? 0) + order.totalGrosze,
+          );
         for (const { id, name, quantity, unitPriceGrosze, sale } of order.items) {
           const cost = sale?.unitCostGrosze ?? null;
           lines.push({
@@ -2724,12 +2729,12 @@ export class ReportsService {
             name,
             quantity,
             staff: null,
-            methods: unitPriceGrosze ? ['other'] : [],
+            methods: unitPriceGrosze ? [order.paymentMethod] : [],
             cost: cost === null ? null : quantity * cost,
             from: { kind: order.pickupAt ? 'pickup' : 'courier' },
           });
         }
-      if (ordersGrosze) payments.set('other', (payments.get('other') ?? 0) + ordersGrosze);
+      }
     }
     // RP (08.12): the commission of the day's services after discounts (as in the report), the
     // payout with the tips, and what stays in the salon (services + products − commissions).

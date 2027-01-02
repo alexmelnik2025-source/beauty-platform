@@ -107,6 +107,7 @@ test('salon pickup counts only handed-over goods and releases cancelled stock', 
   await client.reload();
   await expect(client.getByRole('heading', { name: 'Gotowe do odbioru' })).toBeVisible();
   await expectStockAndReport(3, 2, 0);
+  await first.getByRole('button', { name: 'Gotówka', exact: true }).click();
   await first.getByRole('button', { name: 'Gotowe, wydano' }).click();
   await expect(first).toHaveCount(0);
   await client.reload();

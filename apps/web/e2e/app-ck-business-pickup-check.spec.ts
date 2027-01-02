@@ -66,6 +66,8 @@ for (const locale of auditLocales) {
         const writes: string[] = [];
         await page.route(endpoint + '/' + order.id + '/status', (r) => {
           const { status } = r.request().postDataJSON();
+          if (status === 'delivered')
+            expect(r.request().postDataJSON().pickupPaymentMethod).toBe('card');
           writes.push(status);
           if (writes.length === 1) offline = true;
           else order.status = status;
@@ -124,6 +126,8 @@ for (const locale of auditLocales) {
         await expect(page.getByTestId('order-sheet').getByRole('status')).toHaveText(w.ready);
         await expect(screen.getByRole('alert')).toHaveCount(0);
         await expectAuditTextFits(screen);
+        await expect(button(o.confirmHand)).toBeDisabled();
+        await page.getByRole('radio', { name: t.visit.paymentMethods.card, exact: true }).click();
         await twice(button(o.confirmHand));
         await expect(field).toHaveValue('');
         await expect(screen.getByRole('status')).toHaveText(o.emptyOpen);

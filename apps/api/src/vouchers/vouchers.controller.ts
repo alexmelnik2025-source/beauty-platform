@@ -272,11 +272,12 @@ export class VouchersController {
   })
   @ApiZodResponse(giftVoucherSchema)
   cancel(
+    @CurrentAuth() auth: AuthContext,
     @CurrentMembership() m: MembershipContext,
     @Param('locationId', uuid('Location')) locationId: string,
     @Param('voucherId', uuid('Gift voucher')) voucherId: string,
   ): Promise<GiftVoucherResponse> {
-    return this.vouchers.cancel(m, locationId, voucherId);
+    return this.vouchers.cancel(m, locationId, voucherId, auth.userId);
   }
 }
 

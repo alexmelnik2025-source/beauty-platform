@@ -119,9 +119,12 @@ async function handOver() {
   expect(search().value).toBe('AB123456');
   expect(search().accessibilityHint).toBeUndefined();
   await press(card()!);
+  expect(buttons.get(labels.confirmHand)?.disabled).toBe(true);
+  await press(pl.visit.paymentMethods.cash);
   await press(labels.confirmHand, true);
   expect(updateShippingOrder).toHaveBeenCalledExactlyOnceWith('org', 'loc', order.id, {
     status: 'delivered',
+    pickupPaymentMethod: 'cash',
   });
   return { salon, shippingOrders, reply };
 }

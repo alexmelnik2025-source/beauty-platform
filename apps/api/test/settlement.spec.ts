@@ -129,7 +129,7 @@ function close(user = owner, report: object | undefined = fiscal) {
 
 describe('CO2', () => {
   it.each(['2026-03-29', '2026-10-25'])(
-    'keeps a visit crossing midnight on its start day on %s',
+    'keeps the shift on the start day and takes cash after midnight on %s',
     async (day) => {
       await mode(true);
       const late = await visit(anna, 23.75, 'completed', day);
@@ -144,8 +144,8 @@ describe('CO2', () => {
         data: { paidAt: early.endAt, paymentMethod: 'card' },
       });
       for (const [date, id, expectedCashGrosze] of [
-        [day, late.id, 12000],
-        [next, early.id, 0],
+        [day, late.id, 0],
+        [next, early.id, 12000],
       ] as const) {
         const report = (name: string) =>
           ctx.http().get(`${base}/reports/${name}`).set(owner.auth).query({ date }).expect(200);

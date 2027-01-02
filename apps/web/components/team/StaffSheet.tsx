@@ -95,7 +95,7 @@ export function StaffSheet({
   /** The photo and account link are saved independently of the form; the list behind refreshes. */
   onImmediateChange: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const tag = useSalonTag();
   const clock = useClock();
   useEffect(() => {
