@@ -39,7 +39,13 @@ import type {
 import { BusinessTabPager, type MainTab } from '../BusinessTabPager';
 import { gridId } from '../usePagerDrag';
 import { calendarCards, calendarFilters, calendarForTeam, onlyColumn } from '../calendarColumns';
-import { readOwnCalendar, saveOwnCalendar } from '../storage';
+import {
+  knownPinnedWeek,
+  readOwnCalendar,
+  readPinnedWeek,
+  saveOwnCalendar,
+  savePinnedWeek,
+} from '../storage';
 import { useColumnHeaders } from '../CalendarColumnHeader';
 import { CalendarGrid } from '../CalendarGrid';
 import { clock, type CalendarAction, type CalendarSelection } from '../calendarTouch';
@@ -251,6 +257,17 @@ function SalonDay(props: DayScreenProps) {
       active = false;
     };
   }, [userId, salon.locationId]);
+  const [weekPinned, setWeekPinned] = useState<boolean | undefined>();
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    void readPinnedWeek(userId).then((pinned) => {
+      if (active) setWeekPinned(pinned);
+    });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
   // Without a specialist's profile there is no own column to narrow the calendar to.
   const unlinked = staffList.length > 0 && !!userId && !mineId;
   const canBrowse = seesAll && (!ownDay || ownOnly === false || unlinked);
@@ -577,7 +594,6 @@ function SalonDay(props: DayScreenProps) {
   const summary = useMemo(() => {
     if (summaryCalendar?.from !== date) return '';
     const locale = props.locale;
-    const words = calendarHeaderWords[locale];
     const totals = overview(
       summaryCalendar.appointments,
       date,
@@ -599,8 +615,6 @@ function SalonDay(props: DayScreenProps) {
           locale,
         ),
       );
-      if (!ownDay && report.scope === 'location' && dayReport?.close?.date === date)
-        parts.push(dayReport.close.close ? words.tillClosed : words.tillOpen);
     } else if (date > today && totals.expected != null) {
       parts.push(
         '~' +
@@ -847,6 +861,38 @@ function SalonDay(props: DayScreenProps) {
     settling: settlementDate,
     open: setSettlementDate,
   });
+  const refreshProps: ScrollViewProps = {
+    ...(Platform.OS === 'web' && {
+      onTouchStart: (event) => {
+        const { pageX: x, pageY: y } = event.nativeEvent.touches[0] ?? event.nativeEvent;
+        const element = event.currentTarget as unknown as HTMLElement;
+        pullStart.current =
+          !locked && element.scrollTop <= 0 && element.contains(event.target as unknown as Node)
+            ? { x, y }
+            : null;
+      },
+      onTouchEnd: (event) => {
+        const start = pullStart.current;
+        pullStart.current = null;
+        const { pageX: x, pageY: y } = event.nativeEvent.changedTouches[0] ?? event.nativeEvent;
+        if (start && !locked && y - start.y >= 64 && y - start.y > Math.abs(x - start.x) * 1.5)
+          void load();
+      },
+      onTouchCancel: () => {
+        pullStart.current = null;
+      },
+    }),
+    refreshControl: (
+      <RefreshControl
+        enabled={!locked}
+        refreshing={refreshing}
+        onRefresh={() => {
+          setRefreshing(true);
+          void load();
+        }}
+      />
+    ),
+  };
   let summaryDetail: ReactNode = null;
   // The report waits under a visit opened from one of its lists, at the same place.
   const reportWaits = !!openId && !settlementDate && !vatOpen;
@@ -1466,38 +1512,6 @@ function SalonDay(props: DayScreenProps) {
   // Until the new day arrives, keep the height of the last one, so the page does not jump. The
   // error of the last day is cleared together with the start of the new read.
   const pending = calendar?.from !== date && (!error || activeDate.current !== date);
-  const refreshProps: ScrollViewProps = {
-    ...(Platform.OS === 'web' && {
-      onTouchStart: (event) => {
-        const { pageX: x, pageY: y } = event.nativeEvent.touches[0] ?? event.nativeEvent;
-        const element = event.currentTarget as unknown as HTMLElement;
-        pullStart.current =
-          !locked && element.scrollTop <= 0 && element.contains(event.target as unknown as Node)
-            ? { x, y }
-            : null;
-      },
-      onTouchEnd: (event) => {
-        const start = pullStart.current;
-        pullStart.current = null;
-        const { pageX: x, pageY: y } = event.nativeEvent.changedTouches[0] ?? event.nativeEvent;
-        if (start && !locked && y - start.y >= 64 && y - start.y > Math.abs(x - start.x) * 1.5)
-          void load();
-      },
-      onTouchCancel: () => {
-        pullStart.current = null;
-      },
-    }),
-    refreshControl: (
-      <RefreshControl
-        enabled={!locked}
-        refreshing={refreshing}
-        onRefresh={() => {
-          setRefreshing(true);
-          void load();
-        }}
-      />
-    ),
-  };
   const calendarPage = withNavigation(
     <FormScrollView
       ref={calendarViewport}
@@ -1597,6 +1611,11 @@ function SalonDay(props: DayScreenProps) {
         }}
         summary={summary}
         onSummary={() => setSummaryOpen(true)}
+        weekPinned={weekPinned ?? knownPinnedWeek(userId) ?? false}
+        onPinWeek={(pinned) => {
+          setWeekPinned(pinned);
+          if (userId) void savePinnedWeek(userId, pinned);
+        }}
       />
       {settle && (
         <SettleStrip settle={settle} t={t} onSettle={() => setSettlementDate(settle.date)} />

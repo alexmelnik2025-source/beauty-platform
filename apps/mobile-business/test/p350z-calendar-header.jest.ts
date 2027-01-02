@@ -54,6 +54,8 @@ function filters(
     onBell: jest.fn(),
     onDate: jest.fn(),
     onSummary: jest.fn(),
+    weekPinned: true,
+    onPinWeek: jest.fn(),
   });
   const [row] = findNodes(header, (p) => p.testID === 'calendar-filter');
   expect(row).toMatchObject({ horizontal: true });

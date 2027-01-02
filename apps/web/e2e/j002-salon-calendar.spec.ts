@@ -6,6 +6,7 @@ import { createRoleSalon } from './app-roles-business-fixture';
 import { seedBusinessLocale } from './business-locale';
 import { stepCalendarDay } from './calendar-day-navigation';
 import { serveApp } from './mobile-app';
+import { openWeek } from './calendar-panel';
 
 async function json<T>(response: APIResponse): Promise<T> {
   await expect(response).toBeOK();
@@ -83,6 +84,7 @@ test('owner opens the booked hour and day from weekly and monthly occupancy', as
     await page.goto(app.url);
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
     const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await openWeek(page);
     const load = button('Obłożenie');
     const map = page.getByTestId('load-map');
     const day = map.getByTestId('load-day-' + date);
@@ -123,6 +125,7 @@ test('owner opens the booked hour and day from weekly and monthly occupancy', as
     await button('Poprzedni miesiąc').click();
     await expect(day).toHaveAccessibleName(/wizyty: 3 .* 8%$/);
     await day.click();
+    await openWeek(page);
     await expect(page.getByTestId('week-' + date)).toBeVisible();
     await expect(booking).toBeVisible();
     await checkWidth();

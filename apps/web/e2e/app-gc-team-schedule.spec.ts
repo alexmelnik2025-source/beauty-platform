@@ -7,6 +7,7 @@ import { expectAuditTextFits, scaleAuditText } from './audit-business';
 import { waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
 import { addBreak, hoursRow, pickDay, saveDates, setHours } from './schedule-form';
+import { openWeek } from './calendar-panel';
 
 async function createSalon(api: APIRequestContext) {
   const account = { email: `gc-${randomUUID()}@example.com`, password: randomUUID() };
@@ -142,6 +143,7 @@ test('a specialist without services can change shifts, retry a lost response and
     await button(s.back).click();
     await button(pl.team.back).click();
     await page.getByRole('tab', { name: pl.navigation.calendar, exact: true }).click();
+    await openWeek(page);
     await button('Obłożenie').click();
     if (weekday === 1) await button(pl.week.next).click();
     const row = page.getByRole('button', { name: new RegExp(dayTitle(tomorrow, 'pl')) });

@@ -2,6 +2,7 @@ import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { addDays, dayTitle } from '../../mobile-business/src/day';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
+import { openWeek } from './calendar-panel';
 
 const url = useAuditPreview();
 const t = DICTIONARIES.pl;
@@ -50,6 +51,7 @@ async function open(page: Page) {
   });
   await page.goto(url());
   await expect(page.getByText('Klient ' + today)).toBeVisible();
+  await openWeek(page);
   return { reads, gates, touch: await page.context().newCDPSession(page) };
 }
 
@@ -195,7 +197,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const)
       let release!: () => void;
       gates.set(week(1), new Promise<void>((resolve) => (release = resolve)));
       const strip = page.getByTestId('day-scroll');
-      await strip.evaluate((el) => (el.scrollTop = 110));
+      await strip.evaluate((el) => (el.scrollTop = 50));
       const height = () => strip.evaluate((el) => el.scrollHeight);
       const before = await height();
       const y = (await middle(page, 'day-' + today)).y;
@@ -203,12 +205,12 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const)
       await expect(page.getByTestId('week-' + week(1))).toBeVisible();
       await expect(page.getByRole('progressbar', { name: t.loading })).toBeVisible();
       await expect(page.getByText(/^Klient /)).toHaveCount(0);
-      expect(await scrollTop(page)).toBe(110);
+      expect(await scrollTop(page)).toBe(50);
       expect(Math.abs((await height()) - before)).toBeLessThanOrEqual(2);
       release();
       await expect(page.getByText('Klient ' + week(1))).toBeVisible();
       await expect(page.getByRole('progressbar', { name: t.loading })).toHaveCount(0);
-      expect(await scrollTop(page)).toBe(110);
+      expect(await scrollTop(page)).toBe(50);
       expect((await middle(page, 'day-' + week(1))).y).toBeCloseTo(y, 0);
     });
   });

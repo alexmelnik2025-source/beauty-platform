@@ -54,12 +54,10 @@ test('specialist signs in, chooses a calendar and follows the owner’s permissi
     await button(t.signIn.confirm).click();
     await openCalendarDay();
     await expect(other).toBeVisible();
-    await scope.click();
-    await page.getByRole('radio', { name: t.navigation.myCalendar }).click();
+    await scope.getByRole('radio', { name: t.navigation.myCalendar }).click();
     await expect(other).toHaveCount(0);
     await expect(own).toBeVisible();
-    await scope.click();
-    await page.getByRole('radio', { name: t.navigation.allStaff }).click();
+    await scope.getByRole('radio', { name: t.navigation.allStaff }).click();
     await expect(other).toBeVisible();
 
     let version = staff.version;

@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { enlargeText } from './app-audit-client-fixture';
 import { installAuditSession, auditBase, expectAuditTextFits } from './audit-business';
 import { serveApp } from './mobile-app';
+import { openMonth, openWeek } from './calendar-panel';
 
 for (const width of [320, 390]) {
   test.describe(width + ' px', () => {
@@ -54,22 +55,22 @@ for (const width of [320, 390]) {
       try {
         await page.goto(app.url);
         const header = page.getByTestId('calendar-header');
-        const dateButton = header.getByRole('button', { name: 'Dziś', exact: true });
-        await enlargeText(dateButton.getByText('Dziś ⌄'), width);
+        const dateButton = header.getByRole('button', { name: /^Dziś · / });
+        await enlargeText(dateButton.getByText(/⌄/), width);
         const filter = page.getByTestId('calendar-filter');
         const mode = header.getByTestId('calendar-summary-action');
-        await expect(header.getByRole('button')).toHaveCount(4);
+        await expect(header.getByRole('button')).toHaveCount(3);
+        await openWeek(page);
         await expect(header.getByRole('button', { name: 'Obłożenie', exact: true })).toHaveText(
           'Obłożenie ›',
         );
         await expect(
           header.getByRole('button', { name: /Specjalista|Lista \/ Siatka/ }),
         ).toHaveCount(0);
-        await expect(dateButton).toContainText('Dziś ⌄');
+        await expect(dateButton).toContainText('Sobota, 12 grudnia ⌃');
         const summary = header.getByTestId('calendar-summary');
-        await expect(summary).toContainText('Podsumowanie dnia');
-        await expect(summary).toContainText('4 wizyty');
-        await expect(mode).toHaveText('Otwórz ›');
+        await expect(mode).toHaveAccessibleName(/^Otwórz · Podsumowanie dnia · 4 wizyty/);
+        await expect(summary).toHaveText(/^4 wizyty.*›$/);
         await expectAuditTextFits(header);
         await expectAuditTextFits(filter);
         await expect(filter.getByRole('button', { pressed: true })).toHaveText('Wszyscy');
@@ -79,6 +80,7 @@ for (const width of [320, 390]) {
         expect(boxes[0]!.y + boxes[0]!.height).toBeLessThanOrEqual(boxes[1]!.y);
         expect(boxes[1]!.y + boxes[1]!.height).toBeLessThanOrEqual(boxes[2]!.y);
         expect(boxes[2]!.x + boxes[2]!.width).toBeLessThanOrEqual(width);
+        await openWeek(page);
         const strip = (await page.getByTestId('week-' + date).boundingBox())!;
         const input = await page.context().newCDPSession(page);
         const point = { x: strip.x + strip.width - 30, y: strip.y + strip.height / 2 };
@@ -94,15 +96,15 @@ for (const width of [320, 390]) {
         await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await input.detach();
         await expect(page.getByTestId('week-2026-12-19')).toBeVisible();
-        await expect(header.getByRole('button', { name: 'Dziś', exact: true })).toHaveCount(0);
-        await page.getByTestId('calendar-date').click();
+        await expect(header.getByRole('button', { name: /^Dziś · / })).toHaveCount(0);
+        await openMonth(page);
         await page
           .getByTestId('calendar-sheet')
           .getByRole('button', { name: 'Dziś', exact: true })
           .click();
-        await dateButton.click();
+        await openMonth(page);
         await page.getByTestId('pick-2026-12-13').click();
-        await expect(header.getByText('13 grudnia ⌄')).toBeVisible();
+        await expect(header.getByText('Niedziela, 13 grudnia ⌃')).toBeVisible();
         await page.getByTestId('day-2026-12-13').click();
         await page.getByTestId('pick-' + date).click();
         await page.getByTestId('calendar-filter').getByRole('button', { name: 'Anna' }).click();

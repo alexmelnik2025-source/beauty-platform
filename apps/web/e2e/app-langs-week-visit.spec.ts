@@ -6,6 +6,7 @@ import { DICTIONARIES } from '../../mobile-business/src/i18n';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { openMonth, openWeek } from './calendar-panel';
 
 const zone = 'Europe/Warsaw';
 const salonName = 'Studio Fryzjerskie przy Starym Rynku';
@@ -192,6 +193,7 @@ for (const [index, [lang, locale]] of languages.entries()) {
       await Promise.all([page.waitForResponse('**/staff'), page.goto(app.url)]);
       // The staff picker replaces a label above Week and moves the button on a narrow screen.
       await expect(button(`${navigation.specialist}: ${navigation.allStaff}`)).toBeVisible();
+      await openWeek(page);
       await button(week.open).click();
       const heading = page.getByRole('heading', { name: week.open });
       await enlargeText(page, heading);
@@ -261,7 +263,7 @@ for (const [index, [lang, locale]] of languages.entries()) {
       await button(blocks.save).click();
       await expect(text(blocks.added)).toBeVisible();
 
-      await page.getByTestId('calendar-date').click();
+      await openMonth(page);
       await button(day.today).click();
       await stepCalendarDay(page, -1);
       await page.getByTestId('calendar-summary-action').click();

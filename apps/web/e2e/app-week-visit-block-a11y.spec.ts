@@ -4,6 +4,7 @@ import { addDays, dayTitle } from '../../mobile-business/src/day';
 import { DICTIONARIES, fill, LOCALES } from '../../mobile-business/src/i18n';
 import { weekStart } from '../../mobile-business/src/week';
 import { serveApp } from './mobile-app';
+import { openWeek } from './calendar-panel';
 
 const date = '2026-11-25';
 const base = '/v1/organizations/org/locations/salon';
@@ -153,6 +154,7 @@ for (const lang of LOCALES) {
       const field = (name: string) => page.getByRole('textbox', { name, exact: true });
       await salonCalendar(page);
       await Promise.all([page.waitForResponse('**/locations'), page.goto(app.url)]);
+      await openWeek(page);
       await button(t.week.open).click();
       const heading = page.getByRole('heading', { name: t.week.open });
       const size = () => heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));

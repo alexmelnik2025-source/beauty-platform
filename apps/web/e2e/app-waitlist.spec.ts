@@ -175,7 +175,7 @@ test('business app: the day’s waiting list — remove one client, book the oth
     const code = await waitForEmail(OWNER, /Kod logowania do aplikacji salonu/);
     await phone.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(code.text)![1]!);
     await phone.getByRole('button', { name: 'Zaloguj się' }).click();
-    await expect(phone.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
+    await expect(phone.getByRole('button', { name: /^Dziś · / })).toBeVisible();
     await phone.getByTestId('calendar-summary-action').click();
     await expect(phone.getByRole('button', { name: '0 · na liście oczekujących' })).toBeVisible();
     await phone.getByTestId('day-summary-back').click();

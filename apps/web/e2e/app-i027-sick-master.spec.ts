@@ -8,6 +8,7 @@ import { stepCalendarDay } from './calendar-day-navigation';
 import { openClientTab } from './client-tabs';
 import { listTo, waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { openWeek } from './calendar-panel';
 
 async function json<T>(response: APIResponse): Promise<T> {
   await expect(response).toBeOK();
@@ -89,6 +90,7 @@ test('I027: a sick specialist’s day clears, each client gets only their own ch
     await page.clock.setFixedTime(new Date(day + 'T06:00:00Z'));
     await page.goto(business.url);
     await page.addStyleTag(large);
+    await openWeek(page);
     await expect(page.getByTestId('week-' + day)).toBeVisible();
   }
   async function visits(email: string) {

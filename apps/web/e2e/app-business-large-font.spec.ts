@@ -9,6 +9,7 @@ import {
   openAuditSalon,
   useAuditPreview,
 } from './audit-business';
+import { openMonth, openWeek } from './calendar-panel';
 
 const url = useAuditPreview();
 const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true });
@@ -99,10 +100,11 @@ async function openTab(page: Page, name: string) {
 
 test('calendar date stays readable and opens the month at double text size', async ({ page }) => {
   await openTab(page, pl.navigation.calendar);
+  await openWeek(page);
   await page.getByTestId('day-2026-12-16').click();
   const date = page.getByTestId('calendar-date');
   await fits(date);
-  await date.click();
+  await openMonth(page);
   await page.getByTestId('pick-2026-12-16').click();
   const add = button(page, pl.day.actions);
   await expect(add).toBeInViewport({ ratio: 1 });

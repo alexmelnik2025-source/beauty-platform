@@ -12,6 +12,7 @@ import {
 } from '@playwright/test';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
+import { openWeek } from './calendar-panel';
 
 const PASSWORD = randomUUID();
 const run = Date.now().toString(36);
@@ -64,8 +65,10 @@ async function signIn(page: Page, url: string, email: string) {
   await button(page, 'Zaloguj się').click();
 }
 async function yesterday(page: Page, date: string) {
+  await openWeek(page);
   await expect(page.getByTestId('week-' + addDays(date, 1))).toBeVisible();
   await stepCalendarDay(page, -1);
+  await openWeek(page);
   await expect(page.getByTestId('week-' + date)).toBeVisible();
   await page.getByTestId('calendar-summary-action').click();
 }

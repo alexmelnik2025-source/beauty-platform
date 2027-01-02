@@ -80,6 +80,12 @@ export function dayTitle(date: string, locale: DayLocale): string {
   }).format(new Date(Date.UTC(y, m - 1, d, 12)));
 }
 
+/** "Sobota, 2 stycznia" — the day as a heading. */
+export function dayHeading(date: string, locale: DayLocale): string {
+  const text = dayTitle(date, locale);
+  return text.charAt(0).toLocaleUpperCase(intlLocale(locale)) + text.slice(1);
+}
+
 /** "Wt., 15 grudnia" — a chosen day on one line. */
 export function dayLabel(date: string, locale: DayLocale): string {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];

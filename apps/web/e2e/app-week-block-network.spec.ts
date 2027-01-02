@@ -6,6 +6,7 @@ import { weekStart } from '../../mobile-business/src/week';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { openWeek } from './calendar-panel';
 
 async function json<T>(response: APIResponse): Promise<T> {
   await expect(response).toBeOK();
@@ -67,6 +68,7 @@ const test = base.extend<{
         refreshToken,
       );
       await page.goto(app.url);
+      await openWeek(page);
       await expect(page.getByRole('button', { name: 'Obłożenie', exact: true })).toBeVisible();
       await use({
         path: `${locations}/${location.id}`,
@@ -115,6 +117,7 @@ test('week retries the selected range and keeps the last displayed days after a 
   };
   const alert = page.getByTestId('offline-banner').getByRole('alert');
   await page.route(range(monday), (route) => route.abort(), { times: 1 });
+  await openWeek(page);
   await button('Obłożenie').click();
   await expect(alert).toHaveText('Brak połączenia z serwerem');
   await button('Spróbuj ponownie').click();
