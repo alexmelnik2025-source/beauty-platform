@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { BonusRulesForm } from '@/components/loyalty/BonusRulesForm';
+import { LoyaltyResults } from '@/components/loyalty/LoyaltyResults';
 import { TiersForm } from '@/components/loyalty/TiersForm';
 import { useSession, useSalonTag } from '@/components/Session';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
@@ -441,6 +442,8 @@ export default function LoyaltyPage() {
             </div>
           </form>
         </details>
+        {/* The salon's money: the server refuses it to a specialist with these settings. */}
+        {session.role === 'staff' ? null : <LoyaltyResults org={org} tag={tag} />}
         <section className="section" aria-labelledby="loyalty-history">
           <h2 id="loyalty-history">{t.loyalty.history}</h2>
           {history.length === 0 ? <p className="note">{t.loyalty.noHistory}</p> : null}

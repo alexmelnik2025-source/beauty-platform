@@ -155,6 +155,7 @@ GET /v1/organizations/:orgId/loyalty/accounts/:customerId
 GET /v1/organizations/:orgId/loyalty/bonus-rules
 GET /v1/organizations/:orgId/loyalty/program
 GET /v1/organizations/:orgId/loyalty/referral
+GET /v1/organizations/:orgId/loyalty/results
 GET /v1/organizations/:orgId/loyalty/rewards
 GET /v1/organizations/:orgId/loyalty/tiers
 GET /v1/organizations/:orgId/loyalty/transactions

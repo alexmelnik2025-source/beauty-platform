@@ -148,6 +148,7 @@ export type {
   LoyaltyCoupon,
   LoyaltyProgram,
   LoyaltyReward,
+  LoyaltyResults,
   LoyaltyTiers,
   WaitlistJoined,
   LoyaltyTransaction,

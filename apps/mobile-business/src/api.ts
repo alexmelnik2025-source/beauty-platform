@@ -130,6 +130,8 @@ export type BaseSyncRun = components['schemas']['BaseSyncRun'];
 export type VisitVoucherPayments = components['schemas']['VisitVoucherPayments'];
 /** What is left on the voucher typed while settling a visit. */
 export type VisitVoucherBalance = components['schemas']['VisitVoucherBalance'];
+/** N16: what the bonus program gave and cost. */
+export type LoyaltyResults = components['schemas']['LoyaltyResults'];
 export type LoyaltyTiers = components['schemas']['LoyaltyTiers'];
 export type LoyaltyBonusRules = components['schemas']['LoyaltyBonusRules'];
 /** Task 206: the salon's loyalty program, its rewards and operations. */
@@ -2368,6 +2370,16 @@ export class BusinessApi {
   }
 
   /** Task 345, owner or manager only (the server checks): the salon's customer tiers. */
+  /** N16 "Wyniki", owner and managers: the last 1, 3 or 12 months. */
+  loyaltyResults(orgId: string, months: number, signal?: AbortSignal): Promise<LoyaltyResults> {
+    return this.authed<LoyaltyResults>(
+      'GET',
+      `${loyaltyPath(orgId)}/results?months=${months}`,
+      undefined,
+      signal,
+    );
+  }
+
   loyaltyTiers(orgId: string): Promise<LoyaltyTiers> {
     return this.authed<LoyaltyTiers>('GET', `${loyaltyPath(orgId)}/tiers`);
   }

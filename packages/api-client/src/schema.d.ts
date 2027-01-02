@@ -2727,6 +2727,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/loyalty/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the bonus program gave and cost, and who came again with and without bonuses
+         * @description N16. Owners and managers only (staff: 403). A currency at a time, never added up. A manager of some of the branches gets the visits of those branches.
+         */
+        get: operations["LoyaltyController_getResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/loyalty/program": {
         parameters: {
             query?: never;
@@ -10551,6 +10571,54 @@ export interface components {
             currency?: string;
             /** @description ISO 4217 of every branch of the company; `currency` is the first */
             currencies?: string[];
+        };
+        LoyaltyResults: {
+            /** Format: date */
+            from: string;
+            /**
+             * Format: date
+             * @description Today; the whole day counts
+             */
+            to: string;
+            /** @description false = only the visits of the branches this manager works in */
+            wholeSalon: boolean;
+            /** @description expiredGrosze and heldGrosze are null when wholeSalon is false */
+            currencies: {
+                /** @description ISO 4217; currencies are never added up */
+                currency: string;
+                /** @description Given in the period, less what was taken back */
+                issuedGrosze: number;
+                /** @description Spent in the period, less what was given back */
+                spentGrosze: number;
+                /** @description Went off in the period */
+                expiredGrosze: number | null;
+                /** @description What the clients have now */
+                heldGrosze: number | null;
+                /** @description Paid visits (less discounts) and products of the period */
+                revenueGrosze: number;
+                /** @description What was spent as a share of the revenue, to a tenth; null = no revenue */
+                costPercent: number | null;
+            }[];
+            /** @description Clients by their first visit between from and to (60 days earlier than the period, so everybody had the 60 days): who came again. withBonuses = that visit gave or took bonuses. A difference, not a proof */
+            returns: {
+                days: number;
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                to: string;
+                withBonuses: {
+                    clients: number;
+                    returned: number;
+                    /** @description null = nobody to count */
+                    percent: number | null;
+                };
+                withoutBonuses: {
+                    clients: number;
+                    returned: number;
+                    /** @description null = nobody to count */
+                    percent: number | null;
+                };
+            };
         };
         LoyaltyReward: {
             id: string;
@@ -20064,6 +20132,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditLog"];
+                };
+            };
+        };
+    };
+    LoyaltyController_getResults: {
+        parameters: {
+            query?: {
+                months?: "1" | "3" | "12";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoyaltyResults"];
                 };
             };
         };
