@@ -30,6 +30,7 @@ import { errorText, isCodeError, isNetworkError } from '../errors';
 import { FormFeedback } from '../FormFeedback';
 import { formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
+import { basketWords } from '../locales/basketWords';
 import { basketParts } from '../locales/basketParts';
 import { shippingSummary } from '../locales/shippingSummary';
 import { normalizePhone } from '../phone';
@@ -54,7 +55,7 @@ type DeliveryAttempt = {
   payload: string;
   key: string;
   started: number;
-  items: ShippingBody['items'];
+  items: Pick<ShippingBody['items'][number], 'productId' | 'quantity'>[];
   uncertain: boolean;
 };
 
@@ -295,7 +296,10 @@ export function ShippingCheckout({
           city: form.city.trim(),
           country: 'PL' as const,
           locale,
-          items: cart?.order.checkoutItems ?? [{ productId: offer.productId, quantity: 1 }],
+          expectedShippingGrosze: fee,
+          items: cart?.order.deliveryItems ?? [
+            { productId: offer.productId, quantity: 1, expectedPriceGrosze: offer.priceGrosze },
+          ],
         };
         const guest = signedIn ? undefined : { email, code: form.code };
         const payload = JSON.stringify([body, guest]);
@@ -345,6 +349,29 @@ export function ShippingCheckout({
         complete(result);
       }
     } catch (e) {
+      if (e instanceof ApiError && e.code === 'PRICE_CHANGED') {
+        invalidateProductLists(api);
+        const changes = Array.isArray(e.details)
+          ? e.details.flatMap((change) => {
+              if (
+                !Number.isSafeInteger(change?.oldPriceGrosze) ||
+                !Number.isSafeInteger(change?.newPriceGrosze)
+              )
+                return [];
+              const label =
+                change.path === 'expectedShippingGrosze'
+                  ? basketParts[locale].delivery
+                  : change.name;
+              const message = fill(basketWords[locale].priceChanged, {
+                before: formatPrice(change.oldPriceGrosze, currency, locale),
+                now: formatPrice(change.newPriceGrosze, currency, locale),
+              });
+              return [label ? label + ' · ' + message : message];
+            })
+          : [];
+        setFailure({ message: changes.join('\n') || basketWords[locale].totalChanged });
+        return;
+      }
       if (e instanceof ApiError && e.code === 'OUT_OF_STOCK' && cart?.onSoldOut)
         return cart.onSoldOut();
       const editable = fields.filter(

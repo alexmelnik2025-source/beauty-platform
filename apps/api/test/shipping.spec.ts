@@ -136,6 +136,44 @@ it('backfills legacy prices from the original order without guessing its origin'
 });
 
 describe('courier delivery', () => {
+  it('reports stale courier prices before reserving stock and lets the guest reuse the code', async () => {
+    const body = await guest(email, 2);
+    const refused = await ctx
+      .http()
+      .post(checkout)
+      .send({
+        ...body,
+        items: [{ productId, quantity: 2, expectedPriceGrosze: 2999 }],
+        expectedShippingGrosze: 1500,
+      })
+      .expect(409);
+    expect(refused.body.error).toMatchObject({
+      code: 'PRICE_CHANGED',
+      details: [
+        {
+          path: 'items.0.expectedPriceGrosze',
+          productId,
+          oldPriceGrosze: 2999,
+          newPriceGrosze: 3000,
+        },
+        { path: 'expectedShippingGrosze', oldPriceGrosze: 1500, newPriceGrosze: 0 },
+      ],
+    });
+    expect(await ctx.prisma.shopOrder.count()).toBe(0);
+    expect(await ctx.prisma.clientOrder.count()).toBe(0);
+    expect(await ctx.prisma.shopOrderMail.count()).toBe(0);
+    const confirmed = await ctx
+      .http()
+      .post(checkout)
+      .send({
+        ...body,
+        items: [{ productId, quantity: 2, expectedPriceGrosze: 3000 }],
+        expectedShippingGrosze: 0,
+      })
+      .expect(201);
+    expect(confirmed.body).toMatchObject({ totalGrosze: 6000, shippingGrosze: 0 });
+  });
+
   it('checks both ends of a domestic delivery and keeps its EUR snapshot after market changes', async () => {
     await publishMarket(ctx, 'LV', 'EUR', 'Europe/Riga');
     await publishMarket(ctx, 'LT', 'EUR', 'Europe/Vilnius');

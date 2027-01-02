@@ -256,8 +256,10 @@ it.each([false, true])(
       expect.objectContaining({
         email,
         code: '123456',
-        items: [{ productId: 'published', quantity: 1 }],
-        ...(courier ? address : { pickupAt }),
+        items: [
+          { productId: 'published', quantity: 1, ...(courier && { expectedPriceGrosze: 2500 }) },
+        ],
+        ...(courier ? { ...address, expectedShippingGrosze: 500 } : { pickupAt }),
       }),
     );
     expect([...controls].map(label)).toContain(courier ? t.shipping.new : orderWords.pl.preparing);

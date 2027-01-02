@@ -260,7 +260,14 @@ const offer = {
 };
 const ordered = vi.fn();
 function Basket({ api, signedIn }: { api: ClientApi; signedIn: boolean }) {
-  const basket = { offer, items: [item], checkoutItems: [item], subtotal: 1000, fee: 500 };
+  const basket = {
+    offer,
+    items: [item],
+    checkoutItems: [item],
+    deliveryItems: [{ ...item, expectedPriceGrosze: offer.priceGrosze }],
+    subtotal: 1000,
+    fee: 500,
+  };
   return createElement(ShippingCheckout, {
     t,
     locale: 'pl',

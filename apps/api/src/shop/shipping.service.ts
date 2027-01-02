@@ -27,6 +27,7 @@ import type { z } from 'zod';
 import { refuseUnseenTax } from '../reports/sales-tax-added';
 import { productTax, salesTaxHistory, taxOf, type productTaxSchema } from '../reports/sales-tax';
 import { localToday } from '../scheduling/time';
+import { checkShippingPrices } from './shipping-prices';
 import { pickupTimes } from './pickup-times';
 import type {
   PickupEdit,
@@ -383,6 +384,7 @@ export class ShippingService {
         (location.freeShippingFromGrosze !== null && subtotal >= location.freeShippingFromGrosze)
           ? 0
           : location.shippingPriceGrosze;
+      if ('street' in input) checkShippingPrices(input, items, shippingGrosze);
       const totalGrosze = subtotal + shippingGrosze;
       if (totalGrosze > 2147483647)
         throw new AppException(400, 'ORDER_TOO_LARGE', 'Order total exceeds limit');
