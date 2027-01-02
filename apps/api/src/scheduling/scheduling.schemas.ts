@@ -165,7 +165,17 @@ const weekDays = z
     'each weekday at most once',
   );
 
-export const weeklyHoursSchema = z.object({
+export const hoursConfirmationSchema = z.object({
+  confirmHours: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional()
+    .describe(
+      'Only after explicit consent, repeat the edit with confirmHours from 409 APPOINTMENTS_IN_THE_WAY. Visits stay unchanged. A different affected list requires fresh consent.',
+    ),
+});
+
+export const weeklyHoursSchema = hoursConfirmationSchema.extend({
   /** Days not listed are days off. */
   days: weekDays,
   expectedHours: weekDays
@@ -175,7 +185,7 @@ export const weeklyHoursSchema = z.object({
     ),
 });
 
-export const overrideSchema = z.object({
+export const overrideSchema = hoursConfirmationSchema.extend({
   intervals: dayIntervals.min(1),
   expectedHours: dayIntervals
     .optional()

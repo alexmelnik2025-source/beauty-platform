@@ -955,6 +955,7 @@ function SalonDay(props: DayScreenProps) {
   if (teamHoursOpen) {
     return (
       <TeamHoursScreen
+        rights={myPerms}
         mineId={mineId}
         api={api}
         t={t}
@@ -972,6 +973,8 @@ function SalonDay(props: DayScreenProps) {
   if (scheduleOpen && mineId) {
     return (
       <ScheduleScreen
+        mineId={mineId}
+        rights={myPerms}
         api={api}
         t={t}
         locale={props.locale}

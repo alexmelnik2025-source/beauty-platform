@@ -1,6 +1,10 @@
 import { clockText } from '../american';
 import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
-import { SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
+import { saveHours, type HoursQuestion } from '../../../shared/hoursWarning';
+import { hoursWarningWords } from '../../../shared/hoursWarningWords';
+import { mayInColumn, type MyRights } from '../newVisit';
+import { VisitScreen } from './VisitScreen';
+import { BottomSheet, SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
@@ -14,7 +18,16 @@ import {
   type WorkingHours,
 } from '../api';
 import { validShiftIntervals } from '../outsideHours';
-import { isScheduleDate, salonFormatter, dateRange, dayTitle, timeOffText, weekRows } from '../day';
+import {
+  isScheduleDate,
+  salonFormatter,
+  shortDay,
+  timeIn,
+  dateRange,
+  dayTitle,
+  timeOffText,
+  weekRows,
+} from '../day';
 import { useTeamRead } from '../team';
 import { errorText } from '../errors';
 import { pendingRequest, type PendingRequest, unconfirmedWrite } from '../guard';
@@ -154,6 +167,8 @@ export function ScheduleScreen(props: {
   /** Opened through the permission-checked team management menu. */
   manageTeam?: boolean;
   ownProfile?: boolean;
+  rights?: MyRights | null;
+  mineId?: string | null;
   /** Task 326: the specialist's name was changed in their profile. */
   onRenamed?: (name: string) => void;
   /** Task 372: the specialist's profile or photo was saved. */
@@ -178,6 +193,9 @@ export function ScheduleScreen(props: {
       mounted.current = false;
     };
   }, []);
+  const [question, setQuestion] = useState<HoursQuestion | null>(null);
+  const visitChanged = useRef(false);
+  const [visitId, setVisitId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** Time off being added; task 338: `part` = the hours of one day ("12:00–15:00"), null = whole days. */
   const [form, setForm, resetForm] = useFormDraft<TimeOffDraft | null>(
@@ -304,12 +322,12 @@ export function ScheduleScreen(props: {
       closePage();
     } else check.leave(onBack);
   }
-  useBackButton(goBack);
+  useBackButton(goBack, !question);
 
   const failedWrite = useRef<'hours' | 'offs'>('hours');
   async function run(
     section: 'hours' | 'offs',
-    action: () => Promise<void | false>,
+    action: (...confirmation: [] | [string]) => Promise<void | false>,
     done: string,
     onSuccess?: () => void,
   ): Promise<boolean> {
@@ -321,7 +339,8 @@ export function ScheduleScreen(props: {
     setError('');
     setInfo('');
     try {
-      if ((await action()) === false) return false;
+      const saved = section === 'hours' ? await saveHours(action, setQuestion) : await action();
+      if (saved === false) return false;
       onSuccess?.();
       setInfo(done);
       return true;
@@ -428,7 +447,7 @@ export function ScheduleScreen(props: {
     setBadDay(null);
     return run(
       'hours',
-      async () => {
+      async (...confirmation) => {
         if (verifyWeek.current) {
           const current = await requestHours(
             api.workingHours(salon.orgId, salon.locationId, staffId),
@@ -443,7 +462,13 @@ export function ScheduleScreen(props: {
         try {
           setHours(
             await requestHours(
-              api.setWorkingHours(salon.orgId, salon.locationId, staffId, body.days),
+              api.setWorkingHours(
+                salon.orgId,
+                salon.locationId,
+                staffId,
+                body.days,
+                ...confirmation,
+              ),
             ),
           );
           verifyWeek.current = false;
@@ -477,9 +502,16 @@ export function ScheduleScreen(props: {
     setSpecialProblem(false);
     await run(
       'hours',
-      () =>
+      (...confirmation) =>
         requestHours(
-          api.setSpecialDay(salon.orgId, salon.locationId, staffId, special.date, body.intervals),
+          api.setSpecialDay(
+            salon.orgId,
+            salon.locationId,
+            staffId,
+            special.date,
+            body.intervals,
+            ...confirmation,
+          ),
         ).then(setHours),
       s.specialSaved,
       () => {
@@ -596,6 +628,76 @@ export function ScheduleScreen(props: {
       <Heading>{props.staffName ? fill(s.staffTitle, { name: props.staffName }) : s.title}</Heading>
     </>
   );
+
+  if (question && hours) {
+    const words = hoursWarningWords[props.locale];
+    const visits = question.visits;
+    const back = () => question.answer(false);
+    if (visitId) {
+      return (
+        <VisitScreen
+          api={api}
+          t={t}
+          locale={props.locale}
+          salon={salon}
+          id={visitId}
+          timeZone={hours.timezone}
+          ownStaffId={props.mineId}
+          canChange={
+            salon.role !== 'staff' ||
+            mayInColumn(
+              props.rights ?? null,
+              props.mineId ?? null,
+              staffId,
+              'changeOwnAppointments',
+            )
+          }
+          lookOnly={
+            salon.role === 'staff' &&
+            staffId !== props.mineId &&
+            !props.rights?.permissions.manageAllAppointments
+          }
+          onBack={() => {
+            setVisitId(null);
+            if (visitChanged.current) back();
+          }}
+          onChanged={() => {
+            visitChanged.current = true;
+          }}
+        />
+      );
+    }
+    return (
+      <BottomSheet
+        title={visits ? words.title + ' (' + visits.length + ')' : words.title}
+        closeLabel={s.cancel}
+        onClose={back}
+      >
+        {visits?.map(({ id, startAt, endAt }) => {
+          const label =
+            shortDay(startAt, hours.timezone, props.locale) +
+            ' · ' +
+            timeIn(startAt, hours.timezone) +
+            '–' +
+            timeIn(endAt, hours.timezone);
+          return (
+            <Button
+              key={id}
+              kind="secondary"
+              label={label}
+              a11yLabel={words.open + ', ' + label}
+              onPress={() => {
+                visitChanged.current = false;
+                setVisitId(id);
+              }}
+            />
+          );
+        })}
+        <Button label={words.save} onPress={() => question.answer(true)} />
+        <Button label={s.cancel} kind="secondary" onPress={back} />
+      </BottomSheet>
+    );
+  }
 
   if (page && hours) {
     const date = special ? special.date : form!.from;
@@ -903,13 +1005,14 @@ export function ScheduleScreen(props: {
                           onPress={() =>
                             void run(
                               'hours',
-                              async () => {
+                              async (...confirmation) => {
                                 try {
                                   await api.removeSpecialDay(
                                     salon.orgId,
                                     salon.locationId,
                                     staffId,
                                     o.date,
+                                    ...confirmation,
                                   );
                                 } catch (e) {
                                   if (

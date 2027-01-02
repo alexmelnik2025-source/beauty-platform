@@ -9,6 +9,7 @@ import type { MembershipContext } from '../common/request-context';
 import { LocationAccessService } from '../organizations/location-access.service';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { checkHours } from './hours-check';
 import { CatalogService } from './catalog.service';
 import type { CreateTimeOffInput, OverrideInput, WeeklyHoursInput } from './scheduling.schemas';
 import { BUSY_STATUSES } from './slots';
@@ -88,10 +89,12 @@ export class ScheduleService {
   }
 
   // Concurrent delete-and-insert replacements can otherwise leave a mix of both templates.
-  // Never retry the losing edit automatically: it would overwrite the winner.
+  // Delete only the snapshot we read, then take the booking lock and check for a concurrent
+  // replacement (even when the snapshot was empty). ReadCommitted sees bookings that finished
+  // while waiting for the lock. A conflict rolls back the deletion and the entire edit.
   private async changeHours(write: (tx: Prisma.TransactionClient) => Promise<void>): Promise<void> {
     try {
-      await this.prisma.$transaction(write, { isolationLevel: 'Serializable' });
+      await this.prisma.$transaction(write, { isolationLevel: 'ReadCommitted' });
     } catch (error) {
       if (isWriteConflict(error)) throw hoursConflict();
       throw error;
@@ -106,23 +109,43 @@ export class ScheduleService {
     staffId: string,
     input: WeeklyHoursInput,
   ): Promise<WorkingHoursResponse> {
-    await this.access.writable(m, locationId, 'manageTeam');
-    await this.catalog.findStaff(locationId, staffId);
+    const location = await this.access.writable(m, locationId, 'manageTeam');
+    const staff = await this.catalog.findStaff(locationId, staffId);
     await this.changeHours(async (tx) => {
+      const current = await tx.workingHours.findMany({
+        where: { staffId },
+        select: { id: true, weekday: true, startMinute: true, endMinute: true },
+        orderBy: [{ weekday: 'asc' }, { startMinute: 'asc' }],
+      });
+      const before = current.map(({ weekday, startMinute, endMinute }) => ({
+        weekday,
+        startMinute,
+        endMinute,
+      }));
       if (input.expectedHours) {
-        const current = await tx.workingHours.findMany({
-          where: { staffId },
-          select: { weekday: true, startMinute: true, endMinute: true },
-          orderBy: [{ weekday: 'asc' }, { startMinute: 'asc' }],
-        });
         const expected = weeklyRows(input.expectedHours).sort(
           (a, b) => a.weekday - b.weekday || a.startMinute - b.startMinute,
         );
-        if (!isDeepStrictEqual(current, expected)) throw hoursConflict();
+        if (!isDeepStrictEqual(before, expected)) throw hoursConflict();
       }
-      await tx.workingHours.deleteMany({ where: { staffId } });
+      const removed = await tx.workingHours.deleteMany({
+        where: { staffId, id: { in: current.map((r) => r.id) } },
+      });
+      if (removed.count !== current.length) throw hoursConflict();
+      await lockStaff(tx, staffId);
+      if (await tx.workingHours.findFirst({ where: { staffId } })) throw hoursConflict();
+      const after = weeklyRows(input.days);
+      await checkHours(
+        tx,
+        location,
+        staff,
+        m,
+        actorUserId,
+        { kind: 'week', before, after },
+        input.confirmHours,
+      );
       await tx.workingHours.createMany({
-        data: weeklyRows(input.days).map((row) => ({ staffId, ...row })),
+        data: after.map((row) => ({ staffId, ...row })),
       });
       await this.audit.record(
         {
@@ -147,37 +170,7 @@ export class ScheduleService {
     date: string,
     input: OverrideInput,
   ): Promise<WorkingHoursResponse> {
-    await this.access.writable(m, locationId, 'manageTeam');
-    await this.catalog.findStaff(locationId, staffId);
-    await this.changeHours(async (tx) => {
-      const where = { staffId, date: dateValue(date) };
-      if (input.expectedHours) {
-        const current = await tx.workingHoursOverride.findMany({
-          where,
-          select: { startMinute: true, endMinute: true },
-          orderBy: { startMinute: 'asc' },
-        });
-        const expected = input.expectedHours
-          .map(intervalRow)
-          .sort((a, b) => a.startMinute - b.startMinute);
-        if (!isDeepStrictEqual(current, expected)) throw hoursConflict();
-      }
-      await tx.workingHoursOverride.deleteMany({ where });
-      await tx.workingHoursOverride.createMany({
-        data: input.intervals.map((i) => ({ ...where, ...intervalRow(i) })),
-      });
-      await this.audit.record(
-        {
-          organizationId: m.organizationId,
-          actorUserId,
-          action: 'staff.override_set',
-          entityType: 'staff_member',
-          entityId: staffId,
-          metadata: { date },
-        },
-        tx,
-      );
-    });
+    await this.changeOverride(m, actorUserId, locationId, staffId, date, input);
     return this.getWorkingHours(m, locationId, staffId);
   }
 
@@ -187,19 +180,62 @@ export class ScheduleService {
     locationId: string,
     staffId: string,
     date: string,
+    confirmHours?: string,
   ): Promise<void> {
-    await this.access.writable(m, locationId, 'manageTeam');
-    await this.catalog.findStaff(locationId, staffId);
+    await this.changeOverride(m, actorUserId, locationId, staffId, date, { confirmHours });
+  }
+
+  private async changeOverride(
+    m: MembershipContext,
+    actorUserId: string,
+    locationId: string,
+    staffId: string,
+    date: string,
+    input: OverrideInput | { confirmHours?: string },
+  ): Promise<void> {
+    const location = await this.access.writable(m, locationId, 'manageTeam');
+    const staff = await this.catalog.findStaff(locationId, staffId);
     await this.changeHours(async (tx) => {
-      const result = await tx.workingHoursOverride.deleteMany({
-        where: { staffId, date: dateValue(date) },
+      const where = { staffId, date: dateValue(date) };
+      const current = await tx.workingHoursOverride.findMany({
+        where,
+        select: { id: true, startMinute: true, endMinute: true },
+        orderBy: { startMinute: 'asc' },
       });
-      if (result.count === 0) throw notFound('Special day');
+      const replacement = 'intervals' in input ? input : null;
+      if (!replacement && !current.length) throw notFound('Special day');
+      const before = current.map(({ startMinute, endMinute }) => ({ startMinute, endMinute }));
+      if (replacement?.expectedHours) {
+        const expected = replacement.expectedHours
+          .map(intervalRow)
+          .sort((a, b) => a.startMinute - b.startMinute);
+        if (!isDeepStrictEqual(before, expected)) throw hoursConflict();
+      }
+      const removed = await tx.workingHoursOverride.deleteMany({
+        where: { ...where, id: { in: current.map((r) => r.id) } },
+      });
+      if (removed.count !== current.length) throw hoursConflict();
+      await lockStaff(tx, staffId);
+      if (await tx.workingHoursOverride.findFirst({ where })) throw hoursConflict();
+      const after = replacement?.intervals.map(intervalRow) ?? null;
+      await checkHours(
+        tx,
+        location,
+        staff,
+        m,
+        actorUserId,
+        { kind: 'day', date, before, after },
+        input.confirmHours,
+      );
+      if (after)
+        await tx.workingHoursOverride.createMany({
+          data: after.map((row) => ({ ...where, ...row })),
+        });
       await this.audit.record(
         {
           organizationId: m.organizationId,
           actorUserId,
-          action: 'staff.override_removed',
+          action: replacement ? 'staff.override_set' : 'staff.override_removed',
           entityType: 'staff_member',
           entityId: staffId,
           metadata: { date },
