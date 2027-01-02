@@ -2498,6 +2498,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/products/internal-use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** "Do pracy": what was taken for work in a month and what it cost */
+        get: operations["InternalUseController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/products/{productId}/internal-use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Do pracy": take pieces from the shelf for work
+         * @description N70. They leave the stock at once, so no shop sells them, and their purchase price of that day becomes the cost of materials. More than in stock → 409 OUT_OF_STOCK; put aside for clients → 409 PRODUCT_RESERVED; not counted → 409 NOT_COUNTED; an expired batch in stock → 409 LOT_EXPIRED.
+         */
+        post: operations["InternalUseController_take"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/products/internal-use/{useId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Do pracy": undo it — the pieces are back on the shelf
+         * @description Repeating is fine: they come back once. A product removed from the list since → 404.
+         */
+        post: operations["InternalUseController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/products": {
         parameters: {
             query?: never;
@@ -10729,6 +10786,115 @@ export interface components {
                 endAt: string;
             }[];
         };
+        InternalUseResult: {
+            use: {
+                id: string;
+                /** @description null when the product was removed later */
+                productId: string | null;
+                /** @description The name at that time */
+                name: string;
+                quantity: number;
+                /** @description For whom; null = for everybody */
+                staffId: string | null;
+                staffName: string | null;
+                /** @description quantity × the purchase price of that day; null = it was not written then */
+                costGrosze: number | null;
+                currency: string | null;
+                /** Format: date-time */
+                at: string;
+                /** @description The day in the salon’s own time, YYYY-MM-DD */
+                date: string;
+                /** @description HH:MM in the salon’s own time */
+                time: string;
+                /** @description Who took them; null when unknown */
+                byName: string | null;
+                /**
+                 * Format: date-time
+                 * @description When it was undone; null = it stands
+                 */
+                cancelledAt: string | null;
+            };
+            /** @description The product after the change */
+            product: {
+                /** @enum {string} */
+                status?: "draft" | "active";
+                canPublishToMarket?: boolean;
+                /**
+                 * @description Stock source for Base products in the shop manager’s product list
+                 * @enum {string}
+                 */
+                baseStockMode?: "manual" | "base";
+                variantLabel?: string | null;
+                sku?: string | null;
+                weightGrams?: number | null;
+                compareAtPriceGrosze?: number | null;
+                courier?: boolean | null;
+                id: string;
+                name: string;
+                /** @description Price of one, in hundredths of the salon currency */
+                priceGrosze: number;
+                /** @description false = no longer sold; kept for the history of sales */
+                active: boolean;
+                /** @description Pieces in stock (task 429); null = the salon does not count them */
+                stockQuantity: number | null;
+                /** @description "Kończy się" at this many pieces or fewer (task 433); null = the product has no level of its own */
+                lowStockAt: number | null;
+                /** @description The level in use: the product’s own lowStockAt, or else the one of the salon; null = no warning. Read only */
+                effectiveLowStockAt: number | null;
+                /** @description The salon counts the pieces and there are effectiveLowStockAt or fewer left (task 433) */
+                lowStock: boolean;
+                /** @description "Cena zakupu" — what the salon pays for one, without VAT when the salon pays VAT (task 448); null = not written, and always null for a specialist */
+                purchasePriceGrosze: number | null;
+                /** @description "Dostawca" — whom the salon orders it from (task 462); null = not written */
+                supplier: string | null;
+                /** @description "Kod kreskowy" — the code on the package, capital letters (task 520); null = not written */
+                barcode: string | null;
+                /** @description Task Q3: the card of this product in the platform catalogue ("Sklep"); null = not in the catalogue */
+                catalogProductId: string | null;
+                /** @description Task Q3: "Produkty salonu" — clients see it on the salon’s booking page */
+                inSalonShop: boolean;
+                /** @description Task Q3: "Sprzedawaj też online w Sklepie" — every client of the platform sees it in the "Sklep" tab */
+                inMarketplace: boolean;
+            };
+        };
+        InternalUses: {
+            /** @description YYYY-MM */
+            month: string;
+            /** @description The currency of `costGrosze` */
+            currency: string | null;
+            /** @description Cost of materials of the month: every piece once, on the day it was taken for work. Undone in the same month it disappears; undone later it lowers the month it was undone in */
+            costGrosze: number;
+            /** @description Pieces that stand, but had no purchase price (or one in another currency) */
+            piecesWithoutCost: number;
+            /** @description Taken or undone in the month, newest first */
+            uses: {
+                id: string;
+                /** @description null when the product was removed later */
+                productId: string | null;
+                /** @description The name at that time */
+                name: string;
+                quantity: number;
+                /** @description For whom; null = for everybody */
+                staffId: string | null;
+                staffName: string | null;
+                /** @description quantity × the purchase price of that day; null = it was not written then */
+                costGrosze: number | null;
+                currency: string | null;
+                /** Format: date-time */
+                at: string;
+                /** @description The day in the salon’s own time, YYYY-MM-DD */
+                date: string;
+                /** @description HH:MM in the salon’s own time */
+                time: string;
+                /** @description Who took them; null when unknown */
+                byName: string | null;
+                /**
+                 * Format: date-time
+                 * @description When it was undone; null = it stands
+                 */
+                cancelledAt: string | null;
+            }[];
+        };
         Invitation: {
             id: string;
             email: string;
@@ -12897,6 +13063,12 @@ export interface components {
             sold30Days: {
                 productId: string;
                 /** @description Pieces sold */
+                quantity: number;
+            }[];
+            /** @description N70 "W pracy": pieces taken for work in the last 30 days and not taken back, by product; products with none are left out */
+            inWork30Days?: {
+                productId: string;
+                /** @description Pieces taken for work */
                 quantity: number;
             }[];
             /** @description Pieces clients put aside for visits that still count (confirmed or came), by product — the same pieces the reservations keep from others; products with none are left out */
@@ -15331,10 +15503,10 @@ export interface components {
             movements: {
                 id: string;
                 /**
-                 * @description sale — sold at a visit; sale_removed — a sale removed, pieces back; delivery — "Dostawa"; correction — the number written by hand; write_off — "Odpis" (task 443); stocktake — "Inwentaryzacja", the pieces counted on the shelf (task 456)
+                 * @description sale — sold at a visit; sale_removed — a sale removed, pieces back; delivery — "Dostawa"; correction — the number written by hand; write_off — "Odpis" (task 443); stocktake — "Inwentaryzacja", the pieces counted on the shelf (task 456); internal_use — "Do pracy", pieces taken for work; internal_use_removed — taken back (N70)
                  * @enum {string}
                  */
-                kind: "sale" | "sale_removed" | "delivery" | "correction" | "write_off" | "stocktake";
+                kind: "sale" | "sale_removed" | "delivery" | "correction" | "write_off" | "stocktake" | "internal_use" | "internal_use_removed";
                 /** @description Pieces added (+) or taken (−) */
                 change: number;
                 /** @description Pieces in stock after the change; null = the salon stopped counting */
@@ -15349,6 +15521,13 @@ export interface components {
                 byName: string | null;
                 /** @description Why — for a write-off (task 443); otherwise null */
                 note: string | null;
+                /** @description "Do pracy" (N70): only at internal_use; its id undoes it */
+                internalUse?: {
+                    id: string;
+                    /** @description For whom; null = for everybody */
+                    staffName: string | null;
+                    cancelled: boolean;
+                };
             }[];
         };
         Stocktake: {
@@ -20991,6 +21170,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Unsubscribed"];
+                };
+            };
+        };
+    };
+    InternalUseController_list: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalUses"];
+                };
+            };
+        };
+    };
+    InternalUseController_take: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                locationId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    quantity: number;
+                    staffId?: string | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalUseResult"];
+                };
+            };
+        };
+    };
+    InternalUseController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                useId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalUseResult"];
                 };
             };
         };

@@ -13,7 +13,7 @@ export function lowStock(quantity: number | null, held: number, threshold: numbe
   return free !== null && threshold !== null && free <= threshold;
 }
 
-/** Task 440: writes down one change of the pieces in stock. */
+/** Task 440: writes down one change of the pieces in stock; its id. */
 export async function movement(
   tx: Prisma.TransactionClient,
   productId: string,
@@ -30,7 +30,7 @@ export async function movement(
   });
   // Inbound Base corrections have their own history writer (stockMoved).
   const { externalRef, locationId } = row.product!;
-  if (!externalRef?.startsWith('base:')) return;
+  if (!externalRef?.startsWith('base:')) return row.id;
   // Token replacement detaches pending writes. Do not enqueue for the old
   // account while that transaction is committing.
   const [connection] = await tx.$queryRaw<
@@ -60,6 +60,32 @@ export async function movement(
       confirmedAt: reservation && reservation.baseOrderId ? new Date() : null,
     },
   });
+  return row.id;
+}
+
+/** Pieces of a product whose stock has an expired LOT are neither sold nor used at work. */
+export async function refuseExpired(tx: Prisma.TransactionClient, productId: string) {
+  // Salon sales do not identify a LOT and reset its breakdown. When any
+  // stocked LOT is expired we cannot guarantee which piece would be sold.
+  // The product lock serializes counts and local label corrections. Lock
+  // global dates too, in the same order as Market, before checking expiry.
+  const lots = await tx.$queryRaw<{ expired: boolean | null }[]>`
+    SELECT (CASE WHEN label.lot_id IS NULL THEN l.expires_on ELSE label.expires_on END)
+      < (clock_timestamp() AT TIME ZONE loc.timezone)::date AS expired
+    FROM stock_balance b
+    JOIN lot l ON l.id = b.lot_id
+    JOIN location loc ON loc.id = b.warehouse_id
+    LEFT JOIN seller_offer o ON o.legacy_product_id = b.product_id
+    LEFT JOIN offer_lot_label label ON label.product_id = b.product_id
+      AND label.seller_id = o.seller_id AND label.lot_id = l.id
+    WHERE b.product_id = ${productId}::uuid AND b.quantity > 0
+    ORDER BY l.id FOR SHARE OF l`;
+  if (lots.some((lot) => lot.expired))
+    throw new AppException(
+      HttpStatus.CONFLICT,
+      'LOT_EXPIRED',
+      'Remove expired stock before selling',
+    );
 }
 
 /**
@@ -74,27 +100,7 @@ export async function takeStock(
   reservationId?: string,
 ): Promise<boolean> {
   if (product.stockQuantity === null) return false;
-  // Salon sales do not identify a LOT and reset its breakdown. When any
-  // stocked LOT is expired we cannot guarantee which piece would be sold.
-  // The product lock serializes counts and local label corrections. Lock
-  // global dates too, in the same order as Market, before checking expiry.
-  const lots = await tx.$queryRaw<{ expired: boolean | null }[]>`
-    SELECT (CASE WHEN label.lot_id IS NULL THEN l.expires_on ELSE label.expires_on END)
-      < (clock_timestamp() AT TIME ZONE loc.timezone)::date AS expired
-    FROM stock_balance b
-    JOIN lot l ON l.id = b.lot_id
-    JOIN location loc ON loc.id = b.warehouse_id
-    LEFT JOIN seller_offer o ON o.legacy_product_id = b.product_id
-    LEFT JOIN offer_lot_label label ON label.product_id = b.product_id
-      AND label.seller_id = o.seller_id AND label.lot_id = l.id
-    WHERE b.product_id = ${product.id}::uuid AND b.quantity > 0
-    ORDER BY l.id FOR SHARE OF l`;
-  if (lots.some((lot) => lot.expired))
-    throw new AppException(
-      HttpStatus.CONFLICT,
-      'LOT_EXPIRED',
-      'Remove expired stock before selling',
-    );
+  await refuseExpired(tx, product.id);
   const held = await heldQuantities(tx, [product.id]);
   if (product.stockQuantity - (held.get(product.id) ?? 0) < quantity)
     throw new AppException(HttpStatus.CONFLICT, 'OUT_OF_STOCK', 'Not enough available pieces');

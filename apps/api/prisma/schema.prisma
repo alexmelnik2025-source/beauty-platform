@@ -894,6 +894,7 @@ model Location {
   tillMovements       TillMovement[]
   products            Product[]
   archivedStockProducts ArchivedStockProduct[]
+  internalUses        StockInternalUse[]
   productSales        ProductSale[]
   counterSales        CounterSale[]
   productReservations ProductReservation[]
@@ -983,6 +984,7 @@ model StaffMember {
   /// Only for shared calendar locks and busy intervals across branches.
   calendarPersonId          String?     @map("calendar_person_id") @db.Uuid
   creditedSales             ProductSale[]
+  internalUses              StockInternalUse[]
   recommendations           ProductReservation[]
   shiftSettlements          ShiftSettlement[]
   shiftReminders            ShiftReminder[]
@@ -2807,6 +2809,7 @@ model Product {
   catalogProduct CatalogProduct?      @relation(fields: [catalogProductId], references: [id], onDelete: SetNull)
   visitUses      VisitUsedProduct[]
   sales          ProductSale[]
+  internalUses   StockInternalUse[]
   reservations   ProductReservation[]
   nextVisits     NextVisitProduct[]
   stockMovements StockMovement[]
@@ -3024,6 +3027,10 @@ enum StockMovementKind {
   write_off
   /// Task 456: "Inwentaryzacja" — the pieces counted on the shelf.
   stocktake
+  /// N70: "Do pracy" — pieces the salon uses up itself.
+  internal_use
+  /// N70: taken to work by mistake, the pieces came back.
+  internal_use_removed
 
   @@map("stock_movement_kind")
 }
@@ -3062,10 +3069,43 @@ model StockMovement {
   product Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   baseStockOutbox BaseStockOutbox?
+  internalUse     StockInternalUse?
 
   @@index([productId, createdAt])
   @@index([archivedProductId, createdAt])
   @@map("stock_movement")
+}
+
+/// N70 "Do pracy": what left the shelf for work, for whom and at which purchase price of that day.
+/// The cost of materials is counted here once; a delivery is never an expense of its own.
+model StockInternalUse {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  locationId        String    @map("location_id") @db.Uuid
+  /// null when the product was removed from the list later.
+  productId         String?   @map("product_id") @db.Uuid
+  movementId        String    @unique @map("movement_id") @db.Uuid
+  name              String
+  quantity          Int
+  /// null = the purchase price was not written then.
+  unitCostGrosze    Int?      @map("unit_cost_grosze")
+  currency          String?   @db.Char(3)
+  /// null = for everybody.
+  staffId           String?   @map("staff_id") @db.Uuid
+  createdByUserId   String?   @map("created_by_user_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  cancelledAt       DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  cancelledByUserId String?   @map("cancelled_by_user_id") @db.Uuid
+
+  location Location      @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  product  Product?      @relation(fields: [productId], references: [id], onDelete: SetNull)
+  movement StockMovement @relation(fields: [movementId], references: [id], onDelete: Cascade)
+  staff    StaffMember?  @relation(fields: [staffId], references: [id], onDelete: NoAction)
+
+  @@index([locationId, createdAt])
+  @@index([locationId, cancelledAt])
+  @@index([productId])
+  @@index([staffId])
+  @@map("stock_internal_use")
 }
 
 /// One local movement, addressed to the connection and warehouse at the time of sale.

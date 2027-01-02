@@ -152,6 +152,7 @@ GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers/uses.csv
 GET /v1/organizations/:orgId/locations/:locationId/legal-templates
 GET /v1/organizations/:orgId/locations/:locationId/products/:productId/stock-history
 GET /v1/organizations/:orgId/locations/:locationId/products/export.csv
+GET /v1/organizations/:orgId/locations/:locationId/products/internal-use
 GET /v1/organizations/:orgId/locations/:locationId/promo-codes
 GET /v1/organizations/:orgId/locations/:locationId/review-settings
 GET /v1/organizations/:orgId/locations/:locationId/reviews/export.csv
@@ -201,9 +202,11 @@ POST /v1/organizations/:orgId/locations/:locationId/gift-vouchers/:voucherId/use
 POST /v1/organizations/:orgId/locations/:locationId/notification-preview
 POST /v1/organizations/:orgId/locations/:locationId/photos
 POST /v1/organizations/:orgId/locations/:locationId/products
+POST /v1/organizations/:orgId/locations/:locationId/products/:productId/internal-use
 POST /v1/organizations/:orgId/locations/:locationId/products/:productId/restock
 POST /v1/organizations/:orgId/locations/:locationId/products/:productId/write-off
 POST /v1/organizations/:orgId/locations/:locationId/products/delivery
+POST /v1/organizations/:orgId/locations/:locationId/products/internal-use/:useId/cancel
 POST /v1/organizations/:orgId/locations/:locationId/products/stocktake
 POST /v1/organizations/:orgId/locations/:locationId/promo-codes
 POST /v1/organizations/:orgId/locations/:locationId/service-categories

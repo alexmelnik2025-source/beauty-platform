@@ -183,7 +183,7 @@ export const clientShopFlag = z
     'false = the shop for clients (the salon page, bookings, pickup, delivery) and the Market do not work in the salon’s country yet; selling at the salon works. Left out where they do',
   );
 
-const product = z.strictObject({
+export const productShape = z.strictObject({
   status: z.enum(['draft', 'active']).optional(),
   canPublishToMarket: z.boolean().optional(),
   baseStockMode: z
@@ -260,7 +260,7 @@ export const productListSchema = responseSchema(
   'ProductList',
   z.strictObject({
     clientShop: clientShopFlag,
-    products: z.array(product).describe('The salon’s products, sold ones first, then by name'),
+    products: z.array(productShape).describe('The salon’s products, sold ones first, then by name'),
     productVatPercent: z
       .number()
       .nullable()
@@ -278,6 +278,17 @@ export const productListSchema = responseSchema(
       .describe(
         'Task 461: pieces sold at the visits of the last 30 days, by product (for "Starczy na ~N dni"); products without sales are left out',
       ),
+    inWork30Days: z
+      .array(
+        z.strictObject({
+          productId: z.string(),
+          quantity: z.number().int().describe('Pieces taken for work'),
+        }),
+      )
+      .optional()
+      .describe(
+        'N70 "W pracy": pieces taken for work in the last 30 days and not taken back, by product; products with none are left out',
+      ),
     reserved: z
       .array(
         z.strictObject({
@@ -291,7 +302,7 @@ export const productListSchema = responseSchema(
   }),
 );
 
-export const productSchema = responseSchema('Product', product);
+export const productSchema = responseSchema('Product', productShape);
 
 export const visitProductSalesSchema = responseSchema(
   'VisitProductSales',
@@ -319,6 +330,8 @@ export const STOCK_MOVEMENT_KINDS = [
   'correction',
   'write_off',
   'stocktake',
+  'internal_use',
+  'internal_use_removed',
 ] as const;
 
 export const stockHistorySchema = responseSchema(
@@ -331,7 +344,7 @@ export const stockHistorySchema = responseSchema(
           kind: z
             .enum(STOCK_MOVEMENT_KINDS)
             .describe(
-              'sale — sold at a visit; sale_removed — a sale removed, pieces back; delivery — "Dostawa"; correction — the number written by hand; write_off — "Odpis" (task 443); stocktake — "Inwentaryzacja", the pieces counted on the shelf (task 456)',
+              'sale — sold at a visit; sale_removed — a sale removed, pieces back; delivery — "Dostawa"; correction — the number written by hand; write_off — "Odpis" (task 443); stocktake — "Inwentaryzacja", the pieces counted on the shelf (task 456); internal_use — "Do pracy", pieces taken for work; internal_use_removed — taken back (N70)',
             ),
           change: z.number().int().describe('Pieces added (+) or taken (−)'),
           quantityAfter: z
@@ -344,6 +357,14 @@ export const stockHistorySchema = responseSchema(
           time: z.string().describe('The time in the salon’s own time, HH:MM'),
           byName: z.string().nullable().describe('Who did it; null when unknown'),
           note: z.string().nullable().describe('Why — for a write-off (task 443); otherwise null'),
+          internalUse: z
+            .strictObject({
+              id: z.string(),
+              staffName: z.string().nullable().describe('For whom; null = for everybody'),
+              cancelled: z.boolean(),
+            })
+            .optional()
+            .describe('"Do pracy" (N70): only at internal_use; its id undoes it'),
         }),
       )
       .describe('Newest first, at most 100'),
@@ -366,7 +387,9 @@ export const stocktakeResultSchema = responseSchema(
       .describe(
         'Pieces more on the shelf than the salon had written (only products already counted)',
       ),
-    products: z.array(product).describe('The salon’s products after the count, as in the list'),
+    products: z
+      .array(productShape)
+      .describe('The salon’s products after the count, as in the list'),
   }),
 );
 
@@ -397,7 +420,7 @@ export const deliveryResultSchema = responseSchema(
   z.strictObject({
     products: z.number().int().describe('Products that got pieces'),
     pieces: z.number().int().describe('Pieces added in all'),
-    list: z.array(product).describe('The salon’s products after the delivery, as in the list'),
+    list: z.array(productShape).describe('The salon’s products after the delivery, as in the list'),
   }),
 );
 

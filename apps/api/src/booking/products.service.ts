@@ -44,7 +44,11 @@ import type {
 const MAX_STOCK = 100_000;
 
 /** Serialize single-product changes with sales, orders and visit reservations. */
-async function lockStock(tx: Prisma.TransactionClient, locationId: string, productId: string) {
+export async function lockStock(
+  tx: Prisma.TransactionClient,
+  locationId: string,
+  productId: string,
+) {
   const [product] = await tx.$queryRaw<Pick<Product, 'id' | 'stockQuantity'>[]>`
     SELECT id, stock_quantity AS "stockQuantity" FROM product
     WHERE id = ${productId}::uuid AND location_id = ${locationId}::uuid AND status = 'active'
@@ -54,7 +58,7 @@ async function lockStock(tx: Prisma.TransactionClient, locationId: string, produ
 }
 
 /** The pieces are there, but clients wait for them: the stock is right, the reservations must go. */
-const productReserved = () =>
+export const productReserved = () =>
   new AppException(
     HttpStatus.CONFLICT,
     'PRODUCT_RESERVED',
@@ -81,7 +85,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 const seesPurchasePrice = (m: MembershipContext) => m.role !== 'staff' || m.permissions.manageShop;
 
-const toProduct = (
+export const toProduct = (
   p: Product,
   shopLowStockAt: number | null,
   purchasePrice = true,
@@ -214,11 +218,12 @@ export class ProductsService {
       orderBy: [{ active: 'desc' }, { name: 'asc' }, { id: 'asc' }],
     });
     const seesPurchase = seesPurchasePrice(m);
-    const [manualStock, vat, sold, held, clientShop] = await Promise.all([
+    const [manualStock, vat, sold, inWork, held, clientShop] = await Promise.all([
       seesPurchase ? manualBaseStock(this.prisma, products) : null,
       // Of the owner's VAT settings only the rate, and only with the purchase prices it belongs to.
       seesPurchase ? vatHistory(this.prisma, locationId) : null,
       this.sold30Days(locationId),
+      this.inWork30Days(locationId),
       heldQuantities(
         this.prisma,
         products.map((p) => p.id),
@@ -243,10 +248,27 @@ export class ProductsService {
       sold30Days: [...sold]
         .map(([productId, quantity]) => ({ productId, quantity }))
         .sort((a, b) => a.productId.localeCompare(b.productId)),
+      inWork30Days: inWork,
       reserved: [...held]
         .map(([productId, quantity]) => ({ productId, quantity }))
         .sort((a, b) => a.productId.localeCompare(b.productId)),
     };
+  }
+
+  /** N70 "W pracy": pieces taken for work in the last 30 days and not taken back. */
+  private async inWork30Days(locationId: string) {
+    const rows = await this.prisma.stockInternalUse.groupBy({
+      by: ['productId'],
+      where: {
+        locationId,
+        productId: { not: null },
+        cancelledAt: null,
+        createdAt: { gte: new Date(Date.now() - 30 * DAY_MS) },
+      },
+      _sum: { quantity: true },
+      orderBy: { productId: 'asc' },
+    });
+    return rows.map((r) => ({ productId: r.productId!, quantity: r._sum.quantity ?? 0 }));
   }
 
   /** Task 461: how fast each product sells — pieces sold at the visits of the last 30 days, up to now. */
@@ -676,6 +698,11 @@ export class ProductsService {
           { archivedProductId: productId, archivedProduct: { locationId } },
         ],
       },
+      include: {
+        internalUse: {
+          select: { id: true, cancelledAt: true, staff: { select: { displayName: true } } },
+        },
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 100,
     });
@@ -700,6 +727,15 @@ export class ProductsService {
           time: local.time,
           byName: (r.createdByUserId && names.get(r.createdByUserId)) || null,
           note: r.note,
+          ...(r.internalUse
+            ? {
+                internalUse: {
+                  id: r.internalUse.id,
+                  staffName: r.internalUse.staff?.displayName ?? null,
+                  cancelled: r.internalUse.cancelledAt !== null,
+                },
+              }
+            : {}),
         };
       }),
     };

@@ -83,7 +83,7 @@ export async function registrationCountry(db: Prisma.TransactionClient, country?
   return country;
 }
 
-async function pricingSettings(db: Prisma.TransactionClient, locationId: string) {
+export async function pricingSettings(db: Prisma.TransactionClient, locationId: string) {
   const location = await db.location.findUniqueOrThrow({
     where: { id: locationId },
     select: { currency: true, country: true },

@@ -28,6 +28,8 @@ import { CustomersService } from './customers.service';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
 import { OutboxService } from './outbox.service';
+import { InternalUseController } from './internal-use.controller';
+import { InternalUseService } from './internal-use.service';
 import { ProductsController } from './products.controller';
 import { ProductsService } from './products.service';
 import { PublicBookingController } from './public-booking.controller';
@@ -72,6 +74,7 @@ import { RebookReminderService } from './rebook-reminder.service';
     AppointmentPhotosController,
     ResultPhotosController,
     RebookReminderController,
+    InternalUseController,
     ProductsController,
     CounterSalesController,
     StaffLeavingController,
@@ -95,6 +98,7 @@ import { RebookReminderService } from './rebook-reminder.service';
     ResultPhotosService,
     VisitPhotosService,
     RebookReminderService,
+    InternalUseService,
     ProductsService,
     CounterSalesService,
     StaffLeavingService,
