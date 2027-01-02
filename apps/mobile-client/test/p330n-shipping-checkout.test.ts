@@ -2,6 +2,7 @@ import { act, createElement, useEffect, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiError, ClientApi, type ShippingOrder } from '../src/api';
+import { ClientMarketContext } from '../src/clientMarket';
 import { DICTIONARIES } from '../src/i18n';
 import { basketParts } from '../src/locales/basketParts';
 import type { SellerOrder } from '../src/shop';
@@ -179,3 +180,34 @@ it('does not send an address after leaving during basket confirmation', async ()
   await act(async () => finish(true));
   expect(post).not.toHaveBeenCalled();
 });
+
+it.each(['PL', 'DE'])(
+  'prefills the saved Market address only for the checkout country (%s)',
+  async (country) => {
+    const api = client();
+    vi.spyOn(api, 'clientContact').mockResolvedValue(contact);
+    vi.spyOn(api, 'shippingOrders').mockResolvedValue({
+      orders: [{ ...address, name: contact.name } as ShippingOrder],
+    });
+    const saved = { ...address, street: 'Nowa 4', phone: '+48600200300' };
+    const market = {
+      selected: { country },
+      profile: { selection: { country, address: saved } },
+    } as unknown as React.ContextType<typeof ClientMarketContext>;
+    await act(async () =>
+      root.render(
+        createElement(
+          ClientMarketContext.Provider,
+          { value: market },
+          createElement(Basket, { api, signedIn: true }),
+        ),
+      ),
+    );
+    const street = country === 'PL' ? saved.street : address.street;
+    const toggle = [...buttons.keys()].find((key) => key.includes(street));
+    expect(toggle).toBeDefined();
+    act(() => buttons.get(toggle!)!());
+    expect(inputs.get(t.shipping.street)?.value).toBe(street);
+    if (country === 'PL') expect(inputs.get(t.book.phone)?.value).toBe('+48 600 200 300');
+  },
+);

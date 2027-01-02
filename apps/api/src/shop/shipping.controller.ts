@@ -108,6 +108,7 @@ export class PublicShippingController {
       body,
       { code: body.code, email: body.email },
       req.ip ?? 'unknown',
+      req.header('accept') === ticketMedia,
     );
   }
   @Get('shop/orders/:token')

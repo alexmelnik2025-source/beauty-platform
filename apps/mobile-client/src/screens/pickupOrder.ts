@@ -1,5 +1,5 @@
 import type { components, paths } from '@beauty/api-client';
-import type { StockItem } from './market/catalog';
+import { sellerKey, type StockItem } from './market/catalog';
 import { ApiError, type ShippingOrder } from '../api';
 import { API_URL } from '../config';
 import { parseInstant } from '../format';
@@ -15,7 +15,7 @@ export function pickupGroups(items: StockItem[]) {
     const offer = item.offers[0];
     if (!offer) continue;
     // The order API rejects mixing Market offer ids and salon product ids.
-    const key = JSON.stringify([offer.salon.slug, item.channel, item.country]);
+    const key = sellerKey(item);
     const group = groups.get(key) ?? [];
     group.push(item);
     groups.set(key, group);
@@ -220,7 +220,7 @@ export async function editPickup(
   return result;
 }
 
-// Keep verified guest credentials in memory only. The public status view hides contact fields.
+// Preserve private ticket fields when the public status view omits them.
 export async function refreshGuest(order: Ticket, signal: AbortSignal) {
   if (!order.statusToken) return order;
   const latest = await request<ShippingOrder>(
@@ -236,6 +236,10 @@ export async function refreshGuest(order: Ticket, signal: AbortSignal) {
   const result = {
     ...order,
     status: latest.status,
+    carrier: latest.carrier ?? order.carrier,
+    trackingNumber: latest.trackingNumber ?? order.trackingNumber,
+    deliveredAt: latest.deliveredAt ?? order.deliveredAt,
+    cancelledAt: latest.cancelledAt ?? order.cancelledAt,
     pickupAt: latest.pickupAt ?? order.pickupAt,
     pickupTimezone: latest.pickupTimezone ?? order.pickupTimezone,
   };

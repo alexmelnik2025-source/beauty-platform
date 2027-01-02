@@ -19,6 +19,7 @@ import {
   editPickup,
   type Ticket,
 } from './pickupOrder';
+import { guestOrders, rememberGuestOrder } from './market/guestMarket';
 import { pickupMessage, pickupWords } from './pickupWords';
 import { isActive, orderCode, orderStages, orderWords, statusText } from './orderWords';
 import { marketWords, productCount } from './marketWords';
@@ -98,6 +99,7 @@ export function useMarketOrders(signedIn: boolean, t: Dictionary) {
         ),
       );
       setRows(guests.current);
+      void guestOrders.save(guests.current);
     } catch (e) {
       if (!request.signal.aborted) setFailure(orderError(e, t));
     } finally {
@@ -109,16 +111,30 @@ export function useMarketOrders(signedIn: boolean, t: Dictionary) {
   }
   useEffect(() => {
     freshUntil.current = 0;
-    if (signedIn) guests.current = [];
-    else invalidateOrders();
+    let live = true;
+    if (signedIn) {
+      guests.current = [];
+      void guestOrders.save([]);
+    } else invalidateOrders();
     setRows(guests.current);
     setLoading(signedIn);
     setFailure('');
-    void refresh();
+    if (signedIn) void refresh();
+    else {
+      void guestOrders.load().then((saved) => {
+        if (!live) return;
+        // A checkout may have completed while the secure store was opening.
+        const known = new Set(guests.current.map((row) => row.id));
+        guests.current = [...guests.current, ...saved.filter((row) => !known.has(row.id))];
+        setRows(guests.current);
+        void refresh();
+      });
+    }
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') void refresh();
     });
     return () => {
+      live = false;
       active.current?.abort();
       sub.remove();
     };
@@ -130,7 +146,10 @@ export function useMarketOrders(signedIn: boolean, t: Dictionary) {
     setLoading(false);
     setFailure('');
     const upsert = (old: Ticket[]) => [order, ...old.filter((o) => o.id !== order.id)];
-    if (!signedIn) guests.current = upsert(guests.current);
+    if (!signedIn) {
+      guests.current = upsert(guests.current);
+      void rememberGuestOrder(order);
+    }
     setRows(upsert);
   }
   return {

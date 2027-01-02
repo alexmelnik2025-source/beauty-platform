@@ -81,6 +81,16 @@ test('guest orders refresh independently and recover a lost cancellation', async
     await expect(page.getByText('Anulowane', { exact: true })).toBeVisible();
     await expect(button(orderWords.pl.cancel)).toHaveCount(0);
     expect(cancellations).toBe(1);
+
+    // Reopen the app with no account. A failed status read must not lose the other receipt.
+    expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('abcd000');
+    await page.reload();
+    await page.getByRole('tab', { name: t.navigation.market, exact: true }).click();
+    await button(visitCopy.pl.ordersTab + ' (1)').click();
+    await expect(page.getByText('Anulowane', { exact: true })).toBeVisible();
+    await expect(page.getByText(orderWords.pl.preparing, { exact: true })).toBeVisible();
+    expect(created).toBe(2);
+    expect(cancellations).toBe(1);
   } finally {
     app.server.close();
   }

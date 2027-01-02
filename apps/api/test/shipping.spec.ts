@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clientLogin } from './market-fixture';
+import { ticketMedia } from '../src/shop/shipping.schemas';
 import { publishMarket, suspendMarket } from './country-fixture';
 import { ShippingMail } from '../src/shop/shipping-mail';
 import { registeredResponseSchema } from '../src/common/openapi';
@@ -86,6 +88,44 @@ const change = (id: string, data: object) =>
     .post(base + '/shop/orders/' + id + '/status')
     .set(owner.auth)
     .send(data);
+
+it('links a guest delivery only to its verified email and expires public access independently', async () => {
+  const input = await guest();
+  const place = () =>
+    ctx
+      .http()
+      .post(checkout)
+      .set('accept', ticketMedia)
+      .set('Idempotency-Key', 'guest-delivery')
+      .send(input);
+  const { body } = await place().expect(201);
+  expect(body.statusToken).toMatch(/^[a-f0-9]{64}$/);
+  expect(body.editToken).toBeUndefined();
+  expect((await place().expect(201)).body).toEqual(body);
+  const path = '/v1/public/shop/orders/' + body.statusToken;
+  const status = (await ctx.http().get(path).expect(200)).body;
+  expect(status).toMatchObject({ id: body.id, street: null, phone: null, email: null });
+  expect(status.statusToken).toBeUndefined();
+  const buyer = await clientLogin(ctx, email);
+  const other = await clientLogin(ctx, 'other@example.org');
+  const orders = '/v1/client/shop/orders';
+  const grouped = '/v1/client/market/orders';
+  await ctx.http().get(orders).expect(401);
+  for (const url of [orders, grouped]) {
+    expect((await ctx.http().get(url).set(other).expect(200)).body.orders).toEqual([]);
+  }
+  await ctx.prisma.shopOrder.update({
+    where: { id: body.id },
+    data: { createdAt: new Date(Date.now() - 30 * 86_400_000) },
+  });
+  await ctx.http().get(path).expect(404);
+  const mine = (await ctx.http().get(orders).set(buyer).expect(200)).body.orders;
+  expect(mine).toMatchObject([{ id: body.id, street: address.street }]);
+  expect(mine[0].statusToken).toBeUndefined();
+  expect((await ctx.http().get(grouped).set(buyer).expect(200)).body.orders).toMatchObject([
+    { parts: [{ id: body.id }] },
+  ]);
+});
 
 it('backfills legacy prices from the original order without guessing its origin', async () => {
   const migration = readFileSync(

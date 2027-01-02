@@ -43,7 +43,7 @@ import { visitCopy } from '../locales/visitCopy';
 import type { Ticket } from './pickupOrder';
 import { ShippingCheckout } from './ShippingCheckout';
 import { useProductLock } from './VisitProductsCard';
-import { cardId } from './market/catalog';
+import { cardId, sellerKey } from './market/catalog';
 import { isSoldOut, previousPrice, type BasketRow, type FreshStock } from './market/basketStock';
 import { useBasketStock } from './market/useBasketStock';
 import { BasketFooter } from './market/BasketFooter';
@@ -78,6 +78,8 @@ type CartProps = {
   locale: Locale;
   t: Dictionary;
   initialCourier?: string;
+  couriers?: Set<string>;
+  onCourier?: (key: string, value: boolean) => void;
   onChange: (basket: Basket) => void;
   onFresh?: (fresh: FreshStock) => void;
   onChooseCountry?: () => void;
@@ -124,11 +126,14 @@ export function CartPickup(props: CartProps) {
     Boolean,
   );
   const merging = !!shared?.merging;
+  const delivering = (key: string, group: BasketRow[]) =>
+    props.couriers?.has(key) ?? props.initialCourier === group[0]?.offers[0]?.salon.slug;
   // A guest orders at one salon with a code from an e-mail; several at once need an account.
   const several = props.signedIn
     ? []
     : Array.from(groups).filter(
-        ([, group]) =>
+        ([key, group]) =>
+          !delivering(key, group) &&
           group.every(sharedOffer) &&
           !stock.buyer.hold(group[0]!.country) &&
           !stock.buyer.foreign(group[0]!.country) &&
@@ -142,7 +147,8 @@ export function CartPickup(props: CartProps) {
   if (several.length < 2) several.length = 0;
   const together = new Set(several.map(([key]) => key));
   const separate = Array.from(groups).filter(
-    ([key, group]) => !together.has(key) && !(merging && group.every(sharedOffer)),
+    ([key, group]) =>
+      !together.has(key) && !(merging && !delivering(key, group) && group.every(sharedOffer)),
   );
   const snapshot = shared?.basket;
   const server =
@@ -170,7 +176,11 @@ export function CartPickup(props: CartProps) {
   const retry =
     shared?.failure?.retry ??
     (shared && !server && !shared.busy ? () => void shared.actions.load() : undefined);
-  const waiting = merging ? items.filter((row) => basket.has(row.id) && sharedOffer(row)) : [];
+  const waiting = merging
+    ? items.filter(
+        (row) => basket.has(row.id) && sharedOffer(row) && !props.couriers?.has(sellerKey(row)),
+      )
+    : [];
   const accepted = shared?.order;
   const showForm = signingIn && !props.signedIn && !!props.onSignedIn;
   const busy = lock.busy || !!shared?.ordering;
@@ -548,7 +558,10 @@ function Seller(
   );
   const order = useMemo(() => sellerOrder(group, basket), [group, basket]);
   const { salon } = order.offer;
-  const [delivery, setDelivery] = useState(props.initialCourier === salon.slug);
+  const key = sellerKey(group[0]!);
+  const [delivery, setDelivery] = useState(
+    props.couriers?.has(key) ?? props.initialCourier === salon.slug,
+  );
   const [openedCourier, setOpenedCourier] = useState(delivery);
   const soldOut = group.some(isSoldOut);
   const [changed, setChanged] = useState(false);
@@ -637,6 +650,7 @@ function Seller(
               style={[styles.tab, !enlarged && { flex: 1 }, delivery === value && styles.active]}
               onPress={() => {
                 setDelivery(value);
+                props.onCourier?.(key, value);
                 if (value) setOpenedCourier(true);
               }}
             >

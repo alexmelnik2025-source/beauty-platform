@@ -109,9 +109,11 @@ function checkExpectation(path: string, expected: string | undefined, actual: st
 /** What an order without a client's name is called. */
 export const orderNumber = (id: string) => '#' + id.slice(0, 8).toUpperCase();
 
-/** Also what this confirmed e-mail collected as a guest. */
+const STATUS_LINK_MS = 30 * 86_400_000;
+
+/** Both guest checkout methods verify the same normalized email as client sign-in. */
 export const owned = (personId: string, email: string): Prisma.ShopOrderWhereInput => ({
-  OR: [{ personId }, { personId: null, pickupAt: { not: null }, email }],
+  OR: [{ personId }, { personId: null, email }],
 });
 
 export function ticket(order: Order) {
@@ -378,7 +380,7 @@ export class ShippingService {
         ...ticket(order),
         ...('code' in identity
           ? {
-              editToken: this.digest('guest-pickup:' + order.id),
+              ...(order.pickupAt && { editToken: this.digest('guest-pickup:' + order.id) }),
               statusToken: this.token(order.id),
             }
           : {}),
@@ -428,7 +430,10 @@ export class ShippingService {
   }
   async status(token: string) {
     const order = await this.db.shopOrder.findUnique({
-      where: { tokenHash: hashToken(token) },
+      where: {
+        tokenHash: hashToken(token),
+        createdAt: { gt: new Date(Date.now() - STATUS_LINK_MS) },
+      },
       include: orderRows,
     });
     if (!order) throw notFound('Order');

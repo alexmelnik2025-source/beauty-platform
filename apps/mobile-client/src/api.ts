@@ -982,13 +982,10 @@ export class ClientApi {
     const path = `/locations/${encodeURIComponent(slug)}/shop/orders`;
     const headers = { 'idempotency-key': key };
     return guest
-      ? this.call<ShippingOrder>(
-          'POST',
-          '/v1/public' + path,
-          { ...body, ...guest },
-          undefined,
-          headers,
-        )
+      ? this.call<ShippingOrder>('POST', '/v1/public' + path, { ...body, ...guest }, undefined, {
+          ...headers,
+          accept: 'application/vnd.beauty.ticket+json',
+        })
       : this.authed<ShippingOrder>('POST', '/v1/client' + path, body, headers);
   }
 

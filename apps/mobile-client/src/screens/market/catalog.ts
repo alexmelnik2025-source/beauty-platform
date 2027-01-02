@@ -9,6 +9,11 @@ export type StockItem = ShopProduct & {
 };
 export type Channel = 'salon' | 'market';
 
+// The pickup and courier choices apply to one salon, channel and country.
+export function sellerKey(row: StockItem) {
+  return JSON.stringify([row.offers[0]!.salon.slug, row.channel, row.country]);
+}
+
 export function offerRows(card: ShopProduct, country?: string): StockItem[] {
   return card.offers.map((offer) => ({
     ...card,
