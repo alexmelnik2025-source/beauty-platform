@@ -67,6 +67,7 @@ vi.mock('../src/screens/HomeScreen', () => ({ HomeScreen: () => null }));
 vi.mock('../src/screens/home/HomeVisit', () => ({ HomeVisit: () => null }));
 vi.mock('../src/screens/VisitsScreen', () => ({ VisitsScreen: vi.fn(() => null) }));
 vi.mock('../src/screens/SalonScreen', () => ({ SalonScreen: vi.fn(() => null) }));
+vi.mock('../src/screens/SpecialistScreen', () => ({ SpecialistScreen: vi.fn(() => null) }));
 vi.mock('../src/screens/CatalogScreen', () => ({ CatalogScreen: () => null }));
 vi.mock('../src/screens/ShopScreen', () => ({ ShopScreen: () => null }));
 vi.mock('../src/screens/OpenBooking', () => ({ OpenBooking: () => null }));

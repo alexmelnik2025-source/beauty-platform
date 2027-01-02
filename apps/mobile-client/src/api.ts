@@ -105,6 +105,7 @@ export type MarketChoice = NonNullable<MarketProfile['selection']>;
 export type MarketCountry = MarketProfile['countries'][number];
 /** What a promo code makes of the price of a held time (services only). */
 export type PromoQuote = components['schemas']['PromoQuote'];
+export type SpecialistPage = components['schemas']['SpecialistPage'];
 export type NearestTime = components['schemas']['PublicNearestTime'];
 export type TimeAlternatives = components['schemas']['TimeAlternatives'];
 export type ShopList = components['schemas']['PublicShopList'];
@@ -162,6 +163,19 @@ export const PAGE_SIZE = 20;
 export function bookingUrl(webUrl: string, locale: Locale, slug: string): string {
   return `${webUrl.replace(/\/+$/, '')}/${locale}/b/${encodeURIComponent(slug)}`;
 }
+/** The link a specialist gives out: their page on the website, which the app opens as its own. */
+export function specialistUrl(
+  webUrl: string,
+  locale: Locale,
+  slug: string,
+  who: { handle: string; staffId: string },
+): string {
+  // These two addresses belong to the salon's own pages.
+  const end = who.handle && !SALON_PAGES.includes(who.handle) ? who.handle : who.staffId;
+  return `${bookingUrl(webUrl, locale, slug)}/${encodeURIComponent(end)}`;
+}
+export const SALON_PAGES = ['privacy', 'regulamin'];
+
 /** The local date YYYY-MM-DD `days` days after `date` (calendar days, no time zone). */
 export function addDays(date: string, days: number): string {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];
@@ -1201,6 +1215,17 @@ export class ClientApi {
   freeToday(slug: string, options?: PublicReadOptions): Promise<PublicFreeToday> {
     return this.cachedPublic<PublicFreeToday>(
       `/v1/public/locations/${encodeURIComponent(slug)}/free-today`,
+      options,
+    );
+  }
+
+  /**
+   * A specialist's own page. `who` is the end of their link, an earlier one or their id: whoever
+   * left still has a page that names the others.
+   */
+  specialist(slug: string, who: string, options?: PublicReadOptions): Promise<SpecialistPage> {
+    return this.cachedPublic<SpecialistPage>(
+      `/v1/public/locations/${encodeURIComponent(slug)}/specialists/${encodeURIComponent(who)}`,
       options,
     );
   }

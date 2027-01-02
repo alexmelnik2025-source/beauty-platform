@@ -69,6 +69,7 @@ import { QrView } from '../QrView';
 import type { BookingPreset } from '../booking';
 import { shareMessage, shareSalon } from '../share';
 import { shareTools } from './shareTools';
+import { specialistWords } from './specialistWords';
 import { NearestTime } from './NearestTime';
 import { useSalonDistance } from './SalonDistance';
 import { NearbySalons } from './NearbySalons';
@@ -110,6 +111,8 @@ export function SalonScreen(props: {
   onFavoriteChanged: () => void;
   /** Task 401: a salon from "Inne salony w pobliżu" was tapped. */
   onOpenSalon: (salon: DirectorySalon) => void;
+  /** "Zobacz profil": the specialist's own page. */
+  onOpenSpecialist?: (who: string, name: string) => void;
   /** Task 402: the salon's page opened — for "Ostatnio oglądane". */
   onViewed?: (salon: { slug: string; name: string }) => void;
 }) {
@@ -736,6 +739,14 @@ export function SalonScreen(props: {
                         />
                       ) : null}
                     </View>
+                    {props.onOpenSpecialist ? (
+                      <Button
+                        kind="link"
+                        label={`${specialistWords[locale].open} ›`}
+                        a11yLabel={`${specialistWords[locale].open}: ${m.displayName}`}
+                        onPress={() => props.onOpenSpecialist?.(m.id, m.displayName)}
+                      />
+                    ) : null}
                     <StaffPortfolio staff={m} t={t.salon} />
                   </View>
                 );
