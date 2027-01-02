@@ -773,6 +773,122 @@ describe('"Zamówienia do Base" (task Q4, part 5)', () => {
     expect(ordersInBase).toHaveLength(1);
   });
 
+  it.each(['sent', 'lost', 'local'])(
+    'counts a handed reservation once (%s order, N66)',
+    async (state) => {
+      const visit = await book(10);
+      const [reservation] = await putAside(visit.token, pomadeId, 2);
+      if (state !== 'local') {
+        await turnOn({ enabled: true, newStatusId: '502', handedStatusId: '503' }).expect(200);
+        loseAnswer = state === 'lost';
+        await push();
+        loseAnswer = false;
+      }
+      const startAt = new Date(Date.now() - 2 * 60 * 60_000);
+      const endAt = new Date(+startAt + 30 * 60_000);
+      await ctx.prisma.appointment.update({
+        where: { id: visit.id },
+        data: { startAt, endAt, blockedUntil: endAt, status: 'completed' },
+      });
+      await ctx
+        .http()
+        .post(`${base}/appointments/${visit.id}/reservations/${reservation!.id}/hand-over`)
+        .set(owner.auth)
+        .expect(200);
+      listed = {
+        '9001': { id: 9001, prices: { '105': 65 }, stock: { bl_201: state === 'local' ? 5 : 3 } },
+      };
+      const run = await ctx
+        .http()
+        .post(integrations + '/sync')
+        .set(owner.auth)
+        .expect(200);
+      expect(run.body.errorCode).toBeNull();
+      expect(
+        (await ctx.prisma.product.findUniqueOrThrow({ where: { id: pomadeId } })).stockQuantity,
+      ).toBe(3);
+      expect(await ctx.prisma.baseStockOutbox.findMany()).toMatchObject([
+        {
+          reservationId: reservation!.id,
+          target: state === 'local' ? 3 : null,
+          confirmedAt: state === 'local' ? null : expect.any(Date),
+        },
+      ]);
+      expect(methods()).not.toContain('updateInventoryProductsStock');
+    },
+  );
+
+  it('keeps the pieces of a handed order that was taken back at the visit (N66, N69)', async () => {
+    await turnOn({ enabled: true, newStatusId: '502', handedStatusId: '503' }).expect(200);
+    const visit = await book(10);
+    const [reservation] = await putAside(visit.token, pomadeId, 2);
+    await push();
+    const startAt = new Date(Date.now() - 2 * 60 * 60_000);
+    const endAt = new Date(+startAt + 30 * 60_000);
+    await ctx.prisma.appointment.update({
+      where: { id: visit.id },
+      data: { startAt, endAt, blockedUntil: endAt, status: 'completed' },
+    });
+    const path = `${base}/appointments/${visit.id}`;
+    const handOver = () =>
+      ctx
+        .http()
+        .post(`${path}/reservations/${reservation!.id}/hand-over`)
+        .set(owner.auth)
+        .expect(200);
+    await handOver();
+    await push();
+    const where = { id: reservation!.id };
+    const { saleId } = await ctx.prisma.productReservation.findUniqueOrThrow({ where });
+    await ctx.http().delete(`${path}/products/${saleId}`).set(owner.auth).expect(200);
+    expect(await ctx.prisma.productReservation.findUniqueOrThrow({ where })).toMatchObject({
+      status: 'reserved',
+      baseOrderState: 'handed',
+    });
+    // Base took the two pieces when the order was made and still counts them as gone.
+    listed = { '9001': { id: 9001, prices: { '105': 65 }, stock: { bl_201: 3 } } };
+    const synced = async () => {
+      await ctx.prisma.shopIntegration.updateMany({ data: { lastSyncAt: null } });
+      const run = await ctx
+        .http()
+        .post(integrations + '/sync')
+        .set(owner.auth)
+        .expect(200);
+      expect(run.body.errorCode).toBeNull();
+      expect(await ctx.prisma.baseStockOutbox.count({ where: { confirmedAt: null } })).toBe(0);
+      return (await ctx.prisma.product.findUniqueOrThrow({ where: { id: pomadeId } }))
+        .stockQuantity;
+    };
+    expect(await synced()).toBe(5);
+    await handOver();
+    expect(await synced()).toBe(3);
+    expect(methods()).not.toContain('updateInventoryProductsStock');
+  });
+
+  it('adds open orders only to physical stock, never to the Base write (N66)', async () => {
+    await turnOn({ enabled: true, newStatusId: '502' }).expect(200);
+    await putAside((await book(10)).token, pomadeId, 2);
+    await push();
+    await ctx
+      .http()
+      .post(`${base}/products/${pomadeId}/write-off`)
+      .set(owner.auth)
+      .send({ quantity: 1 })
+      .expect(200);
+    listed = { '9001': { id: 9001, prices: { '105': 65 }, stock: { bl_201: 3 } } };
+    await ctx
+      .http()
+      .post(integrations + '/sync')
+      .set(owner.auth)
+      .expect(200);
+    expect(
+      (await ctx.prisma.product.findUniqueOrThrow({ where: { id: pomadeId } })).stockQuantity,
+    ).toBe(4);
+    expect(await ctx.prisma.baseStockOutbox.findMany()).toMatchObject([
+      { baseBefore: 3, target: 2, confirmedAt: null },
+    ]);
+  });
+
   it('the stock read from Base keeps the pieces of our open orders, which Base already took off', async () => {
     await turnOn({ enabled: true, newStatusId: '502', handedStatusId: '503' }).expect(200);
     const visit = await book(10);

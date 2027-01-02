@@ -29,6 +29,7 @@ import type {
   ConnectBaseInput,
   ImportBaseInput,
 } from './integrations.schemas';
+import { confirmStock, prepareStock, stockInputs, stockPlan } from './base-stock';
 import { BaseOrdersService } from './base-orders.service';
 import { MAX_PRICE } from './feed-parser';
 import { SecretBox } from './secret-box';
@@ -112,39 +113,6 @@ const toGrosze = (price: number | undefined): number | null =>
 const toStock = (stock: Record<string, number>, warehouseId: string): number =>
   Math.min(100_000, Math.max(0, Math.floor(stock[warehouseId] ?? 0)));
 
-/**
- * Pieces of each product (by `externalRef`) that Base already took off its own stock for our
- * orders still open there (task Q4 part 5: a product put aside for a visit becomes an order in
- * Base, and Base lowers its stock at once). Our stock counts the pieces physically in the salon,
- * including those put aside, and clients see `stock − put aside`; so these pieces are added back
- * to the stock read from Base — otherwise they would be taken off twice until the visit.
- */
-async function inOpenBaseOrders(
-  prisma: PrismaService,
-  locationId: string,
-  prefix: string,
-): Promise<Map<string, number>> {
-  const rows = await prisma.productReservation.findMany({
-    where: {
-      // Still waiting here too: a piece handed over is already off our stock (the sale).
-      status: 'reserved',
-      baseOrderId: { not: null },
-      baseOrderState: 'reserved',
-      product: { locationId, externalRef: { startsWith: prefix } },
-    },
-    select: { quantity: true, product: { select: { externalRef: true } } },
-  });
-  const pieces = new Map<string, number>();
-  for (const r of rows) {
-    const ref = r.product?.externalRef;
-    if (ref) pieces.set(ref, (pieces.get(ref) ?? 0) + r.quantity);
-  }
-  return pieces;
-}
-
-/** Stock read from Base plus the pieces of our open orders in it (see `inOpenBaseOrders`). */
-const withOpenOrders = (stock: number, inOrders = 0): number => Math.min(100_000, stock + inOrders);
-
 type Configured = ShopIntegration & {
   inventoryId: string;
   priceGroupId: string;
@@ -189,9 +157,19 @@ export class ShopIntegrationsService {
     // Validation waits for Base. A concurrent connect or disconnect must win over a late reply.
     const data = { tokenCiphertext: this.box.seal(input.token), tokenHint: input.token.slice(-4) };
     const [integration] = previous
-      ? await this.prisma.shopIntegration.updateManyAndReturn({
-          where: { id: previous.id, tokenCiphertext: previous.tokenCiphertext },
-          data,
+      ? await this.prisma.$transaction(async (tx) => {
+          const updated = await tx.shopIntegration.updateManyAndReturn({
+            where: { id: previous.id, tokenCiphertext: previous.tokenCiphertext },
+            data,
+          });
+          // Different accounts can have identical inventory and product numbers.
+          if (updated.length && this.box.open(previous.tokenCiphertext) !== input.token) {
+            await tx.baseStockOutbox.updateMany({
+              where: { integrationId: previous.id, confirmedAt: null },
+              data: { integrationId: null },
+            });
+          }
+          return updated;
         })
       : await this.prisma.shopIntegration.createManyAndReturn({
           data: { locationId, provider: 'base', createdByUserId: userId, ...data },
@@ -325,7 +303,12 @@ export class ShopIntegrationsService {
   // never send the old token on to the next page after a disconnect.
   private async ensureConnected(integration: Configured) {
     const current = await this.prisma.shopIntegration.findFirst({
-      where: { id: integration.id, tokenCiphertext: integration.tokenCiphertext },
+      where: {
+        id: integration.id,
+        tokenCiphertext: integration.tokenCiphertext,
+        inventoryId: integration.inventoryId,
+        warehouseId: integration.warehouseId,
+      },
       select: { id: true },
     });
     if (!current) throw notConnected();
@@ -400,7 +383,12 @@ export class ShopIntegrationsService {
     });
     try {
       const result = await importRun.run(
-        { runId: run.id, tokenCiphertext: integration.tokenCiphertext },
+        {
+          runId: run.id,
+          tokenCiphertext: integration.tokenCiphertext,
+          warehouseId: integration.warehouseId,
+          inventoryId: integration.inventoryId,
+        },
         () => this.importItems(userId, locationId, integration, input),
       );
       await this.finish(run.id, {
@@ -428,9 +416,9 @@ export class ShopIntegrationsService {
           in: input.items.map((item) => baseRef(integration.inventoryId, item.externalId)),
         },
       },
-      select: { id: true, stockQuantity: true },
+      select: { id: true, ...stockInputs },
     });
-    const stockBefore = new Map(before.map((p) => [p.id, p.stockQuantity]));
+    const stockBefore = new Map(before.map((p) => [p.id, p]));
     const currency = await this.priceCurrency(token, integration);
     // No usable market in the whole salon: one error before anything is written or reviewed.
     await productMarket(this.prisma, locationId, null, currency);
@@ -451,12 +439,6 @@ export class ShopIntegrationsService {
     const makers = data.some((d) => d.manufacturerId)
       ? await this.base.manufacturers(token)
       : new Map<string, string>();
-
-    const inOrders = await inOpenBaseOrders(
-      this.prisma,
-      locationId,
-      `base:${integration.inventoryId}:`,
-    );
 
     const result: BaseImportResultResponse = {
       created: 0,
@@ -498,15 +480,17 @@ export class ShopIntegrationsService {
           ean: product.ean,
           description: plainText(product.description, 2000),
           priceGrosze,
-          stockQuantity: withOpenOrders(
-            toStock(product.stock, integration.warehouseId),
-            inOrders.get(externalRef),
-          ),
+          stockQuantity: toStock(product.stock, integration.warehouseId),
           inSalonShop: item.inSalonShop,
           online: item.online,
           source: 'Base',
         },
-        { integrationId: integration.id, stockBefore },
+        {
+          id: integration.id,
+          warehouseId: integration.warehouseId,
+          stockBefore,
+          writesEnabled: this.base.stockWritesEnabled,
+        },
       ).catch(productConflict);
       if (typeof outcome === 'string') {
         result.skipped.push({ externalId: item.externalId, reason: outcome });
@@ -524,7 +508,12 @@ export class ShopIntegrationsService {
     await this.ensureConnected(integration);
     result.photosAdded = await attachImportedPhotos(this.prisma, locationId, pictures);
     const updated = await this.prisma.shopIntegration.updateMany({
-      where: { id: integration.id, tokenCiphertext: integration.tokenCiphertext },
+      where: {
+        id: integration.id,
+        tokenCiphertext: integration.tokenCiphertext,
+        inventoryId: integration.inventoryId,
+        warehouseId: integration.warehouseId,
+      },
       data: { lastImportAt: new Date() },
     });
     if (!updated.count) throw notConnected();
@@ -745,11 +734,10 @@ export class ShopIntegrationsService {
           id: true,
           externalRef: true,
           name: true,
-          stockQuantity: true,
+          ...stockInputs,
         },
       });
       const currency = await this.priceCurrency(token, integration);
-      const inOrders = await inOpenBaseOrders(this.prisma, integration.locationId, prefix);
       const catalogue = await this.readCatalogue(
         integration,
         token,
@@ -762,18 +750,15 @@ export class ShopIntegrationsService {
         if (!found && !catalogue.missing.has(id)) continue;
         checked += 1;
         const price = found ? toGrosze(found.prices[integration.priceGroupId]) : null;
-        const stock = found
-          ? withOpenOrders(
-              toStock(found.stock, integration.warehouseId),
-              inOrders.get(product.externalRef ?? ''),
-            )
-          : 0;
+        const remote = found ? toStock(found.stock, integration.warehouseId) : null;
         if (!found) missing += 1;
         // The network round trip may have taken minutes. Compare with the
         // latest salon values under the same row lock as manual corrections.
         const write = this.prisma.$transaction(async (tx) => {
           await lockConnection(tx, integration.id, {
             runId: run.id,
+            warehouseId: integration.warehouseId,
+            inventoryId: integration.inventoryId,
             tokenCiphertext: integration.tokenCiphertext,
           });
           await tx.$queryRaw`SELECT id FROM product WHERE id = ${product.id}::uuid FOR UPDATE`;
@@ -782,6 +767,10 @@ export class ShopIntegrationsService {
               id: product.id,
               locationId: integration.locationId,
               externalRef: product.externalRef,
+            },
+            include: {
+              reservations: stockInputs.reservations,
+              baseStockOutbox: stockInputs.baseStockOutbox,
             },
           });
           if (!current) return false;
@@ -800,25 +789,43 @@ export class ShopIntegrationsService {
             if (review === 'blocked') return false;
           }
           const managed = await offerFields(tx, current);
+          const plan = found
+            ? stockPlan(product, current, integration, remote, this.base.stockWritesEnabled)
+            : {
+                stock: current.stockQuantity === product.stockQuantity ? 0 : current.stockQuantity,
+              };
+          const stock = plan.stock;
           const regular = current.priceAfterPromotionGrosze ?? current.priceGrosze;
           const changes = {
             ...(price !== null && price !== regular ? { priceGrosze: price } : {}),
-            ...(current.stockQuantity === product.stockQuantity && stock !== current.stockQuantity
-              ? { stockQuantity: stock }
-              : {}),
+            ...(stock !== current.stockQuantity ? { stockQuantity: stock } : {}),
           };
           const data = managed.forProduct(changes);
-          if (!Object.keys(data).length) return false;
+          const delivery = await prepareStock(tx, plan, remote, this.base.stockWritesEnabled);
+          if (!Object.keys(data).length) return { changed: false, delivery };
           if (data.priceGrosze !== undefined || data.priceAfterPromotionGrosze !== undefined)
             await sellerMarket(tx, integration.locationId, current, currency);
           await tx.product.update({ where: { id: product.id }, data });
           await managed.record(product.id, changes);
           if (data.stockQuantity !== undefined)
             await stockMoved(tx, product.id, current.stockQuantity, stock, userId, 'Base');
-          return true;
+          return { changed: true, delivery };
         });
         const outcome = await write.catch(productConflict);
-        if (outcome === true) changed += 1;
+        if (typeof outcome === 'object') {
+          if (outcome.changed) changed += 1;
+          if (outcome.delivery && found) {
+            await this.ensureConnected(integration);
+            await this.base.setStock(
+              token,
+              integration.inventoryId,
+              found.id,
+              integration.warehouseId,
+              outcome.delivery.target,
+            );
+            await confirmStock(this.prisma, outcome.delivery.movementIds);
+          }
+        }
         if (outcome === 'OTHER_MARKET') otherMarket.push(product.name);
       }
       const skipped = otherMarket.length

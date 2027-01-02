@@ -626,6 +626,11 @@ it('zeros a product removed from Base after a write-off and records only the rem
 });
 
 describe.each(['Base', 'IMP1'] as const)('%s stock ownership', (source) => {
+  // Base has not been told about the salon's own movements, so its count is corrected by them
+  // (N66). A file is the count itself.
+  const counted = (count: number, movements: number) =>
+    source === 'Base' ? count + movements : count;
+
   async function start() {
     if (source === 'IMP1') {
       const reload = async (stock: number, price = 90) => {
@@ -707,7 +712,7 @@ describe.each(['Base', 'IMP1'] as const)('%s stock ownership', (source) => {
         .expect(200);
     await save(11);
     await reload(8);
-    expect(await offer()).toMatchObject({ name: 'Local clay', stockQuantity: 8 });
+    expect(await offer()).toMatchObject({ name: 'Local clay', stockQuantity: counted(8, 1) });
     await save(7);
     await ctx
       .http()
@@ -737,7 +742,7 @@ describe.each(['Base', 'IMP1'] as const)('%s stock ownership', (source) => {
     expect(await offer()).toMatchObject({ stockQuantity: 13 });
     await reload(6, 75);
     await reload(4, 80);
-    expect(await offer()).toMatchObject({ id, stockQuantity: 4, priceGrosze: 7500 });
+    expect(await offer()).toMatchObject({ id, stockQuantity: counted(4, 3), priceGrosze: 7500 });
   });
 
   it('continues updating after a sale at a visit and after returning the pieces by removing the sale', async () => {
@@ -775,13 +780,13 @@ describe.each(['Base', 'IMP1'] as const)('%s stock ownership', (source) => {
       .expect(201);
     expect(await offer()).toMatchObject({ stockQuantity: 8 });
     await reload(6);
-    expect(await offer()).toMatchObject({ stockQuantity: 6 });
+    expect(await offer()).toMatchObject({ stockQuantity: counted(6, -2) });
     await ctx
       .http()
       .delete(url + '/' + body.sales[0].id)
       .set(owner.auth)
       .expect(200);
-    expect(await offer()).toMatchObject({ stockQuantity: 8 });
+    expect(await offer()).toMatchObject({ stockQuantity: counted(8, -2) });
     await reload(4);
     expect(await offer()).toMatchObject({ stockQuantity: 4 });
   });
@@ -843,7 +848,9 @@ describe.each(['Base', 'IMP1'] as const)('%s stock ownership', (source) => {
       ).body.reserved,
     ).toEqual([]);
     await reload(4);
-    expect(await offer()).toMatchObject({ stockQuantity: 4 });
+    expect(await offer()).toMatchObject({
+      stockQuantity: counted(4, status === 'delivered' ? -2 : 0),
+    });
   });
 });
 

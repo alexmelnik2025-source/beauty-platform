@@ -419,6 +419,12 @@ export class ProductsService {
       // ownership, under the product lock and in the same transaction.
       if (!catalogImport && before.externalRef) {
         const managed = await offerFields(tx, before, after, baseStockMode === 'base');
+        // From now on the count in Base decides, whatever was moved here before.
+        if (baseStockMode === 'base')
+          await tx.baseStockOutbox.updateMany({
+            where: { productId, confirmedAt: null },
+            data: { confirmedAt: new Date() },
+          });
         // Legacy clients do not send an expected count. For checked edits
         // enforce the choice under the lock even if sync was just resumed.
         if (
@@ -936,7 +942,7 @@ export class ProductsService {
       reservedPrice = reservation.unitPriceGrosze;
       recommendedById = reservation.recommendedById;
     }
-    const stockTaken = await takeStock(tx, product, input.quantity, userId);
+    const stockTaken = await takeStock(tx, product, input.quantity, userId, reservationId);
     const sale = await tx.productSale.create({
       data: {
         locationId,
@@ -1017,11 +1023,16 @@ export class ProductsService {
       // DELETE, which otherwise clears the only reference to this handover.
       if (sale.productId) {
         await lockStock(tx, locationId, sale.productId);
-        await returnStock(tx, sale, userId);
-        await tx.productReservation.updateMany({
+        const handed = await tx.productReservation.findFirst({
           where: { saleId, appointmentId, locationId, productId: sale.productId, status: 'handed' },
-          data: { saleId: null, status: 'reserved' },
+          select: { id: true },
         });
+        await returnStock(tx, sale, userId, handed?.id);
+        if (handed)
+          await tx.productReservation.update({
+            where: { id: handed.id },
+            data: { saleId: null, status: 'reserved' },
+          });
       }
       const result = await tx.productSale.deleteMany({
         where: { id: saleId, appointmentId, locationId },

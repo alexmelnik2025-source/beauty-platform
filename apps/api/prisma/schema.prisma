@@ -2788,6 +2788,7 @@ model Product {
   reservations   ProductReservation[]
   nextVisits     NextVisitProduct[]
   stockMovements StockMovement[]
+  baseStockOutbox BaseStockOutbox[]
   stockBalances  StockBalance[]
   sellerOffer    SellerOffer?
 
@@ -3038,9 +3039,34 @@ model StockMovement {
   archivedProduct ArchivedStockProduct? @relation(fields: [archivedProductId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   product Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
 
+  baseStockOutbox BaseStockOutbox?
+
   @@index([productId, createdAt])
   @@index([archivedProductId, createdAt])
   @@map("stock_movement")
+}
+
+/// One local movement, addressed to the connection and warehouse at the time of sale.
+/// The movement UUID is the delivery key. Quantities below describe a single API request.
+model BaseStockOutbox {
+  movementId    String    @id @map("movement_id") @db.Uuid
+  productId     String    @map("product_id") @db.Uuid
+  integrationId String?   @map("integration_id") @db.Uuid
+  externalRef   String    @map("external_ref")
+  warehouseId   String?   @map("warehouse_id")
+  reservationId String?   @map("reservation_id") @db.Uuid
+  baseBefore    Int?      @map("base_before")
+  target        Int?
+  attemptedAt   DateTime? @map("attempted_at") @db.Timestamptz(3)
+  confirmedAt   DateTime? @map("confirmed_at") @db.Timestamptz(3)
+
+  movement    StockMovement       @relation(fields: [movementId], references: [id], onDelete: Cascade)
+  product     Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
+  reservation ProductReservation? @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+
+  @@index([productId, confirmedAt])
+  @@index([reservationId])
+  @@map("base_stock_outbox")
 }
 
 /// Task 394: a product sold at a visit, with its name and price at the time of the sale.
@@ -3142,6 +3168,7 @@ enum ProductReservationStatus {
 /// for at a visit. Keeps the name and price of that moment; while `reserved` on a live visit it
 /// is taken from what clients see as available (the stock itself changes only at the sale).
 model ProductReservation {
+  baseStockOutbox BaseStockOutbox[]
   recommendedById String?      @map("recommended_by_id") @db.Uuid
   recommendedBy   StaffMember? @relation(fields: [recommendedById], references: [id], onDelete: NoAction)
   lotAllocations LotAllocation[]
