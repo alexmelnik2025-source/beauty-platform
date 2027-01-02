@@ -18,6 +18,7 @@ import {
 import { PhotosService } from './photos.service';
 import { PublicLocationsController } from './public.controller';
 import { PublicDirectoryController } from './public-directory.controller';
+import { SalonTimesService } from './salon-times.service';
 import { ScheduleService } from './schedule.service';
 import { StaffPricesController } from './staff-prices.controller';
 import { StaffPricesService } from './staff-prices';
@@ -51,6 +52,7 @@ import {
     AvailabilityService,
     PhotosService,
     HappyHoursService,
+    SalonTimesService,
     StaffPricesService,
     OffersService,
     PeopleService,

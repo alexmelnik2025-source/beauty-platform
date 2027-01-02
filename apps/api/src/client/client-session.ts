@@ -3,6 +3,7 @@ import type { Response } from 'express';
 import { AppException } from '../common/app-exception';
 import { generateToken, hashToken } from '../common/crypto';
 import type { ClientType, Locale, Person, Prisma } from '../generated/prisma/client';
+import type { PersonResponse } from './person.responses';
 
 const DAY_MS = 86_400_000;
 export const CLIENT_SESSION_DAYS = 90;
@@ -51,6 +52,16 @@ export async function createClientSession(
     },
   });
   return { person, token, expiresAt, created: known === null };
+}
+
+export function toPerson(person: Person): PersonResponse {
+  return {
+    id: person.id,
+    email: person.email,
+    locale: person.locale,
+    receiveVisitSummary: person.receiveVisitSummary,
+    birthday: person.birthday,
+  };
 }
 
 export const notSignedIn = () =>

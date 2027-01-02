@@ -815,6 +815,8 @@ model Location {
   updatedAt                   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   organization        Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  bookingAttempts     BookingAttempt[]
+  bookingFunnel       BookingFunnelDay[]
   memberships         MembershipLocation[]
   sellerLocations     SellerLocation[]
   services            Service[]
@@ -943,6 +945,11 @@ model StaffMember {
   customSpecialty           String?     @map("custom_specialty")
   /// Marked by the salon, e.g. curly hair; shown to clients and searched by.
   skills                    Skill[]     @default([])
+  /// Owner 02.01.2027: the end of this specialist's link ("gestalt / nazar"), made from the name
+  /// once; a new name does not change it. Null only for rows an older server wrote.
+  handle                    String?     @db.VarChar(40)
+  /// Handles this specialist had before: their links keep working and nobody else gets them.
+  oldHandles                String[]    @default([]) @map("old_handles")
   /// Task 373: "Prowizja" — the specialist's share of what their paid visits brought, in tenths
   /// of a percent (455 = 45.5%); null = the salon has not set it. Set by owners and managers only.
   commissionPermille        Int?        @map("commission_permille")
@@ -972,6 +979,7 @@ model StaffMember {
   searchAlerts SearchAlertOffer[]
 
   @@unique([locationId, userId])
+  @@unique([locationId, handle])
   @@index([locationId])
   @@map("staff_member")
 }
@@ -1401,6 +1409,66 @@ model Appointment {
   @@index([status, holdExpiresAt])
   @@index([status, endAt])
   @@map("appointment")
+}
+
+/// Owner 02.01.2027, the booking funnel: one attempt to book, under a random id made for it alone,
+/// only so that no step is counted twice. Nothing about the person or the device. It is added to
+/// BookingFunnelDay and deleted a few hours after the last step, a day after the first at most.
+model BookingAttempt {
+  id          String   @id @db.Uuid
+  locationId  String   @map("location_id") @db.Uuid
+  /// The salon's local day of the first step.
+  day         DateTime @db.Date
+  /// app | web
+  source      String   @db.VarChar(3)
+  /// The client has been to this salon before; null = not known.
+  returning   Boolean?
+  /// Bits of booking-funnel.ts.
+  steps       Int      @default(0)
+  timeLost    Int      @default(0) @map("time_lost")
+  holdExpired Int      @default(0) @map("hold_expired")
+  /// The time held right now; emptied as soon as it is booked, given back or over, so that no
+  /// attempt points at a visit.
+  holdId      String?  @unique @map("hold_id") @db.Uuid
+  /// First step to booked.
+  seconds     Int?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz(3)
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@index([locationId])
+  @@index([updatedAt])
+  @@map("booking_attempt")
+}
+
+/// The booking funnel: sums of one salon and day. Only numbers.
+model BookingFunnelDay {
+  locationId     String   @map("location_id") @db.Uuid
+  day            DateTime @db.Date
+  /// app | web
+  source         String   @db.VarChar(3)
+  /// new | returning | unknown
+  audience       String   @db.VarChar(9)
+  salonOpened    Int      @default(0) @map("salon_opened")
+  started        Int      @default(0)
+  timesShown     Int      @default(0) @map("times_shown")
+  noTimes        Int      @default(0) @map("no_times")
+  timeChosen     Int      @default(0) @map("time_chosen")
+  detailsOpened  Int      @default(0) @map("details_opened")
+  codeSent       Int      @default(0) @map("code_sent")
+  codeRight      Int      @default(0) @map("code_right")
+  booked         Int      @default(0)
+  timeLost       Int      @default(0) @map("time_lost")
+  holdExpired    Int      @default(0) @map("hold_expired")
+  /// All booked attempts together, first step to booked.
+  bookingSeconds BigInt   @default(0) @map("booking_seconds")
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@id([locationId, day, source, audience])
+  @@index([day])
+  @@map("booking_funnel_day")
 }
 
 /// Full history of an appointment: who changed what and when.

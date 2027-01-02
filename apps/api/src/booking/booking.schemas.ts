@@ -48,6 +48,8 @@ export const createHoldSchema = z.object({
     .optional(),
   /** Task Q2: the specialist whose QR code was scanned (only with channel "qr"). */
   channelStaffId: z.uuid().optional(),
+  /** Owner 02.01.2027, the booking funnel: the random id of this attempt (POST …/booking-events). */
+  attemptId: z.uuid().optional(),
 });
 
 export const sendCodeSchema = z.object({
@@ -101,6 +103,8 @@ export const confirmSchema = z.object({
    * visit is already in the client app. The code just confirmed the email.
    */
   signIn: z.boolean().default(false),
+  /** With signIn: web — the httpOnly cookie; mobile (the client app) — `session` in the answer. */
+  clientType: z.enum(['web', 'mobile']).default('web'),
   /** Task 80: answers from the optional last step; questions the salon does not ask are ignored. */
   wishes: visitWishesInputSchema.optional(),
   payNoticeAccepted,

@@ -41,6 +41,12 @@ export const publicLocationSchema = responseSchema(
           'Only for a salon in the USA that adds sales tax on top of its prices: "plus tax" beside them',
         ),
       defaultLocale: z.string(),
+      bookingHorizonDays: z
+        .number()
+        .int()
+        .describe(
+          'Clients can book from today to today + this many days (today = todayHours.date). Ask for free times in ranges of at most 31 days',
+        ),
       languages: z
         .array(languageSchema)
         .describe('Languages the salon speaks with clients, in the salon’s order'),
@@ -110,6 +116,9 @@ export const publicLocationSchema = responseSchema(
       staff: z.array(
         z.strictObject({
           id: z.string(),
+          handle: z
+            .string()
+            .describe('The end of the link to their page: does not change with the name'),
           portfolio: portfolioSchema.optional(),
           displayName: z.string(),
           bio: z.string().nullable(),

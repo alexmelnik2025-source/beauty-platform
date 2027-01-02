@@ -28,6 +28,7 @@ import { SmsService } from '../sms/sms.service';
 import { AvailabilityService } from '../scheduling/availability.service';
 import { instantToLocal } from '../scheduling/time';
 import { AppointmentWriter, slotTaken, timesFor } from './appointment-writer';
+import { BookingFunnelService } from './booking-funnel.service';
 import { manageLinkExpiry } from './manage-link';
 import { renderCodeEmail, renderCodeSms } from './booking-templates';
 import type {
@@ -125,6 +126,7 @@ export class PublicBookingService {
     private readonly happyHours: HappyHoursService,
     private readonly guard: CancellationGuardService,
     private readonly bans: BookingBansService,
+    private readonly funnel: BookingFunnelService,
   ) {}
 
   async findBookable(slug: string): Promise<Location> {
@@ -169,7 +171,16 @@ export class PublicBookingService {
       window,
       { staffIds: input.staffIds, excludeAppointmentId: previous?.id },
     );
-    if (free.length === 0) throw slotTaken();
+    const event = {
+      locationId: location.id,
+      attemptId: input.attemptId,
+      previousHoldId: previous?.id,
+      channel: input.channel,
+    };
+    if (free.length === 0) {
+      this.funnel.lost(event);
+      throw slotTaken();
+    }
 
     const candidates = await this.leastBusyFirst(free, location, input.start);
     // Task Q2: a specialist's QR code counts only for a specialist of this salon.
@@ -200,6 +211,7 @@ export class PublicBookingService {
             channelStaffId,
           },
         );
+        this.funnel.held({ ...event, holdId: hold.id });
         const local = instantToLocal(input.start, location.timezone);
         return {
           holdId: hold.id,
@@ -213,6 +225,7 @@ export class PublicBookingService {
           staffName: hold.staff.displayName,
           serviceName: service.name,
           ...price,
+          changeableUntil: new Date(this.changeableUntil(hold, location)).toISOString(),
           currency: location.currency,
         };
       } catch (error) {
@@ -223,6 +236,8 @@ export class PublicBookingService {
         throw error;
       }
     }
+    // With details it is the client's own time, held for too long: nobody took it.
+    if (!refusal.details) this.funnel.lost(event);
     throw refusal;
   }
 
@@ -374,10 +389,11 @@ export class PublicBookingService {
 
   /** Releases a hold the client no longer wants (e.g. closed the form). */
   async releaseHold(holdId: string, holdToken: string): Promise<void> {
-    await this.prisma.appointment.updateMany({
+    const { count } = await this.prisma.appointment.updateMany({
       where: { id: holdId, holdTokenHash: hashToken(holdToken), status: 'held' },
       data: { status: 'expired' },
     });
+    if (count) this.funnel.released(holdId);
   }
 
   // ── 2. Contact details and email code ─────────────────
@@ -505,6 +521,7 @@ export class PublicBookingService {
       await this.takeBackCode(hold.id, codeHash, before).catch(() => undefined);
       throw error;
     }
+    this.funnel.codeSent(hold.id, input.email);
     return { codeExpiresAt: expiresAt.toISOString(), channel };
   }
 
@@ -589,9 +606,12 @@ export class PublicBookingService {
     });
     if (verified instanceof AppException) throw verified;
     const { hold, code } = verified;
+    this.funnel.codeRight(hold.id);
     const contact = hold.holdContact as unknown as HoldContact;
     // An SMS code confirms the phone, not the email address.
     const emailConfirmed = contact.codeChannel !== 'sms';
+    // "My visits" is keyed by email: sign in only when the code went to that email.
+    const signIn = input.signIn && emailConfirmed;
     const { needsApproval, owedGrosze } = await this.checkGuard(
       hold,
       contact,
@@ -610,19 +630,21 @@ export class PublicBookingService {
         owedGrosze,
         products: input.products,
         promoCode: input.promoCode,
+        // Booked by a client the app is signed in for from this moment on: the session the server
+        // gives with it is what counts, as for a client who signed in first.
+        bookedInApp: signIn && input.clientType === 'mobile',
       });
-      // "My visits" is keyed by email: sign in only when the code went to that email.
-      const clientSession =
-        input.signIn && emailConfirmed
-          ? await createClientSession(tx, {
-              email: contact.email,
-              locale: contact.locale,
-              clientType: 'web',
-              userAgent,
-            })
-          : null;
+      const clientSession = signIn
+        ? await createClientSession(tx, {
+            email: contact.email,
+            locale: contact.locale,
+            clientType: input.clientType,
+            userAgent,
+          })
+        : null;
       return { appointment, clientSession };
     });
+    this.funnel.booked(hold.id, contact.email);
 
     return {
       appointment: this.toPublic(confirmed.appointment),
@@ -691,6 +713,7 @@ export class PublicBookingService {
       await tx.verificationCode.deleteMany({ where: { appointmentId: hold.id } });
       return confirmed;
     });
+    this.funnel.booked(hold.id, email);
     return {
       appointment: this.toPublic(appointment),
       manageToken,
@@ -1254,6 +1277,7 @@ export class PublicBookingService {
       },
       data: { status: 'expired' },
     });
+    this.funnel.released(hold.id);
     if (!mark || mark.action === 'phone_only') {
       throw new AppException(
         HttpStatus.FORBIDDEN,

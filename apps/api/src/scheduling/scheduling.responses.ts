@@ -58,6 +58,11 @@ export const staffSchema = responseSchema(
     locationId: z.string(),
     userId: z.string().nullable().describe('The team member’s account, when they have one'),
     displayName: z.string().describe('Shown to clients'),
+    handle: z
+      .string()
+      .describe(
+        'The end of the link to this specialist’s page, after the salon’s slug; made from the name once',
+      ),
     bio: z.string().nullable(),
     languages: z.array(languageSchema),
     specialties: z
