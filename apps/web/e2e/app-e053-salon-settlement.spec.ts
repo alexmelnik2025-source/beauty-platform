@@ -119,7 +119,8 @@ test('a late reminder opens the closed shift without another confirmation or til
   const requests: string[] = [];
   page.on('request', (request) => {
     const url = new URL(request.url());
-    if (url.pathname.includes('/reports/'))
+    // The calendar behind it reads the plan of the day (N34).
+    if (url.pathname.includes('/reports/') && !url.pathname.endsWith('/plan'))
       requests.push(
         request.method() + ' ' + url.pathname.split('/').pop() + ' ' + url.searchParams.get('date'),
       );
