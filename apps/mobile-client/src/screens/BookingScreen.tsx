@@ -40,6 +40,7 @@ import {
   type PublicLocation,
   type Slot,
   type SpokenLanguage,
+  type TimeAlternatives,
 } from '../api';
 import {
   afterBookingError,
@@ -118,6 +119,8 @@ import { durationText, serviceGroups, specialtyText } from '../salon';
 import { Button, Card, Chip, colors, ErrorText, FieldInput, Pressable } from '../ui';
 import { bookingAttempt, endBookingAttempt, reportStep } from '../bookingFunnel';
 import { BookingDone } from './booking/BookingDone';
+import { LostTime, type OtherTime } from './booking/LostTime';
+import { lostWords } from './booking/lostWords';
 import { GuestCode, RESEND_MS } from './booking/GuestCode';
 import { guestWords } from './booking/guestWords';
 import { HeldVisit, HoldCountdown } from './booking/HeldVisit';
@@ -183,6 +186,22 @@ export async function reserveBookingProducts(
     }
   }
   return { confirmed, unconfirmed: productIds.length - confirmed };
+}
+
+/** The time itself is gone, not the client's tries at the code. */
+function isTimeLost(error: unknown) {
+  return (
+    error instanceof ApiError &&
+    (error.code === 'SLOT_TAKEN' || error.code === 'HOLD_EXPIRED' || error.code === 'NOT_FOUND')
+  );
+}
+
+/** From the lost time to the end of the visit, within the day; at least the 30 minutes asked for. */
+export function lostWindow(time: string, duration: number): { from: string; to: string } {
+  const [hours, minutes] = time.split(':').map(Number) as [number, number];
+  const end = Math.min(23 * 60 + 59, hours * 60 + minutes + Math.max(30, duration));
+  const two = (value: number) => String(value).padStart(2, '0');
+  return { from: time, to: `${two(Math.floor(end / 60))}:${two(end % 60)}` };
 }
 
 /**
@@ -368,7 +387,7 @@ export function BookingScreen(props: {
   );
   const [chosenTime] = useState(() => (props.person ? firstTime : undefined));
   const [quick, setQuick] = useState(Boolean(chosenTime));
-  const [chosenStep, setStep] = useState<BookingStep | 'summary' | 'wishes'>(
+  const [chosenStep, setStep] = useState<BookingStep | 'summary' | 'wishes' | 'lost'>(
     chosenTime ? 'summary' : start.step,
   );
   /** The specialist is a step of this booking, not settled by the service or the link. */
@@ -517,7 +536,9 @@ export function BookingScreen(props: {
     null,
   );
   const [invalidWish, setInvalidWish] = useState<WishField>();
+  const lostSearch = useRef<symbol | null>(null);
   const selectDay = useCallback((date: string) => {
+    lostSearch.current = null;
     setFailure(null);
     setDay(date);
   }, []);
@@ -678,6 +699,55 @@ export function BookingScreen(props: {
     [setError, reloadSlots],
   );
 
+  /** The chosen time is taken: what else there is. */
+  const [lost, setLost] = useState<{ found: TimeAlternatives; staffId?: string } | null>(null);
+  /** true = the screen with other times is open; otherwise the ordinary times are as good. */
+  const offerOthers = useCallback(
+    async (start: string, who: string | undefined, holdToken?: string, ended = false) => {
+      const search = Symbol();
+      lostSearch.current = search;
+      try {
+        const found = await withNetworkTimeout(
+          api.alternatives(salon.slug, {
+            serviceId,
+            ...(who ? { staffId: who } : {}),
+            start,
+            ...(holdToken ? { holdToken } : {}),
+          }),
+        );
+        if (lostSearch.current !== search) return false;
+        if (!found?.lost || !Array.isArray(found.nearest) || !Array.isArray(found.sameHour))
+          return false;
+        // A time that only ran out can be taken again from the ordinary list.
+        if (ended && found.stillFree) return false;
+        setLost({ found, staffId: who });
+        setFailure(null);
+        // The client may have gone on meanwhile.
+        setStep((now) => (ended && now !== 'time' ? now : 'lost'));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [api, salon.slug, serviceId],
+  );
+  useEffect(
+    () => () => {
+      lostSearch.current = null;
+    },
+    [],
+  );
+  /** The held time ended or was taken. Back to the times, and to the others when it is gone. */
+  const loseTime = useCallback(
+    (error: unknown, message: string) => {
+      const was = holdRef.current;
+      backToTimes(message);
+      if (was && afterBookingError(error, 'held') === 'pickTimeAgain' && isTimeLost(error))
+        void offerOthers(was.start, staffId, was.holdToken, true);
+    },
+    [backToTimes, offerOthers, staffId],
+  );
+
   const promo = useHoldPromo({
     api,
     hold,
@@ -686,7 +756,7 @@ export function BookingScreen(props: {
     t,
     locale,
     onSessionEnded,
-    onHoldLost: (error) => backToTimes(bookingErrorText(error, t)),
+    onHoldLost: (error) => loseTime(error, bookingErrorText(error, t)),
   });
   const { quote } = promo;
   // The server quotes bonuses only for the price without the code. The same share of the new
@@ -710,11 +780,11 @@ export function BookingScreen(props: {
   useEffect(() => {
     if (!hold || !canExpire) return;
     const timer = setTimeout(
-      () => backToTimes(b.HOLD_EXPIRED),
+      () => loseTime(new ApiError(410, 'Hold expired', 'HOLD_EXPIRED'), b.HOLD_EXPIRED),
       Math.max(0, Date.parse(hold.expiresAt) - Date.now()),
     );
     return () => clearTimeout(timer);
-  }, [hold, canExpire, backToTimes, b.HOLD_EXPIRED]);
+  }, [hold, canExpire, loseTime, b.HOLD_EXPIRED]);
 
   // Leaving the booking gives the held time back to the salon.
   const mounted = useRef(false);
@@ -734,7 +804,8 @@ export function BookingScreen(props: {
       setPayNotice(null);
       return;
     }
-    if (guest && (step === 'code' || step === 'wishes')) setStep('details');
+    if (step === 'lost') setStep('time');
+    else if (guest && (step === 'code' || step === 'wishes')) setStep('details');
     else if (person && step === 'wishes') setStep('summary');
     else if (quick && person && step === 'time' && hold) setStep('summary');
     else if (quick && step === 'details' && correcting) {
@@ -815,8 +886,10 @@ export function BookingScreen(props: {
     held: (Hold & { selection: string }) | null;
   } | null>(null);
   const pickTime = useCallback(
-    async function pickTime(slot: Slot) {
+    async function pickTime(slot: Slot, who = staffId) {
       if (submitting.current) return;
+      lostSearch.current = null;
+      const selection = JSON.stringify([salon.slug, serviceId, who]);
       setSubmitting(true);
       setHoldingSlot(slot);
       setError('');
@@ -838,7 +911,7 @@ export function BookingScreen(props: {
           salon.slug,
           {
             serviceId,
-            ...(staffId ? { staffId } : {}),
+            ...(who ? { staffId: who } : {}),
             start: slot.start,
             releaseHoldToken: attempt.held?.holdToken,
             attemptId: bookingAttempt(salon.slug),
@@ -859,6 +932,7 @@ export function BookingScreen(props: {
         holdRef.current = created;
         setPayNotice(null);
         reloadSlots();
+        setStaffId(who);
         setHold({ ...created, selection });
         setPhotoCount(0);
         setDay(created.date);
@@ -884,11 +958,14 @@ export function BookingScreen(props: {
             return;
           }
         }
-        fail(e, () => void pickTime(slot));
-        if (afterBookingError(e) === 'reloadTimes') {
+        const taken = afterBookingError(e) === 'reloadTimes';
+        if (taken) {
           reloadSlots();
           forgetNearestTimes(api);
+          if (!heldTooLong(e) && (await offerOthers(slot.start, who, held?.holdToken))) return;
+          if (!mounted.current) return;
         }
+        fail(e, () => void pickTime(slot, who));
       } finally {
         setHoldingSlot(null);
         setSubmitting(false);
@@ -897,7 +974,7 @@ export function BookingScreen(props: {
     [
       api,
       salon.slug,
-      selection,
+      offerOthers,
       serviceId,
       staffId,
       hold,
@@ -996,7 +1073,7 @@ export function BookingScreen(props: {
       setStep('code');
     } catch (e) {
       if (!mounted.current) return;
-      if (afterBookingError(e, 'held') === 'pickTimeAgain') backToTimes(bookingErrorText(e, t));
+      if (afterBookingError(e, 'held') === 'pickTimeAgain') loseTime(e, bookingErrorText(e, t));
       else contactError(e, () => void sendGuestCode(again));
     } finally {
       setSubmitting(false);
@@ -1112,7 +1189,7 @@ export function BookingScreen(props: {
         return;
       }
       if (!validationField(e, ['acceptTerms']) && showPayNotice(e, hold.holdId)) return;
-      if (afterBookingError(e, 'held') === 'pickTimeAgain') backToTimes(bookingErrorText(e, t));
+      if (afterBookingError(e, 'held') === 'pickTimeAgain') loseTime(e, bookingErrorText(e, t));
       else if (guest && (isCodeError(e) || validationField(e, ['code']))) {
         setCodeError(validationField(e, ['code']) ? t.signIn.badCode : bookingErrorText(e, t));
         // This code is of no use any more: a new one can be asked for at once.
@@ -1138,6 +1215,7 @@ export function BookingScreen(props: {
     [salon, serviceId],
   );
   const titles = {
+    lost: lostWords[locale].title,
     staff: b.chooseMaster,
     time: b.pickTime,
     details: guest ? guestText.lastStep : b.yourVisit,
@@ -1146,7 +1224,7 @@ export function BookingScreen(props: {
     summary: b.summary,
   };
   const currentStep = step in titles ? (step as keyof typeof titles) : undefined;
-  const bookingStep = currentStep === 'code' ? undefined : currentStep;
+  const bookingStep = currentStep === 'code' || currentStep === 'lost' ? undefined : currentStep;
   // Whether the details are a step is known only with the profile; correcting them is not one.
   const steps = bookingSteps({
     staff: asksStaff,
@@ -1326,6 +1404,20 @@ export function BookingScreen(props: {
     onSessionEnded();
   }
 
+  const lostStaff = lost?.staffId ? salon.staff.find((s) => s.id === lost.staffId) : undefined;
+  const lostDate = lost?.found.lost.date;
+  // The waiting list offers only the day of the lost time.
+  const lostDay = useMemo(
+    () => new Map(lostDate ? [[lostDate, { durationMinutes: 0, slots: [] }]] : []),
+    [lostDate],
+  );
+  function takeOther(time: OtherTime) {
+    void pickTime(
+      { ...time, staffIds: time.staffId ? [time.staffId] : [], discountPercent: null },
+      time.staffId,
+    );
+  }
+
   function editContact() {
     setCorrecting(true);
     setStep('details');
@@ -1443,7 +1535,8 @@ export function BookingScreen(props: {
     if (step === 'staff') {
       pickMaster(footerStaff?.id);
     } else if (step === 'time') {
-      if (heldOnDay && Date.parse(heldOnDay.expiresAt) <= Date.now()) backToTimes(b.HOLD_EXPIRED);
+      if (heldOnDay && Date.parse(heldOnDay.expiresAt) <= Date.now())
+        loseTime(new ApiError(410, 'Hold expired', 'HOLD_EXPIRED'), b.HOLD_EXPIRED);
       else if (heldOnDay) setStep(quick && !asksDetails ? 'summary' : 'details');
     } else if (step === 'details' && guest) void sendGuestCode();
     else if (step === 'code') void confirmBooking(!!currentNotice, guestCode);
@@ -1666,6 +1759,36 @@ export function BookingScreen(props: {
           </View>
         ) : null}
 
+        {step === 'lost' && lost && service ? (
+          <LostTime
+            key={lost.found.lost.start}
+            t={t}
+            locale={locale}
+            found={lost.found}
+            service={service.name}
+            staff={lostStaff && { id: lostStaff.id, name: lostStaff.displayName }}
+            busy={busy}
+            onPick={takeOther}
+            onAll={() => {
+              setDay(lost.found.lost.date);
+              setStep('time');
+            }}
+          >
+            <WaitlistPanel
+              api={api}
+              t={t}
+              locale={locale}
+              salon={salon}
+              serviceId={service.id}
+              staffId={lost.staffId}
+              days={lostDay}
+              duration={staffDuration(lost.staffId)}
+              signedIn={!!person}
+              window={lostWindow(lost.found.lost.time, staffDuration(lost.staffId))}
+            />
+          </LostTime>
+        ) : null}
+
         {step === 'time' ? (
           <View style={{ gap: 12 }}>
             <Button
@@ -1777,7 +1900,7 @@ export function BookingScreen(props: {
                     onPress={() => {
                       setError('');
                       if (Date.parse(heldOnDay.expiresAt) <= Date.now())
-                        backToTimes(b.HOLD_EXPIRED);
+                        loseTime(new ApiError(410, 'Hold expired', 'HOLD_EXPIRED'), b.HOLD_EXPIRED);
                       else setStep(quick && !asksDetails ? 'summary' : 'details');
                     }}
                   />
@@ -2204,10 +2327,10 @@ export function BookingScreen(props: {
           onExtended={(expiresAt) =>
             setHold((now) => (now?.holdId === hold.holdId ? { ...now, expiresAt } : now))
           }
-          onLost={(error) => backToTimes(bookingErrorText(error, t))}
+          onLost={(error) => loseTime(error, bookingErrorText(error, t))}
         />
       ) : null}
-      {currentStep && (step !== 'code' || currentNotice) && (
+      {currentStep && step !== 'lost' && (step !== 'code' || currentNotice) && (
         <StepFooter
           service={
             step === 'details' || step === 'code' || step === 'summary' ? undefined : service?.name

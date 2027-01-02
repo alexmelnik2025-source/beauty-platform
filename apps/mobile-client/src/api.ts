@@ -105,6 +105,7 @@ export type MarketChoice = NonNullable<MarketProfile['selection']>;
 export type MarketCountry = MarketProfile['countries'][number];
 /** What a promo code makes of the price of a held time (services only). */
 export type PromoQuote = components['schemas']['PromoQuote'];
+export type TimeAlternatives = components['schemas']['TimeAlternatives'];
 export type ShopList = components['schemas']['PublicShopList'];
 export type ShopProduct = components['schemas']['PublicShopProduct'];
 export type ShopOffer = ShopProduct['offers'][number];
@@ -840,6 +841,17 @@ export class ClientApi {
       locale,
       codeChannel: 'email',
     });
+  }
+
+  /**
+   * The chosen time is taken: the nearest ones of the same specialist and the same hour with the
+   * others. Only reads; POST keeps the hold's token out of the address.
+   */
+  alternatives(
+    slug: string,
+    lost: { serviceId: string; staffId?: string; start: string; holdToken?: string },
+  ): Promise<TimeAlternatives> {
+    return this.call('POST', `/v1/public/locations/${encodeURIComponent(slug)}/alternatives`, lost);
   }
 
   /** The booking funnel: a step the client reached. No name, device or account goes with it. */
