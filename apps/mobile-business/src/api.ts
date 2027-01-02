@@ -59,6 +59,10 @@ export type ProductFormBody = ProductFormSettings['drafts'][number];
 export type ShippingOrder = components['schemas']['ShippingOrder'];
 export type ShippingAction =
   paths['/v1/organizations/{orgId}/locations/{locationId}/shop/orders/{orderId}/status']['post']['requestBody']['content']['application/json'];
+export type OrderReturns = components['schemas']['OrderReturns'];
+export type OrderReturn = components['schemas']['OrderReturn'];
+export type ReturnAction =
+  paths['/v1/organizations/{orgId}/locations/{locationId}/shop/orders/{orderId}/returns/{returnId}/status']['post']['requestBody']['content']['application/json'];
 export type ShopPolicyChange =
   { shopReservationDays: number } | { shopPaused: boolean } | { shopLowStockAt: number | null };
 export type ShippingSettings = Pick<Location, 'shopFulfillment'> &
@@ -1493,6 +1497,48 @@ export class BusinessApi {
       'POST',
       shippingOrdersPath(orgId, locationId) + '/' + enc(orderId) + '/status',
       action,
+    );
+  }
+
+  /** N51: orders with a return or a complaint. Without the buyer's contacts. */
+  orderReturns(orgId: string, locationId: string, signal?: AbortSignal) {
+    return this.authed<{ orders: OrderReturns[] }>(
+      'GET',
+      shippingOrdersPath(orgId, locationId).replace(/orders$/, 'returns'),
+      undefined,
+      signal,
+    );
+  }
+
+  /** The same decision again answers the same; another one is refused (409). */
+  decideReturn(orgId: string, locationId: string, claim: OrderReturn, action: ReturnAction) {
+    return this.authed<OrderReturn>(
+      'POST',
+      shippingOrdersPath(orgId, locationId) +
+        `/${enc(claim.orderId)}/returns/${enc(claim.id)}/status`,
+      action,
+    );
+  }
+
+  /** A private photo of the buyer: only with the session, so an address alone shows nothing. */
+  returnPhoto(
+    orgId: string,
+    locationId: string,
+    claim: Pick<OrderReturn, 'id' | 'orderId'>,
+    slot: number,
+    signal?: AbortSignal,
+  ): Promise<Blob> {
+    const path =
+      shippingOrdersPath(orgId, locationId) +
+      `/${enc(claim.orderId)}/returns/${enc(claim.id)}/photos/${slot}`;
+    return this.withSession(
+      () =>
+        this.receive(
+          path,
+          this.requestInit('GET', undefined, true, this.requestLocale, signal),
+          (response) => response.blob(),
+        ),
+      signal,
     );
   }
 

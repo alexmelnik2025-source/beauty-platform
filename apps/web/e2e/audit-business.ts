@@ -172,6 +172,7 @@ export async function installAuditSession(
   }
   if (role !== 'staff' || permissions.manageShop) {
     reads[`${auditBase}/shop/orders`] = { orders: [] };
+    reads[`${auditBase}/shop/returns`] = { orders: [] };
   }
   await page.route('**/v1/**', async (route) => {
     const url = new URL(route.request().url());

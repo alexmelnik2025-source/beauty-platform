@@ -8,6 +8,7 @@ import {
   type ShippingOrder,
   type ShippingChange,
 } from './ShippingOrderRow';
+import { OrderReturns } from './OrderReturns';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
@@ -150,6 +151,7 @@ export function ShopOrdersSection({ base }: { base: string }) {
       <h1 id="shop-orders-title" style={{ overflowWrap: 'anywhere' }}>
         {o.title}
       </h1>
+      {showShipping ? <OrderReturns base={base} open={tab === 'open'} orders={shipping} /> : null}
       <div className="card shop-list">
         <div className="shop-tools">
           <div className="shop-filters" role="group" aria-label={o.title}>
