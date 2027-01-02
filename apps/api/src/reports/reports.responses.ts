@@ -757,10 +757,11 @@ export const salonReportSchema = responseSchema(
           productsGrosze: money('Owner 08.12.2026: products credited to them in the period'),
           productCommissionPercent: z
             .number()
-            .describe('Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none'),
+            .nullable()
+            .describe('Product commission in percent, 0 = none, null = sales at different rates'),
           productCommissionBase: commissionBaseSchema,
           productCommissionGrosze: money(
-            'products × product commission, rounded once to whole hundredths for the period',
+            'Sum of product commissions rounded to whole hundredths for each local month',
           ),
           tipsGrosze: money('Tips of their visits that took place'),
           payoutGrosze: money('"Do wypłaty" = commission + product commission + tips'),

@@ -5,6 +5,7 @@ import { responseSchema } from '../common/openapi';
 import type { MembershipContext } from '../common/request-context';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { productRateHistory } from '../reports/product-rates';
 import { rateHistory } from '../reports/rate-steps';
 import type { SalonReport } from '../reports/reports.responses';
 import { addDays, localToday, zonedToInstant } from '../scheduling/time';
@@ -104,6 +105,7 @@ export class MyAnalysisService {
     const today = localToday(now, timezone);
     const periods = analysisPeriods(today);
     const rates = await rateHistory(this.prisma, [staff.id], today);
+    const productRate = await productRateHistory(this.prisma, [staff.id], today);
     // The numbers of «Moje rozliczenie», from the same report. Only the tips differ: there they
     // are what the salon still owes, here everything the clients left for the specialist.
     const earned = (report: SalonReport) => {
@@ -112,7 +114,9 @@ export class MyAnalysisService {
       const row = statementOf(report, month, staff.id, staff.displayName);
       const hasRate = rates(staff.id, month)?.some((step) => step.permille !== null) ?? false;
       const servicesGrosze = hasRate ? row.commissionGrosze : null;
-      const productsGrosze = staff.productCommissionPermille ? row.productCommissionGrosze : null;
+      const productsGrosze = productRate(staff.id, month, staff.productCommissionPermille)
+        ? row.productCommissionGrosze
+        : null;
       const tipsGrosze = report.tips.staff.find((s) => s.id === staff.id)?.tipsGrosze ?? 0;
       return {
         from,

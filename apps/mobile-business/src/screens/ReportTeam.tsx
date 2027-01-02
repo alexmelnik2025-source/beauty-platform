@@ -21,6 +21,9 @@ type Props = {
   onAnalysis?: (person: { id: string; name: string }) => void;
 };
 
+// A mixed period has a commission amount but no single percent.
+const showsProducts = (percent: number | null) => percent === null || percent > 0;
+
 function hasDetails(row: SalonReport['payouts'][number]) {
   return (
     [
@@ -30,7 +33,7 @@ function hasDetails(row: SalonReport['payouts'][number]) {
       row.tipsGrosze,
       row.commissionGrosze,
     ].every(Number.isFinite) &&
-    (!(row.productCommissionPercent > 0) ||
+    (!showsProducts(row.productCommissionPercent) ||
       [row.productsGrosze, row.productCommissionGrosze].every(Number.isFinite))
   );
 }
@@ -176,7 +179,7 @@ export const ReportTeam = memo(function ReportTeam({
                           payout: money(payout.payoutGrosze),
                           tips: money(payout.tipsGrosze),
                         })}
-                        {payout.productCommissionPercent > 0 &&
+                        {showsProducts(payout.productCommissionPercent) &&
                           fill(r.payoutRowProducts, {
                             products: money(payout.productsGrosze),
                             commission:

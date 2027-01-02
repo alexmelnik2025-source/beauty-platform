@@ -1913,6 +1913,96 @@ describe('salon report', () => {
     expect(rows.at(-1)).toBe('Total;300;300;30300.00;;15150.00;0.00;;0.00;0.00;15150.00');
   });
 
+  it('keeps the previous product payout and statement after a change from 10% to 20%', async () => {
+    const first = today.slice(0, 7) + '-01';
+    const previous = addDays(first, -1);
+    await ctx.prisma.membership.update({
+      where: { id: kasiaMembershipId },
+      data: { permissionOverrides: { viewOwnEarnings: true } },
+    });
+    await ctx.prisma.staffMember.update({
+      where: { id: kasiaId },
+      data: { productCommissionPermille: 100 },
+    });
+    for (const date of [previous, first]) {
+      const appointmentId = await visit({ date, status: 'completed', paid: true });
+      await ctx.prisma.productSale.create({
+        data: { locationId, appointmentId, name: 'Oil', quantity: 1, unitPriceGrosze: 10000 },
+      });
+    }
+    const payout = async (from: string, to = from) =>
+      (await report(owner.auth, { from, to }).expect(200)).body.payouts[0];
+    const set = (productCommissionPercent: number) =>
+      ctx
+        .http()
+        .put(base + '/reports/commissions/' + kasiaId)
+        .set(owner.auth)
+        .send({ productCommissionPercent })
+        .expect(200);
+    const past = {
+      productCommissionPercent: 10,
+      productCommissionGrosze: 1000,
+      payoutGrosze: 1000,
+    };
+    const current = {
+      productCommissionPercent: 20,
+      productCommissionGrosze: 2000,
+      payoutGrosze: 2000,
+    };
+    expect(await payout(previous)).toMatchObject(past);
+    await set(20);
+    expect(await payout(previous)).toMatchObject(past);
+    expect(await payout(first)).toMatchObject(current);
+    expect(await payout(previous, first)).toMatchObject({
+      productCommissionPercent: null,
+      productCommissionGrosze: 3000,
+      payoutGrosze: 3000,
+    });
+    for (const [date, amounts] of [
+      [previous, past],
+      [first, current],
+    ] as const) {
+      const statement = await ctx
+        .http()
+        .get(base + '/my-statement')
+        .set(kasiaUser.auth)
+        .query({ month: date.slice(0, 7) })
+        .expect(200);
+      expect(statement.body).toMatchObject(amounts);
+      const day = await ctx
+        .http()
+        .get(base + '/reports/day-summary')
+        .set(kasiaUser.auth)
+        .query({ date })
+        .expect(200);
+      expect(day.body.staff).toMatchObject([amounts]);
+    }
+    const csv = await ctx
+      .http()
+      .get(base + '/reports/payout-csv')
+      .set(owner.auth)
+      .query({ from: previous, to: first, locale: 'en' })
+      .expect(200);
+    expect(csv.text).toContain(';200.00;;30.00;0.00;30.00');
+    await set(0);
+    const analysis = await ctx
+      .http()
+      .get(base + '/my-analysis')
+      .set(kasiaUser.auth)
+      .expect(200);
+    expect(analysis.body.previous.productsGrosze).toBe(1000);
+    expect(analysis.body.current.productsGrosze).toBeNull();
+    expect(await payout(first)).toMatchObject({ productCommissionPercent: 0, payoutGrosze: 0 });
+    await ctx.prisma.membership.delete({ where: { id: kasiaMembershipId } });
+    await report(kasiaUser.auth, { from: previous, to: first }).expect(404);
+    await ctx
+      .http()
+      .get(base + '/my-statement')
+      .set(kasiaUser.auth)
+      .query({ month: previous.slice(0, 7) })
+      .expect(404);
+  });
+
   it('preserves the previous month when a refunded payment is restored after a rate change', async () => {
     const first = today.slice(0, 7) + '-01';
     const previous = addDays(first, -1);
@@ -2379,7 +2469,7 @@ describe('salon report', () => {
         .send({ name: 'Koloryzacja', durationMinutes: 60, priceGrosze: 20000 })
         .expect(201)
     ).body.id as string;
-    const d1 = addDays(today, -3);
+    const d1 = thisMonth();
     const sold = await visit({ date: d1, status: 'completed', paid: true, tipGrosze: 1000 });
     await visit({ date: d1, status: 'completed', paid: true, discountGrosze: 1000 });
     await visit({
