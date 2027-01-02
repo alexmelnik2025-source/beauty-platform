@@ -582,3 +582,90 @@ it('bonuses never take more than the voucher left to pay', async () => {
   expect(byMethod(summary.payments)).toEqual({ voucher: 9000, bonus: left });
   expect(await ctx.prisma.loyaltyAccount.findFirst()).toMatchObject({ balance: 5000 - left });
 });
+
+it('N117: the owner reconciles five tenders after refunding a cash sale', async () => {
+  await ctx
+    .http()
+    .put(`/v1/organizations/${orgId}/loyalty/program`)
+    .set(owner.auth)
+    .send({ version: 0, enabled: true, spendPercent: 30, minimumBalanceGrosze: 0 })
+    .expect(200);
+  const cashVisit = await book('adam', 10, cut, 'Ada');
+  const cardVisit = await book('adam', 11, cut, 'Leon');
+  const blikVisit = await book('adam', 12, beard, 'Jan');
+  const { customerId } = await ctx.prisma.appointment.findUniqueOrThrow({
+    where: { id: cardVisit },
+  });
+  await ctx
+    .http()
+    .post(`/v1/organizations/${orgId}/loyalty/accounts/${customerId}/adjustments`)
+    .set(owner.auth)
+    .send({ points: 50, reason: 'Na start' })
+    .expect(201);
+
+  await clock(19);
+  for (const id of [cashVisit, cardVisit, blikVisit]) await came(id);
+  const voucher = 2003;
+  const bonus = 1201;
+  const cash = CUT - voucher;
+  const card = CUT - bonus;
+  const blik = BEARD;
+  await note(cashVisit, voucher);
+  await pay(cashVisit, { method: 'cash', totalGrosze: cash });
+  await change(cardVisit, 'payment', { paid: true, method: 'card', bonusGrosze: bonus });
+  await pay(blikVisit, { method: 'blik', totalGrosze: blik });
+
+  const sale = await ctx
+    .http()
+    .post(base + '/counter-sales')
+    .set(owner.auth)
+    .set('Idempotency-Key', randomUUID())
+    .send({
+      paymentMethod: 'cash',
+      items: [{ productId: wax, quantity: 1, unitPriceGrosze: WAX.price, available: WAX.stock }],
+    })
+    .expect(201);
+  const date = { date: DAY };
+  const till = () => read('/reports/till-close', date);
+  const day = () => read('/reports/day-report', date);
+  const gross = 2 * CUT + BEARD;
+  expect((await till()).expectedCashGrosze).toBe(cash + WAX.price);
+  expect((await day()).revenueGrosze).toBe(gross + WAX.price);
+  await post('/counter-sales/' + sale.body.id + '/cancel', {});
+
+  const report = await day();
+  expect(report.revenueGrosze).toBe(gross);
+  expect(report.payments).toHaveLength(5);
+  expect(byMethod(report.payments)).toEqual({ cash, card, blik, voucher, bonus });
+  const received = cash + card + blik;
+  expect((await read('/reports/day-summary', date)).totalGrosze).toBe(received);
+  const openTill = await till();
+  expect(openTill.otherPayments).toHaveLength(2);
+  expect(openTill).toMatchObject({
+    expectedCashGrosze: cash,
+    bonusesGrosze: bonus,
+    visitsVoucherGrosze: voucher,
+    otherPayments: expect.arrayContaining([
+      expect.objectContaining({ method: 'card', totalGrosze: card }),
+      expect.objectContaining({ method: 'blik', totalGrosze: blik }),
+    ]),
+  });
+  await ctx
+    .http()
+    .put(base + '/reports/till-close')
+    .set(owner.auth)
+    .send({
+      ...date,
+      countedCashGrosze: cash,
+      nonCashChecked: true,
+      fiscal: { totalGrosze: received, servicesGrosze: received, productsGrosze: 0 },
+    })
+    .expect(200);
+  expect((await till()).close).toMatchObject({
+    expectedCashGrosze: cash,
+    countedCashGrosze: cash,
+    differenceGrosze: 0,
+    fiscal: { totalGrosze: received, servicesGrosze: received, productsGrosze: 0 },
+    nonCashChecked: true,
+  });
+});
