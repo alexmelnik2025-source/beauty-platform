@@ -319,6 +319,9 @@ function validBody(route: Route): object {
   if (p.endsWith('/services/:serviceId/staff')) return { staffIds: [] };
   if (p.endsWith('/staff/order')) return { staffIds: [currentIds?.staffId] };
   if (p.endsWith('/services/order')) return { serviceIds: [currentIds?.serviceId] };
+  if (p.endsWith('/staff/:staffId/leaving')) return { version: 1 };
+  if (p.endsWith('/leaving/appointments/:appointmentId/transfer'))
+    return { version: 1, toStaffId: currentIds?.staffId };
   if (p.endsWith('/staff/:staffId/services')) return { serviceIds: [] };
   if (p.endsWith('/staff/:staffId')) return { version: 1, displayName: 'Hacked' };
   if (p.endsWith('/staff')) return { displayName: 'Hacked' };

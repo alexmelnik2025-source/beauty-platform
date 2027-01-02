@@ -2507,6 +2507,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/staff/{staffId}/leaving": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Upcoming visits and portfolio before departure. Only the owner sees pending invitations sent by this specialist. */
+        get: operations["StaffLeavingController_summary"];
+        put?: never;
+        /**
+         * End access and bookings at this location. Keep works unless explicitly deleted.
+         * @description Send the staff version from the summary. 409 STAFF_HAS_UPCOMING_VISITS includes futureVisitCount. Access to other locations is preserved.
+         */
+        post: operations["StaffLeavingController_finish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/staff/{staffId}/leaving/appointments/{appointmentId}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transfer one future visit to another specialist at this location, keeping its time unless a new start is supplied. */
+        post: operations["StaffLeavingController_transfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/loyalty/program": {
         parameters: {
             query?: never;
@@ -12701,6 +12739,32 @@ export interface components {
                 productCommissionPercent: number;
             }[];
         };
+        StaffLeavingSummary: {
+            version: number;
+            futureVisitCount: number;
+            futureVisits: {
+                id: string;
+                version: number;
+                start: string;
+                end: string;
+                serviceId: string;
+                serviceName: string;
+            }[];
+            workCount: number;
+            works: {
+                id: string;
+                url: string;
+                caption: string;
+                serviceName: string;
+            }[];
+            pendingInvitations?: {
+                id: string;
+                email: string;
+                /** @enum {string} */
+                role: "owner" | "manager" | "staff";
+                expiresAt: string;
+            }[];
+        };
         StaffList: {
             id: string;
             locationId: string;
@@ -18220,6 +18284,93 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DaySales"];
                 };
+            };
+        };
+    };
+    StaffLeavingController_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                staffId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffLeavingSummary"];
+                };
+            };
+        };
+    };
+    StaffLeavingController_finish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                staffId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
+                    /**
+                     * @default keep
+                     * @enum {string}
+                     */
+                    portfolio?: "keep" | "delete";
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StaffLeavingController_transfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                staffId: string;
+                appointmentId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
+                    /** Format: uuid */
+                    toStaffId: string;
+                    /** Format: date-time */
+                    start?: string;
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -2,6 +2,7 @@ import { languagesSchema } from './organizations.schemas';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { LOCALES, phoneSchema } from '../auth/auth.schemas';
+import { lockStaff } from '../booking/appointment-writer';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import { generateToken, hashToken } from '../common/crypto';
@@ -267,23 +268,6 @@ export class InvitationsService {
         { path: 'locationIds', message: 'every location must belong to this organization' },
       ]);
     }
-    if (input.staffMemberId) {
-      const staff = await this.prisma.staffMember.findFirst({
-        where: { id: input.staffMemberId, locationId: { in: input.locationIds } },
-      });
-      if (!staff) {
-        throw new AppException(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', 'Unknown staff member', [
-          { path: 'staffMemberId', message: 'must be a staff member of the invited locations' },
-        ]);
-      }
-      if (staff.userId) {
-        throw new AppException(
-          HttpStatus.CONFLICT,
-          'STAFF_ALREADY_LINKED',
-          'This staff profile already belongs to an account',
-        );
-      }
-    }
     if (input.staffCategoryId) {
       const category = await this.prisma.staffCategory.count({
         where: { id: input.staffCategoryId, organizationId: m.organizationId },
@@ -299,6 +283,30 @@ export class InvitationsService {
       where: { id: m.organizationId },
     });
     const invitation = await this.prisma.$transaction(async (tx) => {
+      if (input.staffMemberId) {
+        // Serialize with the departure's revocation of pending profile invitations.
+        await lockStaff(tx, input.staffMemberId);
+        const staff = await tx.staffMember.findFirst({
+          where: { id: input.staffMemberId, locationId: { in: input.locationIds } },
+          select: { leftAt: true, userId: true },
+        });
+        if (!staff) {
+          throw new AppException(
+            HttpStatus.BAD_REQUEST,
+            'VALIDATION_ERROR',
+            'Unknown staff member',
+            [{ path: 'staffMemberId', message: 'must be a staff member of the invited locations' }],
+          );
+        }
+        if (staff.leftAt) throw notFound('Staff member');
+        if (staff.userId) {
+          throw new AppException(
+            HttpStatus.CONFLICT,
+            'STAFF_ALREADY_LINKED',
+            'This staff profile already belongs to an account',
+          );
+        }
+      }
       // Serialize resends even if there is no previous row to lock.
       const key = `invitation:${organization.id}:${input.email}`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
@@ -609,6 +617,81 @@ export class InvitationsService {
     );
   }
 
+  /** A departure is local. Keep the account and access to any other branch. */
+  async closeStaffAccess(
+    tx: Prisma.TransactionClient,
+    m: MembershipContext,
+    actorUserId: string,
+    locationId: string,
+    staffId: string,
+    userId: string | null,
+  ): Promise<void> {
+    const organizationId = m.organizationId;
+    const pending = {
+      organizationId,
+      acceptedAt: null,
+      revokedAt: null,
+      expiresAt: { gt: new Date() },
+    };
+    await tx.invitation.updateMany({
+      where: { ...pending, staffMemberId: staffId },
+      data: { revokedAt: new Date() },
+    });
+    if (!userId) return;
+
+    // Concurrent departures in different locations must agree on which one is last.
+    await tx.$executeRaw`SELECT id FROM membership WHERE user_id = ${userId}::uuid AND organization_id = ${organizationId}::uuid FOR UPDATE`;
+    const member = await tx.membership.findUnique({
+      where: { userId_organizationId: { userId, organizationId } },
+      include: { user: { select: { email: true, emailVerifiedAt: true, phone: true } } },
+    });
+    if (!member) return;
+    if (member.role === 'owner' || (member.role === 'manager' && m.role !== 'owner'))
+      throw forbidden();
+    const membershipId = member.id;
+    await tx.membershipLocation.deleteMany({ where: { membershipId, locationId } });
+    if (await tx.membershipLocation.count({ where: { membershipId } })) {
+      await tx.membership.update({
+        where: { id: membershipId },
+        data: { version: { increment: 1 } },
+      });
+      return;
+    }
+    await this.endMembership(tx, m, actorUserId, member, locationId);
+  }
+
+  private async endMembership(
+    tx: Prisma.TransactionClient,
+    m: MembershipContext,
+    actorUserId: string,
+    member: {
+      id: string;
+      userId: string;
+      role: string;
+      user: { email: string | null; emailVerifiedAt: Date | null; phone: string | null };
+    },
+    locationId?: string,
+  ) {
+    // An older invitation for another sign-in address could otherwise re-add the member.
+    const { email, emailVerifiedAt, phone } = member.user;
+    await tx.invitation.updateMany({
+      where: {
+        organizationId: m.organizationId,
+        ...(locationId ? { locationIds: { has: locationId } } : {}),
+        OR: invitationRecipients(emailVerifiedAt ? email : null, phone),
+        acceptedAt: null,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      data: { revokedAt: new Date() },
+    });
+    await tx.membership.delete({ where: { id: member.id } });
+    await this.record(tx, m, actorUserId, 'membership.removed', member.id, {
+      userId: member.userId,
+      role: member.role,
+    });
+  }
+
   /** Owner removes a manager or staff member; their staff profile stays in the calendar, unlinked. */
   async removeMember(
     m: MembershipContext,
@@ -628,26 +711,10 @@ export class InvitationsService {
       );
     }
     await this.prisma.$transaction(async (tx) => {
-      // An older invitation for another sign-in address could otherwise re-add the member.
-      const { email, emailVerifiedAt, phone } = member.user;
-      await tx.invitation.updateMany({
-        where: {
-          organizationId: m.organizationId,
-          OR: invitationRecipients(emailVerifiedAt ? email : null, phone),
-          acceptedAt: null,
-          revokedAt: null,
-          expiresAt: { gt: new Date() },
-        },
-        data: { revokedAt: new Date() },
-      });
+      await this.endMembership(tx, m, actorUserId, member);
       await tx.staffMember.updateMany({
         where: { userId: member.userId, location: { organizationId: m.organizationId } },
         data: { userId: null },
-      });
-      await tx.membership.delete({ where: { id: membershipId } });
-      await this.record(tx, m, actorUserId, 'membership.removed', membershipId, {
-        userId: member.userId,
-        role: member.role,
       });
     });
   }

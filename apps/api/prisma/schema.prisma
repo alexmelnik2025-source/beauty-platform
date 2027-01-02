@@ -913,6 +913,8 @@ model StaffMember {
   /// Owner's decision 08.12.2026: "% od sprzedaży produktów" — the specialist's share of the
   /// products sold at their visits, in tenths of a percent; 0 = none (the default).
   productCommissionPermille Int         @default(0) @map("product_commission_permille")
+  /// A departure keeps the profile and visit history, unlike a temporary pause it closes access.
+  leftAt                    DateTime?   @map("left_at") @db.Timestamptz(3)
   active                    Boolean     @default(true)
   sortOrder                 Int         @default(0) @map("sort_order")
   version                   Int         @default(1)

@@ -28,6 +28,8 @@ import { ProductsController } from './products.controller';
 import { ProductsService } from './products.service';
 import { PublicBookingController } from './public-booking.controller';
 import { PublicBookingService } from './public-booking.service';
+import { StaffLeavingController } from './staff-leaving.controller';
+import { StaffLeavingService } from './staff-leaving.service';
 import { TimeBlocksController } from './time-blocks.controller';
 import { TimeBlocksService } from './time-blocks.service';
 import { VisitCalendarController } from './visit-calendar.controller';
@@ -57,6 +59,7 @@ import { RebookReminderService } from './rebook-reminder.service';
     RebookReminderController,
     ProductsController,
     CounterSalesController,
+    StaffLeavingController,
   ],
   providers: [
     AutoCompleteService,
@@ -75,6 +78,7 @@ import { RebookReminderService } from './rebook-reminder.service';
     RebookReminderService,
     ProductsService,
     CounterSalesService,
+    StaffLeavingService,
     { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
   ],
   exports: [

@@ -255,10 +255,11 @@ export class PhotosService {
     const data = 'req' in change ? await resizePhoto(change.req, 1600) : null;
     await this.prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<
-        { user_id: string | null }[]
-      >`SELECT user_id FROM staff_member WHERE id=${artistId}::uuid AND location_id=${locationId}::uuid FOR UPDATE`;
+        { user_id: string | null; left_at: Date | null }[]
+      >`SELECT user_id, left_at FROM staff_member WHERE id=${artistId}::uuid AND location_id=${locationId}::uuid FOR UPDATE`;
       if (!locked[0]) throw notFound('Staff');
       if (m.role === 'staff' && locked[0].user_id !== userId) throw forbidden();
+      if (locked[0].left_at && !('remove' in change)) throw forbidden();
       if ('remove' in change) {
         if (
           !(await tx.photo.deleteMany({ where: { locationId, artistId, id: change.remove } })).count
