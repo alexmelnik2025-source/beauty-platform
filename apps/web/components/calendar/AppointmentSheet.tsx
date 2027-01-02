@@ -229,6 +229,12 @@ export function AppointmentSheet({
   const available = a.availableBonusGrosze ?? 0;
   const bill = taxedBill(a, checkout && useBonus ? available : 0);
   const taxes = bill ? taxLines(a, bill, tag, locale) : [];
+  const backOnVoucher = bill?.returned ? (
+    <>
+      <dt>{salesTaxWords(locale).returned}</dt>
+      <dd>{money(bill.returned)}</dd>
+    </>
+  ) : null;
   const started = Date.parse(a.start) <= Date.now();
   /** Owner decision 08.12.2026: 12 hours after the start only the owner may cancel (the API agrees). */
   const cancelLocked =
@@ -422,6 +428,7 @@ export function AppointmentSheet({
                   <dd>{money(cents)}</dd>
                 </Fragment>
               ))}
+              {backOnVoucher}
               <dt>{t.appointment.toPay}</dt>
               <dd>
                 <strong>{money(bill.due)}</strong>
@@ -579,6 +586,7 @@ export function AppointmentSheet({
           appointmentId={a.id}
           currency={session.location.currency}
           canChange={canChange}
+          onSold={() => void load()}
         />
       ) : null}
       {mode === 'view' && !lookOnly && a.status === 'completed' ? (
@@ -596,6 +604,7 @@ export function AppointmentSheet({
           }
           serviceName={a.service.name}
           canPay={canChange}
+          onPaid={() => void load()}
         />
       ) : null}
 
@@ -749,6 +758,7 @@ export function AppointmentSheet({
                 </dd>
               </>
             ) : null}
+            {backOnVoucher}
             {a.note ? (
               <>
                 <dt>{t.appointment.note}</dt>

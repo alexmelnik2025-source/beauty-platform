@@ -216,6 +216,7 @@ export type {
   TimeOff,
   UnreadCount,
   VisitCoupons,
+  VisitPriceQuote,
   VisitProductSales,
   VisitVoucherPayments,
   WorkingHours,

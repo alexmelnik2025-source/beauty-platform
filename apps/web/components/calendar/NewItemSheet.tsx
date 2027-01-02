@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { calendarErrorText, useI18n } from '@/lib/i18n';
+import { salesTaxWords, taxLines } from '@/lib/sales-tax';
 import { useCalendarRetry, useSubmitLock } from '@/lib/submit-lock';
 import {
   clockToMinutes,
@@ -11,7 +12,7 @@ import {
   minutesToClock,
   zonedToInstant,
 } from '@/lib/time';
-import type { Customer, PaymentMethod, Service, Staff } from '@/lib/types';
+import type { Customer, PaymentMethod, Service, Staff, VisitPriceQuote } from '@/lib/types';
 import { dialForTimeZone, normalizePhone, formatPhone } from '@/lib/phone';
 import { EMAIL_SHAPE, PHONE_SHAPE } from '@/lib/contact-check';
 import { PhoneField } from '../PhoneField';
@@ -147,6 +148,43 @@ export function NewItemSheet({
   const [chosenAt, setChosenAt] = useState(Date.now);
   const inPast = startMs < chosenAt;
 
+  // In the USA the client pays the sales tax too: the sum is shown before it is written down.
+  const priceQuery =
+    session.location.country === 'US' &&
+    inPast &&
+    paidNow &&
+    serviceId &&
+    staffId &&
+    isLocalTime(startMs, date, clockToMinutes(time), tz)
+      ? new URLSearchParams({
+          serviceId,
+          staffId,
+          start: new Date(startMs).toISOString(),
+        }).toString()
+      : null;
+  const [answer, setAnswer] = useState<{
+    query: string;
+    price?: VisitPriceQuote;
+    error?: string;
+  }>();
+  const [priceAttempt, setPriceAttempt] = useState(0);
+  useEffect(() => {
+    if (!priceQuery) return;
+    let active = true;
+    setAnswer(undefined);
+    api<VisitPriceQuote>(`${base}/appointments/price?${priceQuery}`)
+      .then((price) => active && setAnswer({ query: priceQuery, price }))
+      .catch(
+        (err: unknown) =>
+          active && setAnswer({ query: priceQuery, error: calendarErrorText(t, err) }),
+      );
+    return () => {
+      active = false;
+    };
+  }, [base, priceQuery, priceAttempt, t]);
+  const quote = priceQuery && answer?.query === priceQuery ? answer : undefined;
+  const quoted = quote?.price;
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError('');
@@ -156,7 +194,7 @@ export function NewItemSheet({
       setProblem(found);
       return;
     }
-    if (!lock()) return;
+    if ((priceQuery && !quoted) || !lock()) return;
     const start = new Date(startMs).toISOString();
     try {
       await api(`${base}/appointments`, {
@@ -183,6 +221,7 @@ export function NewItemSheet({
                 alreadyHappened: true,
                 paid: paidNow,
                 ...(paidNow && paidWith ? { paymentMethod: paidWith } : {}),
+                ...(quoted ? { dueGrosze: quoted.dueGrosze } : {}),
               }
             : { allowOutsideHours: outside }),
         },
@@ -202,6 +241,9 @@ export function NewItemSheet({
         unlock();
         return;
       }
+      // The price or the tax has changed since it was shown.
+      if (quoted && err instanceof ApiError && err.code === 'VERSION_CONFLICT')
+        setPriceAttempt((n) => n + 1);
       const field = !customer ? itemFieldOf(err) : null;
       const text: Record<'name' | 'phone' | 'email', string> = {
         name: t.onboarding.fieldRequired,
@@ -253,6 +295,8 @@ export function NewItemSheet({
       text={problem?.field === field ? problem.text : undefined}
     />
   );
+
+  const money = (hundredths: number) => formatPrice(hundredths, session.location.currency, tag);
 
   const tabs =
     canBlock && (manager || bookableStaff.length) ? (
@@ -491,6 +535,42 @@ export function NewItemSheet({
               <span>{t.appointment.walkInPaid}</span>
             </label>
             {paidNow ? <PaymentMethodPicker value={paidWith} onChange={setPaidWith} /> : null}
+            {quoted?.salesTax ? (
+              <dl className="kv" data-testid="walk-in-tax">
+                <dt>{t.appointment.service}</dt>
+                <dd>{money(quoted.priceGrosze)}</dd>
+                {taxLines(
+                  quoted,
+                  {
+                    serviceTax: quoted.salesTax.serviceTaxGrosze,
+                    productTax: quoted.salesTax.productTaxGrosze,
+                  },
+                  tag,
+                  locale,
+                ).map(([label, cents]) => (
+                  <Fragment key={label}>
+                    <dt>{label}</dt>
+                    <dd>{money(cents)}</dd>
+                  </Fragment>
+                ))}
+                <dt>{salesTaxWords(locale).total}</dt>
+                <dd>
+                  <strong>{money(quoted.dueGrosze)}</strong>
+                </dd>
+              </dl>
+            ) : null}
+            {quote?.error ? (
+              <div>
+                <FieldError id="new-item-price-error" text={quote.error} />
+                <button
+                  type="button"
+                  className="link-btn small"
+                  onClick={() => setPriceAttempt((n) => n + 1)}
+                >
+                  {t.common.retry}
+                </button>
+              </div>
+            ) : null}
           </>
         ) : null}
 
@@ -516,7 +596,7 @@ export function NewItemSheet({
             said under this button, not as a box at the top of the form. */}
         <button
           className="btn btn--block"
-          disabled={busy}
+          disabled={busy || (!!priceQuery && !quoted)}
           aria-describedby={error ? 'new-item-save-error' : undefined}
         >
           {t.appointment.create}

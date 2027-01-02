@@ -54,6 +54,7 @@ export function VisitVouchers({
   toPayGrosze,
   serviceName,
   canPay = true,
+  onPaid,
 }: {
   /** …/organizations/:orgId/locations/:locationId */
   base: string;
@@ -68,6 +69,8 @@ export function VisitVouchers({
    * payments made, without "Zapłać bonem".
    */
   canPay?: boolean;
+  /** A voucher has just paid: less is left to pay. */
+  onPaid?: () => void;
 }) {
   const { t } = useI18n();
   const v = t.vouchers;
@@ -157,6 +160,7 @@ export function VisitVouchers({
       setInfo(fill(v.paid, { amount: money(taken), left: money(next.voucher.balanceGrosze) }));
       setCode('');
       setOpen(false);
+      onPaid?.();
       await load();
     } catch (err) {
       const field = voucherFieldOf(err);
