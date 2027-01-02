@@ -21290,7 +21290,11 @@ export interface operations {
                         productId: string;
                         quantity: number;
                         currency?: string;
+                        /** @description Unit price shown at checkout. A change returns 409 PRICE_CHANGED with oldPriceGrosze and newPriceGrosze in error.details. */
+                        expectedPriceGrosze?: number;
                     }[];
+                    /** @description Delivery fee shown after free shipping. A change returns 409 PRICE_CHANGED with oldPriceGrosze and newPriceGrosze in error.details. */
+                    expectedShippingGrosze?: number;
                     name: string;
                     phone: string;
                     street: string;
@@ -23374,7 +23378,11 @@ export interface operations {
                         productId: string;
                         quantity: number;
                         currency?: string;
+                        /** @description Unit price shown at checkout. A change returns 409 PRICE_CHANGED with oldPriceGrosze and newPriceGrosze in error.details. */
+                        expectedPriceGrosze?: number;
                     }[];
+                    /** @description Delivery fee shown after free shipping. A change returns 409 PRICE_CHANGED with oldPriceGrosze and newPriceGrosze in error.details. */
+                    expectedShippingGrosze?: number;
                     name: string;
                     phone: string;
                     street: string;

@@ -272,5 +272,12 @@ test('a signed-in delivery does not depend on a broken read-only email', async (
   await expectFits(button(page, t.shipping.submit));
   await button(page, t.shipping.submit).click();
   await expect(page.getByRole('heading', { name: t.shipping.done })).toBeVisible();
-  expect(orders).toEqual([{ ...delivery, locale: 'pl', items: [{ productId, quantity: 1 }] }]);
+  expect(orders).toEqual([
+    {
+      ...delivery,
+      locale: 'pl',
+      expectedShippingGrosze: 500,
+      items: [{ productId, quantity: 1, expectedPriceGrosze: 1200 }],
+    },
+  ]);
 });

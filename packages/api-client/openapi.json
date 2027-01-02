@@ -15628,6 +15628,12 @@
                         "currency": {
                           "type": "string",
                           "pattern": "^[A-Z]{3}$"
+                        },
+                        "expectedPriceGrosze": {
+                          "description": "Unit price shown at checkout. A change returns 409 PRICE_CHANGED with oldPriceGrosze and newPriceGrosze in error.details.",
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
                         }
                       },
                       "required": [
@@ -15636,6 +15642,12 @@
                       ],
                       "additionalProperties": false
                     }
+                  },
+                  "expectedShippingGrosze": {
+                    "description": "Delivery fee shown after free shipping. A change returns 409 PRICE_CHANGED with oldPriceGrosze and newPriceGrosze in error.details.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   },
                   "name": {
                     "type": "string",
@@ -20147,6 +20159,12 @@
                         "currency": {
                           "type": "string",
                           "pattern": "^[A-Z]{3}$"
+                        },
+                        "expectedPriceGrosze": {
+                          "description": "Unit price shown at checkout. A change returns 409 PRICE_CHANGED with oldPriceGrosze and newPriceGrosze in error.details.",
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
                         }
                       },
                       "required": [
@@ -20155,6 +20173,12 @@
                       ],
                       "additionalProperties": false
                     }
+                  },
+                  "expectedShippingGrosze": {
+                    "description": "Delivery fee shown after free shipping. A change returns 409 PRICE_CHANGED with oldPriceGrosze and newPriceGrosze in error.details.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   },
                   "name": {
                     "type": "string",

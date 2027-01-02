@@ -566,7 +566,11 @@ export function sellerOrder(products: ShopProduct[], basket: Basket) {
     productId: products[index]!.offers[0]!.marketOfferId ?? productId,
     quantity,
   }));
-  return { offer, items, checkoutItems, subtotal, courier, fee };
+  const deliveryItems = checkoutItems.map((item, index) => ({
+    ...item,
+    expectedPriceGrosze: products[index]!.offers[0]!.priceGrosze,
+  }));
+  return { offer, items, checkoutItems, deliveryItems, subtotal, courier, fee };
 }
 
 export type SellerOrder = ReturnType<typeof sellerOrder>;
