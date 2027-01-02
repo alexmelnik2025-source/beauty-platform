@@ -71,6 +71,7 @@ async function settings() {
         locale: 'pl',
         t: pl,
         onLocale: vi.fn(),
+        onAppearance: () => {},
         onDeleteAccount: () => {},
         onSessionEnded: vi.fn(),
         onSignOut: vi.fn(),

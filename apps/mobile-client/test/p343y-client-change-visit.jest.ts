@@ -201,6 +201,7 @@ it('moves a visit from a reminder with bonuses, then refreshes the waitlist afte
         },
         favoritesVersion: 0,
         onLocale: jest.fn(),
+        onAppearance: () => {},
         onDeleteAccount: () => {},
         onOpenSalon: jest.fn(),
         onSignOut: async () => {},

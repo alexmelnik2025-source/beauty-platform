@@ -235,6 +235,17 @@ export const accentFill = () => ({
   ...(colors.edge && { borderWidth: 1, borderColor: colors.edge }),
 });
 
+/** A switch the system painted until now: Classic leaves it alone. */
+export const switchPaint = (palette: Readonly<Palette>, on: boolean): object =>
+  palette.accent === classic.accent
+    ? {}
+    : {
+        trackColor: { true: palette.accent, false: palette.placeholder },
+        thumbColor: on ? palette.onAccent : palette.card,
+        // React Native for Web has its own name for the same thing.
+        activeThumbColor: palette.onAccent,
+      };
+
 type Sheet = (palette: Palette) => object;
 const sheets = new WeakMap<object, Sheet>();
 
@@ -281,10 +292,14 @@ export function useColors(): Readonly<Palette> {
   return brand ? paletteOf(theme, brand) : colors;
 }
 
-/** The same for a sheet made by `themedStyles`. */
-export function useBranded<S extends object>(styles: S): S {
+/**
+ * The same for a sheet made by `themedStyles`. The screen that holds the provider is above it,
+ * so it names the salon's colour itself.
+ */
+export function useBranded<S extends object>(styles: S, own?: string | null): S {
   const theme = useTheme();
-  const brand = useContext(BrandContext);
+  const around = useContext(BrandContext);
+  const brand = own ?? around;
   const sheet = brand ? sheets.get(styles) : undefined;
   return sheet ? (sheet(paletteOf(theme, brand)) as S) : styles;
 }

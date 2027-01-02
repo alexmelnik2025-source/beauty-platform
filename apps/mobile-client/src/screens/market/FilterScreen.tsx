@@ -8,6 +8,7 @@ import { Button, colors, Heading, switchTouchTarget } from '../../ui';
 import { marketWords, productCount } from '../marketWords';
 import { priceSelection, type priceRange, type Filters } from './catalog';
 import { PriceRange } from './PriceRange';
+import { switchPaint } from '../../theme';
 
 export function FilterScreen(props: {
   locale: Locale;
@@ -77,8 +78,9 @@ export function FilterScreen(props: {
           <Switch
             accessibilityLabel={words.available}
             style={switchTouchTarget}
-            trackColor={{ true: colors.accent, false: colors.line }}
-            thumbColor={draft.available ? colors.onAccent : colors.card}
+            trackColor={{ true: colors.ink, false: colors.line }}
+            thumbColor={colors.card}
+            {...switchPaint(colors, !!draft.available)}
             value={!!draft.available}
             onValueChange={(available) => setDraft({ ...draft, available })}
           />

@@ -22,6 +22,7 @@ import { Button, Pressable, ErrorText, colors, switchTouchTarget } from '../ui';
 
 import { ProfileIcon } from './profile/ProfileIcon';
 import { profileWords } from './profile/words';
+import { appearanceWords } from './appearanceWords';
 import { deleteAccountWords } from './deleteAccountWords';
 import { themedStyles, useTheme } from '../theme';
 
@@ -82,13 +83,14 @@ type SettingsProps = {
   onLocale: (locale: Locale) => void | Promise<void>;
   onSignOut: () => Promise<void>;
   onSessionEnded: () => void;
+  onAppearance: () => void;
   onDeleteAccount: () => void;
   busy: ReadonlySet<string>;
   runAction: (key: string, action: () => Promise<void>) => Promise<void>;
 };
 
 export const ProfileSettings = memo(function ProfileSettings(props: SettingsProps) {
-  useTheme();
+  const theme = useTheme();
   const { api, t, locale, onSessionEnded, busy, runAction } = props;
   // Task 97: "Download my data" (GDPR), as on the site.
   const [downloadError, setDownloadError] = useState<{ cause: unknown } | null>(null);
@@ -175,6 +177,20 @@ export const ProfileSettings = memo(function ProfileSettings(props: SettingsProp
               </Pressable>
             )}
           />
+          <View style={styles.divider}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={appearanceWords[locale].title}
+              accessibilityValue={{ text: theme }}
+              onPress={props.onAppearance}
+              style={styles.row}
+            >
+              <ProfileIcon name="appearance" />
+              <Text style={styles.label}>{appearanceWords[locale].title}</Text>
+              <Text style={styles.value}>{theme}</Text>
+              <Chevron />
+            </Pressable>
+          </View>
           <View style={styles.divider}>
             <MarketAddress locale={locale} t={t} />
           </View>

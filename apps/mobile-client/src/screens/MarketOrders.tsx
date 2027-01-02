@@ -532,10 +532,10 @@ function TicketForm({
             )}
             <Badge order={o} locale={locale} t={t} />
             <Text style={s.bold}>{cart.address}</Text>
-            <Text style={[wrapText, { color: colors.plain }]}>{address}</Text>
+            <Text style={{ ...wrapText, color: colors.plain }}>{address}</Text>
             {o.status === 'shipped' && (
               <>
-                <Text style={[wrapText, { color: colors.plain }]}>
+                <Text style={{ ...wrapText, color: colors.plain }}>
                   {carrierName(o.carrier, t)} {o.trackingNumber}
                 </Text>
                 {tracking && o.trackingNumber && (
@@ -568,7 +568,7 @@ function TicketForm({
                 </View>
                 <View style={{ flex: 1 }}>
                   {!!row.brand && <Text style={s.caption}>{row.brand}</Text>}
-                  <Text style={[wrapText, { color: colors.plain }]}>{row.name || '—'}</Text>
+                  <Text style={{ ...wrapText, color: colors.plain }}>{row.name || '—'}</Text>
                   <Text style={{ color: colors.plain }}>
                     {validQuantity(row.quantity) ? row.quantity : '—'} ×{' '}
                     {price(row.unitPriceGrosze)}

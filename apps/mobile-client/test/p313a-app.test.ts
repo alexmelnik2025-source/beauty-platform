@@ -11,6 +11,7 @@ import { Button, ErrorText } from '../src/ui';
 
 let receive: (event: { url: string }) => void;
 const initial = vi.fn<() => Promise<string | null>>();
+vi.mock('expo-secure-store', () => ({ getItem: () => null }));
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   AppState: { addEventListener: () => ({ remove: vi.fn() }) },

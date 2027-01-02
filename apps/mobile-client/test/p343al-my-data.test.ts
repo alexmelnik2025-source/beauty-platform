@@ -72,6 +72,7 @@ async function settings(response: Response) {
         locale: 'pl',
         t: pl,
         onLocale: vi.fn(),
+        onAppearance: () => {},
         onDeleteAccount: () => {},
         onSessionEnded,
         onSignOut: vi.fn(),

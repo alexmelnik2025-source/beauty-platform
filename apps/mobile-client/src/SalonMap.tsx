@@ -370,6 +370,8 @@ export const SalonMap = memo(function SalonMap(props: {
   }, [salon, selected]);
 
   const { attempt } = tiles;
+  // The map picture is light; it is only dimmed in the dark themes.
+  const dimmed = colors.dark && styles.dimmed;
   const tileImages = useMemo(
     () =>
       layout?.tiles.map((tile) => (
@@ -377,7 +379,7 @@ export const SalonMap = memo(function SalonMap(props: {
           key={`${attempt}/${tile.key}`}
           accessible={false}
           source={{ uri: tile.url }}
-          style={[styles.tile, { left: tile.x, top: tile.y }]}
+          style={[styles.tile, { left: tile.x, top: tile.y }, dimmed]}
           onError={() =>
             setTiles((current) =>
               current.attempt !== attempt || current.failed.includes(tile.key)
@@ -387,7 +389,7 @@ export const SalonMap = memo(function SalonMap(props: {
           }
         />
       )),
-    [attempt, layout],
+    [attempt, layout, dimmed],
   );
   const speakingText = useCallback(
     (n: number) =>
@@ -633,13 +635,8 @@ const styles = themedStyles(() => ({
     borderWidth: 4,
     borderColor: colors.white,
   },
-  // The map picture is light; it is only dimmed in the dark themes.
-  tile: {
-    position: 'absolute',
-    width: 256,
-    height: 256,
-    ...(colors.dark && { opacity: 0.8 }),
-  },
+  tile: { position: 'absolute', width: 256, height: 256 },
+  dimmed: { opacity: 0.8 },
   marker: {
     position: 'absolute',
     width: MARKER_SIZE,

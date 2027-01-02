@@ -60,6 +60,7 @@ jest.mock('expo-location', () => ({
 jest.mock('../src/clientLocation', () => jest.requireActual('../src/clientLocation.native'));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 jest.mock('../src/push', () => ({ useClientPush: () => {} }));
+jest.mock('expo-secure-store', () => ({ getItem: () => null }));
 jest.mock('react-native', () => ({
   ...jest.requireActual<object>('react-native-web'),
   Platform: { OS: 'ios' },

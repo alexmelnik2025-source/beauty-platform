@@ -70,6 +70,7 @@ it('reuses a confirmed preference on an immediate remount only in the same sessi
           t: pl,
           locale: 'pl',
           onSessionEnded: jest.fn(),
+          onAppearance: () => {},
           onDeleteAccount: () => {},
           onSignOut: async () => {},
           onLocale: () => {},

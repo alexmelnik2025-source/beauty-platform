@@ -20,7 +20,7 @@ import { Button, colors, FieldInput, Pressable, switchTouchTarget } from '../ui'
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { savedWaitlistState, type JoinedState } from '../waitlist';
 import { clockText } from '../us';
-import { themedStyles, useBranded } from '../theme';
+import { switchPaint, themedStyles, useBranded, useColors } from '../theme';
 
 /** The waiting list's words for the API's refusals (task 50 rules). */
 function waitlistErrorText(error: unknown, t: Dictionary): string {
@@ -121,6 +121,7 @@ export function WaitlistPanel(props: {
   signedIn: boolean;
 }) {
   const styles = useBranded(sheet);
+  const palette = useColors();
   const { api, t, locale, salon } = props;
   const w = t.waitlist;
   const clock = useCallback(
@@ -369,6 +370,7 @@ export function WaitlistPanel(props: {
         </Text>
         <Switch
           style={switchTouchTarget}
+          {...switchPaint(palette, limited)}
           accessibilityLabel={words.toggle}
           disabled={busy !== null}
           value={limited}

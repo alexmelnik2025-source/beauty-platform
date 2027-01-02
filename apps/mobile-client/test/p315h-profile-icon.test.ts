@@ -66,6 +66,7 @@ async function profile(locale: 'pl' | 'en' | 'uk' | 'ru', name: string | null, l
           favoritesVersion: 0,
           onBook: vi.fn(),
           onLocale: vi.fn(),
+          onAppearance: () => {},
           onDeleteAccount: () => {},
           onOpenSalon: vi.fn(),
           onSessionEnded: vi.fn(),

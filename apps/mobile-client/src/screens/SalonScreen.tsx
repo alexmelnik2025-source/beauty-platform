@@ -75,7 +75,7 @@ import { SalonMap } from '../SalonMap';
 import { hasCoordinates } from '../location';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { formatPhone } from '../phone';
-import { accentFill, themedStyles, useBranded } from '../theme';
+import { accentFill, BrandContext, themedStyles, useBranded } from '../theme';
 
 function hasText(value: unknown): boolean {
   return typeof value === 'string' && value.trim().length > 0;
@@ -107,11 +107,11 @@ export function SalonScreen(props: {
   /** Task 402: the salon's page opened — for "Ostatnio oglądane". */
   onViewed?: (salon: { slug: string; name: string }) => void;
 }) {
-  const styles = useBranded(sheet);
   const large = useLargeText();
+  const [salon, setSalon] = useState<PublicLocation | null>(null);
+  const styles = useBranded(sheet, salon?.brandColor);
   const body = large ? styles.largeBody : styles.body;
   const { api, t, locale, signedIn, onFavoriteChanged } = props;
-  const [salon, setSalon] = useState<PublicLocation | null>(null);
   // Task 120: "Wolne dziś" — who can still be booked today.
   const [availability, setAvailability] = useState<{ date: string; ids: Set<string> } | null>(null);
   // Only re-render the price list when the salon's local date changes.
@@ -815,10 +815,12 @@ export function SalonScreen(props: {
     </View>
   );
   return (
-    <View style={{ flex: 1 }}>
-      {page}
-      {productPage ? <View style={{ flex: 1 }}>{productPage}</View> : null}
-    </View>
+    <BrandContext.Provider value={salon.brandColor ?? null}>
+      <View style={{ flex: 1 }}>
+        {page}
+        {productPage ? <View style={{ flex: 1 }}>{productPage}</View> : null}
+      </View>
+    </BrandContext.Provider>
   );
 }
 

@@ -19,6 +19,7 @@ vi.mock('../src/config', () => ({
 }));
 let receive: (event: { url: string }) => void;
 let initial: string | null;
+vi.mock('expo-secure-store', () => ({ getItem: () => null }));
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   AppState: { addEventListener: () => ({ remove: vi.fn() }) },
