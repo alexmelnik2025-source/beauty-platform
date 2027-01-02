@@ -12,6 +12,7 @@ import { useSession, useClock, decimalMark, useSalonTag } from '../Session';
 import { ErrorBox, FieldError } from '../ui';
 import { parseTip as parseAmount } from '../calendar/TipField';
 import { DeliveryPanel } from './DeliveryPanel';
+import { InternalUsePanel, StockNumbers } from './InternalUsePanel';
 import { StocktakePanel } from './StocktakePanel';
 
 /** "" → null (not counted), "12" → 12; anything else → undefined (wrong). Task 430. */
@@ -100,6 +101,9 @@ export function useShopInventory(base: string) {
   const { location, role } = useSession();
   const [products, setProducts] = useState<Product[] | null>(null);
   const [held, setHeld] = useState(new Map<string, number>());
+  /** N71: pieces taken for work in the last 30 days, by product; whose "Do pracy" is open. */
+  const [inWork, setInWork] = useState(new Map<string, number>());
+  const [workOf, setWorkOf] = useState<string | null>(null);
   const pieceKeys = useRef(new Map<string, string>());
   const [adding, setAdding] = useState(false);
   const [inSalonShop, setInSalonShop] = useState(true);
@@ -226,6 +230,7 @@ export function useShopInventory(base: string) {
       setSold30(new Map(list.sold30Days.map((x) => [x.productId, x.quantity])));
       setVat(list.productVatPercent ?? null);
       setHeld(new Map(list.reserved?.map((row) => [row.productId, row.quantity])));
+      setInWork(new Map(list.inWork30Days?.map((row) => [row.productId, row.quantity])));
       show(list.products);
     } catch (err) {
       setError(errorText(t, err));
@@ -727,6 +732,13 @@ export function useShopInventory(base: string) {
             {p.lowBadge}
           </span>
         ) : null}
+        {x.stockQuantity !== null ? (
+          <StockNumbers
+            toSell={forOrder(x, held).stockQuantity}
+            aside={held.get(x.id) ?? 0}
+            work={inWork.get(x.id) ?? 0}
+          />
+        ) : null}
         {pace(x) ? (
           <span className="small muted" data-testid="product-pace">
             {pace(x)}
@@ -848,6 +860,27 @@ export function useShopInventory(base: string) {
             <button
               type="button"
               className="link-btn small"
+              aria-expanded={workOf === x.id}
+              aria-label={`${p.atWork.give} — ${x.name}`}
+              onClick={() => setWorkOf(workOf === x.id ? null : x.id)}
+            >
+              {p.atWork.give}
+            </button>
+            {workOf === x.id ? (
+              <InternalUsePanel
+                base={base}
+                product={x}
+                toSell={forOrder(x, held).stockQuantity ?? 0}
+                work={inWork.get(x.id) ?? 0}
+                onSaved={() => {
+                  setWorkOf(null);
+                  void run(() => Promise.resolve());
+                }}
+              />
+            ) : null}
+            <button
+              type="button"
+              className="link-btn small"
               aria-expanded={writeOff.id === x.id}
               onClick={() =>
                 setWriteOff({ id: writeOff.id === x.id ? null : x.id, quantity: '', note: '' })
@@ -928,6 +961,36 @@ export function useShopInventory(base: string) {
                       )}
                     {r.byName ? ` · ${r.byName}` : ''}
                     {r.note ? ` · ${r.note}` : ''}
+                    {r.internalUse
+                      ? ` · ${p.atWork.forWhom}: ${r.internalUse.staffName ?? p.atWork.everyone}`
+                      : ''}
+                    {r.internalUse?.cancelled ? ` · ${p.atWork.undone}` : null}
+                    {r.internalUse && !r.internalUse.cancelled ? (
+                      <>
+                        {' '}
+                        <button
+                          type="button"
+                          className="link-btn small"
+                          disabled={busy}
+                          aria-label={`${p.atWork.undo} — ${p.atWork.give}, ${r.date} ${clock(r.time)}`}
+                          onClick={() => {
+                            const id = r.internalUse!.id;
+                            if (!window.confirm(fill(p.atWork.undoAsk, { n: String(-r.change) })))
+                              return;
+                            setRowError(null);
+                            void run(
+                              () =>
+                                api(`${base}/products/internal-use/${id}/cancel`, {
+                                  method: 'POST',
+                                }),
+                              (text) => setRowError({ id: x.id, text }),
+                            );
+                          }}
+                        >
+                          {p.atWork.undo}
+                        </button>
+                      </>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -952,6 +1015,13 @@ export function useShopInventory(base: string) {
   const tools = (
     <>
       <ErrorBox>{error}</ErrorBox>
+      {counted.length > 0 ? (
+        <StockNumbers
+          toSell={counted.reduce((n, x) => n + (forOrder(x, held).stockQuantity ?? 0), 0)}
+          aside={[...held.values()].reduce((n, pieces) => n + pieces, 0)}
+          work={[...inWork.values()].reduce((n, pieces) => n + pieces, 0)}
+        />
+      ) : null}
       {/* An opened list beside the buttons does not stretch them to its height. */}
       <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
         {products?.length ? (

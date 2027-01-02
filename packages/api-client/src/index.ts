@@ -153,6 +153,8 @@ export type StockHistory = Schemas['StockHistory'];
 export type Stocktake = Schemas['Stocktake'];
 /** Task 475: "Przyjmij dostawę" — what was added and the list after it. */
 export type StockDelivery = Schemas['StockDelivery'];
+export type InternalUseResult = Schemas['InternalUseResult'];
+export type InternalUses = Schemas['InternalUses'];
 export type VisitProductSales = Schemas['VisitProductSales'];
 /** Task Q3: the platform's shop — catalogue cards and what clients see. */
 export type CatalogProduct = Schemas['CatalogProduct'];

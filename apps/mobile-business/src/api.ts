@@ -22,6 +22,7 @@ import type {
   SalonReport,
   StockHistory,
   Stocktake,
+  InternalUseResult,
   StockDelivery,
   StaffCommissions,
   TillCheck,
@@ -292,6 +293,7 @@ export type {
   SalonReport,
   StockHistory,
   Stocktake,
+  InternalUseResult,
   StockDelivery,
   StaffCommissions,
   TillCheck,
@@ -1357,6 +1359,33 @@ export class BusinessApi {
         readJson<Product>,
       );
     });
+  }
+
+  /** N71 "Do pracy": pieces leave the shelf for work; `staffId` null = for everybody. */
+  internalUse(
+    orgId: string,
+    locationId: string,
+    productId: string,
+    use: { quantity: number; staffId: string | null },
+    idempotencyKey: string,
+  ): Promise<InternalUseResult> {
+    return this.withSession(() => {
+      const init = this.requestInit('POST', use, true);
+      init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/${enc(productId)}/internal-use`,
+        init,
+        readJson<InternalUseResult>,
+      );
+    });
+  }
+
+  /** N71: taken by mistake; the pieces come back once, however often it is asked. */
+  cancelInternalUse(orgId: string, locationId: string, useId: string): Promise<InternalUseResult> {
+    return this.authed<InternalUseResult>(
+      'POST',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/internal-use/${enc(useId)}/cancel`,
+    );
   }
 
   /** Task 458: "Inwentaryzacja" — the pieces counted on the shelf replace what was written. */

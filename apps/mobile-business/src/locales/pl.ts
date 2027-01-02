@@ -1315,6 +1315,8 @@ export const pl = {
       correction: 'Zmiana ręczna',
       write_off: 'Odpis',
       stocktake: 'Inwentaryzacja',
+      internal_use: 'Do pracy',
+      internal_use_removed: 'Do pracy – cofnięte',
     },
     historyRow: '{change} szt. → {after}',
     historyNotCounted: 'nie liczymy',

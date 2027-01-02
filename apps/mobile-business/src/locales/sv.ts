@@ -1321,6 +1321,8 @@ export const sv: Dictionary = {
       correction: 'Manuell ändring',
       write_off: 'Avskrivning',
       stocktake: 'Inventering',
+      internal_use: 'För arbete i salongen',
+      internal_use_removed: 'För arbete i salongen – ångrat',
     },
     historyRow: '{change} st. → {after}',
     historyNotCounted: 'räknas inte',

@@ -1335,6 +1335,8 @@ export const el: Dictionary = {
       correction: 'Χειροκίνητη αλλαγή',
       write_off: 'Διαγραφή αποθέματος',
       stocktake: 'Απογραφή',
+      internal_use: 'Για χρήση στο κατάστημα',
+      internal_use_removed: 'Για χρήση στο κατάστημα – ακυρώθηκε',
     },
     historyRow: '{change} τεμ. → {after}',
     historyNotCounted: 'χωρίς μέτρηση',

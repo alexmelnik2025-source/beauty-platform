@@ -1331,6 +1331,8 @@ export const ro: Dictionary = {
       correction: 'Modificare manuală',
       write_off: 'Scoatere din stoc',
       stocktake: 'Inventar',
+      internal_use: 'Pentru lucru',
+      internal_use_removed: 'Pentru lucru – anulat',
     },
     historyRow: '{change} buc. → {after}',
     historyNotCounted: 'nu numărăm',

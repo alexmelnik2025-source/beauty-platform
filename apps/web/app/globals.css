@@ -4026,6 +4026,36 @@ ul.wish-photos {
 }
 
 /* Owner 08.12.2026: "Usługi" and "Produkty" — the two percents line up in a row. */
+.stock-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  gap: 0.5rem;
+  margin: 0.25rem 0;
+}
+.stock-numbers > div {
+  flex: 0 1 auto;
+  min-width: 6rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+}
+.stock-numbers dt {
+  font-size: 0.8rem;
+  color: var(--graphite);
+}
+.stock-numbers dd {
+  margin: 0;
+  font-weight: 700;
+}
+.internal-use {
+  flex-basis: 100%;
+  min-width: 0;
+}
+.internal-use__after {
+  margin: 0.5rem 0;
+  padding-left: 1.2rem;
+}
 .commission-row__input label {
   min-width: 4.5rem;
 }

@@ -1315,6 +1315,8 @@ export const sk: Dictionary = {
       correction: 'Ručná zmena',
       write_off: 'Odpis',
       stocktake: 'Inventúra',
+      internal_use: 'Do prevádzky',
+      internal_use_removed: 'Do prevádzky – zrušené',
     },
     historyRow: '{change} ks → {after}',
     historyNotCounted: 'nesleduje sa',

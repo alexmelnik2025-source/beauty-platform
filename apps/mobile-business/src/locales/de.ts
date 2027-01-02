@@ -1368,6 +1368,8 @@ export const de: Dictionary = {
       correction: 'Manuell geändert',
       write_off: 'Abschreibung',
       stocktake: 'Inventur',
+      internal_use: 'Für die Arbeit',
+      internal_use_removed: 'Für die Arbeit – zurückgenommen',
     },
     historyRow: '{change} Stk. → {after}',
     historyNotCounted: 'nicht erfasst',

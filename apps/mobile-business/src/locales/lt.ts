@@ -1322,6 +1322,8 @@ export const lt: Dictionary = {
       correction: 'Pakeista ranka',
       write_off: 'Nurašymas',
       stocktake: 'Inventorizacija',
+      internal_use: 'Darbui',
+      internal_use_removed: 'Darbui – atšaukta',
     },
     historyRow: '{change} vnt. → {after}',
     historyNotCounted: 'neskaičiuojame',

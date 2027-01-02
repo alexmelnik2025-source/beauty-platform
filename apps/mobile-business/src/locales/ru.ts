@@ -1316,6 +1316,8 @@ export const ru: Dictionary = {
       correction: 'Изменение вручную',
       write_off: 'Списание',
       stocktake: 'Инвентаризация',
+      internal_use: 'В работу',
+      internal_use_removed: 'В работу – отменено',
     },
     historyRow: '{change} шт. → {after}',
     historyNotCounted: 'не считаем',

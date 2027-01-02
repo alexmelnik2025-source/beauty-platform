@@ -45,6 +45,7 @@ type Control = {
   disabled?: boolean;
   onPress?: () => void;
   onChangeText?: (s: string) => void;
+  move?: { note: string | null };
 };
 function controls(node: ReactNode): Control[] {
   return Children.toArray(node).flatMap((child) =>
@@ -269,7 +270,7 @@ it.each(['location', 'stockHistoryCsv', 'stockCsv'] as const)(
     const press = (label: string) => render().find(label)!.onPress!();
     const has = (text: string) => render().items.some((c) => c.children === text);
     api[method].mockImplementationOnce(hang);
-    press(pl.navigation.more + ' ▸');
+    press(pl.navigation.more);
     const label = method === 'stockCsv' ? p.stockCsv : historyCsv;
     const start = render().find(label)!.onPress!;
     start();
@@ -329,7 +330,7 @@ it('retries stalled history and keeps existing movements when refresh fails', as
   press(p.stopSelling);
   await flush();
   expect(has(pl.error.network)).toBe(true);
-  expect(render().items.some((c) => String(c.children).endsWith('Delivery'))).toBe(true);
+  expect(render().items.some((c) => c.move?.note === 'Delivery')).toBe(true);
   expect(api.updateProduct).toHaveBeenCalledTimes(1);
 });
 
@@ -340,12 +341,12 @@ it('fails closed on a stalled staff permission check and retries without stale a
     .mockResolvedValueOnce({ me: { permissions: { viewReports: true } } })
     .mockImplementationOnce(hang)
     .mockResolvedValue({ me: { permissions: { viewReports: false } } });
-  press(pl.navigation.more + ' ▸');
+  press(pl.navigation.more);
   render();
   await flush();
   expect(render().find(historyCsv)).toBeDefined();
-  press(pl.navigation.more + ' ▾');
-  press(pl.navigation.more + ' ▸');
+  press(pl.navigation.more);
+  press(pl.navigation.more);
   render();
   await timeout();
   expect(render().find(historyCsv)).toBeUndefined();

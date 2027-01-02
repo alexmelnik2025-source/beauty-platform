@@ -1321,6 +1321,8 @@ export const bg: Dictionary = {
       correction: 'Ръчна промяна',
       write_off: 'Отписване',
       stocktake: 'Инвентаризация',
+      internal_use: 'За работа',
+      internal_use_removed: 'За работа – отменено',
     },
     historyRow: '{change} бр. → {after}',
     historyNotCounted: 'не се брои',

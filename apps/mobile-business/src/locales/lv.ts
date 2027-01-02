@@ -1321,6 +1321,8 @@ export const lv: Dictionary = {
       correction: 'Mainīts manuāli',
       write_off: 'Norakstīšana',
       stocktake: 'Inventarizācija',
+      internal_use: 'Darbam',
+      internal_use_removed: 'Darbam – atcelts',
     },
     historyRow: '{change} gab. → {after}',
     historyNotCounted: 'neskaita',
