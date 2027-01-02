@@ -1,5 +1,6 @@
 import { KeyboardSafe } from './KeyboardSafe';
 import { wrapText } from './screens/profile/text';
+import { colors } from './theme';
 import {
   Children,
   createContext,
@@ -26,50 +27,8 @@ import {
   type TextInputProps,
 } from 'react-native';
 
-/** Small shared building blocks and colours of the client app (same look as the business app). */
-export const colors = {
-  /**
-   * Task 190: strict black and white (GESTALT): light grey page, white cards, black text and
-   * buttons, thin grey lines; no beige or brown. `accent` is the salon's accent colour (black
-   * for now); `placeholder` and `soft` are the greys of hints and quiet backgrounds.
-   */
-  background: '#f4f4f2',
-  card: '#ffffff',
-  ink: '#111111',
-  muted: '#666666',
-  line: '#e2e2e2',
-  /** The frame of an input: at least 3:1 on white and on the page (owner 02.01.2027). */
-  field: '#8a8a8a',
-  accent: '#111111',
-  placeholder: '#9a9a9a',
-  soft: '#ececec',
-  danger: '#b3261e',
-  success: '#1e6b3a',
-  successBorder: '#b9dcc4',
-  successSurface: '#eef7f0',
-  dangerBorder: '#efc6c2',
-  open: '#1f7a45',
-  mapPin: '#c72d43',
-  tabSurface: 'rgba(255,255,255,1)',
-  tabActive: '#2F55D4',
-  tabInactive: '#6b6b6b',
-  shadow: '#000000',
-  silverBorder: '#bcbcbc',
-  silverText: '#222222',
-  silverEdge: '#d6d6d6',
-  silverHighlight: '#f8f8f8',
-  categorySurface: '#e9e9e6',
-  salonPlaceholder: '#e4e3df',
-  salonPlaceholderText: '#54534e',
-  catalogHeader: '#465866',
-  inStock: '#21633e',
-  productSurface: '#fff',
-  productSurfaceDark: '#f2f2f1',
-  dealSurface: '#e4f3cd',
-  tabHighlight: 'rgba(255,255,255,0.85)',
-  mapOverlay: 'rgba(255,255,255,0.9)',
-  favoriteSurface: 'rgba(255,255,255,0.75)',
-};
+/** Small shared building blocks of the client app (same look as the business app). */
+export { colors };
 
 export function useProductSurface() {
   return useColorScheme() === 'dark' ? styles.darkProductPhoto : styles.productPhoto;
