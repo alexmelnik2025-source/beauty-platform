@@ -248,6 +248,7 @@ export type SalonWaitlist = components['schemas']['SalonWaitlist'];
 /** «Мои клиенты» and «Ждут места ко мне»: only the signed-in specialist's own. */
 export type MyClientList = components['schemas']['MyClientList'];
 export type MyWaitlist = components['schemas']['MyWaitlist'];
+export type VisitPriceQuote = components['schemas']['VisitPriceQuote'];
 /** What the salon sends to book a client (phone call, walk-in); see NewVisitScreen. */
 export interface NewAppointment {
   allowOutsideHours?: boolean;
@@ -266,6 +267,8 @@ export interface NewAppointment {
   paid?: boolean;
   /** Task 227: with paid, how the client paid. */
   paymentMethod?: PaymentMethod;
+  /** With paid in the USA: the sum with sales tax that was shown. */
+  dueGrosze?: number;
 }
 export type {
   AppointmentDetail,
@@ -2804,6 +2807,18 @@ export class BusinessApi {
     return this.authed<Availability>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/availability?${params}`,
+    );
+  }
+
+  /** What a visit written down as paid costs the client, with the sales tax in the USA. */
+  visitPrice(
+    orgId: string,
+    locationId: string,
+    query: { serviceId: string; staffId: string; start: string },
+  ): Promise<VisitPriceQuote> {
+    return this.authed<VisitPriceQuote>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/appointments/price?${new URLSearchParams(query).toString()}`,
     );
   }
 

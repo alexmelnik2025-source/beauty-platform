@@ -26,6 +26,7 @@ import type { SalonChoice } from './SalonsScreen';
 import { ToHandSection } from './ToHandSection';
 import { UsTips, type UsTip } from './UsTips';
 import { usTipWords } from './usTipWords';
+import { salesTaxWords } from './salesTaxWords';
 import { taxLines } from './taxLines';
 import { VisitActionLayout } from './VisitActionLayout';
 import { VisitVoucherSection } from './VisitVoucherSection';
@@ -202,8 +203,11 @@ function CheckoutForm({
   const bonus = byBonus
     ? Math.min(visit.availableBonusGrosze ?? 0, rates ? beforeTax : dueGrosze)
     : 0;
-  // Bonuses pay for the service first, and what they pay for is not taxed.
-  const serviceBonus = Math.min(bonus, Math.max(0, amounts.net - locked));
+  // The server says how much of them pays for the service; what they pay for is not taxed.
+  const serviceBonus = Math.min(
+    bonus,
+    visit.availableBonusServiceGrosze ?? Math.max(0, amounts.net - locked),
+  );
   const bonusTax = billTax(
     rates,
     amounts.net - locked - serviceBonus,
@@ -658,6 +662,7 @@ function CheckoutForm({
         )}
         {locked > 0 ? line(names.bonus, '−' + money(locked)) : null}
         {voucher > 0 ? line(w.voucher, '−' + money(voucher)) : null}
+        {amounts.returned ? line(salesTaxWords[locale].returned, money(amounts.returned)) : null}
         {byBonus && came ? line(names.bonus, bonus > 0 ? '−' + money(bonus) : money(0)) : null}
         {mixed && !invalidPart ? (
           <>

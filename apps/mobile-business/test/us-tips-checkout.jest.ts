@@ -236,4 +236,29 @@ describe('sales tax', () => {
     const last = [...controls].filter((c) => c.label === payLabel(1516));
     expect(last).toHaveLength(1);
   });
+
+  it('follows the server about what bonuses pay for', async () => {
+    const { render } = checkout('America/New_York', {
+      salesTax: { ...salesTax, servicePercent: 10, serviceTaxGrosze: 500 },
+      availableBonusGrosze: 2400,
+      availableBonusServiceGrosze: 0,
+    });
+    await render();
+    await press(t.visit.paymentMethods.bonusy);
+    // The products only: the service of 50.00 and its whole tax stay.
+    await press(t.visit.paymentMethods.card);
+    expect([...controls].filter((c) => c.label === payLabel(5500)).length).toBe(1);
+  });
+
+  it('finishes a bill that a gift card has paid with something over', async () => {
+    const { render, onPay } = checkout('America/New_York', {
+      salesTax: { ...salesTax, productPercent: 0, productTaxGrosze: 0 },
+      voucherGrosze: 7598,
+    });
+    await render();
+    await press(cash);
+    expect([...controls].map((c) => c.children)).toContain('Back on the gift card');
+    await press(payLabel(0));
+    expect(paid(onPay)).toMatchObject({ tipGrosze: 0, totalGrosze: 0 });
+  });
 });

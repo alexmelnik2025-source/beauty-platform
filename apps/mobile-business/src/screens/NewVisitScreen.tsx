@@ -3,6 +3,7 @@ import { listGap } from '../listGap';
 import { useSettleHold } from '../settleHold';
 import { useReducedMotion } from '../useReducedMotion';
 import { saveVisitLabel } from './visitPrimaryAction';
+import { useWalkInPrice, walkInLines, WalkInPrice } from './WalkInPrice';
 import { VisitActionLayout } from './VisitActionLayout';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { FieldError, FormField } from '../formFields';
@@ -477,6 +478,22 @@ export function NewVisitScreen(props: {
     };
   }, [api, salon.orgId, restoreClientId, network, failure, clientRevision]);
 
+  const walkInClock = walkIn && paid && hasAssignment ? readTime(walkInTime) : null;
+  const price = useWalkInPrice(
+    api,
+    salon,
+    props.timeZone,
+    t,
+    walkInClock
+      ? {
+          serviceId,
+          staffId,
+          start: new Date(localToIso(walkInDay, walkInClock, props.timeZone)).toISOString(),
+        }
+      : null,
+  );
+  const unpriced = price.needed && !price.quote;
+
   const query = search.trim();
   // Clients of the salon as the owner or manager types (from 2 characters).
   useEffect(() => {
@@ -513,7 +530,7 @@ export function NewVisitScreen(props: {
   }
 
   async function save() {
-    if (saving.current) return;
+    if (saving.current || unpriced) return;
     setContactError('');
     setAttempt((value) => value + 1);
     setProblem(null);
@@ -550,7 +567,7 @@ export function NewVisitScreen(props: {
       client: customer,
       locale: props.locale,
       note,
-      walkIn: walkIn ? { paid, method: paidWith } : null,
+      walkIn: walkIn ? { paid, method: paidWith, dueGrosze: price.quote?.dueGrosze } : null,
     });
     const submission = JSON.stringify(body);
     const retry = uncertain === submission;
@@ -632,6 +649,7 @@ export function NewVisitScreen(props: {
         setUncertain(submission);
       }
       if (refreshMismatchedAssignment(e)) return;
+      if (sending && price.refused(e)) return setError(t.checkout.changed);
       const field = sending && !client && newClientErrorField(e);
       if (field) {
         setContactError(errorText(e, t));
@@ -973,6 +991,18 @@ export function NewVisitScreen(props: {
       />
       {paid ? (
         <PaymentMethodPicker t={t} value={paidWith} disabled={busy} onChange={setPaidWith} />
+      ) : null}
+      {price.needed ? (
+        <WalkInPrice
+          lines={
+            price.quote
+              ? walkInLines(price.quote, salon.currency, props.locale, t.accounting.total)
+              : []
+          }
+          error={price.error}
+          retry={t.day.refresh}
+          onRetry={price.again}
+        />
       ) : null}
     </View>
   );
@@ -1335,12 +1365,12 @@ export function NewVisitScreen(props: {
           <Button
             label={saveVisitLabel(
               n.save,
-              service.priceGrosze,
+              price.quote?.dueGrosze ?? service.priceGrosze,
               salon.currency,
               priceLocale(salon.currency, props.locale),
             )}
             busy={busy}
-            disabled={!!restoreClientId || (!walkIn && !times)}
+            disabled={!!restoreClientId || (!walkIn && !times) || unpriced}
             onPress={() => void save()}
           />
         ) : null

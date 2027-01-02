@@ -20,6 +20,7 @@ export const salesTaxWords = {
     later: 'Zmiana działa od dziś. Poprzednie dni się nie zmieniają.',
     invalid: 'Wpisz liczbę od 0 do 20, najwyżej z trzema miejscami po przecinku',
     changed: 'Zmieniono podatek od sprzedaży.',
+    returned: 'Wraca na kartę podarunkową',
   },
   uk: {
     title: 'Податок з продажу',
@@ -39,6 +40,7 @@ export const salesTaxWords = {
     later: 'Зміна діє із сьогоднішнього дня. Минулі дні не змінюються.',
     invalid: 'Введіть число від 0 до 20, не більше трьох знаків після коми',
     changed: 'Ви змінили податок з продажу.',
+    returned: 'Повертається на подарунковий сертифікат',
   },
   ru: {
     title: 'Налог с продаж',
@@ -58,6 +60,7 @@ export const salesTaxWords = {
     later: 'Изменение действует с сегодняшнего дня. Прошлые дни не меняются.',
     invalid: 'Введите число от 0 до 20, не больше трёх знаков после запятой',
     changed: 'Вы поменяли налог с продаж.',
+    returned: 'Вернётся на подарочный сертификат',
   },
   en: {
     title: 'Sales tax',
@@ -77,6 +80,7 @@ export const salesTaxWords = {
     later: 'A change applies from today. Past days do not change.',
     invalid: 'Enter a number from 0 to 20 with at most three decimal places',
     changed: 'You changed the sales tax.',
+    returned: 'Back on the gift card',
   },
   lt: {
     title: 'Pardavimo mokestis',
@@ -96,6 +100,7 @@ export const salesTaxWords = {
     later: 'Pakeitimas galioja nuo šiandien. Praėjusios dienos nesikeičia.',
     invalid: 'Įveskite skaičių nuo 0 iki 20, daugiausia su trimis skaitmenimis po kablelio',
     changed: 'Pakeitėte pardavimo mokestį.',
+    returned: 'Grįžta į dovanų kortelę',
   },
   de: {
     title: 'Verkaufssteuer (Sales Tax)',
@@ -115,6 +120,7 @@ export const salesTaxWords = {
     later: 'Eine Änderung gilt ab heute. Vergangene Tage ändern sich nicht.',
     invalid: 'Geben Sie eine Zahl von 0 bis 20 mit höchstens drei Nachkommastellen ein',
     changed: 'Sie haben die Verkaufssteuer geändert.',
+    returned: 'Zurück auf die Geschenkkarte',
   },
   fr: {
     title: 'Taxe de vente',
@@ -134,6 +140,7 @@ export const salesTaxWords = {
     later: 'Le changement s’applique dès aujourd’hui. Les jours passés ne changent pas.',
     invalid: 'Saisissez un nombre de 0 à 20 avec trois décimales au maximum',
     changed: 'Vous avez modifié la taxe de vente.',
+    returned: 'Retourne sur la carte cadeau',
   },
   es: {
     title: 'Impuesto sobre las ventas',
@@ -153,6 +160,7 @@ export const salesTaxWords = {
     later: 'El cambio se aplica desde hoy. Los días pasados no cambian.',
     invalid: 'Escribe un número de 0 a 20 con tres decimales como máximo',
     changed: 'Has cambiado el impuesto sobre las ventas.',
+    returned: 'Vuelve a la tarjeta de regalo',
   },
   it: {
     title: 'Imposta sulle vendite',
@@ -172,6 +180,7 @@ export const salesTaxWords = {
     later: 'La modifica vale da oggi. I giorni passati non cambiano.',
     invalid: 'Inserisci un numero da 0 a 20 con al massimo tre decimali',
     changed: 'Hai modificato l’imposta sulle vendite.',
+    returned: 'Torna sulla carta regalo',
   },
   pt: {
     title: 'Imposto sobre vendas',
@@ -191,6 +200,7 @@ export const salesTaxWords = {
     later: 'A alteração vale a partir de hoje. Os dias passados não mudam.',
     invalid: 'Escreva um número de 0 a 20 com três casas decimais no máximo',
     changed: 'Alterou o imposto sobre vendas.',
+    returned: 'Volta para o cartão-presente',
   },
   lv: {
     title: 'Pārdošanas nodoklis',
@@ -210,6 +220,7 @@ export const salesTaxWords = {
     later: 'Izmaiņas ir spēkā no šodienas. Iepriekšējās dienas nemainās.',
     invalid: 'Ievadiet skaitli no 0 līdz 20 ar ne vairāk kā trim cipariem aiz komata',
     changed: 'Jūs mainījāt pārdošanas nodokli.',
+    returned: 'Atgriežas dāvanu kartē',
   },
   et: {
     title: 'Müügimaks',
@@ -229,6 +240,7 @@ export const salesTaxWords = {
     later: 'Muudatus kehtib alates tänasest. Möödunud päevad ei muutu.',
     invalid: 'Sisestage arv 0 kuni 20, kuni kolm kohta pärast koma',
     changed: 'Muutsite müügimaksu.',
+    returned: 'Läheb tagasi kinkekaardile',
   },
   cs: {
     title: 'Daň z prodeje',
@@ -248,6 +260,7 @@ export const salesTaxWords = {
     later: 'Změna platí ode dneška. Minulé dny se nemění.',
     invalid: 'Zadejte číslo od 0 do 20, nejvýše se třemi desetinnými místy',
     changed: 'Změnili jste daň z prodeje.',
+    returned: 'Vrací se na dárkový poukaz',
   },
   sk: {
     title: 'Daň z predaja',
@@ -267,6 +280,7 @@ export const salesTaxWords = {
     later: 'Zmena platí od dnes. Minulé dni sa nemenia.',
     invalid: 'Zadajte číslo od 0 do 20, najviac s tromi desatinnými miestami',
     changed: 'Zmenili ste daň z predaja.',
+    returned: 'Vracia sa na darčekový poukaz',
   },
   nl: {
     title: 'Verkoopbelasting',
@@ -286,6 +300,7 @@ export const salesTaxWords = {
     later: 'Een wijziging geldt vanaf vandaag. Eerdere dagen veranderen niet.',
     invalid: 'Vul een getal van 0 tot 20 in met hoogstens drie decimalen',
     changed: 'Je hebt de verkoopbelasting gewijzigd.',
+    returned: 'Terug op de cadeaubon',
   },
   ro: {
     title: 'Taxa pe vânzări',
@@ -305,6 +320,7 @@ export const salesTaxWords = {
     later: 'Modificarea se aplică de azi. Zilele trecute nu se schimbă.',
     invalid: 'Introduceți un număr de la 0 la 20, cu cel mult trei zecimale',
     changed: 'Ați modificat taxa pe vânzări.',
+    returned: 'Revine pe cardul cadou',
   },
   bg: {
     title: 'Данък върху продажбите',
@@ -324,6 +340,7 @@ export const salesTaxWords = {
     later: 'Промяната важи от днес. Миналите дни не се променят.',
     invalid: 'Въведете число от 0 до 20 с най-много три знака след запетаята',
     changed: 'Променихте данъка върху продажбите.',
+    returned: 'Връща се във ваучера за подарък',
   },
   hr: {
     title: 'Porez na promet',
@@ -343,6 +360,7 @@ export const salesTaxWords = {
     later: 'Promjena vrijedi od danas. Prošli dani se ne mijenjaju.',
     invalid: 'Upišite broj od 0 do 20 s najviše tri decimale',
     changed: 'Promijenili ste porez na promet.',
+    returned: 'Vraća se na poklon bon',
   },
   sl: {
     title: 'Prometni davek',
@@ -362,6 +380,7 @@ export const salesTaxWords = {
     later: 'Sprememba velja od danes. Pretekli dnevi se ne spremenijo.',
     invalid: 'Vpišite število od 0 do 20 z največ tremi decimalkami',
     changed: 'Spremenili ste prometni davek.',
+    returned: 'Vrne se na darilni bon',
   },
   da: {
     title: 'Salgsskat',
@@ -381,6 +400,7 @@ export const salesTaxWords = {
     later: 'En ændring gælder fra i dag. Tidligere dage ændres ikke.',
     invalid: 'Skriv et tal fra 0 til 20 med højst tre decimaler',
     changed: 'Du har ændret salgsskatten.',
+    returned: 'Tilbage på gavekortet',
   },
   sv: {
     title: 'Försäljningsskatt',
@@ -400,6 +420,7 @@ export const salesTaxWords = {
     later: 'En ändring gäller från i dag. Tidigare dagar ändras inte.',
     invalid: 'Ange ett tal från 0 till 20 med högst tre decimaler',
     changed: 'Du har ändrat försäljningsskatten.',
+    returned: 'Tillbaka till presentkortet',
   },
   fi: {
     title: 'Myyntivero',
@@ -419,6 +440,7 @@ export const salesTaxWords = {
     later: 'Muutos on voimassa tästä päivästä. Menneet päivät eivät muutu.',
     invalid: 'Anna luku 0–20, enintään kolme desimaalia',
     changed: 'Muutit myyntiveroa.',
+    returned: 'Palautuu lahjakortille',
   },
   el: {
     title: 'Φόρος πωλήσεων',
@@ -438,6 +460,7 @@ export const salesTaxWords = {
     later: 'Η αλλαγή ισχύει από σήμερα. Οι προηγούμενες ημέρες δεν αλλάζουν.',
     invalid: 'Γράψτε έναν αριθμό από 0 έως 20 με έως τρία δεκαδικά ψηφία',
     changed: 'Αλλάξατε τον φόρο πωλήσεων.',
+    returned: 'Επιστρέφει στη δωροκάρτα',
   },
   hu: {
     title: 'Forgalmi adó',
@@ -457,5 +480,6 @@ export const salesTaxWords = {
     later: 'A módosítás mától érvényes. A korábbi napok nem változnak.',
     invalid: 'Írjon be egy 0 és 20 közötti számot, legfeljebb három tizedesjeggyel',
     changed: 'Módosította a forgalmi adót.',
+    returned: 'Visszakerül az ajándékkártyára',
   },
 } satisfies Record<Locale, Record<string, string>>;

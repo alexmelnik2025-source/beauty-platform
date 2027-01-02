@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { AppointmentDetail, CounterProduct } from '../src/api';
+import { ApiError, type AppointmentDetail, type CounterProduct } from '../src/api';
 import { checkoutAmounts, readVisitDue, visitTax } from '../src/checkout';
 import { cartLines, saleBody, STREET } from '../src/counterSale';
+import { errorText } from '../src/errors';
+import { newAppointmentBody } from '../src/newVisit';
 import { paymentBody } from '../src/payment';
 import { billTax, parseTaxPercent, taxOf } from '../src/salesTax';
-import { LOCALES } from '../src/i18n';
+import { DICTIONARIES, LOCALES } from '../src/i18n';
 import { salesTaxWords } from '../src/screens/salesTaxWords';
 import { taxLines } from '../src/screens/taxLines';
 
@@ -55,6 +57,44 @@ describe('sales tax in the salon app', () => {
     });
     // Outside the USA nothing is added.
     expect(checkoutAmounts(5000, 2400, '10', 0, 18, 0, true)).toMatchObject({ due: 6400 });
+  });
+
+  it('gives back to the gift card what it has paid over a bill that became smaller', () => {
+    const both = { servicePercent: 0, productPercent: 0 };
+    expect(checkoutAmounts(5000, 0, '', 0, 700, 5500, true, both)).toMatchObject({
+      due: 0,
+      returned: 500,
+      validDiscount: true,
+    });
+    expect(checkoutAmounts(5000, 0, '', 0, 0, 4000, true, both)).toMatchObject({
+      due: 1000,
+      returned: 0,
+    });
+    // Outside the USA a payment like this is refused as before.
+    expect(checkoutAmounts(5000, 0, '', 0, 0, 5500)).toMatchObject({ validDiscount: false });
+  });
+
+  it('sends the sum of a visit written down as paid', () => {
+    const input = {
+      serviceId: 'cut',
+      staffId: 'ann',
+      start: '2026-12-31T22:45:00Z',
+      client: { id: 'c1' },
+      locale: 'en' as const,
+      note: '',
+    };
+    const walkIn = { method: 'cash' as const, dueGrosze: 5500 };
+    expect(newAppointmentBody({ ...input, walkIn: { ...walkIn, paid: true } })).toMatchObject({
+      paid: true,
+      dueGrosze: 5500,
+    });
+    for (const other of [{ ...walkIn, paid: false }, { paid: true }, null])
+      expect(newAppointmentBody({ ...input, walkIn: other })).not.toHaveProperty('dueGrosze');
+  });
+
+  it('shows the message of the server to whoever sent no sum', () => {
+    const refused = new ApiError(409, 'The amount now includes sales tax.', 'SALES_TAX_ADDED');
+    expect(errorText(refused, DICTIONARIES.en)).toBe('The amount now includes sales tax.');
   });
 
   it('sends the sum with tax only for a sale in the USA that is paid now', () => {

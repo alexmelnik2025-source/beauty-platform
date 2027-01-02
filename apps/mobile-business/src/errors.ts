@@ -28,6 +28,9 @@ export function errorText(error: unknown, t: Dictionary): string {
         return t.newVisit.problem.outsideHours;
       case 'PRODUCT_RESERVED':
         return t.products.reserved;
+      // The server says it in the person's language, also to older versions of the app.
+      case 'SALES_TAX_ADDED':
+        return error.message;
       case 'VALIDATION_ERROR': {
         for (const { path } of error.details) {
           if (path === 'email' || path === 'customer.email') return t.newVisit.badEmail;
