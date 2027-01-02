@@ -17,7 +17,7 @@ export interface PayoutCsvLine {
   commissionPercent: number | null;
   commissionGrosze: number | null;
   productsGrosze: number;
-  productCommissionPercent: number;
+  productCommissionPercent: number | null;
   productCommissionGrosze: number;
   tipsGrosze: number;
 }
@@ -459,7 +459,7 @@ export function payoutCsv(lines: PayoutCsvLine[], locale: CsvLocale): string {
         l.commissionPercent === null ? '' : percent(l.commissionPercent, locale),
         l.commissionGrosze === null ? '' : amount(l.commissionGrosze, locale),
         amount(l.productsGrosze, locale),
-        percent(l.productCommissionPercent, locale),
+        l.productCommissionPercent === null ? '' : percent(l.productCommissionPercent, locale),
         amount(l.productCommissionGrosze, locale),
         amount(l.tipsGrosze, locale),
         amount(commission + l.productCommissionGrosze + l.tipsGrosze, locale),

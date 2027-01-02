@@ -510,7 +510,7 @@ export class ReportsController {
   @ApiOperation({
     summary: "Set or remove (null) a specialist's commission in percent",
     description:
-      'Task 373. Owners only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of the products sold at their visits (0 = none); a field left out stays as it is. A specialist with steps by monthly revenue keeps them: the percent of the first step sent back changes nothing, any other fixed percent is 409 COMMISSION_STEPS_SET.',
+      'Task 373. Owners only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of products from the start of the current month in the salon time zone (0 = none); a field left out stays as it is. A specialist with steps by monthly revenue keeps them: the percent of the first step sent back changes nothing, any other fixed percent is 409 COMMISSION_STEPS_SET.',
   })
   @ApiZodBody(staffCommissionSchema)
   @ApiZodResponse(staffCommissionsSchema)

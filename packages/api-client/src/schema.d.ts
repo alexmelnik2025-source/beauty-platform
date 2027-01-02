@@ -5637,7 +5637,7 @@ export interface paths {
         get?: never;
         /**
          * Set or remove (null) a specialist's commission in percent
-         * @description Task 373. Owners only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of the products sold at their visits (0 = none); a field left out stays as it is. A specialist with steps by monthly revenue keeps them: the percent of the first step sent back changes nothing, any other fixed percent is 409 COMMISSION_STEPS_SET.
+         * @description Task 373. Owners only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of products from the start of the current month in the salon time zone (0 = none); a field left out stays as it is. A specialist with steps by monthly revenue keeps them: the percent of the first step sent back changes nothing, any other fixed percent is 409 COMMISSION_STEPS_SET.
          */
         put: operations["ReportsController_setCommission"];
         post?: never;
@@ -12088,14 +12088,14 @@ export interface components {
                 commissionGrosze: number;
                 /** @description Owner 08.12.2026: products credited to them in the period, in hundredths of the salon currency */
                 productsGrosze: number;
-                /** @description Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none */
-                productCommissionPercent: number;
+                /** @description Product commission in percent, 0 = none, null = sales at different rates */
+                productCommissionPercent: number | null;
                 /**
                  * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
                  * @enum {string}
                  */
                 productCommissionBase?: "net" | "mixed";
-                /** @description products × product commission, rounded once to whole hundredths for the period, in hundredths of the salon currency */
+                /** @description Sum of product commissions rounded to whole hundredths for each local month, in hundredths of the salon currency */
                 productCommissionGrosze: number;
                 /** @description Tips of their visits that took place, in hundredths of the salon currency */
                 tipsGrosze: number;

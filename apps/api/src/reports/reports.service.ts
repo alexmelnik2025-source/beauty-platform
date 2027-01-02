@@ -18,6 +18,7 @@ import {
 import type { Location, PaymentMethod, Prisma } from '../generated/prisma/client';
 import type { InstantRange, LocalInterval } from '../scheduling/slots';
 import { commissionGrosze, permilleToPercent } from './commissions.service';
+import { productRateHistory, type ProductPaid } from './product-rates';
 import { periodRates, sumBase, type Paid } from './rate-steps';
 import { dayNet, type DayLine, type DayPay } from './day-net';
 import { dayReport, type OpenVisit } from './day-report';
@@ -491,7 +492,8 @@ export class ReportsService {
       rangeStart,
       rangeEnd,
       own,
-      (at) => rules(instantToLocal(at.getTime(), tz).date),
+      tz,
+      rules,
     );
     for (const { id, displayName } of products.staff) {
       if (!staff.has(id)) staff.set(id, { id, displayName, name: displayName, ...emptyCounts() });
@@ -514,6 +516,7 @@ export class ReportsService {
       query.to,
       rules,
     );
+    const productRate = await productRateHistory(this.prisma, [...staff.keys()], query.to);
     const staffRows = [...staff.values()].sort(byRevenue).map((s) => {
       const rates = commissions.get(s.id);
       const fixed = rates?.commissionPermille ?? null;
@@ -525,7 +528,11 @@ export class ReportsService {
         commissionPermille: pay ? pay.permille : fixed,
         commissionGrosze: pay ? pay.commission : commissionGrosze(sumBase(paid), fixed),
         commissionBase: payBase(paid),
-        productCommissionPermille: rates?.productCommissionPermille ?? 0,
+        productCommissionPermille: productRate(
+          s.id,
+          query.to.slice(0, 7),
+          rates?.productCommissionPermille ?? 0,
+        ),
       };
     });
     const payoutRows = payouts(
@@ -533,6 +540,7 @@ export class ReportsService {
       unpaidTips,
       new Map(products.staff.map((s) => [s.id, s.totalGrosze])),
       productPaid,
+      productRate,
     );
     const granularity = query.granularity ?? 'day';
 
@@ -1447,7 +1455,7 @@ export class ReportsService {
         commissionPercent: s.commissionPercent,
         commissionGrosze: s.commissionGrosze,
         productsGrosze: payoutRows.get(s.id)?.productsGrosze ?? 0,
-        productCommissionPercent: payoutRows.get(s.id)?.productCommissionPercent ?? 0,
+        productCommissionPercent: payoutRows.get(s.id)?.productCommissionPercent ?? null,
         productCommissionGrosze: payoutRows.get(s.id)?.productCommissionGrosze ?? 0,
         tipsGrosze: tips.get(s.id) ?? 0,
       })),
@@ -1726,8 +1734,9 @@ export class ReportsService {
     rangeStart: Date,
     rangeEnd: Date,
     own: boolean,
-    rulesAt: (at: Date) => ReturnType<VatHistory>,
-  ): Promise<{ products: SalonReport['products']; paid: Map<string, Paid[]> }> {
+    timezone: string,
+    rulesAt: VatHistory,
+  ): Promise<{ products: SalonReport['products']; paid: Map<string, ProductPaid[]> }> {
     const sales = await this.prisma.productSale.findMany({
       where: salesInPeriod(locationId, staffIds, rangeStart, rangeEnd),
       select: {
@@ -1743,7 +1752,7 @@ export class ReportsService {
       },
     });
     // Each specialist's sales with what the percent is taken from.
-    const paid = new Map<string, Paid[]>();
+    const paid = new Map<string, ProductPaid[]>();
     // Task 471: by supplier — the key is the name in lower case, '' for products without one.
     const suppliers = new Map<
       string,
@@ -1782,7 +1791,8 @@ export class ReportsService {
           .get(s.name)!;
       item.quantity += s.quantity;
       item.totalGrosze += sum;
-      const rules = rulesAt(s.appointment?.startAt ?? s.createdAt);
+      const date = instantToLocal((s.appointment?.startAt ?? s.createdAt).getTime(), timezone).date;
+      const rules = rulesAt(date);
       // The purchase price is without VAT for a salon that pays it, so the sale is counted so too.
       const vat = rules.products.vat(sum);
       const cost = own || s.unitCostGrosze === null ? null : s.quantity * s.unitCostGrosze;
@@ -1815,7 +1825,7 @@ export class ReportsService {
       row.quantity += s.quantity;
       row.totalGrosze += sum;
       const sold = paid.get(who.id) ?? [];
-      sold.push(rules.product(sum));
+      sold.push({ ...rules.product(sum), month: date.slice(0, 7) });
       paid.set(who.id, sold);
     }
     const byMoney =
@@ -2549,6 +2559,7 @@ export class ReportsService {
       date,
       history,
     );
+    const productRate = await productRateHistory(this.prisma, [...staff.keys()], date);
     const pays: DayPay[] = [];
     const stepped = new Set<string>();
     let monthTopUp = 0;
@@ -2565,7 +2576,11 @@ export class ReportsService {
         const commission = pay
           ? (pay.commission ?? 0)
           : (commissionGrosze(sumBase(services), fixed) ?? 0);
-        const productPermille = rates?.productCommissionPermille ?? 0;
+        const productPermille = productRate(
+          row.id,
+          date.slice(0, 7),
+          rates?.productCommissionPermille ?? 0,
+        );
         const productCommission = commissionGrosze(sumBase(products), productPermille) ?? 0;
         const share = (paid: Paid[], permille: number | null) =>
           paid.map(({ base }) => ({ weight: base * (permille ?? 0), permille }));
@@ -2592,6 +2607,7 @@ export class ReportsService {
           ...(withSteps && pay?.topUp ? { monthTopUpGrosze: pay.topUp } : {}),
           commissionBase: payBase(services),
           commissionGrosze: commission,
+          productCommissionPercent: productPermille / 10,
           productCommissionBase: payBase(products),
           productCommissionGrosze: productCommission,
           payoutGrosze: commission + productCommission + (unpaidTips.get(row.id) ?? 0),

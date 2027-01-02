@@ -70,6 +70,8 @@ const audits = () =>
   });
 /** Everything stored about the rates, to prove that a refused request wrote nothing. */
 const stored = async () => ({
+  products: await ctx.prisma
+    .$queryRaw`SELECT * FROM payroll.staff_product_rate ORDER BY staff_id, from_month`,
   steps: await ctx.prisma.$queryRaw`
     SELECT * FROM payroll.staff_rate_step ORDER BY staff_id, from_month, from_grosze`,
   staff: await ctx.prisma.staffMember.findMany({
@@ -172,11 +174,8 @@ it.each([
     expect(now.get(id)).toEqual(now.get(hand));
   }
   if ('ratePlan' in rule) expect(now.get(first)).toMatchObject({ payoutGrosze: 8500 });
-  // What the services earned before does not move. The percent of products has no history:
-  // the older months follow it, for one person or for many alike.
-  const old = await payouts(previous, previous);
-  if (products) for (const id of [first, second]) expect(old.get(id)).toEqual(old.get(hand));
-  else expect(old).toEqual(past);
+  // Neither service nor product rate changes may alter the previous payout.
+  expect(await payouts(previous, previous)).toEqual(past);
 
   const log = await audits();
   expect(log.map((entry) => entry.entityId)).toEqual([...ids].sort());
@@ -355,6 +354,57 @@ it('only the owner may do it, whatever a manager or specialist is allowed', asyn
     .send({ rule: PLAN, staff: everyone(UNSET) })
     .expect(401);
   expect(await stored()).toEqual(start);
+});
+
+it('serializes individual and shared product edits without changing earlier local sales', async () => {
+  const first = localToday(Date.now(), TZ).slice(0, 7) + '-01';
+  const previous = addDays(first, -1);
+  const midnight = zonedToInstant(first, 0, TZ);
+  const id = ids[0]!;
+  await ctx.prisma.staffMember.updateMany({
+    where: { locationId },
+    data: { productCommissionPermille: 100 },
+  });
+  for (const createdAt of [new Date(midnight - 1), new Date(midnight)]) {
+    const sale = await ctx.prisma.counterSale.create({
+      data: { locationId, createdAt, createdByUserId: owner.userId, paymentMethod: 'card' },
+    });
+    await ctx.prisma.productSale.createMany({
+      data: ids.map((saleStaffId) => ({
+        locationId,
+        counterSaleId: sale.id,
+        saleStaffId,
+        createdAt,
+        name: 'Oil',
+        quantity: 1,
+        unitPriceGrosze: 10005,
+      })),
+    });
+  }
+  const before = { productCommissionPercent: 10 };
+  const shared = { productCommissionPercent: 20 };
+  const single = { productCommissionPercent: 30 };
+  const [batch] = await Promise.all([share(shared, everyone(before)), byHand(id, single)]);
+  expect([200, 409]).toContain(batch.status);
+  const otherRate = batch.status === 200 ? shared : before;
+  const old = await payouts(previous, previous);
+  const current = await payouts(first, first);
+  const both = await payouts(previous, first);
+  for (const staffId of ids) {
+    const rate = staffId === id ? single : otherRate;
+    const amount = rate === single ? 3002 : rate === shared ? 2001 : 1001;
+    expect(old.get(staffId)).toMatchObject({ ...before, payoutGrosze: 1001 });
+    expect(current.get(staffId)).toMatchObject({ ...rate, payoutGrosze: amount });
+    expect(both.get(staffId)).toMatchObject({ payoutGrosze: amount + 1001 });
+  }
+  await byHand(id, single);
+  const saved = await ctx.prisma
+    .$queryRaw`SELECT from_month, permille FROM payroll.staff_product_rate
+    WHERE staff_id = ${id}::uuid ORDER BY from_month`;
+  expect(saved).toEqual([
+    { from_month: '0001-01', permille: 100 },
+    { from_month: first.slice(0, 7), permille: 300 },
+  ]);
 });
 
 it('parallel saves neither deadlock nor mix: one rule wins, the same rule is saved once', async () => {
