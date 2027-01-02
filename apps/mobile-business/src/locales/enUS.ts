@@ -138,6 +138,7 @@ export const enUS: American<Dictionary> = {
     hint: 'Tap a day to open its appointments.',
   },
   visit: {
+    cancelledBy: 'Who is canceling?',
     rebookOffer: {
       send: 'Offer a new time',
       hint: 'The client gets an email “Book a new date” with the booking link.',
