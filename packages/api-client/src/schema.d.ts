@@ -2667,6 +2667,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/audit-log/customer-views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Client card views in the last 90 days, newest first (owner only)
+         * @description One entry per viewer and client in ten minutes. Erased clients are anonymous.
+         */
+        get: operations["AuditLogController_customerViews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/audit-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who changed what in the salon, newest first (owner only)
+         * @description Field names only, never their values. Visits have their own history.
+         */
+        get: operations["AuditLogController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/loyalty/program": {
         parameters: {
             query?: never;
@@ -6108,26 +6148,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/organizations/{orgId}/audit-log": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Who changed what in the salon, newest first (owner only)
-         * @description Field names only, never their values. Visits have their own history.
-         */
-        get: operations["AuditLogController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/organizations/{orgId}/locations/{locationId}/staff-alert-settings": {
         parameters: {
             query?: never;
@@ -9007,6 +9027,23 @@ export interface components {
                 /** @description Clients with this label the caller can see */
                 clients: number;
             }[];
+        };
+        CustomerViews: {
+            items: {
+                id: string;
+                at: string;
+                actor: {
+                    id: string;
+                    name: string;
+                } | null;
+                /** @description Null after erasure */
+                customer: {
+                    id: string;
+                    name: string;
+                } | null;
+            }[];
+            /** @description Pass as `before` for older entries */
+            next: string | null;
         };
         DayNet: {
             date: string;
@@ -19840,6 +19877,50 @@ export interface operations {
             };
         };
     };
+    AuditLogController_customerViews: {
+        parameters: {
+            query?: {
+                limit?: unknown;
+                before?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerViews"];
+                };
+            };
+        };
+    };
+    AuditLogController_list: {
+        parameters: {
+            query?: {
+                limit?: unknown;
+                before?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLog"];
+                };
+            };
+        };
+    };
     LoyaltyController_getProgram: {
         parameters: {
             query?: never;
@@ -25681,28 +25762,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LocationCurrencyReview"];
-                };
-            };
-        };
-    };
-    AuditLogController_list: {
-        parameters: {
-            query?: {
-                limit?: unknown;
-                before?: unknown;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AuditLog"];
                 };
             };
         };
