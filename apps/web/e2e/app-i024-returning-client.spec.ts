@@ -199,14 +199,15 @@ test('I024: a returning client repeats a visit, reserves last time’s wax and s
     await button(client, 'Inny termin').click();
     await button(client, formatDay(day, 'pl-PL')).click();
     await button(client, '10:00').click();
-    await button(client, 'Pomiń').click();
+    await client.getByTestId('summary-products').click();
     await expect(client.getByText('Czym Cię stylizowaliśmy ostatnio')).toBeVisible();
     await button(client, 'Odbiorę przy wizycie: ' + wax).click();
+    await client.getByTestId('summary-code').click();
     await client.getByRole('button', { name: /Zapłać bonusami.*8/ }).click();
     const confirmation = client.waitForResponse(
       (r) => r.request().method() === 'POST' && r.url().endsWith('/confirm'),
     );
-    await button(client, 'Zarezerwuj').click();
+    await button(client, 'Umów wizytę').click();
     const response = await confirmation;
     expect(response.status()).toBe(200);
     const { appointment } = (await response.json()) as BookingConfirmed;

@@ -4,7 +4,7 @@ import { expect, test, type Page, type Locator } from '@playwright/test';
 import { addDays } from '../lib/time';
 import { freshAddress } from './addresses';
 import { createRoleSalon } from './app-roles-business-fixture';
-import { signInForBooking } from './booking-account';
+import { confirmWithBookingCode } from './booking-account';
 import { seedBusinessLocale } from './business-locale';
 import { serveApp } from './mobile-app';
 
@@ -81,15 +81,12 @@ test('I022: a late client, a longer visit and a later start for the next client'
     const button = (name: string | RegExp) => client.getByRole('button', { name, exact: true });
     await open(client, mobile.url + '/pl/b/' + location!.slug);
     await button('Umów wizytę').click();
-    await signInForBooking(client, 'i022-' + randomUUID() + '@example.com');
     await button(/^EJ Cut,/).click();
     await button(/^EJ Staff(?:,|$)/).click();
     await button(start).click();
     await client.getByLabel('Imię i nazwisko').fill('Ola Testowa');
     await client.getByLabel('Telefon', { exact: true }).fill('600 300 422');
-    await button('Dalej').click();
-    await button('Pomiń').click();
-    await button('Zarezerwuj').click();
+    await confirmWithBookingCode(client, 'i022-' + randomUUID() + '@example.com');
     await expect(client.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
 
     for (const [page, role] of [

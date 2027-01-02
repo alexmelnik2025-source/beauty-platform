@@ -110,7 +110,9 @@ for (const width of [320, 390]) {
         sheet.getByText(basketParts.pl.atSalon, { exact: true }).locator('..'),
       ).toContainText('100 zł');
       await expect(
-        sheet.getByRole('button', { name: /Dodaj do wizyty|Odłóż do odbioru|Zapisz się/ }),
+        sheet.getByRole('button', {
+          name: /Dodaj do wizyty|Odłóż do odbioru|Zapisz się|Umów wizytę/,
+        }),
       ).toHaveCount(0);
       await chooseCartSlot(page);
       await sheet.getByRole('button', { name: basketParts.pl.order, exact: true }).click();

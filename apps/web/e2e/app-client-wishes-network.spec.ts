@@ -127,12 +127,14 @@ test('booking keeps the failed upload and wishes, and retries only the missing p
   await page.getByLabel(pl.book.name, { exact: true }).fill('Anna Nowak');
   await page.getByLabel(pl.book.phone, { exact: true }).fill('600100200');
   await button(pl.book.next).click();
+  const wishes = page.getByTestId('summary-wishes');
+  await wishes.click();
   const note = page.getByRole('textbox', { name: w.noteQ });
   await note.fill('Wrażliwa skóra');
   await button(w.bookingMood.quiet).click();
   await button(w.drink.tea).click();
   await expect(page.getByRole('heading', { name: pl.book.summary })).toBeVisible();
-  await button(pl.book.back).click();
+  await wishes.click();
   await button(w.photosQ).click();
   const photos = page.getByRole('region', { name: w.photosQ });
   const chooser = page.waitForEvent('filechooser');

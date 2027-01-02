@@ -21,13 +21,6 @@ for (const width of [320, 390]) {
       priceToGrosze: 6000,
     }));
     await page.route('**/v1/**', (r) => r.fulfill({ status: 404, json: {} }));
-    const person = { id: 'np', email: 'np@example.test', locale: 'pl' };
-    await page.route('**/v1/client/auth/code', (r) =>
-      r.fulfill({ json: { codeExpiresAt: new Date(Date.now() + 600_000).toISOString() } }),
-    );
-    await page.route('**/v1/client/auth/verify', (r) =>
-      r.fulfill({ json: { person, token: 'np-session' } }),
-    );
     await page.route('**/v1/public/locations/studio-np', (r) =>
       r.fulfill({
         json: {
@@ -94,7 +87,7 @@ for (const width of [320, 390]) {
                 rule.style.setProperty(property, parseFloat(value) * 1.3 + 'px');
             }
     });
-    const reserve = page.getByRole('button').filter({ hasText: 'Zarezerwuj' });
+    const reserve = page.getByRole('button').filter({ hasText: 'Umów wizytę' });
     await expect(reserve).toBeInViewport();
     await expect(page.getByRole('button', { name: /^Cięcie \d+$/ })).toHaveCount(9);
     await page.getByRole('button', { name: 'Wszystkie usługi (12)' }).click();
@@ -112,10 +105,8 @@ for (const width of [320, 390]) {
     await expect(reserve).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await ola.click();
-    await page.getByRole('textbox', { name: pl.signIn.email, exact: true }).fill(person.email);
-    await page.getByRole('button', { name: pl.signIn.sendCode, exact: true }).click();
-    await page.getByLabel(pl.signIn.code, { exact: true }).fill('123456');
-    await page.getByRole('button', { name: pl.signIn.confirm, exact: true }).click();
+    // A guest chooses first: who they are is asked after the time.
     await expect(page.getByTestId('qr-staff')).toContainText('Ola');
+    await expect(page.getByRole('textbox', { name: pl.signIn.email, exact: true })).toHaveCount(0);
   });
 }

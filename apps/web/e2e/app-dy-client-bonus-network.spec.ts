@@ -63,10 +63,12 @@ test('retry a stalled bonus quote and reconcile a lost reservation after a doubl
     await button(slot.time).click();
     await expect.poll(() => reads).toBe(1);
     // The catalog shares the bonus timeout. Let it render before expiring only the quote.
+    await page.getByTestId('summary-products').click();
     await expect(button('Kup więcej produktów')).toBeVisible();
+    await page.getByTestId('summary-code').click();
     await page.clock.fastForward(30001);
     await expect(error).toBeVisible();
-    await expect(button('Zarezerwuj')).toBeEnabled();
+    await expect(button('Umów wizytę')).toBeEnabled();
     await button(DICTIONARIES.pl.retry).click();
     await expect(pay).toBeVisible();
 

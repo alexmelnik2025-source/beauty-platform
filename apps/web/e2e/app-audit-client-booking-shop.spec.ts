@@ -255,6 +255,8 @@ for (const locale of auditLocales) {
       await page.getByRole('textbox', { name: b.phone, exact: true }).fill('600100200');
       await expect(page.getByRole('checkbox', { name: b.acceptTerms })).toHaveCount(0);
       await button(b.next).click();
+      // The wishes are a row of the summary, not a step before it.
+      await page.getByTestId('summary-wishes').click();
       await button(t.wishStep.photosQ).click();
       const photos = page.getByRole('region', { name: t.wishStep.photosQ });
       await expect(photos.getByRole('alert')).toHaveText(t.error.network);

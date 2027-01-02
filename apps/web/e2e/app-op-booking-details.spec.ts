@@ -27,7 +27,7 @@ for (const width of [320, 390]) {
     await enlargeText(page.getByRole('heading', { name: 'Wybierz mistrza' }), width);
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     async function current(n: number, title: string) {
-      await expect(page.getByText('Krok ' + n + ' z 5', { exact: true })).toBeVisible();
+      await expect(page.getByText('Krok ' + n + ' z 4', { exact: true })).toBeVisible();
       await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
     }
     await current(1, 'Wybierz mistrza');
@@ -43,6 +43,8 @@ for (const width of [320, 390]) {
     await page.getByLabel('Imię i nazwisko', { exact: true }).fill('Anna Nowak');
     await page.getByLabel('Telefon', { exact: true }).fill('600100200');
     await button('Dalej').click();
+    await current(4, 'Podsumowanie');
+    await page.getByTestId('summary-wishes').click();
     const wish = button('Pomiń');
     await wish.scrollIntoViewIfNeeded();
     const wishBox = await wish.boundingBox();
@@ -50,8 +52,8 @@ for (const width of [320, 390]) {
       (await button('Dalej').boundingBox())!.y,
     );
     await wish.click();
-    await current(5, 'Podsumowanie');
-    await button('Zarezerwuj').click();
+    await current(4, 'Podsumowanie');
+    await button('Umów wizytę').click();
     for (const label of ['Dodaj do kalendarza', 'Jak dojechać']) {
       await page.evaluate(() => {
         const open = window.open;

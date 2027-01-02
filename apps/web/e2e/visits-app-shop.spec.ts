@@ -154,7 +154,9 @@ test('"Sklep" in the client app lists products from salons, picked up at the sal
     await expect(sheet.getByRole('heading', { name: NAME, exact: true })).toBeVisible();
     await expect(sheet.getByText('ul. Józefa Bema 91, Warszawa', { exact: true })).toBeVisible();
     await expect(sheet.getByRole('button', { name: basketParts.pl.when })).toBeEnabled();
-    await expect(sheet.getByRole('button', { name: /Zapisz się i odbierz/ })).toHaveCount(0);
+    await expect(
+      sheet.getByRole('button', { name: /(Zapisz się|Umów wizytę) i odbierz/ }),
+    ).toHaveCount(0);
   } finally {
     await phone.close();
     clientApp.server.close();

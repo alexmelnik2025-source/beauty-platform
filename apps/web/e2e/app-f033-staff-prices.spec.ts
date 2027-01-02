@@ -1,8 +1,6 @@
-import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { freshAddress } from './addresses';
 import { createRoleSalon } from './app-roles-business-fixture';
-import { signInForBooking } from './booking-account';
 import { seedBusinessLocale } from './business-locale';
 import { expandBusinessRow, openBusinessMenu, serveApp } from './mobile-app';
 
@@ -78,7 +76,6 @@ test('F033: a salon changes and clears one specialist’s price across both apps
     const service = customer.getByRole('button', { name: 'EJ Cut', exact: true });
     await expect(service).toHaveAccessibleDescription(/\b65,50\s*zł/);
     await service.click();
-    await signInForBooking(customer, 'f033-' + randomUUID() + '@example.com');
     await expect(customer.getByRole('button', { name: /^EJ Colleague/ })).toHaveAccessibleName(
       /\b80\s*zł/,
     );
@@ -89,7 +86,8 @@ test('F033: a salon changes and clears one specialist’s price across both apps
       .getByRole('button', { name: /^\d{2}:\d{2}/ })
       .first()
       .click();
-    await expect(customer.getByText(/EJ Cut · EJ Staff · .*65,50\s*zł/)).toBeVisible();
+    await expect(customer.getByText(/^EJ Cut · EJ Staff · \d+ min$/)).toBeVisible();
+    await expect(customer.getByTestId('booking-step-footer')).toContainText(/65,50\s*zł/);
 
     await edit('65,50', '');
     expect(await staffPrices()).toEqual([]);

@@ -1,4 +1,3 @@
-import { signInForBooking } from './booking-account';
 import {
   expect,
   test,
@@ -105,7 +104,6 @@ test('a link opens the client app at the salon, service and specialist (task Q2)
     const app = await phone.newPage();
     // The salon's booking page link with the service: straight to "who".
     await app.goto(`${clientApp.url}/pl/b/${slug}?service=${serviceId}`);
-    await signInForBooking(app, 'nk-link-' + Date.now() + '@example.com');
     await expect(app.getByRole('heading', { name: 'Wybierz mistrza' })).toBeVisible();
     await expect(app.getByRole('button', { name: /Kasia/ })).toBeVisible();
     await expect(app.getByRole('button', { name: /Marek/ })).toBeVisible();
@@ -116,9 +114,15 @@ test('a link opens the client app at the salon, service and specialist (task Q2)
     await expect(app.getByRole('heading', { name: 'Wybierz termin' })).toBeVisible();
     await shot(app, 'Q2-app-link-time');
 
-    // A specialist's QR code (only who): the services with "Umawiasz się do: Kasia", and after the
-    // service her times at once — no "who" step (task Q2, part 8).
+    // A specialist's QR code (only who) opens her own page (task N21).
     await app.goto(`${clientApp.url}/s/${slug}?utm_source=qr&staff=${staffId}`);
+    await expect(app.getByRole('heading', { name: 'Kasia', exact: true })).toBeVisible();
+    await expect(app.getByRole('button', { name: 'Umów wizytę: Kasia' })).toBeVisible();
+
+    // Sent on to the services from there: "Umawiasz się do: Kasia", and after the service her
+    // times at once — no "who" step (task Q2, part 8).
+    const chosen = `${clientApp.url}/s/${slug}?utm_source=qr&step=service&staff=${staffId}`;
+    await app.goto(chosen);
     await expect(app.getByRole('heading', { name: 'Wybierz usługę' })).toBeVisible();
     await expect(app.getByTestId('qr-staff')).toHaveText(/Umawiasz się do: Kasia/);
     await shot(app, 'Q2-app-link-qr-staff');
@@ -126,7 +130,7 @@ test('a link opens the client app at the salon, service and specialist (task Q2)
     await expect(app.getByRole('heading', { name: 'Wybierz termin' })).toBeVisible();
     await expect(app.getByRole('button', { name: /Marek/ })).toHaveCount(0);
     // "Inny specjalista" forgets the code's specialist: the usual "who" step follows.
-    await app.goto(`${clientApp.url}/s/${slug}?utm_source=qr&staff=${staffId}`);
+    await app.goto(chosen);
     await app.getByRole('button', { name: 'Inny specjalista' }).click();
     await expect(app.getByTestId('qr-staff')).toHaveCount(0);
     await app.getByRole('button', { name: /Strzyżenie męskie/ }).click();

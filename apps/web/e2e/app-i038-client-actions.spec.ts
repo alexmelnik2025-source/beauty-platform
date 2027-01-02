@@ -149,8 +149,8 @@ test('booking keeps the phone and lets the client repair a malformed name', asyn
   await expect(page.getByLabel('Telefon', { exact: true })).toHaveValue(contact.phone);
   await page.getByLabel('Imię i nazwisko', { exact: true }).fill(contact.name);
   await button(page, 'Dalej').click();
-  await expectFits(button(page, 'Zarezerwuj'));
-  await expect(button(page, 'Zarezerwuj')).toBeInViewport();
+  await expectFits(button(page, 'Umów wizytę'));
+  await expect(button(page, 'Umów wizytę')).toBeInViewport();
 });
 test('a malformed staff label leaves move and cancellation available', async ({ page }) => {
   const visit: ClientAppointment = {

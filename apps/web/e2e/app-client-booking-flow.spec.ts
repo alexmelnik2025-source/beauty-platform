@@ -1,4 +1,4 @@
-import { signInForBooking } from './booking-account';
+import { confirmWithBookingCode } from './booking-account';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
 import { freshAddress } from './addresses';
@@ -114,7 +114,6 @@ test('a client signs in and books a discounted time with a specialist and correc
     );
     await page.goto(`${app.url}/pl/b/${slug}`);
     await page.getByRole('button', { name: 'Umów wizytę', exact: true }).click();
-    await signInForBooking(page, email, true);
     const availability: URL[] = [];
     page.on('request', (request) => {
       const url = new URL(request.url());
@@ -131,7 +130,8 @@ test('a client signs in and books a discounted time with a specialist and correc
     const slot = page.getByRole('button', { name: /^\d{2}:\d{2} .*−20%/ }).first();
     await expect(slot.getByText(/90\s*zł/)).toHaveCSS('text-decoration-line', 'line-through');
     await slot.click();
-    await expect(page.getByText(/Strzyżenie · Kasia · .*72\s*zł/)).toBeVisible();
+    await expect(page.getByText(/^Strzyżenie · Kasia · \d+ min$/)).toBeVisible();
+    await expect(page.getByTestId('booking-step-footer')).toContainText(/72\s*zł/);
 
     await page.getByLabel('Imię i nazwisko').fill('Ola Nowak');
     const phone = page.getByLabel('Telefon', { exact: true });
@@ -143,9 +143,7 @@ test('a client signs in and books a discounted time with a specialist and correc
     await expect(phone).toBeFocused();
     await expect(phone).toHaveValue('600 300 400');
     await expect(page.getByRole('checkbox', { name: /Akceptuję regulamin/ })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Dalej', exact: true }).click();
-    await page.getByRole('button', { name: 'Pomiń', exact: true }).click();
-    await page.getByRole('button', { name: 'Zarezerwuj', exact: true }).click();
+    await confirmWithBookingCode(page, email, true);
     await expect(page.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
   } finally {
     app.server.close();

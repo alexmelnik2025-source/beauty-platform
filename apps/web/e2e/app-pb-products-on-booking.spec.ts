@@ -117,6 +117,7 @@ for (const width of [320, 390]) {
     await expect(page.getByText(/^Dodać /)).toHaveCount(0);
     await expect(page.getByText(title)).toHaveCount(0);
     await button(page, 'Dalej').click();
+    await openProducts(page);
     await expectAuditTextFits(page.getByRole('heading', { name: title }));
     await expectAuditTextFits(page.getByRole('heading', { name: previous }));
     const row = page.getByRole('group', { name: wax.name });
@@ -136,7 +137,7 @@ for (const width of [320, 390]) {
       await button(page, plus(wax.name)).click();
     }
     expect(orders).toEqual([]);
-    await button(page, 'Zarezerwuj').click();
+    await button(page, 'Umów wizytę').click();
     await expect(page.getByText(/Produkty czekają na Ciebie w salonie: 1/)).toBeVisible();
     expect(orders).toEqual([{ productId: 'wax', quantity: 1 }]);
 
@@ -315,10 +316,10 @@ test('a product saved for the next visit is neither suggested nor posted again',
   await page.getByLabel('Imię i nazwisko', { exact: true }).fill('Anna Nowak');
   await page.getByLabel('Telefon', { exact: true }).fill('600100200');
   await button(page, 'Dalej').click();
-  await expect(button(page, 'Zarezerwuj')).toBeVisible();
+  await expect(button(page, 'Umów wizytę')).toBeVisible();
   await expect(page.getByText(/^Dodać /)).toHaveCount(0);
   await expect(page.getByText(title)).toHaveCount(0);
-  await button(page, 'Zarezerwuj').click();
+  await button(page, 'Umów wizytę').click();
   await expect(page.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
   expect({ reads, reservations }).toEqual({ reads: 0, reservations: 0 });
 });
@@ -332,6 +333,15 @@ const cream = {
   stockQuantity: 1,
   photoId: null,
 };
+/** The products are one row of the booking until the client opens it. */
+async function openProducts(page: Page) {
+  const row = page.getByTestId('summary-products');
+  await expect(row).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByText(title)).toHaveCount(0);
+  await row.click();
+  await expect(row).toHaveAttribute('aria-expanded', 'true');
+}
+
 const confirmUrl = '**/v1/client/holds/nz/confirm';
 
 async function summary(
@@ -359,8 +369,6 @@ async function summary(
       (r) => r.fulfill({ status: 401, json: { error: { code: 'UNAUTHORIZED' } } }),
       { times: 1 },
     );
-    await reply(page, '**/v1/client/auth/code', { codeExpiresAt: slot.start });
-    await reply(page, '**/v1/client/auth/verify', { person, token: 'vf4-session' });
   }
   await reply(page, confirmUrl, {
     manageToken: 'vf4',
@@ -368,21 +376,20 @@ async function summary(
   });
   await page.goto(client.url + path);
   if (scenario === 'guest') {
-    await page.getByLabel('E-mail', { exact: true }).fill(person.email);
-    await button(page, 'Wyślij kod').click();
-    await page.getByLabel('Kod z e-maila', { exact: true }).fill('123456');
-    await button(page, 'Zaloguj się').click();
+    // Nobody is asked to sign in before choosing a time.
+    await expect(page.getByLabel('E-mail', { exact: true })).toHaveCount(0);
   }
   await enlargeText(page.getByRole('heading', { name: 'Wybierz mistrza', exact: true }));
   await button(page, 'Dalej').click();
   await button(page, '11:00').click();
   if (scenario === 'other') {
-    await button(page, 'Zmień').click();
+    await page.getByTestId('summary-contact').click();
     await page.getByLabel('Imię i nazwisko', { exact: true }).fill('Jan Nowak');
     await expect(page.getByText(title)).toHaveCount(0);
     await button(page, 'Dalej').click();
   }
-  await expect(button(page, 'Zarezerwuj')).toBeEnabled();
+  // A guest has no summary: the same rows are with the details, and the code books the visit.
+  await expect(button(page, scenario === 'guest' ? 'Wyślij kod' : 'Umów wizytę')).toBeEnabled();
 }
 
 test('VF4: shared counters, search, separate payment and partial reservation at 320px and 130%', async ({
@@ -396,6 +403,7 @@ test('VF4: shared counters, search, separate payment and partial reservation at 
     });
     await reply(page, shopUrl, { ...catalog, products: [wax, oil, cream, cream] });
   });
+  await openProducts(page);
   await expectAuditTextFits(
     page.getByText('Przygotujemy je na wizytę. Kupisz po usłudze, cena usługi się nie zmieni.'),
   );
@@ -439,13 +447,13 @@ test('VF4: shared counters, search, separate payment and partial reservation at 
   await expect(button(page, plus(cream.name))).toBeDisabled();
   await button(page, '‹ Wróć').click();
   await button(page, 'Dalej').click();
-  await expectAuditTextFits(page.getByText('3 produkty'));
+  await expectAuditTextFits(page.getByTestId('summary-products').getByText('3 produkty'));
   await expectAuditTextFits(page.getByText(/^234\s*zł po usłudze$/));
   const footer = page.getByTestId('booking-step-footer');
   await expect(footer.getByText(/^80\s*zł$/)).toBeVisible();
   await expect(footer.getByText('płatność w salonie')).toBeVisible();
   expect(orders).toEqual([]);
-  await button(page, 'Zarezerwuj').click();
+  await button(page, 'Umów wizytę').click();
   await expect(page.getByText(/Produkty czekają na Ciebie w salonie: 2/)).toBeVisible();
   await expect(page.getByText(/Liczba produktów bez potwierdzonej rezerwacji: 1/)).toBeVisible();
   expect(orders).toEqual(['wax', 'wax', 'cream'].map((productId) => ({ productId, quantity: 1 })));
@@ -454,6 +462,7 @@ test('VF4: shared counters, search, separate payment and partial reservation at 
 for (const scenario of ['new', 'guest', 'other'] as const) {
   test('VF4: catalog without personal history for ' + scenario, async ({ page }) => {
     await summary(page, scenario, () => reply(page, shopUrl, catalog));
+    await openProducts(page);
     await expect(button(page, more)).toBeVisible();
     await expect(page.getByText(previous)).toHaveCount(0);
     await expect(page.getByText(wax.name)).toHaveCount(0);
@@ -485,6 +494,7 @@ async function selectPairs(page: Page) {
       return route.fulfill({ json: {} });
     });
   });
+  await openProducts(page);
   await button(page, plus(wax.name)).click();
   await button(page, plus(wax.name)).click();
   await button(page, more).click();
@@ -493,7 +503,7 @@ async function selectPairs(page: Page) {
   await add.click();
   await add.click();
   await picker.getByRole('button', { name: 'Gotowe' }).click();
-  await expect(page.getByText('4 produkty')).toBeVisible();
+  await expect(page.getByTestId('summary-products')).toContainText('4 produkty');
   return orders;
 }
 
@@ -503,7 +513,7 @@ async function expectPair(page: Page, name: string) {
 
 async function confirmPairs(page: Page, orders: unknown[], ids: string[]) {
   expect(orders).toEqual([]);
-  await button(page, 'Zarezerwuj').click();
+  await button(page, 'Umów wizytę').click();
   await expect(page.getByText('Produkty czekają na Ciebie w salonie: ' + ids.length)).toBeVisible();
   expect(orders).toEqual(ids.map((productId) => ({ productId, quantity: 1 })));
 }
@@ -531,7 +541,7 @@ for (const same of [true, false]) {
           name: 'Jan Kowalski',
           phone: '+48600200300',
         });
-      await button(page, 'Zarezerwuj').click();
+      await button(page, 'Umów wizytę').click();
       await page.getByLabel('E-mail', { exact: true }).fill(person.email);
       await button(page, 'Wyślij kod').click();
       await page.getByLabel('Kod z e-maila', { exact: true }).fill('123456');
@@ -555,7 +565,7 @@ for (const same of [true, false]) {
 for (const field of ['Imię i nazwisko', 'Telefon']) {
   test('VF4: keep available quantities after editing ' + field, async ({ page }) => {
     const orders = await selectPairs(page);
-    await button(page, 'Zmień').click();
+    await page.getByTestId('summary-contact').click();
     await page
       .getByLabel(field, { exact: true })
       .fill(field === 'Telefon' ? '600200300' : 'Jan Kowalski');
@@ -576,7 +586,7 @@ test('VF4: contact edit keeps both pairs through a catalog failure and retry wit
   page,
 }) => {
   const orders = await selectPairs(page);
-  await button(page, 'Zmień').click();
+  await page.getByTestId('summary-contact').click();
   await page.getByLabel('Imię i nazwisko', { exact: true }).fill('Jan Kowalski');
   await page.route(shopUrl, (r) => r.abort('connectionreset'), { times: 1 });
   await button(page, 'Dalej').click();
@@ -599,8 +609,9 @@ test('VF4: retry the catalog independently of booking', async ({ page }) => {
     await reply(page, shopUrl, catalog);
     await page.route(shopUrl, (r) => r.abort('connectionreset'), { times: 1 });
   });
+  await openProducts(page);
   await expect(page.getByRole('alert')).toBeVisible();
-  await expect(button(page, 'Zarezerwuj')).toBeEnabled();
+  await expect(button(page, 'Umów wizytę')).toBeEnabled();
   await button(page, 'Spróbuj ponownie').click();
   await expect(button(page, more)).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
@@ -610,6 +621,6 @@ test('VF4: a pending catalog request never delays confirmation', async ({ page }
   const pending = page.waitForRequest(shopUrl);
   await summary(page, 'new', () => page.route(shopUrl, () => {}));
   await pending;
-  await button(page, 'Zarezerwuj').click();
+  await button(page, 'Umów wizytę').click();
   await expect(page.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
 });

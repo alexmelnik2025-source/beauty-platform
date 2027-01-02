@@ -57,7 +57,9 @@ for (const scale of [130, 200]) {
       await button('Dalej').click();
       await button('11:00').click();
       const route = await catalog;
-      const edit = button('Zmień');
+      // The products row comes in above this one.
+      const edit = page.getByTestId('summary-contact');
+      await expect(edit).toHaveAccessibleName(/^Zmień, Anna Nowak, /);
       await edit.hover();
       await page.mouse.down();
       await page.mouse.move(10, 10);
@@ -65,7 +67,10 @@ for (const scale of [130, 200]) {
       await expect(edit).toBeVisible();
 
       await edit.hover();
+      const place = await edit.boundingBox();
+      const arrived = page.waitForResponse('**/v1/public/locations/studio-nz/products');
       await page.mouse.down();
+      await expect(edit).toHaveCSS('opacity', '0.6');
       await route.fulfill({
         json: {
           currency: 'PLN',
@@ -73,9 +78,14 @@ for (const scale of [130, 200]) {
           products: [wax],
         },
       });
-      await expect(button('Kup więcej produktów')).toBeVisible();
+      await (await arrived).finished();
+      await page.waitForTimeout(500);
+      // Nothing moves under the finger; the products come in when it is lifted.
+      expect(await edit.boundingBox()).toEqual(place);
       await page.mouse.up();
       await expect(page.getByLabel('Imię i nazwisko', { exact: true })).toHaveValue('Anna Nowak');
+      await button('Dalej').click();
+      await expect(page.getByTestId('summary-products')).toBeVisible();
     } finally {
       client.server.close();
     }

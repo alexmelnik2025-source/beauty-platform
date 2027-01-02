@@ -37,7 +37,11 @@ for (const width of [320, 390]) {
       await page.getByLabel('Imię i nazwisko', { exact: true }).fill('Anna Nowak');
       await page.getByLabel('Telefon', { exact: true }).fill('600100200');
       await button('Dalej').click();
+      const row = page.getByTestId('summary-wishes');
+      await expect(heading('Podsumowanie')).toBeVisible();
+      await expect(row).toHaveCount(asking ? 1 : 0);
       if (asking) {
+        await row.click();
         await expect(heading('Jak chcesz spędzić wizytę?')).toBeVisible();
         for (const label of ['Porozmawiać', 'W ciszy', 'Odpocząć']) {
           await expect(button(label)).toBeVisible();
@@ -50,12 +54,10 @@ for (const width of [320, 390]) {
       }
       await expect(heading('Podsumowanie')).toBeVisible();
       for (const label of ['W ciszy', 'Latte', 'Bez lakieru']) {
-        await expect(page.getByText(label, { exact: true })).toHaveCount(
-          scenario === 'select' ? 1 : 0,
-        );
+        await expect(row.getByText(label)).toHaveCount(scenario === 'select' ? 1 : 0);
       }
       const confirmation = page.waitForRequest('**/v1/client/holds/nz/confirm');
-      await button('Zarezerwuj').click();
+      await button('Umów wizytę').click();
       const payload = (await confirmation).postDataJSON();
       if (!asking) expect(payload.wishes).toBeUndefined();
       else

@@ -225,7 +225,7 @@ test('changing booking days reuses calendar labels and confirms the selected tim
     await expect(page.getByTestId('booking-selection')).toHaveText(formatDay(date, 'pl'));
     await button(time).click();
     await expect(page.getByText(/^11:00 ·/)).toBeVisible();
-    await button('Zarezerwuj').click();
+    await button('Umów wizytę').click();
     await expect(page.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
     expect(labels).toBeLessThanOrEqual(2);
   } finally {

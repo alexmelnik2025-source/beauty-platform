@@ -127,7 +127,7 @@ for (const status of [401, 409]) {
     async ({ page }) => {
       await openSalon(page, status, false);
       await select(page, pl.salon.teamTab);
-      const person = page.getByRole('button', { name: member.displayName });
+      const person = page.getByRole('button', { name: member.displayName, exact: true });
       await expect(person).toBeInViewport();
       await expectFits(person.getByText(member.displayName));
       await select(page, pl.salonReviews.title);

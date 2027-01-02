@@ -119,8 +119,8 @@ for (const paid of [true, false]) {
           await page.getByLabel('Telefon', { exact: true }).fill('600 300 428');
           await button('Dalej').click();
         }
-        await button('Pomiń').click();
         if (paid) {
+          await page.getByTestId('summary-products').click();
           await button('Kup więcej produktów').click();
           const picker = page.getByTestId('booking-product-picker');
           const add = picker.getByRole('button', { name: 'Odbiorę przy wizycie: ' + wax });
@@ -128,12 +128,13 @@ for (const paid of [true, false]) {
           await add.click();
           await picker.getByRole('button', { name: 'Gotowe' }).click();
           await expect(page.getByText(/25\s*zł po usłudze/)).toBeVisible();
+          await page.getByTestId('summary-code').click();
           await page.getByRole('button', { name: /Zapłać bonusami.*8,25/ }).click();
         }
         const confirmation = page.waitForResponse(
           (r) => r.request().method() === 'POST' && r.url().endsWith('/confirm'),
         );
-        await button('Zarezerwuj').click();
+        await button('Umów wizytę').click();
         const response = await confirmation;
         expect(response.status()).toBe(200);
         const { appointment, products } = (await response.json()) as BookingConfirmed;

@@ -85,6 +85,9 @@ for (const width of [320, 390]) {
         before: async () => {
           await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
           await expect(footer(page)).toContainText(money('80'));
+          // The code is a row of the summary: its field opens with a tap.
+          await expect(field(page)).toHaveCount(0);
+          await page.getByTestId('summary-code').click();
           await field(page).fill(' anna7k2m ');
           await button(page, words.apply).click();
           const applied = page.getByTestId('applied-promo');
@@ -132,6 +135,7 @@ for (const width of [320, 390]) {
         setup,
         before: async () => {
           await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
+          await page.getByTestId('summary-code').click();
           for (const [code, reason] of [
             ['MOJKOD22', words.ownCode],
             ['ANNA7K2M', words.firstVisitOnly],
@@ -189,6 +193,7 @@ test.describe('refused at the booking itself', () => {
         });
       },
       before: async () => {
+        await page.getByTestId('summary-code').click();
         await field(page).fill('ANNA7K2M');
         await button(page, words.apply).click();
         await expect(footer(page)).toContainText(money('68'));
@@ -228,6 +233,7 @@ test.describe('in Russian, as on the approved picture', () => {
       locale: 'ru',
       setup,
       before: async () => {
+        await page.getByTestId('summary-code').click();
         const code = page.getByRole('textbox', { name: ru.title, exact: true });
         await code.fill('MOJKOD22');
         await button(page, ru.apply).click();
