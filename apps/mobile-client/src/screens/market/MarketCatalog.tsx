@@ -26,12 +26,14 @@ import { MarketFilters } from '../MarketFilters';
 import { marketSummary, marketWords } from '../marketWords';
 import {
   catalogResults,
+  type CatalogProduct,
   priceRange,
   priceSelection,
   type Filters,
   type StockItem,
 } from './catalog';
 import { FilterScreen } from './FilterScreen';
+import type { MarketChoices } from './useMarketStock';
 import { Heart, ProductCard, ProductPhoto } from './ProductCard';
 import { themedStyles, useTheme } from '../../theme';
 
@@ -51,6 +53,11 @@ type CatalogProps = {
   onMore?: () => void;
   blocked?: boolean;
   items: StockItem[];
+  /** What the whole catalogue has; without it, what the loaded products have. */
+  choices?: MarketChoices;
+  /** Every match on the server, not only the loaded ones. */
+  total?: number;
+  countMatches?: (filters: Filters, signal: AbortSignal) => Promise<number>;
   busy: boolean;
   failure: unknown;
   t: Dictionary;
@@ -77,7 +84,7 @@ const CatalogCard = memo(function CatalogCard({
   locale,
   actions,
 }: Pick<CatalogProps, 't' | 'locale'> & {
-  product: ShopProduct;
+  product: CatalogProduct;
   selected: boolean;
   saved: boolean;
   expanded: boolean;
@@ -110,12 +117,12 @@ export function BagIcon() {
 }
 
 export function MarketCatalog(props: CatalogProps) {
-  const { t, locale, items, state, basket, saved, busy, failure } = props;
+  const { t, locale, items, choices, state, basket, saved, busy, failure } = props;
   const { category, query, savedOnly } = state;
   // Server search temporarily empties the list and may return just one price.
   // Keep the slider's original limits so even a single out-of-range offer stays excluded.
   const range = useMemo(() => {
-    const current = priceRange(items);
+    const current = choices ? choices.range : priceRange(items);
     const bounds = state.priceBounds;
     if (!bounds || (state.filters.min == null && state.filters.max == null)) return current;
     if (!current)
@@ -128,7 +135,7 @@ export function MarketCatalog(props: CatalogProps) {
       min: Math.min(bounds.min, current.min),
       max: Math.max(bounds.max, current.max),
     };
-  }, [items, state.priceBounds, state.filters]);
+  }, [items, choices, state.priceBounds, state.filters]);
   const filters = useMemo(() => priceSelection(state.filters, range), [state.filters, range]);
   const words = marketWords[locale],
     labels = marketText[locale];
@@ -137,23 +144,27 @@ export function MarketCatalog(props: CatalogProps) {
   const large = useLargeText();
   const availableWidth = Math.min(640, useWindowDimensions().width) - 32;
   const cardWidth = large ? availableWidth : (availableWidth - 10) / 2;
-  const categories = useMemo(() => marketCategories(items), [items]);
+  const categories = useMemo(
+    () => choices?.categories ?? marketCategories(items),
+    [choices, items],
+  );
   const brands = useMemo(
     () =>
-      [...new Set(items.flatMap((item) => (item.brand ? [item.brand] : [])))].sort((a, b) =>
-        a.localeCompare(b, locale),
-      ),
-    [items, locale],
+      [
+        ...new Set(choices?.brands ?? items.flatMap((item) => (item.brand ? [item.brand] : []))),
+      ].sort((a, b) => a.localeCompare(b, locale)),
+    [choices, items, locale],
   );
   const salons = useMemo(
     () =>
+      choices?.salons ??
       new Map(
         items.flatMap((item) => item.offers.map(({ salon }) => [salon.slug, salon.name] as const)),
       ),
-    [items],
+    [choices, items],
   );
   // One salon needs no repeating under every product. Pages still to load can bring another one.
-  const showSalon = salons.size > 1 || !!props.onMore;
+  const showSalon = salons.size > 1 || (!choices && !!props.onMore);
   const savedIds = useMemo(() => new Set(saved), [saved]);
   // All offers of a grouped card share the same saved id. Keep the grouped
   // objects stable when a heart removes a card from the saved list.
@@ -212,6 +223,7 @@ export function MarketCatalog(props: CatalogProps) {
             ? matches.filter((item) => savedIds.has(item.id)).length
             : matches.length;
         }}
+        countMatches={savedOnly ? undefined : props.countMatches}
         onBack={() => setEditing(false)}
         onChange={(draft) => {
           update({ filters: draft, priceBounds: range, all: true });
@@ -223,7 +235,7 @@ export function MarketCatalog(props: CatalogProps) {
   const photoFor = (c: ShopCategory) =>
     items.find((item) => item.category === c && item.photoId)?.photoId;
   const hero = category && photoFor(category);
-  const card = (item: ShopProduct) => (
+  const card = (item: CatalogProduct) => (
     <CatalogCard
       product={item}
       expanded={large || visible.length === 1}
@@ -231,7 +243,11 @@ export function MarketCatalog(props: CatalogProps) {
       t={t}
       locale={locale}
       actions={actions}
-      selected={item.offers.length === 1 && !!item.offers[0] && inBasket(basket, item.offers[0])}
+      selected={
+        (item.offerCount ?? item.offers.length) === 1 &&
+        !!item.offers[0] &&
+        inBasket(basket, item.offers[0])
+      }
       saved={savedIds.has(item.id)}
     />
   );
@@ -388,7 +404,7 @@ export function MarketCatalog(props: CatalogProps) {
               })}
             </ScrollView>
           )}
-          {(items.length > 0 || hasFilters || !!filters.price) && (
+          {(items.length > 0 || brands.length > 0 || hasFilters || !!filters.price) && (
             <View style={{ gap: 10 }}>
               {!home && (
                 <MarketFilters {...controls}>
@@ -419,7 +435,10 @@ export function MarketCatalog(props: CatalogProps) {
               )}
               {!busy && !failure && visible.length > 0 && (
                 <Text aria-live="polite" style={styles.count}>
-                  {marketSummary(locale, visible.length)}
+                  {marketSummary(
+                    locale,
+                    savedOnly ? visible.length : (props.total ?? visible.length),
+                  )}
                 </Text>
               )}
             </View>

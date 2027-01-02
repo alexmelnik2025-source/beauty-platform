@@ -13676,6 +13676,8 @@ export interface components {
                 }[];
                 /** @description Distinct matching sellers. In cursor mode offers contains only the best match. */
                 sellerCount?: number;
+                /** @description Matching offers of the card: sellers and sizes together */
+                offerCount?: number;
             }[];
             /** @description Repeat the same filters with this cursor. Null at the end. */
             nextCursor?: string | null;

@@ -9,6 +9,7 @@ import { fill, type Dictionary } from '../../i18n';
 import { marketText } from '../../shop';
 import { colors, Pressable, useProductSurface } from '../../ui';
 import { marketWords } from '../marketWords';
+import type { CatalogProduct } from './catalog';
 import { themedStyles } from '../../theme';
 
 const sizeWords: Record<Locale, string> = {
@@ -127,7 +128,7 @@ export function ProductCard({
   saved,
   onSave,
 }: {
-  product: ShopProduct;
+  product: CatalogProduct;
   expanded?: boolean;
   /** Without it the only salon is said by a screen reader, not written under every product. */
   showSalon?: boolean;
@@ -150,8 +151,8 @@ export function ProductCard({
   }
   const offers = hasCompleteOffers(p.offers) ? p.offers : [];
   const offer = offers[0];
-  const sellers = new Set(offers.map((o) => o.salon.slug)).size;
-  const multi = offers.length > 1;
+  const sellers = p.sellerCount ?? new Set(offers.map((o) => o.salon.slug)).size;
+  const multi = (p.offerCount ?? offers.length) > 1;
   const labels = marketText[locale];
   const words = marketWords[locale];
   const price = offer ? marketPrice(offer.priceGrosze, offer.currency, locale) : '';

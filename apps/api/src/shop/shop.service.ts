@@ -522,10 +522,10 @@ export class ShopService {
           });
           const held = await heldQuantities(tx, ids);
           const byId = new Map(cards.map((c) => [c.id, c]));
-          const products = hits.map(({ id, sellerCount, offer }) => {
+          const products = hits.map(({ id, sellerCount, offerCount, offer }) => {
             const card = byId.get(id);
             if (!card || card.offers[0]?.id !== offer) throw notFound('Offer');
-            return { ...this.toPublicProduct(card, held), sellerCount };
+            return { ...this.toPublicProduct(card, held), sellerCount, offerCount };
           });
           return { ...result, products };
         },

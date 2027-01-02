@@ -267,6 +267,11 @@ export const publicShopListSchema = responseSchema(
           .describe(
             'Distinct matching sellers. In cursor mode offers contains only the best match.',
           ),
+        offerCount: z
+          .number()
+          .int()
+          .optional()
+          .describe('Matching offers of the card: sellers and sizes together'),
       }),
     ),
     nextCursor: z

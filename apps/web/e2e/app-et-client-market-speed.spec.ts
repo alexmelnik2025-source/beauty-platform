@@ -50,7 +50,7 @@ for (const width of [320, 390]) {
       await page.goto(app.url);
       await page.getByRole('tab', { name: pl.navigation.market, exact: true }).click();
       await expect(heart('Serum')).toBeVisible();
-      const first = '?page=1&pageSize=24';
+      const first = '?cursor=start&pageSize=24';
       const stock = [first];
       expect(requests).toEqual(stock);
       await button(pl.shop.all).click();
@@ -67,14 +67,16 @@ for (const width of [320, 390]) {
       await page.getByRole('switch', { name: words.available }).click();
       await page.getByRole('button', { name: /^Pokaż 6 / }).click();
       await expect(heart('Mask')).toHaveCount(0);
-      expect(requests).toEqual(stock);
+      // The server filters the whole catalogue, not the phone its loaded part.
+      stock.push(first + '&category=hair_care&available=true');
+      await expect.poll(() => requests).toEqual(stock);
       const search = page.getByRole('searchbox', { name: pl.shop.search });
       await search.pressSequentially('Serum');
       await expect(search).toHaveValue('Serum');
       await expect(heart('Serum')).toBeVisible();
       await expect(heart('Gel')).toHaveCount(0);
       // One request for the whole word, not one for every letter.
-      stock.push(first + '&q=Serum&category=hair_care');
+      stock.push(first + '&q=Serum&category=hair_care&available=true');
       expect(requests).toEqual(stock);
       await page.getByRole('button', { name: /^Serum,/ }).click();
       const title = page.getByRole('heading', { name: 'Serum', exact: true });

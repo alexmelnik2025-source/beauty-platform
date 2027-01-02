@@ -53,7 +53,14 @@ import { useSharedBasket } from './market/useSharedBasket';
 import { MarketCatalog, initialCatalog } from './market/MarketCatalog';
 import { MarketProduct } from './market/MarketProduct';
 import { loadGuestBasket, saveGuestBasket } from './market/guestMarket';
-import { cardId, groupProducts, offerRows, sellerKey, type StockItem } from './market/catalog';
+import {
+  cardId,
+  groupProducts,
+  offerRows,
+  priceIn,
+  sellerKey,
+  type StockItem,
+} from './market/catalog';
 import {
   freshStock,
   updateBasketRows,
@@ -242,6 +249,7 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
     (!profile?.selection && profile?.countries.length === 1
       ? profile.countries[0]?.country
       : undefined);
+  const currency = profile?.countries.find((c) => c.country === country)?.currency;
   const pending = !!market && !profile && !market.error;
   const blocked = !!profile && !country && (!!profile.selection || profile.countries.length !== 1);
   const [sheet, setSheet] = useState<{ gone?: string[] } | null>(null);
@@ -269,6 +277,7 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
     catalog.category,
     catalog.savedOnly ? saved.ids : undefined,
     refreshFrom,
+    priceIn(currency, catalog.filters),
   );
   // The Market root has no back arrow that starts it anew. Without products, read them again when
   // the client returns: they may have just visited their first salon.
@@ -518,6 +527,9 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
               locale={locale}
               onMore={stock.loadMore}
               items={items}
+              choices={stock.choices}
+              total={stock.total}
+              countMatches={stock.countMatches}
               busy={
                 !blocked &&
                 (stock.busy || (!!catalog.savedOnly && !!props.accountProducts?.loading))

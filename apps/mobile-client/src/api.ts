@@ -238,6 +238,21 @@ export function parseEmail(input: string): string | null {
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
 type JsonBody = Record<string, unknown> & { locale?: Locale };
+/** What the Market catalogue is asked for; the filters and the order work on all its pages. */
+export type ShopQuery = {
+  q?: string;
+  category?: ShopCategory;
+  page?: number;
+  /** 'start', or the mark of the next page. */
+  cursor?: string;
+  pageSize?: number;
+  sort?: 'priceAsc' | 'priceDesc';
+  brand?: string;
+  salon?: string;
+  available?: boolean;
+  minPriceGrosze?: number;
+  maxPriceGrosze?: number;
+};
 type MarketRead = { country?: string; signal: AbortSignal };
 type PublicReadOptions = { locale: Locale; signal?: AbortSignal; refresh?: boolean };
 const PUBLIC_CACHE_TTL_MS = 30_000;
@@ -1003,13 +1018,20 @@ export class ClientApi {
    * it (cheapest available first). No sign-in. At the launch each is picked up and paid at the
    * salon.
    */
-  shop(
-    query: { q?: string; category?: ShopCategory; page?: number } = {},
-    market?: MarketRead,
-  ): Promise<ShopList> {
-    const params = new URLSearchParams({ page: String(query.page ?? 1), pageSize: '24' });
+  shop(query: ShopQuery = {}, market?: MarketRead): Promise<ShopList> {
+    // The server knows its pages by a mark; a number is for a server that does not give one.
+    const params = new URLSearchParams(
+      query.cursor ? { cursor: query.cursor } : { page: String(query.page ?? 1) },
+    );
+    params.set('pageSize', String(query.pageSize ?? 24));
     if (query.q?.trim()) params.set('q', query.q.trim());
     if (query.category) params.set('category', query.category);
+    if (query.sort) params.set('sort', query.sort);
+    if (query.brand) params.set('brand', query.brand);
+    if (query.salon) params.set('salon', query.salon);
+    if (query.available) params.set('available', 'true');
+    if (query.minPriceGrosze != null) params.set('minPriceGrosze', String(query.minPriceGrosze));
+    if (query.maxPriceGrosze != null) params.set('maxPriceGrosze', String(query.maxPriceGrosze));
     if (market?.country) params.set('country', market.country);
     return this.call<ShopList>(
       'GET',
