@@ -7,9 +7,10 @@ export async function mockBookingSteps(
   time = '11:00',
   wishQuestions: ClientAppointment['wishQuestions'] = { note: true, mood: true, drinks: [] },
   wishPhotos = false,
+  session: 'guest' | 'signed-in' = 'signed-in',
 ) {
   await page.route('**/v1/**', (r) => r.fulfill({ json: { items: [], salons: [] } }));
-  await mockBookingAccount(page);
+  if (session === 'signed-in') await mockBookingAccount(page);
   const serviceId = 'aaaaaaaa-aaaa-4444-8888-aaaaaaaaaaaa';
   const date = '2027-01-12';
   const service = {
