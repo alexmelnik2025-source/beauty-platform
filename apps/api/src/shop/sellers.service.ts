@@ -109,7 +109,18 @@ export class SellersService {
     return this.prisma.$transaction(async (tx) => {
       const current = await tx.seller.findFirst({
         where: { ...visibleTo(m), id },
-        select: { status: true },
+        select: {
+          status: true,
+          version: true,
+          profile: {
+            select: {
+              legalName: true,
+              registrationNumber: true,
+              vatId: true,
+              registrationCountry: true,
+            },
+          },
+        },
       });
       if (!current) throw notFound('Seller');
       if (current.status === 'blocked')
@@ -131,11 +142,25 @@ export class SellersService {
         .map((path) => ({ path, message: 'Unknown country' }));
       if (invalid.length)
         throw new AppException(400, 'VALIDATION_ERROR', 'Unknown country', invalid);
-      if (current.status === 'verified') await setMarketVerification(tx, id, false);
-      // An edit can only submit for review. Never override a concurrent block or stale revision.
+      // Preserve an existing approval only for the same registered business.
+      const { profile } = current;
+      const status =
+        current.status === 'verified' &&
+        profile &&
+        profile.legalName === fields.legalName &&
+        profile.registrationNumber === fields.registrationNumber &&
+        profile.vatId === fields.vatId &&
+        profile.registrationCountry === fields.registrationCountry
+          ? 'verified'
+          : 'pending';
+      if (current.version !== version)
+        throw new AppException(409, 'VERSION_CONFLICT', 'Reload the seller profile');
+      if (current.status === 'verified' && status !== 'verified')
+        await setMarketVerification(tx, id, false);
+      // An edit can only keep the approval or submit for review. Never override a concurrent block.
       const updated = await tx.seller.updateMany({
         where: { ...visibleTo(m), id, version, status: current.status },
-        data: { status: 'pending', version: { increment: 1 } },
+        data: { status, version: { increment: 1 } },
       });
       if (!updated.count)
         throw new AppException(409, 'VERSION_CONFLICT', 'Reload the seller profile');
@@ -156,7 +181,7 @@ export class SellersService {
           metadata: {
             version: version + 1,
             previousStatus: current.status,
-            status: 'pending',
+            status,
             agreementVersion,
             acceptedAt: acceptedAt.toISOString(),
           },

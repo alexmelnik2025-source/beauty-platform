@@ -15,7 +15,7 @@ import { api, ApiError, hasAccessToken, restoreSession, setAccessToken } from '@
 import { errorText, I18nProvider, useI18n } from '@/lib/i18n';
 import { americanWords, withoutGdpr } from '@/lib/i18n/american';
 import type { Dict } from '@/lib/i18n/pl';
-import type { Location, Me, PermissionCatalog, Role } from '@/lib/types';
+import type { Location, Me, Organization, PermissionCatalog, Role } from '@/lib/types';
 import { clockText, isTwelveHour, isUsTimeZone, salonTag } from '@/lib/us';
 import { Spinner } from './ui';
 
@@ -34,6 +34,20 @@ interface SessionValue {
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
+
+interface Onboarding {
+  company: Pick<Organization, 'id' | 'name' | 'country'> | null;
+  creationKey: string;
+  rememberCompany: (id: string | null) => void;
+}
+
+const OnboardingContext = createContext<Onboarding | null>(null);
+
+export function useOnboarding(): Onboarding {
+  const value = useContext(OnboardingContext);
+  if (!value) throw new Error('useOnboarding outside onboarding');
+  return value;
+}
 
 export function useSession(): SessionValue {
   const value = useContext(SessionContext);
@@ -82,9 +96,10 @@ function useSalonWords(timeZone: string | undefined): Dict | null {
   return own?.t === t ? own.words : null;
 }
 
-const remember = (key: string, value?: string): string | null => {
+const remember = (key: string, value?: string | null): string | null => {
   try {
-    if (value !== undefined) localStorage.setItem(key, value);
+    if (value === null) localStorage.removeItem(key);
+    else if (value !== undefined) localStorage.setItem(key, value);
     return localStorage.getItem(key);
   } catch {
     return null;
@@ -101,7 +116,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? '';
   const onboarding = pathname.endsWith('/app/onboarding');
   const [value, setValue] = useState<Omit<SessionValue, 'setLocationId' | 'reload' | 'signOut'>>();
-  const [needsOrg, setNeedsOrg] = useState(false);
+  const [setup, setSetup] = useState<Onboarding>();
 
   const [failure, setFailure] = useState<{ action: 'load' | 'logout'; error: unknown }>();
   const load = useCallback(async () => {
@@ -113,10 +128,41 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return;
     }
     const me = await api<Me>('/v1/me');
-    const org = me.organizations.find((o) => o.id === remember('bp.org')) ?? me.organizations[0];
+    const pendingKey = `bp.onboarding.${me.user.id}`;
+    const pending = onboarding ? remember(pendingKey) : null;
+    const org =
+      me.organizations.find((o) => o.id === pending && o.role === 'owner') ??
+      me.organizations.find((o) => o.id === remember('bp.org')) ??
+      me.organizations[0];
+    if (onboarding) {
+      // Only an owner can resume an empty company. Other roles may simply have no visible branches.
+      let company: Onboarding['company'] = null;
+      if (org?.role === 'owner') {
+        const path = `/v1/organizations/${org.id}`;
+        const locations = await api<Location[]>(`${path}/locations`);
+        if (!locations.length) company = await api<Organization>(path);
+        else if (org.id === pending) {
+          // The location was saved but the browser missed the response.
+          remember('bp.org', org.id);
+          remember(pendingKey, null);
+          router.replace(`/${locale}/app/calendar`);
+          return;
+        }
+      }
+      setSetup({
+        company,
+        // The API scopes keys by user and route. Two tabs starting from the same
+        // account share the write, while a later, deliberate new company gets a new key.
+        creationKey: `onboarding-${me.organizations.at(-1)?.id ?? 'first'}`,
+        rememberCompany: (id) => {
+          if (id) remember('bp.org', id);
+          remember(pendingKey, id);
+        },
+      });
+      return;
+    }
     if (!org) {
-      setNeedsOrg(true);
-      if (!onboarding) router.replace(`/${locale}/app/onboarding`);
+      router.replace(`/${locale}/app/onboarding`);
       return;
     }
     remember('bp.org', org.id);
@@ -126,11 +172,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     ]);
     const location = locations.find((l) => l.id === remember('bp.loc')) ?? locations[0];
     if (!location) {
-      setNeedsOrg(true);
-      if (!onboarding) router.replace(`/${locale}/app/onboarding`);
+      router.replace(`/${locale}/app/onboarding`);
       return;
     }
-    setNeedsOrg(false);
+    setSetup(undefined);
     setValue({
       me,
       orgId: org.id,
@@ -205,7 +250,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       </main>
     );
   }
-  if (onboarding && needsOrg) return <>{children}</>;
+  if (onboarding)
+    return setup ? (
+      <OnboardingContext.Provider value={setup}>{children}</OnboardingContext.Provider>
+    ) : (
+      <Spinner />
+    );
   if (!full || !words) return <Spinner />;
   return (
     <I18nProvider locale={locale} t={words}>

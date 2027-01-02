@@ -111,6 +111,8 @@ export const hu: Dict = {
     SMS_UNAVAILABLE: 'SMS-ben jelenleg nem tudunk kódot küldeni. Válassza az e-mailt.',
   },
   auth: {
+    resendVerification: 'Újraküldés',
+    verificationRequested: 'Kérését megkaptuk. Ellenőrizze a beérkezett üzeneteit.',
     confirmEmail: 'E-mail-cím megerősítése',
     loginTitle: 'Szalonkezelő',
     loginLead: 'Naptár, vendégek és online foglalások egy helyen.',
@@ -427,6 +429,7 @@ export const hu: Dict = {
     keep: 'Nem, marad',
   },
   reviews: {
+    disabled: 'A szalon kikapcsolta az értékeléseket',
     yours: 'Az Ön véleménye',
     ask: 'Hogy tetszett a látogatás? Szakember: {staff}',
     rating: 'Értékelés',

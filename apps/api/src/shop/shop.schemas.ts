@@ -66,17 +66,51 @@ const marketText = (limit: number) =>
     .max(limit)
     .refine((value) => !value.includes('\0'));
 
-/** Task Q3: the "Sklep" tab's filters. */
+export const MARKET_SORTS = ['name', 'priceAsc', 'priceDesc'] as const;
+
+export const marketCursor = z.strictObject({
+  scope: z.string().length(64),
+  name: marketText(500),
+  id: z.uuid(),
+  price: z.number().int().nonnegative().max(2147483647),
+  page: z.number().int().positive(),
+});
 export const publicShopQuerySchema = z
   .object({
     q: marketText(120).optional(),
     category: z.enum(SHOP_CATEGORIES).optional(),
     /** Only the offers of this salon's city (as written on the salon, any letter case). */
     city: marketText(80).optional(),
+    sort: z.enum(MARKET_SORTS).optional(),
+    brand: marketText(60).optional(),
+    salon: marketText(120).optional(),
+    minPriceGrosze: queryInt(0, 2147483647).optional(),
+    maxPriceGrosze: queryInt(0, 2147483647).optional(),
+    available: z
+      .enum(['true', 'false'])
+      .transform((v) => v === 'true')
+      .optional(),
+    cursor: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]+$/)
+      .max(4096)
+      .optional(),
     page: queryInt(1).default(1),
     pageSize: queryInt(1, 50).default(24),
   })
-  .superRefine(checkPageOffset);
+  .superRefine(checkPageOffset)
+  .superRefine((query, ctx) => {
+    if (query.page > 1 && query.cursor) {
+      ctx.addIssue({ code: 'custom', path: ['page'], message: 'Use either page or cursor' });
+    }
+    if ((query.minPriceGrosze ?? 0) > (query.maxPriceGrosze ?? Infinity)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['maxPriceGrosze'],
+        message: 'Price range is reversed',
+      });
+    }
+  });
 
 export type CreateCatalogProductInput = z.infer<typeof createCatalogProductSchema>;
 export type UpdateCatalogProductInput = z.infer<typeof updateCatalogProductSchema>;
@@ -220,7 +254,37 @@ export const publicShopProductSchema = responseSchema(
 export const publicShopListSchema = responseSchema(
   'PublicShopList',
   z.strictObject({
-    products: z.array(publicShopProductSchema),
+    products: z.array(
+      publicShopProductSchema.extend({
+        sellerCount: z
+          .number()
+          .int()
+          .optional()
+          .describe(
+            'Distinct matching sellers. In cursor mode offers contains only the best match.',
+          ),
+      }),
+    ),
+    nextCursor: z
+      .string()
+      .nullable()
+      .optional()
+      .describe('Repeat the same filters with this cursor. Null at the end.'),
+    facets: z
+      .strictObject({
+        categories: z.array(
+          z.strictObject({ category: z.enum(SHOP_CATEGORIES), count: z.number().int() }),
+        ),
+        brands: z.array(z.strictObject({ brand: z.string(), count: z.number().int() })),
+        salons: z.array(
+          z.strictObject({ slug: z.string(), name: z.string(), count: z.number().int() }),
+        ),
+        available: z.number().int(),
+        minPriceGrosze: z.number().int().nullable(),
+        maxPriceGrosze: z.number().int().nullable(),
+      })
+      .optional()
+      .describe('Distinct matching cards across all pages and matching offer price range'),
     total: z.number().int().describe('Cards matching the filters, all pages'),
     page: z.number().int(),
     pageSize: z.number().int(),

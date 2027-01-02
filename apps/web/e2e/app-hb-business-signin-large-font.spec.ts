@@ -61,6 +61,8 @@ test('sign in and create a salon at 200% with the keyboard open', async ({ page 
   await expect(code).toBeFocused();
   await expect(code).toBeInViewport({ ratio: 1 });
   await expectAuditTextFits(page.locator('#signin-delivery'));
+  const register = page.getByRole('link', { name: t.signIn.createAccount, exact: true });
+  await expectAuditTextFits(register);
   await code.fill('123456');
   expect(await code.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   await press(t.signIn.confirm);

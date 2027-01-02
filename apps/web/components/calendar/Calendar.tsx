@@ -689,7 +689,6 @@ export function Calendar() {
         </button>
       </div>
 
-      {/* Task 353: on an empty calendar only — a day with visits keeps its space for the work. */}
       {manager && <ProfileSteps key={base} base={base} home />}
       {!manager && ownProfile && (
         <details>
@@ -702,7 +701,13 @@ export function Calendar() {
           />
         </details>
       )}
-      {manager && data && data.appointments.length === 0 ? <SetupSteps base={base} /> : null}
+      {manager && data ? (
+        <SetupSteps
+          key={`setup-${session.me.user.id}-${base}`}
+          base={base}
+          userId={session.me.user.id}
+        />
+      ) : null}
 
       {/* Task 368: the salon as clients see it now — today's day view only. */}
       {manager && mode === 'day' && date === today ? (
@@ -781,6 +786,16 @@ export function Calendar() {
             </div>
 
             {view.columns.map(({ key, staff: s, date: day }) => {
+              const unavailable = [
+                ...data.timeOff.filter((o) => o.staffId === s.id),
+                ...(data.linkedBusy ?? [])
+                  .filter((b) => b.staffId === s.id)
+                  .map((b) => ({
+                    ...b,
+                    id: 'linked-' + b.start + '-' + b.end,
+                    note: t.calendar.blocked,
+                  })),
+              ];
               const hours = s.days.find((d) => d.date === day)?.intervals ?? [];
               const height = ((view.endMin - view.startMin) / 60) * HOUR_PX;
               const actions: FreeAction[] = [];
@@ -832,7 +847,7 @@ export function Calendar() {
                         })),
                       ...[
                         ...view.blocks.filter((b) => !b.staffId || b.staffId === s.id),
-                        ...data.timeOff.filter((o) => o.staffId === s.id),
+                        ...unavailable,
                       ].map((b) => ({
                         start: dayMinute(b.start, day, tz),
                         end: dayMinute(b.end, day, tz),
@@ -845,18 +860,16 @@ export function Calendar() {
                       else setDraft({ ...selected, kind: action });
                     }}
                   />
-                  {data.timeOff
-                    .filter((o) => o.staffId === s.id)
-                    .map((o) => {
-                      const top = px(Math.max(view.startMin, dayMinute(o.start, day, tz)));
-                      const bottom = px(Math.min(view.endMin, dayMinute(o.end, day, tz)));
-                      if (bottom <= top) return null;
-                      return (
-                        <div key={o.id} className="block" style={{ top, height: bottom - top }}>
-                          {o.note ?? t.calendar.dayOff}
-                        </div>
-                      );
-                    })}
+                  {unavailable.map((o) => {
+                    const top = px(Math.max(view.startMin, dayMinute(o.start, day, tz)));
+                    const bottom = px(Math.min(view.endMin, dayMinute(o.end, day, tz)));
+                    if (bottom <= top) return null;
+                    return (
+                      <div key={o.id} className="block" style={{ top, height: bottom - top }}>
+                        {o.note ?? t.calendar.dayOff}
+                      </div>
+                    );
+                  })}
                   {view.blocks
                     .filter((b) => b.staffId === s.id || b.staffId === null)
                     .map((b) => {

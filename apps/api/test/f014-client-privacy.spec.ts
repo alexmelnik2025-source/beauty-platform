@@ -37,7 +37,7 @@ async function salon(name: string) {
   const url = `${base}/customers/${customerId}`;
   return {
     customerId,
-    download: () => ctx.http().get(`${url}/export`).set(owner.auth).expect(200),
+    download: () => ctx.http().get(`${url}/export`).set(owner.auth),
     erase: () =>
       ctx
         .http()
@@ -91,7 +91,7 @@ it('erases consent IP addresses only for the selected card, keeping the decision
 
 it('records export and erasure without copying contact details into the audit trail', async () => {
   const card = await salon('First');
-  const before = await card.download();
+  const before = await card.download().expect(200);
   expect(before.body.client).toMatchObject(contact);
   expect(before.headers['cache-control']).toBe('private, no-store');
   const beforeAudit = await card.audit();
@@ -100,8 +100,10 @@ it('records export and erasure without copying contact details into the audit tr
   await card.erase();
   const afterAudit = await card.audit();
   expect(afterAudit.map((row) => row.action)).toContain('customer.anonymized');
-  const after = await card.download();
-  expect(after.body.client).toMatchObject({ name: '—', phone: '', email: null });
+  const after = await card.download().expect(409);
+  expect(after.body.error.code).toBe('CUSTOMER_ANONYMIZED');
+  expect(after.body).not.toHaveProperty('client');
+  expect(after.body).not.toHaveProperty('visits');
   for (const text of [
     history.text,
     JSON.stringify([beforeAudit, afterAudit]),

@@ -57,7 +57,7 @@ async function openStaffShop(page: Page) {
 async function openVisit(page: Page) {
   await page.goto(url());
   await page
-    .getByRole('button', { name: /Adam · Strzyżenie$/ })
+    .getByRole('button', { name: /Adam · Strzyżenie( · .+)?$/ })
     .first()
     .press('Enter');
   await expect(page.getByRole('heading', { name: '14:00–14:30' })).toBeVisible();

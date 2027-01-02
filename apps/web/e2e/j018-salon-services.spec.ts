@@ -142,7 +142,7 @@ test('J018: salon saves service and staff prices and keeps service-specific happ
     await page.getByLabel('Od (np. 10:00)').fill('10:00');
     await page.getByLabel('Do (np. 13:00)').fill('13:00');
     await page.getByLabel('Rabat, %').fill('20');
-    await button('Mistrzowie: wszyscy').click();
+    await button('Specjaliści: wszyscy').click();
     await button(staffName).click();
     await save();
     await expect(page.getByText('Zapisano tańsze godziny.')).toBeVisible();

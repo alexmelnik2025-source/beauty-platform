@@ -175,7 +175,8 @@ export const baseProductsSchema = responseSchema(
           .int()
           .nullable()
           .describe('From the chosen price group; null = no price there (cannot be imported)'),
-        stock: z.number().int().nullable().describe('In the chosen warehouse; null = not there'),
+        stock: z.number().int().describe('In the chosen warehouse, zero if absent'),
+        nameReviewPending: z.boolean().optional().describe('The new Base name is awaiting review'),
         importedProductId: z
           .string()
           .nullable()
@@ -207,7 +208,7 @@ export const baseImportResultSchema = responseSchema(
           reason: z
             .enum(['NOT_IN_BASE', 'NO_PRICE', 'NO_NAME', ...PRODUCT_CONFLICTS])
             .describe(
-              'Not in the chosen catalogue, no price in the group, no name, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s',
+              'Not in the chosen catalogue, no price in the group, no name, invalid EAN, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s',
             ),
         }),
       )

@@ -1,5 +1,13 @@
 import { ApiError, type PermissionCatalog } from './api';
 
+/** A 404 counts only with our server's code: a proxy's empty 404 must not erase a salon's drafts. */
+export function isAccessDenial(error: unknown): error is ApiError {
+  return (
+    error instanceof ApiError &&
+    (error.status === 403 || (error.status === 404 && error.code === 'NOT_FOUND'))
+  );
+}
+
 /** A failed write may already have reached the server. Only reads wait for a retry. */
 export class OfflineError extends Error {}
 
@@ -43,6 +51,8 @@ type WaitingRead = (retry: boolean, screens?: Set<ScreenRead>) => void;
 export class BusinessNetwork {
   access?: {
     resource: string;
+    organization?: string;
+    lost?: (error: ApiError) => void;
     initial?: PermissionCatalog['me'];
     refresh: () => void;
   };
@@ -145,8 +155,9 @@ export class BusinessNetwork {
     read: () => Promise<T>,
     retryable: boolean,
     signal?: AbortSignal | null,
-    resource?: string,
+    path?: string,
   ): Promise<T> {
+    const resource = retryable ? path : undefined;
     // A heading-less destination can start its request before the pending cleanup runs.
     if (this.previousHeading) {
       this.previousHeading = undefined;
@@ -191,13 +202,19 @@ export class BusinessNetwork {
           throw error;
         }
         if (
-          error instanceof ApiError &&
-          error.status === 403 &&
+          isAccessDenial(error) &&
           access &&
           access === this.access &&
-          resource !== access.resource
-        )
-          access.refresh();
+          (!access.organization ||
+            path === access.organization ||
+            path?.startsWith(access.organization + '/'))
+        ) {
+          // All members can read these endpoints. Other denials may be specific to
+          // an action or a missing record, so ask the server before closing anything.
+          if (resource === access.resource || resource === access.organization + '/locations')
+            access.lost?.(error);
+          else access.refresh();
+        }
         if (scope !== this.scope) throw error instanceof ApiError ? error : new OfflineError();
         if (error instanceof ApiError) {
           this.recovered(attempt, resource);

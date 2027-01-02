@@ -328,6 +328,8 @@ describe('who waits for me', () => {
     await wait('Anna');
     await wait('Bob', { staffId: null });
     await ctx.prisma.staffMember.update({ where: { id: kasiaStaff }, data: { active: false } });
+    await waiting(kasia).expect(404);
+    await ctx.prisma.staffMember.update({ where: { id: kasiaStaff }, data: { userId: null } });
     expect((await waiting(kasia).expect(200)).body.items).toEqual([]);
     expect((await waiting(owner).expect(200)).body.items).toEqual([]);
   });

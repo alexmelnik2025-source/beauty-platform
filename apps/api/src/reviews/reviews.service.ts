@@ -8,6 +8,7 @@ import { LocationAccessService } from '../organizations/location-access.service'
 import { worksWithAllVisits } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 import { csvCell } from '../booking/customers-export';
+import { alertAboutReview } from '../staff-alerts/review-alerts';
 import { instantToLocal } from '../scheduling/time';
 import { PUBLIC_REVIEW_WHERE, seesPrivateReviews, visitTookPlace } from './took-place';
 import type {
@@ -312,6 +313,33 @@ const REVIEW_CSV_COLUMNS = {
   ],
 } as const;
 
+const REVIEW_PRIVACY = {
+  pl: { header: 'Prywatna', yes: 'Tak', no: 'Nie' },
+  uk: { header: 'Приватний', yes: 'Так', no: 'Ні' },
+  ru: { header: 'Личный', yes: 'Да', no: 'Нет' },
+  en: { header: 'Private', yes: 'Yes', no: 'No' },
+  lt: { header: 'Privatus', yes: 'Taip', no: 'Ne' },
+  de: { header: 'Privat', yes: 'Ja', no: 'Nein' },
+  fr: { header: 'Privé', yes: 'Oui', no: 'Non' },
+  es: { header: 'Privada', yes: 'Sí', no: 'No' },
+  it: { header: 'Privata', yes: 'Sì', no: 'No' },
+  pt: { header: 'Privada', yes: 'Sim', no: 'Não' },
+  lv: { header: 'Privāta', yes: 'Jā', no: 'Nē' },
+  et: { header: 'Privaatne', yes: 'Jah', no: 'Ei' },
+  cs: { header: 'Soukromá', yes: 'Ano', no: 'Ne' },
+  sk: { header: 'Súkromná', yes: 'Áno', no: 'Nie' },
+  nl: { header: 'Privé', yes: 'Ja', no: 'Nee' },
+  ro: { header: 'Privată', yes: 'Da', no: 'Nu' },
+  bg: { header: 'Частен', yes: 'Да', no: 'Не' },
+  hr: { header: 'Privatna', yes: 'Da', no: 'Ne' },
+  sl: { header: 'Zasebno', yes: 'Da', no: 'Ne' },
+  da: { header: 'Privat', yes: 'Ja', no: 'Nej' },
+  sv: { header: 'Privat', yes: 'Ja', no: 'Nej' },
+  fi: { header: 'Yksityinen', yes: 'Kyllä', no: 'Ei' },
+  el: { header: 'Ιδιωτική', yes: 'Ναι', no: 'Όχι' },
+  hu: { header: 'Privát', yes: 'Igen', no: 'Nem' },
+} as const;
+
 /** Off until the salon saves its own settings. */
 export const DEFAULT_REVIEW_SETTINGS: Pick<ReviewSettings, 'enabled' | 'requestHours'> = {
   enabled: false,
@@ -515,7 +543,8 @@ export class ReviewsService {
   ): Promise<string> {
     const location = await this.access.readable(m, locationId);
     const day = (d: Date | null) => (d ? instantToLocal(d.getTime(), location.timezone).date : '');
-    const lines = [REVIEW_CSV_COLUMNS[query.lang].map(csvCell).join(';')];
+    const privacy = REVIEW_PRIVACY[query.lang];
+    const lines = [[...REVIEW_CSV_COLUMNS[query.lang], privacy.header].map(csvCell).join(';')];
     const batchSize = 1000;
     let before: string | undefined;
     while (true) {
@@ -545,6 +574,7 @@ export class ReviewsService {
             r.text ?? '',
             r.reply ?? '',
             day(r.repliedAt),
+            r.private ? privacy.yes : privacy.no,
           ]
             .map(csvCell)
             .join(';'),
@@ -670,7 +700,6 @@ export class ReviewsService {
         nextBefore: null,
       };
     }
-    // Task 609: reviews of visits later marked no-show or cancelled stay out of the public page.
     const base: Prisma.VisitReviewWhereInput = { locationId: location.id, ...PUBLIC_REVIEW_WHERE };
     const where = query.staffId ? { ...base, staffId: query.staffId } : base;
     const [summary, byStars, perStaff, staff, rows] = await Promise.all([
@@ -865,15 +894,24 @@ export class ReviewsService {
       text: input.text ?? null,
       ...(input.private === undefined ? {} : { private: input.private }),
     };
-    const review = await this.prisma.visitReview.upsert({
-      where: { appointmentId: visit.id },
-      create: {
-        appointmentId: visit.id,
-        locationId: visit.locationId,
-        staffId: visit.staffId,
-        ...data,
-      },
-      update: data,
+    const review = await this.prisma.$transaction(async (tx) => {
+      // Only the winner of the unique appointment insert sends alerts, even on parallel retries.
+      const [created] = await tx.visitReview.createManyAndReturn({
+        data: [
+          {
+            appointmentId: visit.id,
+            locationId: visit.locationId,
+            staffId: visit.staffId,
+            ...data,
+          },
+        ],
+        skipDuplicates: true,
+      });
+      if (!created) {
+        return tx.visitReview.update({ where: { appointmentId: visit.id }, data });
+      }
+      await alertAboutReview(tx, created);
+      return created;
     });
     return toVisitReview(until, review);
   }

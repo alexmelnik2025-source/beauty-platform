@@ -25,8 +25,15 @@ async function openVisit(
     upcoming = false,
     staff = false,
     reserved = false,
+    owedGrosze = 0,
     coupons = { tier: null, applied: [], available: [] },
-  }: { upcoming?: boolean; staff?: boolean; reserved?: boolean; coupons?: VisitCoupons } = {},
+  }: {
+    upcoming?: boolean;
+    staff?: boolean;
+    reserved?: boolean;
+    owedGrosze?: number;
+    coupons?: VisitCoupons;
+  } = {},
 ) {
   const now = new Date(date + (upcoming ? 'T10:59:00Z' : 'T14:00:00Z'));
   await page.clock.install({ time: now });
@@ -46,6 +53,7 @@ async function openVisit(
     durationMinutes: 30,
     paidAt: null,
     priceGrosze: 1001,
+    owedGrosze,
     tipGrosze: 0,
     discountGrosze: 0,
   };
@@ -134,12 +142,20 @@ for (const width of [320, 1280]) {
       await cancel.click();
       const reason = page.getByRole('textbox', { name: v.reason });
       await expect(reason).toHaveAccessibleDescription('! ' + v.badReason);
+      const client = page.getByRole('radio', { name: v.client, exact: true });
+      await expectTarget(client);
+      await client.click();
+      await expect(client).toBeChecked();
       await reason.fill('Na prośbę klientki');
       await cancel.click();
       const yes = button(page, v.cancelYes);
       let writes = 0;
       await page.route('**' + path + '/cancel', (r) => {
-        expect(r.request().postDataJSON()).toEqual({ version: 1, reason: 'Na prośbę klientki' });
+        expect(r.request().postDataJSON()).toEqual({
+          version: 1,
+          reason: 'Na prośbę klientki',
+          cancelledBy: 'customer',
+        });
         if (++writes === 1) return r.abort('connectionreset');
         Object.assign(visit, {
           status: 'cancelled',
@@ -154,10 +170,33 @@ for (const width of [320, 1280]) {
       );
       await expect(reason).not.toHaveAccessibleDescription(/Brak połączenia/);
       await expect(reason).toHaveValue('Na prośbę klientki');
+      await expect(client).toBeChecked();
       await doubleTap(yes);
       await expect(page.getByText(v.status.cancelled, { exact: true })).toBeVisible();
       await expect(page.getByText('Na prośbę klientki', { exact: true })).toBeVisible();
       expect(writes).toBe(2);
+    });
+    test('one tap pays only the missed visits', async ({ page }) => {
+      const visit = await openVisit(page, 'completed', { owedGrosze: 7499 });
+      const debt = page.getByText(/Nieodbyte wizyty: 74,99\s*zł/);
+      await expect(debt).toBeVisible();
+      await expectAuditTextFits(debt);
+      const paid = button(page, v.noShowsPaid);
+      await expectTarget(paid);
+      let writes = 0;
+      await page.route('**' + path + '/no-shows-paid', (r) => {
+        expect(r.request().postDataJSON()).toEqual({ version: 1 });
+        writes++;
+        Object.assign(visit, { version: 2, owedGrosze: null });
+        return r.fulfill({ json: visit });
+      });
+      await doubleTap(paid);
+      await expect(paid).toHaveCount(0);
+      await expect(debt).toHaveCount(0);
+      await expect(
+        page.getByRole('button', { name: new RegExp(pl.checkout.settle) }),
+      ).toBeVisible();
+      expect(writes).toBe(1);
     });
     test('a completed visit supports coupon retry and one handover', async ({ page }) => {
       const c = v.coupons;

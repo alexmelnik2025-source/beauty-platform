@@ -23,6 +23,7 @@ const server: StaffAlertSettings = {
   syncFailure: false,
   lowStock: true,
   shopOrders: true,
+  newReviews: true,
   awaitingApproval: true,
   awaitingApprovalHours: 4,
   tillDifferenceGrosze: 0,
@@ -97,7 +98,10 @@ it.each(['pl', 'en', 'uk', 'ru'] as const)(
     const { press, words, button, render } = setup(locale);
     await press(words.title);
     const switches = render().filter((item) => item.accessibilityRole === 'switch');
-    expect(switches).toHaveLength(9);
+    expect(switches).toHaveLength(10);
+    expect(button(words.newReviews)?.accessibilityState?.checked).toBe(true);
+    press(words.newReviews);
+    expect(button(words.newReviews)?.accessibilityState?.checked).toBe(false);
     for (const item of switches) expect(item.accessibilityLabel?.trim()).toBeTruthy();
     expect(button(words.noShowRebookOffer)?.accessibilityHint).toBe(words.noShowRebookOfferHint);
     expect(button(words.noShowRebookOffer)?.accessibilityState?.checked).toBe(false);

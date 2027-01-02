@@ -1,4 +1,4 @@
-import { expect, type Page, type Route } from '@playwright/test';
+import { expect, type Locator, type Page, type Route } from '@playwright/test';
 import type { Locale, VisitProducts } from '../../mobile-client/src/api';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { bookingProductsWords } from '../../mobile-client/src/screens/bookingProductsWords';
@@ -31,6 +31,7 @@ type Options = {
   /** Replaces answers before the app is opened. */
   setup?: () => Promise<void>;
   before?: () => Promise<void>;
+  submit?: (button: Locator, step: 'hold' | 'confirm') => Promise<void>;
 };
 
 /**
@@ -226,7 +227,8 @@ export async function bookVisit(page: Page, appUrl: string, options: Options = {
   await options.setup?.();
   await page.goto(appUrl + path.replace('/pl/', `/${locale}/`));
   await button(t.book.next).click();
-  await button('10:35').click();
+  const submit = options.submit ?? ((button: Locator) => button.click());
+  await submit(button('10:35'), 'hold');
   await expect(button(t.book.reserve)).toBeEnabled();
   if (choose) {
     // The products are a row of the summary until the client opens it.
@@ -240,7 +242,7 @@ export async function bookVisit(page: Page, appUrl: string, options: Options = {
     await picker.getByRole('button', { name: visitProductsWords[locale].done }).click();
   }
   await options.before?.();
-  await button(t.book.reserve).click();
+  await submit(button(t.book.reserve), 'confirm');
   await expect(
     page.getByRole('heading', {
       name: options.awaitingApproval ? t.book.doneTitleWaiting : t.book.doneTitle,

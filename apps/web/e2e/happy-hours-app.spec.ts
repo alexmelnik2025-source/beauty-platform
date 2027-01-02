@@ -170,11 +170,11 @@ test('the owner adds and removes happy hours in the business app (task 99)', asy
     await app.getByLabel('Do (np. 13:00)').fill('13:00');
     await app.getByLabel('Rabat, %').fill('20');
     const kasiaChoice = app.getByRole('button', { name: 'Kasia', exact: true });
-    const allStaff = app.getByRole('button', { name: 'Mistrzowie: wszyscy' });
+    const allStaff = app.getByRole('button', { name: 'Specjaliści: wszyscy' });
     await expect(allStaff).toHaveAttribute('aria-expanded', 'false');
     await allStaff.click();
     await kasiaChoice.click();
-    const selectedStaff = app.getByRole('button', { name: 'Mistrzowie: wybrano 1' });
+    const selectedStaff = app.getByRole('button', { name: 'Specjaliści: wybrano 1' });
     await selectedStaff.click();
     await expect(kasiaChoice).toHaveCount(0);
     await selectedStaff.click();

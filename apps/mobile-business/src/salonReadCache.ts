@@ -33,13 +33,29 @@ interface CacheEntry<T> {
   pendingSignal?: AbortSignal;
 }
 
+// All caches for one salon share a weak key. Dropping it also isolates late responses.
+const keys = new WeakMap<SalonChoice, object | null>();
+function cacheKey(salon: SalonChoice) {
+  let key = keys.get(salon);
+  if (key === undefined) {
+    key = {};
+    keys.set(salon, key);
+  }
+  return key;
+}
+
+export function forgetSalonReads(salon: SalonChoice) {
+  keys.set(salon, null);
+}
+
 // App creates fresh SalonChoice objects on sign-in, even for the same location.
 // A weak key therefore keeps short-lived reads inside the selected account.
 export class SalonReadCache<T> {
-  private entries = new WeakMap<SalonChoice, CacheEntry<T>>();
+  private entries = new WeakMap<object, CacheEntry<T>>();
 
   peek(salon: SalonChoice, key = ''): T | undefined {
-    const entry = this.entries.get(salon);
+    const scope = keys.get(salon);
+    const entry = scope && this.entries.get(scope);
     return entry && entry.key === key && entry.expires > Date.now() ? entry.value : undefined;
   }
 
@@ -49,7 +65,9 @@ export class SalonReadCache<T> {
     key = '',
     signal?: AbortSignal,
   ): Promise<T> {
-    const current = this.entries.get(salon);
+    const scope = cacheKey(salon);
+    if (!scope) return Promise.reject(new Error('Salon closed'));
+    const current = this.entries.get(scope);
     if (
       current &&
       current.key === key &&
@@ -64,7 +82,7 @@ export class SalonReadCache<T> {
       result: signal ? withNetworkTimeout(result, signal) : result,
       pendingSignal: signal,
     };
-    this.entries.set(salon, entry);
+    this.entries.set(scope, entry);
     entry.result.then(
       (value) => {
         entry.value = value;
@@ -72,14 +90,16 @@ export class SalonReadCache<T> {
         entry.expires = Date.now() + 60_000;
       },
       () => {
-        if (this.entries.get(salon) === entry) this.clear(salon);
+        if (this.entries.get(scope) === entry) this.entries.delete(scope);
       },
     );
     return entry.result;
   }
 
   set(salon: SalonChoice, value: T, key = '') {
-    this.entries.set(salon, {
+    const scope = cacheKey(salon);
+    if (!scope) return;
+    this.entries.set(scope, {
       key,
       expires: Date.now() + 60_000,
       result: Promise.resolve(value),
@@ -88,7 +108,8 @@ export class SalonReadCache<T> {
   }
 
   clear(salon: SalonChoice) {
-    this.entries.delete(salon);
+    const scope = keys.get(salon);
+    if (scope) this.entries.delete(scope);
   }
 }
 

@@ -1,3 +1,4 @@
+import { hoursWarning, type HoursWarning } from '../../shared/hoursWarning';
 /**
  * Browser client for the API. The web server passes /v1/* on to the API, so
  * requests are same-origin and the refresh cookie (httpOnly) works without CORS.
@@ -12,6 +13,7 @@ export class ApiError extends Error {
     readonly details?: unknown,
     /** 409 APPOINTMENTS_IN_THE_WAY: how many visits, when this person may know it. */
     readonly affectedCount?: number,
+    readonly hoursWarning?: HoursWarning,
   ) {
     super(message);
   }
@@ -134,6 +136,7 @@ async function toError(res: Response): Promise<ApiError> {
       body.error?.message ?? res.statusText,
       body.error?.details,
       body.affectedCount,
+      hoursWarning(body),
     );
   } catch {
     return new ApiError(res.status, 'INTERNAL_ERROR', res.statusText);

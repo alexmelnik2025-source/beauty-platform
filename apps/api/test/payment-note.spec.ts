@@ -221,7 +221,7 @@ it('needs a visit that took place and a payment', async () => {
     .expect(400);
 });
 
-it('is never sent to the client, is in the salon’s own export and goes when the client is erased', async () => {
+it('stays out of both client exports and goes when the client is erased', async () => {
   const { id } = await visit();
   await pay(id, text).expect(200);
   const email = 'jan@example.com';
@@ -245,7 +245,8 @@ it('is never sent to the client, is in the salon’s own export and goes when th
   }
   const card = `/v1/organizations/${orgId}/customers/${customerId}`;
   const file = await ctx.http().get(`${card}/export`).set(owner.auth).expect(200);
-  expect(file.body.visits[0].paymentNote).toBe(text);
+  expect(file.body.visits[0]).not.toHaveProperty('paymentNote');
+  expect(file.text).not.toContain(text);
   await ctx.http().post(`${card}/anonymize`).set(owner.auth).send({ version: 1 }).expect(200);
   const erased = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id } });
   expect(erased).toMatchObject({ paymentNote: null, priceGrosze: 10000 });

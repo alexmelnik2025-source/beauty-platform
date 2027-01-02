@@ -295,12 +295,12 @@ it('keeps consent and the edited representative when correcting a whitespace-onl
   change(s.fields.representative, 'Ada Nowak');
   change(s.fields.legalName, ' \u00a0 ');
   await press('checkbox');
-  await press(s.submit);
+  await press(s.submitForReview);
   expect(api.submitSellerProfile).not.toHaveBeenCalled();
   expect(control(s.fields.legalName)['aria-invalid']).toBe(true);
   change(s.fields.legalName, 'Studio Nova');
   expect(control(s.fields.legalName)['aria-invalid']).toBeFalsy();
-  await press(s.submit);
+  await press(s.submitForReview);
   expect(api.submitSellerProfile).toHaveBeenCalledWith(
     'org',
     'shop',

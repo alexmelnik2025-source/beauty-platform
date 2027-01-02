@@ -49,6 +49,7 @@ export function historyFormatters(locale: DayLocale, timeZone: string) {
     timestamp:
       salonFormatter(timeZone, options, intlLocale(locale)) ??
       new Intl.DateTimeFormat(intlLocale(locale), { ...options, timeZone: DEFAULT_TIME_ZONE }),
+    exportDate: new Intl.DateTimeFormat(intlLocale(locale), { timeZone: 'UTC' }),
     day: new Intl.DateTimeFormat(intlLocale(locale), {
       timeZone: 'UTC',
       weekday: 'short',
@@ -82,6 +83,14 @@ export function historyLine(
   }
   if (entry.date && isScheduleDate(entry.date)) {
     parts.push(fill(t.history.day, { date: formatters.day.format(new Date(entry.date)) }));
+  }
+  if (entry.visitExport) {
+    const { from, to, count } = entry.visitExport;
+    const date = formatters.exportDate.format;
+    parts.push(
+      from === to ? date(new Date(from)) : `${date(new Date(from))} – ${date(new Date(to))}`,
+    );
+    parts.push(fill(t.history.exportRows, { count: String(count) }));
   }
   return parts.join(' · ');
 }

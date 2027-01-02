@@ -13,7 +13,12 @@ it.each([
   'exp://localhost/--/b/studio',
 ])('keeps booking parameters after trailing slashes on %s', (base) => {
   const url = base + '///?utm_source=qr&staff=' + staffId + '#book';
-  expect(parseDeepLink(url)).toEqual({ slug: 'studio', preset: { staffId } });
+  // A link with only a specialist opens the specialist's own page (N21).
+  expect(parseDeepLink(url)).toEqual({ slug: 'studio', specialist: staffId });
+  expect(parseDeepLink(url.replace('#', '&step=service#'))).toEqual({
+    slug: 'studio',
+    preset: { staffId },
+  });
 });
 
 it.each(['+048600100200', '00048600100200'])(

@@ -45,7 +45,7 @@ for (const scale of [130, 200]) {
     const client = await serveApp('mobile-client');
     try {
       await page.goto(client.url + path);
-      const heading = page.getByRole('heading', { name: 'Wybierz mistrza', exact: true });
+      const heading = page.getByRole('heading', { name: 'Wybierz specjalistę', exact: true });
       if (scale === 130) await enlargeText(heading);
       else {
         const size = () => heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));

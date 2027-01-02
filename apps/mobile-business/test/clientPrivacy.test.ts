@@ -14,18 +14,30 @@ const data = {
     phone: '+48600100200',
     email: null,
     language: 'pl',
-    note: 'Zażółć gęślą jaźń. Побажання клієнтки.',
-    tags: [],
     birthday: null,
     createdAt: '2026-10-01T10:00:00.000Z',
   },
   consents: [],
   visits: [],
+  counterSales: [
+    {
+      salon: 'Studio',
+      products: [
+        {
+          name: 'Olejek różany',
+          quantity: 1,
+          unitPriceGrosze: 2499,
+          currency: 'PLN',
+          soldAt: '2026-10-01T10:00:00Z',
+        },
+      ],
+    },
+  ],
   loyalty: [],
   vouchers: [],
   voucherOrders: [],
   orders: [],
-} as CustomerExport;
+} satisfies CustomerExport;
 
 describe('the client’s data (task 334)', () => {
   it('names the file like the server and writes readable JSON', () => {

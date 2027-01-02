@@ -154,6 +154,148 @@ describe('GET /v1/client/export', () => {
     await myData(BOB);
   });
 
+  it('exports only the card’s own purchases, used products and signed photos in both files', async () => {
+    const salon = await setupSalon('owner@example.com', 'Studio');
+    const { locationId, owner, orgId } = salon;
+    const anna = await book(salon, ANNA, 'Anna');
+    const bob = await book(salon, BOB, 'Bob');
+    const card = `/v1/organizations/${orgId}/customers/${anna.customerId}`;
+    const sale = {
+      locationId,
+      quantity: 2,
+      unitPriceGrosze: 2501,
+      unitCostGrosze: 101,
+      country: 'PL',
+      marketSource: 'location' as const,
+      currency: 'PLN',
+    };
+    const bytes = Buffer.from([1, 2, 3]);
+    const photo = { locationId, contentType: 'image/png', data: bytes, sizeBytes: bytes.length };
+    const product = await ctx.prisma.product.create({
+      data: { locationId, name: 'Maska', priceGrosze: 1999, variantLabel: '100 ml' },
+    });
+    for (const [visit, name] of [
+      [anna, 'Olej'],
+      [bob, 'Foreign product'],
+    ] as const) {
+      await ctx.prisma.appointment.update({
+        where: { id: visit.id },
+        data: {
+          status: 'completed',
+          usedProducts: { create: { productId: product.id } },
+          productSales: { create: { ...sale, name } },
+          wishPhotos: { create: photo },
+        },
+      });
+      await ctx.prisma.counterSale.create({
+        data: {
+          locationId,
+          customerId: visit.customerId,
+          createdByUserId: owner.userId,
+          paymentMethod: 'cash',
+          lines: { create: { ...sale, name: name + ' mini' } },
+        },
+      });
+    }
+    const foreign = await ctx.prisma.visitPhoto.findFirstOrThrow({
+      where: { appointmentId: bob.id },
+    });
+    const own = await ctx.prisma.visitPhoto.findFirstOrThrow({ where: { appointmentId: anna.id } });
+    const auth = await signIn(ANNA);
+    const mine = async () =>
+      (await ctx.http().get('/v1/client/export').set(auth).expect(200)).body.salons;
+    const download = () =>
+      ctx
+        .http()
+        .get(card + '/export')
+        .set(owner.auth);
+    const file = await download().expect(200);
+    expectShape('CustomerExport', file.body);
+    const links: string[] = [];
+    for (const data of [(await mine())[0], file.body]) {
+      const line = {
+        quantity: 2,
+        unitPriceGrosze: 2501,
+        currency: 'PLN',
+        soldAt: expect.any(String),
+      };
+      expect(data.counterSales).toEqual([
+        { salon: 'Studio Centrum', products: [{ ...line, name: 'Olej mini' }] },
+      ]);
+      expect(data.visits).toHaveLength(1);
+      const visit = data.visits[0];
+      expect(visit.purchasedProducts).toEqual([{ ...line, name: 'Olej' }]);
+      expect(visit.usedProducts).toEqual([{ name: 'Maska', variantLabel: '100 ml' }]);
+      expect(visit.wishPhotos).toEqual([
+        {
+          id: own.id,
+          url: expect.any(String),
+          createdAt: expect.any(String),
+          contentType: 'image/png',
+          sizeBytes: 3,
+        },
+      ]);
+      const text = JSON.stringify(data);
+      for (const secret of [
+        foreign.id,
+        'Foreign product',
+        'unitCostGrosze',
+        'Visit note for the team',
+        'createdByUserId',
+      ]) {
+        expect(text).not.toContain(secret);
+      }
+      const url = new URL(visit.wishPhotos[0].url);
+      expect(Number(url.searchParams.get('exp'))).toBeLessThanOrEqual(
+        Math.floor(Date.now() / 1000) + 3600,
+      );
+      const path = url.pathname + url.search;
+      links.push(path);
+      expect((await ctx.http().get(path).expect(200)).body).toEqual(bytes);
+      await ctx.http().get(url.pathname).expect(404);
+      await ctx.http().get(path.replace(own.id, foreign.id)).expect(404);
+    }
+    await ctx
+      .http()
+      .post(card + '/anonymize')
+      .set(owner.auth)
+      .send({ version: 1 })
+      .expect(200);
+    await download().expect(409);
+    expect(await mine()).toEqual([]);
+    for (const path of links) await ctx.http().get(path).expect(404);
+    expect((await myData(BOB)).salons[0]?.visits[0]?.wishPhotos[0]?.id).toBe(foreign.id);
+  });
+
+  it('never signs cancelled or expired photos even before the cleanup job runs', async () => {
+    const salon = await setupSalon('owner@example.com', 'Studio');
+    for (const status of ['completed', 'cancelled'] as const) {
+      const visit = await book(salon, ANNA, 'Anna');
+      const endAt = new Date(Date.now() - 91 * 86400000);
+      await ctx.prisma.appointment.update({
+        where: { id: visit.id },
+        data: {
+          status,
+          ...(status === 'completed' && {
+            startAt: new Date(+endAt - 1800000),
+            endAt,
+            blockedUntil: endAt,
+          }),
+          wishPhotos: {
+            create: {
+              locationId: salon.locationId,
+              contentType: 'image/png',
+              sizeBytes: 1,
+              data: Buffer.from([1]),
+            },
+          },
+        },
+      });
+    }
+    expect(await ctx.prisma.visitPhoto.count()).toBe(2);
+    expect((await myData(ANNA)).salons[0]?.visits.map((v) => v.wishPhotos)).toEqual([[], []]);
+  });
+
   it('exports local visits from three locations, keeping each company’s records separate', async () => {
     const a = await setupSalon('owner.a@example.com', 'First');
     const branch = await ctx

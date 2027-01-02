@@ -871,6 +871,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/staff/{staffId}/calendar-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Other branch profiles and existing calendar overlaps in local time */
+        get: operations["StaffCalendarLinkController_get"];
+        /** Link or unlink two calendars without moving any visits or granting access */
+        put: operations["StaffCalendarLinkController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/availability": {
         parameters: {
             query?: never;
@@ -1248,7 +1266,7 @@ export interface paths {
         };
         /**
          * A salon or staff photo
-         * @description A new photo always gets a new link, so browsers may keep it for a year.
+         * @description Portfolio images require a fresh access check. Other photo URLs are immutable.
          */
         get: operations["PublicPhotosController_get"];
         put?: never;
@@ -1667,6 +1685,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/last-visit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Last completed visit before this appointment, at this location
+         * @description Requires access to the full appointment. History with other specialists requires both viewClientHistory and viewClientNotes.
+         */
+        get: operations["AppointmentsController_lastVisit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the salon note on a completed visit (null or blank clears it)
+         * @description Send the appointment version. A change increments it and adds a history entry without the text. 409 NOT_COMPLETED or VERSION_CONFLICT.
+         */
+        put: operations["AppointmentsController_setVisitNote"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/reschedule": {
         parameters: {
             query?: never;
@@ -1695,6 +1753,23 @@ export interface paths {
         put?: never;
         /** Cancel with a reason; the client gets an email */
         post: operations["AppointmentsController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/no-shows-paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark the missed visits on this booking as paid separately */
+        post: operations["AppointmentsController_payNoShows"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1960,6 +2035,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/customers/{customerId}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review phone-only and email cards with the same number */
+        get: operations["CustomersController_previewMerge"];
+        put?: never;
+        /** Merge a reviewed pair into the card with email */
+        post: operations["CustomersController_merge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/customers/{customerId}": {
         parameters: {
             query?: never;
@@ -2073,7 +2166,7 @@ export interface paths {
         put?: never;
         /**
          * Block the same time every week, for 2–26 weeks (e.g. while moving from Booksy)
-         * @description start/end are the first week; the following weeks keep the same local time. Weeks with live appointments in the way are left free and listed in skippedDates; 409 APPOINTMENTS_IN_THE_WAY when no week is free. With allowAppointments: true every week is blocked and the visits stay as they are.
+         * @description start/end are the first week; the following weeks keep the same local time. Weeks with live appointments in the way are left free and listed in skippedDates; 409 APPOINTMENTS_IN_THE_WAY when no week is free. With allowAppointments: true only weeks with conflicts in the linked branch are skipped.
          */
         post: operations["TimeBlocksController_createSeries"];
         delete?: never;
@@ -2326,6 +2419,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/result-photos/{photoId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one private result photo with its one-hour signature */
+        get: operations["PublicVisitPhotosController_resultFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/photos": {
         parameters: {
             query?: never;
@@ -2341,6 +2451,28 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/result-photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Private before/after photos for staff with full visit access */
+        get: operations["ResultPhotosController_list"];
+        put?: never;
+        /**
+         * Add a private result photo (up to 6 per visit)
+         * @description Requires permission to change the visit and explicit consent. Without a key, repeating the same image and label returns the existing photo. 409 if full, withdrawn or expired.
+         */
+        post: operations["ResultPhotosController_add"];
+        /** Withdraw consent for this visit and erase all its result photos */
+        delete: operations["ResultPhotosController_revoke"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2681,6 +2813,44 @@ export interface paths {
         get: operations["CounterSalesController_day"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/staff/{staffId}/leaving": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Upcoming visits and portfolio before departure. Only the owner sees pending invitations sent by this specialist. */
+        get: operations["StaffLeavingController_summary"];
+        put?: never;
+        /**
+         * End access and bookings at this location. Keep works unless explicitly deleted.
+         * @description Send the staff version from the summary. 409 STAFF_HAS_UPCOMING_VISITS includes futureVisitCount. Access to other locations is preserved.
+         */
+        post: operations["StaffLeavingController_finish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/staff/{staffId}/leaving/appointments/{appointmentId}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transfer one future visit to another specialist at this location, keeping its time unless a new start is supplied. */
+        post: operations["StaffLeavingController_transfer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4949,8 +5119,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The "Sklep" tab: every product some salon sells online, with all the salons offering it
-         * @description Task Q3. A card is listed while at least one salon open for online booking sells it in the "Sklep" tab and has it (counts no pieces, or has some left). Offers: available first, cheapest first. Offers include the salon’s fulfillment options and courier pricing.
+         * Search the public Market catalogue
+         * @description Use cursor=start for the first compact page. Search, sort and offer filters also select compact cards: one best offer (available first, then cheapest), distinct sellerCount and full-result facets. Unfiltered legacy numbered lists retain all offers. The product detail always includes all public offers.
          */
         get: operations["PublicShopController_list"];
         put?: never;
@@ -6103,7 +6273,7 @@ export interface paths {
         get?: never;
         /**
          * Set or remove (null) a specialist's commission in percent
-         * @description Task 373. Owners only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of the products sold at their visits (0 = none); a field left out stays as it is. A specialist with steps by monthly revenue keeps them: the percent of the first step sent back changes nothing, any other fixed percent is 409 COMMISSION_STEPS_SET.
+         * @description Task 373. Owners only. 0–100, at most one decimal place. Answers the whole list. Owner 08.12.2026: productCommissionPercent — the separate % of products from the start of the current month in the salon time zone (0 = none); a field left out stays as it is. A specialist with steps by monthly revenue keeps them: the percent of the first step sent back changes nothing, any other fixed percent is 409 COMMISSION_STEPS_SET.
          */
         put: operations["ReportsController_setCommission"];
         post?: never;
@@ -6123,6 +6293,58 @@ export interface paths {
         get: operations["HealthController_check"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/locations/{locationId}/platform-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Access history, newest first. Highest non-reply version per channel determines status, initially open at version 0. */
+        get: operations["PlatformAccessController_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Stop or restore one channel without changing salon settings */
+        patch: operations["PlatformAccessController_change"];
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/platform-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Decisions and replies for this salon, newest first */
+        get: operations["SalonAccessController_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/platform-access/{stopId}/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One owner reply per stop, identified by channel and version in history */
+        post: operations["SalonAccessController_reply"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6203,6 +6425,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/salons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Salon activity by location, including reasons to call */
+        get: operations["PanelController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/salons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Salon activity card */
+        get: operations["PanelController_card"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Database, email queue and last successful backup */
+        get: operations["PanelController_system"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/locations/currency-review": {
         parameters: {
             query?: never;
@@ -6212,6 +6485,44 @@ export interface paths {
         };
         /** Locations with missing or incompatible country currency settings */
         get: operations["LocationReviewController_review"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/daily-report/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Personal evening report settings, off by default */
+        get: operations["DailyReportController_settings"];
+        /**
+         * Choose report time, sections and delivery
+         * @description Only the owner can grant access. Enabling replaces your 22:00 reminder. Unspecified fields are unchanged. Version 0 for the first save, 409 on conflict.
+         */
+        put: operations["DailyReportController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/daily-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current figures for a summary.daily notification, limited to the selected sections */
+        get: operations["DailyReportController_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6457,7 +6768,7 @@ export interface components {
             clientConfirmedAt?: string | null;
             /** @description Task 161b: booked online by a client the cancellation guard marks; the salon accepts (approve) or cancels it */
             awaitingApproval: boolean;
-            /** @description Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice */
+            /** @description Unpaid amount from the missed-visit notice accepted at booking. Null when absent, settled or hidden. */
             owedGrosze?: number | null;
             cancelledAt: string | null;
             /** @enum {string|null} */
@@ -6580,7 +6891,7 @@ export interface components {
             clientConfirmedAt?: string | null;
             /** @description Task 161b: booked online by a client the cancellation guard marks; the salon accepts (approve) or cancels it */
             awaitingApproval: boolean;
-            /** @description Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice */
+            /** @description Unpaid amount from the missed-visit notice accepted at booking. Null when absent, settled or hidden. */
             owedGrosze?: number | null;
             cancelledAt: string | null;
             /** @enum {string|null} */
@@ -6743,7 +7054,7 @@ export interface components {
             clientConfirmedAt?: string | null;
             /** @description Task 161b: booked online by a client the cancellation guard marks; the salon accepts (approve) or cancels it */
             awaitingApproval: boolean;
-            /** @description Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice */
+            /** @description Unpaid amount from the missed-visit notice accepted at booking. Null when absent, settled or hidden. */
             owedGrosze?: number | null;
             cancelledAt: string | null;
             /** @enum {string|null} */
@@ -6793,6 +7104,13 @@ export interface components {
                 fields: string[] | null;
                 /** @description The day a schedule change is about */
                 date: string | null;
+                visitExport?: {
+                    /** Format: date */
+                    from: string;
+                    /** Format: date */
+                    to: string;
+                    count: number;
+                };
             }[];
             /** @description Pass as `before` for older entries */
             next: string | null;
@@ -6831,10 +7149,10 @@ export interface components {
             skipped: {
                 externalId: string;
                 /**
-                 * @description Not in the chosen catalogue, no price in the group, no name, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s
+                 * @description Not in the chosen catalogue, no price in the group, no name, invalid EAN, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s
                  * @enum {string}
                  */
-                reason: "NOT_IN_BASE" | "NO_PRICE" | "NO_NAME" | "CARD_UNLINKED" | "CATALOG_REVIEW" | "OTHER_MARKET";
+                reason: "NOT_IN_BASE" | "NO_PRICE" | "NO_NAME" | "INVALID_EAN" | "CARD_UNLINKED" | "CATALOG_REVIEW" | "OTHER_MARKET";
             }[];
         };
         BaseIntegration: {
@@ -6908,8 +7226,10 @@ export interface components {
                 sku: string | null;
                 /** @description From the chosen price group; null = no price there (cannot be imported) */
                 priceGrosze: number | null;
-                /** @description In the chosen warehouse; null = not there */
-                stock: number | null;
+                /** @description In the chosen warehouse, zero if absent */
+                stock: number;
+                /** @description The new Base name is awaiting review */
+                nameReviewPending?: boolean;
                 /** @description The salon’s product already made from it; null = not imported */
                 importedProductId: string | null;
                 /** @description The platform card with the same EAN; null = a new card will be made */
@@ -7181,6 +7501,12 @@ export interface components {
                     }[];
                 }[];
             }[];
+            /** @description Read-only busy times for local staff, without details from the other branch */
+            linkedBusy?: {
+                staffId: string;
+                start: string;
+                end: string;
+            }[];
             timeOff: {
                 id: string;
                 staffId: string;
@@ -7279,7 +7605,7 @@ export interface components {
                 clientConfirmedAt?: string | null;
                 /** @description Task 161b: booked online by a client the cancellation guard marks; the salon accepts (approve) or cancels it */
                 awaitingApproval: boolean;
-                /** @description Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice */
+                /** @description Unpaid amount from the missed-visit notice accepted at booking. Null when absent, settled or hidden. */
                 owedGrosze?: number | null;
                 cancelledAt: string | null;
                 /** @enum {string|null} */
@@ -7857,6 +8183,17 @@ export interface components {
                     ip: string | null;
                     at: string;
                 }[];
+                counterSales: {
+                    salon: string;
+                    products: {
+                        name: string;
+                        quantity: number;
+                        unitPriceGrosze: number;
+                        /** @description Unknown for some historical sales */
+                        currency: string | null;
+                        soldAt: string;
+                    }[];
+                }[];
                 /** @description Newest first */
                 visits: {
                     id: string;
@@ -7887,6 +8224,36 @@ export interface components {
                     cancelledBy: "customer" | "salon" | null;
                     cancelReason: string | null;
                     bookedAt: string;
+                    /** @description Client-visible example photos, signed for one hour */
+                    wishPhotos: {
+                        id: string;
+                        /** @description Signed link to the picture, valid for an hour (for <img>) */
+                        url: string;
+                        contentType: string;
+                        sizeBytes: number;
+                        createdAt: string;
+                    }[];
+                    purchasedProducts: {
+                        name: string;
+                        quantity: number;
+                        unitPriceGrosze: number;
+                        /** @description Unknown for some historical sales */
+                        currency: string | null;
+                        soldAt: string;
+                    }[];
+                    usedProducts: {
+                        name: string;
+                        variantLabel: string | null;
+                    }[];
+                    recommendation: {
+                        sharedAt: string;
+                        items: {
+                            marketOfferId: string;
+                            /** @description Null if the original offer no longer matches */
+                            name: string | null;
+                            variantLabel: string | null;
+                        }[];
+                    } | null;
                     /** @description What the client asked for this visit (task 80) */
                     wishes: {
                         /** @enum {string|null} */
@@ -8964,8 +9331,6 @@ export interface components {
                 email: string | null;
                 /** @enum {string} */
                 language: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
-                note: string | null;
-                tags: string[];
                 /** @description "MM-DD", no year (task 240) */
                 birthday: string | null;
                 createdAt: string;
@@ -8976,7 +9341,48 @@ export interface components {
                 granted: boolean;
                 at: string;
             }[];
+            counterSales: {
+                salon: string;
+                products: {
+                    name: string;
+                    quantity: number;
+                    unitPriceGrosze: number;
+                    /** @description Unknown for some historical sales */
+                    currency: string | null;
+                    soldAt: string;
+                }[];
+            }[];
             visits: {
+                /** @description Client-visible example photos, signed for one hour */
+                wishPhotos: {
+                    id: string;
+                    /** @description Signed link to the picture, valid for an hour (for <img>) */
+                    url: string;
+                    contentType: string;
+                    sizeBytes: number;
+                    createdAt: string;
+                }[];
+                purchasedProducts: {
+                    name: string;
+                    quantity: number;
+                    unitPriceGrosze: number;
+                    /** @description Unknown for some historical sales */
+                    currency: string | null;
+                    soldAt: string;
+                }[];
+                usedProducts: {
+                    name: string;
+                    variantLabel: string | null;
+                }[];
+                recommendation: {
+                    sharedAt: string;
+                    items: {
+                        marketOfferId: string;
+                        /** @description Null if the original offer no longer matches */
+                        name: string | null;
+                        variantLabel: string | null;
+                    }[];
+                } | null;
                 start: string;
                 place: string;
                 service: string;
@@ -8987,8 +9393,6 @@ export interface components {
                 discountGrosze: number;
                 currency: string;
                 paid: boolean;
-                note: string | null;
-                paymentNote?: string | null;
                 cancelReason: string | null;
             }[];
             loyalty: {
@@ -8998,7 +9402,6 @@ export interface components {
                     type: string;
                     points: number;
                     at: string;
-                    note: string | null;
                 }[];
                 coupons: {
                     code: string;
@@ -9080,6 +9483,50 @@ export interface components {
             version: number;
             createdAt: string;
         }[];
+        CustomerMergePreview: {
+            pairs: {
+                keep: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    email: string | null;
+                    note: string | null;
+                    visits: number;
+                    vouchers: number;
+                    bonuses: {
+                        currency: string;
+                        balance: number;
+                    }[];
+                };
+                move: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    email: string | null;
+                    note: string | null;
+                    visits: number;
+                    vouchers: number;
+                    bonuses: {
+                        currency: string;
+                        balance: number;
+                    }[];
+                };
+                confirmation: {
+                    /** Format: uuid */
+                    sourceId: string;
+                    /** Format: uuid */
+                    targetId: string;
+                    sourceVersion: number;
+                    targetVersion: number;
+                    phone: string;
+                    email: string;
+                };
+            }[];
+        };
+        CustomerMergeResult: {
+            /** Format: uuid */
+            id: string;
+        };
         CustomerSegments: {
             /** @description Clients with a birthday in the next 7 days (today included); null without the permission to see client contacts */
             birthdays: number | null;
@@ -9118,6 +9565,56 @@ export interface components {
             }[];
             /** @description Pass as `before` for older entries */
             next: string | null;
+        };
+        DailyReport: {
+            date: string;
+            currency: string;
+            money?: {
+                /** @description Paid services after discounts, in hundredths */
+                revenueGrosze: number;
+                /** @description Salon target if available, never a personal goal */
+                planGrosze: number | null;
+                occupancyPercent: number;
+            };
+            visits?: {
+                /** @description Excludes cancellations */
+                total: number;
+                completed: number;
+                noShow: number;
+                cancelled: number;
+            };
+            products?: {
+                quantity: number;
+                totalGrosze: number;
+            };
+            unclosed?: {
+                total: number;
+                /** @description Empty without permission to work with all visits */
+                visits: {
+                    appointmentId: string;
+                    time: string;
+                    staffName: string;
+                }[];
+            };
+            till?: {
+                closed: boolean;
+            };
+            tomorrow?: {
+                date: string;
+                visits: number;
+                occupancyPercent: number;
+            };
+        };
+        DailyReportSettings: {
+            enabled: boolean;
+            /** @description Also send the selected sections to my account email */
+            email: boolean;
+            /** @description Salon-local HH:MM, null for 30 minutes after the last shift */
+            sendTime: string | null;
+            sections: ("money" | "visits" | "products" | "unclosed" | "till" | "tomorrow")[];
+            version: number;
+            /** @description Owners always have access. Others also need viewReports. */
+            granted: boolean;
         };
         DayNet: {
             date: string;
@@ -9950,7 +10447,7 @@ export interface components {
             lateCancellations: number;
             /** @description No-shows since the last lift */
             noShows: number;
-            /** @description What the missed visits cost (price after discounts), in hundredths of the currency */
+            /** @description Unpaid missed visits after discounts, in hundredths of the currency */
             noShowAmountGrosze: number;
             /** @description When the salon last lifted the mark */
             releasedAt: string | null;
@@ -9981,7 +10478,9 @@ export interface components {
             items: {
                 customerId: string;
                 name: string;
-                phone: string;
+                /** @description null without viewClientContacts */
+                phone: string | null;
+                /** @description null without viewClientContacts */
                 email: string | null;
                 /** @description Empty when only the client’s own rule (Q9) puts them on the list */
                 reasons: ("changes" | "late_cancel" | "no_shows")[];
@@ -9991,7 +10490,7 @@ export interface components {
                 lateCancellations: number;
                 /** @description No-shows since the last lift */
                 noShows: number;
-                /** @description What the missed visits cost (price after discounts), in hundredths of the currency */
+                /** @description Unpaid missed visits after discounts, in hundredths of the currency */
                 noShowAmountGrosze: number;
                 /** @description When the salon last lifted the mark */
                 releasedAt: string | null;
@@ -10064,6 +10563,22 @@ export interface components {
             /** @description How many more times this hold can be extended */
             extensionsLeft: number;
         };
+        HoursConflict: {
+            error: {
+                /** @enum {string} */
+                code: "APPOINTMENTS_IN_THE_WAY" | "VERSION_CONFLICT";
+                message: string;
+                requestId?: string;
+            };
+            confirmHours?: string;
+            affectedCount?: number;
+            /** @description Only for visible visits, times in UTC. */
+            affectedVisits?: {
+                id: string;
+                startAt: string;
+                endAt: string;
+            }[];
+        };
         Invitation: {
             id: string;
             email: string;
@@ -10107,6 +10622,41 @@ export interface components {
             /** @enum {string} */
             status: "pending" | "accepted" | "revoked" | "expired";
             expiresAt: string;
+        };
+        LastVisit: {
+            /** @description Latest earlier completed visit at this location visible to the caller, or null */
+            lastVisit: {
+                start: string;
+                /** @description Location-local date, YYYY-MM-DD */
+                date: string;
+                service: {
+                    id: string;
+                    name: string;
+                };
+                staff: {
+                    id: string;
+                    displayName: string;
+                };
+                note: string | null;
+                usedProducts: {
+                    id: string;
+                    name: string;
+                }[];
+                /** @description Median gap between earlier visible completed visits, or null below two gaps */
+                rhythmDays: number | null;
+                /** @description Remembered customer wishes, only with viewClientNotes */
+                wishes: {
+                    /** @enum {string|null} */
+                    mood: "chat" | "quiet" | "relax" | null;
+                    /** @enum {string|null} */
+                    drink: "coffee" | "tea" | "water" | "none" | null;
+                    /** Format: uuid */
+                    drinkId?: string | null;
+                    drinkName?: string;
+                    drinkPhotoUrl?: string | null;
+                    note: string | null;
+                } | null;
+            } | null;
         };
         /** @description Base Polish texts with the salon’s own details filled in; clients read them while the salon has no text of its own */
         LegalTemplates: {
@@ -11169,10 +11719,10 @@ export interface components {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), summary.daily (open daily-report for the local date), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), review.new and review.private (new review or private message), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "shop.order_new" | "shop.order_cancelled" | "voucher.order_new" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "summary.daily" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "shop.order_new" | "shop.order_cancelled" | "voucher.order_new" | "review.new" | "review.private" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
@@ -11315,10 +11865,10 @@ export interface components {
             id: string;
             organizationId: string;
             /**
-             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
+             * @description booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), summary.daily (open daily-report for the local date), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), review.new and review.private (new review or private message), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)
              * @enum {string}
              */
-            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "shop.order_new" | "shop.order_cancelled" | "voucher.order_new" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
+            type: "appointment.booked" | "appointment.created" | "appointment.rescheduled" | "appointment.cancelled" | "appointment.product_added" | "summary.morning" | "summary.daily" | "visits.unclosed" | "settlement.reminder" | "shop.sync_failed" | "shop.low_stock" | "shop.order_new" | "shop.order_cancelled" | "voucher.order_new" | "review.new" | "review.private" | "appointment.awaiting_approval" | "summary.monthly" | "statement.monthly";
             appointmentId: string | null;
             /** @description What to show without another request. Never client contacts */
             data: {
@@ -11634,6 +12184,89 @@ export interface components {
             failed: number;
             sentLast24h: number;
         };
+        PanelSalon: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            city: string;
+            nip: string | null;
+            /** Format: date-time */
+            registeredAt: string;
+            /**
+             * Format: date-time
+             * @description Start of the first completed online visit
+             */
+            firstOnlineVisitAt: string | null;
+            /**
+             * Format: date-time
+             * @description Last sign-in by a current member with access to this location
+             */
+            lastLoginAt: string | null;
+            /** @description Completed visits in rolling 7-day periods, oldest first */
+            weeklyVisits: number[];
+            visits28d: number;
+            onlineBookingEnabled: boolean;
+            /**
+             * @description Booking off takes precedence. New means no completed visits yet.
+             * @enum {string}
+             */
+            status: "new" | "active" | "booking_off";
+            /** @description Week 4 at most half of week 1 (when week 1 was nonzero), no team login for 10 days, or booking off */
+            callReasons: ("visits_halved" | "no_login_10d" | "booking_off")[];
+        };
+        PanelSalonList: {
+            items: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                city: string;
+                nip: string | null;
+                /** Format: date-time */
+                registeredAt: string;
+                /**
+                 * Format: date-time
+                 * @description Start of the first completed online visit
+                 */
+                firstOnlineVisitAt: string | null;
+                /**
+                 * Format: date-time
+                 * @description Last sign-in by a current member with access to this location
+                 */
+                lastLoginAt: string | null;
+                /** @description Completed visits in rolling 7-day periods, oldest first */
+                weeklyVisits: number[];
+                visits28d: number;
+                onlineBookingEnabled: boolean;
+                /**
+                 * @description Booking off takes precedence. New means no completed visits yet.
+                 * @enum {string}
+                 */
+                status: "new" | "active" | "booking_off";
+                /** @description Week 4 at most half of week 1 (when week 1 was nonzero), no team login for 10 days, or booking off */
+                callReasons: ("visits_halved" | "no_login_10d" | "booking_off")[];
+            }[];
+            hasMore: boolean;
+        };
+        PanelSystem: {
+            /** @enum {string} */
+            database: "up" | "down";
+            emails: {
+                /** @enum {string} */
+                status: "ok" | "warning";
+                /** @description failed = some emails were given up on; stuck = a due email waits too long */
+                problems: string[];
+                pending: number;
+                due: number;
+                oldestDueSeconds: number;
+                failed: number;
+                sentLast24h: number;
+            } | null;
+            /**
+             * Format: date-time
+             * @description Last successful local dump, null if unknown
+             */
+            lastBackupAt: string | null;
+        };
         PermissionCatalog: {
             permissions: {
                 /** @enum {string} */
@@ -11831,6 +12464,34 @@ export interface components {
                 } | null;
             };
         };
+        PlatformAccessDecision: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            channel: "booking" | "market" | "invib";
+            version: number;
+            /** @enum {string} */
+            action: "stop" | "resume" | "reply";
+            text: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            actorUserId: string;
+        };
+        PlatformAccessHistory: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            channel: "booking" | "market" | "invib";
+            version: number;
+            /** @enum {string} */
+            action: "stop" | "resume" | "reply";
+            text: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            actorUserId: string;
+        }[];
         PortfolioPhotos: {
             id: string;
             url: string;
@@ -12472,7 +13133,31 @@ export interface components {
                         addressLine: string;
                     };
                 }[];
+                /** @description Distinct matching sellers. In cursor mode offers contains only the best match. */
+                sellerCount?: number;
             }[];
+            /** @description Repeat the same filters with this cursor. Null at the end. */
+            nextCursor?: string | null;
+            /** @description Distinct matching cards across all pages and matching offer price range */
+            facets?: {
+                categories: {
+                    /** @enum {string} */
+                    category: "hair_care" | "styling" | "beard" | "skin_care" | "tools" | "accessories" | "gifts" | "other";
+                    count: number;
+                }[];
+                brands: {
+                    brand: string;
+                    count: number;
+                }[];
+                salons: {
+                    slug: string;
+                    name: string;
+                    count: number;
+                }[];
+                available: number;
+                minPriceGrosze: number | null;
+                maxPriceGrosze: number | null;
+            };
             /** @description Cards matching the filters, all pages */
             total: number;
             page: number;
@@ -12599,6 +13284,28 @@ export interface components {
                 amountGrosze: number;
             }[];
         };
+        ResultPhoto: {
+            id: string;
+            /** @description Signed link to the picture, valid for an hour (for <img>) */
+            url: string;
+            contentType: string;
+            sizeBytes: number;
+            createdAt: string;
+            /** @enum {string} */
+            label: "before" | "after";
+        };
+        ResultPhotoList: {
+            items: {
+                id: string;
+                /** @description Signed link to the picture, valid for an hour (for <img>) */
+                url: string;
+                contentType: string;
+                sizeBytes: number;
+                createdAt: string;
+                /** @enum {string} */
+                label: "before" | "after";
+            }[];
+        };
         ReviewSettings: {
             enabled: boolean;
             requestHours: number;
@@ -12612,6 +13319,30 @@ export interface components {
             servicePercent: number;
             /** @description Added on top of products; 0 until set */
             productPercent: number;
+        };
+        SalonAccessHistory: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            channel: "booking" | "market" | "invib";
+            version: number;
+            /** @enum {string} */
+            action: "stop" | "resume" | "reply";
+            text: string;
+            /** Format: date-time */
+            createdAt: string;
+        }[];
+        SalonAccessReply: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            channel: "booking" | "market" | "invib";
+            version: number;
+            /** @enum {string} */
+            action: "stop" | "resume" | "reply";
+            text: string;
+            /** Format: date-time */
+            createdAt: string;
         };
         SalonProfileSteps: {
             cover: boolean;
@@ -13229,14 +13960,14 @@ export interface components {
                 commissionGrosze: number;
                 /** @description Owner 08.12.2026: products credited to them in the period, in hundredths of the salon currency */
                 productsGrosze: number;
-                /** @description Owner 08.12.2026: "% od sprzedaży produktów"; 0 = none */
-                productCommissionPercent: number;
+                /** @description Product commission in percent, 0 = none, null = sales at different rates */
+                productCommissionPercent: number | null;
                 /**
                  * @description The percent was counted from the amount without VAT ('net') or, in a part of the period only, both ways ('mixed'); absent = from the full amount
                  * @enum {string}
                  */
                 productCommissionBase?: "net" | "mixed";
-                /** @description products × product commission, rounded once to whole hundredths for the period, in hundredths of the salon currency */
+                /** @description Sum of product commissions rounded to whole hundredths for each local month, in hundredths of the salon currency */
                 productCommissionGrosze: number;
                 /** @description Tips of their visits that took place, in hundredths of the salon currency */
                 tipsGrosze: number;
@@ -13776,10 +14507,10 @@ export interface components {
             skipped: {
                 key: string;
                 /**
-                 * @description Not in the file, no price, a price that can be read in more than one way or is in another currency than the salon’s, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s
+                 * @description Not in the file, no price, a price that can be read in more than one way or is in another currency than the salon’s, invalid EAN, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s
                  * @enum {string}
                  */
-                reason: "NOT_IN_FEED" | "NO_PRICE" | "PRICE_UNCLEAR" | "OTHER_CURRENCY" | "CARD_UNLINKED" | "CATALOG_REVIEW" | "OTHER_MARKET";
+                reason: "NOT_IN_FEED" | "NO_PRICE" | "PRICE_UNCLEAR" | "OTHER_CURRENCY" | "INVALID_EAN" | "CARD_UNLINKED" | "CATALOG_REVIEW" | "OTHER_MARKET";
             }[];
         };
         ShopFeedPreview: {
@@ -14012,6 +14743,7 @@ export interface components {
             syncFailure: boolean;
             lowStock: boolean;
             shopOrders: boolean;
+            newReviews: boolean;
             awaitingApproval: boolean;
             awaitingApprovalHours: number;
             tillDifferenceGrosze: number;
@@ -14020,6 +14752,23 @@ export interface components {
             noShowRebookOffer: boolean;
             /** @description 0 = never saved (defaults: everything on) */
             version: number;
+        };
+        StaffCalendarLink: {
+            linked: {
+                id: string;
+                displayName: string;
+                locationName: string;
+            } | null;
+            choices: {
+                id: string;
+                displayName: string;
+                locationName: string;
+            }[];
+            timezone: string;
+            overlaps: {
+                start: string;
+                end: string;
+            }[];
         };
         StaffCategory: {
             id: string;
@@ -14070,6 +14819,32 @@ export interface components {
                 commissionPercent: number | null;
                 /** @description Owner 08.12.2026: % of the products sold at their visits, 0–100 in steps of 0.1; 0 = none */
                 productCommissionPercent: number;
+            }[];
+        };
+        StaffLeavingSummary: {
+            version: number;
+            futureVisitCount: number;
+            futureVisits: {
+                id: string;
+                version: number;
+                start: string;
+                end: string;
+                serviceId: string;
+                serviceName: string;
+            }[];
+            workCount: number;
+            works: {
+                id: string;
+                url: string;
+                caption: string;
+                serviceName: string;
+            }[];
+            pendingInvitations?: {
+                id: string;
+                email: string;
+                /** @enum {string} */
+                role: "owner" | "manager" | "staff";
+                expiresAt: string;
             }[];
         };
         StaffList: {
@@ -16574,6 +17349,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description Only after explicit consent, repeat the edit with confirmHours from 409 APPOINTMENTS_IN_THE_WAY. Visits stay unchanged. A different affected list requires fresh consent. */
+                    confirmHours?: string;
                     days: {
                         weekday: number;
                         intervals: {
@@ -16601,6 +17378,14 @@ export interface operations {
                     "application/json": components["schemas"]["WorkingHours"];
                 };
             };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoursConflict"];
+                };
+            };
         };
     };
     StaffController_setOverride: {
@@ -16617,6 +17402,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description Only after explicit consent, repeat the edit with confirmHours from 409 APPOINTMENTS_IN_THE_WAY. Visits stay unchanged. A different affected list requires fresh consent. */
+                    confirmHours?: string;
                     intervals: {
                         start: string;
                         end: string;
@@ -16638,11 +17425,22 @@ export interface operations {
                     "application/json": components["schemas"]["WorkingHours"];
                 };
             };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoursConflict"];
+                };
+            };
         };
     };
     StaffController_removeOverride: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only after explicit consent, repeat the edit with confirmHours from 409 APPOINTMENTS_IN_THE_WAY. Visits stay unchanged. A different affected list requires fresh consent. */
+                confirmHours?: string;
+            };
             header?: never;
             path: {
                 locationId: string;
@@ -16658,6 +17456,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoursConflict"];
+                };
             };
         };
     };
@@ -16701,7 +17507,7 @@ export interface operations {
                     start: string;
                     end: string;
                     note?: string;
-                    /** @description Save only if no visits overlap (including cleanup). Requires access to these visits. On overlap, 409 APPOINTMENTS_IN_THE_WAY returns affectedCount and affectedVisits (startAt, endAt in UTC) without saving. Omit to save anyway. */
+                    /** @description Save only if no visits overlap (including cleanup). Requires access to these visits. On overlap, 409 APPOINTMENTS_IN_THE_WAY returns affectedCount and affectedVisits (startAt, endAt in UTC) without saving. Omit to allow local visits. Conflicts in a linked branch always return 409 SLOT_TAKEN. */
                     checkAppointments?: boolean;
                 };
             };
@@ -16761,6 +17567,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StaffList"];
+                };
+            };
+        };
+    };
+    StaffCalendarLinkController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                staffId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffCalendarLink"];
+                };
+            };
+        };
+    };
+    StaffCalendarLinkController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                staffId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    otherStaffId: string;
+                    linked: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffCalendarLink"];
                 };
             };
         };
@@ -18264,6 +19122,57 @@ export interface operations {
             };
         };
     };
+    AppointmentsController_lastVisit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastVisit"];
+                };
+            };
+        };
+    };
+    AppointmentsController_setVisitNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
+                    note: string | null;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentDetail"];
+                };
+            };
+        };
+    };
     AppointmentsController_reschedule: {
         parameters: {
             query?: never;
@@ -18312,8 +19221,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /**
+                     * @default salon
+                     * @enum {string}
+                     */
+                    cancelledBy?: "customer" | "salon";
                     version: number;
                     reason: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentDetail"];
+                };
+            };
+        };
+    };
+    AppointmentsController_payNoShows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
                 };
             };
         };
@@ -18774,6 +19716,63 @@ export interface operations {
             };
         };
     };
+    CustomersController_previewMerge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customerId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerMergePreview"];
+                };
+            };
+        };
+    };
+    CustomersController_merge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customerId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    sourceId: string;
+                    /** Format: uuid */
+                    targetId: string;
+                    sourceVersion: number;
+                    targetVersion: number;
+                    phone: string;
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerMergeResult"];
+                };
+            };
+        };
+    };
     CustomersController_get: {
         parameters: {
             query?: never;
@@ -18813,6 +19812,7 @@ export interface operations {
                     email?: string | null;
                     /** @enum {string} */
                     locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
+                    /** @description Up to 1000 characters or the current length of a longer merged note */
                     note?: string | null;
                     tags?: string[];
                     birthday?: string | null;
@@ -18947,7 +19947,7 @@ export interface operations {
                     /** Format: date-time */
                     end: string;
                     reason?: string;
-                    /** @description Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits). */
+                    /** @description Allow overlap with visits at this location only. Busy time in a linked branch is never overridden. The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits). */
                     allowAppointments?: boolean;
                 };
             };
@@ -18982,7 +19982,7 @@ export interface operations {
                     end: string;
                     reason?: string;
                     weeks: number;
-                    /** @description Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits). */
+                    /** @description Allow overlap with visits at this location only. Busy time in a linked branch is never overridden. The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits). */
                     allowAppointments?: boolean;
                 };
             };
@@ -19058,7 +20058,7 @@ export interface operations {
                     /** Format: date-time */
                     end?: string;
                     reason?: string | null;
-                    /** @description Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits). */
+                    /** @description Allow overlap with visits at this location only. Busy time in a linked branch is never overridden. The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits). */
                     allowAppointments?: boolean;
                 };
             };
@@ -19386,6 +20386,32 @@ export interface operations {
             };
         };
     };
+    PublicVisitPhotosController_resultFile: {
+        parameters: {
+            query: {
+                exp: string;
+                sig: string;
+            };
+            header?: never;
+            path: {
+                photoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                    "image/webp": string;
+                };
+            };
+        };
+    };
     AppointmentPhotosController_list: {
         parameters: {
             query?: never;
@@ -19405,6 +20431,87 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["VisitPhotoList"];
                 };
+            };
+        };
+    };
+    ResultPhotosController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultPhotoList"];
+                };
+            };
+        };
+    };
+    ResultPhotosController_add: {
+        parameters: {
+            query: {
+                /** @description The client agreed to store this result photo */
+                consent: "true";
+                label: "before" | "after";
+            };
+            header?: {
+                /** @description One key per upload (8–100 letters, digits, - or _) */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                locationId: string;
+                appointmentId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        /** @description The picture itself (not a form), at most 3 MB; the app shrinks it first */
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultPhoto"];
+                };
+            };
+        };
+    };
+    ResultPhotosController_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -20009,6 +21116,93 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DaySales"];
                 };
+            };
+        };
+    };
+    StaffLeavingController_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                staffId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffLeavingSummary"];
+                };
+            };
+        };
+    };
+    StaffLeavingController_finish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                staffId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
+                    /**
+                     * @default keep
+                     * @enum {string}
+                     */
+                    portfolio?: "keep" | "delete";
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StaffLeavingController_transfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                staffId: string;
+                appointmentId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
+                    /** Format: uuid */
+                    toStaffId: string;
+                    /** Format: date-time */
+                    start?: string;
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -21293,7 +22487,11 @@ export interface operations {
                         productId: string;
                         quantity: number;
                         currency?: string;
+                        /** @description Unit price shown at checkout. A change returns 409 PRICE_CHANGED with oldPriceGrosze and newPriceGrosze in error.details. */
+                        expectedPriceGrosze?: number;
                     }[];
+                    /** @description Delivery fee shown after free shipping. A change returns 409 PRICE_CHANGED with oldPriceGrosze and newPriceGrosze in error.details. */
+                    expectedShippingGrosze?: number;
                     name: string;
                     phone: string;
                     street: string;
@@ -23377,7 +24575,11 @@ export interface operations {
                         productId: string;
                         quantity: number;
                         currency?: string;
+                        /** @description Unit price shown at checkout. A change returns 409 PRICE_CHANGED with oldPriceGrosze and newPriceGrosze in error.details. */
+                        expectedPriceGrosze?: number;
                     }[];
+                    /** @description Delivery fee shown after free shipping. A change returns 409 PRICE_CHANGED with oldPriceGrosze and newPriceGrosze in error.details. */
+                    expectedShippingGrosze?: number;
                     name: string;
                     phone: string;
                     street: string;
@@ -24048,6 +25250,17 @@ export interface operations {
                 /** @description Only the offers of salons in this city */
                 city?: string;
                 category?: "hair_care" | "styling" | "beard" | "skin_care" | "tools" | "accessories" | "gifts" | "other";
+                /** @description start or nextCursor from the preceding response, without page */
+                cursor?: string;
+                maxPriceGrosze?: number;
+                minPriceGrosze?: number;
+                /** @description Only orderable offers after reservations and shop pauses when true */
+                available?: boolean;
+                /** @description Salon slug */
+                salon?: string;
+                brand?: string;
+                sort?: "name" | "priceAsc" | "priceDesc";
+                /** @description Brand, name and variant words in any order, or exact EAN */
                 q?: string;
             };
             header?: never;
@@ -24412,7 +25625,10 @@ export interface operations {
     ShopIntegrationsController_import: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Reuse the same key to retry one import batch within 24 hours. */
+                "Idempotency-Key"?: string;
+            };
             path: {
                 locationId: string;
             };
@@ -24570,7 +25786,10 @@ export interface operations {
     ShopFeedController_import: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Reuse the same key to retry one import batch within 24 hours. */
+                "Idempotency-Key"?: string;
+            };
             path: {
                 locationId: string;
                 feedId: string;
@@ -25878,6 +27097,107 @@ export interface operations {
             };
         };
     };
+    PlatformAccessController_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformAccessHistory"];
+                };
+            };
+        };
+    };
+    PlatformAccessController_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    channel: "booking" | "market" | "invib";
+                    version: number;
+                    stopped: boolean;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformAccessDecision"];
+                };
+            };
+        };
+    };
+    SalonAccessController_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonAccessHistory"];
+                };
+            };
+        };
+    };
+    SalonAccessController_reply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                stopId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonAccessReply"];
+                };
+            };
+        };
+    };
     AdminOutboxController_stats: {
         parameters: {
             query?: never;
@@ -25969,6 +27289,71 @@ export interface operations {
             };
         };
     };
+    PanelController_list: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                filter?: "all" | "call" | "new" | "booking_off";
+                /** @description Part of the salon name, city or NIP */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelSalonList"];
+                };
+            };
+        };
+    };
+    PanelController_card: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelSalon"];
+                };
+            };
+        };
+    };
+    PanelController_system: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelSystem"];
+                };
+            };
+        };
+    };
     LocationReviewController_review: {
         parameters: {
             query?: never;
@@ -25984,6 +27369,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LocationCurrencyReview"];
+                };
+            };
+        };
+    };
+    DailyReportController_settings: {
+        parameters: {
+            query?: {
+                /** @description Owner only for another member of this location. Defaults to yourself. */
+                membershipId?: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyReportSettings"];
+                };
+            };
+        };
+    };
+    DailyReportController_update: {
+        parameters: {
+            query?: {
+                /** @description Owner only for another member of this location. Defaults to yourself. */
+                membershipId?: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled?: boolean;
+                    /** @description Also send the selected sections to my account email */
+                    email?: boolean;
+                    /** @description Salon-local HH:MM, null for 30 minutes after the last shift */
+                    sendTime?: string | null;
+                    sections?: ("money" | "visits" | "products" | "unclosed" | "till" | "tomorrow")[];
+                    version: number;
+                    /** @description Only the owner can grant or revoke another member’s access */
+                    granted?: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyReportSettings"];
+                };
+            };
+        };
+    };
+    DailyReportController_get: {
+        parameters: {
+            query: {
+                /** @description Salon-local date YYYY-MM-DD */
+                date: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyReport"];
                 };
             };
         };
@@ -26033,6 +27504,8 @@ export interface operations {
                     lowStock?: boolean;
                     /** @description A new shop order, or one its client cancelled: to those who may see the orders */
                     shopOrders?: boolean;
+                    /** @description New reviews and private messages for owners and location managers */
+                    newReviews?: boolean;
                     /** @description AU-C9: an online booking waits for approval longer than the hours below */
                     awaitingApproval?: boolean;
                     awaitingApprovalHours?: number;

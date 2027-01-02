@@ -109,7 +109,10 @@ for (const width of [320, 390]) {
       return r.fulfill({ json: {} });
     });
     await page.goto(client.url + path);
-    await enlargeText(page.getByRole('heading', { name: 'Wybierz mistrza', exact: true }), width);
+    await enlargeText(
+      page.getByRole('heading', { name: 'Wybierz specjalistę', exact: true }),
+      width,
+    );
     await button(page, 'Dalej').click();
     await button(page, '11:00').click();
     await page.getByLabel('Imię i nazwisko', { exact: true }).fill('Anna Nowak');
@@ -379,7 +382,7 @@ async function summary(
     // Nobody is asked to sign in before choosing a time.
     await expect(page.getByLabel('E-mail', { exact: true })).toHaveCount(0);
   }
-  await enlargeText(page.getByRole('heading', { name: 'Wybierz mistrza', exact: true }));
+  await enlargeText(page.getByRole('heading', { name: 'Wybierz specjalistę', exact: true }));
   await button(page, 'Dalej').click();
   await button(page, '11:00').click();
   if (scenario === 'other') {

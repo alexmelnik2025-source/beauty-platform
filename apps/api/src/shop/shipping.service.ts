@@ -1,4 +1,5 @@
 import { keepAccount } from '../client/client-session';
+import { lockPublication } from '../common/platform-access';
 import { checkPicks } from './master-picks';
 import { requireLots, restoreRemainingLots } from './cosmetic-stock';
 import { Inject, Injectable } from '@nestjs/common';
@@ -27,6 +28,7 @@ import type { z } from 'zod';
 import { refuseUnseenTax } from '../reports/sales-tax-added';
 import { productTax, salesTaxHistory, taxOf, type productTaxSchema } from '../reports/sales-tax';
 import { localToday } from '../scheduling/time';
+import { checkShippingPrices } from './shipping-prices';
 import { pickupTimes } from './pickup-times';
 import type {
   PickupEdit,
@@ -315,6 +317,7 @@ export class ShippingService {
       const source = offers.length ? 'market' : 'salon';
       if (offers.length && offers.length !== refs.length) throw notFound('Product');
       const productIds = offers.length ? offers.map((p) => p.id) : refs;
+      if (source === 'market') await lockPublication(tx, [location.id]);
       await lockProducts(tx, location.id, productIds);
       if (pickupAt) await pickupTimes(tx, location, pickupAt);
       const products = await tx.product.findMany({
@@ -385,6 +388,7 @@ export class ShippingService {
         (location.freeShippingFromGrosze !== null && subtotal >= location.freeShippingFromGrosze)
           ? 0
           : location.shippingPriceGrosze;
+      if ('street' in input) checkShippingPrices(input, items, shippingGrosze);
       const totalGrosze = subtotal + shippingGrosze;
       if (totalGrosze > 2147483647)
         throw new AppException(400, 'ORDER_TOO_LARGE', 'Order total exceeds limit');

@@ -1,3 +1,4 @@
+import { channelOpen } from '../common/platform-access';
 import { locationWithMenu } from '../organizations/location-drinks';
 import { wishQuestions } from '../booking/visit-wishes';
 import {
@@ -123,6 +124,7 @@ export class PublicLocationsController {
             select: { serviceId: true, priceGrosze: true, durationMinutes: true },
           },
           portfolio: {
+            where: { location: channelOpen('invib') },
             select: workFields,
             orderBy: { createdAt: 'asc' },
           },
@@ -136,9 +138,21 @@ export class PublicLocationsController {
         orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
       }),
       this.prisma.photo.findMany({
-        where: { locationId: location.id, ...salonGallery },
+        // Retained works still belong to their author for later removal. A pause is not a departure.
+        where: {
+          locationId: location.id,
+          OR: [
+            salonGallery,
+            { artist: { locationId: location.id, leftAt: { not: null } }, staged: false },
+          ],
+        },
         select: { id: true },
-        orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+        orderBy: [
+          { artistId: { sort: 'asc', nulls: 'first' } },
+          { position: 'asc' },
+          { createdAt: 'asc' },
+          { id: 'asc' },
+        ],
       }),
       // Task 384: the stars of each specialist, only while the salon collects reviews (165b).
       this.prisma.reviewSettings.findUnique({
@@ -390,7 +404,7 @@ export class PublicLocationsController {
 
   private async findBookable(slug: string): Promise<Location> {
     const location = await this.prisma.location.findUnique({
-      where: { slug: slug.toLowerCase() },
+      where: { slug: slug.toLowerCase(), ...channelOpen('booking') },
       ...locationWithMenu,
     });
     if (!location || !location.onlineBookingEnabled) {

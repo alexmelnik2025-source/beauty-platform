@@ -198,7 +198,7 @@ test('changing booking days reuses calendar labels and confirms the selected tim
     await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
     await book.click();
     await button(/^Strzyżenie,/).click();
-    await button(/^Dowolny mistrz,/).click();
+    await button(/^Dowolny specjalista,/).click();
     await expect(button(time)).toBeVisible();
     const tomorrow = button(formatDay(date, 'pl'));
     // Count work, not milliseconds, so CI speed cannot affect the assertion.

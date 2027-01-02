@@ -1,5 +1,7 @@
 'use client';
 
+import { MergeCards } from '@/components/MergeCards';
+
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ClientGuard } from '@/components/guard/ClientGuard';
 import { ClientLoyalty } from '@/components/loyalty/ClientLoyalty';
@@ -843,6 +845,9 @@ function ClientSheet({
       }
       onClose={onClose}
     >
+      {client?.phone && !erasedOn && session.role !== 'staff' && !busy ? (
+        <MergeCards key={orgId + client.id} id={client.id} onMerged={() => onSaved(true)} />
+      ) : null}
       {erasedOn ? (
         <p className="note" role="status">
           {fill(t.clients.anonymized, { date: erasedOn })}
@@ -949,7 +954,7 @@ function ClientSheet({
               <label className="field">
                 <span>{t.clients.note}</span>
                 <textarea
-                  maxLength={1000}
+                  maxLength={Math.max(1000, client?.note?.length ?? 0)}
                   value={form.note}
                   onChange={(e) => setForm({ ...form, note: e.target.value })}
                 />

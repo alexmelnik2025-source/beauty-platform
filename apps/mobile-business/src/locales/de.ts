@@ -12,8 +12,10 @@ export const de: Dictionary = {
     agreement: 'Ich akzeptiere die separat erhaltene Verkäufervereinbarung (Version {version}).',
     accepted: 'Vereinbarung v{version} am {date} akzeptiert',
     consent: 'Bitte bestätigen Sie Ihre Zustimmung zur Vereinbarung.',
-    submit: 'Zur Prüfung senden',
-    saved: 'Profil zur Prüfung gesendet.',
+    submit: 'Profil speichern',
+    saved: 'Profil gespeichert.',
+    submitForReview: 'Zur Prüfung senden',
+    sentForReview: 'Profil zur Prüfung gesendet.',
     warning:
       'Nach dem Absenden werden Ihre Angebote bis zur erneuten Prüfung im Market ausgeblendet.',
     reload: 'Die Angaben haben sich geändert. Laden Sie das Profil neu.',
@@ -325,7 +327,8 @@ export const de: Dictionary = {
     contact: 'E-Mail oder Telefon',
     badContact: 'Geben Sie eine E-Mail-Adresse oder Telefonnummer ein, z. B. +48 600 100 200.',
     sendCode: 'Code senden',
-    sentEmail: 'Wir haben einen sechsstelligen Code an {to} gesendet.',
+    sentEmail: 'Wenn {to} registriert ist, erhalten Sie einen sechsstelligen Code.',
+    createAccount: 'Konto erstellen',
     sentSms: 'Wir haben eine SMS mit einem sechsstelligen Code an {to} gesendet.',
     sentToInviteEmail:
       'SMS sind noch deaktiviert. Der Code ging an die E-Mail-Adresse aus Ihrer Einladung.',
@@ -663,6 +666,9 @@ export const de: Dictionary = {
       'Seit Terminbeginn sind 12 Stunden vergangen. Nur der Inhaber kann den Termin stornieren.',
     badReason: 'Geben Sie den Stornogrund ein.',
     cancelled: 'Termin storniert. Der Kunde hat seine Gutscheine zurückerhalten.',
+    cancelledBy: 'Wer sagt ab?',
+    bySalon: 'Salon',
+    noShowsPaid: 'Bezahlt',
     cancelReasonLabel: 'Stornogrund',
     close: 'Schließen',
     noTimes: 'An diesem Tag sind keine Zeiten frei.',
@@ -682,6 +688,11 @@ export const de: Dictionary = {
       'Bei diesem Termin wurden Produkte verkauft. Entfernen Sie diese zuerst. Ist der Termin bezahlt, machen Sie zuvor die Zahlung rückgängig.',
   },
   clients: {
+    samePhone: 'Eine weitere Karte hat dieselbe Telefonnummer',
+    mergeCards: 'Karten zusammenführen',
+    mergeCheck:
+      'Prüfen Sie, ob es dieselbe Person ist. Die Karte mit E-Mail-Adresse bleibt erhalten.',
+    mergeConfirm: 'Zusammenführung bestätigen',
     guard: {
       rulesTitle: 'Buchungsregeln für den Kunden',
       ruleSaved: 'Buchungsregeln für den Kunden gespeichert.',
@@ -983,6 +994,8 @@ export const de: Dictionary = {
       mine: 'Ihr Tag',
       syncFailed: 'Abgleich mit Base fehlgeschlagen',
       lowStock: 'Produktbestand knapp',
+      reviewNew: 'Neue Bewertung',
+      privateNew: 'Neue private Nachricht',
       orderNew: 'Neue Bestellung',
       orderCancelled: 'Kunde hat eine Bestellung storniert',
       approval: 'Bestätigung ausstehend',
@@ -1137,6 +1150,8 @@ export const de: Dictionary = {
       massage: 'Massage',
     },
     active: 'Nimmt Kunden an',
+    activeAccessHint:
+      'Nach dem Ausschalten kann sich die Fachkraft auch nicht mehr im Salonbereich anmelden. Inhaber und Leitung behalten den Zugriff.',
     activeOn: 'Kunden können bei dieser Person buchen.',
     activeOff:
       'Deaktiviert. Kunden sehen diese Person nicht. Dienstplan und Termine bleiben erhalten.',
@@ -2504,7 +2519,9 @@ export const de: Dictionary = {
     more: 'Ältere anzeigen',
     system: 'System',
     day: 'Tag: {date}',
+    exportRows: 'Zeilen: {count}',
     actions: {
+      'visits.exported': 'Besuchsdatei heruntergeladen',
       'counter_sale.created': 'Verkauf ohne Termin',
       'counter_sale.cancelled': 'Verkauf ohne Termin storniert',
       'organization.created': 'Unternehmen angelegt',
@@ -2542,6 +2559,7 @@ export const de: Dictionary = {
       'membership.permissions_changed': 'Berechtigungen geändert',
       'membership.removed': 'Aus dem Team entfernt',
       'customer.created': 'Kunde hinzugefügt',
+      'customer.merged': 'Kundenkarten zusammengeführt',
       'customer.updated': 'Kundendaten geändert',
       'customer.exported': 'Kundendaten heruntergeladen (DSGVO)',
       'customer.anonymized': 'Kundendaten gelöscht (DSGVO)',

@@ -31,7 +31,7 @@ const counters = {
   noShowAmountGrosze: z
     .number()
     .int()
-    .describe('What the missed visits cost (price after discounts), in hundredths of the currency'),
+    .describe('Unpaid missed visits after discounts, in hundredths of the currency'),
   releasedAt: z.string().nullable().describe('When the salon last lifted the mark'),
   rule: z
     .enum(CUSTOMER_GUARD_RULES)
@@ -50,8 +50,8 @@ export const guardedClientsSchema = responseSchema(
       z.strictObject({
         customerId: z.string(),
         name: z.string(),
-        phone: z.string(),
-        email: z.string().nullable(),
+        phone: z.string().nullable().describe('null without viewClientContacts'),
+        email: z.string().nullable().describe('null without viewClientContacts'),
         reasons: z
           .array(z.enum(GUARD_REASONS))
           .describe('Empty when only the client’s own rule (Q9) puts them on the list'),

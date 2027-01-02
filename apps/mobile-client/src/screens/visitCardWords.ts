@@ -2,7 +2,7 @@ import type { Locale } from '../api';
 import { americanWords } from '../us';
 
 const missingStaffName = {
-  pl: 'Brak imienia mistrza',
+  pl: 'Brak imienia specjalisty',
   en: 'Specialist name unavailable',
   uk: 'Ім’я майстра недоступне',
   ru: 'Имя мастера недоступно',

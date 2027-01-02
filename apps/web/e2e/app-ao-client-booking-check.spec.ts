@@ -73,7 +73,7 @@ for (const width of [320, 390]) {
       await enlargeText(error, width);
       await fits(error, width);
       await page.getByRole('button', { name: t.retry }).click();
-      await page.getByRole('button', { name: /^Dowolny mistrz,/ }).click();
+      await page.getByRole('button', { name: /^Dowolny specjalista,/ }).click();
       await fits(page.locator('[aria-live="polite"]').filter({ hasText: b.noSlotsAtAll }), width);
       await expect(page.getByRole('button', { name: b.next, exact: true })).toHaveCount(0);
       await expect(page.getByRole('alert')).toHaveCount(0);

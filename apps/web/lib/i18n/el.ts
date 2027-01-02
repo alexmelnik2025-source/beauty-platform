@@ -113,6 +113,8 @@ export const el: Dict = {
     SMS_UNAVAILABLE: 'Οι κωδικοί με SMS δεν είναι διαθέσιμοι τώρα. Επιλέξτε email.',
   },
   auth: {
+    resendVerification: 'Αποστολή ξανά',
+    verificationRequested: 'Λάβαμε το αίτημά σας. Ελέγξτε τα εισερχόμενά σας.',
     confirmEmail: 'Επιβεβαίωση email',
     loginTitle: 'Πίνακας σαλονιού',
     loginLead: 'Ημερολόγιο, πελάτες και online κρατήσεις σε ένα μέρος.',
@@ -433,6 +435,7 @@ export const el: Dict = {
     keep: 'Όχι, το κρατώ',
   },
   reviews: {
+    disabled: 'Το κατάστημα απενεργοποίησε τις κριτικές',
     yours: 'Η κριτική σας',
     ask: 'Πώς ήταν το ραντεβού σας; Ειδικός: {staff}',
     rating: 'Βαθμολογία',

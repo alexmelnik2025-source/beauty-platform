@@ -1,3 +1,4 @@
+import { linkedIntervals } from './linked-calendar';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
@@ -297,7 +298,7 @@ export class AvailabilityService {
     // Two days of margin on both sides cover every time zone and visits spanning midnight.
     const rangeStart = Date.parse(`${from}T00:00:00Z`) - 2 * DAY_MS;
     const rangeEnd = Date.parse(`${to}T00:00:00Z`) + 3 * DAY_MS;
-    const [weekly, overrides, timeOff, appointments, blocks, rules] = await Promise.all([
+    const [weekly, overrides, timeOff, appointments, blocks, rules, linked] = await Promise.all([
       this.prisma.workingHours.findMany({ where: { staffId: { in: staffIds } } }),
       this.prisma.workingHoursOverride.findMany({
         where: {
@@ -342,13 +343,24 @@ export class AvailabilityService {
       }),
       // The salon's happy hours (task 16): what a visit at each time would get off the price.
       this.prisma.happyHour.findMany({ where: { locationId: { in: locationIds } } }),
+      // The same person's time in another branch of the salon.
+      linkedIntervals(
+        this.prisma,
+        staffIds,
+        new Date(rangeStart),
+        new Date(rangeEnd),
+        new Date(now),
+      ),
     ]);
     const range = (start: Date, end: Date) => ({ start: start.getTime(), end: end.getTime() });
     return {
       weekly: grouped(weekly, (w) => w.staffId),
       overrides: grouped(overrides, (o) => o.staffId),
       away: grouped(
-        timeOff.map((t) => ({ of: t.staffId, ...range(t.startsAt, t.endsAt) })),
+        [
+          ...timeOff.map((t) => ({ of: t.staffId, ...range(t.startsAt, t.endsAt) })),
+          ...linked.map((t) => ({ of: t.staffId, ...range(t.start, t.end) })),
+        ],
         (b) => b.of,
       ),
       visits: grouped(
@@ -407,6 +419,7 @@ export class AvailabilityService {
       },
       select: {
         id: true,
+        calendarPersonId: true,
         services: {
           where: { serviceId: service.id },
           select: { durationMinutes: true },

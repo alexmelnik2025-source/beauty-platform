@@ -191,6 +191,13 @@ function AlertBody({ n, t, locale }: { n: Notice; t: Dict; locale: Locale }) {
       </>
     );
   }
+  if (n.type === 'review.new' || n.type === 'review.private') {
+    return (
+      <NoticeLink notice={n} href={`/${locale}/app/reviews`}>
+        {t.reviewsCabinet.title}
+      </NoticeLink>
+    );
+  }
   if (n.type === 'voucher.order_new' && d.voucherOrder) {
     const { amountGrosze, currency } = d.voucherOrder;
     return (
@@ -233,6 +240,8 @@ const ALERT_TYPES = new Set([
   'shop.order_new',
   'shop.order_cancelled',
   'voucher.order_new',
+  'review.new',
+  'review.private',
   'appointment.awaiting_approval',
   'summary.monthly',
   'statement.monthly',

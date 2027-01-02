@@ -90,7 +90,7 @@ test('a newer day or specialist wins, and returning reuses days and services', a
   await expect(row).toContainText(/od 90\s*zł · 30 min/);
   await expect(page.getByText(/Kasia|Marek|Ola/)).toHaveCount(0);
   await row.click();
-  await button(/^Dowolny mistrz,/).click();
+  await button(/^Dowolny specjalista,/).click();
   await expect.poll(() => delayed.length).toBe(1);
   await button(formatDay(today, 'pl')).click();
   await expect.poll(() => delayed.length).toBe(2);
@@ -131,7 +131,7 @@ test('a newer day or specialist wins, and returning reuses days and services', a
   await button(t.book.back).click();
   await button(t.book.back).click();
   await row.click();
-  await button(/^Dowolny mistrz,/).click();
+  await button(/^Dowolny specjalista,/).click();
   await expect(button(/^14:00/)).toBeVisible();
   expect(calls).toHaveLength(afterStaff);
   expect(loads()).toBe(1);

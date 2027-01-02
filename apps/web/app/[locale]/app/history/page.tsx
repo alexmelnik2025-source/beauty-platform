@@ -64,6 +64,7 @@ export default function HistoryPage() {
     minute: '2-digit',
   });
   const actions = t.history.actions;
+  const exportDate = new Intl.DateTimeFormat(tag, { timeZone: 'UTC' });
 
   return (
     <>
@@ -93,6 +94,17 @@ export default function HistoryPage() {
                     {e.date
                       ? ` · ${fill(t.history.day, { date: formatDay(e.date, tag, { short: true }) })}`
                       : ''}
+                    {e.visitExport && (
+                      <>
+                        {' · '}
+                        {exportDate.formatRange(
+                          new Date(e.visitExport.from),
+                          new Date(e.visitExport.to),
+                        )}
+                        {' · '}
+                        {fill(t.history.exportRows, { count: String(e.visitExport.count) })}
+                      </>
+                    )}
                   </span>
                 </span>
               </li>

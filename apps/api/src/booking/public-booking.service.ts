@@ -1,3 +1,5 @@
+import { linkedBusy } from '../scheduling/linked-calendar';
+import { channelOpen, publicationAllowed } from '../common/platform-access';
 import { promoFields, quotePromo, recheckMovedPromo, promoSnapshotFields } from './visit-promo';
 import { plusTax } from '../reports/sales-tax';
 import type { PromoRequest } from './promo.schemas';
@@ -17,7 +19,10 @@ import {
   type VerificationCode,
 } from '../generated/prisma/client';
 import { BookingBansService } from '../cancellation-guard/booking-bans.service';
-import { CancellationGuardService } from '../cancellation-guard/cancellation-guard.service';
+import {
+  CancellationGuardService,
+  sameDayMoveNotice,
+} from '../cancellation-guard/cancellation-guard.service';
 import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import { VisitCoupons } from '../loyalty/visit-coupons';
 import { HappyHoursService } from '../scheduling/happy-hours';
@@ -29,7 +34,7 @@ import { AvailabilityService } from '../scheduling/availability.service';
 import { instantToLocal } from '../scheduling/time';
 import { sameText } from '../common/same-text';
 import { inWindow } from '../waitlist/waitlist-rules';
-import { AppointmentWriter, slotTaken, timesFor } from './appointment-writer';
+import { AppointmentWriter, lockStaff, slotTaken, timesFor } from './appointment-writer';
 import { BookingFunnelService } from './booking-funnel.service';
 import { manageLinkExpiry } from './manage-link';
 import { renderCodeEmail, renderCodeSms } from './booking-templates';
@@ -58,6 +63,8 @@ const MAX_CODE_ATTEMPTS = 5;
 const MINUTE_MS = 60_000;
 /** Version of the booking terms text the client accepts. Change it when the text changes. */
 export const BOOKING_TERMS_VERSION = '2026-10-draft';
+
+type OnWaitlistHold = (tx: Prisma.TransactionClient, hold: Appointment) => Promise<void>;
 
 interface HoldContact {
   name: string;
@@ -133,7 +140,7 @@ export class PublicBookingService {
 
   async findBookable(slug: string): Promise<Location> {
     const location = await this.prisma.location.findUnique({
-      where: { slug: slug.toLowerCase() },
+      where: { slug: slug.toLowerCase(), ...channelOpen('booking') },
     });
     if (!location || !location.onlineBookingEnabled) throw notFound('Salon');
     return location;
@@ -245,13 +252,15 @@ export class PublicBookingService {
 
   /**
    * Task 164: holds `start` for a client from the waiting list (no browser, no code): the hold
-   * carries the client's contact and lives `minutes`. Returns null when nobody is free any more.
+   * carries the client's contact and lasts at most until the visit starts. Register the offer
+   * in the same transaction. Returns null when nobody is free any more.
    */
   async holdForWaitlist(
     location: Location,
-    input: { serviceId: string; staffId?: string; staffIds?: string[]; start: number },
+    input: { serviceId: string; staffId?: string; staffIds: string[]; start: number },
     contact: { name: string; email: string; phone: string | null; locale: Locale },
     minutes: number,
+    onHeld: OnWaitlistHold,
   ): Promise<{ id: string } | null> {
     const service = await this.prisma.service.findFirst({
       where: { id: input.serviceId, locationId: location.id, active: true },
@@ -278,7 +287,8 @@ export class PublicBookingService {
     for (const staffId of await this.leastBusyFirst(free, location, input.start)) {
       try {
         const { hold } = await this.placeHold(location, service, staffId, input.start, {
-          expiresAt: new Date(Date.now() + minutes * MINUTE_MS),
+          expiresAt: new Date(Math.min(input.start, Date.now() + minutes * MINUTE_MS)),
+          onHeld,
           // Nobody has this token: the offer is taken through the waiting list's link.
           holdTokenHash: hashToken(generateToken()),
           staffChosenByClient: input.staffId !== undefined,
@@ -287,6 +297,8 @@ export class PublicBookingService {
         });
         return { id: hold.id };
       } catch (error) {
+        // A platform stop during the sweep must not interrupt other salons.
+        if (error instanceof AppException && error.code === 'NOT_FOUND') return null;
         if (error instanceof AppException && error.code === 'SLOT_TAKEN') continue;
         throw error;
       }
@@ -314,6 +326,8 @@ export class PublicBookingService {
       !hold ||
       hold.status !== 'held' ||
       !hold.holdContact ||
+      !hold.location.onlineBookingEnabled ||
+      hold.startAt.getTime() <= Date.now() ||
       !hold.holdExpiresAt ||
       hold.holdExpiresAt.getTime() <= Date.now()
     ) {
@@ -694,10 +708,6 @@ export class PublicBookingService {
 
     const appointment = await this.prisma.$transaction(async (tx) => {
       await keepAccount(tx, email);
-      await tx.appointment.updateMany({
-        where: { id: hold.id, status: 'held' },
-        data: { locale: input.locale },
-      });
       const confirmed = await this.complete(tx, hold, contact, {
         emailConfirmed: true,
         wishes: await this.currentWishes(tx, hold.location.id, input.wishes),
@@ -850,11 +860,12 @@ export class PublicBookingService {
     reason: string | undefined,
     accountDeleted = false,
   ): Promise<void> {
+    const cancelledAt = new Date();
     const result = await tx.appointment.updateMany({
       where: { id: appointment.id, status: 'confirmed', version: appointment.version },
       data: {
         status: 'cancelled',
-        cancelledAt: new Date(),
+        cancelledAt,
         cancelledBy: 'customer',
         cancelReason: reason ?? null,
         version: { increment: 1 },
@@ -868,6 +879,7 @@ export class PublicBookingService {
     const couponsReturned = await this.visitCoupons.releaseForVisit(tx, appointment.id);
     await this.writer.event(tx, appointment.id, 'cancelled', 'customer', null, {
       reason: reason ?? null,
+      ...(await sameDayMoveNotice(tx, appointment.id, appointment.location.timezone, cancelledAt)),
       ...(couponsReturned > 0 ? { couponsReturned } : {}),
       ...(voucherRefundGrosze > 0 ? { voucherRefundGrosze } : {}),
     });
@@ -999,7 +1011,11 @@ export class PublicBookingService {
       bookedInApp = false,
       products = [],
     } = opts;
+    if (!(await publicationAllowed(tx, hold.locationId, 'booking'))) throw notFound('Salon');
+    await lockStaff(tx, hold.staffId);
     await this.lockHold(tx, hold.id);
+    if (await linkedBusy(tx, { staffId: hold.staffId }, hold.startAt, hold.blockedUntil))
+      throw slotTaken();
     if (opts.code) {
       // A resend or a fifth failed attempt may have won while the guard was checked.
       const consumed = await tx.verificationCode.deleteMany({
@@ -1021,7 +1037,7 @@ export class PublicBookingService {
     }
     const updated = await tx.$executeRaw`
       UPDATE appointment SET status = 'confirmed', hold_expires_at = NULL, hold_token_hash = NULL,
-        hold_contact = NULL, updated_at = now()
+        hold_contact = NULL, locale = ${contact.locale}::locale, updated_at = now()
       WHERE id = ${hold.id}::uuid AND status = 'held' AND hold_expires_at > clock_timestamp()`;
     if (updated !== 1) throw holdExpired();
 
@@ -1186,6 +1202,7 @@ export class PublicBookingService {
     start: number,
     hold: {
       previousId?: string;
+      onHeld?: OnWaitlistHold;
       expiresAt: Date;
       holdTokenHash: string;
       staffChosenByClient: boolean;
@@ -1209,6 +1226,7 @@ export class PublicBookingService {
       bookedOnlineAt: Date.now(),
     });
     const created = await this.writer.write(staffId, times, async (tx) => {
+      if (!(await publicationAllowed(tx, location.id, 'booking'))) throw notFound('Salon');
       let holdExtensions = 0;
       if (hold.previousId) {
         const [released] = await tx.appointment.updateManyAndReturn({
@@ -1228,7 +1246,7 @@ export class PublicBookingService {
           holdExtensions = released.holdExtensions + 1;
         }
       }
-      return tx.appointment.create({
+      const visit = await tx.appointment.create({
         data: {
           locationId: location.id,
           staffId,
@@ -1252,6 +1270,8 @@ export class PublicBookingService {
         },
         include: { staff: true },
       });
+      await hold.onHeld?.(tx, visit);
+      return visit;
     });
     return { hold: created, times, price };
   }
@@ -1291,19 +1311,29 @@ export class PublicBookingService {
   ): Promise<{ needsApproval: boolean; owedGrosze: number | null }> {
     const organizationId = hold.location.organizationId;
     const ban = emailConfirmed ? await this.keptBan(organizationId, contact.email) : null;
+    // A waitlist guest may supply the phone only now. A phone match alone must
+    // never reveal the amount owed on a card with a different email.
+    const waitlist = payNoticeAccepted === null;
     const customers = await this.prisma.customer.findMany({
       where: {
-        organizationId,
+        organizationId: hold.location.organizationId,
         anonymizedAt: null,
-        OR: [{ email: contact.email }, ...(emailConfirmed ? [] : [{ phone: contact.phone }])],
+        OR: [
+          { email: contact.email },
+          ...(!emailConfirmed || waitlist ? [{ phone: contact.phone }] : []),
+        ],
       },
-      select: { id: true },
-      take: 20,
+      select: { id: true, email: true },
+      take: waitlist ? undefined : 20,
     });
     let mark: Awaited<ReturnType<CancellationGuardService['check']>> = null;
+    let matchedEmail = false;
     for (const customer of customers) {
-      mark = await this.guard.check(hold.locationId, customer.id);
-      if (mark) break;
+      const result = await this.guard.check(hold.locationId, customer.id);
+      if (!result) continue;
+      mark = result;
+      matchedEmail = customer.email === contact.email;
+      if (!waitlist || mark.action !== 'approval') break;
     }
     if (!mark && !ban) return { needsApproval: false, owedGrosze: null };
     if ((mark?.action ?? ban?.rule) === 'approval')
@@ -1330,7 +1360,7 @@ export class PublicBookingService {
         'The salon asks this client to book by phone',
       );
     }
-    throw payFirst(mark, hold, emailConfirmed);
+    throw payFirst(mark, hold, emailConfirmed && matchedEmail);
   }
 
   /**
@@ -1394,7 +1424,7 @@ export class PublicBookingService {
     tx: Prisma.TransactionClient = this.prisma,
   ) {
     const hold = await tx.appointment.findFirst({
-      where: { id: holdId, holdTokenHash: hashToken(holdToken) },
+      where: { id: holdId, holdTokenHash: hashToken(holdToken), location: channelOpen('booking') },
       include: { location: locationWithMenu },
     });
     if (!hold) throw notFound('Hold');

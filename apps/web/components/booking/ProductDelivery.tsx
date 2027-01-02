@@ -6,9 +6,11 @@ import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { normalizePhone } from '@/lib/phone';
 import { formatPrice } from '@/lib/time';
+import { masterPicksWords } from '../shop/masterPicksWords';
 import { FieldError } from '../ui';
 
 type Order = components['schemas']['ShippingOrder'];
+type Product = { id: string; priceGrosze: number; name: string };
 const empty = { name: '', phone: '', email: '', street: '', postalCode: '', city: '', code: '' };
 type Field = keyof typeof empty;
 const fields = Object.keys(empty) as Field[];
@@ -30,7 +32,7 @@ export function ProductDelivery({
   children,
 }: {
   slug: string;
-  product: { id: string; priceGrosze: number; name: string };
+  product: Product;
   catalog: PublicSalonProducts;
   deliveryOnly?: boolean;
   children?: ReactNode;
@@ -78,15 +80,12 @@ export function ProductDelivery({
           {catalog.shippingNote && <p>{catalog.shippingNote}</p>}
           <DeliveryForm
             slug={slug}
-            productId={product.id}
+            product={product}
+            fee={fee}
+            money={money}
             onDone={setOrder}
             busy={busy}
             setBusy={setBusy}
-            summary={fill(s.total, {
-              product: money(product.priceGrosze),
-              fee: money(fee),
-              total: money(product.priceGrosze + fee),
-            })}
           />
         </>
       ) : (
@@ -98,15 +97,17 @@ export function ProductDelivery({
 
 function DeliveryForm({
   slug,
-  productId,
-  summary,
+  product,
+  fee,
+  money,
   onDone,
   busy,
   setBusy,
 }: {
   slug: string;
-  productId: string;
-  summary: string;
+  product: Product;
+  fee: number;
+  money: (amount: number) => string;
   onDone: (order: Order) => void;
   busy: boolean;
   setBusy: (value: boolean) => void;
@@ -208,7 +209,8 @@ function DeliveryForm({
           city: form.city.trim(),
           country: 'PL',
           locale,
-          items: [{ productId, quantity: 1 }],
+          expectedShippingGrosze: fee,
+          items: [{ productId: product.id, quantity: 1, expectedPriceGrosze: product.priceGrosze }],
           ...(!signed && { email, code: form.code }),
         };
         const endpoint = (signed ? '/v1/client' : '/v1/public') + path;
@@ -225,6 +227,23 @@ function DeliveryForm({
         );
       }
     } catch (e) {
+      if (e instanceof ApiError && e.code === 'PRICE_CHANGED') {
+        const changes = Array.isArray(e.details)
+          ? e.details.flatMap((change) => {
+              if (
+                !Number.isSafeInteger(change?.oldPriceGrosze) ||
+                !Number.isSafeInteger(change?.newPriceGrosze)
+              )
+                return [];
+              const label = change.path === 'expectedShippingGrosze' ? s.fee : product.name;
+              return [
+                label + ' · ' + money(change.oldPriceGrosze) + ' → ' + money(change.newPriceGrosze),
+              ];
+            })
+          : [];
+        setFailure([masterPicksWords[locale].changed, ...changes].join(' '));
+        return;
+      }
       const issues: Partial<Record<Field, string>> = {};
       if (e instanceof ApiError && Array.isArray(e.details))
         for (const issue of e.details) {
@@ -289,7 +308,13 @@ function DeliveryForm({
           </div>
         ))}
       <p>{s.country}</p>
-      <strong>{summary}</strong>
+      <strong>
+        {fill(s.total, {
+          product: money(product.priceGrosze),
+          fee: money(fee),
+          total: money(product.priceGrosze + fee),
+        })}
+      </strong>
       {sent && <p>{fill(b.codeLead, { email: form.email })}</p>}
       {failure && <p role="alert">{failure}</p>}
       <button type="submit" className="btn" disabled={busy}>

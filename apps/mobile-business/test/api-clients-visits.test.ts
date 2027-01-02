@@ -39,6 +39,20 @@ const shipment = [{ productId: 'p2', quantity: 3 }];
 
 checkRequests('business clients-visits', 'uk', [
   {
+    name: 'cancel on client request',
+    method: 'POST',
+    path: `${visit}/cancel`,
+    body: { version: 4, reason: 'Telefon', cancelledBy: 'customer' },
+    call: (api) => api.cancel(orgId, salonId, visitId, 4, 'Telefon', 'customer'),
+  },
+  {
+    name: 'payNoShows',
+    method: 'POST',
+    path: `${visit}/no-shows-paid`,
+    body: { version: 5 },
+    call: (api) => api.payNoShows(orgId, salonId, visitId, 5),
+  },
+  {
     name: 'customerTags',
     method: 'GET',
     path: `${org}/customers/tags`,

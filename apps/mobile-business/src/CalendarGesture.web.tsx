@@ -39,7 +39,8 @@ export function listenToCalendarGesture(
         if (gesture) {
           gesture.armed = true;
           handlers.current.onLock(true);
-          handlers.current.onDrag(gesture.y, 0, false, gesture.x - gesture.left);
+          if (handlers.current.onLift) handlers.current.onLift(gesture.x - gesture.left);
+          else handlers.current.onDrag(gesture.y, 0, false, gesture.x - gesture.left);
         }
       }, 500);
   }

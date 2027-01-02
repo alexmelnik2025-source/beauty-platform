@@ -21,6 +21,7 @@ import {
   MembershipGuard,
   RequireRoles,
 } from '../../organizations/membership.guard';
+import { ImportBatch } from './import-batch';
 import {
   feedImportResultSchema,
   feedPreviewSchema,
@@ -79,6 +80,7 @@ export class ShopFeedController {
     description:
       'Like the Base import: each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace; on a product already there `false` hides nothing; joined to the card with the same EAN or a new card is made; importing again renews price, stock and code. A file older than a day → 404.',
   })
+  @ImportBatch()
   @ApiZodBody(importFeedSchema)
   @ApiZodResponse(feedImportResultSchema)
   import(
