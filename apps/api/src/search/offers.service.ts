@@ -57,7 +57,7 @@ function capped(people: Person[], perSalon: number) {
 }
 
 function matchedBy(p: Candidate, c: Conditions): Offer['matchedBy'] {
-  if (p.byService) return 'service';
+  if (p.byService && c.q) return 'service';
   if (p.byPerson || c.staffId) return 'specialist';
   return c.q || c.salon ? 'salon' : 'any';
 }
@@ -119,7 +119,8 @@ export class OffersService {
   private async find(c: Conditions, input: OffersSearchInput, now: number) {
     const { sort, page, pageSize } = input;
     const perSalon = perSalonOf(input);
-    if (sort !== 'soonest' && !hasTimeCondition(c) && c.maxPriceGrosze === undefined) {
+    const free = !hasTimeCondition(c) && c.maxPriceGrosze === undefined;
+    if (sort !== 'soonest' && free) {
       // No condition needs the calendar: only the times of this page are looked at.
       const rows = await this.people.candidates(c, sort, {
         limit: pageSize,
@@ -156,8 +157,9 @@ export class OffersService {
     return {
       shown: listed.slice((page - 1) * pageSize, page * pageSize),
       listed: listed.length,
-      total: people.length,
-      complete: looked >= all,
+      // With no price or time to check nobody is dropped: everyone is counted, looked at or not.
+      total: free ? all : people.length,
+      complete: free || looked >= all,
       nobody: all === 0,
       inSalon,
     };
