@@ -15,6 +15,7 @@ const notification = (id: string, data = { appointmentId: id } as Record<string,
   notification: { request: { identifier: id, content: { data } } },
 });
 
+jest.mock('../src/screens/home/HomeVisit', () => ({ HomeVisit: () => null }));
 jest.mock('expo-notifications', () => ({
   getLastNotificationResponse: () => mockInitial,
   clearLastNotificationResponse: () => {
