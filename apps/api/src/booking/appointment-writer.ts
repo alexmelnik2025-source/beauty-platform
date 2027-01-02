@@ -202,6 +202,12 @@ export class AppointmentWriter {
     try {
       return await this.prisma.$transaction(async (tx) => {
         await lockStaff(tx, staffId);
+        // Availability may have been read before the specialist left the salon.
+        const staff = await tx.staffMember.findUnique({
+          where: { id: staffId },
+          select: { leftAt: true },
+        });
+        if (!staff || staff.leftAt) throw slotTaken();
         await this.releaseExpiredHolds(tx, staffId, times);
         if (await anyBlocked(tx, staffId, taken)) throw slotTaken();
         return write(tx);

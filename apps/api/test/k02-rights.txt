@@ -152,6 +152,7 @@ GET /v1/organizations/:orgId/locations/:locationId/shop/integrations/base/runs
 GET /v1/organizations/:orgId/locations/:locationId/shop/orders
 GET /v1/organizations/:orgId/locations/:locationId/shop/stock/products/:productId
 GET /v1/organizations/:orgId/locations/:locationId/staff-alert-settings
+GET /v1/organizations/:orgId/locations/:locationId/staff/:staffId/leaving
 GET /v1/organizations/:orgId/locations/:locationId/waitlist
 GET /v1/organizations/:orgId/loyalty/accounts/:customerId
 GET /v1/organizations/:orgId/loyalty/bonus-rules
@@ -199,6 +200,8 @@ POST /v1/organizations/:orgId/locations/:locationId/shop/integrations/feed
 POST /v1/organizations/:orgId/locations/:locationId/shop/integrations/feed/:feedId/import
 POST /v1/organizations/:orgId/locations/:locationId/shop/orders/:orderId/status
 POST /v1/organizations/:orgId/locations/:locationId/staff
+POST /v1/organizations/:orgId/locations/:locationId/staff/:staffId/leaving
+POST /v1/organizations/:orgId/locations/:locationId/staff/:staffId/leaving/appointments/:appointmentId/transfer
 POST /v1/organizations/:orgId/locations/:locationId/staff/:staffId/time-off
 POST /v1/organizations/:orgId/locations/:locationId/waitlist/:entryId/remove
 POST /v1/organizations/:orgId/loyalty/accounts/:customerId/adjustments

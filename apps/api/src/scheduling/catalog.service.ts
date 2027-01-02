@@ -72,8 +72,15 @@ function toService(service: ServiceWithStaff): ServiceResponse {
 function toStaff(staff: StaffWithServices): StaffResponse {
   // Task 373: the commission is pay — only owners and managers read it, from the reports API
   // (also the commission on products, owner 08.12.2026).
-  const { services, photo, commissionPermille, productCommissionPermille, oldHandles, ...rest } =
-    staff;
+  const {
+    services,
+    photo,
+    leftAt,
+    commissionPermille,
+    productCommissionPermille,
+    oldHandles,
+    ...rest
+  } = staff;
   return {
     ...rest,
     handle: staff.handle ?? staff.id,
@@ -629,13 +636,19 @@ export class CatalogService {
     input: UpdateStaffInput,
   ): Promise<StaffResponse> {
     await this.access.writable(m, locationId, 'manageTeam');
-    await this.findStaff(locationId, staffId);
+    const previous = await this.findStaff(locationId, staffId);
+    if (previous.leftAt && input.active && m.role === 'staff') throw forbidden();
     const { version, handle, ...fields } = input;
     const staff = await this.prisma.$transaction(async (tx) => {
       const link = handle === undefined ? {} : await changedHandle(tx, locationId, staffId, handle);
       const result = await tx.staffMember.updateMany({
         where: { id: staffId, locationId, version },
-        data: { ...fields, ...link, version: { increment: 1 } },
+        data: {
+          ...fields,
+          ...link,
+          ...(input.active ? { leftAt: null } : {}),
+          version: { increment: 1 },
+        },
       });
       if (result.count !== 1) throw versionConflict('staff member');
       await this.record(
