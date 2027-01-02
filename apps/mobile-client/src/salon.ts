@@ -1,7 +1,7 @@
 import type { DirectorySalon, Locale, PublicLocation } from './api';
 import type { Place } from './location';
-import { LOCALE_TAGS } from './format';
-import { fill } from './i18n';
+import { formatPrice, LOCALE_TAGS } from './format';
+import { fill, type Dictionary } from './i18n';
 import { clockText, usAddress, weekDays, type SalonAddress } from './us';
 
 /** Formatting and grouping for the catalogue and the salon page — no React Native here. */
@@ -118,6 +118,23 @@ export function directionsUrl(
   return platform === 'ios'
     ? `https://maps.apple.com/?daddr=${destination}`
     : `https://www.google.com/maps/dir/?api=1&destination=${destination}`;
+}
+
+/**
+ * The price on a salon of the catalogue: the cheapest service, or the service the client's own
+ * words name — then with its name, so that "from 50 zł" is never the price of something else.
+ */
+export function salonPriceText(
+  s: Pick<DirectorySalon, 'priceFromGrosze' | 'currency' | 'priceServiceName'>,
+  t: Dictionary,
+  locale: Locale,
+): string | null {
+  if (s.priceFromGrosze == null) return null;
+  const price = formatPrice(s.priceFromGrosze, s.currency, locale);
+  if (price === '—') return null;
+  return s.priceServiceName
+    ? `${s.priceServiceName} · ${fill(t.book.priceFrom, { price })}`
+    : fill(t.catalog.priceFrom, { price });
 }
 
 /** The specialist's trades, main one first, in the person's language (custom name last). */

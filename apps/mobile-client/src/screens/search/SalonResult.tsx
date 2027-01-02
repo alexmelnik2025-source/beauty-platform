@@ -1,11 +1,10 @@
 import { memo } from 'react';
 import { Text, View } from 'react-native';
 import type { DirectorySalon, Locale } from '../../api';
-import { ratingText } from '../../format';
+import { ratingText, salonAddress } from '../../format';
 import type { Dictionary } from '../../i18n';
 import { shortDistance } from '../../offers';
 import { OpenNow } from '../../OpenNow';
-import { addressText } from '../../salon';
 import { themedStyles, useTheme } from '../../theme';
 import { Button, colors } from '../../ui';
 import { wrapText } from '../profile/text';
@@ -36,7 +35,7 @@ export const SalonResult = memo(function SalonResult(props: {
           <Text role="heading" aria-level={2} style={styles.name}>
             {salon.name}
           </Text>
-          <Text style={styles.small}>{addressText(salon)}</Text>
+          <Text style={styles.small}>{salonAddress(salon)}</Text>
           <OpenNow salon={salon} t={t} locale={locale} />
           {about ? <Text style={styles.small}>{about}</Text> : null}
         </View>

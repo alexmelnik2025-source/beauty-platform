@@ -19,7 +19,6 @@ import {
 } from 'react-native';
 import type { ClientApi, DirectorySalon, Locale, SpokenLanguage } from './api';
 import { API_URL } from './config';
-import { formatPrice } from './format';
 import { fill, type Dictionary } from './i18n';
 import { clientLocation } from './clientLocation';
 import { hasCoordinates, type Place } from './location';
@@ -39,7 +38,7 @@ import {
 import { useMapDrag, webDrag } from './mapDrag';
 import { mapWords } from './mapWords';
 import { OpenNow, SalonRating, subscribeToClock } from './OpenNow';
-import { addressText, salonNow } from './salon';
+import { addressText, salonNow, salonPriceText } from './salon';
 import { LocationArrow } from './screens/home/icons/LocationArrow';
 import { Button, colors, Pressable } from './ui';
 import { themedStyles, useTheme } from './theme';
@@ -195,10 +194,7 @@ export const SalonMap = memo(function SalonMap(props: {
   }, [salon?.slug]);
 
   const activeSlug = props.visible ? salon?.slug : undefined;
-  const price =
-    salon?.priceFromGrosze == null
-      ? null
-      : formatPrice(salon.priceFromGrosze, salon.currency, props.locale);
+  const price = salon && salonPriceText(salon, t, props.locale);
   const timezone = salon?.timezone;
   const getDay = () => {
     if (!timezone) return null;
@@ -434,9 +430,7 @@ export const SalonMap = memo(function SalonMap(props: {
             {props.languages.length > 0 && salon.staffSpeaking ? (
               <Text style={styles.small}>{speakingText(salon.staffSpeaking)}</Text>
             ) : null}
-            {price && price !== '—' ? (
-              <Text style={styles.small}>{fill(t.catalog.priceFrom, { price })}</Text>
-            ) : null}
+            {price ? <Text style={styles.small}>{price}</Text> : null}
             {freeToday !== null ? (
               <Text style={[styles.small, freeToday && styles.free]}>
                 {freeToday ? `● ${t.catalog.freeToday}` : t.catalog.notFreeToday}

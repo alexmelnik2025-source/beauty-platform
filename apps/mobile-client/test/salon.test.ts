@@ -10,6 +10,7 @@ import {
   openStatus,
   openStatusText,
   salonNow,
+  salonPriceText,
   serviceGroups,
   specialtyText,
 } from '../src/salon';
@@ -292,4 +293,13 @@ describe('nearbyOnly (task 401)', () => {
     ];
     expect(nearbyOnly(salons).map((s) => s.slug)).toEqual(['a', 'b']);
   });
+});
+
+it('names the service whose price is shown when the words named a service', () => {
+  const salon = { priceFromGrosze: 14000, currency: 'PLN', priceServiceName: null };
+  const text = (more: object) =>
+    salonPriceText({ ...salon, ...more }, pl, 'pl')?.replace(/\s/g, ' ');
+  expect(text({})).toBe('Usługi od 140 zł');
+  expect(text({ priceServiceName: 'Strzyżenie męskie' })).toBe('Strzyżenie męskie · od 140 zł');
+  expect(text({ priceFromGrosze: null })).toBeUndefined();
 });

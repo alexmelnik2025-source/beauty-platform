@@ -51,7 +51,7 @@ export function NobodyFits(props: {
       )}
       {answer.alternatives.length ? (
         <View>
-          <Text style={styles.small}>{words.changeOne}</Text>
+          <Text style={[styles.small, { marginBottom: 6 }]}>{words.changeOne}</Text>
           {answer.alternatives.map((alternative) => {
             const title = alternativeText(alternative, conditions, subject, reading, names);
             const people = peopleText(
@@ -241,12 +241,12 @@ const styles = themedStyles(() => ({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
+    alignContent: 'center',
     justifyContent: 'space-between',
     columnGap: 12,
     paddingVertical: 8,
     borderTopWidth: 1,
     borderTopColor: colors.line,
-    marginTop: 4,
   },
   change: { ...wrapText, flexShrink: 1, color: colors.ink, fontSize: 16, fontWeight: '700' },
 }));

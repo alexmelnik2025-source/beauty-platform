@@ -115,7 +115,7 @@ export function FavoritePeople(props: {
         const when =
           nearestTime &&
           fill(words.nearest, {
-            when: `${lower(dayText(nearestTime.date, reading))} ${clockText(
+            when: `${lower(dayText(nearestTime.date, reading))}\u00a0${clockText(
               nearestTime.time,
               locale,
               salon.timezone,

@@ -40,10 +40,10 @@ import { filterLabel as catalogCount } from './clientAccessibility';
 import { LanguageRow } from '../LanguageRow';
 import { SalonMap } from '../SalonMap';
 import { catalogLanguagesStore } from '../storage';
-import { distanceText, formatPrice } from '../format';
+import { distanceText } from '../format';
 import { clientLocation } from '../clientLocation';
 import type { Place } from '../location';
-import { addressText, catalogSearch } from '../salon';
+import { addressText, catalogSearch, salonPriceText } from '../salon';
 import { OpenNow, SalonRating } from '../OpenNow';
 import { Button, Card, Chip, colors, ErrorText, Heading, LoadingCards, Pressable } from '../ui';
 import { themedStyles, useTheme } from '../theme';
@@ -1012,7 +1012,7 @@ export function CatalogScreen(props: {
                   <View style={styles.links}>{viewLinks}</View>
                 ) : null}
                 {showOffers && answer && answer.total > 0 ? (
-                  <View style={styles.summary}>
+                  <View style={[styles.summary, !(personFound && !conditionCount) && styles.tight]}>
                     <Text role="status" aria-live="polite" style={styles.text}>
                       {foundText(answer, words)}
                     </Text>
@@ -1351,6 +1351,7 @@ const SalonRow = memo(function SalonRow({
 }) {
   useTheme();
   const spoken = s.languages.map((l) => t.spoken[l]).join(', ');
+  const price = salonPriceText(s, t, locale);
   return (
     <View role="article" aria-label={s.name}>
       <Card>
@@ -1365,13 +1366,7 @@ const SalonRow = memo(function SalonRow({
           </Text>
         ) : null}
         <SalonRating salon={s} t={t} locale={locale} style={styles.price} />
-        {s.priceFromGrosze !== null ? (
-          <Text style={styles.price}>
-            {fill(t.catalog.priceFrom, {
-              price: formatPrice(s.priceFromGrosze, s.currency, locale),
-            })}
-          </Text>
-        ) : null}
+        {price ? <Text style={styles.price}>{price}</Text> : null}
         {chosen.length > 0 && s.staffSpeaking ? (
           <Text style={styles.small}>
             {fill(t.catalog.speakingStaff, {
@@ -1441,6 +1436,8 @@ const styles = themedStyles(() => ({
     justifyContent: 'space-between',
     columnGap: 8,
   },
+  // The links keep their 44 px; the row takes no more room than its words need.
+  tight: { marginVertical: -8 },
   links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 },
   link: { justifyContent: 'center', alignItems: 'center' },
   linkText: { color: colors.ink, fontSize: 15, fontWeight: '600' },

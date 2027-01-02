@@ -691,7 +691,7 @@ export function SalonScreen(props: {
                           )}
                         </View>
                         <View style={large ? undefined : { flex: 1, minWidth: 0 }}>
-                          <Text style={body}>{m.displayName}</Text>
+                          <Text style={[body, { fontWeight: '700' }]}>{m.displayName}</Text>
                           {about ? (
                             <Text nativeID={aboutId} style={styles.small}>
                               {about}

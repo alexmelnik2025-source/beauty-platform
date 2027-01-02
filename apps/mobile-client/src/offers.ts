@@ -230,7 +230,8 @@ const kmUnit = (locale: Locale) =>
 
 /** "2,1 km" on a card; miles near a salon in the USA. */
 export const shortDistance = (km: number, locale: Locale, timeZone: string) =>
-  distanceText(`{km} ${kmUnit(locale)}`, km, locale, timeZone);
+  // The number and its unit stay on one line.
+  distanceText(`{km} ${kmUnit(locale)}`, km, locale, timeZone).replace(/ /g, '\u00a0');
 
 export function radiusText(km: number, { words, locale, timeZone }: Reading) {
   const us = isUsTimeZone(timeZone);
