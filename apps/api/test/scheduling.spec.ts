@@ -326,6 +326,8 @@ describe('public booking page', () => {
     expect(res.body.services[0]).not.toHaveProperty('bufferMinutes');
     expect(res.body.staff[0]).toEqual({
       id: expect.any(String),
+      // Owner 02.01.2027: the link to the specialist's page.
+      handle: 'kasia',
       displayName: 'Kasia',
       bio: null,
       // QA 30.11 (B14): made without languages — the salon's own (Polish).
