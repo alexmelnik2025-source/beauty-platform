@@ -950,6 +950,8 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                           ...old,
                           [entry.id]: { expiresAt: entry.offer!.expiresAt, result },
                         }));
+                        // The visits read a moment ago do not have this one yet.
+                        visitMemory(api)?.changed();
                         cache.current.delete('upcoming');
                         setOfferVersion((v) => v + 1);
                       }}

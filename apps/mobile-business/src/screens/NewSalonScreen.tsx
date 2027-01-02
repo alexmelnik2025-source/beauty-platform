@@ -685,6 +685,7 @@ const styles = themedStyles(() => ({
     paddingHorizontal: 8,
     gap: 6,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
   },
   countryChoice: { flexDirection: 'column', alignItems: 'stretch', paddingVertical: 8 },

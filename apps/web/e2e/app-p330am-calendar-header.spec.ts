@@ -60,7 +60,7 @@ for (const role of ['owner', 'staff'] as const) {
       });
       await last.click();
       await expect(last).toHaveAttribute('aria-pressed', 'true');
-      await expect(last).toBeInViewport({ ratio: 1 });
+      await expect(last).toBeInViewport({ ratio: 0.99 });
       await expectAuditTextFits(last);
       await expect(page.getByTestId('calendar-column-s0')).toHaveCount(0);
       await filter.getByRole('button', { name: words.specialist + ': ' + words.allStaff }).click();

@@ -142,6 +142,8 @@ test('back from a recent salon returns directly to the start screen and its sear
   const homeSearch = page.getByRole('button', { name: homeWords('pl').search, exact: true });
   await homeSearch.click();
   await page.getByRole('searchbox', { name: t.catalog.search }).fill('Bema');
+  // The first step back only leaves the typing.
+  await page.getByRole('button', { name: t.salon.back, exact: true }).click();
   await page.getByRole('button', { name: t.salon.back, exact: true }).click();
   const recent = page.getByRole('group', { name: t.catalog.recent, exact: true });
   await recent.getByRole('button', { name: salon.name }).click();

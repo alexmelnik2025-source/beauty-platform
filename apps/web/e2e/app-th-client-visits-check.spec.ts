@@ -177,7 +177,7 @@ for (const locale of auditLocales)
           el.click();
         });
         await expect(page.getByText('Ola TH', { exact: true })).toBeVisible();
-        expect(reads).toBe(2);
+        expect(reads).toBe(before + 1);
         await expect(page.getByText(t.error.network, { exact: true })).toHaveCount(0);
         await (await terms).finished();
         await expect(page.getByRole('heading', { name: products.title })).toBeVisible();
@@ -230,14 +230,18 @@ test.describe('Empty visits', () => {
     await reply('appointments/next/photos', { items: [] });
     await reply('appointments/next/coupons', { available: [], applied: [] });
     let reads = 0;
-    await page.route('**/v1/client/appointments?scope=upcoming', (r) =>
-      r.fulfill({ json: { items: ++reads === 1 ? [] : [next] } }),
-    );
+    let booked = false;
+    await page.route('**/v1/client/appointments?scope=upcoming', (r) => {
+      reads++;
+      return r.fulfill({ json: { items: booked ? [next] : [] } });
+    });
     await page.goto(app.url);
     await openClientTab(page, 'visits');
     await enlargeText(page.getByText(t.visits.emptyUpcoming, { exact: true }));
     const refresh = page.getByRole('button', { name: t.visits.refresh, exact: true });
     await target(refresh);
+    booked = true;
+    const before = reads;
     await refresh.evaluate((el: HTMLElement) => {
       el.click();
       el.click();
