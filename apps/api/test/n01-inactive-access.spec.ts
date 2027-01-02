@@ -216,3 +216,28 @@ it('protects the feed, read-all, open visits and queued alerts without silencing
   expect(ctx.push.sent).toHaveLength(2);
   expect(ctx.push.sent[1]!.tag).toContain(locationId);
 });
+
+it('keeps the access of a specialist who is still on in another branch of the same organization', async () => {
+  const { orgId, owner, kasia } = salon;
+  const org = '/v1/organizations/' + orgId;
+  const second = await ctx
+    .http()
+    .post(org + '/locations')
+    .set(owner.auth)
+    .send(LOCATION)
+    .expect(201);
+  const profile = await ctx.prisma.staffMember.create({
+    data: { userId: kasia.userId, locationId: second.body.id, displayName: 'Kasia' },
+  });
+  const get = (url: string) => ctx.http().get(url).set(kasia.auth);
+  const everywhere = async (status: number) => {
+    await get(org).expect(status);
+    await get('/v1/notifications?organizationId=' + orgId).expect(status);
+    const { body } = await get('/v1/me').expect(200);
+    expect(body.organizations).toHaveLength(status === 200 ? 1 : 0);
+  };
+  await setActive(false);
+  await everywhere(200);
+  await ctx.prisma.staffMember.update({ where: { id: profile.id }, data: { active: false } });
+  await everywhere(404);
+});

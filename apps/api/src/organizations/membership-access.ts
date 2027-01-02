@@ -2,7 +2,7 @@ import { Prisma } from '../generated/prisma/client';
 
 /**
  * Disabling a linked specialist suspends staff access in that organization, including
- * organization-wide data. A member without a calendar profile (e.g. reception) is
+ * organization-wide data, unless another branch there still has them switched on. A member without a calendar profile (e.g. reception) is
  * unaffected. Keep the membership and its grants intact for reactivation.
  *
  * Scope by the known side of the membership so a profile in another organization
@@ -11,10 +11,20 @@ import { Prisma } from '../generated/prisma/client';
 export function activeMembership(scope: { organizationId: string } | { userId: string }) {
   const disabledProfile =
     'organizationId' in scope
-      ? { user: { staffMembers: { some: { active: false, location: scope } } } }
+      ? {
+          user: {
+            staffMembers: {
+              some: { active: false, location: scope },
+              none: { active: true, location: scope },
+            },
+          },
+        }
       : {
           organization: {
-            locations: { some: { staffMembers: { some: { active: false, ...scope } } } },
+            locations: {
+              some: { staffMembers: { some: { active: false, ...scope } } },
+              none: { staffMembers: { some: { active: true, ...scope } } },
+            },
           },
         };
 
@@ -31,6 +41,6 @@ export const activeMembershipSql = Prisma.sql`m.status = 'active' AND (
     SELECT 1 FROM staff_member disabled
     JOIN location branch ON branch.id = disabled.location_id
     WHERE disabled.user_id = m.user_id AND branch.organization_id = m.organization_id
-      AND NOT disabled.active
+    GROUP BY disabled.user_id HAVING NOT bool_or(disabled.active)
   )
 )`;
