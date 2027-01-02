@@ -195,10 +195,13 @@ export function PaidFromWallet({
   payment,
   currency,
   locale,
+  earned = true,
 }: {
   payment: NonNullable<ClientAppointment['payment']>;
   currency: string;
   locale: Locale;
+  /** false: the card of the visit already says what it brought. */
+  earned?: boolean;
 }) {
   const words = walletWords[locale];
   const money = (amount: number) => formatPrice(amount, currency, locale);
@@ -207,7 +210,7 @@ export function PaidFromWallet({
       {payment.bonusGrosze > 0 ? (
         <PaymentRow label={words.visitBonus} amount={`−${money(payment.bonusGrosze)}`} />
       ) : null}
-      {payment.earnedBonusGrosze > 0 ? (
+      {earned && payment.earnedBonusGrosze > 0 ? (
         <PaymentRow label={words.visitEarned} amount={`+${money(payment.earnedBonusGrosze)}`} />
       ) : null}
       {(Array.isArray(payment.vouchers) ? payment.vouchers : []).map(
