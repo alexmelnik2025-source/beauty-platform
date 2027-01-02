@@ -594,7 +594,7 @@ test('the salon pays with cashback, the client sees the balance and can still us
     await expect(app.getByRole('tab', { name: 'Bonusy', selected: true })).toBeVisible();
     const appCard = app.getByRole('region').first();
     await expect(appCard.getByRole('heading', { level: 2 })).toBeVisible();
-    await expect(appCard.getByText(/^17,17\s*zł$/)).toBeVisible();
+    await expect(appCard.getByText(/^17,17\s*zł$/).first()).toBeVisible();
     await expect(appCard.getByText('Twój poziom: Silver')).toBeVisible();
     await expect(appCard.getByRole('list', { name: 'Moje kupony' })).toContainText(coupon.code);
     await appCard.getByRole('button', { name: 'Pokaż więcej', exact: true }).click();
@@ -605,13 +605,13 @@ test('the salon pays with cashback, the client sees the balance and can still us
     await shot(app, '63-client-app-bonuses');
     // History on request; the salon's reasons are never shown to the client.
     await appCard.getByRole('button', { name: 'Pokaż historię' }).click();
-    const appHistory = appCard.getByRole('list', { name: 'Historia' });
+    const appHistory = app.getByRole('region', { name: 'Historia' });
     await expect(appHistory).toContainText('Ręczna zmiana');
     await expect(appHistory).toContainText('Płatność bonusami');
-    await expect(appCard).not.toContainText('Karta z Booksy');
-    await expect(appCard).not.toContainText('Pomyłka przy karcie');
-    await appCard.getByRole('list', { name: 'Moje kupony' }).scrollIntoViewIfNeeded();
+    await expect(appHistory).not.toContainText('Karta z Booksy');
+    await expect(appHistory).not.toContainText('Pomyłka przy karcie');
     await shot(app, '63a-client-app-bonus-history');
+    await app.getByRole('button', { name: 'Portfel', exact: true }).click();
     // In Ukrainian too: the language is in the profile, one step back from the wallet.
     await app.getByRole('button', { name: 'Profil', exact: true }).click();
     await app.getByRole('button', { name: 'Dane i zgody', exact: true }).click();
@@ -619,7 +619,7 @@ test('the salon pays with cashback, the client sees the balance and can still us
     await app.getByRole('button', { name: 'UA · Українська' }).click();
     await app.getByRole('tab', { name: 'Гаманець' }).click();
     await expect(app.getByRole('tab', { name: 'Бонуси', selected: true })).toBeVisible();
-    await expect(appCard.getByText(/^17,17\s*zł$/)).toBeVisible();
+    await expect(appCard.getByText(/^17,17\s*zł$/).first()).toBeVisible();
     await app.getByRole('tab', { name: 'Бонуси' }).scrollIntoViewIfNeeded();
     await shot(app, '63b-client-app-bonuses-uk');
   } finally {

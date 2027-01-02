@@ -59,7 +59,7 @@ async function openSalon(request: APIRequestContext, page: Page, displayName: st
   const code = await waitForEmail(email, /Kod logowania do aplikacji salonu/);
   await page.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(code.text)![1]!);
   await button('Zaloguj się').click();
-  await expect(button('Dziś')).toBeVisible();
+  await expect(page.getByTestId('calendar-date')).toBeVisible();
   await page.addStyleTag({ content: 'html { -webkit-text-size-adjust: 200% !important; }' });
   await openWeek(page);
   const today = (await page

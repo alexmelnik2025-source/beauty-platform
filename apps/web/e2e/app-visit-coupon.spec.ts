@@ -256,7 +256,6 @@ test('business app: the owner uses a client’s coupon on a visit, from the list
     await phone.getByRole('radio', { name: 'Karta', exact: true }).click();
     await expect(checkout.pay).toHaveAccessibleName(/^47,25\s*zł/);
     await checkout.pay.click();
-    await checkout.skip.click();
     await phone.getByRole('button', { name: 'Zmień', exact: true }).click();
     const refund = phone.getByRole('button', { name: 'Cofnij opłatę (zwrot)' });
     await expect(refund).toBeVisible();

@@ -153,7 +153,7 @@ for (const section of [t.bonuses, t.favorites]) {
     if (section === t.bonuses) {
       await fits(page.getByText(t.bonuses.appOnly));
       const level = page.getByText('★ Platyna');
-      await expect(level).toHaveCSS('white-space', 'pre-line');
+      await expect(level).toHaveCSS('white-space', /^pre-(line|wrap)$/);
       await fits(level);
     } else {
       await fits(page.getByText(/Aleja Niepodległości/));

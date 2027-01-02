@@ -155,12 +155,15 @@ test('J031: check bonus history and apply a discount larger than the service pri
   }
   await wallet(page, email);
   const bonus = page.getByRole('region', { name: salonName });
-  await expectFits(bonus.getByText(/^12,75\s*zł$/));
+  await expectFits(bonus.getByText(/^12,75\s*zł$/).first());
   await expect(bonus).toContainText(/Jeszcze 12,25\s*zł/);
   await expect(bonus.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '51');
   await expect(bonus).toContainText(/wraca 7\s*%.*do 50\s*% wizyty/);
   await bonus.getByRole('button', { name: t.bonuses.showHistory }).click();
-  await expect(bonus.getByRole('listitem')).toContainText(/\+12,75\s*zł/);
+  await expect(page.getByRole('region', { name: 'Historia' }).getByRole('listitem')).toContainText(
+    /\+12,75\s*zł/,
+  );
+  await page.getByRole('button', { name: 'Portfel', exact: true }).click();
   await bonus.getByRole('button', { name: t.bonuses.book + ': ' + salonName }).click();
   await page.getByRole('button', { name: /^Broda,/ }).click();
   await page
@@ -171,6 +174,7 @@ test('J031: check bonus history and apply a discount larger than the service pri
   const footer = page.getByTestId('booking-step-footer');
   await expect(footer).toContainText(/80\s*zł/);
   const applied = page.getByTestId('applied-promo');
+  await page.getByTestId('summary-code').click();
   async function checkDiscount(input: string, discount: RegExp, total: RegExp) {
     await page.getByRole('textbox', { name: promo.title, exact: true }).fill(input);
     await page.getByRole('button', { name: promo.apply, exact: true }).click();

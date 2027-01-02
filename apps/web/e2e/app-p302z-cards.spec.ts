@@ -79,7 +79,7 @@ async function referral(page: Page) {
 test('one clipboard write while copying, then allow retry', async ({ page }) => {
   const box = await referral(page);
   const copy = box.getByRole('button', {
-    name: w.copy + ': ' + w.yourCode + ', ' + card.organization.name,
+    name: w.copy + ': ' + w.link + ', ' + card.organization.name,
   });
   await expect(copy).toBeEnabled();
   await page.evaluate(() => {
@@ -97,11 +97,16 @@ test('one clipboard write while copying, then allow retry', async ({ page }) => 
     el.click();
     el.click();
   });
-  expect(await page.locator('body').getAttribute('data-writes')).toBe(card.referral.code);
+  expect(await page.locator('body').getAttribute('data-writes')).toMatch(
+    new RegExp('^http.*' + card.referral.code + '$'),
+  );
   await page.evaluate(() => document.dispatchEvent(new Event('finish-copy')));
-  await expect(box.getByRole('status')).toHaveText(w.copied);
+  await expect(box.getByRole('status')).toHaveText(w.linkCopied);
   await copy.click();
-  await expect(page.locator('body')).toHaveAttribute('data-writes', card.referral.code.repeat(2));
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-writes',
+    new RegExp('(http.*' + card.referral.code + '){2}$'),
+  );
 });
 
 test('referral text at 200%', async ({ page }) => {
@@ -111,7 +116,7 @@ test('referral text at 200%', async ({ page }) => {
     box.getByRole('button', { name: w.share + ': ' + w.title + ', ' + card.organization.name }),
   );
   await target(
-    box.getByRole('button', { name: w.copy + ': ' + w.yourCode + ', ' + card.organization.name }),
+    box.getByRole('button', { name: w.copy + ': ' + w.link + ', ' + card.organization.name }),
   );
   await expectAuditTextFits(box);
   await expectAuditTextFits(page.getByTestId('referral-friends'));

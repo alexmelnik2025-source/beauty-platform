@@ -1,6 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { counterSaleWords } from '../../mobile-business/src/screens/counterSaleWords';
+import { finishWords } from '../../mobile-business/src/screens/finishWords';
 import { saleProductsWords } from '../../mobile-business/src/screens/saleProductsWords';
 import { installAuditSession } from './audit-business';
 import { counterSalon, NAMES } from './counter-sale-fixture';
@@ -152,6 +153,8 @@ export function visitScenarios(locale: 'pl' | 'de', url: () => string) {
       expect(visit.version).toBe(2);
       if (action === 'payment') {
         expect(write.postDataJSON()).toMatchObject({ paid: true });
+        // The note and the photos after the payment are optional (N10).
+        await button(page, finishWords[locale].skip).click();
         await button(page, v.edit).click();
         const tip = page.getByTestId('tip-field').getByRole('textbox');
         await tip.fill('12,50');

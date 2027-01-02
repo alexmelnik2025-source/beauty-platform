@@ -94,10 +94,10 @@ test('business app: the owner sets customer tiers', async ({ browser, request })
     await expect(phone.getByText('Brak poziomów — klienci nie mają statusu.')).toBeVisible();
     await phone.getByRole('button', { name: '+ Dodaj poziom' }).click();
     await phone.getByRole('button', { name: '+ Dodaj poziom' }).click();
-    await phone.getByLabel('Nazwa poziomu 1').fill('Silver');
+    await phone.getByLabel('Nazwa poziomu 1', { exact: true }).fill('Silver');
     await phone.getByLabel('Od ilu wizyt (poziom 1)').fill('5');
     await phone.getByLabel('Rabat % (poziom 1)').fill('5');
-    await phone.getByLabel('Nazwa poziomu 2').fill('Gold');
+    await phone.getByLabel('Nazwa poziomu 2', { exact: true }).fill('Gold');
     await phone.getByLabel('Od ilu wizyt (poziom 2)').fill('5');
     await phone.getByLabel('Rabat % (poziom 2)').fill('10');
     await phone.getByRole('button', { name: 'Zapisz poziomy' }).click();
