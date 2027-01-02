@@ -204,12 +204,15 @@ export class PeopleService {
         ch.in_salon AS "inSalon", ch.total, ch.listed,
         json_build_object('id', l.id, 'timezone', l.timezone, 'slotStepMinutes', l.slot_step_minutes,
           'minLeadMinutes', l.min_lead_minutes, 'bookingHorizonDays', l.booking_horizon_days) AS location,
-        (SELECT json_agg(json_build_object('id', f.service_id, 'name', f.name, 'price', f.price,
-            'minutes', f.minutes, 'buffer', s.buffer_minutes)
+        own.services
+      FROM chosen ch JOIN location l ON l.id = ch.location_id JOIN (
+        SELECT f.staff_id AS of_staff, json_agg(json_build_object('id', f.service_id, 'name', f.name,
+            'price', f.price, 'minutes', f.minutes, 'buffer', s.buffer_minutes)
             ORDER BY array_length(regexp_split_to_array(f.name, '[[:space:]]+'), 1) * f.by_service::int,
-              f.service_order, f.price, f.service_id)
-          FROM fit f JOIN service s ON s.id = f.service_id WHERE f.staff_id = ch.staff_id) AS services
-      FROM chosen ch JOIN location l ON l.id = ch.location_id
+              f.service_order, f.price, f.service_id) AS services
+        FROM fit f JOIN service s ON s.id = f.service_id
+        WHERE f.staff_id IN (SELECT staff_id FROM chosen) GROUP BY f.staff_id
+      ) own ON own.of_staff = ch.staff_id
       ORDER BY ${first}${order}`;
     return rows;
   }

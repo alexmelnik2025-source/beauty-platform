@@ -386,10 +386,12 @@ export function validateOffers(data: OfferSearch): OfferSearch {
 
 /** The search an alert was set for, opened from its notification. */
 export function searchOfAlert(alert: SearchAlert, words: SearchWords) {
-  const text = subjectText(alert.q ?? '', alert.skills, words);
+  const { specialist, salon } = alert;
+  const text = specialist?.name ?? subjectText(alert.q ?? '', alert.skills, words);
   const conditions: Conditions = {
     ...NO_CONDITIONS,
     date: alert.date,
+    ...(salon && { salon }),
     ...(alert.fromMinute !== null && { fromMinute: alert.fromMinute }),
     ...(alert.toMinute !== null && { toMinute: alert.toMinute }),
     ...(alert.maxPriceGrosze !== null &&
@@ -399,6 +401,7 @@ export function searchOfAlert(alert: SearchAlert, words: SearchWords) {
     text,
     ...(alert.q && { q: alert.q }),
     ...(alert.skills.length && { skills: alert.skills }),
+    ...(specialist && { staffId: specialist.id }),
   };
   return { subject, conditions, languages: alert.language, specialty: alert.specialty };
 }
@@ -411,15 +414,17 @@ export function alertQuery(query: OfferQuery) {
 }
 
 /**
- * The alert already set for this very search. The server does not say for which place, salon or
- * specialist an alert is, so a search with one of those is never taken for an older alert.
+ * The alert already set for this very search. The server does not keep the place of an alert, so a
+ * search with one is never taken for an older alert.
  */
 export function sameAlert(alert: SearchAlert, query: OfferQuery): boolean {
-  if (query.staffId || query.salon || query.bounds || query.radiusKm !== undefined) return false;
+  if (query.bounds || query.radiusKm !== undefined) return false;
   const list = (codes: readonly string[] | undefined) => [...(codes ?? [])].sort().join();
   return (
     alert.status === 'waiting' &&
     (alert.q ?? '') === (query.q ?? '') &&
+    alert.specialist?.id === query.staffId &&
+    alert.salon?.slug === query.salon?.toLowerCase() &&
     alert.date === query.date &&
     (alert.fromMinute ?? undefined) === query.fromMinute &&
     (alert.toMinute ?? undefined) === query.toMinute &&

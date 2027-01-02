@@ -55216,6 +55216,41 @@
             "nullable": true,
             "type": "string"
           },
+          "specialist": {
+            "nullable": true,
+            "description": "The search was for this one; null = anybody",
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "salon": {
+            "nullable": true,
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "slug",
+              "name"
+            ],
+            "additionalProperties": false
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -55247,6 +55282,8 @@
           "toMinute",
           "maxPriceGrosze",
           "currency",
+          "specialist",
+          "salon",
           "status",
           "createdAt",
           "notifiedAt"
@@ -55376,6 +55413,41 @@
                   "nullable": true,
                   "type": "string"
                 },
+                "specialist": {
+                  "nullable": true,
+                  "description": "The search was for this one; null = anybody",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                },
+                "salon": {
+                  "nullable": true,
+                  "type": "object",
+                  "properties": {
+                    "slug": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "slug",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                },
                 "status": {
                   "type": "string",
                   "enum": [
@@ -55407,6 +55479,8 @@
                 "toMinute",
                 "maxPriceGrosze",
                 "currency",
+                "specialist",
+                "salon",
                 "status",
                 "createdAt",
                 "notifiedAt"

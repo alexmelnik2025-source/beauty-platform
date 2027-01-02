@@ -1148,6 +1148,7 @@ model TimeBlock {
   @@index([locationId, startAt])
   @@index([staffId, startAt])
   @@index([locationId, updatedAt])
+  @@index([updatedAt])
   @@index([seriesId])
   @@map("time_block")
 }
@@ -1413,6 +1414,8 @@ model Appointment {
   @@index([customerId])
   @@index([status, holdExpiresAt])
   @@index([status, endAt])
+  /// N37: search alerts start from what changed.
+  @@index([updatedAt])
   @@map("appointment")
 }
 

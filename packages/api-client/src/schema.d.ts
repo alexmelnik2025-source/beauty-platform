@@ -13454,6 +13454,15 @@ export interface components {
             toMinute: number | null;
             maxPriceGrosze: number | null;
             currency: string | null;
+            /** @description The search was for this one; null = anybody */
+            specialist: {
+                id: string;
+                name: string;
+            } | null;
+            salon: {
+                slug: string;
+                name: string;
+            } | null;
             /**
              * @description notified = the one message was sent; the alert is over
              * @enum {string}
@@ -13477,6 +13486,15 @@ export interface components {
                 toMinute: number | null;
                 maxPriceGrosze: number | null;
                 currency: string | null;
+                /** @description The search was for this one; null = anybody */
+                specialist: {
+                    id: string;
+                    name: string;
+                } | null;
+                salon: {
+                    slug: string;
+                    name: string;
+                } | null;
                 /**
                  * @description notified = the one message was sent; the alert is over
                  * @enum {string}
