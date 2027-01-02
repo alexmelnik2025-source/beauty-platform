@@ -11,7 +11,13 @@ export interface ClientPushMessage {
    * waiting-list offer (owner 08.12.2026), or `{ type, organizationId }` for a birthday gift
    * and a "Refer a friend" reward.
    */
-  data: { type: string; appointmentId?: string; waitlistEntryId?: string; organizationId?: string };
+  data: {
+    type: string;
+    appointmentId?: string;
+    waitlistEntryId?: string;
+    searchAlertId?: string;
+    organizationId?: string;
+  };
 }
 
 /** Expo's answer for one message: accepted (with a receipt id) or refused. */

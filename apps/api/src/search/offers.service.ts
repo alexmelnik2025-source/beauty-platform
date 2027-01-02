@@ -43,7 +43,9 @@ function compare(sort: Sort) {
 }
 
 const EVERYONE = 1_000_000;
-const perSalonOf = (input: OffersSearchInput) => (input.salon ? EVERYONE : input.perSalon);
+type Paging = Pick<OffersSearchInput, 'sort' | 'page' | 'pageSize' | 'perSalon' | 'salon'>;
+const perSalonOf = (input: Pick<Paging, 'salon' | 'perSalon'>) =>
+  input.salon ? EVERYONE : input.perSalon;
 
 /** The first ones of each salon, and how many of it there are. */
 function capped(people: Person[], perSalon: number) {
@@ -75,17 +77,10 @@ export class OffersService {
     let conditions: Conditions = asked;
     let correctedQuery: string | null = null;
     let found = await this.find(conditions, input, now);
-    let known = true;
-    if (asked.q && found.nobody && !(await this.people.known(asked.q))) {
-      // Nothing is written as typed: a typing mistake, or "beauty salon", which means everyone.
-      const fixed = await this.vocabulary.correct(asked.q);
-      known = false;
-      if (fixed && (await this.people.known(fixed))) {
-        correctedQuery = fixed;
-        conditions = { ...asked, q: fixed };
-      } else if (anySalon(asked.q)) conditions = { ...asked, q: undefined };
+    if (asked.q && found.nobody) {
+      conditions = await this.readable(asked);
       if (conditions !== asked) {
-        known = true;
+        correctedQuery = conditions.q ?? null;
         found = await this.find(conditions, input, now);
       }
     }
@@ -110,13 +105,27 @@ export class OffersService {
             : 'any',
       correctedQuery,
       understoodSkills,
-      alternatives:
-        known && found.total === 0 && page === 1 ? await this.alternatives(conditions, now) : [],
+      alternatives: found.total === 0 && page === 1 ? await this.alternatives(conditions, now) : [],
     };
   }
 
+  /** Is anybody free for these conditions right now? */
+  async anybody(c: Conditions, now: number): Promise<boolean> {
+    const one = { sort: 'soonest', perSalon: 1, page: 1, pageSize: 1 } as const;
+    return (await this.find(c, one, now)).total > 0;
+  }
+
+  /** The conditions with a typing mistake put right; the same ones when there is none. */
+  async readable<T extends Conditions>(c: T): Promise<T> {
+    if (!c.q || (await this.people.known(c.q))) return c;
+    const fixed = await this.vocabulary.correct(c.q);
+    if (fixed && (await this.people.known(fixed))) return { ...c, q: fixed };
+    // "Beauty salon" means everyone.
+    return anySalon(c.q) ? { ...c, q: undefined } : c;
+  }
+
   /** One page of people who meet everything, and how many there are. */
-  private async find(c: Conditions, input: OffersSearchInput, now: number) {
+  private async find(c: Conditions, input: Paging, now: number) {
     const { sort, page, pageSize } = input;
     const perSalon = perSalonOf(input);
     const free = !hasTimeCondition(c) && c.maxPriceGrosze === undefined;
