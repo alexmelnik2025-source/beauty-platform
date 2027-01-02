@@ -14,26 +14,12 @@ import {
 import { errorText } from '../errors';
 import { FormField } from '../formFields';
 import type { Dictionary } from '../i18n';
-import { photoType, uploadErrorText, workOutcome } from '../salonPhotos';
+import { checkedPhotoType, uploadErrorText, workOutcome } from '../salonPhotos';
 import { Button, Card, colors, Pressable } from '../ui';
 import { useScreenLifetime } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
 
 type Props = { api: BusinessApi; salon: SalonChoice; t: Dictionary };
-
-/** Use the decoded file type when available (a native picker can convert the original). */
-export function checkedPhotoType(blob: Blob, selected?: string | null) {
-  const actual = blob.type.trim().toLowerCase();
-  const type =
-    actual && actual !== 'application/octet-stream' ? actual : selected?.trim().toLowerCase();
-  if (
-    type &&
-    type !== 'application/octet-stream' &&
-    !['image/jpeg', 'image/png', 'image/webp'].includes(type)
-  )
-    return null;
-  return photoType(type, '');
-}
 
 export function Thumbnail({
   url,

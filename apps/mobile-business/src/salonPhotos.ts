@@ -25,6 +25,20 @@ export function photoType(mimeType: string | null | undefined, blobType: string)
   return PHOTO_TYPES.includes(uploaded) ? uploaded : 'image/jpeg';
 }
 
+/** Use the decoded file type when available (a native picker can convert the original). */
+export function checkedPhotoType(blob: Blob, selected?: string | null) {
+  const actual = blob.type.trim().toLowerCase();
+  const type =
+    actual && actual !== 'application/octet-stream' ? actual : selected?.trim().toLowerCase();
+  if (
+    type &&
+    type !== 'application/octet-stream' &&
+    !['image/jpeg', 'image/png', 'image/webp'].includes(type)
+  )
+    return null;
+  return photoType(type, '');
+}
+
 /** How many more photos can be added now (0 = the gallery is full). */
 export function photosLeft(count: number): number {
   return Math.max(0, MAX_SALON_PHOTOS - Math.max(0, count));

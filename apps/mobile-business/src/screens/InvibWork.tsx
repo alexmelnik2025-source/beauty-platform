@@ -1,4 +1,3 @@
-import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useEffect, useState } from 'react';
 import { Image, Modal, ScrollView, Text, View } from 'react-native';
@@ -13,13 +12,12 @@ import {
 import { errorText } from '../errors';
 import { FormField } from '../formFields';
 import { fill, type Dictionary } from '../i18n';
-import { uploadErrorText } from '../salonPhotos';
+import { checkedPhotoType, uploadErrorText } from '../salonPhotos';
 import { themedStyles } from '../theme';
 import { Button, Card, colors, ErrorText, Heading } from '../ui';
 import { ActionError } from './BookingLinkScreen';
 import { useScreenLifetime } from './HistoryScreen';
 import { invibWords } from './invibWords';
-import { checkedPhotoType } from './ProfilePhotos';
 import type { SalonChoice } from './SalonsScreen';
 
 type Props = { api: BusinessApi; salon: SalonChoice; t: Dictionary; locale: Locale };
@@ -35,6 +33,8 @@ const problemText = (cause: unknown, t: Dictionary) =>
 
 /** One photo, taken now or chosen; null when the person changed their mind. */
 async function pickPhoto(camera: boolean): Promise<Upload | PhotoProblem | null> {
+  // Loaded on the press: most visits need no photo.
+  const ImagePicker = await import('expo-image-picker');
   if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted)
     return 'photoNoAccess';
   // A photo straight from a camera is large: the server takes 3 MB and makes it smaller anyway.

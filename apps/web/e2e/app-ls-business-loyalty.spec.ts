@@ -205,7 +205,7 @@ test.describe('advanced editors', () => {
     await expect(page.getByText(l.tiersNone)).toBeVisible();
     await button(page, l.tierAdd).click();
     await button(page, l.tiersSave).click();
-    const name = page.getByLabel(fill(l.tierName, { n: '1' }));
+    const name = page.getByLabel(fill(l.tierName, { n: '1' }), { exact: true });
     await expect(name).toHaveAttribute('aria-invalid', 'true');
     await name.fill('Gold');
     await page.getByLabel(fill(l.tierThresholdVisits, { n: '1' })).fill('5');

@@ -16,6 +16,15 @@ const selected = (page: Page, name: string) =>
 
 async function middle(control: Locator) {
   await expect(control).toBeVisible();
+  // A panel that has just opened may still move its rows down.
+  let y = NaN;
+  await expect
+    .poll(async () => {
+      const before = y;
+      y = (await control.boundingBox())!.y;
+      return y === before;
+    })
+    .toBe(true);
   const box = (await control.boundingBox())!;
   return box.y + box.height / 2;
 }
