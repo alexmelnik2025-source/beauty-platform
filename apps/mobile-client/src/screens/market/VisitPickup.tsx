@@ -8,24 +8,13 @@ import { colors } from '../../ui';
 import { withNetworkTimeout } from '../../withNetworkTimeout';
 import { ProductActionButton, useProductLock } from '../VisitProductsCard';
 
-export function VisitPickup({
-  api,
-  t,
-  locale,
-  offer,
-  name,
-}: {
-  api: ClientApi;
-  t: Dictionary;
-  locale: Locale;
-  offer: ShopOffer;
-  name: string;
-}) {
+/** The signed-in client's visits ahead, to collect at; none while they are read or unreadable. */
+export function useUpcomingVisits(api: ClientApi, enabled: boolean) {
   const [visits, setVisits] = useState<ClientAppointment[]>([]);
-  const [reserved, setReserved] = useState(new Set<string>());
-  const lock = useProductLock();
   const session = api.sessionId;
   useEffect(() => {
+    setVisits([]);
+    if (!enabled) return;
     let live = true;
     withNetworkTimeout(api.appointments('upcoming')).then(
       (result) => {
@@ -40,7 +29,28 @@ export function VisitPickup({
     return () => {
       live = false;
     };
-  }, [api, session]);
+  }, [api, session, enabled]);
+  return visits;
+}
+
+export function VisitPickup({
+  api,
+  visits,
+  t,
+  locale,
+  offer,
+  name,
+}: {
+  api: ClientApi;
+  visits: ClientAppointment[];
+  t: Dictionary;
+  locale: Locale;
+  offer: ShopOffer;
+  name: string;
+}) {
+  const [reserved, setReserved] = useState(new Set<string>());
+  const lock = useProductLock();
+  const session = api.sessionId;
 
   const visit = nextVisitAt(visits, offer.salon.slug);
   if (!visit) return null;
