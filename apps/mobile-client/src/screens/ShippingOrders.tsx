@@ -8,6 +8,7 @@ import { pickupMessage } from './pickupWords';
 import { trackingLink } from '../shop';
 import { Button, Card, ErrorText } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
+import { useTheme } from '../theme';
 
 export const orderFreshMs = 30_000;
 // Compare the full JSON payload, including details used only when opening a ticket.
@@ -101,6 +102,7 @@ const ShippingRow = memo(function ShippingRow({
   t: Dictionary;
   locale: Locale;
 }) {
+  useTheme();
   const tracking = trackingLink(order.carrier, order.trackingNumber);
   return (
     <Card>

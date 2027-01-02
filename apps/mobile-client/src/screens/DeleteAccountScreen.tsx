@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import {
   ApiError,
   type AccountDeleted,
@@ -23,6 +23,7 @@ import { withNetworkTimeout } from '../withNetworkTimeout';
 import { deletedText, deletionText } from './deleteAccount';
 import { deleteAccountWords } from './deleteAccountWords';
 import { wrapText } from './profile/text';
+import { themedStyles } from '../theme';
 
 /** The server works through every salon in one go. */
 const DELETE_TIMEOUT_MS = 90_000;
@@ -299,7 +300,7 @@ function DangerButton(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { flexGrow: 1, width: '100%', padding: 16, gap: 12 },
   card: {
     backgroundColor: colors.card,
@@ -346,4 +347,4 @@ const styles = StyleSheet.create({
   },
   done: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 },
   doneText: { ...wrapText, fontSize: 16, textAlign: 'center', color: colors.muted },
-});
+}));

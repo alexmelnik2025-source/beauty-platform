@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, ScrollView, Text, View } from 'react-native';
 import type {
   ClientApi,
   ClientAppointment,
@@ -61,6 +61,7 @@ import {
 } from './market/basketStock';
 import { useSavedProducts } from './market/useSavedProducts';
 import { ShippingCheckout } from './ShippingCheckout';
+import { themedStyles, useTheme } from '../theme';
 
 const photoUri = (id: string) => `${API_URL}/v1/public/photos/${encodeURIComponent(id)}`;
 
@@ -646,6 +647,7 @@ const OfferRow = memo(function OfferRow({
   onOpenSalon?: (salon: { slug: string; name: string }) => void;
   onBookWith: (salon: { slug: string; name: string }, productId: string) => void;
 }) {
+  useTheme();
   const [reservedFor, setReservedFor] = useState('');
   const [address, setAddress] = useState('');
   useEffect(() => {
@@ -747,7 +749,7 @@ const OfferRow = memo(function OfferRow({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   group: { gap: 14 },
   screen: { padding: 20, paddingBottom: 128, gap: 14 },
   top: { flexDirection: 'row', marginLeft: -8 },
@@ -761,4 +763,4 @@ const styles = StyleSheet.create({
   offerSalon: { flexBasis: 140, flexGrow: 1, minWidth: 0 },
   offerTop: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'baseline', gap: 12 },
   done: { color: colors.ink, fontSize: 15, lineHeight: 21, fontWeight: '600', marginTop: 8 },
-});
+}));

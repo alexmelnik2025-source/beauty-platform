@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Platform, StyleSheet, Switch, Text, View } from 'react-native';
+import { Platform, Switch, Text, View } from 'react-native';
 import type { ClientAppointment, Locale, VisitCoupons } from '../api';
 import { FormFeedback } from '../FormFeedback';
 import type { FormFailure } from '../errors';
@@ -12,6 +12,7 @@ import { promoWords } from './booking/promoWords';
 import { useLargeText } from './useLargeText';
 import { visitCardWords } from './visitCardWords';
 import { walletWords } from './walletWords';
+import { themedStyles } from '../theme';
 
 type CouponRow = {
   id: string;
@@ -275,7 +276,7 @@ export function PaymentRow(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   card: {
     backgroundColor: colors.card,
     borderRadius: 14,
@@ -330,4 +331,4 @@ const styles = StyleSheet.create({
   },
   totalLabel: { flexShrink: 1, fontSize: 15, fontWeight: '700', color: colors.ink },
   totalAmount: { maxWidth: '100%', fontSize: 24, fontWeight: '800', color: colors.ink },
-});
+}));

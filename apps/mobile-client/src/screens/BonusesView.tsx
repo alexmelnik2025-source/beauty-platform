@@ -4,7 +4,7 @@ import { ProfileEmpty } from './ProfileEmpty';
 import { TierBadge } from '../TierBadge';
 import { useLargeText } from './useLargeText';
 import { memo, useEffect, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import type { ClientApi, ClientLoyaltyCard, Locale } from '../api';
 import {
   type BonusAccount,
@@ -24,6 +24,7 @@ import { ReferralCard } from './ReferralCard';
 import { BirthdayRow } from './BirthdayRow';
 import { WalletProgress } from './WalletProgress';
 import { walletWords } from './walletWords';
+import { themedStyles, useTheme } from '../theme';
 
 /** "Portfel" → "Bonusy": balances, legacy coupons and transactions by salon. */
 export const BonusesView = memo(function BonusesView(props: {
@@ -35,6 +36,7 @@ export const BonusesView = memo(function BonusesView(props: {
   /** "Mój dzień urodzin": the signed-in client's own birthday, once for all salons. */
   birthday?: { api: ClientApi; person: { id: string; birthday?: string | null } };
 }) {
+  useTheme();
   const { t, locale } = props;
   const items = Array.isArray(props.items)
     ? props.items.filter(
@@ -105,6 +107,7 @@ const BonusCard = memo(function BonusCard({
   card: ClientLoyaltyCard;
   onBook: (slug: string, name: string) => void;
 }) {
+  useTheme();
   const large = useLargeText();
   const name = card.tier?.current?.name;
   const level = card.enabled && typeof name === 'string' && name.trim();
@@ -365,6 +368,7 @@ const HistoryRow = memo(function HistoryRow({
   t: Dictionary;
   locale: Locale;
 }) {
+  useTheme();
   return (
     <View role="listitem" style={styles.row}>
       <View style={styles.description}>
@@ -433,7 +437,7 @@ function BonusDetails({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   badge: {
     alignSelf: 'flex-start',
     ...wrapText,
@@ -504,4 +508,4 @@ const styles = StyleSheet.create({
     borderColor: colors.successBorder,
     backgroundColor: colors.successSurface,
   },
-});
+}));

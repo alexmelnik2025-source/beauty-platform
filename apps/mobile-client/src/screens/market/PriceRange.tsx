@@ -1,10 +1,11 @@
 import { useMarketPrice } from '../../clientMarket';
 import { useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import type { Locale } from '../../api';
 import { colors } from '../../ui';
 import { marketWords } from '../marketWords';
 import { priceBounds, type Filters } from './catalog';
+import { themedStyles } from '../../theme';
 
 const targetSize = 44;
 
@@ -162,7 +163,7 @@ export function PriceRange({
     </View>
   );
 }
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   invalid: { borderWidth: 1, borderColor: colors.danger, borderRadius: 8 },
   label: { maxWidth: '100%' },
   labels: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'space-between' },
@@ -174,4 +175,4 @@ const styles = StyleSheet.create({
     position: 'absolute',
   },
   knob: { width: 24, height: 24, borderWidth: 2, borderRadius: 12, backgroundColor: colors.card },
-});
+}));

@@ -1,16 +1,7 @@
 import { withNetworkTimeout } from './withNetworkTimeout';
 import { StatusBar } from 'expo-status-bar';
 import { Activity, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AppState,
-  BackHandler,
-  Linking,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { AppState, BackHandler, Linking, Platform, ScrollView, Text, View } from 'react-native';
 import {
   SafeAreaInsetsContext,
   SafeAreaProvider,
@@ -55,6 +46,7 @@ import { rememberViewed, type RecentSalon } from './recent';
 import { recentOwner } from './recentOwner';
 import { recentSalonsStore, tokenStore } from './storage';
 import { Button, colors, ErrorText, LoadingCards, MarketRootContext } from './ui';
+import { themedStyles } from './theme';
 
 type Stage =
   | { kind: 'loading' }
@@ -797,11 +789,11 @@ export default function App() {
   return <ClientMarketContext.Provider value={market}>{content}</ClientMarketContext.Provider>;
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   root: { flex: 1, backgroundColor: colors.background },
   content: { flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center' },
   fill: { flex: 1 },
   guest: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 16 },
   title: { fontSize: 22, fontWeight: '700', color: colors.ink },
   hidden: { display: 'none' },
-});
+}));

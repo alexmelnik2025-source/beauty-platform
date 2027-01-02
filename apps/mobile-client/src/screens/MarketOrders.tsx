@@ -1,6 +1,6 @@
 import { wrapText } from './profile/text';
 import { memo, useMemo, useLayoutEffect, useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Linking, Platform, ScrollView, Text, View } from 'react-native';
 import { ApiError, type Locale } from '../api';
 import { formatInstant, formatPrice } from '../format';
 import { errorText, isNetworkError } from '../errors';
@@ -24,6 +24,7 @@ import { isActive, orderCode, orderStages, orderWords, statusText } from './orde
 import { marketWords, productCount } from './marketWords';
 import { ProductPhoto } from './market/ProductCard';
 import { carrierName, TrackingAction, orderFreshMs, reuseOrders } from './ShippingOrders';
+import { themedStyles, useTheme } from '../theme';
 
 type Copy = { t: Dictionary; locale: Locale };
 type TabProps = Copy & {
@@ -243,6 +244,7 @@ const OrderRow = memo(function OrderRow({
   locale,
   open,
 }: Copy & { order: Ticket; open: (order: Ticket) => void }) {
+  useTheme();
   const name = o.salonName ?? marketWords[locale].courier;
   const line =
     (o.pickupAt ? cartText[locale].collection + ' ' : '') +
@@ -641,7 +643,7 @@ function TicketForm({
     </View>
   );
 }
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   list: { padding: 16, gap: 16, paddingBottom: 50, backgroundColor: colors.background },
   ordersRow: {
     flexDirection: 'row',
@@ -711,4 +713,4 @@ const s = StyleSheet.create({
   summary: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' },
-});
+}));

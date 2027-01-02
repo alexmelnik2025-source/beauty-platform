@@ -35,6 +35,7 @@ import type { Place } from '../location';
 import { addressText, catalogSearch } from '../salon';
 import { OpenNow, SalonRating } from '../OpenNow';
 import { Button, Card, Chip, colors, ErrorText, Heading, Pressable } from '../ui';
+import { themedStyles, useTheme } from '../theme';
 
 const EMPTY_LANGUAGES: SpokenLanguage[] = [];
 const salonKey = (s: DirectorySalon) => s.slug;
@@ -661,6 +662,7 @@ const SalonRow = memo(function SalonRow({
   locale: Locale;
   openSalon: (salon: DirectorySalon) => void;
 }) {
+  useTheme();
   const spoken = s.languages.map((l) => t.spoken[l]).join(', ');
   return (
     <View role="article" aria-label={s.name}>
@@ -709,7 +711,7 @@ const SalonRow = memo(function SalonRow({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   group: { gap: 14 },
   screen: { padding: 20 },
   // No `gap` on the list itself: when the edge of its rendered window falls between two rows,
@@ -776,4 +778,4 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 20,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-});
+}));

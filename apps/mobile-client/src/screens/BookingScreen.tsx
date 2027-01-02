@@ -14,7 +14,7 @@ import {
   type ComponentRef,
   type ReactNode,
 } from 'react';
-import { BackHandler, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Linking, Platform, ScrollView, Text, View } from 'react-native';
 import {
   addDays,
   ApiError,
@@ -106,6 +106,7 @@ import { isPromoError } from './booking/promoWords';
 import { useHoldPromo } from './booking/useHoldPromo';
 import { WaitlistPanel } from './WaitlistPanel';
 import { clockText } from '../us';
+import { themedStyles, useTheme } from '../theme';
 
 /** A booking error in the client's words (the same texts as the web booking page). */
 function bookingErrorText(error: unknown, t: Dictionary): string {
@@ -285,6 +286,7 @@ const BookingDay = memo(function BookingDay({
   busy: boolean;
   onSelect: (date: string) => void;
 }) {
+  useTheme();
   const chip = dayChip(date, locale);
   return (
     <Pressable
@@ -2008,7 +2010,7 @@ function Check(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   guestEdit: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' },
   editCircle: {
     width: 38,
@@ -2115,4 +2117,4 @@ const styles = StyleSheet.create({
   },
   boxOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   boxMark: { color: colors.card, fontSize: 14, fontWeight: '700' },
-});
+}));

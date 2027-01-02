@@ -1,5 +1,5 @@
 import { memo, useCallback, useLayoutEffect, useRef } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import { API_URL } from './config';
 import type { WishField } from './errors';
 import { FieldGroup } from './FormFeedback';
@@ -16,6 +16,7 @@ import {
   type VisitWishes,
   type WishQuestions,
 } from './wishes';
+import { themedStyles, useTheme } from './theme';
 
 /**
  * Task 80: the client's wishes — one tap per answer (a second tap clears it) and a short
@@ -198,6 +199,7 @@ const WishChoice = memo(function WishChoice(props: {
   disabled?: boolean;
   toggle: (field: 'mood' | 'drink', choice: NonNullable<VisitWishes['mood' | 'drink']>) => void;
 }) {
+  useTheme();
   return (
     <Pressable
       accessibilityRole="button"
@@ -213,7 +215,7 @@ const WishChoice = memo(function WishChoice(props: {
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   box: {
     gap: 12,
     padding: 14,
@@ -252,4 +254,4 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   count: { color: colors.muted, fontSize: 12, alignSelf: 'flex-end' },
-});
+}));

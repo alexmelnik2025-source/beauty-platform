@@ -2,6 +2,7 @@ import { useLargeText } from './useLargeText';
 import { useId, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, Pressable } from '../ui';
+import { themedStyles } from '../theme';
 
 export function SalonAction({
   icon,
@@ -78,7 +79,7 @@ export function SalonAction({
     </Pressable>
   );
 }
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   border: { borderTopColor: colors.line, borderTopWidth: StyleSheet.hairlineWidth },
   title: { fontSize: 15, color: colors.ink },
@@ -106,4 +107,4 @@ const styles = StyleSheet.create({
   lid: { position: 'absolute', top: 12, width: 17, height: 5, borderRadius: 1, borderWidth: 1.5 },
   arrow: { fontSize: 19, color: colors.ink },
   chevron: { fontSize: 21, color: colors.muted },
-});
+}));

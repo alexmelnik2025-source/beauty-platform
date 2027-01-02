@@ -1,9 +1,10 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { Locale } from '../api';
 import { colors, Pressable } from '../ui';
 import { wrapText } from './profile/text';
 import { useLargeText } from './useLargeText';
 import { walletWords } from './walletWords';
+import { themedStyles } from '../theme';
 
 export type WalletTab = 'bonuses' | 'vouchers';
 
@@ -44,7 +45,7 @@ export function WalletTabs(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   tabs: {
     flexDirection: 'row',
     padding: 4,
@@ -68,4 +69,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     color: colors.ink,
   },
-});
+}));

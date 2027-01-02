@@ -6,7 +6,7 @@ import { bookingProductsWords } from './bookingProductsWords';
 import { FormFeedback } from '../FormFeedback';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { BackHandler, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Linking, ScrollView, Text, View } from 'react-native';
 import {
   ApiError,
   type ClientApi,
@@ -49,6 +49,7 @@ import {
 import { visitDue } from '../visitDue';
 import { formatPhone } from '../phone';
 import { clockText } from '../us';
+import { themedStyles } from '../theme';
 
 export { visitChangeRetry } from './visitChanges';
 
@@ -866,7 +867,7 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, gap: 14 },
   top: { flexDirection: 'row', justifyContent: 'space-between', marginHorizontal: -8 },
   when: {
@@ -905,4 +906,4 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   badgeOff: { color: colors.danger, borderColor: colors.dangerBorder },
-});
+}));

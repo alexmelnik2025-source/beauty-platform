@@ -49,6 +49,7 @@ import {
 } from '../visitQuantity';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { clockText } from '../us';
+import { themedStyles, useTheme } from '../theme';
 
 // Keep the last successful list on screen if a refresh fails.
 export function useVisitProductList<T>(
@@ -233,6 +234,7 @@ type Props = {
   onTotal?: (grosze: number) => void;
 };
 export const VisitProductsCard = memo(function VisitProductsCard(props: Props) {
+  useTheme();
   return <VisitProductsContent key={props.visitId} {...props} />;
 });
 
@@ -890,6 +892,7 @@ const ProductDetails = memo(function ProductDetails({
   available?: boolean;
   status: string;
 }) {
+  useTheme();
   const large = useLargeText();
   const price = formatPrice(amount, currency, locale);
   return (
@@ -924,7 +927,7 @@ const ProductDetails = memo(function ProductDetails({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.38)' },
   sheet: {
     height: '93%',
@@ -1061,4 +1064,4 @@ const styles = StyleSheet.create({
   name: { fontSize: 15, fontWeight: '600', color: colors.ink },
   price: { fontSize: 15, color: colors.ink },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-});
+}));

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Text, View } from 'react-native';
 import type { ClientApi, ClientAppointment, Locale } from '../api';
 import { errorText } from '../errors';
 import { parseInstant } from '../format';
@@ -12,6 +12,7 @@ import { SoftButton } from './booking/SoftButton';
 import { useLargeText } from './useLargeText';
 import { missingCalendarLink, visitCardWords } from './visitCardWords';
 import { formatPhone } from '../phone';
+import { themedStyles } from '../theme';
 
 /** Opens a link outside the app and says under the buttons how it went. */
 type VisitLink = {
@@ -196,8 +197,8 @@ function Actions(props: QuickActionsProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   cell: { flexGrow: 1, flexBasis: 90, maxWidth: '100%' },
   muted: { color: colors.muted, fontSize: 14 },
-});
+}));

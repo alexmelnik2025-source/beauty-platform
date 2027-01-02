@@ -1,5 +1,5 @@
 import { memo, useMemo, useRef } from 'react';
-import { useWindowDimensions, StyleSheet, Text, View } from 'react-native';
+import { useWindowDimensions, Text, View } from 'react-native';
 import { timeDiscount } from '../DiscountedTime';
 import { useLargeText } from '../useLargeText';
 import type { Locale, Slot } from '../../api';
@@ -8,6 +8,7 @@ import { formatPrice } from '../../format';
 import type { Dictionary } from '../../i18n';
 import { colors, Pressable } from '../../ui';
 import { clockText } from '../../us';
+import { themedStyles, useTheme } from '../../theme';
 
 // The same salon clock time can occur twice when daylight saving ends.
 // Only disambiguate those times, without converting to the phone's zone.
@@ -49,6 +50,7 @@ export const SlotList = memo(function SlotList({
   holdingSlot: Slot | null;
   pickTime: (slot: Slot) => void;
 }) {
+  useTheme();
   const { fontScale } = useWindowDimensions();
   const large = useLargeText() || fontScale > 1.4;
   const lastTap = useRef<{ start: string; at: number } | null>(null);
@@ -127,7 +129,7 @@ export const SlotList = memo(function SlotList({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   times: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 },
   slotCell: { width: '33.33%', minWidth: 92, maxWidth: '100%', paddingHorizontal: 2 },
   slot: {
@@ -158,4 +160,4 @@ const styles = StyleSheet.create({
   },
   active: { color: colors.card },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-});
+}));

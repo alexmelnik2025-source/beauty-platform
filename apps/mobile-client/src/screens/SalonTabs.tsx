@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { colors, Pressable } from '../ui';
 import { tabs, type Tab } from './salonSections';
+import { themedStyles } from '../theme';
 
 export function SalonTabs({
   active,
@@ -84,7 +85,7 @@ export function SalonTabs({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   header: { backgroundColor: colors.card, paddingHorizontal: 12, paddingBottom: 8, paddingTop: 4 },
   track: {
     backgroundColor: colors.soft,
@@ -109,4 +110,4 @@ const styles = StyleSheet.create({
   },
   label: { lineHeight: 21, fontSize: 15, fontWeight: '500', color: colors.muted, flexShrink: 0 },
   active: { fontWeight: '700', color: colors.ink },
-});
+}));

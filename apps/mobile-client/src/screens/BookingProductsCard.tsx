@@ -22,6 +22,7 @@ import { bookingProductsWords } from './bookingProductsWords';
 import { ProductPhoto } from './market/ProductCard';
 import { marketWords, productCount } from './marketWords';
 import { visitProductsWords } from './visitProductsWords';
+import { themedStyles } from '../theme';
 
 type Props = {
   items: BookingProducts | null;
@@ -385,7 +386,7 @@ function ProductPicker({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.38)' },
   sheet: {
     height: '93%',
@@ -517,4 +518,4 @@ const styles = StyleSheet.create({
   searchInput: { marginHorizontal: 20 },
   tileCounter: { width: '100%', marginTop: 4 },
   gridHeader: { marginHorizontal: 6, marginBottom: 10 },
-});
+}));

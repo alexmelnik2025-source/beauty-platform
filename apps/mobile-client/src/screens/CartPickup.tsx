@@ -17,7 +17,6 @@ import {
   Platform,
   ScrollView,
   SafeAreaView,
-  StyleSheet,
   Text,
   View,
   ActivityIndicator,
@@ -64,6 +63,7 @@ import { marketWords, productCount } from './marketWords';
 import { SignInForm } from './SignInScreen';
 import { useLargeText } from './useLargeText';
 import { useAnnounceSelection } from './booking/useAnnounceSelection';
+import { themedStyles } from '../theme';
 
 const Sheet = Platform.OS === 'ios' ? SafeAreaView : View;
 
@@ -673,7 +673,7 @@ function Seller(
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   hidden: { display: 'none' },
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.3)' },
   sheet: {
@@ -716,4 +716,4 @@ const styles = StyleSheet.create({
   tab: { justifyContent: 'center', paddingHorizontal: 6, paddingVertical: 6 },
   active: { backgroundColor: colors.card, borderRadius: 12 },
   tabLabel: { fontWeight: '600', textAlign: 'center', fontSize: 15, color: '#555555' },
-});
+}));

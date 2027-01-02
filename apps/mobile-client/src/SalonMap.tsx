@@ -14,7 +14,6 @@ import {
   Keyboard,
   Linking,
   Platform,
-  StyleSheet,
   Text,
   useWindowDimensions,
   View,
@@ -47,6 +46,7 @@ import { OpenNow, SalonRating, subscribeToClock } from './OpenNow';
 import { addressText, salonNow } from './salon';
 import { LocationArrow } from './screens/home/icons/LocationArrow';
 import { Button, colors, Pressable } from './ui';
+import { themedStyles, useTheme } from './theme';
 
 function focusSalonHeading(heading: ComponentRef<typeof View> | null) {
   if (!heading) return;
@@ -100,6 +100,7 @@ export const SalonMap = memo(function SalonMap(props: {
   /** A finger is on the map: the page around it must not scroll. */
   onHold?: (held: boolean) => void;
 }) {
+  useTheme();
   const { t, directionsOnly, onOpen, languages } = props;
   const heading = useRef<ComponentRef<typeof View>>(null);
   const [width, setWidth] = useState(0);
@@ -603,7 +604,7 @@ export const SalonMap = memo(function SalonMap(props: {
 // A finger on the web map moves the map, not the page.
 const webDrag = { touchAction: 'none', userSelect: 'none', cursor: 'grab' } as unknown as ViewStyle;
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   map: {
     borderRadius: 14,
     overflow: 'hidden',
@@ -689,4 +690,4 @@ const styles = StyleSheet.create({
   name: { fontSize: 17, fontWeight: '700', color: colors.ink },
   small: { color: colors.muted, fontSize: 14 },
   free: { color: colors.open, fontWeight: '600' },
-});
+}));

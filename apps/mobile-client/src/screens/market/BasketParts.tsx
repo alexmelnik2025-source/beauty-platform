@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { Locale, MarketBasket } from '../../api';
 import { useMarketPrice } from '../../clientMarket';
 import { fill, type Dictionary } from '../../i18n';
@@ -13,6 +13,7 @@ import { useLargeText } from '../useLargeText';
 import { pickupMoment, TimeRow } from './BasketFooter';
 import { ProductPhoto } from './ProductCard';
 import type { SharedBasketView } from './useSharedBasket';
+import { themedStyles } from '../../theme';
 
 type Copy = { locale: Locale; t: Dictionary };
 type Reason = MarketBasket['unavailable'][number]['reason'];
@@ -333,7 +334,7 @@ export function AcceptedOrder({
 }
 
 const quiet = '#f1f1ef';
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   card: {
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -390,4 +391,4 @@ const styles = StyleSheet.create({
   label: { flexShrink: 1, fontSize: 15, color: colors.muted },
   value: { fontSize: 15, fontWeight: '700', color: colors.ink },
   divider: { borderTopWidth: 1, borderColor: colors.soft, marginTop: 12 },
-});
+}));

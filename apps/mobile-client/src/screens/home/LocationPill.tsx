@@ -23,6 +23,7 @@ import { matchingPlaces, recentPlaces } from './homePlaces';
 import { savePlaces, savedPlaces } from './homePosition';
 import { placeWords } from './placeWords';
 import { LocationArrow } from './icons/LocationArrow';
+import { themedStyles, useTheme } from '../../theme';
 
 type Props = {
   api: ClientApi;
@@ -37,6 +38,7 @@ type Props = {
 };
 
 export const LocationPill = memo(function LocationPill(props: Props) {
+  useTheme();
   const { api, locale, t, name, gps, manual, onSelect, onOpenChange } = props;
   const large = useLargeText();
   const words = placeWords(locale);
@@ -260,7 +262,7 @@ export const LocationPill = memo(function LocationPill(props: Props) {
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: { flexDirection: 'row' },
   target: { flexShrink: 1, justifyContent: 'center' },
   pill: {
@@ -331,4 +333,4 @@ const styles = StyleSheet.create({
     marginHorizontal: 8,
   },
   option: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8 },
-});
+}));

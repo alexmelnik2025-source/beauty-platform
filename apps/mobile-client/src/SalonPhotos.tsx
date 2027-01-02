@@ -13,6 +13,7 @@ import type { PublicLocation } from './api';
 import { API_URL } from './config';
 import type { Dictionary } from './i18n';
 import { Button, Pressable, colors } from './ui';
+import { useTheme } from './theme';
 
 const ViewerContainer = Platform.OS === 'ios' ? SafeAreaView : View;
 
@@ -38,6 +39,7 @@ export const PhotoThumbnail = memo(function PhotoThumbnail({
   unavailable?: string;
   viewerLoaded?: boolean;
 }) {
+  useTheme();
   const container = useRef<ComponentRef<typeof View>>(null);
   const [visible, setVisible] = useState(false);
   const [failedUrl, setFailedUrl] = useState('');
@@ -107,6 +109,7 @@ export const StaffPortfolio = memo(function StaffPortfolio({
   staff: Pick<Staff, 'displayName' | 'portfolio'>;
   t: Dictionary['salon'];
 }) {
+  useTheme();
   const [active, setActive] = useState<number | null>(null);
   const [result, setResult] = useState<{ url: string; loaded: boolean }>();
   const touch = useRef({ x: 0, y: 0 });

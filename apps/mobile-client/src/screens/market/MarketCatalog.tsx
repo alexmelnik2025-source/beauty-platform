@@ -5,7 +5,6 @@ import {
   ActivityIndicator,
   FlatList,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   useWindowDimensions,
@@ -34,6 +33,7 @@ import {
 } from './catalog';
 import { FilterScreen } from './FilterScreen';
 import { Heart, ProductCard, ProductPhoto } from './ProductCard';
+import { themedStyles, useTheme } from '../../theme';
 
 export const initialCatalog = {
   query: '',
@@ -84,6 +84,7 @@ const CatalogCard = memo(function CatalogCard({
   showSalon: boolean;
   actions: { current: Pick<CatalogProps, 'onOpen' | 'onSave' | 'onToggle'> };
 }) {
+  useTheme();
   return (
     <ProductCard
       product={product}
@@ -496,7 +497,7 @@ export function MarketCatalog(props: CatalogProps) {
 // Inside the rows, never a `gap` of the list: when the end of the drawn area falls between two
 // rows, the list finds no row there and draws every product at once.
 const GAP = 18;
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   page: { flex: 1, backgroundColor: colors.card },
   screen: { padding: 16, paddingBottom: 48 },
   row: { gap: 10, paddingTop: GAP },
@@ -596,4 +597,4 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   count: { fontSize: 15, color: colors.muted },
-});
+}));

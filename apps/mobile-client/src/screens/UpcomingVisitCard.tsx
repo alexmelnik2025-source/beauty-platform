@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { ClientAppointment, Locale } from '../api';
 import { formatDay, formatInstant, visitActions, salonAddress } from '../format';
 import { fill, type Dictionary } from '../i18n';
@@ -10,6 +10,7 @@ import { useLargeText } from './useLargeText';
 import type { useVisitChanges } from './visitChanges';
 import { visitCardWords } from './visitCardWords';
 import { clockText } from '../us';
+import { themedStyles } from '../theme';
 
 function displayName(value: unknown) {
   return typeof value === 'string' ? value.trim() : '';
@@ -114,7 +115,7 @@ export function ShareIconButton(props: { label: string; busy: boolean; onPress: 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   when: { fontSize: 19, fontWeight: '700', letterSpacing: -0.3, color: colors.ink },
   what: { fontSize: 15, lineHeight: 21, color: colors.ink },
   salon: { marginTop: 6, fontSize: 15, fontWeight: '600', color: colors.ink },
@@ -168,4 +169,4 @@ const styles = StyleSheet.create({
     borderColor: colors.ink,
     transform: [{ rotate: '45deg' }],
   },
-});
+}));

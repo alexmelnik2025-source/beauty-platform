@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { addDays, todayIn, type Locale } from '../../api';
 import { formatInstant } from '../../format';
 import { basketParts } from '../../locales/basketParts';
 import { colors, Pressable } from '../../ui';
+import { themedStyles } from '../../theme';
 
 /** "сегодня, 16:30", on the salon's clock. */
 export function pickupMoment(at: string, timeZone: string, locale: Locale, now = new Date()) {
@@ -105,7 +106,7 @@ export function BasketFooter(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   time: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -148,4 +149,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   goText: { fontSize: 17, fontWeight: '700', textAlign: 'center', color: colors.card },
-});
+}));

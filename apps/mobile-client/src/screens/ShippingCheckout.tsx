@@ -11,7 +11,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   type TextInput,
   View,
@@ -49,6 +48,7 @@ import { CourierField, FieldPair } from './market/CourierField';
 import { OrderSummary, type CartCheckout } from './market/OrderSummary';
 import { orderFreshMs } from './ShippingOrders';
 import { useProductLock } from './VisitProductsCard';
+import { themedStyles } from '../theme';
 
 type DeliveryAttempt = {
   payload: string;
@@ -611,7 +611,7 @@ export function ShippingCheckout({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   known: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -632,4 +632,4 @@ const styles = StyleSheet.create({
     padding: 12,
     fontSize: 16,
   },
-});
+}));

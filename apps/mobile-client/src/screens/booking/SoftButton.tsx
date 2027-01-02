@@ -1,5 +1,6 @@
-import { StyleSheet, Text } from 'react-native';
+import { Text } from 'react-native';
 import { colors, Pressable } from '../../ui';
+import { themedStyles } from '../../theme';
 
 /** A quiet button inside a card of a visit: grey, or white with a thin border. */
 export function SoftButton(props: {
@@ -39,7 +40,7 @@ export function SoftButton(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   button: {
     // Neighbours in a row keep one height when only one label takes two lines.
     flexGrow: 1,
@@ -65,4 +66,4 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   outlineLabel: { fontSize: 14 },
-});
+}));

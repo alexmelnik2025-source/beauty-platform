@@ -3,7 +3,7 @@ import { useMarketPrice } from '../../clientMarket';
 import { Sizes, Gallery } from './Variants';
 import { OldPrice } from './OldPrice';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, Text, View } from 'react-native';
 import { type ClientApi, type Locale, type ShopOffer, type ShopProduct } from '../../api';
 import { clientLocation } from '../../clientLocation';
 import { distanceText, salonAddress } from '../../format';
@@ -15,6 +15,7 @@ import { marketWords } from '../marketWords';
 import { readAddress } from './addressRead';
 import { adjacentOffer } from './catalog';
 import { Heart, ProductPhoto, productType } from './ProductCard';
+import { themedStyles } from '../../theme';
 
 /** How far a salon is; its time zone says whether to count in miles. */
 type Distance = { km: number; timeZone: string };
@@ -387,7 +388,7 @@ export function MarketProduct(
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   page: { flex: 1, backgroundColor: colors.card },
   hero: {
     width: '100%',
@@ -460,4 +461,4 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   heart: { borderWidth: 1, borderColor: colors.line, borderRadius: 12 },
-});
+}));

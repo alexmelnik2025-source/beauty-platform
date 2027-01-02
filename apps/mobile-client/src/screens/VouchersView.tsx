@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, type TextProps, View } from 'react-native';
+import { Text, type TextProps, View } from 'react-native';
 import {
   ApiError,
   type ClientApi,
@@ -25,6 +25,7 @@ import { WaitingCard, voucherText } from './voucher/GiftCard';
 import { ShareVoucher } from './voucher/ShareVoucher';
 import { WalletProgress } from './WalletProgress';
 import { walletWords } from './walletWords';
+import { themedStyles, useTheme } from '../theme';
 
 /** "Portfel" → "Bony" (owner 26.12.2026): what is left on the client's gift vouchers. */
 export const VouchersView = memo(function VouchersView(props: {
@@ -39,6 +40,7 @@ export const VouchersView = memo(function VouchersView(props: {
   onAdded: (voucher: ClientVoucher) => void;
   onSessionEnded: () => void;
 }) {
+  useTheme();
   const { t, locale } = props;
   const items = Array.isArray(props.items) ? props.items.filter((v) => v?.id) : [];
   const orders = Array.isArray(props.orders)
@@ -76,6 +78,7 @@ const VoucherCard = memo(function VoucherCard({
   t: Dictionary;
   locale: Locale;
 }) {
+  useTheme();
   const large = useLargeText();
   const words = walletWords[locale];
   const active = voucher.status === 'active';
@@ -391,7 +394,7 @@ function AddVoucher({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   waitingTop: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -451,4 +454,4 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontSize: 17,
   },
-});
+}));

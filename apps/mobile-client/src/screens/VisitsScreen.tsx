@@ -27,7 +27,6 @@ import {
   Platform,
   RefreshControl,
   ScrollView,
-  StyleSheet,
   Text,
   View,
 } from 'react-native';
@@ -66,6 +65,7 @@ import { WaitlistOfferCard, type OfferResult } from './WaitlistOfferCard';
 import { waitlistOfferWords } from './waitlistOfferWords';
 import { windowLabel } from '../waitlistOffer';
 import { clockText } from '../us';
+import { themedStyles, useTheme } from '../theme';
 
 type Tab = Scope | 'orders' | 'bonuses' | 'vouchers' | 'favorites';
 
@@ -316,6 +316,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   /** The server no longer accepts the session (signed out elsewhere, or it ended). */
   onSessionEnded: () => void;
 }) {
+  useTheme();
   const { api, t, locale, onSessionEnded, visible = true } = props;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const target = useRef(props.offerEntryId);
@@ -1223,6 +1224,7 @@ export const VisitCard = memo(function VisitCard({
   onOpen: (visit: ClientAppointment) => void;
   onBook: (slug: string, name: string, preset: BookingPreset) => void;
 }) {
+  useTheme();
   const large = useLargeText();
   const statusId = useId();
   const status = visit.awaitingApproval
@@ -1308,7 +1310,7 @@ export const VisitCard = memo(function VisitCard({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   orderGroup: { ...wrapText, fontSize: 15, fontWeight: '600', color: colors.muted, paddingLeft: 2 },
   profileHeader: { gap: 16 },
   identity: {
@@ -1449,4 +1451,4 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   badgeOff: { color: colors.danger, borderColor: colors.dangerBorder },
-});
+}));

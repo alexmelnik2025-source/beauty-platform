@@ -9,16 +9,7 @@ import {
   useState,
   type ComponentRef,
 } from 'react';
-import {
-  Keyboard,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Keyboard, Platform, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { ApiError, type ClientApi, type Locale, type PublicLocation } from '../api';
 import { waitlistWords } from './waitlistWords';
 import { errorText, formFailure, isNetworkError, validationField } from '../errors';
@@ -29,6 +20,7 @@ import { Button, colors, FieldInput, Pressable, switchTouchTarget } from '../ui'
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { savedWaitlistState, type JoinedState } from '../waitlist';
 import { clockText } from '../us';
+import { themedStyles, useTheme } from '../theme';
 
 /** The waiting list's words for the API's refusals (task 50 rules). */
 function waitlistErrorText(error: unknown, t: Dictionary): string {
@@ -61,6 +53,7 @@ const TimeChoice = memo(function TimeChoice(props: {
   change: (time: string) => void;
   clearFeedback: () => void;
 }) {
+  useTheme();
   const [open, setOpen] = useState(false);
   const errorId = useId();
   return (
@@ -506,7 +499,7 @@ export function WaitlistPanel(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   windowRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   windowLabel: { flexGrow: 1, flexBasis: 140 },
   panel: {
@@ -548,4 +541,4 @@ const styles = StyleSheet.create({
   week: { color: colors.muted, fontSize: 12, textTransform: 'capitalize' },
   number: { color: colors.ink, fontSize: 17, fontWeight: '700' },
   onText: { color: colors.card },
-});
+}));

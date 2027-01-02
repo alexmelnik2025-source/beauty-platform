@@ -10,15 +10,7 @@ import {
   type ComponentRef,
   type ComponentPropsWithRef,
 } from 'react';
-import {
-  AccessibilityInfo,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { AccessibilityInfo, Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { ApiError, parseEmail, type ClientApi, type ClientPerson, type Locale } from '../api';
 import { countdown } from '../booking';
 import { parseInstant } from '../format';
@@ -28,6 +20,7 @@ import { LanguageRow } from '../LanguageRow';
 import type { RecentSalon } from '../recent';
 import { RecentSalons } from './RecentSalons';
 import { Button, colors, ErrorText, Heading } from '../ui';
+import { themedStyles, useTheme } from '../theme';
 
 function SignInField({
   error,
@@ -190,6 +183,7 @@ export const SignInForm = memo(function SignInForm(
     booking?: boolean;
   },
 ) {
+  useTheme();
   const { api, t, locale } = props;
   const large = useLargeText();
   const textStyle = [styles.text, large && { lineHeight: undefined }];
@@ -430,7 +424,7 @@ export const SignInForm = memo(function SignInForm(
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   search: {
     gap: 10,
     paddingBottom: 18,
@@ -463,4 +457,4 @@ const styles = StyleSheet.create({
   },
   code: { fontSize: 28, letterSpacing: 8, textAlign: 'center' },
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-});
+}));

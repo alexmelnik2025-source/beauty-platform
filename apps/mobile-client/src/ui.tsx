@@ -1,6 +1,6 @@
 import { KeyboardSafe } from './KeyboardSafe';
 import { wrapText } from './screens/profile/text';
-import { colors } from './theme';
+import { colors, themedStyles } from './theme';
 import {
   Children,
   createContext,
@@ -286,7 +286,7 @@ export function LoadingCards({ label }: { label: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   touchTarget: { minWidth: 44, minHeight: 44 },
   productPhoto: {
     backgroundColor: colors.productSurface,
@@ -339,4 +339,4 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     gap: 4,
   },
-});
+}));

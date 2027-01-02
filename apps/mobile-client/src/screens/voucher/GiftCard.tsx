@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { ClientVoucher, Locale } from '../../api';
 import { formatPrice, parseInstant } from '../../format';
 import { DICTIONARIES, fill } from '../../i18n';
@@ -9,6 +9,7 @@ import { compactVoucherCode } from '../../voucherCode';
 import { wrapText } from '../profile/text';
 import { buyWords } from './buyWords';
 import { usCardWords } from './usCardWords';
+import { themedStyles } from '../../theme';
 
 export function voucherText(value: unknown) {
   return typeof value === 'string' ? value.trim() : '';
@@ -88,7 +89,7 @@ export function WaitingCard(props: { children: ReactNode; centered?: boolean }) 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   card: { backgroundColor: colors.ink, borderRadius: 18, padding: 18, gap: 10 },
   quiet: { ...wrapText, color: colors.silverBorder, fontSize: 14 },
   amount: { ...wrapText, color: colors.card, fontSize: 36, fontWeight: '800' },
@@ -105,4 +106,4 @@ const styles = StyleSheet.create({
     padding: 18,
     gap: 6,
   },
-});
+}));

@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useId, useRef, useState, type ComponentRef } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { ApiError, type ClientApi, type Locale, type VisitReview } from './api';
 import { formFailure, isNetworkError, validationField, type FormFailure } from './errors';
 import { formatInstant } from './format';
@@ -9,6 +9,7 @@ import { reviewFieldError } from './salonReviews';
 import { recentReads } from './shop';
 import { withNetworkTimeout } from './withNetworkTimeout';
 import { Button, colors, FieldInput } from './ui';
+import { themedStyles, useTheme } from './theme';
 
 const visitReviews = recentReads<VisitReview>();
 const saving = new WeakMap<ClientApi, Map<string, Promise<VisitReview>>>();
@@ -48,6 +49,7 @@ export const ReviewCard = memo(function ReviewCard(props: {
   timeZone?: string;
   onSessionEnded?: () => void;
 }) {
+  useTheme();
   const { api, t, locale, visitId, onSessionEnded } = props;
   const r = t.review;
   const [state, setState] = useState<VisitReview | null>(null);
@@ -276,6 +278,7 @@ const RatingPicker = memo(function RatingPicker({
   r: Dictionary['review'];
   chooseRating: (rating: number) => void;
 }) {
+  useTheme();
   const stars = useRef<(ComponentRef<typeof Pressable> | null)[]>([]);
   useEffect(() => {
     if (errorId && !busy) stars.current[(rating || 1) - 1]?.focus();
@@ -322,7 +325,7 @@ const RatingPicker = memo(function RatingPicker({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   box: {
     gap: 10,
     padding: 16,
@@ -374,4 +377,4 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlignVertical: 'top',
   },
-});
+}));

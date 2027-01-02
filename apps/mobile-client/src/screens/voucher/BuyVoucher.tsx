@@ -1,13 +1,5 @@
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
-import {
-  BackHandler,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  type TextInputProps,
-  View,
-} from 'react-native';
+import { BackHandler, Platform, ScrollView, Text, type TextInputProps, View } from 'react-native';
 import {
   ApiError,
   type ClientApi,
@@ -38,6 +30,7 @@ import { useLargeText } from '../useLargeText';
 import { waysToPay, buyWords } from './buyWords';
 import { usCardWords } from './usCardWords';
 import { GiftCard } from './GiftCard';
+import { themedStyles } from '../../theme';
 
 type Step = 'salon' | 'amount' | 'card' | 'pay';
 type SalonRow = Awaited<ReturnType<ClientApi['voucherSalons']>>['items'][number];
@@ -605,7 +598,7 @@ function Row(props: { name: string; value: string; first?: boolean }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, paddingBottom: 48, gap: 16 },
   back: { alignItems: 'flex-start', marginLeft: -8, marginBottom: -12 },
   steps: { flexDirection: 'row', gap: 6 },
@@ -694,4 +687,4 @@ const styles = StyleSheet.create({
   },
   letter: { color: colors.card, fontSize: 20, fontWeight: '700' },
   chevron: { color: colors.muted, fontSize: 22 },
-});
+}));

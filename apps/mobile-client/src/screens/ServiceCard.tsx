@@ -1,7 +1,7 @@
 import { useSingleTap } from './profile/useSingleTap';
 import { useLargeText } from './useLargeText';
 import { memo, useCallback, useId, useLayoutEffect, useRef } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { Locale, PublicLocation } from '../api';
 import { servicePriceText } from '../format';
 import type { Dictionary } from '../i18n';
@@ -9,6 +9,7 @@ import { durationText } from '../salon';
 import { PhotoThumbnail } from '../SalonPhotos';
 import { colors, Pressable } from '../ui';
 import { choiceLabel } from './clientAccessibility';
+import { themedStyles, useTheme } from '../theme';
 
 type Props = {
   service: PublicLocation['services'][number];
@@ -37,6 +38,7 @@ const ServiceRow = memo(function ServiceRow({
   selected,
   onPress,
 }: Props) {
+  useTheme();
   const large = useLargeText();
   const press = useSingleTap(onPress);
   const detailId = useId();
@@ -93,7 +95,7 @@ const ServiceRow = memo(function ServiceRow({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   serviceCard: {
     backgroundColor: colors.card,
     padding: 10,
@@ -113,4 +115,4 @@ const styles = StyleSheet.create({
   actionText: { textAlign: 'center', color: 'white', fontWeight: '700' },
   small: { color: colors.muted, fontSize: 14 },
   body: { color: colors.ink, fontSize: 15, lineHeight: 21 },
-});
+}));

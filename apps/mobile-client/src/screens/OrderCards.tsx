@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { Locale, ShippingOrder } from '../api';
 import { formatInstant, formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
@@ -11,6 +11,7 @@ import { isActive, orderCode, orderStages, orderWords, statusText } from './orde
 import { wrapText } from './profile/text';
 import { carrierName, TrackingAction } from './ShippingOrders';
 import { useLargeText } from './useLargeText';
+import { themedStyles, useTheme } from '../theme';
 
 type OrderProps = {
   order: ShippingOrder;
@@ -74,6 +75,7 @@ const spoken = (parts: (string | null | undefined | false)[]) => parts.filter(Bo
 
 /** The order being prepared or waiting: what to do now, and the code to show. */
 export const CurrentOrder = memo(function CurrentOrder({ order, t, locale, onOpen }: OrderProps) {
+  useTheme();
   const large = useLargeText();
   const surface = useProductSurface();
   const w = orderWords[locale];
@@ -146,6 +148,7 @@ export const CurrentOrder = memo(function CurrentOrder({ order, t, locale, onOpe
 
 /** A finished order: where, when, how it ended and the photos of what was in it. */
 export const PastOrder = memo(function PastOrder({ order, t, locale, onOpen }: OrderProps) {
+  useTheme();
   const surface = useProductSurface();
   const place = order.salonName ?? marketWords[locale].courier;
   const day = orderDay(order, locale);
@@ -189,7 +192,7 @@ export function orderGroups(orders: ShippingOrder[]) {
   return { rows: [...current, ...orders.filter((o) => !isActive(o))], current: current.length };
 }
 
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   current: { backgroundColor: colors.ink, borderRadius: 24, padding: 16, gap: 14 },
   body: { gap: 14 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
@@ -255,4 +258,4 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-});
+}));
