@@ -201,6 +201,7 @@ describe('AU-C3 «Kontrola kasy»', () => {
     const movement = await ctx
       .http()
       .post(`${base}/reports/till-movements`)
+      .set('Idempotency-Key', 'till-check-bank')
       .set(owner.auth)
       .send({ date: DAY, kind: 'out', amountGrosze: 2000, note: 'Bank' })
       .expect(201);

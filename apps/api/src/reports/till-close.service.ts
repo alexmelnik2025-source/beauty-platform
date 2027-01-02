@@ -11,12 +11,19 @@ import { IDEMPOTENCY_KEY } from '../common/idempotency.interceptor';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
 import { isWriteConflict, serializable } from '../common/serializable';
-import type { Location, PaymentMethod, Prisma } from '../generated/prisma/client';
+import type {
+  Location,
+  PaymentMethod,
+  Prisma,
+  TillClose,
+  TillCloseRevision,
+  TillMovement,
+} from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { voucherMoney } from '../vouchers/voucher-money';
 import { PrismaService } from '../prisma/prisma.service';
 import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
-import type { TillCloseResponse } from './reports.responses';
+import type { TillCloseResponse, TillHistoryResponse } from './reports.responses';
 import type { CloseTillInput, TillMovementInput, VisitsCsvQuery } from './reports.schemas';
 import { tillCsv, voucherRefundNote, type TillCsvLine } from './till-csv';
 import { US_GIFT_CARD_WORDS } from '../vouchers/us-gift-card-words';
@@ -146,6 +153,43 @@ export async function otherPaymentsOfDay(
   }).filter((row) => row.visits > 0 || row.vouchers > 0 || row.totalGrosze !== 0);
 }
 
+function movementView(mv: TillMovement) {
+  return {
+    id: mv.id,
+    ...(mv.voucherRefundId ? { voucherRefund: true as const } : {}),
+    ...(mv.tipAppointmentId
+      ? { tipAppointmentId: mv.tipAppointmentId, tipStaffName: mv.tipStaffName ?? '' }
+      : {}),
+    ...(mv.voucherCode ? { voucherCode: mv.voucherCode } : {}),
+    kind: mv.kind,
+    amountGrosze: mv.amountGrosze,
+    note: mv.note,
+    createdByName: mv.createdByName,
+    createdAt: mv.createdAt.toISOString(),
+  };
+}
+
+function countView(row: TillClose | TillCloseRevision) {
+  return {
+    ...(row.fiscalTotalGrosze !== null
+      ? {
+          fiscal: {
+            totalGrosze: row.fiscalTotalGrosze,
+            servicesGrosze: row.fiscalServicesGrosze ?? undefined,
+            productsGrosze: row.fiscalProductsGrosze ?? undefined,
+          },
+        }
+      : {}),
+    countedCashGrosze: row.countedCashGrosze,
+    expectedCashGrosze: row.expectedCashGrosze,
+    differenceGrosze: row.countedCashGrosze - row.expectedCashGrosze,
+    note: row.note,
+    nonCashChecked: row.nonCashChecked,
+    closedByName: row.closedByName,
+    closedAt: row.closedAt.toISOString(),
+  };
+}
+
 const dayNotStarted = (): AppException =>
   new AppException(
     HttpStatus.CONFLICT,
@@ -156,7 +200,7 @@ const dayNotStarted = (): AppException =>
 /**
  * Task 232: "Zamknij kasę" — at the end of a day the owner or a manager types how much cash is
  * in the till; the app puts it beside what the visits of that day paid in cash (task 227)
- * should have brought and shows the difference. Counting again replaces the note. Only for
+ * should have brought and shows the difference. Recounting archives the previous count. Only for
  * those who see the whole salon (owners and the location's managers); a specialist gets 403.
  * Tips are not receipts. Cash payouts and returns already appear in the movements.
  *
@@ -215,6 +259,41 @@ export class TillCloseService {
     return this.view(location, date);
   }
 
+  async history(
+    m: MembershipContext,
+    locationId: string,
+    date: string,
+  ): Promise<TillHistoryResponse> {
+    const location = await this.access.writable(m, locationId);
+    const day = { locationId, date: new Date(date) };
+    // Read the current count and its predecessors from the same snapshot during a recount.
+    const [current, removed] = await this.prisma.$transaction(
+      [
+        this.prisma.tillClose.findUnique({
+          where: { locationId_date: day },
+          include: { revisions: { orderBy: { closedAt: 'asc' } } },
+        }),
+        this.prisma.tillMovement.findMany({
+          where: { ...day, removedAt: { not: null } },
+          orderBy: [{ removedAt: 'asc' }, { id: 'asc' }],
+        }),
+      ],
+      { isolationLevel: 'RepeatableRead' },
+    );
+    const counts = current ? [...current.revisions, current].map(countView) : [];
+    return {
+      date,
+      currency: location.currency,
+      closes: counts.map((after, i) => ({ before: counts[i - 1] ?? null, after })),
+      removedMovements: removed.map((row) => ({
+        before: movementView(row),
+        after: null,
+        removedByName: row.removedByName!,
+        removedAt: row.removedAt!.toISOString(),
+      })),
+    };
+  }
+
   async close(
     m: MembershipContext,
     userId: string,
@@ -230,7 +309,7 @@ export class TillCloseService {
       const current = await tx.location.findUniqueOrThrow({ where: { id: locationId } });
       const date = new Date(input.date);
       const where = { locationId_date: { locationId, date } };
-      const previous = await tx.tillClose.findUnique({ where, select: { closedAt: true } });
+      const previous = await tx.tillClose.findUnique({ where });
       if (
         input.expectedClosedAt !== undefined &&
         input.expectedClosedAt !== (previous?.closedAt.toISOString() ?? null)
@@ -259,6 +338,23 @@ export class TillCloseService {
             }
           : {}),
       };
+      if (previous) {
+        await tx.tillCloseRevision.create({
+          data: {
+            closeId: previous.id,
+            closedAt: previous.closedAt,
+            closedByUserId: previous.closedByUserId,
+            closedByName: previous.closedByName,
+            countedCashGrosze: previous.countedCashGrosze,
+            expectedCashGrosze: previous.expectedCashGrosze,
+            note: previous.note,
+            nonCashChecked: previous.nonCashChecked,
+            fiscalTotalGrosze: previous.fiscalTotalGrosze,
+            fiscalServicesGrosze: previous.fiscalServicesGrosze,
+            fiscalProductsGrosze: previous.fiscalProductsGrosze,
+          },
+        });
+      }
       await tx.tillClose.upsert({
         where,
         create: { locationId, date, ...data },
@@ -274,14 +370,13 @@ export class TillCloseService {
     userId: string,
     locationId: string,
     input: TillMovementInput,
-    /** The Idempotency-Key header of the request, when the client sent one. */
-    key?: string,
+    key: string | undefined,
   ): Promise<TillCloseResponse> {
     const location = await this.access.writable(m, locationId);
     if (input.date > localToday(Date.now(), location.timezone)) {
       throw dayNotStarted();
     }
-    if (key !== undefined && !IDEMPOTENCY_KEY.test(key)) {
+    if (!key || !IDEMPOTENCY_KEY.test(key)) {
       throw new AppException(
         HttpStatus.BAD_REQUEST,
         'VALIDATION_ERROR',
@@ -295,60 +390,61 @@ export class TillCloseService {
       createdByUserId: userId,
       createdByName: await this.userName(userId),
     };
-    if (!key) {
-      await this.prisma.tillMovement.create({ data });
-    } else {
-      // Commit the key and movement together. A replay reads the current state of the drawer,
-      // even if the original movement has since been removed.
-      const scope = `till-movement:${location.id}:${userId}`;
-      const requestHash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
-      await this.settle(async (tx) => {
-        const previous = await tx.idempotencyKey.findUnique({
-          where: { scope_key: { scope, key } },
-        });
-        if (previous && previous.expiresAt.getTime() > Date.now()) {
-          if (previous.requestHash !== requestHash)
-            throw new AppException(
-              HttpStatus.UNPROCESSABLE_ENTITY,
-              'IDEMPOTENCY_KEY_REUSED',
-              'This Idempotency-Key was used for a different request',
-            );
-          return;
-        }
-        if (previous) await tx.idempotencyKey.deleteMany({ where: { id: previous.id } });
-        await tx.idempotencyKey.create({
-          data: {
-            scope,
-            key,
-            requestHash,
-            completed: true,
-            expiresAt: new Date(Date.now() + 24 * 60 * 60_000),
-          },
-        });
-        await tx.tillMovement.create({ data });
+    // Commit the key and movement together. A replay reads the current state of the drawer,
+    // even if the original movement has since been removed.
+    const scope = `till-movement:${location.id}:${userId}`;
+    const requestHash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+    await this.settle(async (tx) => {
+      const previous = await tx.idempotencyKey.findUnique({
+        where: { scope_key: { scope, key } },
       });
-    }
+      if (previous && previous.expiresAt.getTime() > Date.now()) {
+        if (previous.requestHash !== requestHash)
+          throw new AppException(
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            'IDEMPOTENCY_KEY_REUSED',
+            'This Idempotency-Key was used for a different request',
+          );
+        return;
+      }
+      if (previous) await tx.idempotencyKey.deleteMany({ where: { id: previous.id } });
+      await tx.idempotencyKey.create({
+        data: {
+          scope,
+          key,
+          requestHash,
+          completed: true,
+          expiresAt: new Date(Date.now() + 24 * 60 * 60_000),
+        },
+      });
+      await tx.tillMovement.create({ data });
+    });
     return this.view(location, input.date);
   }
 
   /** Task 236: removes a cash movement noted by mistake; answers the till of its day. */
   async removeMovement(
     m: MembershipContext,
+    userId: string,
     locationId: string,
     movementId: string,
   ): Promise<TillCloseResponse> {
     const location = await this.access.writable(m, locationId);
-    // What belongs to a visit or to a gift voucher is undone there, with its other half.
-    const where = {
-      id: movementId,
-      locationId,
-      tipAppointmentId: null,
-      voucherUseId: null,
-      voucherRefundId: null,
-    };
-    const row = await this.prisma.tillMovement.findFirst({ where, select: { date: true } });
-    if (!row || !(await this.prisma.tillMovement.deleteMany({ where })).count)
-      throw notFound('Till movement');
+    const removedByName = await this.userName(userId);
+    const [row] = await this.prisma.tillMovement.updateManyAndReturn({
+      // What belongs to a visit or to a gift voucher is undone there, with its other half.
+      where: {
+        id: movementId,
+        locationId,
+        tipAppointmentId: null,
+        voucherUseId: null,
+        voucherRefundId: null,
+        removedAt: null,
+      },
+      data: { removedAt: new Date(), removedByUserId: userId, removedByName },
+      select: { date: true },
+    });
+    if (!row) throw notFound('Till movement');
     return this.view(location, row.date.toISOString().slice(0, 10));
   }
 
@@ -368,7 +464,7 @@ export class TillCloseService {
       lte: new Date(`${query.to}T00:00:00Z`),
     };
     const [movements, closes] = await Promise.all([
-      this.prisma.tillMovement.findMany({ where: { locationId, date: days } }),
+      this.prisma.tillMovement.findMany({ where: { locationId, date: days, removedAt: null } }),
       this.prisma.tillClose.findMany({ where: { locationId, date: days } }),
     ]);
     const tz = location.timezone;
@@ -456,39 +552,8 @@ export class TillCloseService {
       otherPayments: await otherPaymentsOfDay(this.prisma, location, date),
       cashInGrosze: cash.cashIn,
       cashOutGrosze: cash.cashOut,
-      movements: cash.movements.map((mv) => ({
-        id: mv.id,
-        ...(mv.voucherRefundId ? { voucherRefund: true } : {}),
-        ...(mv.tipAppointmentId
-          ? { tipAppointmentId: mv.tipAppointmentId, tipStaffName: mv.tipStaffName ?? '' }
-          : {}),
-        ...(mv.voucherCode ? { voucherCode: mv.voucherCode } : {}),
-        kind: mv.kind,
-        amountGrosze: mv.amountGrosze,
-        note: mv.note,
-        createdByName: mv.createdByName,
-        createdAt: mv.createdAt.toISOString(),
-      })),
-      close: row
-        ? {
-            ...(row.fiscalTotalGrosze !== null
-              ? {
-                  fiscal: {
-                    totalGrosze: row.fiscalTotalGrosze,
-                    servicesGrosze: row.fiscalServicesGrosze ?? undefined,
-                    productsGrosze: row.fiscalProductsGrosze ?? undefined,
-                  },
-                }
-              : {}),
-            countedCashGrosze: row.countedCashGrosze,
-            expectedCashGrosze: row.expectedCashGrosze,
-            differenceGrosze: row.countedCashGrosze - row.expectedCashGrosze,
-            note: row.note,
-            nonCashChecked: row.nonCashChecked,
-            closedByName: row.closedByName,
-            closedAt: row.closedAt.toISOString(),
-          }
-        : null,
+      movements: cash.movements.map(movementView),
+      close: row ? countView(row) : null,
       unclosedDay,
     };
   }
@@ -513,6 +578,7 @@ export class TillCloseService {
       }),
       this.prisma.tillMovement.findFirst({
         where: {
+          removedAt: null,
           locationId: location.id,
           date: { gte: new Date(`${from}T00:00:00Z`), lt: new Date(`${date}T00:00:00Z`) },
         },
@@ -596,7 +662,7 @@ export class TillCloseService {
       }),
       this.vouchersCash(location, date, db),
       db.tillMovement.findMany({
-        where: { locationId: location.id, date: new Date(`${date}T00:00:00Z`) },
+        where: { removedAt: null, locationId: location.id, date: new Date(`${date}T00:00:00Z`) },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       }),
     ]);

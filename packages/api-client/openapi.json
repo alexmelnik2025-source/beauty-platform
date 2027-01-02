@@ -26769,6 +26769,51 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/till-history": {
+      "get": {
+        "description": "Owners and managers of this location only. Includes the original cashiers, amounts and times.",
+        "operationId": "ReportsController_tillHistory",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-11-07"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TillHistory"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Counts, recounts and removed cash movements for a salon day",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/reports/till-close": {
       "get": {
         "description": "Task 232. Owners and managers of the location only (a specialist gets 403). close is null until the till of that day is counted.",
@@ -26814,7 +26859,7 @@
         ]
       },
       "put": {
-        "description": "Task 232. Owners and managers only. Counting the same day again replaces the note. 409 DAY_NOT_STARTED for a day after today (salon time). Only a note — no payment systems.",
+        "description": "Task 232. Owners and managers only. Recounting keeps the previous count in till-history. 409 DAY_NOT_STARTED for a day after today (salon time). Only a note — no payment systems.",
         "operationId": "ReportsController_closeTill",
         "parameters": [
           {
@@ -26941,6 +26986,15 @@
             "name": "idempotency-key",
             "required": true,
             "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "8–100 letters, digits, - or _. Reuse for retries of the same movement within 24 hours.",
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -62943,6 +62997,267 @@
           "movements",
           "close",
           "unclosedDay"
+        ],
+        "additionalProperties": false
+      },
+      "TillHistory": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "closes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "before": {
+                  "nullable": true,
+                  "type": "object",
+                  "properties": {
+                    "fiscal": {
+                      "type": "object",
+                      "properties": {
+                        "totalGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "servicesGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "productsGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "totalGrosze"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "countedCashGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "The cash counted in the till, in hundredths of the salon currency"
+                    },
+                    "expectedCashGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "What should have been in the till when it was counted, in hundredths of the salon currency"
+                    },
+                    "differenceGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Counted minus expected: below zero — cash is missing, above — too much"
+                    },
+                    "note": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "nonCashChecked": {
+                      "type": "boolean",
+                      "description": "Task 554: \"Sprawdzono z terminalem i kontem\" — the payments not in cash were checked at the close"
+                    },
+                    "closedByName": {
+                      "type": "string"
+                    },
+                    "closedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "countedCashGrosze",
+                    "expectedCashGrosze",
+                    "differenceGrosze",
+                    "note",
+                    "nonCashChecked",
+                    "closedByName",
+                    "closedAt"
+                  ],
+                  "additionalProperties": false
+                },
+                "after": {
+                  "type": "object",
+                  "properties": {
+                    "fiscal": {
+                      "type": "object",
+                      "properties": {
+                        "totalGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "servicesGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "productsGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "totalGrosze"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "countedCashGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "The cash counted in the till, in hundredths of the salon currency"
+                    },
+                    "expectedCashGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "What should have been in the till when it was counted, in hundredths of the salon currency"
+                    },
+                    "differenceGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Counted minus expected: below zero — cash is missing, above — too much"
+                    },
+                    "note": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "nonCashChecked": {
+                      "type": "boolean",
+                      "description": "Task 554: \"Sprawdzono z terminalem i kontem\" — the payments not in cash were checked at the close"
+                    },
+                    "closedByName": {
+                      "type": "string"
+                    },
+                    "closedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "countedCashGrosze",
+                    "expectedCashGrosze",
+                    "differenceGrosze",
+                    "note",
+                    "nonCashChecked",
+                    "closedByName",
+                    "closedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "before",
+                "after"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Oldest first. The first known count has no predecessor."
+          },
+          "removedMovements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "before": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "voucherRefund": {
+                      "description": "Automatic payout of a cancelled gift voucher balance",
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "tipAppointmentId": {
+                      "type": "string"
+                    },
+                    "tipStaffName": {
+                      "type": "string"
+                    },
+                    "voucherCode": {
+                      "description": "USA: the rest of this gift voucher given in cash (\"out\") or put back (\"in\"); it is undone at the voucher, not here",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "in",
+                        "out"
+                      ]
+                    },
+                    "amountGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "The amount put in or taken out, in hundredths of the salon currency"
+                    },
+                    "note": {
+                      "type": "string",
+                      "description": "Why (e.g. \"change for the day\", \"towels\")"
+                    },
+                    "createdByName": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "amountGrosze",
+                    "note",
+                    "createdByName",
+                    "createdAt"
+                  ],
+                  "additionalProperties": false
+                },
+                "after": {
+                  "type": "string",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
+                },
+                "removedByName": {
+                  "type": "string"
+                },
+                "removedAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "before",
+                "after",
+                "removedByName",
+                "removedAt"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Oldest removal first. These movements no longer affect the drawer."
+          }
+        },
+        "required": [
+          "date",
+          "currency",
+          "closes",
+          "removedMovements"
         ],
         "additionalProperties": false
       },

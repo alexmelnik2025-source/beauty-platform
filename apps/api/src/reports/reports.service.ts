@@ -1797,7 +1797,7 @@ export class ReportsService {
     // Task 237: cash put in or taken out on those days (task 236).
     const movements = await this.prisma.tillMovement.groupBy({
       by: ['date', 'kind'],
-      where: { locationId, date: { in: rows.map((r) => r.date) } },
+      where: { locationId, removedAt: null, date: { in: rows.map((r) => r.date) } },
       _sum: { amountGrosze: true },
     });
     const moved = (date: Date, kind: 'in' | 'out') =>

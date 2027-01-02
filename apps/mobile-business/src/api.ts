@@ -3056,11 +3056,11 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     movement: { date: string; kind: 'in' | 'out'; amountGrosze: number; note: string },
-    idempotencyKey?: string,
+    idempotencyKey: string,
   ): Promise<TillClose> {
     return this.withSession(() => {
       const init = this.requestInit('POST', movement, true);
-      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
       return this.receive(
         `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/till-movements`,
         init,

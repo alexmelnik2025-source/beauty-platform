@@ -6175,6 +6175,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/organizations/{orgId}/locations/{locationId}/reports/till-history': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Counts, recounts and removed cash movements for a salon day
+     * @description Owners and managers of this location only. Includes the original cashiers, amounts and times.
+     */
+    get: operations['ReportsController_tillHistory'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/organizations/{orgId}/locations/{locationId}/reports/till-close': {
     parameters: {
       query?: never;
@@ -6189,7 +6209,7 @@ export interface paths {
     get: operations['ReportsController_tillClose'];
     /**
      * "Zamknij kasę": note the cash counted in the till at the end of a day
-     * @description Task 232. Owners and managers only. Counting the same day again replaces the note. 409 DAY_NOT_STARTED for a day after today (salon time). Only a note — no payment systems.
+     * @description Task 232. Owners and managers only. Recounting keeps the previous count in till-history. 409 DAY_NOT_STARTED for a day after today (salon time). Only a note — no payment systems.
      */
     put: operations['ReportsController_closeTill'];
     post?: never;
@@ -16480,6 +16500,76 @@ export interface components {
       } | null;
       /** @description Task 239: the latest earlier day (up to 14 days back) on which the till had cash — visits paid in cash, cash put in or taken out — when its till was not counted; null when it was or there was none */
       unclosedDay: string | null;
+    };
+    TillHistory: {
+      date: string;
+      currency: string;
+      /** @description Oldest first. The first known count has no predecessor. */
+      closes: {
+        before: {
+          fiscal?: {
+            totalGrosze: number;
+            servicesGrosze?: number;
+            productsGrosze?: number;
+          };
+          /** @description The cash counted in the till, in hundredths of the salon currency */
+          countedCashGrosze: number;
+          /** @description What should have been in the till when it was counted, in hundredths of the salon currency */
+          expectedCashGrosze: number;
+          /** @description Counted minus expected: below zero — cash is missing, above — too much */
+          differenceGrosze: number;
+          note: string | null;
+          /** @description Task 554: "Sprawdzono z terminalem i kontem" — the payments not in cash were checked at the close */
+          nonCashChecked: boolean;
+          closedByName: string;
+          closedAt: string;
+        } | null;
+        after: {
+          fiscal?: {
+            totalGrosze: number;
+            servicesGrosze?: number;
+            productsGrosze?: number;
+          };
+          /** @description The cash counted in the till, in hundredths of the salon currency */
+          countedCashGrosze: number;
+          /** @description What should have been in the till when it was counted, in hundredths of the salon currency */
+          expectedCashGrosze: number;
+          /** @description Counted minus expected: below zero — cash is missing, above — too much */
+          differenceGrosze: number;
+          note: string | null;
+          /** @description Task 554: "Sprawdzono z terminalem i kontem" — the payments not in cash were checked at the close */
+          nonCashChecked: boolean;
+          closedByName: string;
+          closedAt: string;
+        };
+      }[];
+      /** @description Oldest removal first. These movements no longer affect the drawer. */
+      removedMovements: {
+        before: {
+          id: string;
+          /**
+           * @description Automatic payout of a cancelled gift voucher balance
+           * @enum {boolean}
+           */
+          voucherRefund?: true;
+          tipAppointmentId?: string;
+          tipStaffName?: string;
+          /** @description USA: the rest of this gift voucher given in cash ("out") or put back ("in"); it is undone at the voucher, not here */
+          voucherCode?: string;
+          /** @enum {string} */
+          kind: 'in' | 'out';
+          /** @description The amount put in or taken out, in hundredths of the salon currency */
+          amountGrosze: number;
+          /** @description Why (e.g. "change for the day", "towels") */
+          note: string;
+          createdByName: string;
+          createdAt: string;
+        };
+        /** @enum {string|null} */
+        after: null;
+        removedByName: string;
+        removedAt: string;
+      }[];
     };
     TimeAlternatives: {
       today: string;
@@ -29875,6 +29965,29 @@ export interface operations {
       };
     };
   };
+  ReportsController_tillHistory: {
+    parameters: {
+      query: {
+        date: unknown;
+      };
+      header?: never;
+      path: {
+        locationId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TillHistory'];
+        };
+      };
+    };
+  };
   ReportsController_tillClose: {
     parameters: {
       query: {
@@ -29940,6 +30053,8 @@ export interface operations {
       query?: never;
       header: {
         'idempotency-key': string;
+        /** @description 8–100 letters, digits, - or _. Reuse for retries of the same movement within 24 hours. */
+        'Idempotency-Key': string;
       };
       path: {
         locationId: string;

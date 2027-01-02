@@ -820,6 +820,73 @@ export const salonReportSchema = responseSchema(
 
 export type SalonReport = z.infer<typeof salonReportSchema>;
 
+const tillMovementView = z.strictObject({
+  id: z.string(),
+  voucherRefund: z
+    .literal(true)
+    .optional()
+    .describe('Automatic payout of a cancelled gift voucher balance'),
+  tipAppointmentId: z.string().optional(),
+  tipStaffName: z.string().optional(),
+  voucherCode: z
+    .string()
+    .optional()
+    .describe(
+      'USA: the rest of this gift voucher given in cash ("out") or put back ("in"); it is undone at the voucher, not here',
+    ),
+  kind: z.enum(['in', 'out']),
+  amountGrosze: money('The amount put in or taken out'),
+  note: z.string().describe('Why (e.g. "change for the day", "towels")'),
+  createdByName: z.string(),
+  createdAt: z.string(),
+});
+
+const tillCountView = z.strictObject({
+  fiscal: z
+    .strictObject({
+      totalGrosze: z.number().int(),
+      servicesGrosze: z.number().int().optional(),
+      productsGrosze: z.number().int().optional(),
+    })
+    .optional(),
+  countedCashGrosze: money('The cash counted in the till'),
+  expectedCashGrosze: money('What should have been in the till when it was counted'),
+  differenceGrosze: z
+    .number()
+    .int()
+    .describe('Counted minus expected: below zero — cash is missing, above — too much'),
+  note: z.string().nullable(),
+  nonCashChecked: z
+    .boolean()
+    .describe(
+      'Task 554: "Sprawdzono z terminalem i kontem" — the payments not in cash were checked at the close',
+    ),
+  closedByName: z.string(),
+  closedAt: z.string(),
+});
+
+export const tillHistorySchema = responseSchema(
+  'TillHistory',
+  z.strictObject({
+    date: z.string(),
+    currency: z.string(),
+    closes: z
+      .array(z.strictObject({ before: tillCountView.nullable(), after: tillCountView }))
+      .describe('Oldest first. The first known count has no predecessor.'),
+    removedMovements: z
+      .array(
+        z.strictObject({
+          before: tillMovementView,
+          after: z.null(),
+          removedByName: z.string(),
+          removedAt: z.string(),
+        }),
+      )
+      .describe('Oldest removal first. These movements no longer affect the drawer.'),
+  }),
+);
+export type TillHistoryResponse = z.infer<typeof tillHistorySchema>;
+
 /** Task 232: the day's till — what the cash visits should have brought and what was counted. */
 export const tillCloseSchema = responseSchema(
   'TillClose',
@@ -883,55 +950,9 @@ export const tillCloseSchema = responseSchema(
     cashInGrosze: money('Task 236: cash put into the till that day'),
     cashOutGrosze: money('Task 236: cash taken out of the till that day'),
     movements: z
-      .array(
-        z.strictObject({
-          id: z.string(),
-          voucherRefund: z
-            .literal(true)
-            .optional()
-            .describe('Automatic payout of a cancelled gift voucher balance'),
-          tipAppointmentId: z.string().optional(),
-          tipStaffName: z.string().optional(),
-          voucherCode: z
-            .string()
-            .optional()
-            .describe(
-              'USA: the rest of this gift voucher given in cash ("out") or put back ("in"); it is undone at the voucher, not here',
-            ),
-          kind: z.enum(['in', 'out']),
-          amountGrosze: money('The amount put in or taken out'),
-          note: z.string().describe('Why (e.g. "change for the day", "towels")'),
-          createdByName: z.string(),
-          createdAt: z.string(),
-        }),
-      )
+      .array(tillMovementView)
       .describe('Task 236: cash put in or taken out that day, oldest first'),
-    close: z
-      .strictObject({
-        fiscal: z
-          .strictObject({
-            totalGrosze: z.number().int(),
-            servicesGrosze: z.number().int().optional(),
-            productsGrosze: z.number().int().optional(),
-          })
-          .optional(),
-        countedCashGrosze: money('The cash counted in the till'),
-        expectedCashGrosze: money('What should have been in the till when it was counted'),
-        differenceGrosze: z
-          .number()
-          .int()
-          .describe('Counted minus expected: below zero — cash is missing, above — too much'),
-        note: z.string().nullable(),
-        nonCashChecked: z
-          .boolean()
-          .describe(
-            'Task 554: "Sprawdzono z terminalem i kontem" — the payments not in cash were checked at the close',
-          ),
-        closedByName: z.string(),
-        closedAt: z.string(),
-      })
-      .nullable()
-      .describe('null — the till of that day was not counted yet'),
+    close: tillCountView.nullable().describe('null — the till of that day was not counted yet'),
     unclosedDay: z
       .string()
       .nullable()

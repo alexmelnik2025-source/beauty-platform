@@ -2593,8 +2593,9 @@ model SalesTaxSetting {
 
 /// Task 232: "Zamknij kasę" — the cash the owner or a manager counted in the till at the end of
 /// a day, beside what the visits paid in cash that day should have brought. One per salon day;
-/// counting again replaces it. Only a note — no payment systems.
+/// recounting archives the previous count. Only a note — no payment systems.
 model TillClose {
+  revisions            TillCloseRevision[]
   fiscalTotalGrosze    Int?     @map("fiscal_total_grosze")
   fiscalServicesGrosze Int?     @map("fiscal_services_grosze")
   fiscalProductsGrosze Int?     @map("fiscal_products_grosze")
@@ -2619,6 +2620,26 @@ model TillClose {
   @@map("till_close")
 }
 
+/// Superseded counts only. The latest one stays in TillClose, including pre-migration counts.
+model TillCloseRevision {
+  closeId              String   @map("close_id") @db.Uuid
+  closedAt             DateTime @map("closed_at") @db.Timestamptz(3)
+  closedByUserId       String?  @map("closed_by_user_id") @db.Uuid
+  closedByName         String   @map("closed_by_name")
+  countedCashGrosze    Int      @map("counted_cash_grosze")
+  expectedCashGrosze   Int      @map("expected_cash_grosze")
+  note                 String?
+  nonCashChecked       Boolean  @map("non_cash_checked")
+  fiscalTotalGrosze    Int?     @map("fiscal_total_grosze")
+  fiscalServicesGrosze Int?     @map("fiscal_services_grosze")
+  fiscalProductsGrosze Int?     @map("fiscal_products_grosze")
+
+  close TillClose @relation(fields: [closeId], references: [id], onDelete: Restrict)
+
+  @@id([closeId, closedAt])
+  @@map("till_close_revision")
+}
+
 enum TillMovementKind {
   /// Cash put into the till (e.g. change at the start of the day).
   in
@@ -2634,6 +2655,9 @@ enum TillMovementKind {
 model TillMovement {
   /// One automatic cash payout for the unused balance of a cancelled gift voucher.
   voucherRefundId String?          @unique @map("voucher_refund_id") @db.Uuid
+  removedAt        DateTime?        @map("removed_at") @db.Timestamptz(3)
+  removedByUserId  String?          @map("removed_by_user_id") @db.Uuid
+  removedByName    String?          @map("removed_by_name")
   tipAppointmentId String?          @map("tip_appointment_id") @db.Uuid
   tipStaffId       String?          @map("tip_staff_id") @db.Uuid
   tipStaffName     String?          @map("tip_staff_name")
