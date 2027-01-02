@@ -78,7 +78,7 @@ export class ShopFeedController {
   @ApiOperation({
     summary: 'Import the ticked rows of a sent file (up to 500 at once)',
     description:
-      'Like the Base import: each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace; on a product already there `false` hides nothing; joined to the card with the same EAN or a new card is made; importing again renews price, stock and code. A file older than a day → 404.',
+      'Like the Base import: each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace; on a product already there `false` hides nothing; joined to the card with the same EAN or a new card is made; importing again renews price and code. Blank or unchanged stock keeps the current count. A file older than a day → 404.',
   })
   @ImportBatch()
   @ApiZodBody(importFeedSchema)

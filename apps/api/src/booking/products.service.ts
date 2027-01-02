@@ -13,7 +13,7 @@ import {
   requireMatchingMarket,
   requireSalonSaleMarket,
 } from '../shop/country-settings';
-import { offerFields } from '../shop/import-fields';
+import { manualBaseStock, offerFields } from '../shop/import-fields';
 import { heldQuantities } from '../shop/put-aside';
 import { instantToLocal, localToday } from '../scheduling/time';
 import { AppointmentsService } from './appointments.service';
@@ -214,7 +214,8 @@ export class ProductsService {
       orderBy: [{ active: 'desc' }, { name: 'asc' }, { id: 'asc' }],
     });
     const seesPurchase = seesPurchasePrice(m);
-    const [vat, sold, held, clientShop] = await Promise.all([
+    const [manualStock, vat, sold, held, clientShop] = await Promise.all([
+      seesPurchase ? manualBaseStock(this.prisma, products) : null,
       // Of the owner's VAT settings only the rate, and only with the purchase prices it belongs to.
       seesPurchase ? vatHistory(this.prisma, locationId) : null,
       this.sold30Days(locationId),
@@ -230,6 +231,9 @@ export class ProductsService {
       ...(clientShop ? {} : { clientShop }),
       products: products.map((p) => ({
         ...toProduct(p, location.shopLowStockAt, seesPurchase, held.get(p.id)),
+        ...(manualStock && p.externalRef?.startsWith('base:')
+          ? { baseStockMode: manualStock.has(p.id) ? ('manual' as const) : ('base' as const) }
+          : {}),
         ...(!clientShop
           ? { canPublishToMarket: false }
           : p.courier !== null
@@ -356,7 +360,7 @@ export class ProductsService {
     userId: string,
     locationId: string,
     productId: string,
-    input: UpdateProductInput,
+    { expectedStockQuantity, baseStockMode, ...input }: UpdateProductInput,
     catalogImport?: { tx: Prisma.TransactionClient },
   ): Promise<ProductResponse> {
     const location = await this.access.writable(m, locationId, 'manageShop');
@@ -367,6 +371,29 @@ export class ProductsService {
         where: { id: productId, locationId, status: 'active' },
       });
       if (!before) throw notFound('Product');
+      if (expectedStockQuantity !== undefined && expectedStockQuantity !== before.stockQuantity)
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'STOCK_CHANGED',
+          'Stock changed while editing',
+          undefined,
+          {
+            changedProducts: [
+              {
+                productId,
+                expectedQuantity: expectedStockQuantity,
+                currentQuantity: before.stockQuantity,
+              },
+            ],
+          },
+        );
+      const fromBase = before.externalRef?.startsWith('base:');
+      if (baseStockMode && !fromBase)
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'NOT_BASE_PRODUCT',
+          'This product is not linked to Base',
+        );
       if (before.courier !== null && input.inMarketplace && !location.marketVerified)
         throw forbidden();
       if (input.inMarketplace) await requireMarketCountry(tx, location.country);
@@ -376,22 +403,36 @@ export class ProductsService {
       if (input.catalogProductId && input.catalogProductId !== before.catalogProductId) {
         await this.cardExists(tx, input.catalogProductId);
       }
-      const result = await tx.product.updateMany({
-        where: { id: productId, locationId, status: 'active' },
-        data:
-          !catalogImport &&
-          before.priceAfterPromotionGrosze !== null &&
-          input.priceGrosze !== undefined &&
-          input.priceGrosze !== before.priceGrosze
-            ? { ...input, priceAfterPromotionGrosze: null, compareAtPriceGrosze: null }
-            : input,
-      });
-      if (result.count !== 1) throw notFound('Product');
-      const after = await tx.product.findUniqueOrThrow({ where: { id: productId } });
+      const after = Object.keys(input).length
+        ? await tx.product.update({
+            where: { id: productId, locationId, status: 'active' },
+            data:
+              !catalogImport &&
+              before.priceAfterPromotionGrosze !== null &&
+              input.priceGrosze !== undefined &&
+              input.priceGrosze !== before.priceGrosze
+                ? { ...input, priceAfterPromotionGrosze: null, compareAtPriceGrosze: null }
+                : input,
+          })
+        : before;
       // IMP1 uses this same writer. Only a salon edit relinquishes import
       // ownership, under the product lock and in the same transaction.
       if (!catalogImport && before.externalRef) {
-        const managed = await offerFields(tx, before, after);
+        const managed = await offerFields(tx, before, after, baseStockMode === 'base');
+        // Legacy clients do not send an expected count. For checked edits
+        // enforce the choice under the lock even if sync was just resumed.
+        if (
+          fromBase &&
+          managed.followedStock &&
+          expectedStockQuantity !== undefined &&
+          before.stockQuantity !== after.stockQuantity &&
+          baseStockMode !== 'manual'
+        )
+          throw new AppException(
+            HttpStatus.CONFLICT,
+            'BASE_STOCK_CONFIRMATION_REQUIRED',
+            'Confirm stopping Base stock updates',
+          );
         await managed.record(
           productId,
           {},

@@ -2481,6 +2481,11 @@ export const en: Dict = {
     stocktakeMissing: '{n} pcs missing',
     stocktakeExtra: '{n} pcs extra',
     stocktakeSave: 'Save the stocktake',
+    manualStockAsk:
+      'Editing stock manually will stop stock updates from Base for this product. Continue?',
+    resumeBaseStock: 'Resume stock updates from Base',
+    resumeBaseStockAsk:
+      'Base will replace the manual count at the next sync. Resume stock updates?',
     stockChanged: 'Stock has changed. Check the quantity before saving again.',
     saleRefreshFailed: 'Sale updated. Stock could not be refreshed.',
     stocktakeSame: 'Nothing has changed — enter how many pieces are on the shelf.',

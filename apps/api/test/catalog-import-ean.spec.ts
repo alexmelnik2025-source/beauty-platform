@@ -907,3 +907,48 @@ it('keeps two Base products with one code apart and renews a linked one with a m
     .expect(200);
   expect((await rows())[0]).toMatchObject({ barcode: item.ean, stockQuantity: 1 });
 });
+
+it('requires confirmation for checked Base corrections and resumes only stock on the next sync', async () => {
+  const { importBase, sync } = await baseSync();
+  await importBase().expect(200);
+  const { id } = await offer();
+  const patch = (data: object) =>
+    ctx
+      .http()
+      .patch(base + '/products/' + id)
+      .set(owner.auth)
+      .send(data);
+  const mode = async () =>
+    (
+      await ctx
+        .http()
+        .get(base + '/products')
+        .set(owner.auth)
+        .expect(200)
+    ).body.products[0].baseStockMode;
+  expect(await mode()).toBe('base');
+  const edit = { stockQuantity: 8, expectedStockQuantity: 10, priceGrosze: 6500 };
+  expect((await patch(edit).expect(409)).body.error.code).toBe('BASE_STOCK_CONFIRMATION_REQUIRED');
+  expect(await offer()).toMatchObject({ stockQuantity: 10, priceGrosze: 9000 });
+  await patch({ ...edit, baseStockMode: 'manual' }).expect(200);
+  expect(await mode()).toBe('manual');
+  await sync(6, 80);
+  expect(await offer()).toMatchObject({ stockQuantity: 8, priceGrosze: 6500 });
+  await patch({ baseStockMode: 'base', stockQuantity: 1 }).expect(400);
+  await patch({ baseStockMode: 'base' }).expect(200);
+  await patch({ baseStockMode: 'base' }).expect(200);
+  expect(await mode()).toBe('base');
+  expect(await offer()).toMatchObject({ stockQuantity: 8 });
+  await sync(5, 70);
+  expect(await offer()).toMatchObject({ stockQuantity: 5, priceGrosze: 6500 });
+  expect(await ctx.prisma.stockMovement.count({ where: { productId: id } })).toBe(3);
+});
+
+it('does not reapply the same catalog count after a movement even if the price changed', async () => {
+  await run([item]);
+  const { id } = await offer();
+  await adjust(id, 'write-off');
+  expect((await run([{ ...item, priceGrosze: 6500 }])).skipped).toEqual([]);
+  expect(await offer()).toMatchObject({ stockQuantity: 9, priceGrosze: 6500 });
+  expect(await ctx.prisma.stockMovement.count({ where: { productId: id } })).toBe(2);
+});

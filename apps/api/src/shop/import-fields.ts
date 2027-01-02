@@ -17,6 +17,7 @@ async function ownedFields<T extends Values>(
   current: T,
   initial: 'all' | 'priceAndStock' | 'none',
   edited?: T,
+  restore?: keyof T & string,
 ) {
   const prior =
     id &&
@@ -28,6 +29,7 @@ async function ownedFields<T extends Values>(
   const previous = prior ? (prior.metadata as Values) : {};
   const allowed = new Set(
     Object.keys(current).filter((key) => {
+      if (key === restore) return true;
       if (edited && edited[key] !== current[key]) return false;
       if (!prior)
         return (
@@ -50,6 +52,8 @@ async function ownedFields<T extends Values>(
   }
   return {
     filter,
+    previous,
+    hasSnapshot: !!prior,
     owns: (key: keyof T) => allowed.has(String(key)),
     async record(
       entityId: string,
@@ -58,6 +62,7 @@ async function ownedFields<T extends Values>(
     ) {
       // Editing another field must not record a stock movement as an import.
       const metadata = filter(edited && prior ? previous : { ...current, ...values });
+      if (restore && !(restore in metadata)) metadata[restore] = current[restore];
       if (prior && isDeepStrictEqual(previous, metadata)) return;
       await tx.auditLog.create({
         data: {
@@ -86,7 +91,26 @@ function offerValues(p?: Product | null) {
   };
 }
 
-export async function offerFields(tx: Tx, p?: Product | null, edited?: Product) {
+// One query for the whole list. Legacy Base offers have no snapshot and
+// still follow Base. A missing key in an existing snapshot means manual stock.
+export async function manualBaseStock(tx: Tx, products: Product[]) {
+  const ids = products.filter((p) => p.externalRef?.startsWith('base:')).map((p) => p.id);
+  if (!ids.length) return new Set<string>();
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM (
+      SELECT DISTINCT ON (entity_id) entity_id AS id, metadata
+      FROM audit_log WHERE action = 'catalog.offer_fields' AND entity_id = ANY(${ids}::uuid[])
+      ORDER BY entity_id, audit_log.id DESC
+    ) latest WHERE NOT (metadata ? 'stockQuantity')`;
+  return new Set(rows.map((r) => r.id));
+}
+
+export async function offerFields(
+  tx: Tx,
+  p?: Product | null,
+  edited?: Product,
+  resumeBaseStock = false,
+) {
   // Before A08 only the source link identifies an imported offer. Never
   // infer permission to replace local descriptions, links or channels.
   const legacy =
@@ -100,9 +124,14 @@ export async function offerFields(tx: Tx, p?: Product | null, edited?: Product) 
     offerValues(p),
     legacy ? 'priceAndStock' : !p?.externalRef && !p?.catalogProductId ? 'all' : 'none',
     edited && offerValues(edited),
+    resumeBaseStock ? 'stockQuantity' : undefined,
   );
   return {
     ...managed,
+    followedStock: !managed.hasSnapshot || 'stockQuantity' in managed.previous,
+    // Compare files against the last imported count, never against live inventory.
+    lastFileStock:
+      typeof managed.previous.stockQuantity === 'number' ? managed.previous.stockQuantity : null,
     // Apply ownership before redirecting the import. The audit snapshot always
     // uses the source field name, even while the public price is discounted.
     forProduct<V extends Values>(values: V) {

@@ -436,6 +436,42 @@ describe('Importing from a file (…/shop/integrations/feed)', () => {
     ).toMatchObject({ name: card.name, description: card.description });
   });
 
+  it('keeps sales across repeated uploads and blank stock, but accepts a new count including zero', async () => {
+    const upload = async (csv: string) => {
+      const preview = await send(csv).expect(201);
+      const url = feedBase + '/' + preview.body.feedId + '/import';
+      await ctx
+        .http()
+        .post(url)
+        .set(owner.auth)
+        .send({ items: [{ key: 'A1' }] })
+        .expect(200);
+      return ctx.prisma.product.findFirstOrThrow({ where: { locationId, externalRef: 'feed:A1' } });
+    };
+    const file = 'SKU,Name,Price,Stock\nA1,Foam,20,10\n';
+    const { id } = await upload(file);
+    await ctx
+      .http()
+      .post(locationBase + '/counter-sales')
+      .set(owner.auth)
+      .set('Idempotency-Key', 'n68-sale')
+      .send({
+        items: [{ productId: id, quantity: 3, available: 10, unitPriceGrosze: 2000 }],
+        paymentMethod: 'cash',
+      })
+      .expect(201);
+    expect(await upload(file)).toMatchObject({ id, stockQuantity: 7 });
+    expect(await upload('SKU,Name,Price,Stock\nA1,Foam,21,\n')).toMatchObject({
+      id,
+      stockQuantity: 7,
+      priceGrosze: 2100,
+    });
+    expect(await upload('SKU,Name,Price\nA1,Foam,22\n')).toMatchObject({ id, stockQuantity: 7 });
+    expect(await upload(file)).toMatchObject({ id, stockQuantity: 7 });
+    expect(await ctx.prisma.stockMovement.count({ where: { productId: id } })).toBe(2);
+    expect(await upload(file.replace(',10', ',0'))).toMatchObject({ id, stockQuantity: 0 });
+  });
+
   it('shows new products only where asked, and never hides an imported one', async () => {
     const res = await send(CSV).expect(201);
     const seen = async (inSalonShop: boolean, online: boolean) => {
