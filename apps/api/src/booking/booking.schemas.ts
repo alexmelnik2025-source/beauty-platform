@@ -201,6 +201,12 @@ export const createAppointmentSchema = z
     paid: z.boolean().default(false),
     /** Task 227: with paid, how the client paid (optional). */
     paymentMethod: paymentMethodSchema.optional(),
+    /** With paid: the sum on the screen, sales tax in the USA included. Another one → 409. */
+    dueGrosze: z.number().int().min(0).optional(),
+  })
+  .refine((v) => v.dueGrosze === undefined || v.paid, {
+    message: 'dueGrosze is only for a paid visit',
+    path: ['dueGrosze'],
   })
   .refine((v) => [v.customerId, v.customer, v.waitlistEntryId].filter(Boolean).length === 1, {
     message: 'give either customerId or customer',

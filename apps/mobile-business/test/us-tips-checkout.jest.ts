@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { act, createElement, Fragment, type ReactNode, useLayoutEffect } from 'react';
 import { BusinessApi, type AppointmentDetail } from '../src/api';
 import { visitMoney, type Settlement } from '../src/checkout';
@@ -187,4 +187,53 @@ it('leaves the buttons of a salon outside the USA as they were', async () => {
   expect(control('0%')['aria-pressed']).toBe(true);
   for (const tip of tips) expect(() => control(tip)).toThrow();
   expect(DICTIONARIES.en.checkout.noRevenue).toBe('Tip (not revenue)');
+});
+
+describe('sales tax', () => {
+  const salesTax = {
+    servicePercent: 0,
+    productPercent: 8.25,
+    serviceTaxGrosze: 0,
+    productTaxGrosze: 198,
+  };
+
+  it('is added before the tip: 50 + 24 + 1.98 + 13.32 = 89.30', async () => {
+    const { render, onPay } = checkout('America/New_York', { salesTax });
+    await render();
+    await press(tips[1]!);
+    await press(cash);
+    expect([...controls].map((c) => c.children)).toContain('Sales tax on products 8.25%');
+    await press(payLabel(8930));
+    expect(onPay.mock.calls[0]![0].dueGrosze).toBe(7598);
+    expect(paid(onPay)).toMatchObject({ tipGrosze: 1332, totalGrosze: 8930 });
+  });
+
+  it('is told apart from the tip when the server only marks the visit as paid', async () => {
+    const { render, onPay } = checkout('America/New_York', {
+      salesTax: { ...salesTax, servicePercent: 8.875, serviceTaxGrosze: 444 },
+    });
+    await render();
+    await press(tips[2]!);
+    await press(t.visit.paymentMethods.transfer);
+    await press(payLabel(7400 + 444 + 198 + 1480));
+    expect(onPay.mock.calls[0]![0]).toEqual({
+      dueGrosze: 8042,
+      taxedDueGrosze: 8042,
+      method: 'transfer',
+      tipGrosze: 1480,
+    });
+  });
+
+  it('is not taken on what bonuses pay for, the service first', async () => {
+    const { render } = checkout('America/New_York', {
+      salesTax: { ...salesTax, servicePercent: 10, serviceTaxGrosze: 500 },
+      availableBonusGrosze: 6000,
+    });
+    await render();
+    await press(t.visit.paymentMethods.bonusy);
+    // 74.00 - 60.00 leaves 14.00 of the products: 1.16 of tax.
+    await press(t.visit.paymentMethods.card);
+    const last = [...controls].filter((c) => c.label === payLabel(1516));
+    expect(last).toHaveLength(1);
+  });
 });

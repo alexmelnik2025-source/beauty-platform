@@ -7725,6 +7725,11 @@
                       "transfer",
                       "other"
                     ]
+                  },
+                  "dueGrosze": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
@@ -8198,7 +8203,8 @@
                       "totalGrosze": {
                         "type": "integer",
                         "minimum": 0,
-                        "maximum": 9007199254740991
+                        "maximum": 9007199254740991,
+                        "description": "Everything the client pays now, with the tip and, in the USA, the sales tax. Another sum on the server → 409 VERSION_CONFLICT and nothing is taken"
                       }
                     },
                     "required": [
@@ -8240,6 +8246,12 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "dueGrosze": {
+                    "description": "Without `checkout`: what the screen said is left to pay — services and products after discounts, minus vouchers and bonuses, plus the sales tax in the USA; no tip. Another sum on the server → 409 VERSION_CONFLICT and nothing is saved. Ignored on a visit already paid",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
@@ -11895,6 +11907,12 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "totalGrosze": {
+                    "description": "What the screen said the client pays, with the sales tax in the USA. Another sum on the server → 409 PRICE_CHANGED and nothing is sold. Not for products put on the bill of a visit",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   }
                 },
                 "required": [
@@ -18885,6 +18903,12 @@
                       "status": {
                         "type": "string",
                         "const": "delivered"
+                      },
+                      "totalGrosze": {
+                        "description": "Of an order collected at the salon: what the screen said the client pays, with the sales tax in the USA. Another sum on the server → 409 PRICE_CHANGED and nothing is handed over",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
                       }
                     },
                     "required": [
@@ -23564,7 +23588,7 @@
         ]
       },
       "put": {
-        "description": "Owners only (403 otherwise). A VAT payer needs both rates; percents have at most one decimal place. A field left out (or a null rate) stays as it was. The change applies from today in the salon's time and the last one of a day wins; the VAT answer of the first day also covers all earlier days, a commission base never does.",
+        "description": "Owners only (403 otherwise). A VAT payer needs both rates; percents have at most one decimal place. A field left out (or a null rate) stays as it was. The change applies from today in the salon's time and the last one of a day wins; the VAT answer of the first day also covers all earlier days, a commission base never does. A salon in the USA has sales tax instead: 409 TAX_NOT_IN_COUNTRY.",
         "operationId": "ReportsController_setVatSettings",
         "parameters": [
           {
@@ -23651,6 +23675,107 @@
           }
         ],
         "summary": "Set VAT and what the percents of specialists are counted from",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/sales-tax-settings": {
+      "get": {
+        "description": "Owners only (403 otherwise). A salon in another country has VAT instead: 409 TAX_NOT_IN_COUNTRY.",
+        "operationId": "ReportsController_salesTaxSettings",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesTaxSettings"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Sales tax of a salon in the USA",
+        "tags": [
+          "reports"
+        ]
+      },
+      "put": {
+        "description": "Owners only (403 otherwise). Both rates are added on top of the prices when a visit or a sale is paid. The change applies from today in the salon's time and the last one of a day wins; visits of earlier days and everything already paid keep their amounts. Another country: 409 TAX_NOT_IN_COUNTRY.",
+        "operationId": "ReportsController_setSalesTaxSettings",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "servicePercent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 20,
+                    "description": "0–20, at most three decimal places; 0 = services not taxed"
+                  },
+                  "productPercent": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 20,
+                    "description": "The same for products"
+                  }
+                },
+                "required": [
+                  "servicePercent",
+                  "productPercent"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesTaxSettings"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set the sales tax of a salon in the USA",
         "tags": [
           "reports"
         ]
@@ -26494,6 +26619,39 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "salesTax": {
+            "description": "Only for a salon in the USA, on top of every other amount here: left out elsewhere. Of a paid visit what was taken. Before the payment what the bill as it is now would have; with services or a discount added at checkout count it again: (services after discounts and bonuses) × servicePercent and products × productPercent, each rounded once, half up. Vouchers and the tip do not change it",
+            "type": "object",
+            "properties": {
+              "servicePercent": {
+                "type": "number",
+                "description": "The rate on services in percent, up to three decimals (8.875); 0 = not taxed"
+              },
+              "productPercent": {
+                "type": "number",
+                "description": "The rate on products in percent, up to three decimals (8.875); 0 = not taxed"
+              },
+              "serviceTaxGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Tax on the services, in hundredths of the salon currency"
+              },
+              "productTaxGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Tax on the products, in hundredths of the salon currency"
+              }
+            },
+            "required": [
+              "servicePercent",
+              "productPercent",
+              "serviceTaxGrosze",
+              "productTaxGrosze"
+            ],
+            "additionalProperties": false
+          },
           "availableBonusGrosze": {
             "description": "Amount this visit can pay now from the client’s balance in this salon, in hundredths of its currency",
             "type": "integer",
@@ -27823,6 +27981,13 @@
                   "priceGrosze"
                 ],
                 "additionalProperties": false
+              },
+              "plusTax": {
+                "description": "Of an upcoming visit in the USA: sales tax will be added on top of the price when paying (\"plus tax\")",
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
               },
               "staff": {
                 "type": "object",
@@ -29624,6 +29789,13 @@
             ],
             "additionalProperties": false
           },
+          "plusTax": {
+            "description": "Of an upcoming visit in the USA: sales tax will be added on top of the price when paying (\"plus tax\")",
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
           "staff": {
             "type": "object",
             "properties": {
@@ -29928,6 +30100,109 @@
             ],
             "additionalProperties": false
           },
+          "receipt": {
+            "description": "Only from a salon in the USA, of a completed and paid visit (not in lists)",
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "quantity": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "amountGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Quantity × price, before discounts"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "quantity",
+                    "amountGrosze"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Services, then products"
+              },
+              "discountGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Discounts; 0 = none"
+              },
+              "bonusGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Paid with salon bonuses; 0 = none"
+              },
+              "subtotalGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Items − discounts − bonuses, without tax"
+              },
+              "servicePercent": {
+                "type": "number",
+                "description": "The rate on services in percent, up to three decimals (8.875); 0 = not taxed"
+              },
+              "productPercent": {
+                "type": "number",
+                "description": "The rate on products in percent, up to three decimals (8.875); 0 = not taxed"
+              },
+              "serviceTaxGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Tax on the services, in hundredths of the salon currency"
+              },
+              "productTaxGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Tax on the products, in hundredths of the salon currency"
+              },
+              "tipGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "totalGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Subtotal + sales tax + tip, also with vouchers"
+              },
+              "method": {
+                "nullable": true,
+                "description": "cash, card, blik, transfer, other, mixed or voucher; null = not said",
+                "type": "string"
+              }
+            },
+            "required": [
+              "items",
+              "discountGrosze",
+              "bonusGrosze",
+              "subtotalGrosze",
+              "servicePercent",
+              "productPercent",
+              "serviceTaxGrosze",
+              "productTaxGrosze",
+              "tipGrosze",
+              "totalGrosze",
+              "method"
+            ],
+            "additionalProperties": false
+          },
           "canRate": {
             "type": "boolean",
             "description": "«Oceń» in «Historia»: the visit can be reviewed now (the salon collects reviews, it took place at most 30 days ago) and has no review yet"
@@ -30068,6 +30343,13 @@
                     "priceGrosze"
                   ],
                   "additionalProperties": false
+                },
+                "plusTax": {
+                  "description": "Of an upcoming visit in the USA: sales tax will be added on top of the price when paying (\"plus tax\")",
+                  "type": "boolean",
+                  "enum": [
+                    true
+                  ]
                 },
                 "staff": {
                   "type": "object",
@@ -30370,6 +30652,109 @@
                     "bonusGrosze",
                     "earnedBonusGrosze",
                     "vouchers"
+                  ],
+                  "additionalProperties": false
+                },
+                "receipt": {
+                  "description": "Only from a salon in the USA, of a completed and paid visit (not in lists)",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "amountGrosze": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Quantity × price, before discounts"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "quantity",
+                          "amountGrosze"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Services, then products"
+                    },
+                    "discountGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Discounts; 0 = none"
+                    },
+                    "bonusGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Paid with salon bonuses; 0 = none"
+                    },
+                    "subtotalGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Items − discounts − bonuses, without tax"
+                    },
+                    "servicePercent": {
+                      "type": "number",
+                      "description": "The rate on services in percent, up to three decimals (8.875); 0 = not taxed"
+                    },
+                    "productPercent": {
+                      "type": "number",
+                      "description": "The rate on products in percent, up to three decimals (8.875); 0 = not taxed"
+                    },
+                    "serviceTaxGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Tax on the services, in hundredths of the salon currency"
+                    },
+                    "productTaxGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Tax on the products, in hundredths of the salon currency"
+                    },
+                    "tipGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "totalGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Subtotal + sales tax + tip, also with vouchers"
+                    },
+                    "method": {
+                      "nullable": true,
+                      "description": "cash, card, blik, transfer, other, mixed or voucher; null = not said",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "discountGrosze",
+                    "bonusGrosze",
+                    "subtotalGrosze",
+                    "servicePercent",
+                    "productPercent",
+                    "serviceTaxGrosze",
+                    "productTaxGrosze",
+                    "tipGrosze",
+                    "totalGrosze",
+                    "method"
                   ],
                   "additionalProperties": false
                 },
@@ -32649,6 +33034,34 @@
                           "additionalProperties": false
                         }
                       },
+                      "salesTax": {
+                        "description": "Only for an order collected at a salon in the USA: the tax taken when it was handed over, before that what it would be today. `totalGrosze` of the order is without it",
+                        "type": "object",
+                        "properties": {
+                          "percent": {
+                            "type": "number",
+                            "description": "The rate on products in percent, up to three decimals (8.875); 0 = not taxed"
+                          },
+                          "taxGrosze": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Sales tax, added on top, in hundredths of the salon currency"
+                          },
+                          "totalGrosze": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "What the client pays: the products with the tax, in hundredths of the salon currency"
+                          }
+                        },
+                        "required": [
+                          "percent",
+                          "taxGrosze",
+                          "totalGrosze"
+                        ],
+                        "additionalProperties": false
+                      },
                       "seller": {
                         "nullable": true,
                         "description": "null = unknown, or several sellers in an older order",
@@ -34135,6 +34548,10 @@
       "CounterProducts": {
         "type": "object",
         "properties": {
+          "salesTaxPercent": {
+            "description": "Only in the USA: added on top of the whole sale and rounded once, half up, to a cent. 0 = not taxed",
+            "type": "number"
+          },
           "products": {
             "type": "array",
             "items": {
@@ -34203,7 +34620,13 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "Total, in grosze"
+            "description": "What the client pays, with the sales tax in the USA, in grosze"
+          },
+          "salesTaxGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Sales tax in totalGrosze; left out when there is none, in grosze"
           },
           "paymentMethod": {
             "nullable": true,
@@ -36092,6 +36515,12 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
             "description": "Courier delivery collected with orders, outside revenue, in hundredths of the salon currency"
+          },
+          "salesTaxGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Only for the whole salon in the USA: sales tax collected that day, in no other sum here, in hundredths of the salon currency"
           }
         },
         "required": [
@@ -36206,6 +36635,12 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
             "description": "Products in the revenue, in hundredths of the salon currency"
+          },
+          "salesTaxGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Only for the whole salon in the USA: sales tax collected that day, in no other sum here, in hundredths of the salon currency"
           },
           "commissionGrosze": {
             "type": "integer",
@@ -36436,7 +36871,7 @@
                         "type": "integer",
                         "minimum": -9007199254740991,
                         "maximum": 9007199254740991,
-                        "description": "What it brought here; of an unpaid visit what is still due, in hundredths of the salon currency"
+                        "description": "What it brought here; of an unpaid visit what is still due, with the sales tax in the USA, in hundredths of the salon currency"
                       },
                       "methods": {
                         "type": "array",
@@ -36658,7 +37093,7 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991,
-                      "description": "What it brought here; of an unpaid visit what is still due, in hundredths of the salon currency"
+                      "description": "What it brought here; of an unpaid visit what is still due, with the sales tax in the USA, in hundredths of the salon currency"
                     },
                     "methods": {
                       "type": "array",
@@ -37235,6 +37670,12 @@
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991,
                 "description": "Courier delivery collected with orders, outside revenue, in hundredths of the salon currency"
+              },
+              "salesTaxGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Only for the whole salon in the USA: sales tax collected that day, in no other sum here, in hundredths of the salon currency"
               }
             },
             "required": [
@@ -37292,6 +37733,12 @@
             "maximum": 9007199254740991,
             "description": "All the sales below, in grosze"
           },
+          "salesTaxGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Sales tax (USA) in totalGrosze; left out when there is none, in grosze"
+          },
           "sales": {
             "type": "array",
             "items": {
@@ -37347,6 +37794,12 @@
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
                   "description": "Total; an order includes its delivery, in grosze"
+                },
+                "salesTaxGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Sales tax in totalGrosze; left out when there is none, in grosze"
                 },
                 "paymentMethod": {
                   "type": "string",
@@ -37421,6 +37874,12 @@
             "maximum": 9007199254740991
           },
           "productsGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "salesTaxGrosze": {
+            "description": "Sales tax (USA) received with servicesGrosze and productsGrosze, not in them; left out when there was none",
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
@@ -37575,6 +38034,12 @@
                         "maximum": 9007199254740991
                       },
                       "voucherGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "taxGrosze": {
+                        "description": "Sales tax of the bill (USA), on top of amountGrosze; of an unpaid visit what it will be. The part left to pay is in dueGrosze. Left out when there is none",
                         "type": "integer",
                         "minimum": -9007199254740991,
                         "maximum": 9007199254740991
@@ -37792,6 +38257,12 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
             "description": "Products without commission attribution, with the shop orders handed over that day; location summary only, in hundredths of the salon currency"
+          },
+          "salesTaxGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Only for the whole salon in the USA: sales tax collected that day, in no other sum here, in hundredths of the salon currency"
           },
           "ownerShareGrosze": {
             "nullable": true,
@@ -45168,6 +45639,34 @@
                         "additionalProperties": false
                       }
                     },
+                    "salesTax": {
+                      "description": "Only for an order collected at a salon in the USA: the tax taken when it was handed over, before that what it would be today. `totalGrosze` of the order is without it",
+                      "type": "object",
+                      "properties": {
+                        "percent": {
+                          "type": "number",
+                          "description": "The rate on products in percent, up to three decimals (8.875); 0 = not taxed"
+                        },
+                        "taxGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Sales tax, added on top, in hundredths of the salon currency"
+                        },
+                        "totalGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "What the client pays: the products with the tax, in hundredths of the salon currency"
+                        }
+                      },
+                      "required": [
+                        "percent",
+                        "taxGrosze",
+                        "totalGrosze"
+                      ],
+                      "additionalProperties": false
+                    },
                     "seller": {
                       "nullable": true,
                       "description": "null = unknown, or several sellers in an older order",
@@ -46298,6 +46797,13 @@
             ],
             "additionalProperties": false
           },
+          "plusTax": {
+            "description": "Of an upcoming visit in the USA: sales tax will be added on top of the price when paying (\"plus tax\")",
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
           "staff": {
             "type": "object",
             "properties": {
@@ -46644,6 +47150,23 @@
           "currency": {
             "type": "string",
             "description": "ISO 4217; prices are in hundredths of it"
+          },
+          "plusTax": {
+            "description": "Only for a salon in the USA that adds sales tax on top of its prices: \"plus tax\" beside them",
+            "type": "object",
+            "properties": {
+              "services": {
+                "type": "boolean"
+              },
+              "products": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "services",
+              "products"
+            ],
+            "additionalProperties": false
           },
           "defaultLocale": {
             "type": "string"
@@ -48397,6 +48920,29 @@
         ],
         "additionalProperties": false
       },
+      "SalesTaxSettings": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "description": "false until the owner has saved the rates once"
+          },
+          "servicePercent": {
+            "type": "number",
+            "description": "Added on top of services; 0 until set"
+          },
+          "productPercent": {
+            "type": "number",
+            "description": "Added on top of products; 0 until set"
+          }
+        },
+        "required": [
+          "configured",
+          "servicePercent",
+          "productPercent"
+        ],
+        "additionalProperties": false
+      },
       "SalonProfileSteps": {
         "type": "object",
         "properties": {
@@ -48850,6 +49396,36 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
             "description": "Courier collections for delivered orders, including shipping, in hundredths of the salon currency"
+          },
+          "salesTax": {
+            "type": "object",
+            "properties": {
+              "servicesGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "On services, in hundredths of the salon currency"
+              },
+              "productsGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "On products, in hundredths of the salon currency"
+              },
+              "totalGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Together, in hundredths of the salon currency"
+              }
+            },
+            "required": [
+              "servicesGrosze",
+              "productsGrosze",
+              "totalGrosze"
+            ],
+            "additionalProperties": false,
+            "description": "Only for a salon in the USA: sales tax collected, also with gift vouchers. The state’s money: in no revenue, average, commission or bonus"
           },
           "counterSales": {
             "description": "Products sold without a visit or an order; left out when there were none",
@@ -52141,6 +52717,34 @@
               ],
               "additionalProperties": false
             }
+          },
+          "salesTax": {
+            "description": "Only for an order collected at a salon in the USA: the tax taken when it was handed over, before that what it would be today. `totalGrosze` of the order is without it",
+            "type": "object",
+            "properties": {
+              "percent": {
+                "type": "number",
+                "description": "The rate on products in percent, up to three decimals (8.875); 0 = not taxed"
+              },
+              "taxGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Sales tax, added on top, in hundredths of the salon currency"
+              },
+              "totalGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "What the client pays: the products with the tax, in hundredths of the salon currency"
+              }
+            },
+            "required": [
+              "percent",
+              "taxGrosze",
+              "totalGrosze"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -52323,6 +52927,34 @@
                     ],
                     "additionalProperties": false
                   }
+                },
+                "salesTax": {
+                  "description": "Only for an order collected at a salon in the USA: the tax taken when it was handed over, before that what it would be today. `totalGrosze` of the order is without it",
+                  "type": "object",
+                  "properties": {
+                    "percent": {
+                      "type": "number",
+                      "description": "The rate on products in percent, up to three decimals (8.875); 0 = not taxed"
+                    },
+                    "taxGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Sales tax, added on top, in hundredths of the salon currency"
+                    },
+                    "totalGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "What the client pays: the products with the tax, in hundredths of the salon currency"
+                    }
+                  },
+                  "required": [
+                    "percent",
+                    "taxGrosze",
+                    "totalGrosze"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -54176,6 +54808,12 @@
             "maximum": 9007199254740991,
             "description": "What the visits of the day paid in cash brought in cash (task 546: without what was paid with gift vouchers; task 615: with the products sold at them), plus counter sales paid in cash, in hundredths of the salon currency"
           },
+          "salesTaxCashGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Sales tax (USA) taken in cash: the part of visitsCashGrosze that is neither services nor products, in hundredths of the salon currency"
+          },
           "counterSalesCashGrosze": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -54249,6 +54887,12 @@
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
                   "description": "Collected by couriers, including shipping, in hundredths of the salon currency"
+                },
+                "salesTaxGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Sales tax (USA) paid this way; in totalGrosze, and in visitsGrosze what came from the visits, in hundredths of the salon currency"
                 },
                 "vouchers": {
                   "type": "integer",
@@ -55432,6 +56076,13 @@
         "properties": {
           "currency": {
             "type": "string"
+          },
+          "plusTax": {
+            "description": "Salon in the USA, products not paid for yet: sales tax will be added to them when paying (\"plus tax\")",
+            "type": "boolean",
+            "enum": [
+              true
+            ]
           },
           "canChange": {
             "type": "boolean",

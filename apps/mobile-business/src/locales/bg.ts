@@ -2379,6 +2379,7 @@ export const bg: Dictionary = {
       'staff.commission_set': 'Променена комисиона на специалист',
       'location.vat_set': 'Променени настройки за ДДС и комисиони',
       'loyalty.bonus_rules.replaced': 'Променени правила за бонуси',
+      'location.sales_tax_set': 'Променен данък върху продажбите',
       'service.reordered': 'Променен ред на услугите',
       'service_category.reordered': 'Променен ред на категориите услуги',
       'staff.languages_changed': 'Променени езици на специалист',

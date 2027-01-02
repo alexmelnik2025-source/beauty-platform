@@ -111,6 +111,7 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
       select: {
         id: true,
         organizationId: true,
+        country: true,
         timezone: true,
         staffAlertSettings: true,
         settlementMode: true,
@@ -138,7 +139,10 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
     return made;
   }
 
-  private async settlementReminders(location: SalonLocation & SettlementRules, now: Date) {
+  private async settlementReminders(
+    location: SalonLocation & SettlementRules & { country: string },
+    now: Date,
+  ) {
     const { id: locationId, organizationId, timezone } = location;
     const local = instantToLocal(+now, timezone);
     const morning = this.dueDay(timezone, now, 8 * 60, EVERY_MS / 60000);

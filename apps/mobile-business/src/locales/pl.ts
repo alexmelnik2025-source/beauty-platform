@@ -2369,6 +2369,7 @@ export const pl = {
       'staff.commission_set': 'Zmieniono prowizję specjalisty',
       'location.vat_set': 'Zmieniono ustawienia VAT i procentów',
       'loyalty.bonus_rules.replaced': 'Zmieniono zasady naliczania bonusów',
+      'location.sales_tax_set': 'Zmieniono podatek od sprzedaży',
       'service.reordered': 'Zmieniono kolejność usług',
       'service_category.reordered': 'Zmieniono kolejność kategorii usług',
       'staff.languages_changed': 'Zmieniono języki specjalisty',

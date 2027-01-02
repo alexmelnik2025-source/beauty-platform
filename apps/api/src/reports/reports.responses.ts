@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { paymentMethodSchema } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
 import { commissionBaseSchema } from '../common/system.responses';
+import { salesTaxCollectedSchema } from './sales-tax';
 
 const money = (what: string) =>
   z.number().int().describe(`${what}, in hundredths of the salon currency`);
@@ -104,6 +105,7 @@ export const salonReportSchema = responseSchema(
     cashOnDeliveryGrosze: money(
       'Courier collections for delivered orders, including shipping',
     ).optional(),
+    salesTax: salesTaxCollectedSchema.optional(),
     counterSales: z
       .strictObject({
         sales: z.number().int(),
@@ -812,6 +814,9 @@ export const tillCloseSchema = responseSchema(
     visitsCashGrosze: money(
       'What the visits of the day paid in cash brought in cash (task 546: without what was paid with gift vouchers; task 615: with the products sold at them), plus counter sales paid in cash',
     ),
+    salesTaxCashGrosze: money(
+      'Sales tax (USA) taken in cash: the part of visitsCashGrosze that is neither services nor products',
+    ).optional(),
     counterSalesCashGrosze: money(
       'The part of visitsCashGrosze and visitsProductsGrosze sold over the counter',
     ).optional(),
@@ -842,6 +847,9 @@ export const tillCloseSchema = responseSchema(
             'Sold over the counter; in productsGrosze and totalGrosze, not in visitsGrosze',
           ).optional(),
           cashOnDeliveryGrosze: money('Collected by couriers, including shipping').optional(),
+          salesTaxGrosze: money(
+            'Sales tax (USA) paid this way; in totalGrosze, and in visitsGrosze what came from the visits',
+          ).optional(),
           vouchers: z.number().int().describe('Gift vouchers sold that day paid this way'),
           vouchersGrosze: money('What those vouchers brought (not cancelled)'),
           totalGrosze: money('Visits plus vouchers'),
@@ -983,6 +991,9 @@ export const daySummarySchema = responseSchema(
     unassignedProductsGrosze: money(
       'Products without commission attribution, with the shop orders handed over that day; location summary only',
     ).optional(),
+    salesTaxGrosze: money(
+      'Only for the whole salon in the USA: sales tax collected that day, in no other sum here',
+    ).optional(),
     ownerShareGrosze: money(
       'RP (08.12): "Zostaje w salonie" = services after discounts + products − commissions on services and products (tips are the specialists\')',
     )
@@ -1104,6 +1115,9 @@ export const dayNetSchema = responseSchema(
     tipsGrosze: money("Tips: wholly the specialists', outside revenue"),
     vouchersSoldGrosze: money('Gift vouchers sold that day, outside revenue'),
     deliveryFeesGrosze: money('Courier delivery collected with orders, outside revenue'),
+    salesTaxGrosze: money(
+      'Only for the whole salon in the USA: sales tax collected that day, in no other sum here',
+    ).optional(),
   }),
 );
 export type DayNet = z.infer<typeof dayNetSchema>;
@@ -1129,7 +1143,9 @@ const dayRow = z.strictObject({
   time: z.string().describe('Salon time'),
   customer: z.string().nullable(),
   items: z.array(z.strictObject({ name: z.string(), quantity: z.number().int() })),
-  amountGrosze: money('What it brought here; of an unpaid visit what is still due'),
+  amountGrosze: money(
+    'What it brought here; of an unpaid visit what is still due, with the sales tax in the USA',
+  ),
   methods: z.array(tenderMethod),
   note: z.string().nullable().describe('What the staff noted about the payment of their visit'),
   paid: z.boolean().describe('false = the visit is over and not paid: it is in no amount'),
@@ -1154,6 +1170,9 @@ export const dayReportSchema = responseSchema(
     payments: partOfDay.payments,
     servicesGrosze: money('Services in the revenue'),
     productsGrosze: money('Products in the revenue'),
+    salesTaxGrosze: money(
+      'Only for the whole salon in the USA: sales tax collected that day, in no other sum here',
+    ).optional(),
     commissionGrosze: money("The specialists' part, with the month's top-ups"),
     staff: z.array(
       z.strictObject({

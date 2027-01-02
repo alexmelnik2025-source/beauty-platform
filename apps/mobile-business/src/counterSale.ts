@@ -111,6 +111,8 @@ export function saleBody(
   method: PayChoice,
   sellerId: string | null,
   manages: boolean,
+  /** USA: what the client was told to pay, with sales tax. */
+  totalGrosze?: number,
 ): CounterSaleBody {
   return {
     items: lines.map(({ product, quantity }) => ({
@@ -121,6 +123,7 @@ export function saleBody(
     })),
     paymentMethod: method === 'onBill' ? null : method,
     ...(manages && method !== 'onBill' ? { saleStaffId: sellerId } : {}),
+    ...(totalGrosze !== undefined && method !== 'onBill' ? { totalGrosze } : {}),
     ...(buyer.kind === 'visit' ? { appointmentId: buyer.appointmentId } : {}),
     ...(buyer.kind === 'client' ? { customerId: buyer.customerId } : {}),
   };

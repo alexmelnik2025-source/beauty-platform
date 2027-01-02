@@ -53,6 +53,21 @@ describe('salon day takings', () => {
     });
   });
 
+  it('leaves the sales tax of a salon in the USA out of the takings', () => {
+    const taxed = {
+      ...close,
+      salesTaxCashGrosze: 198,
+      otherPayments: [{ ...close.otherPayments[0]!, salesTaxGrosze: 400 }],
+    };
+    expect(tillOf(report, date, taxed)).toMatchObject({
+      revenueGrosze: 23500 - 598,
+      methods: [
+        { method: 'cash', revenueGrosze: 18302 },
+        { method: 'card', revenueGrosze: 4600 },
+      ],
+    });
+  });
+
   it('includes bonus-paid services and products in day takings without adding them to cash', () => {
     const bonusPayment = {
       method: 'bonusy',

@@ -1,6 +1,6 @@
 import { retryDeadlock } from '../common/serializable';
 import { recheckMovedPromo, promoSnapshotFields } from './visit-promo';
-import { checkout, checkoutLines, extraServices, undoCheckout } from './checkout';
+import { checkout, checkoutLines, extraServices, taxForBill, undoCheckout } from './checkout';
 import { completionCutoffs } from './auto-complete.service';
 import { toWishes } from './visit-wishes';
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -32,6 +32,14 @@ import {
 import { LocationAccessService } from '../organizations/location-access.service';
 import { worksWithAllVisits } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  addsSalesTax,
+  NO_TAX,
+  salesTaxHistory,
+  sumTax,
+  taxFields,
+  visitTax,
+} from '../reports/sales-tax';
 import { finishMarkedShift } from '../reports/settlement';
 import { refundVisitVouchers } from '../vouchers/voucher-refund';
 import { shiftReminder } from '../reports/shift-reminders';
@@ -287,6 +295,7 @@ export class AppointmentsService {
               : {}),
           }
         : {}),
+      ...(prices ? await this.salesTax(appointment) : {}),
       availableBonusGrosze:
         appointment.status === 'completed' &&
         !appointment.paidAt &&
@@ -301,6 +310,17 @@ export class AppointmentsService {
           : {}),
       })),
     };
+  }
+
+  /** Only in the USA: what the payment took, before it what the bill would have as it is now. */
+  private async salesTax(
+    a: Loaded,
+  ): Promise<Pick<AppointmentDetailResponse, 'salesTax'> | undefined> {
+    if (!addsSalesTax(a.location) || !['confirmed', 'completed'].includes(a.status)) return;
+    const { productsGrosze } = await checkoutLines(this.prisma, a.id);
+    const { date } = instantToLocal(a.startAt.getTime(), a.location.timezone);
+    const history = await salesTaxHistory(this.prisma, a.location);
+    return { salesTax: taxFields(visitTax(history, date, a, productsGrosze)!) };
   }
 
   /** A booking entered by the salon (phone call, walk-in). Confirmed immediately. */
@@ -394,13 +414,27 @@ export class AppointmentsService {
       await this.checkBookedCustomer(tx, location.organizationId, customer.id);
       if (input.alreadyHappened) {
         const now = new Date();
+        const tax = input.paid
+          ? await taxForBill(tx, { ...appointment, location }, appointment, 0)
+          : null;
+        // The sum on the screen: the price or the sales tax may have changed meanwhile.
+        if (
+          input.dueGrosze !== undefined &&
+          input.dueGrosze !== appointment.priceGrosze - appointment.discountGrosze + sumTax(tax)
+        )
+          throw versionConflict();
         const done = await tx.appointment.update({
           where: { id: appointment.id },
           data: {
             status: 'completed',
             version: { increment: 1 },
             ...(input.paid
-              ? { paidAt: now, paidByUserId: userId, paymentMethod: input.paymentMethod ?? null }
+              ? {
+                  paidAt: now,
+                  paidByUserId: userId,
+                  paymentMethod: input.paymentMethod ?? null,
+                  ...tax,
+                }
               : {}),
           },
         });
@@ -667,6 +701,7 @@ export class AppointmentsService {
                 paymentMethod: null,
                 bonusServiceGrosze: 0,
                 bonusProductGrosze: 0,
+                ...NO_TAX,
               }
             : {}),
         },
@@ -811,6 +846,7 @@ export class AppointmentsService {
           bonusProductGrosze: 0,
           paidByUserId: input.paid ? userId : null,
           paymentMethod: input.paid ? (input.method ?? null) : null,
+          ...NO_TAX,
           // undefined keeps the note: a payment taken back and made again is the same story.
           paymentNote: input.paymentNote,
           version: { increment: 1 },
@@ -824,6 +860,7 @@ export class AppointmentsService {
         const bonus = input.bonusGrosze
           ? await this.ledger.payWithBonuses(tx, appointment, input.bonusGrosze, userId)
           : { bonusServiceGrosze: appointment.bonusServiceGrosze, bonusProductGrosze: 0 };
+        const tax = settled ? null : await this.takeTax(tx, appointment, bonus, input.dueGrosze);
         const sales = appointment.bookedInApp
           ? await tx.productSale.findMany({
               where: { appointmentId },
@@ -866,6 +903,7 @@ export class AppointmentsService {
               }
             : {}),
           ...(input.method ? { method: input.method } : {}),
+          ...(tax ? { salesTaxGrosze: tax } : {}),
           ...(input.bonusGrosze ? { bonusGrosze: input.bonusGrosze } : {}),
         });
       } else {
@@ -881,6 +919,32 @@ export class AppointmentsService {
     });
     await finishMarkedShift(this.prisma, m, userId, appointment);
     return this.get(m, userId, locationId, appointmentId);
+  }
+
+  /**
+   * The sales tax of a visit paid without the checkout: counted here, whatever the app knows about
+   * it. With `dueGrosze` the screen has shown a sum; another one here is refused.
+   */
+  private async takeTax(
+    tx: Prisma.TransactionClient,
+    a: Loaded,
+    bonus: { bonusServiceGrosze: number; bonusProductGrosze: number },
+    dueGrosze: number | undefined,
+  ): Promise<number> {
+    if (!addsSalesTax(a.location) && dueGrosze === undefined) return 0;
+    const { productsGrosze, voucherGrosze } = await checkoutLines(tx, a.id);
+    const tax = await taxForBill(tx, a, { ...a, ...bonus }, productsGrosze);
+    const due =
+      a.priceGrosze -
+      a.discountGrosze -
+      bonus.bonusServiceGrosze +
+      productsGrosze -
+      bonus.bonusProductGrosze +
+      sumTax(tax) -
+      voucherGrosze;
+    if (dueGrosze !== undefined && dueGrosze !== Math.max(0, due)) throw versionConflict();
+    if (tax) await tx.appointment.update({ where: { id: a.id }, data: tax });
+    return sumTax(tax);
   }
 
   /**

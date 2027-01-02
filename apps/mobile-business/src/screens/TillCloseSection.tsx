@@ -40,6 +40,7 @@ import {
   tillDifference,
 } from '../tillClose';
 import { BusinessNetworkContext, Button, colors, Disclosure, ErrorText, Pressable } from '../ui';
+import { salesTaxWords } from './salesTaxWords';
 import { TillCheckSection } from './TillCheckSection';
 import { isTillAmount, parseTerminalAmount, parseTillAmount } from '../tillCheck';
 import type { SalonChoice } from './SalonsScreen';
@@ -316,6 +317,11 @@ function ExpectedText({ view, t, locale }: PartProps) {
       {view.visitsProductsGrosze > 0 ? (
         <Text style={styles.muted}>
           {fill(t.day.tillVisitsProducts, { sum: money(view.visitsProductsGrosze) })}
+        </Text>
+      ) : null}
+      {view.salesTaxCashGrosze ? (
+        <Text style={styles.muted}>
+          {fill(salesTaxWords[locale].inCash, { amount: money(view.salesTaxCashGrosze) })}
         </Text>
       ) : null}
       {view.visitsVoucherGrosze > 0 ? (

@@ -41,6 +41,7 @@ import { CommissionsSection } from './CommissionsSection';
 import { csvTools } from './csvTools';
 import { ClientsScreen } from './ClientsScreen';
 import { counterSaleWords } from './counterSaleWords';
+import { salesTaxWords } from './salesTaxWords';
 import type { SalonChoice } from './SalonsScreen';
 
 /**
@@ -1295,6 +1296,31 @@ export function ReportsScreen(props: {
                   </View>
                 )}
               </ReportRows>
+            </View>
+          ),
+        });
+      }
+      const tax = shown.salesTax;
+      if (tax) {
+        const words = salesTaxWords[locale];
+        items.push({
+          key: 'sales-tax',
+          render: () => (
+            <View style={{ gap: 6 }} testID="report-sales-tax">
+              <Text style={styles.section}>
+                {words.collected}: {money(tax.totalGrosze)}
+              </Text>
+              {(
+                [
+                  [words.services, tax.servicesGrosze],
+                  [words.products, tax.productsGrosze],
+                ] as const
+              ).map(([label, cents]) => (
+                <View key={label} style={styles.cardTop}>
+                  <Text style={styles.name}>{label}</Text>
+                  <Text style={styles.muted}>{money(cents)}</Text>
+                </View>
+              ))}
             </View>
           ),
         });

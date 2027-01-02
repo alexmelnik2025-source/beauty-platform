@@ -26,6 +26,7 @@ import { typedVoucher, voucherRefusal } from '../vouchers';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { settlementMode, shortDate } from '../settleWindow';
 import type { SalonChoice } from './SalonsScreen';
+import { salesTaxWords } from './salesTaxWords';
 import { ToHandSection } from './ToHandSection';
 import { withNetworkTimeout } from './HistoryScreen';
 import { type CloseInput, dayRead, matchesClose, useDayRead } from './TillCloseSection';
@@ -357,6 +358,7 @@ function VisitPayment({
   return (
     <Card>
       <Line label={clockText(v.time) + ' ' + v.customer} value={money(v.amountGrosze)} />
+      {!!v.taxGrosze && <Line label={salesTaxWords[locale].title} value={money(v.taxGrosze)} />}
       {v.bonusGrosze > 0 && (
         <Line label={'🔒 ' + t.visit.paymentMethods.bonusy} value={money(v.bonusGrosze)} />
       )}
@@ -828,7 +830,10 @@ function SettlementDay(props: ScreenProps) {
     [run, api, orgId, locationId, date],
   );
   const cash = parseTillAmount(counted);
-  const fiscal = fiscalReport(total, split, services, products);
+  // The register's total has the sales tax in it, which belongs to neither part.
+  const taxGrosze = day?.salesTaxGrosze ?? 0;
+  const parts = split && !taxGrosze;
+  const fiscal = fiscalReport(total, parts, services, products);
   const finish = () => {
     if (row) void run(() => api.settlement(orgId, locationId, date, row), { finish: true });
   };
@@ -1101,19 +1106,36 @@ function SettlementDay(props: ScreenProps) {
                 <Card>
                   {amountField(w.counted, counted, (counted) => editTill({ counted }))}
                   <Line label={w.expected} value={money(till.expectedCashGrosze)} />
+                  {!!till.salesTaxCashGrosze && (
+                    <Text style={s.muted}>
+                      {fill(salesTaxWords[locale].inCash, {
+                        amount: money(till.salesTaxCashGrosze),
+                      })}
+                    </Text>
+                  )}
                   {result(counted, till.expectedCashGrosze)}
                 </Card>
                 <Card>
                   {amountField(w.fiscal, total, (total) => editTill({ total }))}
-                  <Line label={w.app} value={money(day.servicesGrosze + day.productsGrosze)} />
-                  {result(total, day.servicesGrosze + day.productsGrosze, w.report)}
-                  <Button
-                    label={w.split}
-                    kind="link"
-                    expanded={split}
-                    onPress={() => editTill({ split: !split })}
+                  <Line
+                    label={w.app}
+                    value={money(day.servicesGrosze + day.productsGrosze + taxGrosze)}
                   />
-                  {split && (
+                  {taxGrosze > 0 && (
+                    <Text style={s.muted}>
+                      {fill(salesTaxWords[locale].inCash, { amount: money(taxGrosze) })}
+                    </Text>
+                  )}
+                  {result(total, day.servicesGrosze + day.productsGrosze + taxGrosze, w.report)}
+                  {!taxGrosze && (
+                    <Button
+                      label={w.split}
+                      kind="link"
+                      expanded={split}
+                      onPress={() => editTill({ split: !split })}
+                    />
+                  )}
+                  {parts && (
                     <>
                       {splitPart(
                         w.services,

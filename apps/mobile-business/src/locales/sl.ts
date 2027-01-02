@@ -2367,6 +2367,7 @@ export const sl: Dictionary = {
       'staff.commission_set': 'Provizija izvajalca spremenjena',
       'location.vat_set': 'Nastavitve DDV in provizij spremenjene',
       'loyalty.bonus_rules.replaced': 'Pravila zbiranja bonusov spremenjena',
+      'location.sales_tax_set': 'Spremenjen prometni davek',
       'service.reordered': 'Vrstni red storitev spremenjen',
       'service_category.reordered': 'Vrstni red kategorij storitev spremenjen',
       'staff.languages_changed': 'Jeziki izvajalca spremenjeni',

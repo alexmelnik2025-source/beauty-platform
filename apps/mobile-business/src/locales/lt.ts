@@ -2490,6 +2490,7 @@ export const lt: Dictionary = {
       'staff.commission_set': 'Pakeisti specialisto komisiniai',
       'location.vat_set': 'Pakeisti PVM ir procentų nustatymai',
       'loyalty.bonus_rules.replaced': 'Pakeistos bonusų kaupimo taisyklės',
+      'location.sales_tax_set': 'Pakeistas pardavimo mokestis',
       'service.reordered': 'Pakeistas paslaugų eiliškumas',
       'service_category.reordered': 'Pakeistas paslaugų kategorijų eiliškumas',
       'staff.languages_changed': 'Pakeistos specialisto kalbos',

@@ -2402,6 +2402,7 @@ export const hu: Dictionary = {
       'staff.commission_set': 'Szakember jutaléka módosítva',
       'location.vat_set': 'Áfa- és jutalékbeállítások módosítva',
       'loyalty.bonus_rules.replaced': 'Bónuszgyűjtési szabályok módosítva',
+      'location.sales_tax_set': 'Forgalmi adó módosítva',
       'service.reordered': 'Szolgáltatások sorrendje módosítva',
       'service_category.reordered': 'Szolgáltatáskategóriák sorrendje módosítva',
       'staff.languages_changed': 'Szakember nyelvei módosítva',

@@ -23,6 +23,7 @@ import { useSession, useSalonTag, useClock } from '../Session';
 import { ErrorBox, FieldError, Sheet, Spinner } from '../ui';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
 import { RebookOffer } from './RebookOffer';
+import { salesTaxWords, taxedBill, taxLines } from '@/lib/sales-tax';
 import { ProductSales } from '../products/ProductSales';
 import { TipField } from './TipField';
 import { VisitVouchers } from '../vouchers/VisitVouchers';
@@ -56,7 +57,7 @@ export function AppointmentSheet({
   /** Task 223: a new visit for the same client, service and specialist. */
   onBookAgain?: (visit: AppointmentDetail) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const tag = useSalonTag();
   const clock = useClock();
   const session = useSession();
@@ -225,6 +226,9 @@ export function AppointmentSheet({
   );
   const money = (hundredths: number) => formatPrice(hundredths, session.location.currency, tag);
   const live = a.status === 'confirmed';
+  const available = a.availableBonusGrosze ?? 0;
+  const bill = taxedBill(a, checkout && useBonus ? available : 0);
+  const taxes = bill ? taxLines(a, bill, tag, locale) : [];
   const started = Date.parse(a.start) <= Date.now();
   /** Owner decision 08.12.2026: 12 hours after the start only the owner may cancel (the API agrees). */
   const cancelLocked =
@@ -342,6 +346,7 @@ export function AppointmentSheet({
                         ...(checkout && useBonus && a.availableBonusGrosze
                           ? { bonusGrosze: a.availableBonusGrosze }
                           : {}),
+                        ...(bill ? { dueGrosze: bill.due } : {}),
                       },
                 }),
               'payment',
@@ -369,6 +374,7 @@ export function AppointmentSheet({
                       paid: true,
                       method,
                       bonusGrosze: a.availableBonusGrosze,
+                      ...(bill ? { dueGrosze: taxedBill(a, available)!.due } : {}),
                     },
                   }),
                 'payment',
@@ -402,6 +408,26 @@ export function AppointmentSheet({
           <strong>{a.service.name}</strong>
           {a.priceGrosze !== null && <span>{money(a.priceGrosze - (a.discountGrosze ?? 0))}</span>}
           {coupons}
+          {bill ? (
+            <dl className="kv" data-testid="checkout-tax">
+              {bill.products > 0 ? (
+                <>
+                  <dt>{t.products.title}</dt>
+                  <dd>{money(bill.products)}</dd>
+                </>
+              ) : null}
+              {taxes.map(([label, cents]) => (
+                <Fragment key={label}>
+                  <dt>{label}</dt>
+                  <dd>{money(cents)}</dd>
+                </Fragment>
+              ))}
+              <dt>{t.appointment.toPay}</dt>
+              <dd>
+                <strong>{money(bill.due)}</strong>
+              </dd>
+            </dl>
+          ) : null}
           {(a.availableBonusGrosze ?? 0) > 0 && (
             <label className="check">
               <input
@@ -561,7 +587,13 @@ export function AppointmentSheet({
           base={base}
           appointmentId={a.id}
           currency={session.location.currency}
-          toPayGrosze={a.priceGrosze === null ? null : a.priceGrosze - (a.discountGrosze ?? 0)}
+          toPayGrosze={
+            bill
+              ? bill.bill
+              : a.priceGrosze === null
+                ? null
+                : a.priceGrosze - (a.discountGrosze ?? 0)
+          }
           serviceName={a.service.name}
           canPay={canChange}
         />
@@ -694,6 +726,26 @@ export function AppointmentSheet({
                 <dt>{t.appointment.toPay}</dt>
                 <dd>
                   <strong>{money(a.priceGrosze - a.discountGrosze)}</strong>
+                </dd>
+              </>
+            ) : null}
+            {bill && taxes.length > 0 && a.status === 'completed' ? (
+              <>
+                {bill.products > 0 ? (
+                  <>
+                    <dt>{t.products.title}</dt>
+                    <dd>{money(bill.products)}</dd>
+                  </>
+                ) : null}
+                {taxes.map(([label, cents]) => (
+                  <Fragment key={label}>
+                    <dt>{label}</dt>
+                    <dd>{money(cents)}</dd>
+                  </Fragment>
+                ))}
+                <dt>{salesTaxWords(locale).total}</dt>
+                <dd>
+                  <strong data-testid="visit-total">{money(bill.bill)}</strong>
                 </dd>
               </>
             ) : null}

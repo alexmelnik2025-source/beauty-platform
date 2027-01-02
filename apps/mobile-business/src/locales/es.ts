@@ -2514,6 +2514,7 @@ export const es: Dictionary = {
       'staff.commission_set': 'Comisión del especialista modificada',
       'location.vat_set': 'Ajustes de IVA y comisiones modificados',
       'loyalty.bonus_rules.replaced': 'Reglas de acumulación de bonus modificadas',
+      'location.sales_tax_set': 'Impuesto sobre las ventas modificado',
       'service.reordered': 'Orden de servicios modificado',
       'service_category.reordered': 'Orden de categorías de servicios modificado',
       'staff.languages_changed': 'Idiomas del especialista modificados',

@@ -1306,6 +1306,39 @@ export function formatPrice(hundredths: number, currency: string, locale: Locale
   return formatMoney(hundredths, currency, LOCALE_TAGS[locale]);
 }
 
+/** Beside the price in a letter of a salon in the USA that adds sales tax on top of it. */
+const PLUS_TAX: Record<Locale, string> = {
+  pl: 'plus podatek',
+  uk: 'плюс податок',
+  ru: 'плюс налог',
+  en: 'plus tax',
+  tr: 'vergi hariç',
+  sq: 'plus taksa',
+  lt: 'plius mokestis',
+  de: 'zzgl. Steuer',
+  fr: 'hors taxe',
+  es: 'más impuestos',
+  it: 'più imposta',
+  pt: 'mais imposto',
+  lv: 'plus nodoklis',
+  et: 'lisandub maks',
+  cs: 'plus daň',
+  sk: 'plus daň',
+  nl: 'plus belasting',
+  ro: 'plus taxă',
+  bg: 'плюс данък',
+  hr: 'plus porez',
+  sl: 'plus davek',
+  da: 'plus skat',
+  sv: 'plus skatt',
+  fi: 'lisäksi vero',
+  el: 'συν φόρο',
+  hu: 'plusz adó',
+};
+
+export const withPlusTax = (price: string, taxed: boolean, locale: Locale) =>
+  taxed ? `${price} ${PLUS_TAX[locale]}` : price;
+
 /**
  * Task 361: Google Maps directions to the salon (the maps app on a phone, the site on a computer),
  * free and without a key; the salon's name goes with the address. The same link as "Jak dojechać"

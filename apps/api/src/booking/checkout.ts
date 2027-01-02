@@ -2,8 +2,9 @@ import { HttpStatus } from '@nestjs/common';
 import { z } from 'zod';
 import { AppException } from '../common/app-exception';
 import { Prisma, type Appointment, type Location } from '../generated/prisma/client';
+import { billTax, salesTaxHistory, sumTax } from '../reports/sales-tax';
 import { visitPrice } from '../scheduling/happy-hours';
-import { localToday } from '../scheduling/time';
+import { instantToLocal, localToday } from '../scheduling/time';
 import { linkVoucherToVisitClient } from '../vouchers/voucher-owner';
 import { versionConflict } from './appointment-writer';
 
@@ -29,7 +30,13 @@ export const checkoutSchema = z
     discountGrosze: amount.default(0),
     tipGrosze: amount,
     payTipNow: z.boolean().optional(),
-    totalGrosze: z.number().int().nonnegative(),
+    totalGrosze: z
+      .number()
+      .int()
+      .nonnegative()
+      .describe(
+        'Everything the client pays now, with the tip and, in the USA, the sales tax. Another sum on the server → 409 VERSION_CONFLICT and nothing is taken',
+      ),
   })
   .refine((v) => v.voucherGrosze === undefined || v.method === 'voucher', {
     path: ['voucherGrosze'],
@@ -73,6 +80,19 @@ export async function checkoutLines(tx: Tx, id: string) {
     productsGrosze: sales.reduce((s, p) => s + p.quantity * p.unitPriceGrosze, 0),
     voucherGrosze: uses._sum.amountGrosze ?? 0,
   };
+}
+
+/** The sales tax of a bill by the rates of the visit's own day; null outside the USA. */
+export async function taxForBill(
+  db: Tx,
+  visit: Pick<Visit, 'startAt'> & { location: Pick<Location, 'id' | 'country' | 'timezone'> },
+  bill: Parameters<typeof billTax>[1],
+  productsGrosze: number,
+) {
+  const history = await salesTaxHistory(db, visit.location);
+  if (!history) return null;
+  const { date } = instantToLocal(visit.startAt.getTime(), visit.location.timezone);
+  return billTax(history(date), bill, productsGrosze);
 }
 
 async function movement(
@@ -188,8 +208,19 @@ export async function checkout(
   const discountGrosze = visit.discountGrosze + input.discountGrosze;
   const { productsGrosze, voucherGrosze } = await checkoutLines(tx, visit.id);
   const serviceDue = priceGrosze - discountGrosze - visit.bonusServiceGrosze;
-  // A voucher used before pays for the products of the visit too.
-  const due = serviceDue + productsGrosze - voucherGrosze;
+  const tax = await taxForBill(
+    tx,
+    visit,
+    {
+      priceGrosze,
+      discountGrosze,
+      bonusServiceGrosze: visit.bonusServiceGrosze,
+      bonusProductGrosze: 0,
+    },
+    productsGrosze,
+  );
+  // A voucher used before pays for the products of the visit too, and for the sales tax.
+  const due = serviceDue + productsGrosze + sumTax(tax) - voucherGrosze;
   const { tipGrosze, cashGrosze } = input;
   // The voucher's part is a voucher payment of its own; the visit keeps how the rest was paid.
   const method = input.restMethod ?? input.method;
@@ -218,6 +249,7 @@ export async function checkout(
     tipGrosze,
     tipMethod: tipGrosze ? paymentMethod : null,
     tipPaidOut: !!input.payTipNow,
+    ...tax,
   } as const;
   // Happy hours cover only the booked service: added ones cost the same before and after them,
   // so what happy hours took off stays the difference between the two prices.

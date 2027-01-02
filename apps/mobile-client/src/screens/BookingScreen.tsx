@@ -81,6 +81,7 @@ import { withNetworkTimeout } from '../withNetworkTimeout';
 import { SignInForm } from './SignInScreen';
 import { bookingRulesStore, tokenStore } from '../storage';
 import { paymentNoticeAmount } from '../paymentNotice';
+import { withTax } from '../clientTax';
 import {
   ANY_STAFF,
   dayChip,
@@ -1003,7 +1004,12 @@ export function BookingScreen(props: {
       : undefined;
   const heldPercent = withCode ? null : hold?.happyHourPercent;
   const heldPrice =
-    hold && formatPrice(withCode?.priceGrosze ?? hold.priceGrosze, hold.currency, locale);
+    hold &&
+    withTax(
+      formatPrice(withCode?.priceGrosze ?? hold.priceGrosze, hold.currency, locale),
+      salon.plusTax?.services,
+      locale,
+    );
 
   const contactTop = useRef(0);
   const promoTop = useRef(0);
@@ -1018,7 +1024,7 @@ export function BookingScreen(props: {
         (activeSpeaks.length ? shownStaff[0] : undefined))
       : staffList.find((s) => s.id === staffId);
   const staffLabel = footerStaff?.displayName ?? b.anyMaster;
-  const price = previewHold
+  const plainPrice = previewHold
     ? formatPrice(withCode?.totalGrosze ?? previewHold.priceGrosze, previewHold.currency, locale)
     : footerStaff
       ? formatPrice(staffPrice(footerStaff.id), salon.currency, locale)
@@ -1027,6 +1033,7 @@ export function BookingScreen(props: {
           ? servicePriceText(service, salon.currency, locale, b.priceFrom)
           : formatPrice(service.priceFromGrosze, salon.currency, locale)
         : '';
+  const price = withTax(plainPrice, salon.plusTax?.services, locale);
   const summaryLine = [
     service && durationText(staffDuration(previewHold?.staffId ?? footerStaff?.id), t.units),
     previewHold && formatDay(previewHold.date, locale, salon.timezone),
@@ -1486,6 +1493,7 @@ export function BookingScreen(props: {
         )}
         {step === 'summary' && ready && offerProducts && (suggestions || productError) && (
           <BookingProductsCard
+            taxed={salon.plusTax?.products}
             items={suggestions}
             failure={productError}
             retry={() => setProductAttempt((n) => n + 1)}

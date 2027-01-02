@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { FieldError } from '@/components/ui';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
+import { salesTaxWords } from '@/lib/sales-tax';
 import { currencyLabel, formatPrice, formatMoment } from '@/lib/time';
 import type { TillCheck as TillCheckView, TillClose as TillCloseView } from '@/lib/types';
 import { parseTip } from './TipField';
@@ -86,7 +87,7 @@ function useMoney(currency: string) {
  * the products sold at the cash visits (already in the visits' cash).
  */
 function ExpectedLine({ view, currency }: { view: TillCloseView; currency: string }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const money = useMoney(currency);
   return (
     <>
@@ -108,6 +109,11 @@ function ExpectedLine({ view, currency }: { view: TillCloseView; currency: strin
       {view.visitsProductsGrosze > 0 ? (
         <span className="small muted till-close__line" data-testid="till-products">
           {fill(t.calendar.tillVisitsProducts, { sum: money(view.visitsProductsGrosze) })}
+        </span>
+      ) : null}
+      {view.salesTaxCashGrosze ? (
+        <span className="small muted till-close__line" data-testid="till-tax">
+          {fill(salesTaxWords(locale).inCash, { amount: money(view.salesTaxCashGrosze) })}
         </span>
       ) : null}
       {view.visitsVoucherGrosze > 0 ? (

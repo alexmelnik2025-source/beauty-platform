@@ -7,6 +7,7 @@ import { can } from '@/lib/access';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
 import { api, apiResponse } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
+import { salesTaxWords } from '@/lib/sales-tax';
 import { addDays, formatDay, formatPrice, todayIn } from '@/lib/time';
 import type { SalonReport } from '@/lib/types';
 import { Commissions, useCommissionEditor } from './Commissions';
@@ -549,6 +550,12 @@ function Reports() {
                   revenue: money(previous.revenueGrosze),
                   visits: String(previous.completed),
                 })}
+              </p>
+            ) : null}
+            {report.salesTax ? (
+              <p data-testid="report-sales-tax">
+                {salesTaxWords(locale).collected}:{' '}
+                <strong>{money(report.salesTax.totalGrosze)}</strong>
               </p>
             ) : null}
             <p className="small muted">{t.reports.revenueNote}</p>

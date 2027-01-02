@@ -2403,6 +2403,7 @@ export const nl: Dictionary = {
       'staff.commission_set': 'Commissie van specialist gewijzigd',
       'location.vat_set': 'Instellingen voor btw en commissie gewijzigd',
       'loyalty.bonus_rules.replaced': 'Regels voor bonus sparen gewijzigd',
+      'location.sales_tax_set': 'Verkoopbelasting gewijzigd',
       'service.reordered': 'Volgorde van behandelingen gewijzigd',
       'service_category.reordered': 'Volgorde van categorieën gewijzigd',
       'staff.languages_changed': 'Talen van specialist gewijzigd',

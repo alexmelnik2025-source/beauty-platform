@@ -1094,6 +1094,7 @@ export const en: Dict = {
       'location.cancellation_guard_set': 'Cancellation protection changed',
       'location.review_settings_set': 'Review settings changed',
       'location.staff_alert_settings_set': 'Notification settings changed',
+      'location.sales_tax_set': 'Sales tax changed',
       'location.vat_set': 'VAT and commission settings changed',
       'review.reply_set': 'Replied to a review',
       'review.reply_removed': 'Removed a reply to a review',

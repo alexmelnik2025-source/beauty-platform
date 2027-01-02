@@ -267,6 +267,7 @@ GET /v1/organizations/:orgId/locations/:locationId/reports/day-summary
 GET /v1/organizations/:orgId/locations/:locationId/reports/payout-csv
 GET /v1/organizations/:orgId/locations/:locationId/reports/products-csv
 GET /v1/organizations/:orgId/locations/:locationId/reports/rate-steps
+GET /v1/organizations/:orgId/locations/:locationId/reports/sales-tax-settings
 GET /v1/organizations/:orgId/locations/:locationId/reports/settlement
 GET /v1/organizations/:orgId/locations/:locationId/reports/stock-history-csv
 GET /v1/organizations/:orgId/locations/:locationId/reports/till-close
@@ -323,6 +324,7 @@ PUT /v1/organizations/:orgId/locations/:locationId/my-analysis/goal
 PUT /v1/organizations/:orgId/locations/:locationId/photos/order
 PUT /v1/organizations/:orgId/locations/:locationId/photos/services/:serviceId
 PUT /v1/organizations/:orgId/locations/:locationId/reports/commissions/:staffId
+PUT /v1/organizations/:orgId/locations/:locationId/reports/sales-tax-settings
 PUT /v1/organizations/:orgId/locations/:locationId/reports/settlement
 PUT /v1/organizations/:orgId/locations/:locationId/reports/settlement/reminder
 PUT /v1/organizations/:orgId/locations/:locationId/reports/till-close

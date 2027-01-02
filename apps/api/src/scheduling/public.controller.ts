@@ -33,6 +33,7 @@ import { availabilityQuerySchema, type AvailabilityQuery } from './scheduling.sc
 import { formatClock } from './time';
 import { todayHoursOf } from './today-hours';
 import { voucherOffer } from '../vouchers/voucher-orders.schemas';
+import { plusTax } from '../reports/sales-tax';
 import { PUBLIC_REVIEW_WHERE } from '../reviews/took-place';
 
 /**
@@ -149,6 +150,7 @@ export class PublicLocationsController {
           })
         : Promise.resolve([]),
     ]);
+    const tax = await plusTax(this.prisma, location);
     const todayHours = todayHoursByLocation.get(location.id)!;
     const used = new Set(
       services.map((s) => s.categoryId).filter((id): id is string => id !== null),
@@ -167,6 +169,7 @@ export class PublicLocationsController {
       phone: location.phone,
       timezone: location.timezone,
       currency: location.currency,
+      ...(tax.services || tax.products ? { plusTax: tax } : {}),
       defaultLocale: location.defaultLocale,
       languages: salonLanguages(
         location.languages,

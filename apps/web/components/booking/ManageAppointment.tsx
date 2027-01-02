@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { StoreLinks } from '@/lib/install-banner';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
+import { withTax } from '@/lib/client-tax';
 import { errorText, fill, useI18n, useSalonWords } from '@/lib/i18n';
 import { formatPhone } from '@/lib/phone';
 import { addDays, formatDay, formatMoment, formatPrice, todayIn, weekdayShort } from '@/lib/time';
@@ -342,7 +343,11 @@ export function AppointmentManager<T extends PublicAppointment>({
           </span>
           <span>
             {a.service.name} · {a.staff.displayName} ·{' '}
-            {formatPrice(a.service.priceGrosze - a.discountGrosze, a.currency, tag)}
+            {withTax(
+              formatPrice(a.service.priceGrosze - a.discountGrosze, a.currency, tag),
+              a.plusTax,
+              locale,
+            )}
           </span>
           <span className="small">{t.appointment.status[a.status]}</span>
         </div>

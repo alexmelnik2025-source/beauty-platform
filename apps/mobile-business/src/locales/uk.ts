@@ -2371,6 +2371,7 @@ export const uk: Dictionary = {
       'staff.commission_set': 'Змінено комісію майстра',
       'location.vat_set': 'Змінено налаштування VAT і відсотків',
       'loyalty.bonus_rules.replaced': 'Змінено правила нарахування бонусів',
+      'location.sales_tax_set': 'Змінено податок з продажу',
       'service.reordered': 'Змінено порядок послуг',
       'service_category.reordered': 'Змінено порядок категорій послуг',
       'staff.languages_changed': 'Змінено мови майстра',

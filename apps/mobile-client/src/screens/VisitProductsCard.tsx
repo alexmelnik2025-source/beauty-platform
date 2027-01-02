@@ -30,6 +30,7 @@ import {
 } from '../api';
 import { API_URL } from '../config';
 import { errorText } from '../errors';
+import { withTax } from '../clientTax';
 import { formatDay, formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import {
@@ -230,7 +231,7 @@ type Props = {
   showEmpty?: boolean;
   summaryOnly?: boolean;
   /** What the products put aside cost, for the visit's sum. */
-  onTotal?: (grosze: number) => void;
+  onTotal?: (grosze: number, taxed?: boolean) => void;
 };
 export const VisitProductsCard = memo(function VisitProductsCard(props: Props) {
   return <VisitProductsContent key={props.visitId} {...props} />;
@@ -249,9 +250,12 @@ function VisitProductsContent(props: Props) {
   );
   const quantity = useVisitQuantity({ client: api, api, t, visitId, data, setData });
   const total = data?.totalGrosze;
+  const taxed = !!data?.plusTax;
   useEffect(() => {
-    if (total !== undefined) onTotal?.(total);
-  }, [total, onTotal]);
+    if (total === undefined) return;
+    if (taxed) onTotal?.(total, true);
+    else onTotal?.(total);
+  }, [total, taxed, onTotal]);
   const { lock } = quantity;
   if (props.summaryOnly)
     return (
@@ -325,7 +329,9 @@ function VisitProductsContent(props: Props) {
         </View>
       ))}
       {reserved.length > 0 ? (
-        <Text style={styles.muted}>{fill(s.total, { amount: money(data.totalGrosze) })}</Text>
+        <Text style={styles.muted}>
+          {fill(s.total, { amount: withTax(money(data.totalGrosze), data.plusTax, locale) })}
+        </Text>
       ) : null}
       {data.canChange && data.available.length > 0 ? (
         <>
@@ -428,7 +434,7 @@ export function VisitProductPicker({
         <ProductTile
           product={p}
           singleColumn={singleColumn}
-          price={formatPrice(p.priceGrosze, data.currency, locale)}
+          price={withTax(formatPrice(p.priceGrosze, data.currency, locale), data.plusTax, locale)}
           quantity={quantity}
           removable={removable}
           t={t}
@@ -499,7 +505,11 @@ function ProductPicker({
       <Text style={styles.muted}>{fill(words.count, { n: productCount(locale, count) })}</Text>
       <Text style={styles.name}>
         {fill(words.payment, {
-          amount: formatPrice(data.totalGrosze, data.currency, locale),
+          amount: withTax(
+            formatPrice(data.totalGrosze, data.currency, locale),
+            data.plusTax,
+            locale,
+          ),
         })}
       </Text>
     </View>

@@ -2490,6 +2490,7 @@ export const it: Dictionary = {
       'staff.commission_set': 'Provvigione dello specialista modificata',
       'location.vat_set': 'Impostazioni IVA e provvigioni modificate',
       'loyalty.bonus_rules.replaced': 'Regole di accumulo bonus modificate',
+      'location.sales_tax_set': 'Imposta sulle vendite modificata',
       'service.reordered': 'Ordine dei servizi modificato',
       'service_category.reordered': 'Ordine delle categorie di servizi modificato',
       'staff.languages_changed': 'Lingue dello specialista modificate',

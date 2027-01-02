@@ -561,6 +561,7 @@ export function SalonScreen(props: {
                       currency={salon.currency}
                       locale={locale}
                       t={t}
+                      taxed={salon.plusTax?.services}
                       onPress={() => props.onBook(salon, { serviceId: s.id, chooseStaff: true })}
                     />
                   ))}
@@ -612,7 +613,13 @@ export function SalonScreen(props: {
               {choose ? (
                 <MarketAddress t={t} locale={locale} />
               ) : products ? (
-                <SalonShop shop={products} t={t} locale={locale} onOpen={setProductId} />
+                <SalonShop
+                  shop={products}
+                  taxed={salon.plusTax?.products}
+                  t={t}
+                  locale={locale}
+                  onOpen={setProductId}
+                />
               ) : null}
             </Section>
           </View>

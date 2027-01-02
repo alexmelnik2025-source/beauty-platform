@@ -5,15 +5,19 @@ import { ProductAppChoice } from './ProductAppChoice';
 import { hasStoreApp, type StoreLinks } from '@/lib/install-banner';
 import { ProductDelivery } from './ProductDelivery';
 import { api } from '@/lib/api';
+import { withTax } from '@/lib/client-tax';
 import { fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
 import type { PublicSalonProducts } from '@/lib/types';
 
 export function SalonProducts({
+  taxed,
   slug,
   stores,
   onPickup,
 }: {
+  /** A salon in the USA that adds sales tax on products. */
+  taxed?: boolean;
   slug: string;
   stores: StoreLinks;
   onPickup: (id: string) => void;
@@ -35,6 +39,7 @@ export function SalonProducts({
 
   if (!data || data.products.length === 0) return null;
   const s = t.salonProducts;
+  const price = (n: number) => withTax(formatPrice(n, data.currency, tag), taxed, locale);
   const shipping = data.fulfillment.includes('shipping');
   const appChoice = hasStoreApp(stores);
 
@@ -73,7 +78,7 @@ export function SalonProducts({
                     />
                   )}
                   <strong style={{ flex: 1, overflowWrap: 'anywhere' }}>{p.name}</strong>
-                  <span>{formatPrice(p.priceGrosze, data.currency, tag)}</span>
+                  <span>{price(p.priceGrosze)}</span>
                   <span aria-hidden="true">›</span>
                 </button>
                 {selected === p.id && (
@@ -91,8 +96,7 @@ export function SalonProducts({
                     {p.brand && <p>{p.brand}</p>}
                     {p.description && <p>{p.description}</p>}
                     <p>
-                      {formatPrice(p.priceGrosze, data.currency, tag)} ·{' '}
-                      {p.available ? s.available : s.unavailable}
+                      {price(p.priceGrosze)} · {p.available ? s.available : s.unavailable}
                     </p>
                     {!shipping && <p>{s.pickup}</p>}
                     {appChoice && <ProductAppChoice stores={stores} slug={slug} />}

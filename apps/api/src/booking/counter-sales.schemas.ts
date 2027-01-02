@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { responseSchema } from '../common/openapi';
+import { ratePercentSchema } from '../reports/sales-tax';
 import { localDateSchema } from '../scheduling/scheduling.schemas';
 
 /** How a client pays at the counter. */
@@ -45,6 +46,18 @@ export const counterSaleInputSchema = z
       .uuid()
       .optional()
       .describe('Sold to another client; only for those who see the client list'),
+    totalGrosze: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe(
+        'What the screen said the client pays, with the sales tax in the USA. Another sum on the server → 409 PRICE_CHANGED and nothing is sold. Not for products put on the bill of a visit',
+      ),
+  })
+  .refine((v) => v.paymentMethod !== null || v.totalGrosze === undefined, {
+    path: ['totalGrosze'],
+    message: 'The client pays with the visit',
   })
   .refine((v) => !(v.appointmentId && v.customerId), {
     path: ['customerId'],
@@ -65,7 +78,8 @@ export const counterSaleSchema = responseSchema(
   z.strictObject({
     id: z.string().nullable().describe('null when the products went on the bill of the visit'),
     appointmentId: z.string().nullable().describe('The visit whose bill has the products'),
-    totalGrosze: money('Total'),
+    totalGrosze: money('What the client pays, with the sales tax in the USA'),
+    salesTaxGrosze: money('Sales tax in totalGrosze; left out when there is none').optional(),
     paymentMethod: method.nullable(),
     sellerName: z.string().nullable().describe('Who is credited; null = the salon'),
     lines: z.array(
@@ -91,6 +105,11 @@ export type CancelledCounterSale = z.infer<typeof cancelledCounterSaleSchema>;
 export const counterProductsSchema = responseSchema(
   'CounterProducts',
   z.strictObject({
+    salesTaxPercent: ratePercentSchema
+      .optional()
+      .describe(
+        'Only in the USA: added on top of the whole sale and rounded once, half up, to a cent. 0 = not taxed',
+      ),
     products: z.array(
       z.strictObject({
         id: z.string(),
@@ -136,6 +155,7 @@ export const daySalesSchema = responseSchema(
     date: z.string(),
     currency: z.string(),
     totalGrosze: money('All the sales below'),
+    salesTaxGrosze: money('Sales tax (USA) in totalGrosze; left out when there is none').optional(),
     sales: z
       .array(
         z.strictObject({
@@ -151,6 +171,7 @@ export const daySalesSchema = responseSchema(
             }),
           ),
           totalGrosze: money('Total; an order includes its delivery'),
+          salesTaxGrosze: money('Sales tax in totalGrosze; left out when there is none').optional(),
           paymentMethod: z
             .enum(['cash', 'card', 'blik', 'transfer', 'other'])
             .describe('Orders count as "other", as in the till'),

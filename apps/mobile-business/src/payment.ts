@@ -39,12 +39,14 @@ export function paymentBody(
   method?: PaymentMethod | null,
   bonusGrosze?: number,
   paymentNote?: string | null,
+  dueGrosze?: number,
 ): {
   version: number;
   paid: boolean;
   method?: PaymentMethod | null;
   bonusGrosze?: number;
   paymentNote?: string | null;
+  dueGrosze?: number;
 } {
   return {
     version,
@@ -55,5 +57,6 @@ export function paymentBody(
       (method === null || PAYMENT_METHODS.includes(method)) && { method }),
     ...(paid && bonusGrosze !== undefined && bonusGrosze !== 0 && { bonusGrosze }),
     ...(paid && paymentNote !== undefined && { paymentNote }),
+    ...(paid && dueGrosze !== undefined && { dueGrosze }),
   };
 }

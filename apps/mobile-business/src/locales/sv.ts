@@ -2377,6 +2377,7 @@ export const sv: Dictionary = {
       'staff.commission_set': 'Specialistens provision ändrad',
       'location.vat_set': 'Inställningar för moms och provision ändrade',
       'loyalty.bonus_rules.replaced': 'Bonusregler ändrade',
+      'location.sales_tax_set': 'Försäljningsskatten ändrad',
       'service.reordered': 'Tjänsternas ordning ändrad',
       'service_category.reordered': 'Tjänstekategoriernas ordning ändrad',
       'staff.languages_changed': 'Specialistens språk ändrade',

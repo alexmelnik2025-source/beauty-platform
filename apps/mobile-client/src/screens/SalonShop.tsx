@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, Locale } from '../api';
+import { withTax } from '../clientTax';
 import type { Dictionary } from '../i18n';
 import { marketPrice, salonCards } from '../shop';
 import { Button, colors, Pressable, useProductSurface } from '../ui';
@@ -14,11 +15,14 @@ const FIRST = 6;
 /** The salon's own products on its page, two in a row; what can be bought now comes first. */
 export function SalonShop({
   shop,
+  taxed,
   t,
   locale,
   onOpen,
 }: {
   shop: Awaited<ReturnType<ClientApi['salonProducts']>>;
+  /** A salon in the USA that adds sales tax on products. */
+  taxed?: boolean;
   t: Dictionary;
   locale: Locale;
   onOpen: (id: string) => void;
@@ -34,7 +38,11 @@ export function SalonShop({
     <>
       <View style={styles.grid}>
         {cards.slice(0, all ? undefined : FIRST).map((item) => {
-          const price = marketPrice(item.priceGrosze, shop.currency, locale);
+          const price = withTax(
+            marketPrice(item.priceGrosze, shop.currency, locale),
+            taxed,
+            locale,
+          );
           return (
             <Pressable
               key={item.id}

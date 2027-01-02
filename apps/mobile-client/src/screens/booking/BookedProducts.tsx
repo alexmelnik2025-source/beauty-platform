@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, Locale, VisitProducts } from '../../api';
 import { missingProducts } from '../../bookedVisit';
+import { withTax } from '../../clientTax';
 import { errorText } from '../../errors';
 import { formatPrice } from '../../format';
 import { fill, type Dictionary } from '../../i18n';
@@ -131,7 +132,11 @@ function VisitProductsCard(props: Props) {
   const money = (amount: number) => formatPrice(amount, data.currency, locale);
   const rows = visitRows(data.reservations).filter((row) => row.status === 'reserved');
   const payment = fill(visitProductsWords[locale].payment, {
-    amount: money(rows.reduce((sum, row) => sum + row.totalGrosze, 0)),
+    amount: withTax(
+      money(rows.reduce((sum, row) => sum + row.totalGrosze, 0)),
+      data.plusTax,
+      locale,
+    ),
   });
   const canAdd = data.canChange && data.available.some((p) => p.available);
   const notHeld = [...(missing ?? [])].map(([id, n]) => {

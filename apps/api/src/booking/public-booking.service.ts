@@ -1,4 +1,5 @@
 import { promoFields, quotePromo, recheckMovedPromo, promoSnapshotFields } from './visit-promo';
+import { plusTax } from '../reports/sales-tax';
 import type { PromoRequest } from './promo.schemas';
 import { locationWithMenu, type MenuRow } from '../organizations/location-drinks';
 import { randomInt } from 'node:crypto';
@@ -722,7 +723,8 @@ export class PublicBookingService {
   }
 
   async getByToken(token: string): Promise<PublicAppointmentResponse> {
-    return this.toPublic(await this.byToken(token));
+    const appointment = await this.byToken(token);
+    return { ...this.toPublic(appointment), ...(await this.plusTax(appointment)) };
   }
 
   /**
@@ -1399,6 +1401,12 @@ export class PublicBookingService {
     await this.outbox.enqueue(tx, clientKind, payload);
     await this.outbox.enqueue(tx, salonKind, payload);
     await this.outbox.enqueueReminder(tx, appointment);
+  }
+
+  /** "Plus tax" beside the price of an upcoming visit; nothing outside the USA. */
+  async plusTax(a: Pick<Appointment, 'status'> & { location: Location }) {
+    const taxed = a.status === 'confirmed' && (await plusTax(this.prisma, a.location)).services;
+    return taxed ? { plusTax: true as const } : {};
   }
 
   toPublic(

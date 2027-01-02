@@ -807,6 +807,7 @@ model Location {
   reviews             VisitReview[]
   tillCloses          TillClose[]
   vatSettings         VatSetting[]
+  salesTaxSettings    SalesTaxSetting[]
   tillCardCounts      TillCardCount[]
   tillMovements       TillMovement[]
   products            Product[]
@@ -1233,6 +1234,12 @@ model Appointment {
   splitCashGrosze        Int               @default(0) @map("split_cash_grosze")
   tipMethod              PaymentMethod?    @map("tip_method")
   tipPaidOut             Boolean           @default(false) @map("tip_paid_out")
+  /// US sales tax taken with the payment, on top of the price; not a part of the revenue. The
+  /// rates are those it was counted with (see SalesTaxSetting); null = not paid, or not in the US.
+  serviceTaxGrosze       Int               @default(0) @map("service_tax_grosze")
+  productTaxGrosze       Int               @default(0) @map("product_tax_grosze")
+  serviceTaxRate         Int?              @map("service_tax_rate")
+  productTaxRate         Int?              @map("product_tax_rate")
 
   wishDrinkId         String?           @map("wish_drink_id") @db.Uuid
   wishDrinkName       String?           @map("wish_drink_name") @db.VarChar(30)
@@ -2178,6 +2185,21 @@ model VatSetting {
   @@map("vat_setting")
 }
 
+/// Sales tax of a salon in the USA, from a local day on. Rates are in thousandths of a percent
+/// (8.875 % = 8875). Without a row both are 0.
+model SalesTaxSetting {
+  locationId  String   @map("location_id") @db.Uuid
+  fromDate    DateTime @map("from_date") @db.Date
+  serviceRate Int      @map("service_rate")
+  productRate Int      @map("product_rate")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@id([locationId, fromDate])
+  @@map("sales_tax_setting")
+}
+
 /// Task 232: "Zamknij kasę" — the cash the owner or a manager counted in the till at the end of
 /// a day, beside what the visits paid in cash that day should have brought. One per salon day;
 /// counting again replaces it. Only a note — no payment systems.
@@ -2642,6 +2664,9 @@ model CounterSale {
   createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   cancelledAt       DateTime?     @map("cancelled_at") @db.Timestamptz(3)
   cancelledByUserId String?       @map("cancelled_by_user_id") @db.Uuid
+  /// US sales tax taken on top of the products, with its rate; null = not in the US.
+  productTaxGrosze  Int           @default(0) @map("product_tax_grosze")
+  productTaxRate    Int?          @map("product_tax_rate")
 
   location Location      @relation(fields: [locationId], references: [id], onDelete: Cascade)
   customer Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
@@ -3059,6 +3084,9 @@ model ShopOrder {
   shippingCurrency String?       @map("shipping_currency")
   shippingGrosze Int             @map("shipping_grosze")
   totalGrosze    Int             @map("total_grosze")
+  /// US sales tax taken on top of totalGrosze when the order was collected at the salon.
+  productTaxGrosze Int           @default(0) @map("product_tax_grosze")
+  productTaxRate   Int?          @map("product_tax_rate")
   carrier        String?
   trackingNumber String?         @map("tracking_number")
   /// Null for orders sent before this time was kept and for pickups.

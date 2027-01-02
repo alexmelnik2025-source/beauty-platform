@@ -19,11 +19,12 @@ import type { Location, PaymentMethod, Prisma } from '../generated/prisma/client
 import type { InstantRange, LocalInterval } from '../scheduling/slots';
 import { commissionGrosze, permilleToPercent } from './commissions.service';
 import { periodRates, sumBase, type Paid } from './rate-steps';
-import { dayNet, type DayLine, type DayPay } from './day-net';
+import { dayNet, splitTax, type DayLine, type DayPay } from './day-net';
 import { dayReport, type OpenVisit } from './day-report';
 import { readShifts } from './settlement';
 import { settlesShifts, staffSettles } from './settlement-mode';
 import { counterSales } from './counter-sales';
+import { addsSalesTax, salesTaxCollected, salesTaxHistory, sumTax, visitTax } from './sales-tax';
 import { deliveredOrders } from './shop-orders';
 import { payBase, vatHistory, type VatHistory } from './vat';
 import { occupancy, occupancyPercent } from './occupancy';
@@ -735,6 +736,7 @@ export class ReportsService {
         ? null
         : ownerEarnings(totals.revenueGrosze, products.totalGrosze, payoutRows),
       payouts: payoutRows,
+      ...(own ? {} : await this.salesTax(location, { gte: rangeStart, lt: rangeEnd })),
       servicesRanking: {
         ...servicesRanking([...services.values()]),
         unsold: own ? [] : await this.unsoldServices(locationId, services, rangeEnd),
@@ -1483,14 +1485,30 @@ export class ReportsService {
         quantity: true,
         unitPriceGrosze: true,
         unitCostGrosze: true,
-        appointment: { select: { startAt: true, staff: staffName } },
-        counterSale: { select: { paymentMethod: true } },
+        appointmentId: true,
+        counterSaleId: true,
+        appointment: { select: { startAt: true, staff: staffName, productTaxGrosze: true } },
+        counterSale: { select: { paymentMethod: true, productTaxGrosze: true } },
+        orderItem: {
+          select: { orderId: true, order: { select: { productTaxGrosze: true } } },
+        },
       },
       orderBy: [{ appointment: { startAt: 'asc' } }, { createdAt: 'asc' }, { id: 'asc' }],
     });
     const rules = await vatHistory(this.prisma, locationId);
+    // The tax of each bill, split over its products; a specialist's file may miss some of them.
+    const taxes =
+      addsSalesTax(location) && !staffIds
+        ? splitTax(
+            sales.map((s) => ({
+              bill: s.appointmentId ?? s.counterSaleId ?? s.orderItem?.orderId ?? '',
+              tax: (s.appointment ?? s.counterSale ?? s.orderItem?.order)?.productTaxGrosze ?? 0,
+              amount: s.quantity * s.unitPriceGrosze,
+            })),
+          )
+        : null;
     const csv = productsCsv(
-      sales.map((s) => {
+      sales.map((s, index) => {
         const local = instantToLocal(
           (s.appointment?.startAt ?? s.createdAt).getTime(),
           location.timezone,
@@ -1505,6 +1523,7 @@ export class ReportsService {
           unitCostGrosze: s.unitCostGrosze,
           vatGrosze: rules(local.date).products.vat(s.quantity * s.unitPriceGrosze),
           counterMethod: s.counterSale?.paymentMethod ?? null,
+          ...(taxes ? { salesTaxGrosze: taxes[index] } : {}),
         };
       }),
       locale,
@@ -1609,6 +1628,8 @@ export class ReportsService {
           select: { quantity: true, unitPriceGrosze: true },
         },
         voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true } },
+        serviceTaxGrosze: true,
+        productTaxGrosze: true,
       },
       orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
     });
@@ -1668,6 +1689,7 @@ export class ReportsService {
             0,
           ),
           voucherGrosze: a.voucherUses.reduce((sum, u) => sum + u.amountGrosze, 0),
+          ...(addsSalesTax(location) ? { salesTaxGrosze: sumTax(a) } : {}),
         };
       }),
       locale,
@@ -1840,6 +1862,15 @@ export class ReportsService {
   }
 
   /** Products sold over the counter by payment method; a specialist's report has only their own. */
+  /** Left out outside the USA. */
+  private async salesTax(
+    location: Location,
+    period: { gte: Date; lt: Date },
+  ): Promise<Pick<SalonReport, 'salesTax'>> {
+    const salesTax = await salesTaxCollected(this.prisma, location, period);
+    return salesTax ? { salesTax } : {};
+  }
+
   private async counterReport(
     locationId: string,
     staffIds: string[] | null,
@@ -2203,7 +2234,16 @@ export class ReportsService {
     // Couriers collect the delivery with the products; it is not revenue.
     if (deliveryFees) payments.set('other', (payments.get('other') ?? 0) - deliveryFees);
     return dayNet(
-      { date, currency, tips, vouchersSold, deliveryFees, monthTopUp, payments },
+      {
+        date,
+        currency,
+        tips,
+        vouchersSold,
+        deliveryFees,
+        monthTopUp,
+        payments,
+        salesTax: day.summary.salesTaxGrosze,
+      },
       rules,
       lines,
       pays,
@@ -2265,27 +2305,44 @@ export class ReportsService {
         customerId: true,
         customer: { select: { name: true } },
         paymentNote: true,
+        paidAt: true,
         priceGrosze: true,
         discountGrosze: true,
+        reservedBonusGrosze: true,
+        bonusServiceGrosze: true,
+        bonusProductGrosze: true,
+        serviceTaxGrosze: true,
+        productTaxGrosze: true,
+        serviceTaxRate: true,
+        productTaxRate: true,
         productSales: {
           select: { name: true, quantity: true, unitPriceGrosze: true },
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         },
       },
     });
-    return visits.map((visit) => ({
-      id: visit.id,
-      at: visit.startAt.getTime(),
-      time: instantToLocal(visit.startAt.getTime(), location.timezone).time,
-      staff: visit.staff,
-      customerId: visit.customerId,
-      customerName: visit.customer?.name ?? null,
-      note: visit.paymentNote,
-      items: [{ name: visit.service.name, quantity: 1 }, ...visit.productSales],
-      amount:
-        Math.max(0, visit.priceGrosze - visit.discountGrosze) +
-        visit.productSales.reduce((sum, sale) => sum + sale.quantity * sale.unitPriceGrosze, 0),
-    }));
+    const taxes = await salesTaxHistory(this.prisma, location);
+    return visits.map((visit) => {
+      const { date, time } = instantToLocal(visit.startAt.getTime(), location.timezone);
+      const products = visit.productSales.reduce(
+        (sum, sale) => sum + sale.quantity * sale.unitPriceGrosze,
+        0,
+      );
+      return {
+        id: visit.id,
+        at: visit.startAt.getTime(),
+        time,
+        staff: visit.staff,
+        customerId: visit.customerId,
+        customerName: visit.customer?.name ?? null,
+        note: visit.paymentNote,
+        items: [{ name: visit.service.name, quantity: 1 }, ...visit.productSales],
+        amount:
+          Math.max(0, visit.priceGrosze - visit.discountGrosze) +
+          products +
+          sumTax(visitTax(taxes, date, visit, products)),
+      };
+    });
   }
 
   private async day(
@@ -2340,6 +2397,8 @@ export class ReportsService {
         checkoutMethod: true,
         bonusServiceGrosze: true,
         bonusProductGrosze: true,
+        serviceTaxGrosze: true,
+        productTaxGrosze: true,
         tipPaidOut: true,
         tipMethod: true,
         tipGrosze: true,
@@ -2462,9 +2521,11 @@ export class ReportsService {
       if (!visit.tipPaidOut && visit.tipMethod !== 'cash')
         unpaidTips.set(row.id, (unpaidTips.get(row.id) ?? 0) + visit.tipGrosze);
       row.totalGrosze += tender.received;
+      // Split cash covers the sales tax last, and the tax is in none of these sums.
+      const cash = Math.min(visit.splitCashGrosze, tender.received);
       for (const [method, amount] of [
-        [visit.paymentMethod ?? 'unknown', tender.received - visit.splitCashGrosze],
-        ['cash', visit.splitCashGrosze],
+        [visit.paymentMethod ?? 'unknown', tender.received - cash],
+        ['cash', cash],
         ['voucher', tender.voucher],
         ['bonus', tender.bonus],
       ] as const) {
@@ -2608,6 +2669,7 @@ export class ReportsService {
         row.productCommissionGrosze,
       unassignedProductsGrosze,
     );
+    const salesTax = own ? undefined : await salesTaxCollected(this.prisma, location, period);
     const summary: DayMoneyResponse = {
       date,
       scope: own ? 'own' : 'location',
@@ -2615,6 +2677,7 @@ export class ReportsService {
       totalGrosze: rows.reduce((sum, row) => sum + row.totalGrosze, ordersGrosze + counterGrosze),
       ownerShareGrosze: own ? null : ownerShare,
       ...(!own ? { unassignedProductsGrosze } : {}),
+      ...(salesTax ? { salesTaxGrosze: salesTax.totalGrosze } : {}),
       payments: [...payments].map(([method, amountGrosze]) => ({ method, amountGrosze })),
     };
     const tips = rows.reduce((sum, row) => sum + row.tipsGrosze, 0);
