@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   DEFAULT_GUARD,
+  sameDayMoveNotice,
   evaluateGuard,
   type GuardIncident,
 } from '../src/cancellation-guard/cancellation-guard.service';
+import { PublicBookingService } from '../src/booking/public-booking.service';
 import { OutboxService } from '../src/booking/outbox.service';
 import { registeredResponseSchema } from '../src/common/openapi';
 import {
@@ -572,6 +574,32 @@ describe('cancellation guard: online booking (161b)', () => {
     };
   }
 
+  it('N77: collects the actual accepted notice once and keeps the visit unpaid', async () => {
+    await setGuard({ maxNoShows: 1, action: 'prepay' });
+    const customerId = await noShow(ANNA.email, 5, 501);
+    const { holdId, holdToken, code } = await bookOnline();
+    await ctx
+      .http()
+      .post(`/v1/public/holds/${holdId}/confirm`)
+      .send({ holdToken, code, payNoticeAccepted: true })
+      .expect(200);
+    const url = `${base}/appointments/${holdId}`;
+    const { body } = await ctx.http().get(url).set(owner.auth).expect(200);
+    expect(body.owedGrosze).toBe(7499);
+    const result = await ctx
+      .http()
+      .post(`${url}/no-shows-paid`)
+      .set(owner.auth)
+      .send({ version: body.version })
+      .expect(200);
+    expect(result.body).toMatchObject({ status: 'confirmed', paidAt: null, owedGrosze: null });
+    expect((await marked()).items[0]).toMatchObject({
+      customerId,
+      noShows: 1,
+      noShowAmountGrosze: 0,
+    });
+  });
+
   it('task Q9: tells a marked client to pay the missed visits in the salon, keeps the time and books after the notice', async () => {
     await setGuard({ maxNoShows: 1, action: 'prepay' });
     const anna = await noShow(ANNA.email, 5, 500);
@@ -930,5 +958,284 @@ describe('evaluateGuard', () => {
     expect(
       evaluateGuard({ ...settings, maxChanges: null }, [change(2), change(1)], now),
     ).toMatchObject({ reasons: [], changes: 2 });
+  });
+});
+
+describe('N77: cancellations entered by staff', () => {
+  it.each(['customer', 'salon'] as const)(
+    'records the %s as initiator and keeps the staff author',
+    async (cancelledBy) => {
+      await setGuard({ lateCancelMinutes: 7 * 24 * 60 });
+      const { id, customerId } = await book('call@example.com');
+      const result = await ctx
+        .http()
+        .post(`${base}/appointments/${id}/cancel`)
+        .set(owner.auth)
+        .send({ version: 1, reason: 'Telefon', cancelledBy })
+        .expect(200);
+      expect(result.body.cancelledBy).toBe(cancelledBy);
+      expect(
+        await ctx.prisma.appointmentEvent.findFirst({
+          where: { appointmentId: id, type: 'cancelled' },
+        }),
+      ).toMatchObject({ actor: 'staff', actorUserId: owner.userId, data: { cancelledBy } });
+      const count = cancelledBy === 'customer' ? 1 : 0;
+      const card = await ctx
+        .http()
+        .get(`${guardUrl}/clients/${customerId}`)
+        .set(owner.auth)
+        .expect(200);
+      expect(card.body).toMatchObject({ changes: count, lateCancellations: count });
+      expect((await marked()).items).toHaveLength(count);
+    },
+  );
+
+  it('uses the salon day across midnight and the shortest original notice across multiple moves', async () => {
+    const { id } = await book('midnight@example.com');
+    const move = async (time: string, minutes: number) => {
+      const createdAt = new Date(time);
+      await ctx.prisma.appointmentEvent.create({
+        data: {
+          appointmentId: id,
+          actor: 'customer',
+          type: 'rescheduled',
+          createdAt,
+          data: {
+            from: new Date(+createdAt + minutes * MINUTE).toISOString(),
+            to: new Date(+createdAt + DAY).toISOString(),
+          },
+        },
+      });
+    };
+    await move('2026-03-28T22:55:00Z', 5); // Saturday in Warsaw
+    await move('2026-03-28T23:15:00Z', 30); // Sunday, before DST
+    await move('2026-03-29T01:15:00Z', 90);
+    expect(
+      await sameDayMoveNotice(ctx.prisma, id, 'Europe/Warsaw', new Date('2026-03-29T02:00:00Z')),
+    ).toEqual({ moveNoticeMs: 30 * MINUTE });
+    expect(
+      await sameDayMoveNotice(ctx.prisma, id, 'Europe/Warsaw', new Date('2026-03-29T22:00:00Z')),
+    ).toEqual({});
+  });
+
+  it('applies the same rule to a self-service cancellation, leaving old events intact', async () => {
+    await setGuard({ lateCancelMinutes: 120 });
+    const { id } = await book('link@example.com');
+    const visit = await ctx.prisma.appointment.findUniqueOrThrow({
+      where: { id },
+      include: { location: true, service: true, staff: true },
+    });
+    const move = await ctx.prisma.appointmentEvent.create({
+      data: {
+        appointmentId: id,
+        actor: 'customer',
+        type: 'rescheduled',
+        data: { from: new Date(Date.now() + HOUR).toISOString(), to: visit.startAt.toISOString() },
+      },
+    });
+    await ctx.app.get(PublicBookingService).cancelAsClient(visit, undefined);
+    expect((await marked()).items[0]).toMatchObject({ changes: 2, lateCancellations: 1 });
+    expect(await ctx.prisma.appointmentEvent.findUnique({ where: { id: move.id } })).toEqual(move);
+  });
+
+  it('counts a client move inside the deadline followed by a cancellation on the same local day', async () => {
+    await setGuard({ lateCancelMinutes: 120 });
+    const { id, customerId } = await book('move@example.com');
+    const { startAt } = await ctx.prisma.appointment.findUniqueOrThrow({ where: { id } });
+    await ctx.prisma.appointmentEvent.create({
+      data: {
+        appointmentId: id,
+        actor: 'customer',
+        type: 'rescheduled',
+        data: { from: new Date(Date.now() + HOUR).toISOString(), to: startAt.toISOString() },
+      },
+    });
+    await ctx
+      .http()
+      .post(`${base}/appointments/${id}/cancel`)
+      .set(owner.auth)
+      .send({ version: 1, reason: 'Telefon', cancelledBy: 'customer' })
+      .expect(200);
+    const card = await ctx
+      .http()
+      .get(`${guardUrl}/clients/${customerId}`)
+      .set(owner.auth)
+      .expect(200);
+    expect(card.body).toMatchObject({
+      changes: 2,
+      lateCancellations: 1,
+      history: [
+        { type: 'cancelled', late: true, visitStart: startAt.toISOString() },
+        { type: 'rescheduled', late: false },
+      ],
+    });
+    expect((await marked()).items[0]).toMatchObject({ reasons: ['late_cancel'] });
+  });
+});
+
+describe('N77: paying for missed visits', () => {
+  async function withDebt() {
+    await setGuard({ maxNoShows: 1, action: 'prepay' });
+    const email = 'missed@example.com';
+    const customerId = await noShow(email, 3, 501);
+    const { id } = await book(email);
+    const visit = await ctx.prisma.appointment.update({
+      where: { id },
+      data: { owedGrosze: 7499, status: 'completed' },
+    });
+    return { visit, customerId, path: `${base}/appointments/${id}/no-shows-paid` };
+  }
+
+  const membership = () => ({
+    userId_organizationId: { userId: staffUser.userId, organizationId: orgId },
+  });
+
+  it.each(['manager', 'reception', 'specialist'] as const)(
+    'checks the payment right for %s',
+    async (role) => {
+      const { visit, path } = await withDebt();
+      if (role === 'specialist') {
+        await ctx.prisma.staffMember.update({
+          where: { id: staffId },
+          data: { userId: staffUser.userId },
+        });
+        await ctx.prisma.membership.update({
+          where: membership(),
+          data: { permissionOverrides: { changeOwnAppointments: false, viewOwnEarnings: true } },
+        });
+        await ctx
+          .http()
+          .post(path)
+          .set(staffUser.auth)
+          .send({ version: visit.version })
+          .expect(403);
+      }
+      await ctx.prisma.membership.update({
+        where: membership(),
+        data: {
+          role: role === 'manager' ? 'manager' : 'staff',
+          staffAccess: role === 'reception' ? 'reception' : 'specialist',
+          permissionOverrides: { changeOwnAppointments: true },
+        },
+      });
+      const result = await ctx
+        .http()
+        .post(path)
+        .set(staffUser.auth)
+        .send({ version: visit.version })
+        .expect(200);
+      expect(result.body).toMatchObject({ owedGrosze: null, paidAt: null });
+      expect(result.body.history.at(-1)).toMatchObject({
+        type: 'no_shows_paid',
+        data: { amountGrosze: 7499 },
+      });
+    },
+  );
+
+  it('refuses another specialist, another location, an outsider and a removed team member', async () => {
+    const { visit, path } = await withDebt();
+    const pay = (user: SignedInUser) =>
+      ctx.http().post(path).set(user.auth).send({ version: visit.version });
+    await pay(staffUser).expect(403);
+    const branch = await ctx
+      .http()
+      .post(`/v1/organizations/${orgId}/locations`)
+      .set(owner.auth)
+      .send(LOCATION)
+      .expect(201);
+    await ctx.prisma.membership.update({
+      where: membership(),
+      data: {
+        role: 'manager',
+        locations: { deleteMany: {}, create: { locationId: branch.body.id } },
+      },
+    });
+    await pay(staffUser).expect(404);
+    const outsider = await signUp(ctx, 'outside@example.com');
+    await createOrgWithLocation(ctx, outsider, 'Other');
+    await pay(outsider).expect(404);
+    await ctx.prisma.membership.delete({ where: membership() });
+    await pay(staffUser).expect(404);
+    expect(await ctx.prisma.appointment.count({ where: { noShowPaidAt: { not: null } } })).toBe(0);
+    expect(await ctx.prisma.appointmentEvent.count({ where: { type: 'no_shows_paid' } })).toBe(0);
+  });
+
+  it('cannot collect the same amount on two bookings or alter a newer no-show', async () => {
+    const { visit, path, customerId } = await withDebt();
+    const duplicate = await book('missed@example.com');
+    await ctx.prisma.appointment.update({
+      where: { id: duplicate.id },
+      data: { owedGrosze: 7499 },
+    });
+    const pay = (url: string) =>
+      ctx.http().post(url).set(owner.auth).send({ version: visit.version });
+    const responses = await Promise.all([pay(path), pay(path.replace(visit.id, duplicate.id))]);
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(
+      await ctx.prisma.appointment.count({ where: { customerId, owedGrosze: { gt: 0 } } }),
+    ).toBe(0);
+    expect(await ctx.prisma.appointmentEvent.count({ where: { type: 'no_shows_paid' } })).toBe(1);
+    await noShow('missed@example.com', 1);
+    expect((await marked()).items[0]).toMatchObject({ noShows: 2, noShowAmountGrosze: 8000 });
+  });
+
+  it('settles only the shared part of a later booking and rejects a stale amount', async () => {
+    const { visit, path } = await withDebt();
+    await ctx.prisma.appointment.update({
+      where: { id: visit.id },
+      data: { createdAt: new Date(Date.now() - 2 * DAY) },
+    });
+    const email = 'missed@example.com';
+    await noShow(email, 1);
+    const later = await book(email);
+    await ctx.prisma.appointment.update({ where: { id: later.id }, data: { owedGrosze: 15499 } });
+    await ctx.http().post(path).set(owner.auth).send({ version: visit.version }).expect(200);
+    expect(
+      await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: later.id } }),
+    ).toMatchObject({ owedGrosze: 8000, version: 2 });
+    const laterPath = path.replace(visit.id, later.id);
+    await ctx.http().post(laterPath).set(owner.auth).send({ version: 1 }).expect(409);
+    expect((await marked()).items[0]).toMatchObject({ noShows: 2, noShowAmountGrosze: 8000 });
+    await ctx.http().post(laterPath).set(owner.auth).send({ version: 2 }).expect(200);
+    expect((await marked()).items[0]).toMatchObject({ noShows: 2, noShowAmountGrosze: 0 });
+  });
+
+  it('rolls back a payment if the no-show was corrected or the client supplies an amount', async () => {
+    const { visit, path, customerId } = await withDebt();
+    await ctx
+      .http()
+      .post(path)
+      .set(owner.auth)
+      .send({ version: visit.version, amountGrosze: 1 })
+      .expect(400);
+    await ctx.prisma.appointment.updateMany({
+      where: { customerId, status: 'no_show' },
+      data: { discountGrosze: 100 },
+    });
+    await ctx.http().post(path).set(owner.auth).send({ version: visit.version }).expect(409);
+    expect((await marked()).items[0]).toMatchObject({ noShowAmountGrosze: 7900 });
+    expect(await ctx.prisma.appointmentEvent.count({ where: { type: 'no_shows_paid' } })).toBe(0);
+  });
+
+  it('clears only the missed amount once, without paying this visit or lifting the guard', async () => {
+    const { visit, customerId, path } = await withDebt();
+    const pay = () => ctx.http().post(path).set(owner.auth).send({ version: visit.version });
+    const responses = await Promise.all([pay(), pay()]);
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+    await pay().expect(409);
+    expect(
+      await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } }),
+    ).toMatchObject({ paidAt: null, owedGrosze: null, version: visit.version + 1 });
+    expect(
+      await ctx.prisma.appointmentEvent.findMany({
+        where: { appointmentId: visit.id, type: 'no_shows_paid' },
+      }),
+    ).toMatchObject([{ actor: 'staff', actorUserId: owner.userId, data: { amountGrosze: 7499 } }]);
+    expect((await marked()).items[0]).toMatchObject({
+      customerId,
+      noShows: 1,
+      noShowAmountGrosze: 0,
+      reasons: ['no_shows'],
+    });
   });
 });

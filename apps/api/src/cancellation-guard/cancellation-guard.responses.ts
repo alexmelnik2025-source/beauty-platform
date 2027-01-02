@@ -31,7 +31,7 @@ const counters = {
   noShowAmountGrosze: z
     .number()
     .int()
-    .describe('What the missed visits cost (price after discounts), in hundredths of the currency'),
+    .describe('Unpaid missed visits after discounts, in hundredths of the currency'),
   releasedAt: z.string().nullable().describe('When the salon last lifted the mark'),
   rule: z
     .enum(CUSTOMER_GUARD_RULES)

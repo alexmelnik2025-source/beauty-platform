@@ -1313,8 +1313,10 @@ model Appointment {
   /// Task 161b: booked online by a client the cancellation guard marks with "approval": the
   /// time is kept, but the visit waits until the salon accepts it (null = nothing to accept).
   approvalRequestedAt DateTime?         @map("approval_requested_at") @db.Timestamptz(3)
+  /// A missed visit settled separately, never payment for a service delivered.
+  noShowPaidAt        DateTime?         @map("no_show_paid_at") @db.Timestamptz(3)
   /// Task Q9: booked online after the notice "you pay the missed visits and this one in the salon":
-  /// what the missed visits cost then, in hundredths of the currency (null = no such notice).
+  /// unpaid amount from the notice in hundredths of the currency (null = no notice or settled).
   owedGrosze          Int?              @map("owed_grosze")
   /// Task Q2: where an online booking came from — "qr" (the salon's or a specialist's QR code),
   /// "embed" (the button on the salon's own site), "app" (the client app), "catalogue", a

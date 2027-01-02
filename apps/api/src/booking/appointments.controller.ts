@@ -74,6 +74,7 @@ import {
   listAppointmentsSchema,
   listCustomersSchema,
   listMyClientsSchema,
+  noShowsPaidSchema,
   rescheduleSchema,
   setStatusSchema,
   updateCustomerSchema,
@@ -185,6 +186,21 @@ export class AppointmentsController {
     @Body(new ZodValidationPipe(cancelSchema)) body: CancelInput,
   ): Promise<AppointmentDetailResponse> {
     return this.appointments.cancel(m, auth.userId, locationId, appointmentId, body);
+  }
+
+  @Post(':appointmentId/no-shows-paid')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Mark the missed visits on this booking as paid separately' })
+  @ApiZodBody(noShowsPaidSchema)
+  @ApiZodResponse(appointmentDetailSchema)
+  payNoShows(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('appointmentId', uuid('Appointment')) appointmentId: string,
+    @Body(new ZodValidationPipe(noShowsPaidSchema)) body: { version: number },
+  ): Promise<AppointmentDetailResponse> {
+    return this.appointments.payNoShows(m, auth.userId, locationId, appointmentId, body.version);
   }
 
   @Post(':appointmentId/approve')

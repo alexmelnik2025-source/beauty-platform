@@ -1,3 +1,7 @@
+import {
+  GUARD_LOOKBACK_DAYS,
+  sameDayMoveNotice,
+} from '../cancellation-guard/cancellation-guard.service';
 import { recheckMovedPromo, promoSnapshotFields } from './visit-promo';
 import { checkout, checkoutLines, extraServices, undoCheckout } from './checkout';
 import { completionCutoffs } from './auto-complete.service';
@@ -529,6 +533,7 @@ export class AppointmentsService {
     const appointment = await this.findVisible(m, userId, locationId, appointmentId);
     await this.assertMayActFor(m, userId, locationId, appointment.staffId, 'changeOwnAppointments');
     assertMayCancelLate(m, appointment.startAt);
+    const cancelledAt = new Date();
     assertCorrection(m, appointment);
     if (appointment.version !== input.version) throw versionConflict();
     const correct =
@@ -542,8 +547,8 @@ export class AppointmentsService {
         },
         data: {
           status: 'cancelled',
-          cancelledAt: new Date(),
-          cancelledBy: 'salon',
+          cancelledAt,
+          cancelledBy: input.cancelledBy,
           cancelReason: input.reason,
           version: { increment: 1 },
         },
@@ -563,6 +568,10 @@ export class AppointmentsService {
       const couponsReturned = await this.visitCoupons.releaseForVisit(tx, appointment.id);
       await this.writer.event(tx, appointment.id, 'cancelled', 'staff', userId, {
         reason: input.reason,
+        cancelledBy: input.cancelledBy,
+        ...(input.cancelledBy === 'customer'
+          ? await sameDayMoveNotice(tx, appointmentId, appointment.location.timezone, cancelledAt)
+          : {}),
         ...(correct ? { from: appointment.status, to: 'cancelled' } : {}),
         ...(couponsReturned > 0 ? { couponsReturned } : {}),
         ...(voucherRefundGrosze > 0 ? { voucherRefundGrosze } : {}),
@@ -724,6 +733,106 @@ export class AppointmentsService {
       );
     });
     await finishMarkedShift(this.prisma, m, userId, appointment);
+    return this.get(m, userId, locationId, appointmentId);
+  }
+
+  /** Settle only the missed visits from the accepted notice. The current bill, loyalty
+   * and the guard's incident counters are independent of this acknowledgement. */
+  async payNoShows(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    appointmentId: string,
+    version: number,
+  ): Promise<AppointmentDetailResponse> {
+    const visit = await this.findVisible(m, userId, locationId, appointmentId);
+    const rights = await this.visitRights(m, userId, locationId);
+    if (!rights.mayChange(visit.staffId) || !showsPrices(m, visit, rights)) throw forbidden();
+    if (visit.paidAt) assertCorrection(m, visit);
+    const { customerId, owedGrosze } = visit;
+    if (
+      visit.version !== version ||
+      !customerId ||
+      owedGrosze === null ||
+      owedGrosze <= 0 ||
+      (visit.status !== 'confirmed' && visit.status !== 'completed')
+    )
+      throw versionConflict();
+
+    await this.prisma.$transaction(async (tx) => {
+      // A client can accept the same notice on multiple bookings, or book again
+      // after another missed visit. Only deduct the overlap between their notices.
+      const notices = await tx.appointment.findMany({
+        where: {
+          locationId,
+          customerId,
+          owedGrosze: { gt: 0 },
+          status: { in: ['confirmed', 'completed'] },
+        },
+        select: {
+          id: true,
+          version: true,
+          owedGrosze: true,
+          createdAt: true,
+          events: { where: { type: 'confirmed' }, select: { createdAt: true }, take: 1 },
+        },
+      });
+      const current = notices.find((a) => a.id === appointmentId);
+      if (!current || current.version !== version || current.owedGrosze !== owedGrosze)
+        throw versionConflict();
+      const noticeTime = (a: (typeof notices)[number]) => a.events[0]?.createdAt ?? a.createdAt;
+      const notice = noticeTime(current);
+      const lookback = GUARD_LOOKBACK_DAYS * 86_400_000;
+      const release = await tx.cancellationGuardRelease.findFirst({
+        where: { locationId, customerId },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true },
+      });
+      // Claim the missed visits first, even if two different bookings carry the same notice.
+      const missed = await tx.appointment.updateManyAndReturn({
+        where: {
+          locationId,
+          customerId,
+          status: 'no_show',
+          noShowPaidAt: null,
+          startAt: {
+            gte: new Date(+notice - lookback),
+            gt: release?.createdAt,
+            lte: notice,
+          },
+        },
+        data: { noShowPaidAt: new Date() },
+        select: { startAt: true, priceGrosze: true, discountGrosze: true },
+      });
+      const amountGrosze = owedGrosze;
+      for (const booking of notices) {
+        const at = +noticeTime(booking);
+        const paid = missed.reduce(
+          (sum, a) =>
+            +a.startAt >= at - lookback && +a.startAt <= at
+              ? sum + Math.max(0, a.priceGrosze - a.discountGrosze)
+              : sum,
+          0,
+        );
+        if (booking.id === appointmentId && paid !== amountGrosze) throw versionConflict();
+        if (!paid || !booking.owedGrosze) continue;
+        const remaining = Math.max(0, booking.owedGrosze - paid);
+        const saved = await tx.appointment.updateMany({
+          where: {
+            id: booking.id,
+            locationId,
+            customerId,
+            version: booking.version,
+            owedGrosze: booking.owedGrosze,
+          },
+          data: { owedGrosze: remaining || null, version: { increment: 1 } },
+        });
+        if (saved.count !== 1) throw versionConflict();
+      }
+      await this.writer.event(tx, appointmentId, 'no_shows_paid', 'staff', userId, {
+        amountGrosze,
+      });
+    });
     return this.get(m, userId, locationId, appointmentId);
   }
 

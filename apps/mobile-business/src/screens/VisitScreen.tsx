@@ -99,7 +99,15 @@ export function VisitScreen(props: VisitProps) {
 }
 
 type VisitAction =
-  'arrival' | 'settle' | 'approve' | 'status' | 'payment' | 'tip' | 'move' | 'cancel';
+  | 'arrival'
+  | 'settle'
+  | 'approve'
+  | 'status'
+  | 'payment'
+  | 'noShowsPaid'
+  | 'tip'
+  | 'move'
+  | 'cancel';
 type MoveDraft = { date: string; start: string | null };
 type PendingAction = VisitAction | 'refresh' | null;
 
@@ -219,6 +227,10 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   const [timesAttempt, setTimesAttempt] = useState(0);
   const ask = times?.find((slot) => slot.start === moveDraft?.start);
   const [reason, setReason] = useFormDraft(`${draftKey}.cancelReason`, '');
+  const [cancelledBy, setCancelledBy] = useFormDraft<'salon' | 'customer'>(
+    `${draftKey}.cancelReason.by`,
+    'salon',
+  );
   const clearReason = useClearFormDraft(`${draftKey}.cancelReason`);
   const [reasonSubmitted, setReasonSubmitted] = useState(false);
   const badReason = reasonSubmitted && !cancelReason(reason);
@@ -873,6 +885,31 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       </VisitHeader>
 
       {detailError}
+      {visit.owedGrosze &&
+      visit.owedGrosze > 0 &&
+      (visit.status === 'confirmed' || visit.status === 'completed') ? (
+        <Card>
+          <Text style={styles.value}>
+            {fill(t.clients.guard.owes, {
+              sum: visitMoney(visit.owedGrosze, salon.currency, props.locale),
+            })}
+          </Text>
+          {props.canChange && (!visit.paidAt || mayCorrect) ? (
+            <Button
+              kind="secondary"
+              label={v.noShowsPaid}
+              busy={pendingAction === 'noShowsPaid'}
+              disabled={busy}
+              onPress={() =>
+                void run('noShowsPaid', (a) =>
+                  api.payNoShows(salon.orgId, salon.locationId, a.id, a.version),
+                )
+              }
+            />
+          ) : null}
+          {inlineError('noShowsPaid')}
+        </Card>
+      ) : null}
       {notice ? (
         <Text accessibilityLiveRegion="polite" style={styles.notice}>
           {notice}
@@ -1341,6 +1378,32 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
 
           {mode === 'cancel' ? (
             <Card>
+              <Text style={styles.label}>{v.cancelledBy}</Text>
+              <View role="radiogroup" accessibilityLabel={v.cancelledBy} style={styles.row}>
+                {(['salon', 'customer'] as const).map((by) => {
+                  const label = by === 'salon' ? v.bySalon : v.client;
+                  const selected = by === cancelledBy;
+                  return (
+                    <Pressable
+                      key={by}
+                      accessibilityRole="radio"
+                      accessibilityLabel={label}
+                      accessibilityState={{ checked: selected, disabled: busy }}
+                      aria-checked={selected}
+                      disabled={busy}
+                      style={[styles.time, styles.half]}
+                      onPress={() => {
+                        setCancelledBy(by);
+                        setAskCancel(false);
+                      }}
+                    >
+                      <Text style={styles.timeText}>
+                        {selected ? '◉' : '○'} {label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
               <Text style={styles.label}>{v.reason}</Text>
               <TextInput
                 accessibilityLabel={v.reason}
@@ -1381,6 +1444,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
                               a.id,
                               a.version,
                               cancelReason(reason) ?? '',
+                              cancelledBy,
                             ),
                           clearReason,
                         ).then((ok) => {

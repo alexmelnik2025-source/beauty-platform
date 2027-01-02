@@ -1521,6 +1521,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/no-shows-paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark the missed visits on this booking as paid separately */
+        post: operations["AppointmentsController_payNoShows"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/approve": {
         parameters: {
             query?: never;
@@ -5991,7 +6008,7 @@ export interface components {
             clientConfirmedAt?: string | null;
             /** @description Task 161b: booked online by a client the cancellation guard marks; the salon accepts (approve) or cancels it */
             awaitingApproval: boolean;
-            /** @description Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice */
+            /** @description Unpaid amount from the missed-visit notice accepted at booking. Null when absent, settled or hidden. */
             owedGrosze?: number | null;
             cancelledAt: string | null;
             /** @enum {string|null} */
@@ -6114,7 +6131,7 @@ export interface components {
             clientConfirmedAt?: string | null;
             /** @description Task 161b: booked online by a client the cancellation guard marks; the salon accepts (approve) or cancels it */
             awaitingApproval: boolean;
-            /** @description Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice */
+            /** @description Unpaid amount from the missed-visit notice accepted at booking. Null when absent, settled or hidden. */
             owedGrosze?: number | null;
             cancelledAt: string | null;
             /** @enum {string|null} */
@@ -6264,7 +6281,7 @@ export interface components {
             clientConfirmedAt?: string | null;
             /** @description Task 161b: booked online by a client the cancellation guard marks; the salon accepts (approve) or cancels it */
             awaitingApproval: boolean;
-            /** @description Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice */
+            /** @description Unpaid amount from the missed-visit notice accepted at booking. Null when absent, settled or hidden. */
             owedGrosze?: number | null;
             cancelledAt: string | null;
             /** @enum {string|null} */
@@ -6738,7 +6755,7 @@ export interface components {
                 clientConfirmedAt?: string | null;
                 /** @description Task 161b: booked online by a client the cancellation guard marks; the salon accepts (approve) or cancels it */
                 awaitingApproval: boolean;
-                /** @description Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice */
+                /** @description Unpaid amount from the missed-visit notice accepted at booking. Null when absent, settled or hidden. */
                 owedGrosze?: number | null;
                 cancelledAt: string | null;
                 /** @enum {string|null} */
@@ -9056,7 +9073,7 @@ export interface components {
             lateCancellations: number;
             /** @description No-shows since the last lift */
             noShows: number;
-            /** @description What the missed visits cost (price after discounts), in hundredths of the currency */
+            /** @description Unpaid missed visits after discounts, in hundredths of the currency */
             noShowAmountGrosze: number;
             /** @description When the salon last lifted the mark */
             releasedAt: string | null;
@@ -9097,7 +9114,7 @@ export interface components {
                 lateCancellations: number;
                 /** @description No-shows since the last lift */
                 noShows: number;
-                /** @description What the missed visits cost (price after discounts), in hundredths of the currency */
+                /** @description Unpaid missed visits after discounts, in hundredths of the currency */
                 noShowAmountGrosze: number;
                 /** @description When the salon last lifted the mark */
                 releasedAt: string | null;
@@ -16528,8 +16545,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /**
+                     * @default salon
+                     * @enum {string}
+                     */
+                    cancelledBy?: "customer" | "salon";
                     version: number;
                     reason: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentDetail"];
+                };
+            };
+        };
+    };
+    AppointmentsController_payNoShows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
                 };
             };
         };
