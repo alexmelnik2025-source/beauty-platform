@@ -15,6 +15,7 @@ type Control = {
   disabled?: boolean;
   busy?: boolean;
   onPress?: () => void;
+  onChangeText?: (value: string) => void;
 };
 const controls = new Set<Control>();
 function MockControl(props: Control) {
@@ -145,7 +146,7 @@ function screen() {
   jest.spyOn(api, 'visitPhotos').mockResolvedValue({ items: [], deleteAfter: null });
   const checkout = jest.spyOn(api, 'checkout');
   const changed = jest.fn();
-  const open = (id = 'a') =>
+  const open = (id = 'a', canChange = true) =>
     act(async () =>
       root.render(
         createElement(VisitScreen, {
@@ -155,7 +156,7 @@ function screen() {
           t,
           locale: 'ru',
           timeZone: 'UTC',
-          canChange: true,
+          canChange,
           onBack: jest.fn(),
           onChanged: changed,
         }),
@@ -339,4 +340,61 @@ it('records arrival once for a double tap with a hidden price and then offers ch
   expect(changed).toHaveBeenCalledTimes(1);
   expect(find(settle)).toBeDefined();
   expect(checkout).not.toHaveBeenCalled();
+});
+
+it('settles missed visits in one tap without paying the current bill', async () => {
+  const { open, read, checkout, changed } = screen();
+  read.mockResolvedValueOnce({ ...visit, owedGrosze: 7499 });
+  const save = jest
+    .spyOn(api, 'payNoShows')
+    .mockResolvedValueOnce({ ...visit, version: 5, owedGrosze: null });
+  await open();
+  const amount = t.clients.guard.owes.replace('{sum}', visitMoney(7499, 'PLN', 'ru'));
+  expect(message(amount)).toBeDefined();
+  const tap = button(t.visit.noShowsPaid);
+  await act(async () => {
+    tap();
+    tap();
+  });
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(save).toHaveBeenCalledWith('org', 'loc', 'a', 4);
+  expect(find(t.visit.noShowsPaid)).toBeUndefined();
+  expect(message(amount)).toBeUndefined();
+  expect(checkout).not.toHaveBeenCalled();
+  expect(changed).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the missed amount read-only without the payment right', async () => {
+  const { open, read } = screen();
+  read.mockResolvedValueOnce({ ...visit, owedGrosze: 7499 });
+  await open('a', false);
+  expect(find(t.visit.noShowsPaid)).toBeUndefined();
+  expect(
+    message(t.clients.guard.owes.replace('{sum}', visitMoney(7499, 'PLN', 'ru'))),
+  ).toBeDefined();
+});
+
+it('records a client cancellation chosen by staff and resets the confirmation when the choice changes', async () => {
+  const { open, read } = screen();
+  const upcoming = {
+    ...visit,
+    status: 'confirmed' as const,
+    date: '2099-01-02',
+    start: '2099-01-02T12:00:00Z',
+    end: '2099-01-02T13:00:00Z',
+  };
+  read.mockResolvedValueOnce(upcoming);
+  const cancel = jest
+    .spyOn(api, 'cancel')
+    .mockResolvedValueOnce({ ...upcoming, status: 'cancelled', version: 5 });
+  await open();
+  await press(t.visit.cancel);
+  await act(async () => find(t.visit.reason)?.onChangeText?.('Telefon'));
+  await press(t.visit.cancel);
+  expect(find(t.visit.cancelYes)).toBeDefined();
+  await press(t.visit.client);
+  expect(find(t.visit.cancelYes)).toBeUndefined();
+  await press(t.visit.cancel);
+  await press(t.visit.cancelYes);
+  expect(cancel).toHaveBeenCalledWith('org', 'loc', 'a', 4, 'Telefon', 'customer');
 });

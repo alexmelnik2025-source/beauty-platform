@@ -2889,11 +2889,25 @@ export class BusinessApi {
     id: string,
     version: number,
     reason: string,
+    cancelledBy: 'salon' | 'customer' = 'salon',
   ): Promise<AppointmentDetail> {
     return this.authed<AppointmentDetail>(
       'POST',
       `${appointmentPath(orgId, locationId, id)}/cancel`,
-      { version, reason },
+      { version, reason, ...(cancelledBy === 'customer' ? { cancelledBy } : {}) },
+    );
+  }
+
+  payNoShows(
+    orgId: string,
+    locationId: string,
+    id: string,
+    version: number,
+  ): Promise<AppointmentDetail> {
+    return this.authed<AppointmentDetail>(
+      'POST',
+      `${appointmentPath(orgId, locationId, id)}/no-shows-paid`,
+      { version },
     );
   }
 

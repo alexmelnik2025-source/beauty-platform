@@ -17,7 +17,10 @@ import {
   type VerificationCode,
 } from '../generated/prisma/client';
 import { BookingBansService } from '../cancellation-guard/booking-bans.service';
-import { CancellationGuardService } from '../cancellation-guard/cancellation-guard.service';
+import {
+  CancellationGuardService,
+  sameDayMoveNotice,
+} from '../cancellation-guard/cancellation-guard.service';
 import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import { VisitCoupons } from '../loyalty/visit-coupons';
 import { HappyHoursService } from '../scheduling/happy-hours';
@@ -850,11 +853,12 @@ export class PublicBookingService {
     reason: string | undefined,
     accountDeleted = false,
   ): Promise<void> {
+    const cancelledAt = new Date();
     const result = await tx.appointment.updateMany({
       where: { id: appointment.id, status: 'confirmed', version: appointment.version },
       data: {
         status: 'cancelled',
-        cancelledAt: new Date(),
+        cancelledAt,
         cancelledBy: 'customer',
         cancelReason: reason ?? null,
         version: { increment: 1 },
@@ -868,6 +872,7 @@ export class PublicBookingService {
     const couponsReturned = await this.visitCoupons.releaseForVisit(tx, appointment.id);
     await this.writer.event(tx, appointment.id, 'cancelled', 'customer', null, {
       reason: reason ?? null,
+      ...(await sameDayMoveNotice(tx, appointment.id, appointment.location.timezone, cancelledAt)),
       ...(couponsReturned > 0 ? { couponsReturned } : {}),
       ...(voucherRefundGrosze > 0 ? { voucherRefundGrosze } : {}),
     });

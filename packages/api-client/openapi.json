@@ -8258,6 +8258,14 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "cancelledBy": {
+                    "default": "salon",
+                    "type": "string",
+                    "enum": [
+                      "customer",
+                      "salon"
+                    ]
+                  },
                   "version": {
                     "type": "integer",
                     "minimum": 1,
@@ -8293,6 +8301,71 @@
         ],
         "summary": "Cancel with a reason; the client gets an email",
         "tags": ["appointments"]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/no-shows-paid": {
+      "post": {
+        "operationId": "AppointmentsController_payNoShows",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppointmentDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark the missed visits on this booking as paid separately",
+        "tags": [
+          "appointments"
+        ]
       }
     },
     "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/approve": {
@@ -26739,7 +26812,7 @@
             "description": "Task 161b: booked online by a client the cancellation guard marks; the salon accepts (approve) or cancels it"
           },
           "owedGrosze": {
-            "description": "Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice",
+            "description": "Unpaid amount from the missed-visit notice accepted at booking. Null when absent, settled or hidden.",
             "nullable": true,
             "type": "integer",
             "minimum": -9007199254740991,
@@ -27135,7 +27208,7 @@
             "description": "Task 161b: booked online by a client the cancellation guard marks; the salon accepts (approve) or cancels it"
           },
           "owedGrosze": {
-            "description": "Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice",
+            "description": "Unpaid amount from the missed-visit notice accepted at booking. Null when absent, settled or hidden.",
             "nullable": true,
             "type": "integer",
             "minimum": -9007199254740991,
@@ -27685,7 +27758,7 @@
               "description": "Task 161b: booked online by a client the cancellation guard marks; the salon accepts (approve) or cancels it"
             },
             "owedGrosze": {
-              "description": "Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice",
+              "description": "Unpaid amount from the missed-visit notice accepted at booking. Null when absent, settled or hidden.",
               "nullable": true,
               "type": "integer",
               "minimum": -9007199254740991,
@@ -29520,7 +29593,7 @@
                   "description": "Task 161b: booked online by a client the cancellation guard marks; the salon accepts (approve) or cancels it"
                 },
                 "owedGrosze": {
-                  "description": "Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice",
+                  "description": "Unpaid amount from the missed-visit notice accepted at booking. Null when absent, settled or hidden.",
                   "nullable": true,
                   "type": "integer",
                   "minimum": -9007199254740991,
@@ -39424,7 +39497,7 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "What the missed visits cost (price after discounts), in hundredths of the currency"
+            "description": "Unpaid missed visits after discounts, in hundredths of the currency"
           },
           "releasedAt": {
             "nullable": true,
@@ -39554,7 +39627,7 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
-                  "description": "What the missed visits cost (price after discounts), in hundredths of the currency"
+                  "description": "Unpaid missed visits after discounts, in hundredths of the currency"
                 },
                 "releasedAt": {
                   "nullable": true,

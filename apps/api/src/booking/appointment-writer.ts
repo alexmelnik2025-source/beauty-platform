@@ -33,6 +33,7 @@ export const APPOINTMENT_EVENT_TYPES = [
   'completed',
   'no_show',
   'paid',
+  'no_shows_paid',
   'unpaid',
   'payment_method',
   'tip',

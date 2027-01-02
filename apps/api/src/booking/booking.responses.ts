@@ -102,7 +102,7 @@ export const appointmentSchema = responseSchema(
       .nullable()
       .optional()
       .describe(
-        "Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice",
+        'Unpaid amount from the missed-visit notice accepted at booking. Null when absent, settled or hidden.',
       ),
     cancelledAt: z.string().nullable(),
     cancelledBy: cancelledBySchema.nullable(),

@@ -6,7 +6,7 @@ import { LOCALES } from '../auth/auth.schemas';
 import { localDateSchema } from '../scheduling/scheduling.schemas';
 import { addDays, daysBetween, isSupportedInstant, isValidLocalDate } from '../scheduling/time';
 import { queryInt } from '../common/query.schemas';
-import { paymentMethodSchema } from '../common/enums.schemas';
+import { cancelledBySchema, paymentMethodSchema } from '../common/enums.schemas';
 
 /** An instant with an explicit offset, e.g. 2027-01-04T09:00:00.000Z — exactly as the slot list returns it. */
 const instant = z.iso
@@ -262,6 +262,7 @@ export const rescheduleSchema = z.object({
 });
 
 export const cancelSchema = z.object({
+  cancelledBy: cancelledBySchema.default('salon'),
   version: z.number().int().min(1),
   reason: z.string().trim().min(1).max(300),
 });
@@ -279,6 +280,8 @@ export const setVisitNoteSchema = z.strictObject({
     .transform((note) => note || null),
 });
 export type SetVisitNoteInput = z.infer<typeof setVisitNoteSchema>;
+
+export const noShowsPaidSchema = z.strictObject({ version: z.number().int().min(1) });
 
 export const setStatusSchema = z.object({
   version: z.number().int().min(1),
