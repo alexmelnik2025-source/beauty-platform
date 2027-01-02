@@ -2113,16 +2113,14 @@ export class BusinessApi {
   }
 
   /** N97: asks the platform to look at a review (owner or manager — the server checks). */
-  reportReview(
+  async reportReview(
     orgId: string,
     locationId: string,
     body: { reviewId: string; reason: ReportReason; text?: string },
   ): Promise<void> {
-    return this.authed<void>(
-      'POST',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports`,
-      body,
-    );
+    const path = `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports`;
+    // The answer is empty.
+    await this.withSession(() => this.request('POST', path, body, true));
   }
 
   /** Task 211: the salon's public answer under a review (owner or manager — the server checks). */

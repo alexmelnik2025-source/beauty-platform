@@ -6,6 +6,10 @@ import type { ReactNode } from 'react';
 import { LanguageMenu, Wordmark } from '@/components/ui';
 import { useI18n } from '@/lib/i18n';
 
+/** On a narrow phone the tabs scroll: the open one is seen at once. */
+const intoView = (tab: HTMLElement | null) =>
+  tab?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+
 /** N94: the platform panel of an administrator who has no salon: its pages and nothing else. */
 export function PanelShell({
   signOut,
@@ -18,9 +22,18 @@ export function PanelShell({
   const pathname = usePathname() ?? '';
   return (
     <main className="main">
-      <div className="sidebar-head" style={{ padding: 16 }}>
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '8px 12px',
+          padding: 16,
+        }}
+      >
         <Wordmark href={`/${locale}/app/admin/sellers`} />
-        <div className="sidebar-tools">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <LanguageMenu />
           <button type="button" className="link-btn" onClick={() => void signOut()}>
             {t.common.signOut}
@@ -35,7 +48,12 @@ export function PanelShell({
         ].map(([page, label]) => {
           const href = `/${locale}/app/admin/${page}`;
           return (
-            <Link key={page} href={href} aria-current={pathname === href ? 'page' : undefined}>
+            <Link
+              key={page}
+              href={href}
+              ref={pathname === href ? intoView : undefined}
+              aria-current={pathname === href ? 'page' : undefined}
+            >
               {label}
             </Link>
           );

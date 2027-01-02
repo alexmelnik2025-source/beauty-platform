@@ -59,6 +59,8 @@ function PhotoButtons(props: {
   locale: Locale;
   salon: SalonChoice;
   disabled?: boolean;
+  /** There is a more important button on the screen. */
+  quiet?: boolean;
   /** Said before the names of both buttons by a screen reader. */
   about?: string;
   save: (file: Upload) => Promise<void>;
@@ -93,6 +95,7 @@ function PhotoButtons(props: {
     <View style={{ gap: 8 }}>
       <View style={styles.row}>
         <Button
+          kind={props.quiet ? 'secondary' : 'primary'}
           label={words.take}
           a11yLabel={named(words.take)}
           disabled={busy || props.disabled}
@@ -280,6 +283,7 @@ function NewWork(
               t={t}
               locale={locale}
               salon={salon}
+              quiet
               disabled={busy}
               onBusy={setPhotoBusy}
               save={async (file) => props.onAnswer(await api.saveInvibPhoto(...args, file))}
@@ -305,6 +309,7 @@ function NewWork(
                 t={t}
                 locale={locale}
                 salon={salon}
+                quiet
                 about={words.before}
                 disabled={busy}
                 onBusy={setPhotoBusy}
@@ -352,7 +357,8 @@ function NewWork(
                         key={key}
                         kind="secondary"
                         compact
-                        label={name}
+                        label={on ? `✓ ${name}` : name}
+                        a11yLabel={name}
                         selected={on}
                         disabled={sending || (!on && traits.length >= MAX_TRAITS)}
                         onPress={() =>

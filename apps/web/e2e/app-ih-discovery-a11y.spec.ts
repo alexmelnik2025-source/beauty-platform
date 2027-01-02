@@ -125,6 +125,11 @@ for (const mode of ['denied', 'unavailable'] as const) {
     );
     const manual = button(page, t.catalog.searchGo);
     await page.getByTestId('catalog-filters').focus();
+    // N24: "Lista · InVib · Mapa" stand between the filters and the message.
+    for (const view of [t.catalog.viewList, 'InVib', t.catalog.viewMap]) {
+      await page.keyboard.press('Tab');
+      await expect(button(page, view)).toBeFocused();
+    }
     await page.keyboard.press('Tab');
     await expect(manual).toBeFocused();
     await manual.press('Enter');

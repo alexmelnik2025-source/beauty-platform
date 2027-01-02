@@ -241,11 +241,8 @@ function SecondStep({
               aria-invalid={error?.at === 'code'}
               aria-describedby={error?.at === 'code' ? 'panel-code-error' : undefined}
             />
-            <FieldError
-              id="panel-code-error"
-              text={error?.at === 'code' ? error.text : undefined}
-            />
           </label>
+          <FieldError id="panel-code-error" text={error?.at === 'code' ? error.text : undefined} />
           <button
             className={methods.passkey ? 'btn btn--block btn--quiet' : 'btn btn--block'}
             disabled={busy}
@@ -351,8 +348,8 @@ function AddMethod({
             aria-invalid={error !== ''}
             aria-describedby={error ? 'panel-app-error' : undefined}
           />
-          <FieldError id="panel-app-error" text={error} />
         </label>
+        <FieldError id="panel-app-error" text={error} />
         <div className="chips">
           <button className="btn" disabled={busy}>
             {words.confirm}

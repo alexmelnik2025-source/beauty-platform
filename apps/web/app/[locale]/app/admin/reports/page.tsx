@@ -64,12 +64,11 @@ export default function ReportsPage() {
         <h1>{words.title}</h1>
       </div>
       <div className="page">
-        <div className="chips" role="group" aria-label={words.title}>
+        <div className="tabs" role="group" aria-label={words.title} style={{ maxWidth: 420 }}>
           {[false, true].map((value) => (
             <button
               key={String(value)}
               type="button"
-              className="chip"
               aria-pressed={decided === value}
               onClick={() => setDecided(value)}
             >
@@ -160,7 +159,7 @@ function CaseRow({
 
   return (
     <li className="list-row" style={{ cursor: 'default' }}>
-      <span className="grow stack" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
+      <span className="grow report-case">
         <span>
           <strong>{one.salonName}</strong> · {one.city} ·{' '}
           {one.kind === 'photo' ? words.photo : words.review}{' '}
@@ -226,7 +225,7 @@ function CaseRow({
           {waiting || (one.status === 'hidden' && !one.notified) ? (
             <button
               type="button"
-              className="btn btn--small"
+              className="btn"
               disabled={busy}
               aria-describedby={error ? errorId : undefined}
               onClick={() => void decide(true)}
@@ -241,7 +240,7 @@ function CaseRow({
           {one.status !== 'kept' ? (
             <button
               type="button"
-              className="btn btn--quiet btn--small"
+              className="btn btn--quiet"
               disabled={busy}
               aria-describedby={error ? errorId : undefined}
               onClick={() => void decide(false)}
