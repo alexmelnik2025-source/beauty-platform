@@ -723,8 +723,54 @@ model LocationDrink {
   @@map("location_drink")
 }
 
+enum PlatformChannel {
+  booking
+  market
+  invib
+
+  @@map("platform_channel")
+}
+
+enum PlatformAction {
+  stop
+  resume
+  reply
+
+  @@map("platform_action")
+}
+
+/// Independent of the salon's own publication settings. Missing means open, version 0.
+model PlatformAccess {
+  locationId String          @map("location_id") @db.Uuid
+  channel    PlatformChannel
+  stopped    Boolean
+  version    Int
+  location   Location        @relation(fields: [locationId], references: [id], onDelete: Restrict)
+
+  @@id([locationId, channel])
+  @@map("platform_access")
+}
+
+/// Append-only. A reply shares the version of the stop it addresses.
+model PlatformAccessEvent {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  locationId  String          @map("location_id") @db.Uuid
+  channel     PlatformChannel
+  version     Int
+  action      PlatformAction
+  actorUserId String          @map("actor_user_id") @db.Uuid
+  text        String
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  location    Location        @relation(fields: [locationId], references: [id], onDelete: Restrict)
+
+  @@unique([locationId, channel, version, action])
+  @@map("platform_access_event")
+}
+
 /// A salon / branch. Booking settings live here.
 model Location {
+  platformAccess              PlatformAccess[]
+  platformAccessEvents        PlatformAccessEvent[]
   warehouse                   Warehouse?
   /// Kept in step with settlementMode for the previous server release; do not read it.
   controlledAccounting        Boolean           @default(false) @map("controlled_accounting")

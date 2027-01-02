@@ -1,4 +1,5 @@
 import { keepAccount } from '../client/client-session';
+import { lockPublication } from '../common/platform-access';
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { AppException, notFound } from '../common/app-exception';
@@ -118,6 +119,10 @@ export class MarketOrdersService {
           );
         return reply(done.id);
       }
+      await lockPublication(
+        tx,
+        wanted.map((item) => item.locationId),
+      );
       await lockOffers(
         tx,
         wanted.map((i) => i.marketOfferId),

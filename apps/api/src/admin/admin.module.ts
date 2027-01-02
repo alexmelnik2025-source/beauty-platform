@@ -1,3 +1,5 @@
+import { OrganizationsModule } from '../organizations/organizations.module';
+import { PlatformAccessController, SalonAccessController } from './platform-access.controller';
 import { CosmeticsReviewController } from './cosmetics.controller';
 import { LocationReviewController } from './location-review.controller';
 import { Module } from '@nestjs/common';
@@ -8,8 +10,10 @@ import { PlatformAdminGuard } from './platform-admin.guard';
 import { SellerReviewController } from './seller-review.controller';
 
 @Module({
-  imports: [BookingModule],
+  imports: [BookingModule, OrganizationsModule],
   controllers: [
+    PlatformAccessController,
+    SalonAccessController,
     CosmeticsReviewController,
     AdminOutboxController,
     AdminBookingFunnelController,

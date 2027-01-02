@@ -1,3 +1,4 @@
+import { channelOpen, publicationAllowed } from '../common/platform-access';
 import sharp from 'sharp';
 import { workFields, workPhoto } from './profile-photos.schemas';
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -292,6 +293,7 @@ export class PhotosService {
           throw notFound('Photo');
         return;
       }
+      if (!(await publicationAllowed(tx, locationId, 'invib'))) throw forbidden();
       if (
         !(await tx.service.findFirst({
           where: { id: change.serviceId, locationId, staff: { some: { staffId: artistId } } },
@@ -457,10 +459,16 @@ export class PhotosService {
   }
 
   /** The picture itself, for the public link. */
-  async file(photoId: string): Promise<{ contentType: string; data: Uint8Array }> {
+  async file(
+    photoId: string,
+  ): Promise<{ contentType: string; data: Uint8Array; artistId: string | null }> {
     const photo = await this.prisma.photo.findUnique({
-      where: { id: photoId, staged: false },
-      select: { contentType: true, data: true },
+      where: {
+        id: photoId,
+        staged: false,
+        OR: [{ artistId: null }, { location: channelOpen('invib') }],
+      },
+      select: { contentType: true, data: true, artistId: true },
     });
     if (!photo) throw notFound('Photo');
     return photo;

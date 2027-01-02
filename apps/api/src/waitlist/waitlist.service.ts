@@ -1,3 +1,4 @@
+import { channelOpen, publicationAllowed } from '../common/platform-access';
 import {
   HttpStatus,
   Inject,
@@ -268,6 +269,7 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
 
     const date = toDate(input.date);
     return this.prisma.$transaction(async (tx) => {
+      if (!(await publicationAllowed(tx, location.id, 'booking'))) throw notFound('Salon');
       if (input.signedIn) await keepAccount(tx, input.email);
       // Serialize all days for this email at this salon, including the last free place.
       const key = `waitlist:${location.id}:${input.email}`;
@@ -594,6 +596,7 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
       const entries: QueueEntry[] = await this.prisma.waitlistEntry.findMany({
         where: {
           status: { in: ['waiting', 'notified'] },
+          location: channelOpen('booking'),
           date: { gte: toDate(addDays(fromDate(new Date(now)), -1)) },
         },
         include: { location: true },
@@ -1052,7 +1055,9 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async bookable(slug: string): Promise<Location> {
-    const location = await this.prisma.location.findUnique({ where: { slug: slug.toLowerCase() } });
+    const location = await this.prisma.location.findUnique({
+      where: { slug: slug.toLowerCase(), ...channelOpen('booking') },
+    });
     if (!location || !location.onlineBookingEnabled) throw notFound('Salon');
     return location;
   }

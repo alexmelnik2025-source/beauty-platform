@@ -1,4 +1,5 @@
 import { linkedBusy } from '../scheduling/linked-calendar';
+import { channelOpen, publicationAllowed } from '../common/platform-access';
 import { promoFields, quotePromo, recheckMovedPromo, promoSnapshotFields } from './visit-promo';
 import { plusTax } from '../reports/sales-tax';
 import type { PromoRequest } from './promo.schemas';
@@ -139,7 +140,7 @@ export class PublicBookingService {
 
   async findBookable(slug: string): Promise<Location> {
     const location = await this.prisma.location.findUnique({
-      where: { slug: slug.toLowerCase() },
+      where: { slug: slug.toLowerCase(), ...channelOpen('booking') },
     });
     if (!location || !location.onlineBookingEnabled) throw notFound('Salon');
     return location;
@@ -296,6 +297,8 @@ export class PublicBookingService {
         });
         return { id: hold.id };
       } catch (error) {
+        // A platform stop during the sweep must not interrupt other salons.
+        if (error instanceof AppException && error.code === 'NOT_FOUND') return null;
         if (error instanceof AppException && error.code === 'SLOT_TAKEN') continue;
         throw error;
       }
@@ -1008,6 +1011,7 @@ export class PublicBookingService {
       bookedInApp = false,
       products = [],
     } = opts;
+    if (!(await publicationAllowed(tx, hold.locationId, 'booking'))) throw notFound('Salon');
     await lockStaff(tx, hold.staffId);
     await this.lockHold(tx, hold.id);
     if (await linkedBusy(tx, { staffId: hold.staffId }, hold.startAt, hold.blockedUntil))
@@ -1222,6 +1226,7 @@ export class PublicBookingService {
       bookedOnlineAt: Date.now(),
     });
     const created = await this.writer.write(staffId, times, async (tx) => {
+      if (!(await publicationAllowed(tx, location.id, 'booking'))) throw notFound('Salon');
       let holdExtensions = 0;
       if (hold.previousId) {
         const [released] = await tx.appointment.updateManyAndReturn({
@@ -1419,7 +1424,7 @@ export class PublicBookingService {
     tx: Prisma.TransactionClient = this.prisma,
   ) {
     const hold = await tx.appointment.findFirst({
-      where: { id: holdId, holdTokenHash: hashToken(holdToken) },
+      where: { id: holdId, holdTokenHash: hashToken(holdToken), location: channelOpen('booking') },
       include: { location: locationWithMenu },
     });
     if (!hold) throw notFound('Hold');

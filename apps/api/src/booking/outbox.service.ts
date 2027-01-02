@@ -1,6 +1,8 @@
 import { addressText } from '../common/usa';
 import { plusTax } from '../reports/sales-tax';
 import { CancellationGuardService } from '../cancellation-guard/cancellation-guard.service';
+import { channelOpen } from '../common/platform-access';
+import { PLATFORM_ACCESS_MAIL, platformAccessMail } from '../admin/platform-access.mail';
 import { MASTER_PICKS } from '../shop/master-picks';
 import { safeError } from '../common/safe-error';
 import { masterPicksMail } from '../shop/master-picks-mail';
@@ -639,7 +641,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
   private async renderWaitlist(row: ClaimedRow, slot: PushSlot): Promise<MailMessage[] | null> {
     const payload = row.payload as unknown as WaitlistNotification;
     const entry = await this.prisma.waitlistEntry.findUnique({
-      where: { id: payload.entryId },
+      where: { id: payload.entryId, location: channelOpen('booking') },
       include: { location: true, service: true, staff: true },
     });
     if (!entry || entry.anonymizedAt || entry.status === 'cancelled') return null;
@@ -820,6 +822,11 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
 
   /** Builds the emails from current data; null = nothing to send any more. */
   private async render(row: ClaimedRow, slot: PushSlot): Promise<MailMessage[] | null> {
+    if (row.type === PLATFORM_ACCESS_MAIL)
+      return platformAccessMail(
+        this.prisma,
+        (row.payload as unknown as { eventId: string }).eventId,
+      );
     if (row.type === POINTS_EXPIRING) return this.renderPointsExpiring(row);
     if (row.type === STAFF_DAILY_REPORT)
       return dailyMail(this.prisma, row.payload as unknown as DailyMailPayload);

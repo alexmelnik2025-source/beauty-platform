@@ -1,3 +1,4 @@
+import { channelOpen } from '../common/platform-access';
 import { Controller, Get, Query, Req } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Public } from '../auth/decorators';
@@ -59,6 +60,7 @@ const BOOKABLE_STAFF = {
 /** Only salons a client can actually book: online booking on, with a service and a specialist. */
 export const CATALOGUE = {
   onlineBookingEnabled: true,
+  ...channelOpen('booking'),
   staffMembers: { some: BOOKABLE_STAFF },
 } satisfies Prisma.LocationWhereInput;
 
