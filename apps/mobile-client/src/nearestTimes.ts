@@ -63,7 +63,15 @@ export function nearestTimes(api: ClientApi, again: SameAgain): Promise<Slot[]> 
   });
 }
 
-/** A time was taken or given back: the next look asks the salon again. */
+const watching = new Set<() => void>();
+
+/** A time was taken or given back: the next look, and the times on the screen, ask again. */
 export function forgetNearestTimes(api: ClientApi) {
   recent.clear(api);
+  for (const look of [...watching]) look();
+}
+
+export function watchNearestTimes(look: () => void) {
+  watching.add(look);
+  return () => void watching.delete(look);
 }

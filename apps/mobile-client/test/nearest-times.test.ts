@@ -9,6 +9,7 @@ const slot = (date: string, time: string, staffIds = ['nazar']): Slot => ({
   time,
   start: `${date}T${time}:00+01:00`,
   staffIds,
+  discountPercent: null,
 });
 const now = Date.parse('2027-01-02T09:00:00+01:00');
 const shown = (slots: Slot[]) => slots.map((s) => `${s.date.slice(8)} ${s.time}`);
@@ -44,6 +45,8 @@ describe('the requests', () => {
   };
   function client(answers: Slot[][]) {
     const availability = vi.fn<ClientApi['availability']>(async () => ({
+      timezone: again.timezone,
+      serviceId: again.serviceId,
       slots: answers.shift() ?? [],
       durationMinutes: 60,
     }));

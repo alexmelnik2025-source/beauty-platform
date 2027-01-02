@@ -4,7 +4,7 @@ import type { ClientApi, ClientAppointment, Locale, Slot } from '../api';
 import type { BookingPreset } from '../booking';
 import { formatDay, shortDay } from '../format';
 import type { Dictionary } from '../i18n';
-import { nearestTimes } from '../nearestTimes';
+import { nearestTimes, watchNearestTimes } from '../nearestTimes';
 import { Button, Card, colors, Pressable } from '../ui';
 import { clockText } from '../us';
 import { SoftButton } from './booking/SoftButton';
@@ -37,6 +37,8 @@ export function RebookTimes(props: {
   const quick = Boolean(slug && serviceId && staffId && api.signedIn);
   const key = JSON.stringify([slug, serviceId, staffId]);
   const [found, setFound] = useState<{ key: string; slots: Slot[] }>();
+  const [look, lookAgain] = useState(0);
+  useEffect(() => watchNearestTimes(() => lookAgain((n) => n + 1)), []);
   useEffect(() => {
     if (!quick || !slug || !serviceId || !staffId) return;
     let live = true;
@@ -48,7 +50,7 @@ export function RebookTimes(props: {
     return () => {
       live = false;
     };
-  }, [api, quick, slug, serviceId, staffId, timezone, key]);
+  }, [api, quick, slug, serviceId, staffId, timezone, key, look]);
   if (!again) return null;
   const slots = !quick ? [] : found?.key === key ? found.slots : null;
   const preset = { serviceId: again.serviceId, staffId: again.staffId };
