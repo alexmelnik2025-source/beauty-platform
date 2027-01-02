@@ -28,6 +28,8 @@ chmod 600 "$file"
 
 # update.sh also backs up before migrations, when the table may not exist yet.
 # Failure to report a completed dump must not interrupt backup retention.
+# As above, the variables are expanded inside the database container.
+# shellcheck disable=SC2016
 if ! "${COMPOSE[@]}" exec -T postgres \
   sh -c 'psql -Xq -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
 DO $$
