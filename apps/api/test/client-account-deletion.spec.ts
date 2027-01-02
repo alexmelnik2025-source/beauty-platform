@@ -253,6 +253,18 @@ it('deletes the account and its data in every salon, and keeps what the salons n
   await ctx.prisma.clientFavorite.create({
     data: { personId: me.id, locationId: salon.locationId },
   });
+  const { id: staffId } = await ctx.prisma.staffMember.findFirstOrThrow();
+  await ctx.prisma.clientFavoriteStaff.create({ data: { personId: me.id, staffId } });
+  await ctx.prisma.searchAlert.create({
+    data: {
+      personId: me.id,
+      conditions: { q: 'strzyżenie' },
+      date: new Date(`${dayAhead(5)}T00:00:00Z`),
+      locale: 'pl',
+      expiresAt: new Date(Date.now() + 5 * 86_400_000),
+      offers: { create: { staffId, serviceId: salon.serviceId } },
+    },
+  });
   const second = await signIn(ANNA);
   const session = await ctx.prisma.clientSession.findFirstOrThrow();
   await ctx.prisma.clientPushDevice.create({
@@ -297,6 +309,8 @@ it('deletes the account and its data in every salon, and keeps what the salons n
   for (const auth of [anna, second]) await ctx.http().get('/v1/client/me').set(auth).expect(401);
   expect(await ctx.prisma.clientPushDevice.count()).toBe(0);
   expect(await ctx.prisma.clientFavorite.count()).toBe(0);
+  expect(await ctx.prisma.clientFavoriteStaff.count()).toBe(0);
+  expect(await ctx.prisma.searchAlert.count()).toBe(0);
 
   // The visits are free, without a fine, and the cards have no name.
   for (const id of [soon.id, there.id]) {
