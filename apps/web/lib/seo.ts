@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { artistPage, artistSummary, type ArtistView, type GoneView } from './artist';
 import { DICTIONARIES, fill, LOCALE_TAGS, LOCALES, type Locale } from './i18n/locales';
 import type { PublicLocation, PublicReviews } from './types';
 
@@ -116,6 +117,87 @@ export function salonMetadata(salon: PublicLocation, locale: Locale): Metadata {
       siteName: salon.name,
       locale: LOCALE_TAGS[locale].replace('-', '_'),
       ...(photo ? { images: [{ url: `${siteUrl()}${photo.url}` }] } : {}),
+    },
+  };
+}
+
+const specialtyOf = (artist: PublicLocation['staff'][number], locale: Locale) =>
+  [
+    ...artist.specialties.map((code) => DICTIONARIES[locale].specialties.names[code]),
+    ...(artist.customSpecialty ? [artist.customSpecialty] : []),
+  ].join(', ');
+
+/** A specialist's page: in a shared link their name, what they do and their photo. */
+export function artistMetadata(view: ArtistView | GoneView, locale: Locale): Metadata {
+  const t = DICTIONARIES[locale];
+  const { salon } = view;
+  if (view.kind === 'gone') {
+    // Not for search engines: this specialist is not here any more.
+    return {
+      title: { absolute: fill(t.artist.gone, { name: view.artist.displayName }) },
+      description: fill(t.artist.goneLead, { salon: salon.name }),
+      robots: { index: false, follow: true },
+    };
+  }
+  const { artist } = view;
+  const {
+    title,
+    description: own,
+    image,
+  } = artistSummary(salon, artist, specialtyOf(artist, locale));
+  const description =
+    own ?? fill(t.artist.description, { name: artist.displayName, salon: salon.name });
+  const path = artistPage(salon.slug, artist);
+  const images = image ? [{ url: `${siteUrl()}${image}`, alt: artist.displayName }] : [];
+  return {
+    title: { absolute: title },
+    description,
+    robots: robots(),
+    alternates: languageVersions(locale, `/${path}`),
+    openGraph: {
+      type: 'profile',
+      title,
+      description,
+      url: `${siteUrl()}/${locale}/${path}`,
+      siteName: salon.name,
+      locale: LOCALE_TAGS[locale].replace('-', '_'),
+      images,
+    },
+    twitter: { card: 'summary', title, description, images },
+  };
+}
+
+/** schema.org data of a specialist: who they are, where they work, what can be booked. */
+export function artistJsonLd(view: ArtistView, locale: Locale): Record<string, unknown> {
+  const { salon, artist } = view;
+  const url = `${siteUrl()}/${locale}/${artistPage(salon.slug, artist)}`;
+  const specialty = specialtyOf(artist, locale);
+  const { image } = artistSummary(salon, artist, specialty);
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'ProfilePage',
+    url,
+    mainEntity: {
+      '@type': 'Person',
+      name: artist.displayName,
+      url,
+      ...(specialty ? { jobTitle: specialty } : {}),
+      ...(artist.bio?.trim() ? { description: artist.bio.trim() } : {}),
+      ...(image ? { image: `${siteUrl()}${image}` } : {}),
+      ...(artist.languages.length ? { knowsLanguage: artist.languages } : {}),
+      worksFor: {
+        '@type': 'BeautySalon',
+        '@id': `${siteUrl()}/b/${salon.slug}#salon`,
+        name: salon.name,
+        url: `${siteUrl()}/${locale}/b/${salon.slug}`,
+        address: {
+          '@type': 'PostalAddress',
+          streetAddress: salon.addressLine,
+          addressLocality: salon.city,
+          postalCode: salon.postalCode,
+          ...(salon.state ? { addressRegion: salon.state, addressCountry: 'US' } : {}),
+        },
+      },
     },
   };
 }

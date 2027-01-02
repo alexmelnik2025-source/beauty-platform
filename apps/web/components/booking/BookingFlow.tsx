@@ -17,6 +17,7 @@ import {
   formatPrice,
   formatServicePrice,
   todayIn,
+  toLocal,
   weekdayShort,
 } from '@/lib/time';
 import type {
@@ -201,6 +202,8 @@ export function BookingFlow({
   const [fromList, setFromList] = useState(false);
   /** Task 81: "Speaks EN" — only specialists who speak the chosen language (task 192: any of several). */
   const [speaks, setSpeaks] = useState<Spoken[]>([]);
+  /** The time chosen on a specialist's page (?start=…): held at once, as if picked here. */
+  const [chosenStart, setChosenStart] = useState<string | null>(null);
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [day, setDay] = useState('');
   const [hold, setHold] = useState<Hold | null>(null);
@@ -363,6 +366,8 @@ export function BookingFlow({
         );
         setStaffId(preStaff?.id);
         setStep(preStaff ? 'time' : 'staff');
+        const start = params.get('start');
+        if (preStaff && start && !Number.isNaN(Date.parse(start))) setChosenStart(start);
       })
       .catch((err) => {
         if (err instanceof ApiError && err.status === 404) setClosed(true);
@@ -478,7 +483,7 @@ export function BookingFlow({
 
   // A lost response can leave the time held. Retry only the identical request.
   const pendingHold = useRef<{ request: string; key: string } | null>(null);
-  async function pickTime(slot: Slot) {
+  async function pickTime(slot: Pick<Slot, 'start'>) {
     setBusy(true);
     setError('');
     const body = {
@@ -521,6 +526,18 @@ export function BookingFlow({
       setBusy(false);
     }
   }
+
+  const takingStart = useRef(false);
+  useEffect(() => {
+    if (!chosenStart || !service || !channel || takingStart.current) return;
+    takingStart.current = true;
+    // Once: coming back or refreshing must not ask for a time that is already held.
+    const url = new URL(window.location.href);
+    url.searchParams.delete('start');
+    window.history.replaceState(window.history.state, '', url);
+    setDay(toLocal(chosenStart, tz).date);
+    void pickTime({ start: chosenStart }).finally(() => setChosenStart(null));
+  });
 
   function backToTime(err: unknown) {
     setError(errorText(t, err));
@@ -1127,7 +1144,8 @@ export function BookingFlow({
           </section>
         ) : null}
 
-        {step === 'time' && service ? (
+        {step === 'time' && chosenStart ? <Spinner /> : null}
+        {step === 'time' && service && !chosenStart ? (
           <section className="stack">
             <h2 data-step-focus tabIndex={-1} aria-describedby="booking-step">
               {service.name}

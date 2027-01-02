@@ -66,9 +66,16 @@ export function placeQuery(place: BookingPlace): string {
   return query ? `?${query}` : '';
 }
 
+/** Path and query for the native client app, which also takes a specialist without a service. */
+function appPath(place: BookingPlace): string {
+  const alone = place.staffId && !place.serviceId;
+  const query = alone ? `?${new URLSearchParams({ staff: place.staffId! })}` : placeQuery(place);
+  return `b/${encodeURIComponent(place.slug)}${query}`;
+}
+
 /** Deep link into the native client app: beauty-client://b/{salon}?service=…&staff=… */
 export function appDeepLink(place: BookingPlace): string {
-  return `${APP_SCHEME}://b/${encodeURIComponent(place.slug)}${placeQuery(place)}`;
+  return `${APP_SCHEME}://${appPath(place)}`;
 }
 
 /**
@@ -77,9 +84,8 @@ export function appDeepLink(place: BookingPlace): string {
  */
 export function androidIntentLink(place: BookingPlace, stores: StoreLinks): string | null {
   if (!stores.playStoreUrl) return null;
-  const path = `b/${encodeURIComponent(place.slug)}${placeQuery(place)}`;
   return (
-    `intent://${path}#Intent;scheme=${APP_SCHEME};package=${ANDROID_PACKAGE};` +
+    `intent://${appPath(place)}#Intent;scheme=${APP_SCHEME};package=${ANDROID_PACKAGE};` +
     `S.browser_fallback_url=${encodeURIComponent(stores.playStoreUrl)};end`
   );
 }

@@ -558,6 +558,22 @@ export const et: Dict = {
     statusCancelled: 'Tühistatud',
     payAtSalon: 'Kinkekaardiga maksate salongis visiidi ajal.',
   },
+  artist: {
+    nearest: 'Lähimad ajad',
+    speaks: 'Räägib: {languages}',
+    works: 'Tööd',
+    reviews: {
+      one: '{n} arvustus',
+      few: '{n} arvustust',
+      many: '{n} arvustust',
+      other: '{n} arvustust',
+    },
+    openApp: 'Ava VIBNI rakenduses',
+    gone: '{name} ei võta siin enam vastu',
+    goneLead: '{salon} kutsub teiste spetsialistide juurde.',
+    seeSalon: 'Vaata salongi',
+    description: 'Broneeri veebis: {name}, {salon}. Tööd, hinnad ja vabad ajad.',
+  },
   shareSalon: {
     share: 'Soovita sõpradele',
     shareText: '{name} – broneerige veebis: {url}',

@@ -561,6 +561,22 @@ export const lv: Dict = {
     statusCancelled: 'Anulēta',
     payAtSalon: 'Ar dāvanu karti maksāsiet salonā, savā vizītē.',
   },
+  artist: {
+    nearest: 'Tuvākie laiki',
+    speaks: 'Runā: {languages}',
+    works: 'Darbi',
+    reviews: {
+      one: '{n} atsauksme',
+      few: '{n} atsauksmes',
+      many: '{n} atsauksmes',
+      other: '{n} atsauksmes',
+    },
+    openApp: 'Atvērt lietotnē VIBNI',
+    gone: '{name} šeit vairs nepieņem',
+    goneLead: '{salon} aicina pie citiem speciālistiem.',
+    seeSalon: 'Skatīt salonu',
+    description: 'Pieraksts tiešsaistē: {name}, {salon}. Darbi, cenas un brīvie laiki.',
+  },
   shareSalon: {
     share: 'Ieteikt draugiem',
     shareText: '{name} – rezervējiet tiešsaistē: {url}',

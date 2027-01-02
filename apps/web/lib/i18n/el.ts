@@ -571,6 +571,22 @@ export const el: Dict = {
     statusCancelled: 'Ακυρώθηκε',
     payAtSalon: 'Με τη δωροκάρτα πληρώνετε στο σαλόνι, στο ραντεβού σας.',
   },
+  artist: {
+    nearest: 'Πλησιέστερες ώρες',
+    speaks: 'Μιλάει: {languages}',
+    works: 'Δουλειές',
+    reviews: {
+      one: '{n} κριτική',
+      few: '{n} κριτικές',
+      many: '{n} κριτικές',
+      other: '{n} κριτικές',
+    },
+    openApp: 'Άνοιγμα στην εφαρμογή VIBNI',
+    gone: '{name}: δεν δέχεται πλέον ραντεβού εδώ',
+    goneLead: '{salon}: σας περιμένουν οι άλλοι ειδικοί.',
+    seeSalon: 'Δείτε το σαλόνι',
+    description: 'Κλείστε ραντεβού online: {name}, {salon}. Δουλειές, τιμές και ελεύθερες ώρες.',
+  },
   shareSalon: {
     share: 'Προτείνετέ το σε φίλους',
     shareText: '{name} — κλείστε ραντεβού online: {url}',

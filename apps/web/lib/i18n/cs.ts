@@ -555,6 +555,22 @@ export const cs: Dict = {
     statusCancelled: 'Zrušený',
     payAtSalon: 'Poukazem zaplatíte v salonu při návštěvě.',
   },
+  artist: {
+    nearest: 'Nejbližší termíny',
+    speaks: 'Mluví: {languages}',
+    works: 'Práce',
+    reviews: {
+      one: '{n} recenze',
+      few: '{n} recenze',
+      many: '{n} recenze',
+      other: '{n} recenzí',
+    },
+    openApp: 'Otevřít v aplikaci VIBNI',
+    gone: '{name} tu už nepřijímá',
+    goneLead: '{salon} vás zve k dalším specialistům.',
+    seeSalon: 'Zobrazit salon',
+    description: 'Rezervace online: {name}, {salon}. Práce, ceny a volné termíny.',
+  },
   shareSalon: {
     share: 'Doporučit přátelům',
     shareText: '{name} — rezervujte online: {url}',

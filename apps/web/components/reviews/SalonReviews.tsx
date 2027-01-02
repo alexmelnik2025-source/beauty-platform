@@ -15,11 +15,20 @@ import { Stars } from './Stars';
  * newest reviews (no client data). Nothing while the salon does not collect reviews or has none.
  * Task 380: "★ 5 (12)" chips — only the reviews with that many stars.
  */
-export function SalonReviews({ slug, timeZone }: { slug: string; timeZone: string }) {
+export function SalonReviews({
+  slug,
+  timeZone,
+  only,
+}: {
+  slug: string;
+  timeZone: string;
+  /** On a specialist's own page: their reviews only, with the numbers the page already has. */
+  only?: { id: string; rating: number | null; reviewCount: number };
+}) {
   const { t, locale } = useI18n();
   const tag = salonTag(locale, timeZone);
   const [page, setPage] = useState<PublicReviews | null>(null);
-  const [staffId, setStaffId] = useState<string | null>(null);
+  const [staffId, setStaffId] = useState<string | null>(only?.id ?? null);
   const [rating, setRating] = useState<number | null>(null);
   const [stars, setStars] = useState<number[]>([]);
   const [items, setItems] = useState<PublicReviews['items']>([]);
@@ -42,7 +51,7 @@ export function SalonReviews({ slug, timeZone }: { slug: string; timeZone: strin
     })
       .then((res) => {
         if (!current) return;
-        if (!staffId && !rating) setPage(res);
+        if ((only || !staffId) && !rating) setPage(res);
         setStars(res.stars);
         setItems(res.items);
         setNext(res.nextBefore);
@@ -53,9 +62,12 @@ export function SalonReviews({ slug, timeZone }: { slug: string; timeZone: strin
     return () => {
       current = false;
     };
-  }, [slug, staffId, rating]);
+  }, [slug, staffId, rating, only]);
 
-  if (!page?.enabled || page.count === 0 || page.average === null) return null;
+  // The line is there from the start when its numbers are known, so nothing below it moves.
+  const average = page?.average ?? only?.rating ?? null;
+  const count = page?.count ?? only?.reviewCount ?? 0;
+  if ((page ? !page.enabled : !only) || count === 0 || average === null) return null;
 
   async function more() {
     if (!next || loadingMore) return;
@@ -91,13 +103,11 @@ export function SalonReviews({ slug, timeZone }: { slug: string; timeZone: strin
   return (
     <details className="salon-reviews small">
       <summary>
-        <Stars value={page.average} />{' '}
-        <span>
-          {fill(t.reviews.summary, { avg: one.format(page.average), count: String(page.count) })}
-        </span>
+        <Stars value={average} />{' '}
+        <span>{fill(t.reviews.summary, { avg: one.format(average), count: String(count) })}</span>
       </summary>
       <div className="stack">
-        {page.staff.length > 1 ? (
+        {!only && page && page.staff.length > 1 ? (
           <div className="chips" role="group" aria-label={t.reviews.bySpecialist}>
             <button
               type="button"

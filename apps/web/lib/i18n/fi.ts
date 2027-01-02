@@ -559,6 +559,22 @@ export const fi: Dict = {
     statusCancelled: 'Mitätöity',
     payAtSalon: 'Lahjakortilla maksat salongissa käyntisi yhteydessä.',
   },
+  artist: {
+    nearest: 'Lähimmät ajat',
+    speaks: 'Puhuu: {languages}',
+    works: 'Työt',
+    reviews: {
+      one: '{n} arvostelu',
+      few: '{n} arvostelua',
+      many: '{n} arvostelua',
+      other: '{n} arvostelua',
+    },
+    openApp: 'Avaa VIBNI-sovelluksessa',
+    gone: '{name} ei ota enää vastaan täällä',
+    goneLead: '{salon} toivottaa tervetulleeksi muille tekijöille.',
+    seeSalon: 'Katso salonki',
+    description: 'Varaa verkossa: {name}, {salon}. Työt, hinnat ja vapaat ajat.',
+  },
   shareSalon: {
     share: 'Suosittele ystäville',
     shareText: '{name} – varaa aika netissä: {url}',

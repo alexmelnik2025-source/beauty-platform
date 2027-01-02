@@ -1020,6 +1020,31 @@ export const pl = {
     statusCancelled: 'Anulowana',
     payAtSalon: 'Kartą podarunkową płacisz w salonie, przy wizycie.',
   },
+  /** A specialist’s own page, where their link leads (owner 02.01.2027). */
+  artist: {
+    nearest: 'Najbliższe terminy',
+    speaks: 'Mówi: {languages}',
+    works: 'Prace',
+    reviews: {
+      one: '{n} opinia',
+      few: '{n} opinie',
+      many: '{n} opinii',
+      other: '{n} opinii',
+    },
+    openApp: 'Otwórz w aplikacji VIBNI',
+    gone: '{name} już tu nie przyjmuje',
+    goneLead: '{salon} zaprasza do innych specjalistów.',
+    seeSalon: 'Zobacz salon',
+    description: 'Umów wizytę online: {name}, {salon}. Prace, ceny i wolne terminy.',
+  },
+  /** "Mój link" of a specialist in the cabinet. */
+  myLink: {
+    title: 'Mój link',
+    lead: 'Do Instagrama, TikToka i na wizytówkę',
+    note: 'Link prowadzi do Ciebie w {salon}. Gdy zmienisz salon, pokaże innych specjalistów tego salonu.',
+    share: 'Udostępnij',
+    failed: 'Nie udało się udostępnić. Zaznacz link i skopiuj go.',
+  },
   shareSalon: {
     share: 'Poleć salon znajomym',
     shareText: '{name} — umów się online: {url}',

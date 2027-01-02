@@ -563,6 +563,22 @@ export const sv: Dict = {
     statusCancelled: 'Makulerat',
     payAtSalon: 'Du betalar med presentkortet i salongen vid ditt besök.',
   },
+  artist: {
+    nearest: 'Närmaste tider',
+    speaks: 'Talar: {languages}',
+    works: 'Arbeten',
+    reviews: {
+      one: '{n} omdöme',
+      few: '{n} omdömen',
+      many: '{n} omdömen',
+      other: '{n} omdömen',
+    },
+    openApp: 'Öppna i VIBNI-appen',
+    gone: '{name} tar inte längre emot här',
+    goneLead: '{salon} välkomnar dig till sina andra specialister.',
+    seeSalon: 'Se salongen',
+    description: 'Boka online: {name}, {salon}. Arbeten, priser och lediga tider.',
+  },
   shareSalon: {
     share: 'Tipsa vänner',
     shareText: '{name} – boka online: {url}',

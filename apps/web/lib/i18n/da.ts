@@ -560,6 +560,22 @@ export const da: Dict = {
     statusCancelled: 'Annulleret',
     payAtSalon: 'Du betaler med gavekortet i salonen ved dit besøg.',
   },
+  artist: {
+    nearest: 'Næste ledige tider',
+    speaks: 'Taler: {languages}',
+    works: 'Arbejder',
+    reviews: {
+      one: '{n} anmeldelse',
+      few: '{n} anmeldelser',
+      many: '{n} anmeldelser',
+      other: '{n} anmeldelser',
+    },
+    openApp: 'Åbn i VIBNI-appen',
+    gone: '{name} tager ikke længere imod her',
+    goneLead: '{salon} byder dig velkommen hos de andre behandlere.',
+    seeSalon: 'Se salonen',
+    description: 'Book online: {name}, {salon}. Arbejder, priser og ledige tider.',
+  },
   shareSalon: {
     share: 'Anbefal til venner',
     shareText: '{name} – book online: {url}',

@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 import { BookingFlow } from '@/components/booking/BookingFlow';
+import { carriedQuery, opensArtistPage, type PageQuery } from '@/lib/artist';
+import { artistPath } from '@/lib/artist-data';
 import { SalonWords } from '@/lib/i18n';
 import { isLocale } from '@/lib/i18n/languages';
 import { smartAppBannerContent, storeLinksFromEnv } from '@/lib/install-banner';
@@ -33,8 +36,23 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   };
 }
 
-export default async function BookingPage({ params }: { params: Params }) {
+export default async function BookingPage({
+  params,
+  searchParams,
+}: {
+  params: Params;
+  searchParams: Promise<PageQuery>;
+}) {
   const { locale, slug } = await params;
+  // A specialist's own link or printed QR code: their page first. When the salon does not know
+  // them, the usual booking opens, as before.
+  const query = await searchParams;
+  const staffId = opensArtistPage(query);
+  const path = staffId && isLocale(locale) ? await artistPath(slug, staffId) : null;
+  if (path) {
+    const carried = carriedQuery(query).toString();
+    redirect(`/${locale}/${path}${carried ? `?${carried}` : ''}`);
+  }
   const [salon, rating] = isLocale(locale)
     ? await Promise.all([publicSalon(slug), publicRating(slug)])
     : [null, null];

@@ -564,6 +564,22 @@ export const nl: Dict = {
     statusCancelled: 'Geannuleerd',
     payAtSalon: 'Met de cadeaubon betaal je in de salon, bij je afspraak.',
   },
+  artist: {
+    nearest: 'Eerstvolgende tijden',
+    speaks: 'Spreekt: {languages}',
+    works: 'Werk',
+    reviews: {
+      one: '{n} beoordeling',
+      few: '{n} beoordelingen',
+      many: '{n} beoordelingen',
+      other: '{n} beoordelingen',
+    },
+    openApp: 'Openen in de VIBNI-app',
+    gone: '{name} neemt hier geen afspraken meer aan',
+    goneLead: '{salon} nodigt je uit bij de andere specialisten.',
+    seeSalon: 'Bekijk de salon',
+    description: 'Boek online: {name}, {salon}. Werk, prijzen en vrije tijden.',
+  },
   shareSalon: {
     share: 'Aanraden aan vrienden',
     shareText: '{name}: boek online via {url}',
