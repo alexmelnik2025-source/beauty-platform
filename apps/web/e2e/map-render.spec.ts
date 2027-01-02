@@ -10,6 +10,7 @@ import {
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { searchFor } from './salon-search';
 
 /**
  * Task 191 (owner's manual test 05.11: "the map does not work"): the catalogue's map really draws —
@@ -206,7 +207,7 @@ test('the catalogue map draws tiles and markers; salons without a place stay in 
     const appTiles = countTiles(app);
     await app.goto(clientApp.url, { waitUntil: 'domcontentloaded' });
     await app.getByRole('button', { name: 'Szukaj salonów i usług', exact: true }).click();
-    await app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica').fill(ON_MAP);
+    await searchFor(app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica'), ON_MAP);
     await app.getByRole('button', { name: 'Mapa', exact: true }).click();
     await expect(app.getByRole('region', { name: 'Mapa salonów' })).toBeVisible();
     await expect(app.getByRole('button', { name: `Salon na mapie: ${ON_MAP}` })).toBeVisible();
@@ -214,7 +215,7 @@ test('the catalogue map draws tiles and markers; salons without a place stay in 
     await shot(app, '191a-client-app-map');
 
     // A salon without a place: in the list, the map shows the country and says why.
-    await app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica').fill(NO_PLACE);
+    await searchFor(app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica'), NO_PLACE);
     await expect(app.getByRole('article', { name: NO_PLACE })).toBeVisible();
     const appMap = app.getByRole('region', { name: 'Mapa salonów' });
     await expect(appMap).toBeVisible();

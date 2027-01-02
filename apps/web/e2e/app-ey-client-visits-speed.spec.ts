@@ -34,7 +34,8 @@ test('Wizyty shows the listed visit before details arrive and shares fresh lists
     await page.route('**/v1/client/**', async (route) => {
       const url = new URL(route.request().url());
       const path = url.pathname.slice('/v1/client/'.length);
-      if (path === 'me') return route.fulfill({ json: { email: 'ey@example.test', locale: 'pl' } });
+      if (path === 'me')
+        return route.fulfill({ json: { id: 'ey', email: 'ey@example.test', locale: 'pl' } });
       if (path === 'me/summary')
         return route.fulfill({ json: { completed: 0, salons: 0, spent: [], firstVisitAt: null } });
       if (path === 'appointments/ey/products')

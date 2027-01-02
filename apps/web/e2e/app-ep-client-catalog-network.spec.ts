@@ -2,6 +2,7 @@ import { expect, test, type Route } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { serveApp } from './mobile-app';
+import { mockSalonNames, searchFor } from './salon-search';
 
 const empty = {
   items: [],
@@ -64,6 +65,7 @@ for (const width of [320, 390]) {
               },
       });
     });
+    await mockSalonNames(page);
     await page.goto(app.url);
     await button(homeWords('pl').search).click();
     const search = page.getByRole('searchbox', { name: t.catalog.search });
@@ -71,9 +73,9 @@ for (const width of [320, 390]) {
     const alert = page.getByRole('alert');
     const cards = page.getByRole('article');
     await expect(noMatch).toBeVisible();
-    await search.fill('old');
+    await searchFor(search, 'old');
     await expect.poll(() => !!late).toBe(true);
-    await search.fill('Studio');
+    await searchFor(search, 'Studio');
     await expect(alert).toHaveText(t.error.network);
     await expect(noMatch).toHaveCount(0);
     await button(t.retry).click();

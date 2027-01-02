@@ -6,7 +6,7 @@ test.use({
   locale: 'en-US',
 });
 const offer = {
-  salon: { name: 'Studio', slug: 'studio' },
+  salon: { name: 'Studio', slug: 'studio', timezone: 'Europe/Warsaw' },
   serviceName: 'Strzyżenie',
   serviceId: 'cut',
   date: '2031-01-08',
@@ -20,9 +20,6 @@ const offer = {
 };
 test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date('2031-01-07T10:00:00Z') });
-  await page.route('**/v1/public/locations/studio', (route) =>
-    route.fulfill({ json: { timezone: 'Europe/Warsaw' } }),
-  );
   await page.route('**/v1/public/waitlist-offers/link', (route) => route.fulfill({ json: offer }));
 });
 test('the hold ends on salon time even abroad', async ({ page }) => {

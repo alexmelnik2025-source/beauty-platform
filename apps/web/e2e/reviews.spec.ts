@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
+import { searchFor } from './salon-search';
 
 /**
  * Task 165b: reviews after the visit. The salon switches reviews on; a client whose visit took
@@ -557,7 +558,7 @@ test('a client reviews the visit; the salon page shows the reviews', async ({
       const look = await guest.newPage();
       await look.goto(clientApp.url);
       await look.getByRole('button', { name: 'Szukaj salonów i usług', exact: true }).click();
-      await look.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica').fill(SALON);
+      await searchFor(look.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica'), SALON);
       await look
         .getByRole('article', { name: SALON })
         .getByRole('button', { name: 'Zobacz salon' })
@@ -570,11 +571,13 @@ test('a client reviews the visit; the salon page shows the reviews', async ({
       await opinions.scrollIntoViewIfNeeded();
       await shot(look, '212-app-salon-reviews');
       // Task 384: the stars of each specialist in the team.
-      const ilyaStars = look.getByText('★ 5,0 · opinie: 2', { exact: true });
+      await look.getByRole('tab', { name: 'Zespół', exact: true }).click();
+      const ilyaStars = look.getByText('★ 5,0 (2)', { exact: true });
       await expect(ilyaStars).toBeVisible();
-      await expect(look.getByText('★ 4,0 · opinie: 2', { exact: true })).toBeVisible();
+      await expect(look.getByText('★ 4,0 (2)', { exact: true })).toBeVisible();
       await ilyaStars.scrollIntoViewIfNeeded();
       await shot(look, '384-a-app-team-stars');
+      await look.getByRole('tab', { name: 'Opinie', exact: true }).click();
       await opinions.scrollIntoViewIfNeeded();
       // Task 381: only the four-star reviews.
       await opinions.getByRole('radio', { name: '★ 4 (2)' }).click();

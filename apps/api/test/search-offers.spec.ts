@@ -509,6 +509,13 @@ describe('offers: one specialist with one service meets every condition (owner 0
     ]);
   });
 
+  it('the whole name of a salon is the salon, though one word is also a service', async () => {
+    await makeSalon(ctx, { name: 'Studio Barbershop', services: cut(), staff: [barber('Ola')] });
+    for (const q of ['Studio Barbershop', ' studio barbershop '])
+      expect((await search({ q })).searchedFor).toBe('salon');
+    expect((await search({ q: 'barbershop' })).searchedFor).not.toBe('salon');
+  });
+
   it('a name, a salon and a typing mistake', async () => {
     const salon = await makeSalon(ctx, {
       name: 'GESTALT',

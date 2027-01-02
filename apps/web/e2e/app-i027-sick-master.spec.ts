@@ -128,7 +128,9 @@ test('I027: a sick specialist’s day clears, each client gets only their own ch
     await expect(row).toHaveAccessibleName(new RegExp('^' + time + ' EJ Cut'));
     await expect(row).toContainText('EJ Staff');
     await row.click();
-    await expect(page.getByText(formatDay(date, 'pl'), { exact: false })).toBeVisible();
+    await expect(
+      page.getByText(formatDay(date, 'pl'), { exact: false }).filter({ visible: true }).first(),
+    ).toBeVisible();
   }
   const staff = await browser.newPage();
   const pages = [staff];

@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type APIResponse } from '@playwri
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { searchFor } from './salon-search';
 
 /**
  * Task 537: "Sprawdź kartę podarunkową" on the salon page. The salon sold a 200 zł gift voucher and the client
@@ -178,9 +179,10 @@ test('the client checks what is left on a gift voucher on the salon page', async
         timeout: 3_000,
       });
     }).toPass({ timeout: 20_000 });
-    await app
-      .getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica')
-      .fill('Voucher Check Barbershop');
+    await searchFor(
+      app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica'),
+      'Voucher Check Barbershop',
+    );
     await app
       .getByRole('article', { name: 'Voucher Check Barbershop' })
       .getByRole('button', { name: 'Zobacz salon' })

@@ -5,6 +5,7 @@ import { ratingText, salonAddress } from '../../format';
 import type { Dictionary } from '../../i18n';
 import { shortDistance } from '../../offers';
 import { OpenNow } from '../../OpenNow';
+import { salonPriceText } from '../../salon';
 import { themedStyles, useTheme } from '../../theme';
 import { Button, colors } from '../../ui';
 import { wrapText } from '../profile/text';
@@ -21,6 +22,7 @@ export const SalonResult = memo(function SalonResult(props: {
   useTheme();
   const large = useLargeText();
   const { salon, t, locale } = props;
+  const price = salonPriceText(salon, t, locale);
   const about = [
     ratingText(salon, '★ {rating} ({n})', locale),
     salon.distanceKm !== null && shortDistance(salon.distanceKm, locale, salon.timezone),
@@ -38,6 +40,7 @@ export const SalonResult = memo(function SalonResult(props: {
           <Text style={styles.small}>{salonAddress(salon)}</Text>
           <OpenNow salon={salon} t={t} locale={locale} />
           {about ? <Text style={styles.small}>{about}</Text> : null}
+          {price ? <Text style={styles.price}>{price}</Text> : null}
         </View>
       </View>
       <Button
@@ -63,5 +66,6 @@ const styles = themedStyles(() => ({
   facts: { flex: 1, minWidth: 0, gap: 3 },
   wide: { alignSelf: 'stretch', gap: 3 },
   name: { ...wrapText, color: colors.ink, fontSize: 18, fontWeight: '700' },
+  price: { ...wrapText, color: colors.ink, fontSize: 15, fontWeight: '600' },
   small: { ...wrapText, color: colors.muted, fontSize: 15 },
 }));

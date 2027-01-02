@@ -2556,6 +2556,13 @@ html:has(.hold-extend) {
   word-break: break-all;
 }
 
+/* A long name in one word must not make the card, or the page, wider than the phone. */
+.qr-print figcaption,
+.field:has(> .salon-qr) {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
 .salon-qr__actions {
   display: grid;
   gap: 8px;

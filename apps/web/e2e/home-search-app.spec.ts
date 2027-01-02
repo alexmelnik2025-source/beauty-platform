@@ -8,6 +8,7 @@ import {
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { searchFor } from './salon-search';
 
 /**
  * Task 180b, part 3: the client app's start screen searches before signing in ("Czego szukasz?"),
@@ -133,34 +134,27 @@ test('the app searches from the start screen and lists the nearest salons first'
     await expect(app.getByRole('textbox', { name: 'E-mail' })).toHaveCount(0);
     await shot(app, '180b-b-client-app-start-search');
     await app.getByRole('button', { name: 'Szukaj salonów i usług', exact: true }).click();
-    await app.getByRole('searchbox', { name: searchLabel }).fill(`kujawski app ${run}`);
-    await expect(app.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible();
+    await searchFor(app.getByRole('searchbox', { name: searchLabel }), `kujawski app ${run}`);
     await expect(app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica')).toHaveValue(
       `kujawski app ${run}`,
     );
     await expect(app.getByRole('article', { name: APP_CLOSE })).toBeVisible();
     await expect(app.getByRole('article', { name: APP_FAR })).toBeVisible();
-    await expect(app.getByText('Znalezione salony: 2')).toBeVisible();
+    await expect(app.getByText('Znaleziono: 2')).toBeVisible();
 
-    // "W pobliżu": the list, nearest first, with the distance from the client.
-    await app.getByTestId('catalog-filters').click();
-    await app.getByRole('button', { name: /W pobliżu/ }).click();
-    await expect(app.getByRole('button', { name: 'W pobliżu', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await app.getByRole('button', { name: 'Pokaż wyniki' }).click();
+    // The phone's place is known: the nearest first, with the distance from the client.
     const cards = app.getByRole('article');
     await expect(cards.first()).toHaveAccessibleName(APP_CLOSE);
     await expect(cards.nth(1)).toHaveAccessibleName(APP_FAR);
-    await expect(cards.first().getByText('0,1 km od Ciebie')).toBeVisible();
-    await expect(cards.nth(1).getByText(/^\d{3} km od Ciebie$/)).toBeVisible();
+    await expect(cards.first().getByText('0,1 km', { exact: true })).toBeVisible();
+    await expect(cards.nth(1).getByText(/^\d{3}\s*km$/)).toBeVisible();
     await shot(app, '180b-c-client-app-near-me');
 
-    // Off again, and a search that finds nothing says so.
-    await app.getByRole('button', { name: 'W pobliżu ×', exact: true }).click();
-    await expect(cards.first().getByText(/km od Ciebie/)).toHaveCount(0);
-    await app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica').fill(`gdansk ${run}`);
+    // A search that finds nothing says so.
+    await searchFor(
+      app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica'),
+      `gdansk ${run}`,
+    );
     await expect(app.getByText('Nic nie znaleziono. Zmień wyszukiwanie.')).toBeVisible();
     await shot(app, '180b-d-client-app-search-empty');
   } finally {

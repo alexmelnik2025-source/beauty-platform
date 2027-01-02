@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { sameText } from '../common/same-text';
 import { PrismaService } from '../prisma/prisma.service';
 import { PUBLIC_REVIEW_WHERE } from '../reviews/took-place';
 import { photoUrl } from '../scheduling/photos.service';
+import { CATALOGUE } from '../scheduling/public-directory.controller';
 import { anySalon, offerWords, withoutSkills } from '../scheduling/search-words';
 import { addDays } from '../scheduling/time';
 import type { Offer, OfferAlternative, OffersResponse, OffersSearchInput } from './offers.schemas';
@@ -96,13 +98,15 @@ export class OffersService {
       page,
       pageSize,
       pageCount: Math.ceil(found.listed / pageSize),
-      searchedFor: some
-        ? matchedBy(some, conditions)
-        : words.some((w) => w.stems.length > 0)
-          ? 'service'
-          : conditions.q
-            ? 'salon'
-            : 'any',
+      searchedFor: (await this.isSalonName(asked))
+        ? 'salon'
+        : some
+          ? matchedBy(some, conditions)
+          : words.some((w) => w.stems.length > 0)
+            ? 'service'
+            : conditions.q
+              ? 'salon'
+              : 'any',
       correctedQuery,
       understoodSkills,
       alternatives: found.total === 0 && page === 1 ? await this.alternatives(conditions, now) : [],
@@ -125,6 +129,20 @@ export class OffersService {
   }
 
   /** One page of people who meet everything, and how many there are. */
+  /**
+   * The words are the whole name of a salon ("Gestalt Barbershop"), though one of them is also a
+   * service. A single word ("Barber") stays what it says.
+   */
+  private async isSalonName({ q, salon }: Conditions): Promise<boolean> {
+    const name = q?.trim() ?? '';
+    if (salon || !/\S\s+\S/.test(name)) return false;
+    const found = await this.prisma.location.findFirst({
+      where: { ...CATALOGUE, name: sameText(name) },
+      select: { id: true },
+    });
+    return found !== null;
+  }
+
   private async find(c: Conditions, input: Paging, now: number) {
     const { sort, page, pageSize } = input;
     const perSalon = perSalonOf(input);

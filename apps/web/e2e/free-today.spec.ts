@@ -8,6 +8,7 @@ import {
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { searchFor } from './salon-search';
 
 /**
  * Task 120: "Wolne dziś". Kasia works around the clock (no notice needed), Marek has no hours:
@@ -135,7 +136,7 @@ test('"Wolne dziś" over the price list and in the client app', async ({ browser
       await app.goto(clientApp.url);
       await app.getByRole('button', { name: 'Szukaj salonów i usług', exact: true }).click();
       await expect(app.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible();
-      await app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica').fill(NAME);
+      await searchFor(app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica'), NAME);
       await app
         .getByRole('article', { name: NAME })
         .getByRole('button', { name: 'Zobacz salon' })

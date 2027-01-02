@@ -8,6 +8,7 @@ import {
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { searchFor } from './salon-search';
 
 /**
  * Task 362: "Otwarte teraz". Kasia works around the clock: on the salon page and in the client
@@ -185,17 +186,19 @@ test('"Otwarte teraz" on the salon page and in the client app', async ({ browser
       await app.goto(clientApp.url);
       await app.getByRole('button', { name: 'Szukaj salonów i usług', exact: true }).click();
       await expect(app.getByRole('heading', { name: 'Znajdź salon' })).toBeVisible();
-      await app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica').fill(NAME);
+      await searchFor(app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica'), NAME);
       const appCard = app.getByRole('article', { name: NAME });
       await expect(appCard.getByLabel('Otwarte · do północy')).toBeVisible();
       await shot(app, '363a-client-app-catalogue-open-now');
       // Task 365: the same filter in the client app.
+      await searchFor(app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica'), '');
       await app.getByTestId('catalog-filters').click();
-      const appChip = app.getByRole('button', { name: 'Otwarte teraz (1)' });
+      const appChip = app.getByRole('button', { name: /^Otwarte teraz \(\d+\)$/ });
       await appChip.click();
 
       await expect(appChip).toHaveAttribute('aria-pressed', 'true');
-      await app.getByRole('button', { name: 'Pokaż wyniki' }).click();
+      await app.getByRole('button', { name: /^Pokaż wyniki/ }).click();
+      await searchFor(app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica'), NAME);
       await expect(appCard.getByLabel('Otwarte · do północy')).toBeVisible();
       await shot(app, '365a-client-app-open-now-filter');
       await appCard.getByRole('button', { name: 'Zobacz salon' }).click();

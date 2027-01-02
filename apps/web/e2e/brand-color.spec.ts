@@ -138,7 +138,11 @@ test.describe('with the server', () => {
     await page.goto('/pl/salons');
     const own = await page.evaluate(() =>
       ['--accent', '--accent-edge', '--on-accent', '--fog'].map((name) =>
-        getComputedStyle(document.body).getPropertyValue(name).trim(),
+        getComputedStyle(document.body)
+          .getPropertyValue(name)
+          .trim()
+          // The build may write #111 for #111111.
+          .replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3'),
       ),
     );
     expect(own).toEqual(['#111111', '#111111', '#ffffff', '#f4f4f4']);

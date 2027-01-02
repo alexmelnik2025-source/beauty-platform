@@ -503,16 +503,15 @@ test('BLIK is offered for a gift card in Poland and not in the USA', async ({ pa
     await page.route('**/v1/organizations/org/locations', (route) =>
       route.fulfill({ json: [{ ...salon, ...salonChanges }] }),
     );
-    await page.route('**/vouchers', (route) => {
-      if (route.request().resourceType() === 'document') return route.fallback();
-      return route.fulfill({
+    await page.route('**/gift-vouchers', (route) =>
+      route.fulfill({
         json: {
           vouchers: [],
           activeBalanceGrosze: 0,
           expiringSoon: { until: '2099-01-01', count: 0, balanceGrosze: 0 },
         },
-      });
-    });
+      }),
+    );
     await page.goto('/pl/app/vouchers');
     await expect(page.locator('option', { hasText: 'Gotówka' })).not.toHaveCount(0);
     await expect(page.locator('option', { hasText: 'BLIK' })).toHaveCount(offered);

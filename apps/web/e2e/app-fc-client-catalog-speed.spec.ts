@@ -3,6 +3,7 @@ import { catalogFilters } from '../../mobile-client/src/locales/catalogFilters';
 import { expect, test } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { serveApp } from './mobile-app';
+import { mockSalonNames } from './salon-search';
 
 const empty = {
   items: [],
@@ -66,6 +67,7 @@ test('unchanged language filter keeps the second page and selected pin', async (
             },
     });
   });
+  await mockSalonNames(page);
   await page.goto(app.url);
   await button(homeWords('pl').search).click();
   await expect(page.getByText(t.noMatch, { exact: true })).toBeVisible();

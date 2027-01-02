@@ -154,5 +154,5 @@ test('visit details at 200% and Warsaw time across midnight', async ({ page }) =
   const v = DICTIONARIES.pl.visit;
   for (const name of [v.share, v.move, v.cancel])
     await target(page.getByRole('button', { name, exact: true }));
-  await expectAuditTextFits(page.getByText(/Strzyżenie · Aleksandra/));
+  await expectAuditTextFits(page.getByText(/Strzyżenie · Aleksandra/).filter({ visible: true }));
 });

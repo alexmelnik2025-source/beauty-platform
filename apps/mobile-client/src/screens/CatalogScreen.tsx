@@ -913,7 +913,7 @@ export function CatalogScreen(props: {
             </View>
             {subject || panelOpen ? null : <Heading>{t.catalog.title}</Heading>}
             <View style={large ? styles.largeSearch : styles.searchRow}>
-              <View style={[styles.field, large && { flex: 0, alignSelf: 'stretch' }]}>
+              <View style={[styles.field, large && styles.largeField]}>
                 <TextInput
                   ref={searchField}
                   accessibilityLabel={t.catalog.search}
@@ -1174,7 +1174,7 @@ export function CatalogScreen(props: {
             header={
               <>
                 <View style={large ? styles.largeSearch : styles.searchRow}>
-                  <View style={[styles.field, large && { flex: 0, alignSelf: 'stretch' }]}>
+                  <View style={[styles.field, large && styles.largeField]}>
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`${t.catalog.startSearch} ${subject.text}`}
@@ -1218,9 +1218,13 @@ export function CatalogScreen(props: {
           locating={locating}
           locationFailed={locationFailed}
           count={
-            offers.busy || !offers.answer
-              ? null
-              : `${offers.answer.total}${offers.answer.totalIsComplete ? '' : '+'}`
+            salonsFound
+              ? busy || error
+                ? null
+                : String(total)
+              : offers.busy || !offers.answer
+                ? null
+                : `${offers.answer.total}${offers.answer.totalIsComplete ? '' : '+'}`
           }
           onConditions={setConditions}
           onRadius={(km) => void chooseRadius(km)}
@@ -1417,6 +1421,8 @@ const styles = themedStyles(() => ({
     color: colors.ink,
   },
   field: { flex: 1, minWidth: 0 },
+  // `flex: 0` leaves the field no height on the web: the filters' button lay on it.
+  largeField: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', alignSelf: 'stretch' },
   inputFilled: { paddingRight: 48 },
   fieldText: { color: colors.ink, fontSize: 16 },
   clearField: {

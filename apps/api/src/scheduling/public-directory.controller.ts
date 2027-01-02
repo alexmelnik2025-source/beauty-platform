@@ -57,7 +57,7 @@ const BOOKABLE_STAFF = {
 } satisfies Prisma.StaffMemberWhereInput;
 
 /** Only salons a client can actually book: online booking on, with a service and a specialist. */
-const CATALOGUE = {
+export const CATALOGUE = {
   onlineBookingEnabled: true,
   staffMembers: { some: BOOKABLE_STAFF },
 } satisfies Prisma.LocationWhereInput;
