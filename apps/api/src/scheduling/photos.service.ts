@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 import { ownWork, ownWorkFields } from './profile-photos.schemas';
-import { isSigned, PUBLIC_PHOTO } from '../invib/visible';
+import { isSigned, photoLink, PUBLIC_PHOTO } from '../invib/visible';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Request } from 'express';
 import { AppException, forbidden, notFound } from '../common/app-exception';
@@ -30,6 +30,9 @@ export const salonGallery = {
   serviceId: null,
   artistId: null,
 } as const;
+
+/** N97: the gallery as everybody sees it. */
+export const publicGallery = { ...salonGallery, hiddenAt: null } as const;
 
 const photoFields = { id: true, contentType: true, sizeBytes: true, createdAt: true } as const;
 
@@ -359,10 +362,14 @@ export class PhotosService {
     await this.access.readable(m, locationId);
     const photos = await this.prisma.photo.findMany({
       where: { locationId, ...salonGallery },
-      select: photoFields,
+      select: { ...photoFields, hiddenAt: true },
       orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
     });
-    return photos.map(toPhoto);
+    // N97: one hidden after a complaint is seen here only.
+    return photos.map((p) => ({
+      ...toPhoto(p),
+      ...(p.hiddenAt && { url: photoLink(p.id, undefined, this.config.JWT_ACCESS_SECRET) }),
+    }));
   }
 
   async addSalonPhoto(

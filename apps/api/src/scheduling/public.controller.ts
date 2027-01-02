@@ -29,7 +29,7 @@ import { SmsService } from '../sms/sms.service';
 import { PUBLIC_PHOTO } from '../invib/visible';
 import { AvailabilityService } from './availability.service';
 import { workFields, workPhoto } from './profile-photos.schemas';
-import { photoUrl, salonGallery } from './photos.service';
+import { photoUrl, publicGallery } from './photos.service';
 import {
   availabilitySchema,
   publicFreeTodaySchema,
@@ -138,7 +138,7 @@ export class PublicLocationsController {
         orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
       }),
       this.prisma.photo.findMany({
-        where: { locationId: location.id, ...salonGallery },
+        where: { locationId: location.id, ...publicGallery },
         select: { id: true },
         orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
       }),

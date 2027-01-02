@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
 import { salonTag } from '@/lib/us';
 import type { PublicReviews } from '@/lib/types';
+import { ReportForm } from '../complaints/ReportForm';
 import { SalonReply } from './SalonReply';
 import { StarFilter } from './StarFilter';
 import { FieldError } from '../ui';
@@ -146,6 +147,15 @@ export function SalonReviews({
               </div>
               {r.text ? <p className="review-text">{r.text}</p> : null}
               <SalonReply text={r.reply} />
+              <ReportForm
+                send={(why) =>
+                  api('/v1/client/reports', {
+                    method: 'POST',
+                    body: { reviewId: r.id, ...why },
+                    auth: false,
+                  })
+                }
+              />
             </li>
           ))}
         </ul>

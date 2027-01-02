@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { likeText } from '../common/same-text';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { photoUrl, salonGallery } from '../scheduling/photos.service';
+import { photoUrl, publicGallery } from '../scheduling/photos.service';
 import { MARKED, offerWords, PLAIN, plain, saysSkill } from '../scheduling/search-words';
 import { offerMatch } from './offer-match';
 import type { SuggestionsResponse } from './offers.schemas';
@@ -134,7 +134,7 @@ export class SuggestionsService {
         addressLine: true,
         city: true,
         photos: {
-          where: { ...salonGallery },
+          where: publicGallery,
           select: { id: true },
           orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
           take: 1,

@@ -26,7 +26,7 @@ import { SearchAlertsController } from './search-alerts.controller';
 import { SearchAlertsService } from './search-alerts.service';
 import { ClientInvibController } from './client-invib.controller';
 import { ClientReportsController } from './client-reports.controller';
-import { ComplaintsService } from '../complaints/complaints.service';
+import { ComplaintsModule } from '../complaints/complaints.module';
 import { ClientReviewsController } from './client-reviews.controller';
 import { ClientPushController } from './client-push.controller';
 import { ClientShopController } from './client-shop.controller';
@@ -43,6 +43,7 @@ import { ClientVouchersService } from './client-vouchers.service';
 @Module({
   imports: [
     BookingModule,
+    ComplaintsModule,
     CancellationGuardModule,
     LoyaltyModule,
     WaitlistModule,
@@ -81,7 +82,6 @@ import { ClientVouchersService } from './client-vouchers.service';
     ClientFavoritesService,
     FavoriteSpecialistsService,
     SearchAlertsService,
-    ComplaintsService,
     ClientVouchersService,
     ClientGuard,
     { provide: APP_INTERCEPTOR, useClass: DeletedClientInterceptor },

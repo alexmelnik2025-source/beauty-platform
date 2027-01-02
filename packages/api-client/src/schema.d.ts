@@ -4547,6 +4547,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Salon report for a period: visits, revenue, clients, by specialist, service and day
+         * @description Owners and managers: the whole salon. A specialist: only their own visits, and only with the "viewOwnEarnings" permission (403 otherwise). At most 366 days.
+         */
+        get: operations["ReportsController_get"];
+        put?: never;
+        /**
+         * Complain to the platform about a review of this location
+         * @description Once about one review; 10 complaints of one person in 24 hours, then 429.
+         */
+        post: operations["SalonReportsController_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/content-decisions/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What was hidden, why, and until when to answer */
+        get: operations["ContentDecisionController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/content-decisions/{token}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Answer the decision
+         * @description 14 days, and until the platform decides again; then 409 ANSWER_CLOSED.
+         */
+        put: operations["ContentDecisionController_answer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/locations/{slug}/waitlist": {
         parameters: {
             query?: never;
@@ -5976,26 +6037,6 @@ export interface paths {
         put?: never;
         /** Turn off push on this device */
         post: operations["PushController_unsubscribe"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/organizations/{orgId}/locations/{locationId}/reports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Salon report for a period: visits, revenue, clients, by specialist, service and day
-         * @description Owners and managers: the whole salon. A specialist: only their own visits, and only with the "viewOwnEarnings" permission (403 otherwise). At most 366 days.
-         */
-        get: operations["ReportsController_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8963,6 +9004,25 @@ export interface components {
             codeExpiresAt: string;
             /** @enum {string} */
             channel: "email" | "sms";
+        };
+        ContentDecision: {
+            /** @enum {string} */
+            kind: "photo" | "review";
+            /**
+             * @description closed = stays hidden after the answer; kept = visible again
+             * @enum {string}
+             */
+            status: "hidden" | "answered" | "closed" | "kept";
+            salonName: string;
+            photoUrl: string | null;
+            /** @description The words of the review */
+            text: string | null;
+            /** @enum {string} */
+            reason: "no_consent" | "not_own" | "offensive" | "false_content" | "spam" | "other";
+            note: string | null;
+            answerUntil: string;
+            canAnswer: boolean;
+            answer: string | null;
         };
         CosmeticCompliance: {
             /** Format: uuid */
@@ -13640,6 +13700,11 @@ export interface components {
              * @enum {boolean}
              */
             private?: true;
+            /**
+             * @description N97: hidden from clients by the platform after a complaint; left out otherwise
+             * @enum {boolean}
+             */
+            hidden?: true;
             /** @description The salon’s public answer; null without one */
             reply: string | null;
             repliedAt: string | null;
@@ -13688,6 +13753,11 @@ export interface components {
                  * @enum {boolean}
                  */
                 private?: true;
+                /**
+                 * @description N97: hidden from clients by the platform after a complaint; left out otherwise
+                 * @enum {boolean}
+                 */
+                hidden?: true;
                 /** @description The salon’s public answer; null without one */
                 reply: string | null;
                 repliedAt: string | null;
@@ -22915,6 +22985,12 @@ export interface operations {
                     /** @enum {string} */
                     reason: "no_consent" | "not_own" | "offensive" | "false_content" | "spam" | "other";
                     text?: string;
+                } | {
+                    /** Format: uuid */
+                    reviewId: string;
+                    /** @enum {string} */
+                    reason: "no_consent" | "not_own" | "offensive" | "false_content" | "spam" | "other";
+                    text?: string;
                 };
             };
         };
@@ -23477,6 +23553,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClientVoucherOrder"];
+                };
+            };
+        };
+    };
+    ReportsController_get: {
+        parameters: {
+            query: {
+                granularity?: "day" | "month";
+                to: unknown;
+                from: unknown;
+            };
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalonReport"];
+                };
+            };
+        };
+    };
+    SalonReportsController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    reviewId: string;
+                    /** @enum {string} */
+                    reason: "no_consent" | "not_own" | "offensive" | "false_content" | "spam" | "other";
+                    text?: string;
+                };
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ContentDecisionController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentDecision"];
+                };
+            };
+        };
+    };
+    ContentDecisionController_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentDecision"];
                 };
             };
         };
@@ -25986,31 +26164,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    ReportsController_get: {
-        parameters: {
-            query: {
-                granularity?: "day" | "month";
-                to: unknown;
-                from: unknown;
-            };
-            header?: never;
-            path: {
-                locationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SalonReport"];
-                };
             };
         };
     };

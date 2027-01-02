@@ -32,6 +32,8 @@ export const PUBLIC_REVIEW_WHERE: Prisma.VisitReviewWhereInput = {
   appointment: { status: { in: ['confirmed', 'completed'] } },
   // «Napisz tylko do salonu» (owner, 28.11.2026): private reviews are never public.
   private: false,
+  // N97: hidden by the platform after a complaint.
+  hiddenAt: null,
 };
 
 /**

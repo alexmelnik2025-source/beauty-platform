@@ -30,6 +30,7 @@ export function PanelShell({
       <nav className="section-tabs" aria-label="VIBNI">
         {[
           ['sellers', t.sellerReview.title],
+          ['reports', t.adminReports.title],
           ['outbox', t.more.admin],
         ].map(([page, label]) => {
           const href = `/${locale}/app/admin/${page}`;

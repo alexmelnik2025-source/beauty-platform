@@ -33,6 +33,7 @@ import type {
   WaitlistJoined,
 } from '@beauty/api-client';
 import type { components } from '@beauty/api-client';
+import type { ReportReason } from './screens/reportWords';
 import { appLocale, pickLocale } from './i18n';
 import type { alertQuery, OfferQuery, OfferSearch, SearchAlert, Suggestions } from './offers';
 
@@ -1209,6 +1210,13 @@ export class ClientApi {
 
   removeSearchAlert(id: string): Promise<void> {
     return this.authed<void>('DELETE', `/v1/client/search-alerts/${encodeURIComponent(id)}`);
+  }
+
+  /** N97: a complaint about a photo or a review; the same one again changes nothing. */
+  report(
+    body: ({ photoId: string } | { reviewId: string }) & { reason: ReportReason; text?: string },
+  ): Promise<void> {
+    return this.authed<void>('POST', '/v1/client/reports', body);
   }
 
   /** Task 51: the signed-in client's waiting lists in every salon, soonest day first. */

@@ -71,6 +71,7 @@ import { shareMessage, shareSalon } from '../share';
 import { shareTools } from './shareTools';
 import { NearbySalons } from './NearbySalons';
 import { hasPhotoUrl, PhotoThumbnail, StaffPortfolio } from '../SalonPhotos';
+import { ReportButton } from '../ReportButton';
 import { SalonReviews } from './SalonReviews';
 import { VoucherCheck } from './VoucherCheck';
 import { buyWords } from './voucher/buyWords';
@@ -288,6 +289,13 @@ export function SalonScreen(props: {
   );
 
   // Task 151: "Poleć salon" — the booking link in the phone's share sheet (or copied on the web).
+  const reportPhoto = useCallback(
+    (photoId: string) => (
+      <ReportButton key={photoId} api={api} t={t} locale={locale} about={{ photoId }} />
+    ),
+    [api, t, locale],
+  );
+
   const share = useCallback(async () => {
     if (!salon) return;
     const url = bookingUrl(WEB_URL, locale, salon.slug);
@@ -447,7 +455,12 @@ export function SalonScreen(props: {
       >
         <View>
           <View style={{ minHeight: 66, backgroundColor: colors.soft }}>
-            <SalonGallery key={salon.slug} salon={salon} unavailable={t.salon.photoUnavailable} />
+            <SalonGallery
+              key={salon.slug}
+              salon={salon}
+              unavailable={t.salon.photoUnavailable}
+              report={reportPhoto}
+            />
             <View
               pointerEvents="box-none"
               style={[
@@ -728,7 +741,7 @@ export function SalonScreen(props: {
                         />
                       ) : null}
                     </View>
-                    <StaffPortfolio staff={m} t={t.salon} />
+                    <StaffPortfolio staff={m} t={t.salon} report={reportPhoto} />
                   </View>
                 );
               })}
@@ -919,9 +932,12 @@ function SalonStatus({
 export function SalonGallery({
   salon,
   unavailable,
+  report,
 }: {
   salon: Pick<PublicLocation, 'name' | 'photos'>;
   unavailable?: string;
+  /** N97: what reports the photo on the screen. */
+  report?: (photoId: string) => ReactNode;
 }) {
   const styles = useBranded(sheet);
   const window = useWindowDimensions();
@@ -964,6 +980,9 @@ export function SalonGallery({
       <Text pointerEvents="none" style={styles.counter}>
         {index + 1}/{photos.length}
       </Text>
+      {report && photos[index] ? (
+        <View style={styles.report}>{report(photos[index].id)}</View>
+      ) : null}
     </View>
   );
 }
@@ -1019,6 +1038,13 @@ const sheet = themedStyles(() => ({
     justifyContent: 'center',
   },
   icon: { fontSize: 24, color: colors.ink },
+  report: {
+    position: 'absolute',
+    bottom: 16,
+    left: 12,
+    backgroundColor: colors.card,
+    borderRadius: 22,
+  },
   counter: {
     position: 'absolute',
     bottom: 22,

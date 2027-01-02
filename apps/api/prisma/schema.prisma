@@ -344,6 +344,7 @@ enum LoyaltyCouponStatus {
 }
 
 model User {
+  contentReports ContentReport[]
   id              String    @id @default(uuid(7)) @db.Uuid
   /// Stored lower-cased and trimmed.
   email           String    @unique
@@ -1123,6 +1124,7 @@ model Photo {
   invib    InvibWork?
   copies   PhotoCopy[]
   reports  ContentReport[]
+  case     ContentCase?
 
   @@index([galleryCardId])
   @@index([artistId])
@@ -1223,19 +1225,67 @@ enum InvibConsent {
 model ContentReport {
   id               String       @id @default(uuid(7)) @db.Uuid
   photoId          String?      @map("photo_id") @db.Uuid
-  /// Whoever complained: an account of the client app.
+  /// N97: a review of a visit.
+  reviewId         String?      @map("review_id") @db.Uuid
+  /// Whoever complained: an account of the client app,
   reporterPersonId String?      @map("reporter_person_id") @db.Uuid
+  /// or somebody who manages the salon.
+  reporterUserId   String?      @map("reporter_user_id") @db.Uuid
   reason           ReportReason
   text             String?      @db.VarChar(500)
   createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  photo          Photo?  @relation(fields: [photoId], references: [id], onDelete: Cascade)
-  reporterPerson Person? @relation(fields: [reporterPersonId], references: [id], onDelete: SetNull)
+  photo          Photo?       @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  review         VisitReview? @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  reporterPerson Person?      @relation(fields: [reporterPersonId], references: [id], onDelete: SetNull)
+  reporterUser   User?        @relation(fields: [reporterUserId], references: [id], onDelete: SetNull)
 
   @@unique([photoId, reporterPersonId])
+  @@unique([reviewId, reporterPersonId])
+  @@unique([reviewId, reporterUserId])
   @@index([reporterPersonId, createdAt])
+  @@index([reporterUserId, createdAt])
   @@index([createdAt])
   @@map("content_report")
+}
+
+/// N97: one photo or review somebody complained about, and what the platform decided.
+model ContentCase {
+  id          String            @id @default(uuid(7)) @db.Uuid
+  photoId     String?           @unique @map("photo_id") @db.Uuid
+  reviewId    String?           @unique @map("review_id") @db.Uuid
+  status      ContentCaseStatus @default(open)
+  /// What the salon or the author is told.
+  reason      ReportReason?
+  note        String?           @db.VarChar(500)
+  decidedAt   DateTime?         @map("decided_at") @db.Timestamptz(3)
+  /// The letter about the decision went out.
+  notifiedAt  DateTime?         @map("notified_at") @db.Timestamptz(3)
+  answerUntil DateTime?         @map("answer_until") @db.Timestamptz(3)
+  answer      String?           @db.VarChar(500)
+  answeredAt  DateTime?         @map("answered_at") @db.Timestamptz(3)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  photo  Photo?       @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  review VisitReview? @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@index([status, updatedAt])
+  @@map("content_case")
+}
+
+enum ContentCaseStatus {
+  /// Waits for the platform.
+  open
+  kept
+  /// Hidden; the salon or the author may answer until `answerUntil`.
+  hidden
+  /// Hidden, and the answer waits for the platform.
+  answered
+  /// Stays hidden after the answer.
+  closed
+
+  @@map("content_case_status")
 }
 
 enum ReportReason {
@@ -2591,6 +2641,11 @@ model VisitReview {
   appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
   location    Location    @relation(fields: [locationId], references: [id], onDelete: Cascade)
   staff       StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  /// N97: taken off every public page and out of the public stars by the platform.
+  hiddenAt DateTime?       @map("hidden_at") @db.Timestamptz(3)
+  reports  ContentReport[]
+  case     ContentCase?
 
   @@index([locationId, createdAt])
   @@index([staffId])

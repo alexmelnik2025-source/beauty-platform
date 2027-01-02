@@ -5,6 +5,7 @@ import { Text, View } from 'react-native';
 import { ApiError, ClientApi, type Locale, type PublicReviews } from '../api';
 import { LOCALE_TAGS, parseInstant } from '../format';
 import { API_URL } from '../config';
+import { ReportButton } from '../ReportButton';
 import { tokenStore } from '../storage';
 import { errorText } from '../errors';
 import { FormFeedback } from '../FormFeedback';
@@ -93,11 +94,14 @@ export const ReviewRow = memo(function ReviewRow({
   locale,
   t,
   divided,
+  api,
 }: {
   review: SalonReview;
   locale: Locale;
   t: Dictionary;
   divided: boolean;
+  /** N97: with it the review can be reported. */
+  api?: ClientApi;
 }) {
   useTheme();
   const styles = useBranded(sheet);
@@ -148,6 +152,9 @@ export const ReviewRow = memo(function ReviewRow({
           <Text style={styles.text}>{review.reply}</Text>
         </View>
       ) : null}
+      {api ? (
+        <ReportButton api={api} t={t} locale={locale} about={{ reviewId: review.id }} />
+      ) : null}
     </View>
   );
 });
@@ -156,14 +163,16 @@ const ReviewRows = memo(function ReviewRows({
   items,
   t,
   locale,
+  api,
 }: {
   items: SalonReview[];
   t: Dictionary;
   locale: Locale;
+  api: ClientApi;
 }) {
   useTheme();
   return useBatchedRows(items).map((review, i) => (
-    <ReviewRow key={review.id} review={review} locale={locale} t={t} divided={i > 0} />
+    <ReviewRow key={review.id} review={review} locale={locale} t={t} divided={i > 0} api={api} />
   ));
 });
 
@@ -482,7 +491,13 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
             {r.empty}
           </Text>
         ) : null}
-        <ReviewRows key={JSON.stringify([staffId, rating])} items={items} t={t} locale={locale} />
+        <ReviewRows
+          key={JSON.stringify([staffId, rating])}
+          items={items}
+          t={t}
+          locale={locale}
+          api={api}
+        />
         <FormFeedback
           failure={failure && { message: errorText(failure.cause, t), retry: failure.retry }}
           retryLabel={t.retry}

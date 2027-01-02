@@ -31,6 +31,7 @@ import type {
   components,
   paths,
 } from '@beauty/api-client';
+import type { ReportReason } from './screens/reportWords';
 import type { MessagesChanges, NotificationKind } from './messages';
 import type { SalonChanges } from './salon';
 import type { NewLocationBody } from './newSalon';
@@ -2041,6 +2042,19 @@ export class BusinessApi {
       'PUT',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/review-settings`,
       { version: settings.version, enabled: settings.enabled, requestHours: settings.requestHours },
+    );
+  }
+
+  /** N97: asks the platform to look at a review (owner or manager — the server checks). */
+  reportReview(
+    orgId: string,
+    locationId: string,
+    body: { reviewId: string; reason: ReportReason; text?: string },
+  ): Promise<void> {
+    return this.authed<void>(
+      'POST',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports`,
+      body,
     );
   }
 

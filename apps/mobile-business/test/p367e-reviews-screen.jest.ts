@@ -4,6 +4,7 @@ import { BusinessApi, type SalonReviews } from '../src/api';
 import { createDraftStore, FormDrafts } from '../src/formDrafts';
 import { pl } from '../src/locales/pl';
 import { REPLY_LIMIT, type Review } from '../src/reviews';
+import { reportWords } from '../src/screens/reportWords';
 import { ReviewsScreen } from '../src/screens/ReviewsScreen';
 
 type Control = {
@@ -271,4 +272,27 @@ it('checks older pages once on double retry and saves the corrected edit with th
   });
   expect(control(r.replyLabel + ': ' + reply)).toMatchObject({ accessible: true });
   expect([...mounted].some((p) => p.accessibilityLabel === r.replySave)).toBe(false);
+});
+
+it('N97: reports a review once with a reason, and not one that is already hidden', async () => {
+  const { open, reviews } = setup();
+  const send = jest.spyOn(BusinessApi.prototype, 'reportReview').mockRejectedValueOnce(new Error());
+  reviews.mockResolvedValue({ ...page, items: [review, { ...review, id: 'gone', hidden: true }] });
+  const w = reportWords.pl;
+  await open();
+  await press(w.report);
+  await press(w.send);
+  expect(send).not.toHaveBeenCalled();
+  await press(w.reasons.offensive);
+  act(() => control(w.details).onChangeText!(' Obraża '));
+  await press(w.send);
+  send.mockResolvedValue(undefined);
+  await press(w.send);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send).toHaveBeenLastCalledWith('org', 'loc', {
+    reviewId: 'review',
+    reason: 'offensive',
+    text: 'Obraża',
+  });
+  expect([...mounted].filter((p) => p.accessibilityLabel === w.report)).toHaveLength(0);
 });

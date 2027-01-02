@@ -127,6 +127,8 @@ function validBody(route: Route): object {
   )
     return drinkPhoto;
   if (p.endsWith('/invib/photo') || p.endsWith('/invib/before')) return PNG;
+  if (p.endsWith('/locations/:locationId/reports'))
+    return { reviewId: currentIds?.reviewId, reason: 'spam' };
   if (p.endsWith('/invib/ask')) return { style: 'bob' };
   if (p.endsWith('/works/:workId/approve')) return {};
   if (p.endsWith('/invib/settings')) return { review: true };

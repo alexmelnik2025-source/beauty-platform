@@ -95,6 +95,7 @@ GET /v1/admin/cosmetics/:id
 GET /v1/admin/locations/currency-review
 GET /v1/admin/outbox
 GET /v1/admin/outbox/failed
+GET /v1/admin/reports
 PATCH /v1/admin/cosmetics/:id
 POST /v1/admin/access/app
 POST /v1/admin/access/app/confirm
@@ -105,6 +106,7 @@ POST /v1/admin/access/close
 POST /v1/admin/access/passkeys
 POST /v1/admin/access/passkeys/options
 POST /v1/admin/outbox/retry
+POST /v1/admin/reports/:id/decision
 
 pass 403 403 403 404 401
 DELETE /v1/organizations/:orgId/members/:membershipId
@@ -200,6 +202,7 @@ POST /v1/organizations/:orgId/locations/:locationId/products/:productId/write-of
 POST /v1/organizations/:orgId/locations/:locationId/products/delivery
 POST /v1/organizations/:orgId/locations/:locationId/products/stocktake
 POST /v1/organizations/:orgId/locations/:locationId/promo-codes
+POST /v1/organizations/:orgId/locations/:locationId/reports
 POST /v1/organizations/:orgId/locations/:locationId/service-categories
 POST /v1/organizations/:orgId/locations/:locationId/services
 POST /v1/organizations/:orgId/locations/:locationId/shop/catalog
@@ -404,6 +407,7 @@ GET /v1/public/appointments/:token/photos
 GET /v1/public/appointments/:token/products
 GET /v1/public/appointments/:token/products/used
 GET /v1/public/appointments/:token/review
+GET /v1/public/content-decisions/:token
 GET /v1/public/holds/:holdId/photos
 GET /v1/public/invib
 GET /v1/public/invib/:workId
@@ -466,3 +470,4 @@ POST /v1/public/waitlist-offers/:token/decline
 POST /v1/public/waitlist/:token/cancel
 PUT /v1/public/appointments/:token/review
 PUT /v1/public/appointments/:token/wishes
+PUT /v1/public/content-decisions/:token/answer

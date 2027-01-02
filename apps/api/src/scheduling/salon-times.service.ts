@@ -9,7 +9,7 @@ import type { OfferTime } from '../search/offers.schemas';
 import { OffersService } from '../search/offers.service';
 import { AvailabilityService } from './availability.service';
 import { visitPrice } from './happy-hours';
-import { photoUrl, salonGallery } from './photos.service';
+import { photoUrl, publicGallery } from './photos.service';
 import { workFields, workPhoto } from './profile-photos.schemas';
 import type {
   AlternativesInput,
@@ -232,7 +232,7 @@ export class SalonTimesService {
         },
       }),
       this.prisma.photo.findFirst({
-        where: { locationId: location.id, ...salonGallery },
+        where: { locationId: location.id, ...publicGallery },
         select: { id: true },
         orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
       }),

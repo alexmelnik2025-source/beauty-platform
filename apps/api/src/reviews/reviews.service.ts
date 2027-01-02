@@ -925,6 +925,7 @@ function toSalonReview(r: SalonReviewRow): SalonReviewResponse {
     customerId: named?.id ?? null,
     customerName: named?.name ?? null,
     ...(r.private ? { private: true as const } : {}),
+    ...(r.hiddenAt ? { hidden: true as const } : {}),
     reply: r.reply,
     repliedAt: r.repliedAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),

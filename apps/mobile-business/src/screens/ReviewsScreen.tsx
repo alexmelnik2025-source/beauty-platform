@@ -51,6 +51,7 @@ import {
   type Review,
 } from '../reviews';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { reportWords, type ReportReason } from './reportWords';
 import type { SalonChoice } from './SalonsScreen';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import { themedStyles } from '../theme';
@@ -387,6 +388,12 @@ export function ReviewsScreen(props: {
     [show],
   );
 
+  const report = useCallback(
+    (reviewId: string, why: { reason: ReportReason; text?: string }) =>
+      api.reportReview(salon.orgId, salon.locationId, { reviewId, ...why }),
+    [api, salon],
+  );
+
   const { locale, timeZone } = props;
   const renderItem = useCallback(
     ({ item }: { item: Review }) => (
@@ -400,9 +407,10 @@ export function ReviewsScreen(props: {
         cancel={cancel}
         edit={edit}
         reply={reply}
+        report={report}
       />
     ),
-    [manager, t, locale, timeZone, editors, edit, cancel, reply],
+    [manager, t, locale, timeZone, editors, edit, cancel, reply, report],
   );
   const summary = page;
   const count = page?.count ?? 0;
@@ -654,6 +662,7 @@ const ReviewRow = memo(function ReviewRow(props: {
   timeZone: string;
   editor?: ReplyEditor;
   cancel: (review: Review) => void;
+  report: (id: string, why: { reason: ReportReason; text?: string }) => Promise<void>;
   edit: (id: string, editor?: ReplyEditor) => void;
   reply: (
     review: Review,
@@ -725,6 +734,9 @@ const ReviewRow = memo(function ReviewRow(props: {
           {stars(review.rating)}
         </Text>
         {review.private ? <Text style={styles.replyTitle}>{r.privateMessage}</Text> : null}
+        {review.hidden ? (
+          <Text style={styles.replyTitle}>{reportWords[props.locale].hiddenTag}</Text>
+        ) : null}
         {review.text ? <Text style={styles.text}>{review.text}</Text> : null}
         <Text style={styles.muted}>{line}</Text>
       </View>
@@ -799,9 +811,93 @@ const ReviewRow = memo(function ReviewRow(props: {
         </View>
       ) : null}
       {!editing && error ? <ErrorText>{error}</ErrorText> : null}
+      {props.manager && !editing && !review.private && !review.hidden ? (
+        <ReportReview
+          words={reportWords[props.locale]}
+          t={t}
+          send={(why) => props.report(review.id, why)}
+        />
+      ) : null}
     </View>
   );
 });
+
+/** N97: the owner or a manager asks VIBNI to look at a review. */
+function ReportReview(props: {
+  words: (typeof reportWords)[Locale];
+  t: Dictionary;
+  send: (why: { reason: ReportReason; text?: string }) => Promise<void>;
+}) {
+  const { words, t } = props;
+  const [reason, setReason] = useState<ReportReason | null>(null);
+  const [text, setText] = useState('');
+  const [state, setState] = useState<'closed' | 'form' | 'sending' | 'sent'>('closed');
+  const [error, setError] = useState('');
+  if (state === 'sent')
+    return (
+      <Text role="status" style={styles.info}>
+        {words.sent}
+      </Text>
+    );
+
+  async function send() {
+    if (!reason) return;
+    setState('sending');
+    setError('');
+    try {
+      await withNetworkTimeout(props.send({ reason, text: text.trim() || undefined }));
+      setState('sent');
+    } catch (e) {
+      setState('form');
+      setError(errorText(e, t));
+    }
+  }
+
+  return (
+    <>
+      <Button
+        kind="link"
+        label={words.report}
+        expanded={state !== 'closed'}
+        disabled={state === 'sending'}
+        onPress={() => setState(state === 'closed' ? 'form' : 'closed')}
+      />
+      {state !== 'closed' ? (
+        <FormView style={styles.gap}>
+          <View role="group" accessibilityLabel={words.report} style={styles.actions}>
+            {(Object.keys(words.reasons) as ReportReason[]).map((key) => (
+              <Chip
+                key={key}
+                label={words.reasons[key]}
+                on={reason === key}
+                disabled={state === 'sending'}
+                onPress={() => setReason(key)}
+              />
+            ))}
+          </View>
+          <TextInput
+            accessibilityLabel={words.details}
+            placeholder={words.details}
+            placeholderTextColor={colors.placeholder}
+            value={text}
+            onChangeText={setText}
+            maxLength={500}
+            multiline
+            editable={state !== 'sending'}
+            style={[styles.input, styles.multiline]}
+          />
+          {error ? <ErrorText>{error}</ErrorText> : null}
+          <Button
+            label={words.send}
+            disabled={!reason}
+            busy={state === 'sending'}
+            onPress={() => void send()}
+          />
+        </FormView>
+      ) : null}
+    </>
+  );
+}
 
 /** Task 341: "Ustawienia opinii" (owners and managers; the server checks the role too). */
 const ReviewSettingsCard = memo(function ReviewSettingsCard(props: {

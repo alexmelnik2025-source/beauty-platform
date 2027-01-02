@@ -1,4 +1,4 @@
-import { type ComponentRef, memo, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, memo, type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   Image,
   Modal,
@@ -105,9 +105,12 @@ export const PhotoThumbnail = memo(function PhotoThumbnail({
 export const StaffPortfolio = memo(function StaffPortfolio({
   staff,
   t,
+  report,
 }: {
   staff: Pick<Staff, 'displayName' | 'portfolio'>;
   t: Dictionary['salon'];
+  /** N97: what reports the opened work. */
+  report?: (photoId: string) => ReactNode;
 }) {
   useTheme();
   const [active, setActive] = useState<number | null>(null);
@@ -204,6 +207,7 @@ export const StaffPortfolio = memo(function StaffPortfolio({
                   .join(' · ')}
               </Text>
             </ScrollView>
+            {report?.(photo.id)}
             {works.length > 1 ? (
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <Button

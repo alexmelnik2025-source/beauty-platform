@@ -18411,34 +18411,68 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "photoId": {
-                    "type": "string",
-                    "format": "uuid",
-                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "photoId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "no_consent",
+                          "not_own",
+                          "offensive",
+                          "false_content",
+                          "spam",
+                          "other"
+                        ]
+                      },
+                      "text": {
+                        "type": "string",
+                        "maxLength": 500
+                      }
+                    },
+                    "required": [
+                      "photoId",
+                      "reason"
+                    ],
+                    "additionalProperties": false
                   },
-                  "reason": {
-                    "type": "string",
-                    "enum": [
-                      "no_consent",
-                      "not_own",
-                      "offensive",
-                      "false_content",
-                      "spam",
-                      "other"
-                    ]
-                  },
-                  "text": {
-                    "type": "string",
-                    "maxLength": 500
+                  {
+                    "type": "object",
+                    "properties": {
+                      "reviewId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "no_consent",
+                          "not_own",
+                          "offensive",
+                          "false_content",
+                          "spam",
+                          "other"
+                        ]
+                      },
+                      "text": {
+                        "type": "string",
+                        "maxLength": 500
+                      }
+                    },
+                    "required": [
+                      "reviewId",
+                      "reason"
+                    ],
+                    "additionalProperties": false
                   }
-                },
-                "required": [
-                  "photoId",
-                  "reason"
-                ],
-                "additionalProperties": false
+                ]
               }
             }
           }
@@ -19605,6 +19639,220 @@
         "summary": "Cancel my unpaid order",
         "tags": [
           "client app"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/reports": {
+      "post": {
+        "description": "Once about one review; 10 complaints of one person in 24 hours, then 429.",
+        "operationId": "SalonReportsController_add",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reviewId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "no_consent",
+                      "not_own",
+                      "offensive",
+                      "false_content",
+                      "spam",
+                      "other"
+                    ]
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reviewId",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Complain to the platform about a review of this location",
+        "tags": [
+          "reviews"
+        ]
+      },
+      "get": {
+        "description": "Owners and managers: the whole salon. A specialist: only their own visits, and only with the \"viewOwnEarnings\" permission (403 otherwise). At most 366 days.",
+        "operationId": "ReportsController_get",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "granularity",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "day",
+                "month"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-11-30"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-11-01"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonReport"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Salon report for a period: visits, revenue, clients, by specialist, service and day",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/public/content-decisions/{token}": {
+      "get": {
+        "operationId": "ContentDecisionController_get",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentDecision"
+                }
+              }
+            }
+          }
+        },
+        "summary": "What was hidden, why, and until when to answer",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/v1/public/content-decisions/{token}/answer": {
+      "put": {
+        "description": "14 days, and until the platform decides again; then 409 ANSWER_CLOSED.",
+        "operationId": "ContentDecisionController_answer",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentDecision"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Answer the decision",
+        "tags": [
+          "public"
         ]
       }
     },
@@ -25560,71 +25808,6 @@
         "summary": "Turn off push on this device",
         "tags": [
           "me"
-        ]
-      }
-    },
-    "/v1/organizations/{orgId}/locations/{locationId}/reports": {
-      "get": {
-        "description": "Owners and managers: the whole salon. A specialist: only their own visits, and only with the \"viewOwnEarnings\" permission (403 otherwise). At most 366 days.",
-        "operationId": "ReportsController_get",
-        "parameters": [
-          {
-            "name": "locationId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "granularity",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "enum": [
-                "day",
-                "month"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "name": "to",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "example": "2026-11-30"
-            }
-          },
-          {
-            "name": "from",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "example": "2026-11-01"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SalonReport"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Salon report for a period: visits, revenue, clients, by specialist, service and day",
-        "tags": [
-          "reports"
         ]
       }
     },
@@ -37210,6 +37393,78 @@
         "required": [
           "codeExpiresAt",
           "channel"
+        ],
+        "additionalProperties": false
+      },
+      "ContentDecision": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "photo",
+              "review"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "hidden",
+              "answered",
+              "closed",
+              "kept"
+            ],
+            "description": "closed = stays hidden after the answer; kept = visible again"
+          },
+          "salonName": {
+            "type": "string"
+          },
+          "photoUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "text": {
+            "nullable": true,
+            "description": "The words of the review",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "no_consent",
+              "not_own",
+              "offensive",
+              "false_content",
+              "spam",
+              "other"
+            ]
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "answerUntil": {
+            "type": "string"
+          },
+          "canAnswer": {
+            "type": "boolean"
+          },
+          "answer": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "status",
+          "salonName",
+          "photoUrl",
+          "text",
+          "reason",
+          "note",
+          "answerUntil",
+          "canAnswer",
+          "answer"
         ],
         "additionalProperties": false
       },
@@ -55933,6 +56188,13 @@
               true
             ]
           },
+          "hidden": {
+            "description": "N97: hidden from clients by the platform after a complaint; left out otherwise",
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
           "reply": {
             "nullable": true,
             "description": "The salon’s public answer; null without one",
@@ -56105,6 +56367,13 @@
                 },
                 "private": {
                   "description": "«Prywatna wiadomość»: true when written only to the salon (listed for owners and managers only, never public); left out otherwise",
+                  "type": "boolean",
+                  "enum": [
+                    true
+                  ]
+                },
+                "hidden": {
+                  "description": "N97: hidden from clients by the platform after a complaint; left out otherwise",
                   "type": "boolean",
                   "enum": [
                     true

@@ -3,7 +3,7 @@ import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Public } from '../auth/decorators';
 import { languageSchema, specialtySchema } from '../common/enums.schemas';
 import { Prisma } from '../generated/prisma/client';
-import { photoUrl, salonGallery } from './photos.service';
+import { photoUrl, publicGallery } from './photos.service';
 import { isOpenAt, todayHoursOf } from './today-hours';
 import { ApiZodResponse } from '../common/openapi';
 import type { AppRequest } from '../common/request-context';
@@ -243,7 +243,7 @@ export class PublicDirectoryController {
         currency: true,
         timezone: true,
         photos: {
-          where: { ...salonGallery },
+          where: publicGallery,
           select: { id: true },
           orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
           take: 1,
