@@ -3,6 +3,7 @@ import { AccountDeletionService } from './account-deletion.service';
 import { ClientMarketingController } from './client-marketing.controller';
 import { ClientBasketController } from './client-basket.controller';
 import { ClientOrdersController } from './client-orders.controller';
+import { MarketFavoritesController } from './market-favorites.controller';
 import { ClientMarketController } from './client-market.controller';
 import { ClientShippingController } from './client-shipping.controller';
 import { Module } from '@nestjs/common';
@@ -53,6 +54,7 @@ import { ClientVouchersService } from './client-vouchers.service';
     ClientOrdersController,
     ClientMarketController,
     ClientMarketingController,
+    MarketFavoritesController,
     ClientShippingController,
     ClientController,
     ClientCalendarController,

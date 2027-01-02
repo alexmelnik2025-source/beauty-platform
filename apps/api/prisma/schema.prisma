@@ -1621,6 +1621,8 @@ model Person {
   favorites   ClientFavorite[]
   favoriteStaff ClientFavoriteStaff[]
   searchAlerts  SearchAlert[]
+  marketFavorites MarketFavorite[]
+  marketFavoriteImports MarketFavoriteImport[]
   market      ClientMarket?
   basket      MarketBasket?
   pushDevices ClientPushDevice[]
@@ -1748,6 +1750,28 @@ model ClientPushTicket {
 
   @@index([createdAt])
   @@map("client_push_ticket")
+}
+
+/// A Market card (catalog-UUID) or a standalone salon product (UUID).
+/// The bookmark grants no access to the product or its offers.
+model MarketFavorite {
+  personId   String   @map("person_id") @db.Uuid
+  productKey String   @map("product_key") @db.VarChar(44)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  person     Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@id([personId, productKey])
+  @@map("market_favorite")
+}
+
+/// A retry after a lost response must not restore a bookmark removed on another device.
+model MarketFavoriteImport {
+  personId String @map("person_id") @db.Uuid
+  importId String @map("import_id") @db.Uuid
+  person   Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@id([personId, importId])
+  @@map("market_favorite_import")
 }
 
 /// A salon the client keeps in "Favourite salons" in the client app (one row per person and salon).

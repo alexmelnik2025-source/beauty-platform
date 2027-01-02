@@ -8,6 +8,7 @@ DELETE /v1/client/favorite-specialists/:staffId
 DELETE /v1/client/favorites/:slug
 DELETE /v1/client/search-alerts/:id
 GET /v1/client/account/deletion
+DELETE /v1/client/market/favorites/:key
 GET /v1/client/appointments
 GET /v1/client/appointments/:id
 GET /v1/client/appointments/:id/coupons
@@ -24,6 +25,7 @@ GET /v1/client/gift-vouchers
 GET /v1/client/loyalty
 GET /v1/client/market
 GET /v1/client/market/basket
+GET /v1/client/market/favorites
 GET /v1/client/market/orders
 GET /v1/client/me
 GET /v1/client/me/contact
@@ -52,6 +54,7 @@ POST /v1/client/locations/:slug/shop/orders
 POST /v1/client/locations/:slug/shop/pickups
 POST /v1/client/market/basket/confirm
 POST /v1/client/market/basket/merge
+POST /v1/client/market/favorites/import
 POST /v1/client/market/orders
 POST /v1/client/push-devices
 POST /v1/client/push-devices/remove
@@ -69,6 +72,7 @@ PUT /v1/client/favorites/:slug
 PUT /v1/client/market
 PUT /v1/client/market/basket/items/:marketOfferId
 PUT /v1/client/market/basket/pickups/:slug
+PUT /v1/client/market/favorites/:key
 
 403 403 403 403 403 401
 GET /v1/admin/sellers

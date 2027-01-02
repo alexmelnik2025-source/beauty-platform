@@ -59,6 +59,7 @@ import {
   type BasketRow,
   type FreshStock,
 } from './market/basketStock';
+import type { AccountProducts } from './market/useAccountProducts';
 import { useSavedProducts } from './market/useSavedProducts';
 import { ShippingCheckout } from './ShippingCheckout';
 import { themedStyles, useTheme } from '../theme';
@@ -85,6 +86,7 @@ type ShopProps = {
   signedIn: boolean;
   /** The signed-in client: their Market basket is kept on the server. */
   personId?: string;
+  accountProducts?: AccountProducts;
   onSignedIn: (person: ClientPerson) => void;
   onSessionEnded: () => void;
   onOpenSalon: (salon: { slug: string; name: string }) => void;
@@ -173,7 +175,8 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
     },
   };
   const [catalog, setCatalog] = useState(initialCatalog);
-  const saved = useSavedProducts();
+  const guest = useSavedProducts(!props.personId);
+  const saved = props.accountProducts ?? guest;
   const market = useContext(ClientMarketContext);
   const profile = market?.profile;
   const country =
@@ -363,6 +366,12 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
         aria-hidden={!!sheet}
         importantForAccessibility={sheet ? 'no-hide-descendants' : 'auto'}
       >
+        {!!props.accountProducts?.failure && !sheet && (
+          <View style={{ paddingHorizontal: 16, paddingTop: 10 }}>
+            <ErrorText>{errorText(props.accountProducts.failure, t)}</ErrorText>
+            <Button label={t.retry} kind="secondary" onPress={props.accountProducts.retry} />
+          </View>
+        )}
         {trouble && !sheet && (
           <View style={{ paddingHorizontal: 16, paddingTop: 10 }}>
             <ErrorText>{trouble}</ErrorText>
@@ -433,7 +442,10 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
               locale={locale}
               onMore={stock.loadMore}
               items={items}
-              busy={!blocked && stock.busy}
+              busy={
+                !blocked &&
+                (stock.busy || (!!catalog.savedOnly && !!props.accountProducts?.loading))
+              }
               blocked={blocked}
               failure={stock.failure}
               state={catalog}
