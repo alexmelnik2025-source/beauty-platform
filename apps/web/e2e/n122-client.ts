@@ -1,3 +1,4 @@
+import { checkoutCopy } from '@beauty/api-client/checkout';
 import { expect, test } from '@playwright/test';
 import { fill } from '../../mobile-business/src/i18n';
 import { DICTIONARIES as clientWords } from '../../mobile-client/src/i18n';
@@ -322,7 +323,7 @@ export function clientScenarios(locale: 'pl' | 'de') {
             await page.getByRole('tab', { name: visitCopy[locale].pastTab, exact: true }).click();
           await page.getByRole('button', { name: /^12:00 / }).click();
           if (past) {
-            const pickup = button(page, visitProductsWords[locale].pickup + ': ' + item.name);
+            const pickup = button(page, checkoutCopy[locale].order + ': ' + item.name);
             const next = button(page, t.visitProducts.saveForNext + ': ' + item.name);
             await putAside(page, item.name, locale).click();
             const first = await twice(pickup, path + '/products/pickup');

@@ -78,7 +78,8 @@ describe('request timing (local development)', () => {
         .expect(200),
     ]);
     const unread = lastFor('/v1/me/notifications/unread-count');
-    expect(unread?.dbQueries).toBe(1);
+    // The membership with its category (may the person see a statement? N42) and the count.
+    expect(unread?.dbQueries).toBe(3);
   });
 
   it('times failed requests too (401 without a token)', async () => {
