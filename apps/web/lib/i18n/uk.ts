@@ -2807,6 +2807,7 @@ export const uk: Dict = {
     untickAll: 'Зняти всі',
     noPrice: 'немає ціни',
     pieces: '{n} шт.',
+    nameReviewPending: 'Назва на перевірці',
     alreadyHere: 'вже в салоні',
     inCatalogue: 'є в каталозі',
     alsoOnline: 'також онлайн у Sklep',

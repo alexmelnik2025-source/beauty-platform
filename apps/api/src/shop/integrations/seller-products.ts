@@ -1,4 +1,4 @@
-import type { Prisma } from '../../generated/prisma/client';
+import type { Prisma, Product } from '../../generated/prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { AppException } from '../../common/app-exception';
 import { storable } from '../../common/same-text';
@@ -75,6 +75,39 @@ export async function sellerMarket(
   return market;
 }
 
+// A new name alone must not freeze an already linked offer. Check the barcode as well
+// as the card: two variants of the same card can have different codes.
+export async function reviewBaseProduct(
+  tx: Prisma.TransactionClient,
+  locationId: string,
+  userId: string | null,
+  existing: Product | null,
+  matches: Awaited<ReturnType<typeof eanCards>>,
+  input: Pick<SellerProductInput, 'externalRef' | 'ean' | 'name'> & { description?: string | null },
+) {
+  const { ean, externalRef } = input;
+  if (!ean) return null;
+  const reason = await conflictReason(tx, matches, input, existing?.catalogProductId);
+  if (!reason) return null;
+  const decision = await requestReview(tx, locationId, userId, ean, reason, matches, {
+    source: 'Base',
+    key: externalRef,
+    name: cut(input.name, 120),
+    // Both renewal and re-import must submit the same evidence for a rename.
+    ...(reason !== 'name' && input.description !== undefined
+      ? { description: input.description }
+      : {}),
+  });
+  if (decision === 'approved') return null;
+  return reason === 'name' &&
+    existing?.externalRef === externalRef &&
+    existing.catalogProductId &&
+    existing.barcode &&
+    gtinCodes(ean).includes(existing.barcode)
+    ? 'rename'
+    : 'blocked';
+}
+
 /**
  * One imported product becomes (or renews) the salon's product: the product imported before
  * from the same place, or the salon's own product with the same code, or a new one; joined to
@@ -111,18 +144,11 @@ export async function upsertSellerProduct(
       throw new AppException(409, 'CARD_UNLINKED', 'The salon removed this catalogue link');
     const matches = p.ean ? await eanCards(tx, p.ean) : [];
     const found = matches[0];
-    if (p.ean && p.source === 'Base') {
-      const reason = await conflictReason(tx, matches, p, existing?.catalogProductId);
-      if (reason) {
-        const decision = await requestReview(tx, locationId, userId, p.ean, reason, matches, {
-          source: 'Base',
-          key: p.externalRef,
-          name: p.name,
-          description: p.description,
-        });
-        if (decision !== 'approved') return 'CATALOG_REVIEW' as const;
-      }
-    }
+    const review =
+      p.source === 'Base'
+        ? await reviewBaseProduct(tx, locationId, userId, existing, matches, p)
+        : null;
+    if (review === 'blocked') return 'CATALOG_REVIEW' as const;
     const market = await sellerMarket(tx, locationId, existing, p.currency);
     // Another imported product of this salon already carries the code: this one goes without it.
     const code = found?.matchedEan ?? p.ean;
@@ -161,7 +187,12 @@ export async function upsertSellerProduct(
       }
     }
 
-    if (p.ean && p.source === 'Base' && (!found || found.createdByLocationId === locationId))
+    if (
+      !review &&
+      p.ean &&
+      p.source === 'Base' &&
+      (!found || found.createdByLocationId === locationId)
+    )
       await rememberEan(tx, catalogProductId, found?.matchedEan ?? p.ean, p);
     // A repeat import must not undo movements committed during the Base request.
     const stockChanged =
@@ -170,7 +201,7 @@ export async function upsertSellerProduct(
       base.stockBefore.has(existing.id) &&
       existing.stockQuantity !== base.stockBefore.get(existing.id);
     const data = {
-      name: p.name,
+      name: review === 'rename' && existing ? existing.name : p.name,
       priceGrosze: p.priceGrosze,
       stockQuantity: stockChanged ? existing.stockQuantity : p.stockQuantity,
       barcode,

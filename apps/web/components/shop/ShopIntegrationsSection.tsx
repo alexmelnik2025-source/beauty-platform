@@ -49,6 +49,7 @@ interface Row {
   ean: string | null;
   priceGrosze: number | null;
   stock: number | null;
+  nameReviewPending?: boolean;
   importedProductId: string | null;
   catalogProductId: string | null;
 }
@@ -913,6 +914,7 @@ function Picker({
                     : ` · ${s.noPrice}`}
                   {r.stock !== null ? ` · ${fill(s.pieces, { n: String(r.stock) })}` : ''}
                   {r.ean ? ` · EAN ${r.ean}` : ''}
+                  {r.nameReviewPending ? ` · ${s.nameReviewPending}` : ''}
                   {r.importedProductId
                     ? ` · ${s.alreadyHere}`
                     : r.catalogProductId

@@ -367,6 +367,24 @@ it('shows a retryable error instead of missing sync counts and accepts zero on r
   expect([...mockTexts].join(' ')).toContain(fill(t.shop.base.changed, { n: '0' }));
 });
 
+it('N88 shows the Base name review on its row and reads it with the zero stock', async () => {
+  await press(w.file);
+  const renamed = { ...wax, externalId: '1', stock: 0, nameReviewPending: true };
+  page.mockResolvedValueOnce({
+    page: 1,
+    hasMore: false,
+    products: [renamed, { ...wax, externalId: '2', name: 'Foam' }],
+  });
+  await press(t.shop.base.title);
+  await press(w.next);
+  const pending = w.nameReviewPending;
+  expect([...mockTexts].join(' ')).toContain(pending);
+  const labels = [...mockControls.keys()].filter((label) => label?.includes(pending));
+  expect(labels).toHaveLength(1);
+  expect(labels[0]).toContain(wax.name);
+  expect(labels[0]).toContain(fill(t.shop.pieces, { n: '0' }));
+});
+
 it('allows retry after Base returns a product without a name', async () => {
   await press(w.file);
   page.mockResolvedValueOnce({

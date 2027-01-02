@@ -3,7 +3,9 @@ import type { BusinessApi } from './api';
 type ImportApi = ReturnType<BusinessApi['productImport']>;
 type Page = Awaited<ReturnType<ImportApi['page']>>;
 type Feed = Awaited<ReturnType<ImportApi['preview']>>;
-export type ImportRow = Pick<Feed['products'][number], 'key' | 'name' | 'priceGrosze' | 'stock'>;
+export type ImportRow = Pick<Feed['products'][number], 'key' | 'name' | 'priceGrosze' | 'stock'> & {
+  nameReviewPending?: boolean;
+};
 export type Preview = { feedId: string | null; unreadable: number; products: ImportRow[] };
 
 export async function basePreview(read: (page: number) => Promise<Page>): Promise<Preview> {
@@ -12,8 +14,8 @@ export async function basePreview(read: (page: number) => Promise<Page>): Promis
     const result = await read(page);
     if (result.page !== page || typeof result.hasMore !== 'boolean')
       throw new Error('Invalid page');
-    for (const { externalId, name, priceGrosze, stock } of result.products) {
-      rows.set(externalId, { key: externalId, name, priceGrosze, stock });
+    for (const { externalId, name, priceGrosze, stock, nameReviewPending } of result.products) {
+      rows.set(externalId, { key: externalId, name, priceGrosze, stock, nameReviewPending });
     }
     if (!result.hasMore) break;
   }

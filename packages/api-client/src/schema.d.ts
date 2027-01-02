@@ -6913,8 +6913,10 @@ export interface components {
                 sku: string | null;
                 /** @description From the chosen price group; null = no price there (cannot be imported) */
                 priceGrosze: number | null;
-                /** @description In the chosen warehouse; null = not there */
-                stock: number | null;
+                /** @description In the chosen warehouse, zero if absent */
+                stock: number;
+                /** @description The new Base name is awaiting review */
+                nameReviewPending?: boolean;
                 /** @description The salon’s product already made from it; null = not imported */
                 importedProductId: string | null;
                 /** @description The platform card with the same EAN; null = a new card will be made */

@@ -574,10 +574,13 @@ function ProductChoices({
         const active = selected.has(item.key);
         const price =
           item.priceGrosze == null ? '—' : formatPrice(item.priceGrosze, currency, locale);
-        const detail =
+        const priceAndStock =
           item.stock == null
             ? price
             : price + ' · ' + fill(t.shop.pieces, { n: String(item.stock) });
+        const detail = item.nameReviewPending
+          ? priceAndStock + ' · ' + w.nameReviewPending
+          : priceAndStock;
         const name = item.name || item.key;
         return (
           <Pressable

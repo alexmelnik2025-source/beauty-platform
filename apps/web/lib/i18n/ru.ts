@@ -2815,6 +2815,7 @@ export const ru: Dict = {
     untickAll: 'Снять все',
     noPrice: 'нет цены',
     pieces: '{n} шт.',
+    nameReviewPending: 'Название на проверке',
     alreadyHere: 'уже в салоне',
     inCatalogue: 'есть в каталоге',
     alsoOnline: 'также онлайн в Sklep',

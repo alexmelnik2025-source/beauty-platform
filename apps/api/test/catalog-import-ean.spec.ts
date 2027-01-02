@@ -242,6 +242,100 @@ async function configureBase() {
   return { api, path, product, importBase };
 }
 
+it('N88 renews a renamed Base offer, keeps both names and lists only the pending name dispute', async () => {
+  const { api, path, product, importBase } = await configureBase();
+  vi.spyOn(api, 'listProducts').mockImplementation(async () => [product]);
+  const list = async () =>
+    (
+      await ctx
+        .http()
+        .get(path + '/products')
+        .set(owner.auth)
+        .expect(200)
+    ).body.products[0];
+  await importBase().expect(200);
+  const original = await ctx.prisma.product.findFirstOrThrow();
+  product.name = 'Soft clay 50 ml';
+  product.prices['2'] = 68.45;
+  product.stock.bl_1 = 4;
+  const sync = await ctx
+    .http()
+    .post(path + '/sync')
+    .set(owner.auth)
+    .expect(200);
+  expect(sync.body).toMatchObject({ changed: 1, missing: 0, errorCode: null });
+  const read = () =>
+    ctx.prisma.product.findUniqueOrThrow({
+      where: { id: original.id },
+      include: { catalogProduct: true },
+    });
+  expect(await read()).toMatchObject({
+    name: item.name,
+    catalogProduct: { name: item.name },
+    priceGrosze: 6845,
+    stockQuantity: 4,
+  });
+  expect(await list()).toMatchObject({ name: product.name, nameReviewPending: true, stock: 4 });
+
+  product.prices['2'] = 59;
+  Object.assign(product, { stock: { bl_2: 12 } });
+  expect((await importBase().expect(200)).body).toMatchObject({ updated: 1, skipped: [] });
+  expect(await read()).toMatchObject({
+    name: item.name,
+    catalogProductId: original.catalogProductId,
+    priceGrosze: 5900,
+    stockQuantity: 0,
+  });
+  expect(await list()).toMatchObject({ stock: 0, nameReviewPending: true });
+  expect(await queue()).toEqual([{ status: 'pending', reason: 'name', ean: item.ean }]);
+  product.name = item.name;
+  expect((await list()).nameReviewPending).toBeFalsy();
+});
+
+it('N88 does not treat another variant of the same card as a rename', async () => {
+  const { api, path, product, importBase } = await configureBase();
+  await importBase().expect(200);
+  const original = await ctx.prisma.product.findFirstOrThrow();
+  product.ean = '5060970031966';
+  product.name = 'Soft clay 50 ml';
+  product.prices['2'] = 35;
+  product.stock.bl_1 = 2;
+  await ctx.prisma.catalogProduct.update({
+    where: { id: original.catalogProductId! },
+    data: { variantCodes: [product.ean] },
+  });
+  vi.spyOn(api, 'listProducts').mockResolvedValue([product]);
+  const sync = await ctx
+    .http()
+    .post(path + '/sync')
+    .set(owner.auth)
+    .expect(200);
+  expect(sync.body).toMatchObject({ changed: 0, errorCode: null });
+  expect((await importBase().expect(200)).body.skipped).toEqual([
+    { externalId: product.id, reason: 'CATALOG_REVIEW' },
+  ]);
+  expect(await ctx.prisma.product.findFirstOrThrow()).toEqual(original);
+});
+
+it('N88 counts a missing warehouse as zero on first import and sync', async () => {
+  const { api, path, product, importBase } = await configureBase();
+  Object.assign(product, { stock: {} });
+  await importBase().expect(200);
+  expect(await ctx.prisma.product.findFirstOrThrow()).toMatchObject({ stockQuantity: 0 });
+  product.stock.bl_1 = 6;
+  await importBase().expect(200);
+  vi.spyOn(api, 'listProducts').mockResolvedValue([{ ...product, stock: { bl_2: 15 } }]);
+  await ctx
+    .http()
+    .post(path + '/sync')
+    .set(owner.auth)
+    .expect(200);
+  expect(await ctx.prisma.product.findFirstOrThrow()).toMatchObject({ stockQuantity: 0 });
+  expect(await ctx.prisma.stockMovement.findFirst({ where: { change: -6 } })).toMatchObject({
+    quantityAfter: 0,
+  });
+});
+
 it('checks edits again after the Base read and keeps them on reimport, still updating untouched stock', async () => {
   const { api, path, product, importBase } = await configureBase();
   await importBase().expect(200);

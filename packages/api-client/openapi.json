@@ -29230,11 +29230,14 @@
                   "maximum": 9007199254740991
                 },
                 "stock": {
-                  "nullable": true,
-                  "description": "In the chosen warehouse; null = not there",
                   "type": "integer",
                   "minimum": -9007199254740991,
-                  "maximum": 9007199254740991
+                  "maximum": 9007199254740991,
+                  "description": "In the chosen warehouse, zero if absent"
+                },
+                "nameReviewPending": {
+                  "description": "The new Base name is awaiting review",
+                  "type": "boolean"
                 },
                 "importedProductId": {
                   "nullable": true,

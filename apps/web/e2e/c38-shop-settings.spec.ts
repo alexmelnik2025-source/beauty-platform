@@ -21,7 +21,17 @@ async function settings(page: Page, connected = true, disconnectOnProducts = fal
     if (path.endsWith('/base/products')) {
       if (disconnectOnProducts) connected = false;
       return route.fulfill({
-        json: { products: [{ externalId: '1', name: 'Serum', priceGrosze: 1000, stock: 1 }] },
+        json: {
+          products: [
+            {
+              externalId: '1',
+              name: 'Serum',
+              priceGrosze: 1000,
+              stock: 0,
+              nameReviewPending: true,
+            },
+          ],
+        },
       });
     }
     if (path.endsWith('/base') && req.method() === 'PUT')
@@ -78,6 +88,16 @@ test('Base masks the token even after refusal', async ({ page }) => {
   await token.press('Enter');
   await expect(page.locator('#base-token-error')).toBeVisible();
   await expect(token).toHaveAttribute('type', 'password');
+});
+
+test('N88 shows the pending Base name and zero stock in the product list', async ({ page }) => {
+  await settings(page);
+  await page.getByText('Wybierz produkty', { exact: true }).click();
+  const picker = page.getByTestId('integration-picker');
+  await expect(
+    picker.getByRole('checkbox', { name: /Serum.*0 szt.*Nazwa w trakcie weryfikacji/ }),
+  ).toBeVisible();
+  await expect(picker).toContainText('Nazwa w trakcie weryfikacji');
 });
 
 test('disconnect during product loading removes the picker', async ({ page }) => {

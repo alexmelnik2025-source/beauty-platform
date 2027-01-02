@@ -2815,6 +2815,7 @@ export const pl = {
     untickAll: 'Odznacz wszystkie',
     noPrice: 'brak ceny',
     pieces: '{n} szt.',
+    nameReviewPending: 'Nazwa w trakcie weryfikacji',
     alreadyHere: 'już w salonie',
     inCatalogue: 'jest w katalogu',
     alsoOnline: 'też online w Sklepie',

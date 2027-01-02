@@ -175,7 +175,8 @@ export const baseProductsSchema = responseSchema(
           .int()
           .nullable()
           .describe('From the chosen price group; null = no price there (cannot be imported)'),
-        stock: z.number().int().nullable().describe('In the chosen warehouse; null = not there'),
+        stock: z.number().int().describe('In the chosen warehouse, zero if absent'),
+        nameReviewPending: z.boolean().optional().describe('The new Base name is awaiting review'),
         importedProductId: z
           .string()
           .nullable()
