@@ -3938,6 +3938,24 @@
                       }
                     ]
                   },
+                  "skills": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "curly_hair",
+                        "long_hair",
+                        "fade",
+                        "beard_styling",
+                        "kids",
+                        "blonde",
+                        "grey_coverage",
+                        "nail_art",
+                        "sensitive_skin"
+                      ]
+                    }
+                  },
                   "active": {
                     "default": true,
                     "type": "boolean"
@@ -4155,6 +4173,24 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "skills": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "curly_hair",
+                        "long_hair",
+                        "fade",
+                        "beard_styling",
+                        "kids",
+                        "blonde",
+                        "grey_coverage",
+                        "nail_art",
+                        "sensitive_skin"
+                      ]
+                    }
                   },
                   "active": {
                     "type": "boolean"
@@ -5294,6 +5330,306 @@
           }
         },
         "summary": "Salons open for online booking, by city: for the catalogue and its map",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/v1/public/offers/search": {
+      "post": {
+        "description": "Reads only (POST keeps the client’s place out of the addresses that web servers log). One result = one specialist with one of their services; every condition is met by that pair. The times are those the booking page offers.",
+        "operationId": "OffersController_search",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "q": {
+                    "description": "Service, specialist, salon, city, street; any of our languages, marks optional",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "specialty": {
+                    "type": "string",
+                    "enum": [
+                      "hairdresser",
+                      "barber",
+                      "nails",
+                      "cosmetologist",
+                      "brows_lashes",
+                      "makeup",
+                      "massage"
+                    ]
+                  },
+                  "skills": {
+                    "description": "Every one of them, as the salon marked it. A chosen suggestion gives it",
+                    "maxItems": 9,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "curly_hair",
+                        "long_hair",
+                        "fade",
+                        "beard_styling",
+                        "kids",
+                        "blonde",
+                        "grey_coverage",
+                        "nail_art",
+                        "sensitive_skin"
+                      ]
+                    }
+                  },
+                  "language": {
+                    "description": "Spoken by the specialist: any one of them",
+                    "maxItems": 45,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "pl",
+                        "uk",
+                        "ru",
+                        "be",
+                        "en",
+                        "sq",
+                        "ar",
+                        "hy",
+                        "az",
+                        "bn",
+                        "bg",
+                        "zh",
+                        "hr",
+                        "cs",
+                        "da",
+                        "nl",
+                        "et",
+                        "fi",
+                        "fr",
+                        "ka",
+                        "de",
+                        "el",
+                        "he",
+                        "hi",
+                        "hu",
+                        "it",
+                        "ja",
+                        "kk",
+                        "ko",
+                        "lv",
+                        "lt",
+                        "mk",
+                        "no",
+                        "fa",
+                        "pt",
+                        "ro",
+                        "sr",
+                        "sk",
+                        "sl",
+                        "es",
+                        "sv",
+                        "th",
+                        "tr",
+                        "uz",
+                        "vi"
+                      ]
+                    }
+                  },
+                  "date": {
+                    "description": "The day in each salon’s time zone; omit = any day",
+                    "type": "string"
+                  },
+                  "fromMinute": {
+                    "description": "Visits starting at or after it: minutes after midnight, salon time (17:00 = 1020)",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1440
+                  },
+                  "toMinute": {
+                    "description": "Visits starting before it (12:00 = 720)",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1440
+                  },
+                  "maxPriceGrosze": {
+                    "description": "The specialist’s own price, hundredths of `currency`; needs `currency`",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000000
+                  },
+                  "currency": {
+                    "description": "ISO 4217: only salons with prices in it",
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                  },
+                  "staffId": {
+                    "description": "One specialist (a chosen suggestion)",
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "salon": {
+                    "description": "One salon (slug): every specialist of it, without the limit of `perSalon`",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "near": {
+                    "description": "The client’s place: never stored or logged",
+                    "type": "object",
+                    "properties": {
+                      "latitude": {
+                        "type": "number",
+                        "minimum": -90,
+                        "maximum": 90
+                      },
+                      "longitude": {
+                        "type": "number",
+                        "minimum": -180,
+                        "maximum": 180
+                      }
+                    },
+                    "required": [
+                      "latitude",
+                      "longitude"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "radiusKm": {
+                    "description": "Needs `near`",
+                    "type": "number",
+                    "minimum": 0.1,
+                    "maximum": 500
+                  },
+                  "bounds": {
+                    "description": "\"Szukaj w tym obszarze\": the part of the map on the screen",
+                    "type": "object",
+                    "properties": {
+                      "south": {
+                        "type": "number",
+                        "minimum": -90,
+                        "maximum": 90
+                      },
+                      "west": {
+                        "type": "number",
+                        "minimum": -180,
+                        "maximum": 180
+                      },
+                      "north": {
+                        "type": "number",
+                        "minimum": -90,
+                        "maximum": 90
+                      },
+                      "east": {
+                        "type": "number",
+                        "minimum": -180,
+                        "maximum": 180
+                      }
+                    },
+                    "required": [
+                      "south",
+                      "west",
+                      "north",
+                      "east"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "sort": {
+                    "default": "soonest",
+                    "description": "`distance` needs `near`, `price` needs `currency`",
+                    "type": "string",
+                    "enum": [
+                      "soonest",
+                      "price",
+                      "distance",
+                      "rating"
+                    ]
+                  },
+                  "perSalon": {
+                    "default": 2,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2
+                  },
+                  "page": {
+                    "default": 1,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "pageSize": {
+                    "default": 20,
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferSearch"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Specialists who do the service at the price, place and time asked for",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/v1/public/offers/suggestions": {
+      "post": {
+        "description": "Reads only; what is typed is not kept. The search history stays on the phone.",
+        "operationId": "OffersController_suggest",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "q": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "q"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchSuggestions"
+                }
+              }
+            }
+          }
+        },
+        "summary": "While typing: services, specialists and salons",
         "tags": [
           "public"
         ]
@@ -16161,6 +16497,380 @@
           }
         ],
         "summary": "Remove a salon from my favourites (no error if it is not there)",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/favorite-specialists": {
+      "get": {
+        "description": "Newest first. bookable=false: the specialist no longer takes bookings in this salon; where they work now is never said. \"Notify me\" goes through POST /client/waitlist/locations/:slug.",
+        "operationId": "FavoriteSpecialistsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FavoriteSpecialists"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "My favourite specialists with their nearest free time",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/favorite-specialists/{staffId}": {
+      "put": {
+        "description": "Idempotent. 404 when the specialist takes no online bookings; 409 TOO_MANY_FAVORITES over 100.",
+        "operationId": "FavoriteSpecialistsController_add",
+        "parameters": [
+          {
+            "name": "staffId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add a specialist to my favourites",
+        "tags": [
+          "client app"
+        ]
+      },
+      "delete": {
+        "operationId": "FavoriteSpecialistsController_remove",
+        "parameters": [
+          {
+            "name": "staffId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove a specialist from my favourites (no error if not there)",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/search-alerts": {
+      "get": {
+        "operationId": "SearchAlertsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchAlerts"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "My search alerts whose day is not over",
+        "tags": [
+          "client app"
+        ]
+      },
+      "post": {
+        "description": "The same conditions as the search, with a day. The client’s place is used once to choose the specialists and is not stored. The same conditions again give the same alert. 409 OFFERS_AVAILABLE: somebody is free now; 409 NOBODY_TO_WATCH: nobody meets the other conditions, whatever the time; 409 TOO_MANY_ALERTS over 5; 400 ALERT_DATE: a day that is over.",
+        "operationId": "SearchAlertsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "q": {
+                    "description": "Service, specialist, salon, city, street; any of our languages, marks optional",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "specialty": {
+                    "type": "string",
+                    "enum": [
+                      "hairdresser",
+                      "barber",
+                      "nails",
+                      "cosmetologist",
+                      "brows_lashes",
+                      "makeup",
+                      "massage"
+                    ]
+                  },
+                  "skills": {
+                    "description": "Every one of them, as the salon marked it. A chosen suggestion gives it",
+                    "maxItems": 9,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "curly_hair",
+                        "long_hair",
+                        "fade",
+                        "beard_styling",
+                        "kids",
+                        "blonde",
+                        "grey_coverage",
+                        "nail_art",
+                        "sensitive_skin"
+                      ]
+                    }
+                  },
+                  "language": {
+                    "description": "Spoken by the specialist: any one of them",
+                    "maxItems": 45,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "pl",
+                        "uk",
+                        "ru",
+                        "be",
+                        "en",
+                        "sq",
+                        "ar",
+                        "hy",
+                        "az",
+                        "bn",
+                        "bg",
+                        "zh",
+                        "hr",
+                        "cs",
+                        "da",
+                        "nl",
+                        "et",
+                        "fi",
+                        "fr",
+                        "ka",
+                        "de",
+                        "el",
+                        "he",
+                        "hi",
+                        "hu",
+                        "it",
+                        "ja",
+                        "kk",
+                        "ko",
+                        "lv",
+                        "lt",
+                        "mk",
+                        "no",
+                        "fa",
+                        "pt",
+                        "ro",
+                        "sr",
+                        "sk",
+                        "sl",
+                        "es",
+                        "sv",
+                        "th",
+                        "tr",
+                        "uz",
+                        "vi"
+                      ]
+                    }
+                  },
+                  "date": {
+                    "type": "string",
+                    "description": "The day in each salon’s time zone"
+                  },
+                  "fromMinute": {
+                    "description": "Visits starting at or after it: minutes after midnight, salon time (17:00 = 1020)",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1440
+                  },
+                  "toMinute": {
+                    "description": "Visits starting before it (12:00 = 720)",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1440
+                  },
+                  "maxPriceGrosze": {
+                    "description": "The specialist’s own price, hundredths of `currency`; needs `currency`",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000000
+                  },
+                  "currency": {
+                    "description": "ISO 4217: only salons with prices in it",
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$"
+                  },
+                  "staffId": {
+                    "description": "One specialist (a chosen suggestion)",
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "salon": {
+                    "description": "One salon (slug): every specialist of it, without the limit of `perSalon`",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "near": {
+                    "description": "The client’s place: never stored or logged",
+                    "type": "object",
+                    "properties": {
+                      "latitude": {
+                        "type": "number",
+                        "minimum": -90,
+                        "maximum": 90
+                      },
+                      "longitude": {
+                        "type": "number",
+                        "minimum": -180,
+                        "maximum": 180
+                      }
+                    },
+                    "required": [
+                      "latitude",
+                      "longitude"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "radiusKm": {
+                    "description": "Needs `near`",
+                    "type": "number",
+                    "minimum": 0.1,
+                    "maximum": 500
+                  },
+                  "bounds": {
+                    "description": "\"Szukaj w tym obszarze\": the part of the map on the screen",
+                    "type": "object",
+                    "properties": {
+                      "south": {
+                        "type": "number",
+                        "minimum": -90,
+                        "maximum": 90
+                      },
+                      "west": {
+                        "type": "number",
+                        "minimum": -180,
+                        "maximum": 180
+                      },
+                      "north": {
+                        "type": "number",
+                        "minimum": -90,
+                        "maximum": 90
+                      },
+                      "east": {
+                        "type": "number",
+                        "minimum": -180,
+                        "maximum": 180
+                      }
+                    },
+                    "required": [
+                      "south",
+                      "west",
+                      "north",
+                      "east"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "date"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchAlert"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Tell me once when somebody becomes free for this search",
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/search-alerts/{id}": {
+      "delete": {
+        "operationId": "SearchAlertsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a search alert (no error if it is not there)",
         "tags": [
           "client app"
         ]
@@ -31801,6 +32511,59 @@
             },
             "description": "Task 617: salons the client marked as favorite"
           },
+          "favoriteSpecialists": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "specialist": {
+                  "type": "string"
+                },
+                "salon": {
+                  "type": "string"
+                },
+                "since": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "specialist",
+                "salon",
+                "since"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Specialists the client marked as favorite"
+          },
+          "searchAlerts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "q": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "createdAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "q",
+                "date",
+                "status",
+                "createdAt"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Searches the client asked to be told about; their place is not kept"
+          },
           "basket": {
             "type": "array",
             "items": {
@@ -32065,6 +32828,8 @@
           "vouchers",
           "voucherOrders",
           "favorites",
+          "favoriteSpecialists",
+          "searchAlerts",
           "basket",
           "orders",
           "bookingBans",
@@ -38567,6 +39332,163 @@
           ],
           "additionalProperties": false
         }
+      },
+      "FavoriteSpecialists": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "staffId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "photoUrl": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "specialties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "hairdresser",
+                      "barber",
+                      "nails",
+                      "cosmetologist",
+                      "brows_lashes",
+                      "makeup",
+                      "massage"
+                    ]
+                  }
+                },
+                "customSpecialty": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "skills": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "curly_hair",
+                      "long_hair",
+                      "fade",
+                      "beard_styling",
+                      "kids",
+                      "blonde",
+                      "grey_coverage",
+                      "nail_art",
+                      "sensitive_skin"
+                    ]
+                  }
+                },
+                "rating": {
+                  "nullable": true,
+                  "type": "number"
+                },
+                "reviewCount": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "salon": {
+                  "type": "object",
+                  "properties": {
+                    "slug": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "addressLine": {
+                      "type": "string"
+                    },
+                    "city": {
+                      "type": "string"
+                    },
+                    "timezone": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "slug",
+                    "name",
+                    "addressLine",
+                    "city",
+                    "timezone"
+                  ],
+                  "additionalProperties": false
+                },
+                "bookable": {
+                  "type": "boolean",
+                  "description": "false = \"no longer takes bookings here\", for whatever reason; then only the name and the salon are given"
+                },
+                "serviceId": {
+                  "nullable": true,
+                  "description": "The shortest service, the one `nearestTime` is for; null when not bookable",
+                  "type": "string"
+                },
+                "nearestTime": {
+                  "nullable": true,
+                  "type": "object",
+                  "properties": {
+                    "start": {
+                      "type": "string"
+                    },
+                    "date": {
+                      "type": "string"
+                    },
+                    "time": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "start",
+                    "date",
+                    "time"
+                  ],
+                  "additionalProperties": false
+                },
+                "noTimesUntil": {
+                  "nullable": true,
+                  "description": "\"Brak terminów do …\": the last day the salon takes bookings for",
+                  "type": "string"
+                },
+                "addedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": [
+                "staffId",
+                "name",
+                "photoUrl",
+                "specialties",
+                "customSpecialty",
+                "skills",
+                "rating",
+                "reviewCount",
+                "salon",
+                "bookable",
+                "serviceId",
+                "nearestTime",
+                "noTimesUntil",
+                "addedAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
       },
       "GiftVoucher": {
         "type": "object",
@@ -45106,6 +46028,543 @@
         ],
         "additionalProperties": false
       },
+      "OfferSearch": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "staffId": {
+                  "type": "string"
+                },
+                "specialistName": {
+                  "type": "string",
+                  "description": "As on the salon page"
+                },
+                "specialistPhotoUrl": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "specialties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "hairdresser",
+                      "barber",
+                      "nails",
+                      "cosmetologist",
+                      "brows_lashes",
+                      "makeup",
+                      "massage"
+                    ]
+                  }
+                },
+                "customSpecialty": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "skills": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "curly_hair",
+                      "long_hair",
+                      "fade",
+                      "beard_styling",
+                      "kids",
+                      "blonde",
+                      "grey_coverage",
+                      "nail_art",
+                      "sensitive_skin"
+                    ]
+                  },
+                  "description": "Only what the salon marked: show nothing when the searched one is missing"
+                },
+                "languages": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "pl",
+                      "uk",
+                      "ru",
+                      "be",
+                      "en",
+                      "sq",
+                      "ar",
+                      "hy",
+                      "az",
+                      "bn",
+                      "bg",
+                      "zh",
+                      "hr",
+                      "cs",
+                      "da",
+                      "nl",
+                      "et",
+                      "fi",
+                      "fr",
+                      "ka",
+                      "de",
+                      "el",
+                      "he",
+                      "hi",
+                      "hu",
+                      "it",
+                      "ja",
+                      "kk",
+                      "ko",
+                      "lv",
+                      "lt",
+                      "mk",
+                      "no",
+                      "fa",
+                      "pt",
+                      "ro",
+                      "sr",
+                      "sk",
+                      "sl",
+                      "es",
+                      "sv",
+                      "th",
+                      "tr",
+                      "uz",
+                      "vi"
+                    ]
+                  }
+                },
+                "rating": {
+                  "nullable": true,
+                  "description": "Of this specialist, one decimal; null = no reviews",
+                  "type": "number"
+                },
+                "reviewCount": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "salon": {
+                  "type": "object",
+                  "properties": {
+                    "slug": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "addressLine": {
+                      "type": "string"
+                    },
+                    "city": {
+                      "type": "string"
+                    },
+                    "postalCode": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "latitude": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "longitude": {
+                      "nullable": true,
+                      "type": "number"
+                    },
+                    "timezone": {
+                      "type": "string"
+                    },
+                    "currency": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "slug",
+                    "name",
+                    "addressLine",
+                    "city",
+                    "postalCode",
+                    "state",
+                    "latitude",
+                    "longitude",
+                    "timezone",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                },
+                "service": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "durationMinutes": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "This specialist’s own"
+                    },
+                    "priceGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "This specialist’s own, before any happy hour"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "durationMinutes",
+                    "priceGrosze"
+                  ],
+                  "additionalProperties": false
+                },
+                "matchedBy": {
+                  "type": "string",
+                  "enum": [
+                    "service",
+                    "specialist",
+                    "salon",
+                    "any"
+                  ],
+                  "description": "What the words named. Only with `service` was this service asked for: otherwise it is an example and its price should not stand for the specialist"
+                },
+                "workPhotoUrl": {
+                  "nullable": true,
+                  "description": "A work of THIS specialist and THIS service; null = show the portrait or a letter",
+                  "type": "string"
+                },
+                "works": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "caption": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "url",
+                      "caption"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Up to 3 works of this specialist, any service: for the specialist’s card"
+                },
+                "distanceKm": {
+                  "nullable": true,
+                  "description": "From `near`, one decimal",
+                  "type": "number"
+                },
+                "times": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "start": {
+                        "type": "string",
+                        "description": "Instant, ISO 8601 UTC: what the booking takes"
+                      },
+                      "date": {
+                        "type": "string",
+                        "description": "Salon’s local date"
+                      },
+                      "time": {
+                        "type": "string",
+                        "description": "Salon’s local HH:MM"
+                      },
+                      "priceGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "What a visit at this time costs"
+                      },
+                      "discountPercent": {
+                        "nullable": true,
+                        "description": "The happy-hour discount of this very time; null = none",
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "start",
+                      "date",
+                      "time",
+                      "priceGrosze",
+                      "discountPercent"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Up to 3 nearest free times that meet every condition; empty only without a day, hours"
+                },
+                "moreInSalon": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Other fitting specialists of the salon that are not in the list: see `salon`"
+                }
+              },
+              "required": [
+                "staffId",
+                "specialistName",
+                "specialistPhotoUrl",
+                "specialties",
+                "customSpecialty",
+                "skills",
+                "languages",
+                "rating",
+                "reviewCount",
+                "salon",
+                "service",
+                "matchedBy",
+                "workPhotoUrl",
+                "works",
+                "distanceKm",
+                "times",
+                "moreInSalon"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Specialists found (each once), also those in moreInSalon"
+          },
+          "totalIsComplete": {
+            "type": "boolean",
+            "description": "false = not everyone could be looked at: say \"ponad N\", and never \"nobody\" when total is 0"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "pageCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "searchedFor": {
+            "type": "string",
+            "enum": [
+              "service",
+              "specialist",
+              "salon",
+              "any"
+            ],
+            "description": "What the words named: with `salon` show salon cards (GET /public/locations)"
+          },
+          "correctedQuery": {
+            "nullable": true,
+            "description": "\"Wyniki dla: …\": nothing was written as typed, this was searched instead",
+            "type": "string"
+          },
+          "understoodSkills": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "curly_hair",
+                "long_hair",
+                "fade",
+                "beard_styling",
+                "kids",
+                "blonde",
+                "grey_coverage",
+                "nail_art",
+                "sensitive_skin"
+              ]
+            },
+            "description": "Skills named by the words or asked for: everyone found has them, or the service says it"
+          },
+          "alternatives": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "condition": {
+                  "type": "string",
+                  "enum": [
+                    "date",
+                    "time",
+                    "radius",
+                    "price",
+                    "skills",
+                    "language",
+                    "specialty"
+                  ]
+                },
+                "change": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "date": {
+                      "type": "string"
+                    },
+                    "fromMinute": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "toMinute": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "radiusKm": {
+                      "type": "number"
+                    },
+                    "maxPriceGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "skills": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "curly_hair",
+                          "long_hair",
+                          "fade",
+                          "beard_styling",
+                          "kids",
+                          "blonde",
+                          "grey_coverage",
+                          "nail_art",
+                          "sensitive_skin"
+                        ]
+                      }
+                    },
+                    "language": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "pl",
+                          "uk",
+                          "ru",
+                          "be",
+                          "en",
+                          "sq",
+                          "ar",
+                          "hy",
+                          "az",
+                          "bn",
+                          "bg",
+                          "zh",
+                          "hr",
+                          "cs",
+                          "da",
+                          "nl",
+                          "et",
+                          "fi",
+                          "fr",
+                          "ka",
+                          "de",
+                          "el",
+                          "he",
+                          "hi",
+                          "hu",
+                          "it",
+                          "ja",
+                          "kk",
+                          "ko",
+                          "lv",
+                          "lt",
+                          "mk",
+                          "no",
+                          "fa",
+                          "pt",
+                          "ro",
+                          "sr",
+                          "sk",
+                          "sl",
+                          "es",
+                          "sv",
+                          "th",
+                          "tr",
+                          "uz",
+                          "vi"
+                        ]
+                      }
+                    },
+                    "specialty": {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [
+                        null
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "Put these fields over the same search (null or [] = take the condition away)"
+                },
+                "specialists": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "How many it finds, counted for real"
+                },
+                "countIsComplete": {
+                  "type": "boolean",
+                  "description": "false = at least so many"
+                }
+              },
+              "required": [
+                "condition",
+                "change",
+                "specialists",
+                "countIsComplete"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Only when nobody fits: one changed condition each, nearest to what was asked"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "totalIsComplete",
+          "page",
+          "pageSize",
+          "pageCount",
+          "searchedFor",
+          "correctedQuery",
+          "understoodSkills",
+          "alternatives"
+        ],
+        "additionalProperties": false
+      },
       "OpenVisits": {
         "type": "object",
         "properties": {
@@ -47839,6 +49298,24 @@
                   "nullable": true,
                   "type": "string"
                 },
+                "skills": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "curly_hair",
+                      "long_hair",
+                      "fade",
+                      "beard_styling",
+                      "kids",
+                      "blonde",
+                      "grey_coverage",
+                      "nail_art",
+                      "sensitive_skin"
+                    ]
+                  },
+                  "description": "Marked by the salon, e.g. curly hair"
+                },
                 "serviceIds": {
                   "type": "array",
                   "items": {
@@ -47897,6 +49374,7 @@
                 "languages",
                 "specialties",
                 "customSpecialty",
+                "skills",
                 "serviceIds",
                 "prices",
                 "photoUrl",
@@ -48159,6 +49637,10 @@
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
                 },
+                "priceServiceName": {
+                  "nullable": true,
+                  "type": "string"
+                },
                 "staffSpeaking": {
                   "nullable": true,
                   "type": "integer",
@@ -48232,6 +49714,7 @@
                 "longitude",
                 "currency",
                 "priceFromGrosze",
+                "priceServiceName",
                 "staffSpeaking",
                 "specialties",
                 "photoUrl",
@@ -48321,6 +49804,10 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "correctedQuery": {
+            "nullable": true,
+            "type": "string"
+          },
           "page": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -48347,6 +49834,7 @@
           "languageCounts",
           "specialtyCounts",
           "openNowCount",
+          "correctedQuery",
           "page",
           "pageSize",
           "total",
@@ -52132,6 +53620,471 @@
         ],
         "additionalProperties": false
       },
+      "SearchAlert": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "q": {
+            "nullable": true,
+            "type": "string"
+          },
+          "specialty": {
+            "nullable": true,
+            "type": "string",
+            "enum": [
+              "hairdresser",
+              "barber",
+              "nails",
+              "cosmetologist",
+              "brows_lashes",
+              "makeup",
+              "massage"
+            ]
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "curly_hair",
+                "long_hair",
+                "fade",
+                "beard_styling",
+                "kids",
+                "blonde",
+                "grey_coverage",
+                "nail_art",
+                "sensitive_skin"
+              ]
+            }
+          },
+          "language": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "pl",
+                "uk",
+                "ru",
+                "be",
+                "en",
+                "sq",
+                "ar",
+                "hy",
+                "az",
+                "bn",
+                "bg",
+                "zh",
+                "hr",
+                "cs",
+                "da",
+                "nl",
+                "et",
+                "fi",
+                "fr",
+                "ka",
+                "de",
+                "el",
+                "he",
+                "hi",
+                "hu",
+                "it",
+                "ja",
+                "kk",
+                "ko",
+                "lv",
+                "lt",
+                "mk",
+                "no",
+                "fa",
+                "pt",
+                "ro",
+                "sr",
+                "sk",
+                "sl",
+                "es",
+                "sv",
+                "th",
+                "tr",
+                "uz",
+                "vi"
+              ]
+            }
+          },
+          "date": {
+            "type": "string"
+          },
+          "fromMinute": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "toMinute": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "maxPriceGrosze": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "currency": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "notified"
+            ],
+            "description": "notified = the one message was sent; the alert is over"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "notifiedAt": {
+            "nullable": true,
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "id",
+          "q",
+          "specialty",
+          "skills",
+          "language",
+          "date",
+          "fromMinute",
+          "toMinute",
+          "maxPriceGrosze",
+          "currency",
+          "status",
+          "createdAt",
+          "notifiedAt"
+        ],
+        "additionalProperties": false
+      },
+      "SearchAlerts": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "q": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "specialty": {
+                  "nullable": true,
+                  "type": "string",
+                  "enum": [
+                    "hairdresser",
+                    "barber",
+                    "nails",
+                    "cosmetologist",
+                    "brows_lashes",
+                    "makeup",
+                    "massage"
+                  ]
+                },
+                "skills": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "curly_hair",
+                      "long_hair",
+                      "fade",
+                      "beard_styling",
+                      "kids",
+                      "blonde",
+                      "grey_coverage",
+                      "nail_art",
+                      "sensitive_skin"
+                    ]
+                  }
+                },
+                "language": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "pl",
+                      "uk",
+                      "ru",
+                      "be",
+                      "en",
+                      "sq",
+                      "ar",
+                      "hy",
+                      "az",
+                      "bn",
+                      "bg",
+                      "zh",
+                      "hr",
+                      "cs",
+                      "da",
+                      "nl",
+                      "et",
+                      "fi",
+                      "fr",
+                      "ka",
+                      "de",
+                      "el",
+                      "he",
+                      "hi",
+                      "hu",
+                      "it",
+                      "ja",
+                      "kk",
+                      "ko",
+                      "lv",
+                      "lt",
+                      "mk",
+                      "no",
+                      "fa",
+                      "pt",
+                      "ro",
+                      "sr",
+                      "sk",
+                      "sl",
+                      "es",
+                      "sv",
+                      "th",
+                      "tr",
+                      "uz",
+                      "vi"
+                    ]
+                  }
+                },
+                "date": {
+                  "type": "string"
+                },
+                "fromMinute": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "toMinute": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "maxPriceGrosze": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "currency": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "waiting",
+                    "notified"
+                  ],
+                  "description": "notified = the one message was sent; the alert is over"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "notifiedAt": {
+                  "nullable": true,
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": [
+                "id",
+                "q",
+                "specialty",
+                "skills",
+                "language",
+                "date",
+                "fromMinute",
+                "toMinute",
+                "maxPriceGrosze",
+                "currency",
+                "status",
+                "createdAt",
+                "notifiedAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "SearchSuggestions": {
+        "type": "object",
+        "properties": {
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "q": {
+                  "type": "string",
+                  "description": "The service as salons write it: show it and search with it"
+                },
+                "skills": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "curly_hair",
+                      "long_hair",
+                      "fade",
+                      "beard_styling",
+                      "kids",
+                      "blonde",
+                      "grey_coverage",
+                      "nail_art",
+                      "sensitive_skin"
+                    ]
+                  },
+                  "description": "Show after the name, search with it"
+                },
+                "specialists": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Who have a service with this name; the search may find more"
+                }
+              },
+              "required": [
+                "q",
+                "skills",
+                "specialists"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "specialists": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "staffId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "photoUrl": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "specialties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "hairdresser",
+                      "barber",
+                      "nails",
+                      "cosmetologist",
+                      "brows_lashes",
+                      "makeup",
+                      "massage"
+                    ]
+                  }
+                },
+                "customSpecialty": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "salonSlug": {
+                  "type": "string"
+                },
+                "salonName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "staffId",
+                "name",
+                "photoUrl",
+                "specialties",
+                "customSpecialty",
+                "salonSlug",
+                "salonName"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "salons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slug": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "addressLine": {
+                  "type": "string"
+                },
+                "city": {
+                  "type": "string"
+                },
+                "photoUrl": {
+                  "nullable": true,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "slug",
+                "name",
+                "addressLine",
+                "city",
+                "photoUrl"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "correctedQuery": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "services",
+          "specialists",
+          "salons",
+          "correctedQuery"
+        ],
+        "additionalProperties": false
+      },
       "Seller": {
         "type": "object",
         "properties": {
@@ -53663,6 +55616,24 @@
             "description": "The salon’s own words, shown after the list",
             "type": "string"
           },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "curly_hair",
+                "long_hair",
+                "fade",
+                "beard_styling",
+                "kids",
+                "blonde",
+                "grey_coverage",
+                "nail_art",
+                "sensitive_skin"
+              ]
+            },
+            "description": "Owner 02.01.2027: what the salon marked the specialist is good at; public"
+          },
           "active": {
             "type": "boolean"
           },
@@ -53703,6 +55674,7 @@
           "languages",
           "specialties",
           "customSpecialty",
+          "skills",
           "active",
           "sortOrder",
           "version",
@@ -54058,6 +56030,24 @@
               "description": "The salon’s own words, shown after the list",
               "type": "string"
             },
+            "skills": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "curly_hair",
+                  "long_hair",
+                  "fade",
+                  "beard_styling",
+                  "kids",
+                  "blonde",
+                  "grey_coverage",
+                  "nail_art",
+                  "sensitive_skin"
+                ]
+              },
+              "description": "Owner 02.01.2027: what the salon marked the specialist is good at; public"
+            },
             "active": {
               "type": "boolean"
             },
@@ -54098,6 +56088,7 @@
             "languages",
             "specialties",
             "customSpecialty",
+            "skills",
             "active",
             "sortOrder",
             "version",

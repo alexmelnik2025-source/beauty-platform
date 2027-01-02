@@ -599,6 +599,10 @@ export function renderWaitlistJoinedEmail(
   };
 }
 
+/** "A time has become free", as a title. */
+export const waitlistFreeTitle = (locale: Locale, timeZone: string): string =>
+  wordsFor(locale, timeZone).freeSubject;
+
 /** `times`: the free start times, "14:30" in the salon's time zone (the first few). */
 export function renderWaitlistFreeEmail(
   locale: Locale,

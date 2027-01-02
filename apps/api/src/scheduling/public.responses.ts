@@ -2,7 +2,7 @@ import { brandColorField } from '../common/brand-color';
 import { wishQuestionsSchema } from '../booking/visit-wishes';
 import { portfolioSchema } from './profile-photos.schemas';
 import { z } from 'zod';
-import { languageSchema, specialtySchema } from '../common/enums.schemas';
+import { languageSchema, skillSchema, specialtySchema } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
 import { voucherOfferSchema } from '../vouchers/voucher-orders.schemas';
 
@@ -116,6 +116,7 @@ export const publicLocationSchema = responseSchema(
           languages: z.array(languageSchema),
           specialties: z.array(specialtySchema).describe('Main one first'),
           customSpecialty: z.string().nullable(),
+          skills: z.array(skillSchema).describe('Marked by the salon, e.g. curly hair'),
           serviceIds: z.array(z.string()),
           prices: z
             .array(

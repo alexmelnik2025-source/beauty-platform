@@ -9,6 +9,7 @@ import { APP_INTERCEPTOR } from '@nestjs/core';
 import { BookingModule } from '../booking/booking.module';
 import { CancellationGuardModule } from '../cancellation-guard/cancellation-guard.module';
 import { LoyaltyModule } from '../loyalty/loyalty.module';
+import { SchedulingModule } from '../scheduling/scheduling.module';
 import { ReviewsModule } from '../reviews/reviews.module';
 import { ShopModule } from '../shop/shop.module';
 import { VouchersModule } from '../vouchers/vouchers.module';
@@ -17,6 +18,10 @@ import { ClientGuard, DeletedClientInterceptor } from './client-auth';
 import { ClientCalendarController } from './client-calendar.controller';
 import { ClientFavoritesController } from './client-favorites.controller';
 import { ClientFavoritesService } from './client-favorites.service';
+import { FavoriteSpecialistsController } from './favorite-specialists.controller';
+import { FavoriteSpecialistsService } from './favorite-specialists.service';
+import { SearchAlertsController } from './search-alerts.controller';
+import { SearchAlertsService } from './search-alerts.service';
 import { ClientReviewsController } from './client-reviews.controller';
 import { ClientPushController } from './client-push.controller';
 import { ClientShopController } from './client-shop.controller';
@@ -37,6 +42,7 @@ import { ClientVouchersService } from './client-vouchers.service';
     LoyaltyModule,
     WaitlistModule,
     ReviewsModule,
+    SchedulingModule,
     ShopModule,
     VouchersModule,
   ],
@@ -49,6 +55,8 @@ import { ClientVouchersService } from './client-vouchers.service';
     ClientController,
     ClientCalendarController,
     ClientFavoritesController,
+    FavoriteSpecialistsController,
+    SearchAlertsController,
     ClientWaitlistController,
     ClientReviewsController,
     ClientShopController,
@@ -62,6 +70,8 @@ import { ClientVouchersService } from './client-vouchers.service';
     ClientLoyaltyService,
     ClientExportService,
     ClientFavoritesService,
+    FavoriteSpecialistsService,
+    SearchAlertsService,
     ClientVouchersService,
     ClientGuard,
     { provide: APP_INTERCEPTOR, useClass: DeletedClientInterceptor },

@@ -9,6 +9,7 @@ import {
   referralRewardPushText,
   visitSummaryPushText,
   voucherPaidPushText,
+  searchAlertPushText,
   waitlistOfferPushText,
 } from '../src/client-push/client-push.texts';
 import { pushMessage } from '../src/push/push-texts';
@@ -103,6 +104,15 @@ const ownTexts: Record<OwnTextPushType, (locale: (typeof locales)[number]) => Pu
     }),
   referral_reward: (locale) =>
     referralRewardPushText(locale, { salonName: 'Studio', rewardGrosze: 2000, currency: 'PLN' }),
+  search_alert: (locale) =>
+    searchAlertPushText(locale, {
+      salonName: 'Studio',
+      serviceName: 'Haircut',
+      staffName: 'Nazar',
+      date: '2026-07-23',
+      time: '00:30',
+      timeZone: 'Europe/Warsaw',
+    }),
   voucher_paid: (locale) =>
     voucherPaidPushText(locale, {
       salonName: 'Studio',

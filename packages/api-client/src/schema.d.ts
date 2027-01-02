@@ -968,6 +968,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/offers/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Specialists who do the service at the price, place and time asked for
+         * @description Reads only (POST keeps the client’s place out of the addresses that web servers log). One result = one specialist with one of their services; every condition is met by that pair. The times are those the booking page offers.
+         */
+        post: operations["OffersController_search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/offers/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * While typing: services, specialists and salons
+         * @description Reads only; what is typed is not kept. The search history stays on the phone.
+         */
+        post: operations["OffersController_suggest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/photos/profile": {
         parameters: {
             query?: never;
@@ -3587,6 +3627,85 @@ export interface paths {
         post?: never;
         /** Remove a salon from my favourites (no error if it is not there) */
         delete: operations["ClientFavoritesController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/favorite-specialists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My favourite specialists with their nearest free time
+         * @description Newest first. bookable=false: the specialist no longer takes bookings in this salon; where they work now is never said. "Notify me" goes through POST /client/waitlist/locations/:slug.
+         */
+        get: operations["FavoriteSpecialistsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/favorite-specialists/{staffId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add a specialist to my favourites
+         * @description Idempotent. 404 when the specialist takes no online bookings; 409 TOO_MANY_FAVORITES over 100.
+         */
+        put: operations["FavoriteSpecialistsController_add"];
+        post?: never;
+        /** Remove a specialist from my favourites (no error if not there) */
+        delete: operations["FavoriteSpecialistsController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/search-alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My search alerts whose day is not over */
+        get: operations["SearchAlertsController_list"];
+        put?: never;
+        /**
+         * Tell me once when somebody becomes free for this search
+         * @description The same conditions as the search, with a day. The client’s place is used once to choose the specialists and is not stored. The same conditions again give the same alert. 409 OFFERS_AVAILABLE: somebody is free now; 409 NOBODY_TO_WATCH: nobody meets the other conditions, whatever the time; 409 TOO_MANY_ALERTS over 5; 400 ALERT_DATE: a day that is over.
+         */
+        post: operations["SearchAlertsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client/search-alerts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Cancel a search alert (no error if it is not there) */
+        delete: operations["SearchAlertsController_remove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -7587,6 +7706,19 @@ export interface components {
                 salon: string;
                 since: string;
             }[];
+            /** @description Specialists the client marked as favorite */
+            favoriteSpecialists: {
+                specialist: string;
+                salon: string;
+                since: string;
+            }[];
+            /** @description Searches the client asked to be told about; their place is not kept */
+            searchAlerts: {
+                q: string | null;
+                date: string;
+                status: string;
+                createdAt: string;
+            }[];
             /** @description Task A19L: the client’s Market basket, with the prices last shown */
             basket: {
                 product: string;
@@ -9251,6 +9383,38 @@ export interface components {
             createdAt: string;
             lastAttemptAt: string;
         }[];
+        FavoriteSpecialists: {
+            items: {
+                staffId: string;
+                name: string;
+                photoUrl: string | null;
+                specialties: ("hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage")[];
+                customSpecialty: string | null;
+                skills: ("curly_hair" | "long_hair" | "fade" | "beard_styling" | "kids" | "blonde" | "grey_coverage" | "nail_art" | "sensitive_skin")[];
+                rating: number | null;
+                reviewCount: number;
+                salon: {
+                    slug: string;
+                    name: string;
+                    addressLine: string;
+                    city: string;
+                    timezone: string;
+                };
+                /** @description false = "no longer takes bookings here", for whatever reason; then only the name and the salon are given */
+                bookable: boolean;
+                /** @description The shortest service, the one `nearestTime` is for; null when not bookable */
+                serviceId: string | null;
+                nearestTime: {
+                    start: string;
+                    date: string;
+                    time: string;
+                } | null;
+                /** @description "Brak terminów do …": the last day the salon takes bookings for */
+                noTimesUntil: string | null;
+                /** Format: date-time */
+                addedAt: string;
+            }[];
+        };
         GiftVoucher: {
             id: string;
             /** @description What the client shows at the till: 8 letters and digits */
@@ -10966,6 +11130,110 @@ export interface components {
             /** @description How many became read */
             updated: number;
         };
+        OfferSearch: {
+            items: {
+                staffId: string;
+                /** @description As on the salon page */
+                specialistName: string;
+                specialistPhotoUrl: string | null;
+                specialties: ("hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage")[];
+                customSpecialty: string | null;
+                /** @description Only what the salon marked: show nothing when the searched one is missing */
+                skills: ("curly_hair" | "long_hair" | "fade" | "beard_styling" | "kids" | "blonde" | "grey_coverage" | "nail_art" | "sensitive_skin")[];
+                languages: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
+                /** @description Of this specialist, one decimal; null = no reviews */
+                rating: number | null;
+                reviewCount: number;
+                salon: {
+                    slug: string;
+                    name: string;
+                    addressLine: string;
+                    city: string;
+                    postalCode: string;
+                    state: string | null;
+                    latitude: number | null;
+                    longitude: number | null;
+                    timezone: string;
+                    currency: string;
+                };
+                service: {
+                    id: string;
+                    name: string;
+                    /** @description This specialist’s own */
+                    durationMinutes: number;
+                    /** @description This specialist’s own, before any happy hour */
+                    priceGrosze: number;
+                };
+                /**
+                 * @description What the words named. Only with `service` was this service asked for: otherwise it is an example and its price should not stand for the specialist
+                 * @enum {string}
+                 */
+                matchedBy: "service" | "specialist" | "salon" | "any";
+                /** @description A work of THIS specialist and THIS service; null = show the portrait or a letter */
+                workPhotoUrl: string | null;
+                /** @description Up to 3 works of this specialist, any service: for the specialist’s card */
+                works: {
+                    id: string;
+                    url: string;
+                    caption: string;
+                }[];
+                /** @description From `near`, one decimal */
+                distanceKm: number | null;
+                /** @description Up to 3 nearest free times that meet every condition; empty only without a day, hours */
+                times: {
+                    /** @description Instant, ISO 8601 UTC: what the booking takes */
+                    start: string;
+                    /** @description Salon’s local date */
+                    date: string;
+                    /** @description Salon’s local HH:MM */
+                    time: string;
+                    /** @description What a visit at this time costs */
+                    priceGrosze: number;
+                    /** @description The happy-hour discount of this very time; null = none */
+                    discountPercent: number | null;
+                }[];
+                /** @description Other fitting specialists of the salon that are not in the list: see `salon` */
+                moreInSalon: number;
+            }[];
+            /** @description Specialists found (each once), also those in moreInSalon */
+            total: number;
+            /** @description false = not everyone could be looked at: say "ponad N", and never "nobody" when total is 0 */
+            totalIsComplete: boolean;
+            page: number;
+            pageSize: number;
+            pageCount: number;
+            /**
+             * @description What the words named: with `salon` show salon cards (GET /public/locations)
+             * @enum {string}
+             */
+            searchedFor: "service" | "specialist" | "salon" | "any";
+            /** @description "Wyniki dla: …": nothing was written as typed, this was searched instead */
+            correctedQuery: string | null;
+            /** @description Skills named by the words or asked for: everyone found has them, or the service says it */
+            understoodSkills: ("curly_hair" | "long_hair" | "fade" | "beard_styling" | "kids" | "blonde" | "grey_coverage" | "nail_art" | "sensitive_skin")[];
+            /** @description Only when nobody fits: one changed condition each, nearest to what was asked */
+            alternatives: {
+                /** @enum {string} */
+                condition: "date" | "time" | "radius" | "price" | "skills" | "language" | "specialty";
+                /** @description Put these fields over the same search (null or [] = take the condition away) */
+                change: {
+                    q?: string | null;
+                    date?: string;
+                    fromMinute?: number | null;
+                    toMinute?: number | null;
+                    radiusKm?: number;
+                    maxPriceGrosze?: number;
+                    skills?: ("curly_hair" | "long_hair" | "fade" | "beard_styling" | "kids" | "blonde" | "grey_coverage" | "nail_art" | "sensitive_skin")[];
+                    language?: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
+                    /** @enum {string|null} */
+                    specialty?: null;
+                };
+                /** @description How many it finds, counted for real */
+                specialists: number;
+                /** @description false = at least so many */
+                countIsComplete: boolean;
+            }[];
+        };
         OpenVisits: {
             /** @description All visits not closed yet, also those not listed */
             total: number;
@@ -11652,6 +11920,8 @@ export interface components {
                 /** @description Main one first */
                 specialties: ("hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage")[];
                 customSpecialty: string | null;
+                /** @description Marked by the salon, e.g. curly hair */
+                skills: ("curly_hair" | "long_hair" | "fade" | "beard_styling" | "kids" | "blonde" | "grey_coverage" | "nail_art" | "sensitive_skin")[];
                 serviceIds: string[];
                 /** @description This specialist's price and duration of each service they perform (tasks 62, 70) */
                 prices: {
@@ -11712,6 +11982,7 @@ export interface components {
                 longitude: number | null;
                 currency: string;
                 priceFromGrosze: number | null;
+                priceServiceName: string | null;
                 staffSpeaking: number | null;
                 specialties: ("hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage")[];
                 photoUrl: string | null;
@@ -11731,6 +12002,7 @@ export interface components {
                 [key: string]: number;
             };
             openNowCount: number;
+            correctedQuery: string | null;
             page: number;
             pageSize: number;
             total: number;
@@ -12754,6 +13026,79 @@ export interface components {
             status: "draft" | "active";
             ids: string[];
         };
+        SearchAlert: {
+            id: string;
+            q: string | null;
+            /** @enum {string|null} */
+            specialty: "hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage" | null;
+            skills: ("curly_hair" | "long_hair" | "fade" | "beard_styling" | "kids" | "blonde" | "grey_coverage" | "nail_art" | "sensitive_skin")[];
+            language: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
+            date: string;
+            fromMinute: number | null;
+            toMinute: number | null;
+            maxPriceGrosze: number | null;
+            currency: string | null;
+            /**
+             * @description notified = the one message was sent; the alert is over
+             * @enum {string}
+             */
+            status: "waiting" | "notified";
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            notifiedAt: string | null;
+        };
+        SearchAlerts: {
+            items: {
+                id: string;
+                q: string | null;
+                /** @enum {string|null} */
+                specialty: "hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage" | null;
+                skills: ("curly_hair" | "long_hair" | "fade" | "beard_styling" | "kids" | "blonde" | "grey_coverage" | "nail_art" | "sensitive_skin")[];
+                language: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
+                date: string;
+                fromMinute: number | null;
+                toMinute: number | null;
+                maxPriceGrosze: number | null;
+                currency: string | null;
+                /**
+                 * @description notified = the one message was sent; the alert is over
+                 * @enum {string}
+                 */
+                status: "waiting" | "notified";
+                /** Format: date-time */
+                createdAt: string;
+                /** Format: date-time */
+                notifiedAt: string | null;
+            }[];
+        };
+        SearchSuggestions: {
+            services: {
+                /** @description The service as salons write it: show it and search with it */
+                q: string;
+                /** @description Show after the name, search with it */
+                skills: ("curly_hair" | "long_hair" | "fade" | "beard_styling" | "kids" | "blonde" | "grey_coverage" | "nail_art" | "sensitive_skin")[];
+                /** @description Who have a service with this name; the search may find more */
+                specialists: number;
+            }[];
+            specialists: {
+                staffId: string;
+                name: string;
+                photoUrl: string | null;
+                specialties: ("hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage")[];
+                customSpecialty: string | null;
+                salonSlug: string;
+                salonName: string;
+            }[];
+            salons: {
+                slug: string;
+                name: string;
+                addressLine: string;
+                city: string;
+                photoUrl: string | null;
+            }[];
+            correctedQuery: string | null;
+        };
         Seller: {
             /** Format: uuid */
             id: string;
@@ -13122,6 +13467,8 @@ export interface components {
             specialties: ("hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage")[];
             /** @description The salon’s own words, shown after the list */
             customSpecialty: string | null;
+            /** @description Owner 02.01.2027: what the salon marked the specialist is good at; public */
+            skills: ("curly_hair" | "long_hair" | "fade" | "beard_styling" | "kids" | "blonde" | "grey_coverage" | "nail_art" | "sensitive_skin")[];
             active: boolean;
             sortOrder: number;
             version: number;
@@ -13210,6 +13557,8 @@ export interface components {
             specialties: ("hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage")[];
             /** @description The salon’s own words, shown after the list */
             customSpecialty: string | null;
+            /** @description Owner 02.01.2027: what the salon marked the specialist is good at; public */
+            skills: ("curly_hair" | "long_hair" | "fade" | "beard_styling" | "kids" | "blonde" | "grey_coverage" | "nail_art" | "sensitive_skin")[];
             active: boolean;
             sortOrder: number;
             version: number;
@@ -15438,6 +15787,7 @@ export interface operations {
                     languages?: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
                     specialties?: ("hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage")[];
                     customSpecialty?: string | null;
+                    skills?: ("curly_hair" | "long_hair" | "fade" | "beard_styling" | "kids" | "blonde" | "grey_coverage" | "nail_art" | "sensitive_skin")[];
                     /** @default true */
                     active?: boolean;
                     /** @default 0 */
@@ -15498,6 +15848,7 @@ export interface operations {
                     languages?: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
                     specialties?: ("hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage")[];
                     customSpecialty?: string | null;
+                    skills?: ("curly_hair" | "long_hair" | "fade" | "beard_styling" | "kids" | "blonde" | "grey_coverage" | "nail_art" | "sensitive_skin")[];
                     active?: boolean;
                     sortOrder?: number;
                     version: number;
@@ -15948,6 +16299,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicSalonDirectory"];
+                };
+            };
+        };
+    };
+    OffersController_search: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Service, specialist, salon, city, street; any of our languages, marks optional */
+                    q?: string;
+                    /** @enum {string} */
+                    specialty?: "hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage";
+                    /** @description Every one of them, as the salon marked it. A chosen suggestion gives it */
+                    skills?: ("curly_hair" | "long_hair" | "fade" | "beard_styling" | "kids" | "blonde" | "grey_coverage" | "nail_art" | "sensitive_skin")[];
+                    /** @description Spoken by the specialist: any one of them */
+                    language?: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
+                    /** @description The day in each salon’s time zone; omit = any day */
+                    date?: string;
+                    /** @description Visits starting at or after it: minutes after midnight, salon time (17:00 = 1020) */
+                    fromMinute?: number;
+                    /** @description Visits starting before it (12:00 = 720) */
+                    toMinute?: number;
+                    /** @description The specialist’s own price, hundredths of `currency`; needs `currency` */
+                    maxPriceGrosze?: number;
+                    /** @description ISO 4217: only salons with prices in it */
+                    currency?: string;
+                    /**
+                     * Format: uuid
+                     * @description One specialist (a chosen suggestion)
+                     */
+                    staffId?: string;
+                    /** @description One salon (slug): every specialist of it, without the limit of `perSalon` */
+                    salon?: string;
+                    /** @description The client’s place: never stored or logged */
+                    near?: {
+                        latitude: number;
+                        longitude: number;
+                    };
+                    /** @description Needs `near` */
+                    radiusKm?: number;
+                    /** @description "Szukaj w tym obszarze": the part of the map on the screen */
+                    bounds?: {
+                        south: number;
+                        west: number;
+                        north: number;
+                        east: number;
+                    };
+                    /**
+                     * @description `distance` needs `near`, `price` needs `currency`
+                     * @default soonest
+                     * @enum {string}
+                     */
+                    sort?: "soonest" | "price" | "distance" | "rating";
+                    /** @default 2 */
+                    perSalon?: number;
+                    /** @default 1 */
+                    page?: number;
+                    /** @default 20 */
+                    pageSize?: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferSearch"];
+                };
+            };
+        };
+    };
+    OffersController_suggest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    q: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchSuggestions"];
                 };
             };
         };
@@ -20607,6 +21058,164 @@ export interface operations {
             header?: never;
             path: {
                 slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FavoriteSpecialistsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FavoriteSpecialists"];
+                };
+            };
+        };
+    };
+    FavoriteSpecialistsController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                staffId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FavoriteSpecialistsController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                staffId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SearchAlertsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchAlerts"];
+                };
+            };
+        };
+    };
+    SearchAlertsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Service, specialist, salon, city, street; any of our languages, marks optional */
+                    q?: string;
+                    /** @enum {string} */
+                    specialty?: "hairdresser" | "barber" | "nails" | "cosmetologist" | "brows_lashes" | "makeup" | "massage";
+                    /** @description Every one of them, as the salon marked it. A chosen suggestion gives it */
+                    skills?: ("curly_hair" | "long_hair" | "fade" | "beard_styling" | "kids" | "blonde" | "grey_coverage" | "nail_art" | "sensitive_skin")[];
+                    /** @description Spoken by the specialist: any one of them */
+                    language?: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
+                    /** @description The day in each salon’s time zone */
+                    date: string;
+                    /** @description Visits starting at or after it: minutes after midnight, salon time (17:00 = 1020) */
+                    fromMinute?: number;
+                    /** @description Visits starting before it (12:00 = 720) */
+                    toMinute?: number;
+                    /** @description The specialist’s own price, hundredths of `currency`; needs `currency` */
+                    maxPriceGrosze?: number;
+                    /** @description ISO 4217: only salons with prices in it */
+                    currency?: string;
+                    /**
+                     * Format: uuid
+                     * @description One specialist (a chosen suggestion)
+                     */
+                    staffId?: string;
+                    /** @description One salon (slug): every specialist of it, without the limit of `perSalon` */
+                    salon?: string;
+                    /** @description The client’s place: never stored or logged */
+                    near?: {
+                        latitude: number;
+                        longitude: number;
+                    };
+                    /** @description Needs `near` */
+                    radiusKm?: number;
+                    /** @description "Szukaj w tym obszarze": the part of the map on the screen */
+                    bounds?: {
+                        south: number;
+                        west: number;
+                        north: number;
+                        east: number;
+                    };
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchAlert"];
+                };
+            };
+        };
+    };
+    SearchAlertsController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
             };
             cookie?: never;
         };

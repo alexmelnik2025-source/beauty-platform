@@ -30,6 +30,11 @@ import {
 } from '../loyalty/loyalty-ledger';
 import { bonusBranch } from '../loyalty/bonus-currency';
 import { referralRewardPush } from '../loyalty/referral';
+import {
+  SEARCH_ALERT,
+  searchAlertMail,
+  type SearchAlertNotification,
+} from '../client/search-alert-outbox';
 import { holdMinutesFor, timeOfDay } from '../waitlist/waitlist-rules';
 import {
   optedOut,
@@ -715,6 +720,16 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     }
     if (row.type === WAITLIST_JOINED || row.type === WAITLIST_FREE || row.type === WAITLIST_OFFER) {
       return this.renderWaitlist(row, slot);
+    }
+    if (row.type === SEARCH_ALERT) {
+      const found = await searchAlertMail(
+        this.prisma,
+        this.config,
+        row.payload as unknown as SearchAlertNotification,
+      );
+      if (!found) return null;
+      slot.push = found.push;
+      return [found.mail];
     }
     if (row.type === MASTER_PICKS)
       return masterPicksMail(this.prisma, this.config, row.payload.appointmentId);

@@ -75,6 +75,8 @@ export interface ClientPushNotice {
   appointmentId?: string;
   /** Owner 08.12.2026: the waiting-list entry with a held time to confirm. */
   waitlistEntryId?: string;
+  /** Owner 02.01.2027: the search that found somebody at last. */
+  searchAlertId?: string;
   /** The salon of a birthday gift or a "Refer a friend" reward; the app opens "Moje bonusy". */
   organizationId?: string;
   /** Language of the email; a phone with its own app language uses that. */
@@ -208,6 +210,7 @@ export class ClientPushService implements OnModuleInit, OnModuleDestroy {
           type: notice.type,
           ...(notice.appointmentId ? { appointmentId: notice.appointmentId } : {}),
           ...(notice.waitlistEntryId ? { waitlistEntryId: notice.waitlistEntryId } : {}),
+          ...(notice.searchAlertId ? { searchAlertId: notice.searchAlertId } : {}),
           ...(notice.organizationId ? { organizationId: notice.organizationId } : {}),
         },
       };
