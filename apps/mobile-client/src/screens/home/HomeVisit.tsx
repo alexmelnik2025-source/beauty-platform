@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useState, type ComponentProps } from 'react';
 import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
 import type { ClientApi, Locale } from '../../api';
 import { formatDay } from '../../format';
@@ -14,6 +14,7 @@ import { visitWhenWords } from '../../visitWhenWords';
 import { visitCopy } from '../../locales/visitCopy';
 import { SoftButton } from '../booking/SoftButton';
 import { useSingleTap } from '../profile/useSingleTap';
+import { HomeRebook } from './HomeRebook';
 import { OfflineBanner } from '../OfflineBanner';
 import { useLargeText } from '../useLargeText';
 import { visitCardWords, visitStaffName } from '../visitCardWords';
@@ -26,13 +27,17 @@ type Props = {
   /** The start screen is the one on show: nothing is read behind another tab. */
   visible: boolean;
   onOpen: (id: string) => void;
+  onBook: ComponentProps<typeof HomeRebook>['onBook'];
   onSessionEnded: () => void;
 };
 
-/** The nearest upcoming visit above the categories; takes no place until there is one. */
+/**
+ * Above the categories: the nearest upcoming visit or, without one, booking the last one again.
+ * Takes no place until there is something to show.
+ */
 export function HomeVisit(props: Props) {
   const { api, locale, visible } = props;
-  const { visits, offline, readAt, version } = useVisitMemory(api);
+  const { visits, offline, readAt, version, confirmed } = useVisitMemory(api);
   const sessionEnded = useEffectEvent(props.onSessionEnded);
   const [now, setNow] = useState(Date.now);
 
@@ -62,7 +67,18 @@ export function HomeVisit(props: Props) {
   }, [waiting]);
 
   const visit = nearestVisit(visits, now);
-  if (!visit) return null;
+  if (!visit)
+    return confirmed && visits && !offline ? (
+      <HomeRebook
+        api={api}
+        t={props.t}
+        locale={locale}
+        visible={visible}
+        version={version}
+        onBook={props.onBook}
+        onSessionEnded={props.onSessionEnded}
+      />
+    ) : null;
   return (
     <>
       {offline ? <OfflineBanner readAt={readAt} locale={locale} /> : null}

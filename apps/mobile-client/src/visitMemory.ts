@@ -57,6 +57,8 @@ export type VisitsSnapshot = {
   readAt: number;
   /** The last request did not reach the server. */
   offline: boolean;
+  /** The server has answered in this session; before that the visits are only the copy. */
+  confirmed: boolean;
   /** Grows when the visits have to be read again. */
   version: number;
 };
@@ -166,14 +168,18 @@ export function listedVisit(visit: SavedVisit): ClientAppointment {
 
 export type VisitMemory = ReturnType<typeof createVisitMemory>;
 
-const EMPTY: VisitsSnapshot = { visits: null, readAt: 0, offline: false, version: 0 };
+export const NO_VISITS: VisitsSnapshot = {
+  visits: null,
+  readAt: 0,
+  offline: false,
+  confirmed: false,
+  version: 0,
+};
 
 export function createVisitMemory(api: ClientApi, store: CopyStore) {
   const listeners = new Set<() => void>();
-  let state = EMPTY;
+  let state = NO_VISITS;
   let owner: MemoryPerson | null = null;
-  /** The server has answered in this session; before that the visits are only the copy. */
-  let confirmed = false;
   /** Answers asked for before a change or a sign-out are not written over it. */
   let epoch = 0;
   let reading: Promise<Awaited<ReturnType<ClientApi['appointments']>>> | null = null;
@@ -186,7 +192,7 @@ export function createVisitMemory(api: ClientApi, store: CopyStore) {
   }
 
   function persist() {
-    if (!owner || !confirmed || !state.visits) return;
+    if (!owner || !state.confirmed || !state.visits) return;
     const copy: Copy = { v: VERSION, person: owner, readAt: state.readAt, visits: state.visits };
     void store.set(JSON.stringify(copy));
   }
@@ -196,11 +202,10 @@ export function createVisitMemory(api: ClientApi, store: CopyStore) {
   function forget() {
     epoch++;
     owner = null;
-    confirmed = false;
     reading = null;
     stale = true;
     loaded = Promise.resolve(null);
-    update({ ...EMPTY, version: state.version + 1 });
+    update({ ...NO_VISITS, version: state.version + 1 });
     return store.clear();
   }
 
@@ -209,7 +214,7 @@ export function createVisitMemory(api: ClientApi, store: CopyStore) {
     if (noConnection(error)) update({ offline: true });
     // A gateway that is down for a moment does not take away what is already on the screen.
     else if (state.offline && isNetworkError(error)) return;
-    else update({ offline: false, ...(!confirmed && { visits: null }) });
+    else update({ offline: false, ...(!state.confirmed && { visits: null }) });
   }
 
   return {
@@ -232,7 +237,7 @@ export function createVisitMemory(api: ClientApi, store: CopyStore) {
       if (before?.id === person.id) return;
       const version = epoch;
       const copy = await load();
-      if (version !== epoch || confirmed) return;
+      if (version !== epoch || state.confirmed) return;
       if (copy && copy.person.id !== person.id) void store.clear();
       else if (copy && !state.visits) update({ visits: copy.visits, readAt: copy.readAt });
     },
@@ -265,9 +270,8 @@ export function createVisitMemory(api: ClientApi, store: CopyStore) {
             .map(savedVisit)
             .filter((visit) => visit !== null)
             .map((visit) => ({ ...visit, productsGrosze: products.get(visit.id) }));
-          confirmed = true;
           stale = false;
-          update({ visits: ahead(visits), readAt: Date.now(), offline: false });
+          update({ visits: ahead(visits), readAt: Date.now(), offline: false, confirmed: true });
           persist();
           return answer;
         },

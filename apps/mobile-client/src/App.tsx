@@ -635,6 +635,7 @@ export default function App() {
                             locale={locale}
                             visible={!finder && baseTab === 'home'}
                             onOpen={(id) => setFinderPath([{ kind: 'pushVisit', id }])}
+                            onBook={openBooking}
                             onSessionEnded={sessionEnded}
                           />
                         ) : undefined

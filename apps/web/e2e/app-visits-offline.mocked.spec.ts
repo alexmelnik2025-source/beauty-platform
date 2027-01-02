@@ -56,7 +56,7 @@ function visit(id: string, date: string, more: object = {}) {
 }
 
 /** The server with these visits; `net.on = false` cuts the phone off, `net.status` refuses. */
-async function phone(page: Page, visits: object[], locale = 'pl') {
+async function phone(page: Page, visits: object[], locale = 'pl', past: object[] = []) {
   const net = { on: true, status: 0, visits, upcoming: 0 };
   await page.clock.install({ time: NOW });
   await page.addInitScript(() => {
@@ -74,12 +74,27 @@ async function phone(page: Page, visits: object[], locale = 'pl') {
     if (path === '/v1/client/appointments') {
       const upcoming = url.searchParams.get('scope') === 'upcoming';
       if (upcoming) net.upcoming++;
-      return route.fulfill({ json: { items: upcoming ? net.visits : [] } });
+      return route.fulfill({ json: { items: upcoming ? net.visits : past } });
     }
     const one = net.visits.find(
       (v) => path === `/v1/client/appointments/${(v as { id: string }).id}`,
     );
     if (one) return route.fulfill({ json: one });
+    if (path.endsWith('/availability'))
+      return route.fulfill({
+        json: {
+          slots: [
+            ['2027-01-05', '10:00'],
+            ['2027-01-06', '14:30'],
+            ['2027-01-08', '17:00'],
+          ].map(([date, time]) => ({
+            start: `${date}T${time}:00+01:00`,
+            date,
+            time,
+            staffIds: ['m'],
+          })),
+        },
+      });
     if (path.endsWith('/products'))
       return route.fulfill({
         json: {
@@ -195,6 +210,25 @@ test.describe('pl', () => {
     await expect(page.getByText(DICTIONARIES.pl.discovery.noRecommendations)).toBeVisible();
     await expect(page.getByTestId('home-visit')).toHaveCount(0);
     await expect(page.getByText(/Najlepiej oceniane/i)).toHaveCount(0);
+  });
+
+  test('without a visit but with a past one: the three nearest times to book it again', async ({
+    page,
+  }) => {
+    const done = visit('done', '2026-12-05', {
+      status: 'completed',
+      bookAgain: { slug: 'gestalt', serviceId: 's', staffId: 'm' },
+    });
+    const net = await phone(page, [], 'pl', [done]);
+    await page.goto(app.url);
+    const card = page.getByTestId('rebook-times');
+    await expect(card).toContainText('Zapisz ponownie');
+    await expect(card).toContainText('Strzyżenie krótkie · Nazar');
+    await expect(card.getByRole('button')).toHaveCount(3);
+    const opened = page.waitForRequest((r) => r.url().endsWith('/v1/public/locations/gestalt'));
+    await card.getByRole('button', { name: /^14:30/ }).click();
+    await opened;
+    expect(net.upcoming).toBe(1);
   });
 
   for (const status of [401, 403, 404])
