@@ -225,7 +225,7 @@ test('I025: three simultaneous family cuts on one contact, settled separately', 
       const cut = family[paid];
       if (!cut) break;
       await boss
-        .getByRole('button', { name: '10:00 Jan Nowak · ' + cut.name, exact: true })
+        .getByRole('button', { name: new RegExp('^10:00 Jan Nowak · ' + cut.name + '( · .+)?$') })
         .click();
       await expect(boss.getByText('Dla ' + cut.person, { exact: true })).toBeVisible();
       const checkout = visitCheckout(boss);
