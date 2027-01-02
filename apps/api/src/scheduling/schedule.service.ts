@@ -1,6 +1,7 @@
+import { linkedBusy } from './linked-calendar';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { isDeepStrictEqual } from 'node:util';
-import { lockStaff } from '../booking/appointment-writer';
+import { lockStaff, slotTaken } from '../booking/appointment-writer';
 import { isWriteConflict } from '../common/serializable';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
@@ -265,8 +266,10 @@ export class ScheduleService {
       ]);
     }
     const row = await this.prisma.$transaction(async (tx) => {
+      await lockStaff(tx, staffId);
+      if (await linkedBusy(tx, { staffId }, new Date(startsAt), new Date(endsAt)))
+        throw slotTaken();
       if (input.checkAppointments) {
-        await lockStaff(tx, staffId);
         const affectedVisits = await tx.appointment.findMany({
           where: {
             locationId,

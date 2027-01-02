@@ -779,6 +779,16 @@ export function Calendar() {
             </div>
 
             {view.columns.map(({ key, staff: s, date: day }) => {
+              const unavailable = [
+                ...data.timeOff.filter((o) => o.staffId === s.id),
+                ...(data.linkedBusy ?? [])
+                  .filter((b) => b.staffId === s.id)
+                  .map((b) => ({
+                    ...b,
+                    id: 'linked-' + b.start + '-' + b.end,
+                    note: t.calendar.blocked,
+                  })),
+              ];
               const hours = s.days.find((d) => d.date === day)?.intervals ?? [];
               const height = ((view.endMin - view.startMin) / 60) * HOUR_PX;
               const actions: FreeAction[] = [];
@@ -830,7 +840,7 @@ export function Calendar() {
                         })),
                       ...[
                         ...view.blocks.filter((b) => !b.staffId || b.staffId === s.id),
-                        ...data.timeOff.filter((o) => o.staffId === s.id),
+                        ...unavailable,
                       ].map((b) => ({
                         start: dayMinute(b.start, day, tz),
                         end: dayMinute(b.end, day, tz),
@@ -843,18 +853,16 @@ export function Calendar() {
                       else setDraft({ ...selected, kind: action });
                     }}
                   />
-                  {data.timeOff
-                    .filter((o) => o.staffId === s.id)
-                    .map((o) => {
-                      const top = px(Math.max(view.startMin, dayMinute(o.start, day, tz)));
-                      const bottom = px(Math.min(view.endMin, dayMinute(o.end, day, tz)));
-                      if (bottom <= top) return null;
-                      return (
-                        <div key={o.id} className="block" style={{ top, height: bottom - top }}>
-                          {o.note ?? t.calendar.dayOff}
-                        </div>
-                      );
-                    })}
+                  {unavailable.map((o) => {
+                    const top = px(Math.max(view.startMin, dayMinute(o.start, day, tz)));
+                    const bottom = px(Math.min(view.endMin, dayMinute(o.end, day, tz)));
+                    if (bottom <= top) return null;
+                    return (
+                      <div key={o.id} className="block" style={{ top, height: bottom - top }}>
+                        {o.note ?? t.calendar.dayOff}
+                      </div>
+                    );
+                  })}
                   {view.blocks
                     .filter((b) => b.staffId === s.id || b.staffId === null)
                     .map((b) => {

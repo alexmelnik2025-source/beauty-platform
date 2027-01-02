@@ -1,3 +1,4 @@
+import { linkedIntervals } from './linked-calendar';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, notFound } from '../common/app-exception';
 import type { MembershipContext } from '../common/request-context';
@@ -210,6 +211,7 @@ export class AvailabilityService {
       },
       select: {
         id: true,
+        calendarPersonId: true,
         services: {
           where: { serviceId: service.id },
           select: { durationMinutes: true },
@@ -232,7 +234,7 @@ export class AvailabilityService {
     const rangeStart = zonedToInstant(query.from, 0, location.timezone) - DAY_MS;
     const rangeEnd = zonedToInstant(addDays(query.to, 1), 0, location.timezone) + DAY_MS;
 
-    const [weekly, overrides, timeOff, appointments, blocks, rules] = await Promise.all([
+    const [weekly, overrides, timeOff, appointments, blocks, rules, linked] = await Promise.all([
       this.prisma.workingHours.findMany({ where: { staffId: { in: staffIds } } }),
       this.prisma.workingHoursOverride.findMany({
         where: {
@@ -280,6 +282,13 @@ export class AvailabilityService {
       }),
       // The salon's happy hours (task 16): what a visit at each time would get off the price.
       this.prisma.happyHour.findMany({ where: { locationId: location.id } }),
+      linkedIntervals(
+        this.prisma,
+        staff.filter((s) => s.calendarPersonId).map((s) => s.id),
+        new Date(rangeStart),
+        new Date(rangeEnd),
+        new Date(now),
+      ),
     ]);
 
     const schedules: StaffSchedule[] = staffIds.map((staffId) => {
@@ -293,6 +302,9 @@ export class AvailabilityService {
         special.set(date, [...(special.get(date) ?? []), row]);
       }
       const busy: InstantRange[] = [
+        ...linked
+          .filter((t) => t.staffId === staffId)
+          .map((t) => ({ start: t.start.getTime(), end: t.end.getTime() })),
         ...timeOff
           .filter((t) => t.staffId === staffId)
           .map((t) => ({ start: t.startsAt.getTime(), end: t.endsAt.getTime() })),

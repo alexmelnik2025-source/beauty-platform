@@ -521,6 +521,10 @@ export const calendarSchema = responseSchema(
       .describe('A shift that is over and that this specialist has not settled yet'),
     pickupTimes: z.array(z.string()).optional(),
     staff: z.array(calendarStaffSchema),
+    linkedBusy: z
+      .array(z.strictObject({ staffId: z.string(), start: z.string(), end: z.string() }))
+      .optional()
+      .describe('Read-only busy times for local staff, without details from the other branch'),
     timeOff: z.array(
       z.strictObject({
         id: z.string(),

@@ -851,6 +851,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/staff/{staffId}/calendar-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Other branch profiles and existing calendar overlaps in local time */
+        get: operations["StaffCalendarLinkController_get"];
+        /** Link or unlink two calendars without moving any visits or granting access */
+        put: operations["StaffCalendarLinkController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/availability": {
         parameters: {
             query?: never;
@@ -1893,7 +1911,7 @@ export interface paths {
         put?: never;
         /**
          * Block the same time every week, for 2–26 weeks (e.g. while moving from Booksy)
-         * @description start/end are the first week; the following weeks keep the same local time. Weeks with live appointments in the way are left free and listed in skippedDates; 409 APPOINTMENTS_IN_THE_WAY when no week is free. With allowAppointments: true every week is blocked and the visits stay as they are.
+         * @description start/end are the first week; the following weeks keep the same local time. Weeks with live appointments in the way are left free and listed in skippedDates; 409 APPOINTMENTS_IN_THE_WAY when no week is free. With allowAppointments: true only weeks with conflicts in the linked branch are skipped.
          */
         post: operations["TimeBlocksController_createSeries"];
         delete?: never;
@@ -6639,6 +6657,12 @@ export interface components {
                         end: string;
                     }[];
                 }[];
+            }[];
+            /** @description Read-only busy times for local staff, without details from the other branch */
+            linkedBusy?: {
+                staffId: string;
+                start: string;
+                end: string;
             }[];
             timeOff: {
                 id: string;
@@ -12650,6 +12674,23 @@ export interface components {
             /** @description 0 = never saved (defaults: everything on) */
             version: number;
         };
+        StaffCalendarLink: {
+            linked: {
+                id: string;
+                displayName: string;
+                locationName: string;
+            } | null;
+            choices: {
+                id: string;
+                displayName: string;
+                locationName: string;
+            }[];
+            timezone: string;
+            overlaps: {
+                start: string;
+                end: string;
+            }[];
+        };
         StaffCategory: {
             id: string;
             name: string;
@@ -15204,7 +15245,7 @@ export interface operations {
                     start: string;
                     end: string;
                     note?: string;
-                    /** @description Save only if no visits overlap (including cleanup). Requires access to these visits. On overlap, 409 APPOINTMENTS_IN_THE_WAY returns affectedCount and affectedVisits (startAt, endAt in UTC) without saving. Omit to save anyway. */
+                    /** @description Save only if no visits overlap (including cleanup). Requires access to these visits. On overlap, 409 APPOINTMENTS_IN_THE_WAY returns affectedCount and affectedVisits (startAt, endAt in UTC) without saving. Omit to allow local visits. Conflicts in a linked branch always return 409 SLOT_TAKEN. */
                     checkAppointments?: boolean;
                 };
             };
@@ -15264,6 +15305,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StaffList"];
+                };
+            };
+        };
+    };
+    StaffCalendarLinkController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                staffId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffCalendarLink"];
+                };
+            };
+        };
+    };
+    StaffCalendarLinkController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                staffId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    otherStaffId: string;
+                    linked: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffCalendarLink"];
                 };
             };
         };
@@ -17160,7 +17253,7 @@ export interface operations {
                     /** Format: date-time */
                     end: string;
                     reason?: string;
-                    /** @description Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits). */
+                    /** @description Allow overlap with visits at this location only. Busy time in a linked branch is never overridden. The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits). */
                     allowAppointments?: boolean;
                 };
             };
@@ -17195,7 +17288,7 @@ export interface operations {
                     end: string;
                     reason?: string;
                     weeks: number;
-                    /** @description Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits). */
+                    /** @description Allow overlap with visits at this location only. Busy time in a linked branch is never overridden. The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits). */
                     allowAppointments?: boolean;
                 };
             };
@@ -17271,7 +17364,7 @@ export interface operations {
                     /** Format: date-time */
                     end?: string;
                     reason?: string | null;
-                    /** @description Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits). */
+                    /** @description Allow overlap with visits at this location only. Busy time in a linked branch is never overridden. The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits). */
                     allowAppointments?: boolean;
                 };
             };

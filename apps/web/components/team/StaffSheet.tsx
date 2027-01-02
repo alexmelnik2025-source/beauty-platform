@@ -1,4 +1,5 @@
 'use client';
+import { StaffCalendarLink } from './StaffCalendarLink';
 import { PortfolioEditor } from '@/components/ProfileImages';
 
 import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -951,6 +952,9 @@ export function StaffSheet({
         </section>
       ) : null}
 
+      {staff && (role === 'owner' || role === 'manager') && (
+        <StaffCalendarLink key={staff.id} path={`${base}/staff/${staff.id}/calendar-link`} />
+      )}
       {staff && (role !== 'staff' || me.user.id === staff.userId) && (
         <PortfolioEditor
           staffId={staff.id}

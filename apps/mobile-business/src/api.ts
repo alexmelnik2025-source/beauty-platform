@@ -740,6 +740,19 @@ export class BusinessApi {
     );
   }
 
+  staffCalendarLink(
+    orgId: string,
+    locationId: string,
+    staffId: string,
+    change?: { otherStaffId: string; linked: boolean },
+  ) {
+    return this.authed<components['schemas']['StaffCalendarLink']>(
+      change ? 'PUT' : 'GET',
+      staffPath(orgId, locationId, staffId) + '/calendar-link',
+      change,
+    );
+  }
+
   /** Specialists of the salon; `userId` links one of them to the signed-in person. */
   staff(orgId: string, locationId: string, signal?: AbortSignal): Promise<StaffList> {
     return this.authed<StaffList>(

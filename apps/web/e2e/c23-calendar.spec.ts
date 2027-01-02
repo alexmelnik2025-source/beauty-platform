@@ -270,3 +270,25 @@ test('two administrators drag the same version in parallel', async ({ page, brow
     await other.close();
   }
 });
+
+test('N101: linked time is read-only and occupies only the local specialist’s column', async ({
+  page,
+}) => {
+  await open(page, 2);
+  await page.route('**/calendar?*', (r) =>
+    r.fulfill({
+      json: {
+        ...calendar(day, 2),
+        linkedBusy: [{ staffId: '0', start: day + 'T02:00:00Z', end: day + 'T02:45:00Z' }],
+      },
+    }),
+  );
+  await page.reload();
+  const busy = page.locator('[data-staff-col="0"] .block');
+  await expect(busy).toHaveText('Blokada');
+  await expect(busy).toHaveCSS('height', '60px');
+  await expect(page.locator('[data-staff-col="1"] .block')).toHaveCount(0);
+  await busy.click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('button.event')).toHaveCount(1);
+});

@@ -1,3 +1,4 @@
+import { linkedBusy } from '../scheduling/linked-calendar';
 import { promoFields, quotePromo, recheckMovedPromo, promoSnapshotFields } from './visit-promo';
 import type { PromoRequest } from './promo.schemas';
 import { locationWithMenu, type MenuRow } from '../organizations/location-drinks';
@@ -25,7 +26,7 @@ import { refundVisitVouchers } from '../vouchers/voucher-refund';
 import { SmsService } from '../sms/sms.service';
 import { AvailabilityService } from '../scheduling/availability.service';
 import { instantToLocal } from '../scheduling/time';
-import { AppointmentWriter, slotTaken, timesFor } from './appointment-writer';
+import { AppointmentWriter, lockStaff, slotTaken, timesFor } from './appointment-writer';
 import { manageLinkExpiry } from './manage-link';
 import { renderCodeEmail, renderCodeSms } from './booking-templates';
 import type {
@@ -600,10 +601,6 @@ export class PublicBookingService {
     const manageToken = generateToken();
 
     const appointment = await this.prisma.$transaction(async (tx) => {
-      await tx.appointment.updateMany({
-        where: { id: hold.id, status: 'held' },
-        data: { locale: input.locale },
-      });
       const confirmed = await this.complete(tx, hold, contact, {
         emailConfirmed: true,
         wishes: await this.currentWishes(tx, hold.location.id, input.wishes),
@@ -889,7 +886,10 @@ export class PublicBookingService {
       bookedInApp = false,
       products = [],
     } = opts;
+    await lockStaff(tx, hold.staffId);
     await this.lockHold(tx, hold.id);
+    if (await linkedBusy(tx, { staffId: hold.staffId }, hold.startAt, hold.blockedUntil))
+      throw slotTaken();
     if (opts.code) {
       // A resend or a fifth failed attempt may have won while the guard was checked.
       const consumed = await tx.verificationCode.deleteMany({
@@ -911,7 +911,7 @@ export class PublicBookingService {
     }
     const updated = await tx.$executeRaw`
       UPDATE appointment SET status = 'confirmed', hold_expires_at = NULL, hold_token_hash = NULL,
-        hold_contact = NULL, updated_at = now()
+        hold_contact = NULL, locale = ${contact.locale}::locale, updated_at = now()
       WHERE id = ${hold.id}::uuid AND status = 'held' AND hold_expires_at > clock_timestamp()`;
     if (updated !== 1) throw holdExpired();
 
