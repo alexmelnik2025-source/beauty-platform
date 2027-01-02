@@ -274,6 +274,7 @@ export function CalendarHeader(props: {
                     >
                       <Text
                         style={[
+                          { color: colors.text },
                           listDates ? s.dateLabel : s.number,
                           day.slice(0, 7) !== month.slice(0, 7) && s.muted,
                           day === today && s.selected,

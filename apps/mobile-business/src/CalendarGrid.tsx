@@ -1049,6 +1049,8 @@ function Hatching() {
         accessible={false}
         resizeMode="repeat"
         source={hatch}
+        // The stripes are dark by themselves.
+        imageStyle={colors.dark && { tintColor: colors.ink }}
         style={StyleSheet.absoluteFill}
       />
     </View>

@@ -58,7 +58,11 @@ export function VisitClientCard({
               onPress={() => void Linking.openURL(`tel:${phone}`)}
               style={styles.contact}
             >
-              <Image accessible={false} source={phoneIcon} style={{ width: 20, height: 20 }} />
+              <Image
+                accessible={false}
+                source={phoneIcon}
+                style={[{ width: 20, height: 20 }, colors.dark && { tintColor: colors.ink }]}
+              />
             </Pressable>
             <Pressable
               accessibilityRole="button"

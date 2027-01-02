@@ -231,7 +231,14 @@ export function WeekStrip(props: {
                     >
                       {props.weekday(day)}
                     </Text>
-                    <Text style={[s.number, selected && s.selected, day === today && s.today]}>
+                    <Text
+                      style={[
+                        { color: colors.text },
+                        s.number,
+                        selected && s.selected,
+                        day === today && s.today,
+                      ]}
+                    >
                       {Number(day.slice(-2))}
                     </Text>
                   </Pressable>
