@@ -6,6 +6,7 @@ import { fill, type Dictionary } from '../i18n';
 import { Card, colors, ErrorText, Pressable } from '../ui';
 import { SoftButton } from './booking/SoftButton';
 import { orderWords } from './orderWords';
+import { TimeLeftLabel } from './TimeLeftLabel';
 import { useLargeText } from './useLargeText';
 import type { useVisitChanges } from './visitChanges';
 import { visitCardWords } from './visitCardWords';
@@ -44,6 +45,7 @@ export function UpcomingVisitCard(props: {
   const muted = [styles.muted, large && { lineHeight: undefined }];
   return (
     <Card>
+      <TimeLeftLabel visit={visit} locale={locale} t={t} />
       <Text role="heading" aria-level={1} style={styles.when}>
         {validTime ? (day === '—' ? clock : `${clock} · ${day}`) : day}
       </Text>

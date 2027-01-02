@@ -32,6 +32,8 @@ import { shareTools } from './shareTools';
 import { Button, Card, colors, Heading } from '../ui';
 import { VisitPhotos } from '../WishPhotosPicker';
 import { ReviewCard } from '../ReviewCard';
+import { CompletedVisitCard } from './CompletedVisitCard';
+import { RebookTimes } from './RebookTimes';
 import { CancelVisit, MoveVisit, useVisitChanges } from './visitChanges';
 import { ShareIconButton, UpcomingVisitCard } from './UpcomingVisitCard';
 import { PaidFromWallet, PaymentRow, VisitPayment } from './VisitPayment';
@@ -463,11 +465,12 @@ function VisitDetails(props: VisitScreenProps) {
   const again = visit.bookAgain;
   const address = salonAddress(visit.salon);
   const faded = visit.status === 'cancelled' || visit.status === 'expired';
+  const completed = visit.status === 'completed';
+  // The salon has not marked the visit yet; a completed one is rated on its own card.
   const showReview =
-    details?.status === 'completed' ||
-    (details?.status === 'confirmed' &&
-      !details.awaitingApproval &&
-      Date.parse(details.end) <= Date.now());
+    details?.status === 'confirmed' &&
+    !details.awaitingApproval &&
+    Date.parse(details.end) <= Date.now();
 
   const review = showReview ? (
     <ReviewCard
@@ -643,9 +646,18 @@ function VisitDetails(props: VisitScreenProps) {
               visit={visit}
               calendar={!moving}
               disabled={busy}
+              routeFirst={visitActions(visit).tooLate}
               onSessionEnded={onSessionEnded}
             />
           }
+        />
+      ) : completed ? (
+        <CompletedVisitCard
+          api={api}
+          t={t}
+          locale={locale}
+          visit={visit}
+          onSessionEnded={onSessionEnded}
         />
       ) : (
         <Card>
@@ -672,6 +684,16 @@ function VisitDetails(props: VisitScreenProps) {
           {drink ? <Text style={styles.value}>{drink}</Text> : null}
         </Card>
       )}
+      {completed ? (
+        <RebookTimes
+          api={api}
+          t={t}
+          locale={locale}
+          visit={visit}
+          title={visitLabels[locale].again}
+          onBook={props.onBook}
+        />
+      ) : null}
       {/* Task Q3 (screen C): what the specialist used — put aside for the next visit. */}
       {details?.status === 'completed' ? (
         <CompletedVisitProducts
@@ -694,7 +716,7 @@ function VisitDetails(props: VisitScreenProps) {
       ) : null}
       <FormFeedback failure={error} retryLabel={t.retry} busy={busy} />
 
-      {props.initialAction === 'review' && review}
+      {review}
 
       {confirmed && visit.canChange && moving ? (
         <MoveVisit changes={changes} visit={visit} t={t} locale={locale} />
@@ -727,6 +749,15 @@ function VisitDetails(props: VisitScreenProps) {
         />
       ) : (
         <Card>
+          {completed ? (
+            <>
+              <Text style={styles.salon}>{visit.salon.name}</Text>
+              {address ? <Text style={mutedStyle}>{address}</Text> : null}
+              <Row label={day} value={time} />
+              <Row label={v.staff} value={visit.staff.displayName} />
+              {drink ? <Text style={styles.value}>{drink}</Text> : null}
+            </>
+          ) : null}
           <Row label={v.duration} value={`${visit.service.durationMinutes} ${t.visits.minutes}`} />
           <Row
             label={v.price}
@@ -748,7 +779,12 @@ function VisitDetails(props: VisitScreenProps) {
             <Row label={v.toPay} value={formatPrice(visitDue(visit), visit.currency, locale)} />
           ) : null}
           {payment ? (
-            <PaidFromWallet payment={payment} currency={visit.currency} locale={locale} />
+            <PaidFromWallet
+              payment={payment}
+              currency={visit.currency}
+              locale={locale}
+              earned={!completed}
+            />
           ) : null}
           {visit.status === 'completed' && (
             <VisitPointsHint
@@ -784,13 +820,11 @@ function VisitDetails(props: VisitScreenProps) {
           t={t}
           locale={locale}
           visitId={visit.id}
+          salonSlug={visit.salon.slug}
           completed={details.status === 'completed'}
           onTotal={productsTotal}
         />
       ) : null}
-
-      {props.initialAction !== 'review' && review}
-      {visit.status === 'completed' && rebook}
 
       <VisitPhotos t={t} api={api} locale={locale} visit={visit} />
 

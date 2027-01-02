@@ -3,6 +3,8 @@ import { wrapText } from './profile/text';
 import { useLargeText } from './useLargeText';
 import { visitRows } from './visitRows';
 import { visitCopy } from '../locales/visitCopy';
+import { canBuyAgain, type BoughtAgain } from '../buyAgain';
+import { BuyAgain } from './BuyAgain';
 import { CurrentOrder, orderGroups, PastOrder } from './OrderCards';
 import { OrderTicket } from './MarketOrders';
 import { orderWords } from './orderWords';
@@ -308,6 +310,8 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   initialWallet?: WalletTab;
   onVoucherOrder: (order: ClientVoucherOrder) => void;
   onBuyVoucher: () => void;
+  /** "Buy again": what is still sold, for the basket of the Market. */
+  onBuyAgain?: (again: BoughtAgain) => void;
   visible?: boolean;
   offerEntryId?: string;
   onDetailChange?: (open: boolean) => void;
@@ -1069,7 +1073,6 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
             renderItem={({ item, index }) => {
               const current = index < orders!.current;
               const first = index === 0 || index === orders!.current;
-              const OrderCard = current ? CurrentOrder : PastOrder;
               return (
                 <View style={{ marginTop: first ? 18 : 10, gap: 8 }}>
                   {first && (
@@ -1077,7 +1080,28 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                       {orderWords[locale][current ? 'now' : 'history']}
                     </Text>
                   )}
-                  <OrderCard order={item} t={t} locale={locale} onOpen={showOrder} />
+                  {current ? (
+                    <CurrentOrder order={item} t={t} locale={locale} onOpen={showOrder} />
+                  ) : (
+                    <PastOrder
+                      order={item}
+                      t={t}
+                      locale={locale}
+                      onOpen={showOrder}
+                      action={
+                        props.onBuyAgain && canBuyAgain(item) ? (
+                          <BuyAgain
+                            api={api}
+                            t={t}
+                            locale={locale}
+                            order={item}
+                            onBought={props.onBuyAgain}
+                            onSessionEnded={onSessionEnded}
+                          />
+                        ) : undefined
+                      }
+                    />
+                  )}
                 </View>
               );
             }}

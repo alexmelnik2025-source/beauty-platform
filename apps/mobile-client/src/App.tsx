@@ -41,6 +41,7 @@ import { DeleteAccountScreen } from './screens/DeleteAccountScreen';
 import { OpenBooking } from './screens/OpenBooking';
 import { SalonScreen } from './screens/SalonScreen';
 import { ClientMarketContext, useClientMarket } from './clientMarket';
+import type { BoughtAgain } from './buyAgain';
 import { ShopScreen } from './screens/ShopScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { LanguageRow } from './LanguageRow';
@@ -166,6 +167,7 @@ export default function App() {
   const [marketRoot, setMarketRoot] = useState(false);
   const reopenMarket = useRef(false);
   const [marketKey, setMarketKey] = useState(0);
+  const [boughtAgain, setBoughtAgain] = useState<BoughtAgain>();
   const [visitDetail, setVisitDetail] = useState(false);
   const selectedTab = finderPath[0]?.kind === 'shop' ? 'market' : baseTab;
   const back = useCallback(() => setFinderPath((path) => path.slice(0, -1)), []);
@@ -239,6 +241,11 @@ export default function App() {
     (order: ClientVoucherOrder) => setFinderPath([{ kind: 'voucherOrder', order }]),
     [],
   );
+  // "Buy again" in the history of orders: the Market opens on the basket.
+  const repeatOrder = useCallback((again: BoughtAgain) => {
+    setBoughtAgain(again);
+    setFinderPath([{ kind: 'shop' }]);
+  }, []);
   const buyVoucher = useCallback(() => setFinderPath([{ kind: 'buyVoucher' }]), []);
   const openBooking = useCallback(
     (slug: string, name: string, preset?: BookingPreset) =>
@@ -491,6 +498,7 @@ export default function App() {
         initialWallet={section === 'profile' ? wallet.tab : undefined}
         onVoucherOrder={openVoucherOrder}
         onBuyVoucher={buyVoucher}
+        onBuyAgain={repeatOrder}
         offerEntryId={section === 'visits' ? visitsPage.offerEntryId : undefined}
         section={section}
         onDetailChange={section === 'visits' ? setVisitDetail : undefined}
@@ -575,6 +583,8 @@ export default function App() {
                           t={t}
                           locale={locale}
                           routeKey={marketKey}
+                          again={boughtAgain}
+                          onAgainTaken={() => setBoughtAgain(undefined)}
                           active={selectedTab === 'market'}
                           initialCardId={finder?.kind === 'shop' ? finder.cardId : undefined}
                           onBack={closeMarket}
