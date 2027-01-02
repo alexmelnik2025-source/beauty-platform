@@ -50,8 +50,8 @@ export const guardedClientsSchema = responseSchema(
       z.strictObject({
         customerId: z.string(),
         name: z.string(),
-        phone: z.string(),
-        email: z.string().nullable(),
+        phone: z.string().nullable().describe('null without viewClientContacts'),
+        email: z.string().nullable().describe('null without viewClientContacts'),
         reasons: z
           .array(z.enum(GUARD_REASONS))
           .describe('Empty when only the client’s own rule (Q9) puts them on the list'),

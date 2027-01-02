@@ -9087,7 +9087,9 @@ export interface components {
             items: {
                 customerId: string;
                 name: string;
-                phone: string;
+                /** @description null without viewClientContacts */
+                phone: string | null;
+                /** @description null without viewClientContacts */
                 email: string | null;
                 /** @description Empty when only the client’s own rule (Q9) puts them on the list */
                 reasons: ("changes" | "late_cancel" | "no_shows")[];

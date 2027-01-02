@@ -86,10 +86,11 @@ export class CancellationGuardController {
   })
   @ApiZodResponse(guardedClientsSchema)
   clients(
+    @CurrentAuth() auth: AuthContext,
     @CurrentMembership() m: MembershipContext,
     @Param('locationId', uuid('Location')) locationId: string,
   ): Promise<GuardedClientsResponse> {
-    return this.guard.clients(m, locationId);
+    return this.guard.clients(m, auth.userId, locationId);
   }
 
   @Get('clients/:customerId')
@@ -98,11 +99,12 @@ export class CancellationGuardController {
   })
   @ApiZodResponse(guardedClientSchema)
   client(
+    @CurrentAuth() auth: AuthContext,
     @CurrentMembership() m: MembershipContext,
     @Param('locationId', uuid('Location')) locationId: string,
     @Param('customerId', uuid('Customer')) customerId: string,
   ): Promise<GuardedClientResponse> {
-    return this.guard.client(m, locationId, customerId);
+    return this.guard.client(m, auth.userId, locationId, customerId);
   }
 
   @Post('clients/:customerId/release')

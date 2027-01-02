@@ -37923,10 +37923,13 @@
                   "type": "string"
                 },
                 "phone": {
+                  "nullable": true,
+                  "description": "null without viewClientContacts",
                   "type": "string"
                 },
                 "email": {
                   "nullable": true,
+                  "description": "null without viewClientContacts",
                   "type": "string"
                 },
                 "reasons": {
